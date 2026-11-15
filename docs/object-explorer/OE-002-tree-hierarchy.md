@@ -1,0 +1,205 @@
+# OE-002 Object Explorer tree hierarchy
+
+## 1. ID & name
+`OE-002` Object Explorer tree hierarchy
+
+## 2. Purpose
+Defines every node type in the tree, the order of nodes, their display text, and the catalog
+query that populates each folder.
+
+## 3. Phase / Priority
+Phase 1. Priority: must for the server ▸ Databases ▸ database ▸ Tables/Views/Programmability/
+Security branches and server ▸ Security ▸ Logins. Should for the remaining listed folders.
+Folders marked `(P2)` appear only when the named phase 2 spec is implemented. Folders marked
+`(list only)` show their children but offer only Refresh and Script As.
+
+## 4. Layout
+The source shows the top of this hierarchy in screenshots (server node; Databases with System
+Databases, Database Snapshots and user databases; under a database: Database Diagrams, Tables,
+Views, External Resources, Synonyms, Programmability, Service Broker, Storage, Security; under
+the server: Security, Server Objects, Replication, PolyBase, Always On High Availability,
+Management, Integration Services Catalogs, Agent, XEvent Profiler). Deeper levels are not
+enumerated anywhere in the source: `UNSPECIFIED (OQ-010)`, best guess below.
+
+```
+🖥 <server> (SQL Server <version> - <login>)
+├─ 📁 Databases
+│  ├─ 📁 System Databases
+│  │  ├─ 🛢 master   ├─ 🛢 model   ├─ 🛢 msdb   └─ 🛢 tempdb
+│  ├─ 📁 Database Snapshots
+│  └─ 🛢 <database>                         (one per user database, A–Z)
+│     ├─ 📁 Tables
+│     │  ├─ 📁 System Tables
+│     │  ├─ 📁 External Tables              (list only)
+│     │  ├─ 📁 Graph Tables                 (list only)
+│     │  └─ ▦ <schema>.<table>
+│     │     ├─ 📁 Columns
+│     │     │  └─ ▯ <name> (<PK|FK, >type, null|not null)
+│     │     ├─ 📁 Keys           └─ 🔑 <key name>
+│     │     ├─ 📁 Constraints    └─ ☑ <check or default name>
+│     │     ├─ 📁 Triggers       └─ ⚡ <trigger name>
+│     │     ├─ 📁 Indexes        └─ ⌗ <index name> (Clustered|Non-Clustered, Unique|Non-Unique …)
+│     │     └─ 📁 Statistics     └─ ∑ <statistics name>
+│     ├─ 📁 Views
+│     │  ├─ 📁 System Views
+│     │  └─ ▤ <schema>.<view>
+│     │     ├─ 📁 Columns   ├─ 📁 Triggers   ├─ 📁 Indexes   └─ 📁 Statistics
+│     ├─ 📁 Synonyms          └─ ↪ <schema>.<synonym>
+│     ├─ 📁 Programmability
+│     │  ├─ 📁 Stored Procedures
+│     │  │  ├─ 📁 System Stored Procedures
+│     │  │  └─ ƒ <schema>.<procedure>
+│     │  │     └─ 📁 Parameters  └─ @ <@name> (type, Input|Output, default|No default)
+│     │  ├─ 📁 Functions
+│     │  │  ├─ 📁 Table-valued Functions   └─ ƒ <schema>.<function> ▸ 📁 Parameters
+│     │  │  ├─ 📁 Scalar-valued Functions  └─ ƒ <schema>.<function> ▸ 📁 Parameters
+│     │  │  ├─ 📁 Aggregate Functions                       (list only)
+│     │  │  └─ 📁 System Functions                          (should; static list by category)
+│     │  ├─ 📁 Database Triggers
+│     │  ├─ 📁 Types
+│     │  │  ├─ 📁 System Data Types                         (static list by category)
+│     │  │  ├─ 📁 User-Defined Data Types
+│     │  │  └─ 📁 User-Defined Table Types
+│     │  └─ 📁 Sequences
+│     ├─ 📁 Storage                                           (list only)
+│     │  ├─ 📁 Filegroups  ├─ 📁 Partition Schemes  └─ 📁 Partition Functions
+│     └─ 📁 Security
+│        ├─ 📁 Users              └─ 👤 <user>
+│        ├─ 📁 Roles
+│        │  ├─ 📁 Database Roles  └─ 👥 <role>
+│        │  └─ 📁 Application Roles
+│        └─ 📁 Schemas            └─ ◫ <schema>
+├─ 📁 Security
+│  ├─ 📁 Logins                   └─ 👤 <login>
+│  ├─ 📁 Server Roles             └─ 👥 <role>
+│  └─ 📁 Credentials                                          (list only)
+├─ 📁 Server Objects
+│  ├─ 📁 Backup Devices                                       (list only)
+│  ├─ 📁 Linked Servers           └─ 🔗 <linked server>       (list only)
+│  └─ 📁 Triggers                                             (server DDL triggers, list only)
+├─ 📁 Management
+│  ├─ 📁 Extended Events ▸ 📁 Sessions ▸ ● <session>          (list only; start/stop in P2-014)
+│  └─ 📁 Error Logs ▸ 📄 Current / Archive #n                 (should; opens log text in a read-only tab)
+├─ ⏱ Agent                                                    (P2-013)
+└─ 📁 XEvent Profiler                                         (P2-014)
+```
+
+Not shown at all (see out-of-scope.md): Database Diagrams, External Resources, Service Broker,
+Replication, PolyBase, Always On High Availability, Integration Services Catalogs, Policy
+Management, Data Collection, Resource Governor, Maintenance Plans, Query Store (until P2-015
+adds a `Query Store` folder under each database), Full Text Catalogs, Assemblies, Rules,
+Defaults, Plan Guides, Audits, Cryptographic Providers, Endpoints.
+
+## 5. Controls
+The tree is one control. Node display text rules:
+
+| Node | Text | Example |
+| --- | --- | --- |
+| Server | `<typed name> (SQL Server <major.minor.build> - <login>)` | `srv01 (SQL Server 16.0.4135 - sa)` |
+| Database | `<name>`, plus a state suffix in parentheses when not ONLINE or when restricted: `(Restoring...)`, `(Recovery Pending)`, `(Offline)`, `(Read-Only)`, `(Single User)`, `(Emergency)`, `(Suspect)` † | `Archive (Read-Only)` |
+| Schema-scoped object | `<schema>.<name>` | `Sales.Customer` |
+| Column | `<name> (<flags>, <type>, <null|not null>)` where flags = `PK`, `FK`, comma-separated, omitted when none; type includes length/precision (`nvarchar(50)`, `decimal(18,2)`, `varchar(max)`) † | `CustomerID (PK, int, not null)` |
+| Key | constraint name | `PK_Customer` |
+| Index | `<name> (<Clustered|Non-Clustered|Clustered Columnstore|…>)`, prefixed by `Unique, ` when unique † | `IX_Name (Unique, Non-Clustered)` |
+| Parameter | `<@name> (<type>, <Input|Input/Output>, <No default|Default>)` † | `@Id (int, Input, No default)` |
+| Return value | `Returns <type>` as first child of function Parameters † | `Returns int` |
+| Empty folder | expands to nothing; the expander disappears after the first load | |
+| Filtered folder | `<folder name> (filtered)` (OE-005) | `Tables (filtered)` |
+
+Sort order: folders first in the fixed order shown above, then objects sorted by display text
+using case-insensitive ordinal comparison †.
+
+## 6. Menus & context menus
+OE-004.
+
+## 7. Behavior
+1. Every folder loads lazily (OE-001 §7).
+2. **System object placement.** Objects with `is_ms_shipped = 1` go into the "System …"
+   subfolder of their type. The four system databases go under System Databases. When "Hide
+   system objects" is on, those subfolders are omitted.
+3. **Permissions.** Objects the login cannot see are simply absent. A database the login cannot
+   access is listed but expanding it shows the error
+   "The database `<name>` is not accessible." and the node stays collapsed.
+4. **Engine version differences.** Folders for features the connected engine lacks (for example
+   Sequences before version 11, Graph Tables before 14) are omitted. Minimum supported engine
+   version: `UNSPECIFIED (OQ-034)`, best guess 11.0 (2012).
+5. **Group by schema** (toggle, OE-001 control 8). When on, Tables, Views, Synonyms, Stored
+   Procedures and Functions folders show one subfolder per schema that has objects; object text
+   drops the schema prefix. Default off; default configurable in DLG-010.
+   `UNSPECIFIED (OQ-038)`.
+6. **Static folders.** System Data Types and System Functions are built from a list shipped with
+   TSDM (grouped: Exact Numerics, Approximate Numerics, Date and Time, Character Strings, Unicode
+   Character Strings, Binary Strings, Other Data Types, Spatial †), filtered by engine version.
+7. **Stale nodes.** If an action targets an object that no longer exists, show the server error
+   and offer to refresh the parent folder.
+
+## 8. Keyboard shortcuts
+See OE-001.
+
+## 9. SQL it runs
+`UNSPECIFIED (OQ-027)`: the source does not publish the catalog queries (it only says the tree
+queries the server on first expansion). The following are TSDM's design. All run on the server
+node's metadata connection; database-scoped ones run after `USE [<db>]` or with three-part
+names. Filters (OE-005) add predicates to the `WHERE` clause.
+
+| Folder | Query shape |
+| --- | --- |
+| Databases | `SELECT name, database_id, state_desc, is_read_only, user_access_desc, source_database_id FROM sys.databases` — `database_id <= 4` → System Databases; `source_database_id IS NOT NULL` → Database Snapshots; rest are user databases. |
+| Tables | `SELECT s.name, t.name, t.object_id, t.is_ms_shipped, t.create_date, t.temporal_type, t.is_external, t.is_node, t.is_edge FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id` |
+| Columns | `SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id), c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed FROM sys.columns c WHERE c.object_id = @id ORDER BY c.column_id` plus PK membership from `sys.index_columns`/`sys.indexes (is_primary_key = 1)` and FK membership from `sys.foreign_key_columns`. Columns are shown in `column_id` order, not alphabetically. |
+| Keys | `sys.key_constraints` (PK, UQ) and `sys.foreign_keys` where `parent_object_id = @id` |
+| Constraints | `sys.check_constraints` and `sys.default_constraints` where `parent_object_id = @id` |
+| Triggers (table/view) | `sys.triggers WHERE parent_id = @id` |
+| Indexes | `sys.indexes WHERE object_id = @id AND index_id > 0 AND is_hypothetical = 0` |
+| Statistics | `sys.stats WHERE object_id = @id` |
+| Views | `sys.views` joined to `sys.schemas` |
+| Synonyms | `sys.synonyms` |
+| Stored Procedures | `sys.procedures` |
+| Functions | `sys.objects WHERE type IN ('FN','IF','TF','FS','FT','AF')`; `IF`,`TF`,`FT` → table-valued; `FN`,`FS` → scalar; `AF` → aggregate |
+| Parameters | `sys.parameters WHERE object_id = @id ORDER BY parameter_id` |
+| Database Triggers | `sys.triggers WHERE parent_class = 0` |
+| User-Defined Data Types | `sys.types WHERE is_user_defined = 1 AND is_table_type = 0` |
+| User-Defined Table Types | `sys.table_types` |
+| Sequences | `sys.sequences` |
+| Filegroups / Partition Schemes / Partition Functions | `sys.filegroups` / `sys.partition_schemes` / `sys.partition_functions` |
+| Users | `sys.database_principals WHERE type IN ('S','U','G','E','X','C','K')` |
+| Database Roles / Application Roles | `sys.database_principals WHERE type = 'R'` / `type = 'A'` |
+| Schemas | `sys.schemas` |
+| Logins | `sys.server_principals WHERE type IN ('S','U','G','E','X','C','K')` |
+| Server Roles | `sys.server_principals WHERE type = 'R'` |
+| Credentials | `sys.credentials` |
+| Backup Devices | `sys.backup_devices` |
+| Linked Servers | `sys.servers WHERE is_linked = 1` |
+| Server Triggers | `sys.server_triggers` |
+| Extended Events Sessions | `sys.server_event_sessions` left-joined to `sys.dm_xe_sessions` for running state |
+| Error Logs | `EXEC sys.xp_enumerrorlogs` |
+
+## 10. Linux adaptation
+None beyond OE-001 §10.
+
+## 11. Acceptance criteria
+- [ ] A connected server shows Databases, Security, Server Objects, Management in that order (phase 2 nodes after them when implemented).
+- [ ] Databases shows System Databases and Database Snapshots folders first, then user databases A–Z.
+- [ ] A user database shows Tables, Views, Synonyms, Programmability, Storage, Security in that order.
+- [ ] A table node shows Columns, Keys, Constraints, Triggers, Indexes, Statistics in that order.
+- [ ] A primary key int column shows as `<name> (PK, int, not null)`; an `nvarchar(50)` nullable column as `<name> (nvarchar(50), null)`.
+- [ ] Columns are listed in ordinal order.
+- [ ] System tables appear only under System Tables.
+- [ ] An offline database shows `(Offline)` after its name and cannot be expanded.
+- [ ] A read-only database shows `(Read-Only)`.
+- [ ] Folders for out-of-scope features are absent.
+- [ ] A procedure's Parameters folder lists each parameter with type and direction.
+- [ ] With Group by Schema on, Tables shows one folder per schema and table names without the schema prefix.
+
+## 12. Dependencies
+OE-001, OE-003, OE-005.
+
+## 13. Sources
+- https://learn.microsoft.com/ssms/object/object-explorer
+- https://learn.microsoft.com/ssms/object/manage-objects-by-using-object-explorer
+- https://learn.microsoft.com/ssms/object/hide-system-objects-in-object-explorer
+- https://learn.microsoft.com/ssms/sql-server-management-studio-ssms (screenshot `ssms.png`: server and database level folders)
+- https://learn.microsoft.com/ssms/tutorials/ssms-configuration (screenshots `objectexplorer.png`, `toolbar.png`: server-level folders)
+- https://learn.microsoft.com/ssms/tutorials/scripting-ssms (table children, Programmability ▸ Stored Procedures, Management ▸ Extended Events ▸ Sessions)
+- https://learn.microsoft.com/ssms/tutorials/ssms-tricks (Tables ▸ System Tables, FileTables, External Tables)
+- https://learn.microsoft.com/ssms/release-notes-22 (group by schema)
