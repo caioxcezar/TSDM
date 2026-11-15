@@ -1,0 +1,118 @@
+# RS-002 Copy and save results
+
+## 1. ID & name
+`RS-002` Copy, Copy with Headers, Save Results As
+
+## 2. Purpose
+Getting data out of the results grid: clipboard copy with or without column headers and saving a
+result set to a file.
+
+## 3. Phase / Priority
+Phase 1. Priority: must for Copy, Copy with Headers and CSV save. Should for the other formats.
+
+## 4. Layout
+Commands on the grid context menu (RS-001 §6) and Edit menu. Save uses the native file chooser:
+
+```
++-- Save Grid Results ------------------------------------------- [X] +
+| Folder: ~/Documents/TSDM                                            |
+| Name:   [Results.csv                                              ] |
+| Type:   [CSV (Comma delimited) (*.csv)                           ▾] |
+| [x] Include column headers                                          |
+| [ Encoding... ]                               [ Cancel ]  [ Save ]  |
++---------------------------------------------------------------------+
+```
+
+## 5. Controls
+
+| Control | Type | Label | Default | Behavior |
+| --- | --- | --- | --- | --- |
+| Copy | command | `Copy` (Ctrl+C) | — | Copies selected cells, values only. |
+| Copy with Headers | command | `Copy with Headers` (Ctrl+Shift+C) | — | Same, with a first line of column names for the selected columns. Documented shortcut. |
+| Select All | command | `Select All` (Ctrl+A) | — | RS-001. |
+| Save Results As... | command | `Save Results As...` | — | Opens the save dialog for the **focused grid's whole result set** (not just the selection). |
+| Name | text | `Name:` | `Results.<ext>` † | |
+| Type | drop-down | `Type:` | last used type (version 22.8 behavior); first time CSV | Formats below. |
+| Include column headers | check box | `Include column headers` | value of the grid option "Include column headers when copying or saving the results" | Added to this dialog in version 22.10. |
+| Encoding... | button | `Encoding...` | UTF-8 with signature † | Same Advanced Save Options dialog as QE-001. |
+
+### File formats
+| Type label | Ext | Phase 1 | Content rules |
+| --- | --- | --- | --- |
+| CSV (Comma delimited) | `.csv` | must | Separator = locale list separator † (comma when the locale's is not usable). Rows end with CR LF. Quoting: with option "Quote strings containing list separators when saving .csv results" on, a field containing the separator, `"` or a line break is wrapped in `"` with inner `"` doubled; with it off, written raw (reference default) †. TSDM defaults this option to **on** to produce valid CSV †. NULL is written as the text `NULL`. |
+| Tab delimited text | `.txt` | should | Same as clipboard format. |
+| All files | `*` | must | Written as CSV. |
+| Excel workbook | `.xlsx` | could | Version 22.4 added Excel, JSON, Markdown and XML outputs. One sheet, header row bold, typed cells. |
+| JSON | `.json` | could | Array of objects keyed by column name; NULL → `null`; duplicate column names get `_2`, `_3` suffixes †. |
+| Markdown | `.md` | could | Pipe table; `|` escaped. |
+| XML | `.xml` | could | `<rows><row><col name="…">value</col>…</row></rows>` †. |
+
+## 6. Menus & context menus
+Grid context menu items 1–4 (RS-001). Edit ▸ Copy mirrors Copy when a grid has focus.
+
+## 7. Behavior
+
+### Clipboard format
+1. Plain text: cells of a row joined by TAB; rows joined by CR LF; no trailing line break †.
+2. Values use the same text as displayed (RS-001 rendering), but **untruncated by column width**
+   (the retrieve limit still applies).
+3. NULL is copied as the text `NULL`.
+4. Line breaks inside values: with option "Retain CR/LF on copy or save" on (default), the raw
+   characters are copied; off, each is replaced by a space.
+5. Non-contiguous selections: the bounding set of selected rows × selected columns is copied;
+   cells in that rectangle that are not selected are copied as empty †.
+6. Copy with Headers adds one header line with the selected columns' names. When the grid option
+   "Include column headers when copying or saving the results" is on, plain Copy also includes
+   headers (so the two commands behave the same).
+7. Column order and row order follow the grid.
+8. Besides `text/plain`, TSDM also offers `text/html` (a simple `<table>`) so pasting into a
+   spreadsheet or mail keeps cells † (`could`).
+9. Copying more than 500,000 cells shows a progress dialog with Cancel †; memory is bounded by
+   streaming into the clipboard provider.
+
+### Save
+1. Writes all rows of the result set, streaming from the row store; a progress indicator appears
+   in the application status bar for large sets; Esc cancels and deletes the partial file †.
+2. Values are untruncated (up to the retrieve limit).
+3. Existing file: the file chooser's overwrite confirmation.
+4. Errors (permission, disk full): error box with the OS message.
+5. If the query is still executing, Save is disabled until it finishes.
+6. The last used folder and type are remembered.
+
+### Results to Text tab
+Copy copies the selected text; Save Results As writes the text view to `.rpt`/`.txt` (RS-003).
+
+## 8. Keyboard shortcuts
+Ctrl+C Copy · Ctrl+Shift+C Copy with Headers · Ctrl+A Select All.
+
+## 9. SQL it runs
+None.
+
+## 10. Linux adaptation
+- Clipboard and file line endings stay CR LF for CSV (RFC 4180) and for clipboard interchange
+  with spreadsheets; the tab-delimited `.txt` format uses the platform default (LF) †.
+- Clipboard content is offered lazily; because Wayland/X11 clipboards are owned by the running
+  app, TSDM keeps copied data available until another copy happens and hands it to a clipboard
+  manager on exit when one is present.
+
+## 11. Acceptance criteria
+- [ ] Selecting a 2×2 range and pressing Ctrl+C puts `a<TAB>b<CRLF>c<TAB>d` on the clipboard.
+- [ ] Ctrl+Shift+C puts the column names on the first line.
+- [ ] NULL cells are copied as `NULL`.
+- [ ] A value wider than its column is copied in full.
+- [ ] Copying a whole column copies only that column's values, one per line.
+- [ ] Save Results As writes every row of the focused result set as CSV, including rows never scrolled into view.
+- [ ] With "Include column headers" checked the first CSV line holds the column names.
+- [ ] A value containing a comma and a quote is written as a quoted field with the quote doubled when quoting is on.
+- [ ] The dialog remembers the last used file type.
+- [ ] With two grids, Save acts on the one that has focus.
+- [ ] Saving to a read-only folder shows an error and creates no file.
+
+## 12. Dependencies
+RS-001, QE-006, QE-008, DLG-010.
+
+## 13. Sources
+- https://learn.microsoft.com/ssms/sql-server-management-studio-keyboard-shortcuts (copy grid with headers)
+- https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio (Save Results, Save with Encoding)
+- https://learn.microsoft.com/ssms/release-notes-22 (save formats, header check box, last used type)
+- https://learn.microsoft.com/ssms/menu-help/advanced-save-options
