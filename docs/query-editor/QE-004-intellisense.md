@@ -1,0 +1,192 @@
+# QE-004 IntelliSense
+
+## 1. ID & name
+`QE-004` IntelliSense
+
+## 2. Purpose
+Editing assistance in the query editor: completion lists, word completion, quick info tooltips,
+parameter info, syntax error squiggles and the Error List, backed by a per-connection metadata
+cache.
+
+## 3. Phase / Priority
+Phase 1. Priority: must for keyword and object-name completion (List Members / Complete Word),
+enable toggle and cache refresh. Should for quick info, parameter info, squiggles, Error List.
+
+## 4. Layout
+
+### Completion list
+```
+SELECT c.Na|
+          +--------------------------------+
+          | ▯ Name                         |   icon per kind (OE-003 keys), name
+          | ▯ NameStyle                    |
+          | ƒ NCHAR                        |
+          +--------------------------------+   max 9 rows visible, scrollable, 250–500 px wide
+```
+Appears below the caret (above when there is no room).
+
+### Quick info tooltip
+```
++---------------------------------------------+
+| column Name(nvarchar(50), not null)         |
++---------------------------------------------+
+```
+
+### Parameter info tooltip
+```
++--------------------------------------------------------------------+
+| DATEADD(datepart, **number int**, date datetime) RETURNS datetime  |   current parameter in bold
++--------------------------------------------------------------------+
+```
+
+### Error List (tool window, bottom dock, hidden by default)
+```
+| Error List                                                      ▾ 📌 X |
+| [⛔ 2 Errors] [⚠ 0 Warnings]                          Search: [      ] |
++----+------------------------------------+----------------+------+------+
+|    | Description                        | File           | Line | Col  |
+| ⛔ | Incorrect syntax near 'FORM'.      | SQLQuery1.sql  | 1    | 10   |
+| ⛔ | Invalid object name 'dbo.Custmer'. | SQLQuery1.sql  | 3    | 15   |
+```
+
+## 5. Controls
+
+| Control | Type | Behavior |
+| --- | --- | --- |
+| IntelliSense Enabled | toggle (toolbar, Query menu, context menu; Ctrl+B, Ctrl+I) | Per editor. Default from options (on). Off hides all features of this spec for that editor. Documented as on by default. |
+| Completion list | popup list | See Behavior. |
+| Quick info | tooltip | Hover 500 ms or Ctrl+K, Ctrl+I. |
+| Parameter info | tooltip | Typing `(` or `,` in a call, or Ctrl+Shift+Space. |
+| Squiggles | text decoration | Red wavy underline under error ranges; hover shows the message. |
+| Error List | tool window | Double-click a row moves the caret to the location. Toggle buttons filter by severity. |
+
+Options (DLG-010 ▸ Text Editor ▸ Transact-SQL ▸ IntelliSense; documented items):
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| Enable IntelliSense | on | Master switch for new editors. |
+| Underline errors | on † | Squiggles. |
+| Outline statements | on † | QE-002 outlining. |
+| Maximum script size | `1MB` † (list: 100KB, 500KB, 1MB, 5MB, Unlimited †) | Above it, IntelliSense features are off for that script. |
+| Casing for built-in function names | `Upper Case` † (list: Upper Case, Lower Case, Default †) | Case used when inserting function names. |
+
+and (Text Editor ▸ Transact-SQL ▸ General, statement completion): Auto list members (on),
+Parameter information (on). With Auto list members off, the list appears only on Ctrl+J /
+Ctrl+Space.
+
+## 6. Menus & context menus
+Edit ▸ IntelliSense (SH-002): List Members, Parameter Info, Quick Info, Complete Word, Refresh
+Local Cache, Insert Snippet, Surround With.
+
+## 7. Behavior
+
+### When it is active
+All of: the editor's toggle is on; the editor is connected; not in SQLCMD mode (documented
+limitation); script size ≤ the maximum; engine version supported. Otherwise only keyword
+coloring (QE-002) remains. The source's troubleshooting page lists further cases where
+completion is unavailable: inside comments and string literals, in code after an unrecoverable
+syntax error above the caret †, and for encrypted or not-yet-cached objects.
+
+### Metadata cache (documented as "local cache")
+1. Built per editor connection on first need, asynchronously, per database in use: schemas,
+   tables, views, columns, procedures, functions, parameters, types, synonyms, database names.
+2. Not refreshed automatically. **Refresh Local Cache** (Ctrl+Shift+R) rebuilds it; needed
+   after objects are created or altered, otherwise new names get squiggles (documented
+   behavior).
+3. Changing database (USE or selector) loads that database's metadata on demand.
+4. While the cache loads, keyword completion works and object completion shows what is loaded;
+   no modal wait.
+
+### Completion list (List Members)
+1. Triggers: typing an identifier character at a position where a name or keyword can start
+   (after 1 character †); typing `.` after a schema, table, alias or database name; Ctrl+J.
+2. Content depends on context: after `FROM`/`JOIN`/`INTO`/`UPDATE` → tables, views,
+   table-valued functions, schemas, databases; after `alias.` or `table.` → that object's
+   columns; after `schema.` → objects in the schema; after `EXEC` → procedures; in expressions →
+   columns of tables in the statement's FROM clause, functions, variables declared above;
+   elsewhere → keywords valid at that point.
+3. Filtering: as the user types, the list narrows to items **containing** the typed text †,
+   prefix matches ranked first; the best match is selected.
+4. Commit: Tab or Enter inserts the selected item; typing a non-identifier character (space,
+   `,`, `(`, `.`, `;`) inserts it and then the character. Esc dismisses. Names needing quoting
+   are inserted with brackets.
+5. **Complete Word** (Ctrl+Space, Alt+Right): if exactly one item matches the typed prefix it is
+   inserted directly; otherwise the list opens (documented).
+6. Ctrl held while the list is open makes it translucent to see the text underneath †.
+
+### Quick info (documented)
+Hovering an identifier shows its declaration: `table Sales.Customer`,
+`column Name(nvarchar(50), not null)`, `function DATEADD(...) RETURNS datetime`, variable type,
+or the error message when hovering a squiggle.
+
+### Parameter info (documented)
+Shows the signature of the function or procedure being called, with the current parameter in
+bold; updates as commas are typed; Up/Down switch overloads; closes at `)` or Esc. For stored
+procedures it lists parameter names and types.
+
+### Syntax and reference errors
+1. A background parser checks the script 500 ms after the last keystroke.
+2. Syntax errors and unresolved object/column names are underlined and listed in the Error List
+   with line and column.
+3. Supported statement coverage: the source lists the statements for which the reference
+   provides IntelliSense: SELECT (all join types including APPLY, PIVOT/UNPIVOT), INSERT,
+   UPDATE, DELETE, DECLARE @variable, SET @variable, EXECUTE, CREATE TABLE, CREATE VIEW,
+   CREATE/ALTER PROCEDURE, USE. TSDM targets at least this set. Outside covered
+   syntax, TSDM shows no squiggles rather than false errors.
+4. Squiggles never block execution.
+
+### Encrypted and inaccessible objects
+Objects without VIEW DEFINITION appear by name only if visible in the catalog; no column lists.
+
+## 8. Keyboard shortcuts
+Ctrl+J List Members · Ctrl+Space / Alt+Right Complete Word · Ctrl+K, Ctrl+I Quick Info ·
+Ctrl+Shift+Space Parameter Info · Ctrl+Shift+R Refresh Local Cache · Ctrl+B, Ctrl+I toggle ·
+Ctrl+\, Ctrl+E Error List · Ctrl+Shift+F12 next error · in list: Up/Down/PageUp/PageDown, Tab or
+Enter commit, Esc cancel.
+
+## 9. SQL it runs
+`UNSPECIFIED (OQ-022)`; TSDM design, on a **separate** background connection opened with the
+editor's parameters so that it never blocks or interleaves with user batches:
+
+```sql
+SELECT name FROM sys.databases WHERE HAS_DBACCESS(name) = 1;
+SELECT schema_id, name FROM sys.schemas;
+SELECT object_id, schema_id, name, type FROM sys.all_objects
+WHERE type IN ('U','V','P','FN','IF','TF','SN','S','PC','FS','FT','X');
+SELECT object_id, column_id, name, user_type_id, max_length, precision, scale, is_nullable
+FROM sys.all_columns;
+SELECT object_id, parameter_id, name, user_type_id, max_length, is_output FROM sys.all_parameters;
+SELECT user_type_id, schema_id, name, is_table_type FROM sys.types;
+```
+System objects are loaded once per engine version and shared.
+
+## 10. Linux adaptation
+None.
+
+## 11. Acceptance criteria
+- [ ] Typing `SELECT * FROM dbo.` in a connected editor opens a list of tables and views in schema dbo.
+- [ ] Typing `c.` after `FROM dbo.Customers c` lists the columns of Customers.
+- [ ] Tab inserts the highlighted item; Esc closes the list without inserting.
+- [ ] Ctrl+Space with a unique prefix completes without showing a list.
+- [ ] Hovering a column name shows its type and nullability.
+- [ ] Typing `DATEADD(` shows the signature with the first parameter bold; typing a comma moves the bold to the second.
+- [ ] A table created after the editor connected is underlined as unknown until Ctrl+Shift+R, after which the underline disappears and it appears in lists.
+- [ ] Toggling IntelliSense Enabled off stops lists, tooltips and squiggles in that editor only.
+- [ ] A syntax error is underlined in red and listed in the Error List; double-clicking the entry moves the caret to it.
+- [ ] IntelliSense is inactive in SQLCMD mode and for scripts above the maximum size.
+- [ ] Metadata loading never delays typing or execution.
+- [ ] A name containing a space is inserted bracket-quoted.
+
+## 12. Dependencies
+QE-001, QE-002, QE-005, OE-003 (icons), DLG-010.
+
+## 13. Sources
+- https://learn.microsoft.com/ssms/scripting/intellisense-sql-server-management-studio
+- https://learn.microsoft.com/ssms/scripting/configure-intellisense-sql-server-management-studio
+- https://learn.microsoft.com/ssms/scripting/complete-word-intellisense
+- https://learn.microsoft.com/ssms/scripting/quick-info-intellisense
+- https://learn.microsoft.com/ssms/scripting/parameter-info-intellisense
+- https://learn.microsoft.com/ssms/scripting/transact-sql-syntax-supported-by-intellisense
+- https://learn.microsoft.com/ssms/scripting/troubleshooting-intellisense
+- https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio
+- https://learn.microsoft.com/ssms/release-notes-22 (IntelliSense settings location)

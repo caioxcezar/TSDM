@@ -1,0 +1,223 @@
+# QE-001 Query editor window and tabs
+
+## 1. ID & name
+`QE-001` Query editor window and tabs
+
+## 2. Purpose
+The document window for writing and running T-SQL: its internal layout, tab title, file handling
+(new, open, save, encoding), close prompts, and the editor context menu.
+
+## 3. Phase / Priority
+Phase 1. Priority: must.
+
+## 4. Layout
+```
+| SQLQuery1.sql - srv01.Sales (sa (57))*  📌 X |                                    tab
++---------------------------------------------------------------------------+
+| ▌ 1  -- Select rows from table 'Customers'                              |÷|  editor pane
+| ▌ 2  SELECT * FROM dbo.Customers                                        | |  (÷ = split handle)
+|   3                                                                     | |
++---------------------------------------------------------------------------+
+| [100 % ▾] ◀━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━▶ |  zoom + horizontal scroll
++═══════════════════════════ splitter ══════════════════════════════════════+
+| ▦ Results | 🗎 Messages |                                                 |  results pane (QE-006)
+| ...                                                                       |
++---------------------------------------------------------------------------+
+| ✔ Query executed successfully. | srv01 (16.0 RTM) | sa (57) | Sales | 00:00:00 | 4 rows |  QE-007
++---------------------------------------------------------------------------+
+```
+
+- Editor pane on top, results pane below, editor status bar at the bottom; taken from the
+  reference screenshot.
+- The results pane is hidden until the first execution (or Parse) in that editor.
+- Default split after first execution: editor 40 %, results 60 % †.
+- Left margin, from left: indicator margin (bookmarks), line numbers (off by default, option),
+  change-tracking bar (yellow = edited and unsaved, green = edited and saved; the screenshot
+  shows the yellow bar), outlining margin.
+- Zoom drop-down bottom-left of the editor pane: 20 %, 50 %, 70 %, 100 %, 150 %, 200 %, 400 %;
+  Ctrl+wheel zooms.
+
+### Tab title
+Screenshot evidence: `SQLQuery3.sql - SQ...T\userconnect (51))*`.
+
+Format: `<file name> - <server>.<database> (<login> (<spid>))` followed by `*` when modified and
+` (Executing...)` † prefix-less suffix when running.
+
+| State | Title |
+| --- | --- |
+| New, connected | `SQLQuery1.sql - srv01.Sales (sa (57))` |
+| Modified | `SQLQuery1.sql - srv01.Sales (sa (57))*` |
+| Disconnected | `SQLQuery1.sql - not connected` |
+| Executing | `SQLQuery1.sql - srv01.Sales (sa (57)) Executing...` † |
+| Saved file | `orders.sql - srv01.Sales (sa (57))` |
+
+- New editors are numbered `SQLQuery<n>.sql`, n starting at 1 per application session and never
+  reused in that session.
+- Elision and tooltip: SH-006. Tooltip for a saved file is its full path; for an unsaved one the
+  full title.
+- Which parts appear is configurable (DLG-010 ▸ Text Editor ▸ Editor Tab and Status Bar): include
+  database name, file name, login name, server name (all true by default).
+  `UNSPECIFIED (OQ-006)` for exact truncation rules.
+
+## 5. Controls
+
+| Control | Type | Label | Default | Enabled when | Behavior |
+| --- | --- | --- | --- | --- | --- |
+| Text editor | code editor | — | empty | always (also while executing) | QE-002. |
+| Split handle | drag handle above the vertical scrollbar | tooltip `Split` † | unsplit | always | Drag down to split the editor pane into two synchronized views of the same text; drag to the top to remove. |
+| Zoom | drop-down | `100 %` | 100 % | always | Per editor; not persisted. |
+| Splitter | horizontal drag bar | — | — | results pane visible | Double-click toggles between last position and 50/50 †. |
+| Results pane | tab control | QE-006 | hidden | after first run | Ctrl+R shows/hides. |
+| Editor status bar | status strip | QE-007 | visible | — | |
+
+## 6. Menus & context menus
+
+### Editor context menu (order and shortcuts from the reference screenshot)
+| # | Item | Shortcut | In TSDM |
+| --- | --- | --- | --- |
+| 1 | Cut | Ctrl+X | ✓ |
+| 2 | Copy | Ctrl+C | ✓ |
+| 3 | Paste | Ctrl+V | ✓ |
+| --- | | | |
+| 4 | Insert Snippet... | Ctrl+K, Ctrl+X | P2-007 (disabled before) |
+| 5 | Surround With... | Ctrl+K, Ctrl+S | P2-007 (disabled before) |
+| --- | | | |
+| 6 | Connection ▸ | | ✓ Connect, Disconnect, Disconnect All Queries, Change Connection... |
+| 7 | Open Server in Object Explorer | Alt+F8 | ✓ |
+| --- | | | |
+| 8 | Execute | F5 | ✓ |
+| 9 | Display Estimated Execution Plan | Ctrl+L | P2-001 |
+| 10 | IntelliSense Enabled | Ctrl+B, Ctrl+I | ✓ (check) |
+| — | Trace Query in Profiler | Ctrl+Alt+P | dropped |
+| — | Analyze Query in Tuning Advisor | | dropped |
+| — | Design Query in Editor... | Ctrl+Shift+Q | dropped |
+| --- | | | |
+| 11 | Include Actual Execution Plan | Ctrl+M | P2-001 (check) |
+| 12 | Include Live Query Statistics | | P2-001 (check) |
+| 13 | Include Client Statistics | Shift+Alt+S | ✓ (check) |
+| --- | | | |
+| 14 | Results To ▸ | | ✓ Results to Text, Results to Grid, Results to File |
+| --- | | | |
+| 15 | Properties Window | F4 | ✓ |
+| --- | | | |
+| 16 | Query Options... | | ✓ |
+
+### Tab context menu
+SH-006 §6.
+
+## 7. Behavior
+
+### Creating
+1. New Query (Ctrl+N, toolbar, OE node ▸ New Query): creates `SQLQuery<n>.sql`, connected per
+   SH-003 control 7, caret at line 1. The document is empty and unmodified.
+2. The source lists these ways to open an editor: toolbar New Query, File ▸ New ▸ Database
+   Engine Query, OE server or database ▸ New Query, opening a file, and commands that generate a
+   script into a new window (Script As, Select Top, Modify, templates).
+
+### Opening files
+1. File ▸ Open ▸ File (Ctrl+O), drag a file onto the window, command line, Recent Files.
+2. `.sql` → query editor. Connection: reuse the active editor's or OE-selected server's
+   connection parameters to open a new connection; if none, show DLG-001; if that is canceled,
+   the file opens **disconnected** †.
+3. Encoding detection order: BOM (UTF-8, UTF-16 LE/BE) → valid UTF-8 → fallback encoding from
+   options (default Windows-1252 †). The detected encoding and line-ending style are remembered
+   and reused on save.
+4. A file already open is activated rather than opened twice.
+5. Files over 10 MB open with a warning that IntelliSense and outlining are off †.
+6. If the file changes on disk while open: on next activation, prompt "This file has been
+   modified outside of the source editor. Do you want to reload it?" Yes / Yes to All / No / No
+   to All †.
+
+### Saving
+1. Ctrl+S on an unsaved document opens **Save File As**: native file chooser, default name = tab
+   file name, default folder = last used (initially `~/Documents/TSDM` †), type filter
+   `SQL Files (*.sql)`, `All Files (*)`.
+2. The dialog has an **Encoding...** button † (the reference reaches it through a drop-down on
+   Save, "Save with Encoding") opening **Advanced Save Options**:
+
+   ```
+   +-- Advanced Save Options --------------------------- [X] +
+   | Encoding:     [Unicode (UTF-8 with signature)        ▾] |
+   | Line endings: [Current Setting                       ▾] |
+   |                                       [ OK ] [ Cancel ] |
+   +---------------------------------------------------------+
+   ```
+   Encoding list: UTF-8 with signature, UTF-8 without signature, UTF-16 LE, UTF-16 BE, Western
+   European (Windows-1252) and the other single-byte code pages the runtime provides. Line
+   endings: `Current Setting`, `Windows (CR LF)`, `Macintosh (CR)`, `Unix (LF)` (the three
+   documented choices plus "keep").
+3. Defaults for new files: UTF-8 with signature †, line endings per Linux adaptation.
+4. Save failure (permissions, disk full): error box with the OS message; the document stays
+   modified.
+5. Saving does not touch the connection or the results.
+
+### Closing
+1. Unmodified → closes immediately (after the transaction check below).
+2. Modified → prompt "Save changes to the following items?" with a list containing the
+   document(s) and buttons **Yes**, **No**, **Cancel**. Option "Prompt to save unsaved T-SQL
+   query windows on close" (default on; documented) turns this off for never-saved query
+   windows.
+3. Open transaction check (documented option "Check for open transactions before closing T-SQL
+   query windows", default on): if the session's `@@TRANCOUNT > 0`, prompt "There are
+   uncommitted transactions. Do you wish to commit these transactions before closing the
+   window?" Yes (COMMIT) / No (ROLLBACK by disconnect) / Cancel. `UNSPECIFIED (OQ-036)` wording.
+4. Closing while executing: prompt "The query is currently executing. Do you want to cancel the
+   query?" Yes cancels then closes; No keeps the tab †.
+5. Closing the tab closes the editor's connection.
+
+### Split view
+Both panes show the same buffer with independent scroll and caret; F6 cycles editor pane(s) and
+results.
+
+### Printing
+Ctrl+P prints the editor text when the editor has focus, or the active results tab when the
+results pane has focus (documented). Uses the Printer font settings.
+
+## 8. Keyboard shortcuts
+Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+F4, Ctrl+P, Ctrl+R (toggle results pane), F6 /
+Shift+F6 (cycle panes), Shift+Alt+Enter (full screen), Ctrl+wheel (zoom), F4.
+
+## 9. SQL it runs
+- On connect: session setup from QE-008 (`SET` options), then the facts batch of DLG-001 §9.
+- On close with the transaction check: `SELECT @@TRANCOUNT;` then optionally `COMMIT TRANSACTION`
+  repeated until zero.
+
+## 10. Linux adaptation
+- **Line endings.** Existing files keep their style. New files default to `Unix (LF)`; option
+  "Default line endings for new files" in DLG-010 offers CR LF for teams sharing with Windows
+  users. `UNSPECIFIED (OQ-028)`.
+- **Paths** are case-sensitive; "already open" detection compares canonical paths (symlinks
+  resolved).
+- **File chooser** is the toolkit/portal dialog, so there is no split Save button; hence the
+  separate Encoding... button.
+- File-change detection uses inotify with a fallback to checking the modification time on
+  activation.
+
+## 11. Acceptance criteria
+- [ ] Ctrl+N with a connected server opens a tab titled `SQLQuery<n>.sql - <server>.<db> (<login> (<spid>))`.
+- [ ] Typing adds `*` to the title; saving removes it and replaces the file-name part with the saved name.
+- [ ] The second new query in a session is `SQLQuery2.sql` even if the first was closed.
+- [ ] The results pane is hidden until the first execution and toggles with Ctrl+R afterwards.
+- [ ] The right-click menu shows the 16 items of the table in order, with the dropped items absent.
+- [ ] Opening a UTF-16 LE file and saving it unchanged leaves it byte-identical.
+- [ ] Advanced Save Options lets the user save as UTF-8 without signature with LF endings; a hex dump confirms it.
+- [ ] Closing a modified editor shows the Yes/No/Cancel save prompt; Cancel keeps it open.
+- [ ] Closing an editor after `BEGIN TRAN` shows the uncommitted-transactions prompt; Yes commits.
+- [ ] Opening the same file twice activates the existing tab.
+- [ ] After `USE otherdb`, the tab title shows the new database.
+- [ ] Dragging the split handle shows two views of the same text.
+
+## 12. Dependencies
+SH-001, SH-004, SH-006, QE-002, QE-003, QE-005, QE-006, QE-007, DLG-001, DLG-010.
+
+## 13. Sources
+- https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio (screenshots `new-query.png`, `context-menu.png`, `context-menu-connections.png`, `context-menu-results.png`)
+- https://learn.microsoft.com/ssms/scripting/open-an-editor-sql-server-management-studio
+- https://learn.microsoft.com/ssms/scripting/manage-the-editor-and-view-mode
+- https://learn.microsoft.com/ssms/quickstarts/ssms-connect-query-sql-server (screenshot `query-results.png`: tab title, layout, status bar)
+- https://learn.microsoft.com/ssms/menu-help/save-as
+- https://learn.microsoft.com/ssms/menu-help/advanced-save-options
+- https://learn.microsoft.com/ssms/menu-help/save-changes
+- https://learn.microsoft.com/ssms/menu-help/options-query-execution (save prompt and open-transaction options)
+- https://learn.microsoft.com/ssms/solution/manage-files-with-encoding
+- https://learn.microsoft.com/ssms/scripting/print-code-and-results
