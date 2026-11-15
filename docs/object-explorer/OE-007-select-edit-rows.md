@@ -95,8 +95,10 @@ Criteria, SQL, Results). TSDM offers only one extra item at the end: `Edit Query
 6. **Delete.** Select rows by header, press Del → confirmation "You are about to delete `<k>`
    row(s). If you click Yes, you won't be able to undo these changes." Yes/No. One DELETE per row
    inside a single transaction.
-7. **NULL.** NULL shows as the word `NULL` in italic gray. Ctrl+0 sets the cell to NULL. Typing
-   the four letters NULL in a string column stores the text "NULL", not a null †.
+7. **NULL.** NULL shows as the word `NULL` in italics (documented: italics distinguish a null
+   from a string). Typing `NULL` in capital letters into a cell enters a null value
+   (documented); Ctrl+0 does the same. To store the literal text NULL the user types it in a
+   different case or edits it in the query editor †.
 8. **Type handling.** Strings longer than the cell show with an ellipsis and edit in a popup
    editor for text over 256 chars or containing line breaks. `varbinary`/`image` show as
    `<Binary data>` and are read-only. `xml`, `geography`, `geometry`, `hierarchyid`,
@@ -168,7 +170,7 @@ None.
 - [ ] Deleting two selected rows asks for confirmation and removes both.
 - [ ] A constraint violation shows the server error and keeps the row in edit mode.
 - [ ] Identity and computed columns cannot be edited.
-- [ ] NULL cells display `NULL`; Ctrl+0 sets a nullable cell to NULL.
+- [ ] NULL cells display `NULL` in italics; typing `NULL` in capitals or pressing Ctrl+0 sets a nullable cell to NULL.
 - [ ] Editing a row in a table with no key and duplicate rows is refused with the multi-row message and changes nothing.
 - [ ] Closing the tab with a pending row edit prompts to save.
 
@@ -179,4 +181,6 @@ OE-004, QE-001, QE-003, RS-001, DLG-010.
 - https://learn.microsoft.com/ssms/menu-help/options-sql-server-object-explorer-commands (Edit Top / Select Top values)
 - https://learn.microsoft.com/ssms/menu-help/options-sql-server-object-explorer-scripting (Edit command scope)
 - https://learn.microsoft.com/ssms/tutorials/scripting-ssms (screenshot `scripttable.png`: menu labels)
-- https://learn.microsoft.com/ssms/visual-db-tools/visual-database-tools (results pane editing topics: add, delete, edit rows; null values)
+- https://learn.microsoft.com/ssms/visual-db-tools/edit-rows-in-the-results-pane-visual-database-tools (commit on leaving the row; typing NULL)
+- https://learn.microsoft.com/ssms/visual-db-tools/rules-for-updating-results-visual-database-tools
+- https://learn.microsoft.com/ssms/visual-db-tools/visual-database-tools

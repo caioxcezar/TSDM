@@ -1,0 +1,198 @@
+# DLG-007 Login (New and Properties)
+
+## 1. ID & name
+`DLG-007` Login - New / Login Properties dialog
+
+## 2. Purpose
+Creates a server login or edits an existing one: authentication type, password policy, default
+database and language, server roles, database user mapping, securables, status.
+
+## 3. Phase / Priority
+Phase 1. Priority: must for General (SQL authentication logins), Server Roles, User Mapping,
+Status. Should for Securables. Could for certificate/asymmetric key/credential mapping.
+
+## 4. Layout
+Task dialog (DLG-002). Title `Login - New` or `Login Properties - <name>`. Pages (documented):
+**General**, **Server Roles**, **User Mapping**, **Securables**, **Status**.
+
+### General
+```
+| Login name: [                                        ] [ Search... ]            |
+| ( ) Windows authentication                                                      |
+| (•) SQL Server authentication                                                   |
+|       Password:          [••••••••••                 ]                          |
+|       Confirm password:  [••••••••••                 ]                          |
+|       [ ] Specify old password                                                  |
+|           Old password:  [                           ]                          |
+|       [x] Enforce password policy                                               |
+|       [x] Enforce password expiration                                           |
+|       [x] User must change password at next login                               |
+| ( ) Mapped to certificate      [                              ▾]                |
+| ( ) Mapped to asymmetric key   [                              ▾]                |
+| [ ] Map to Credential          [                              ▾] [ Add ]        |
+|     Mapped Credentials  +---------------+-----------+                           |
+|                         | Credential    | Provider  |             [ Remove ]    |
+|                         +---------------+-----------+                           |
+| Default database: [master                             ▾]                        |
+| Default language: [<default>                          ▾]                        |
+```
+
+### Server Roles
+```
+| Server role is used to grant server-wide security privileges to a user.         |
+| Server roles:                                                                   |
+|   [ ] bulkadmin   [ ] dbcreator   [ ] diskadmin   [ ] processadmin              |
+|   [x] public      [ ] securityadmin  [ ] serveradmin  [ ] setupadmin            |
+|   [ ] sysadmin    (+ user-defined server roles)                                 |
+```
+(one check box per line in the real layout; documented fixed roles in this alphabetical order)
+
+### User Mapping
+```
+| Users mapped to this login:                                                     |
+| +-----+-----------+----------+----------------+                                 |
+| | Map | Database  | User     | Default Schema |                                 |
+| | [ ] | master    |          |                |                                 |
+| | [x] | Sales     | appuser  | dbo        [...]|                                |
+| +-----+-----------+----------+----------------+                                 |
+| [ ] Guest account enabled for: Sales                                            |
+| Database role membership for: Sales                                             |
+|   [ ] db_accessadmin  [ ] db_backupoperator  [x] db_datareader ...  [x] public  |
+```
+
+### Securables
+```
+| Login name: appuser                                    [ Search... ]            |
+| Securables:                                                                     |
+| +----------------------+-----------+                                            |
+| | Name                 | Type      |                                            |
+| | srv01                | Server    |                                            |
+| +----------------------+-----------+                                            |
+| Permissions for srv01:                                                          |
+| [Explicit] [Effective]                                                          |
+| +---------------------------+---------+-------+------------+------+             |
+| | Permission                | Grantor | Grant | With Grant | Deny |             |
+| | Connect SQL               | sa      | [x]   | [ ]        | [ ]  |             |
+| | View any database         |         | [ ]   | [ ]        | [ ]  |             |
+| +---------------------------+---------+-------+------------+------+             |
+```
+
+### Status
+```
+| Settings                                                                        |
+|   Permission to connect to database engine:   (•) Grant   ( ) Deny              |
+|   Login:                                      (•) Enabled ( ) Disabled          |
+| Status                                                                          |
+|   SQL Server authentication:                                                    |
+|   [ ] Login is locked out                                                       |
+```
+
+## 5. Controls
+
+### General
+| Control | Type | Label | Default (new) | Enabled when | Behavior |
+| --- | --- | --- | --- | --- | --- |
+| Login name | text | `Login name:` | empty | new login only | Required. Read-only for existing logins (rename is done from the tree). |
+| Search... | button | `Search...` | — | Windows authentication selected | See Linux adaptation: hidden. |
+| Windows authentication | radio | same | reference default | new login only | For a domain principal `DOMAIN\name`. |
+| SQL Server authentication | radio | same | **selected** (Linux adaptation) | new login only | Enables the password group. |
+| Password / Confirm password | password boxes | same | empty | SQL authentication | Must match. For existing logins both show a fixed mask; editing either marks the password as changed. |
+| Specify old password | check + password | same | off | existing login, password changed | Sends `OLD_PASSWORD`. |
+| Enforce password policy | check | same | on | SQL authentication | `CHECK_POLICY`. |
+| Enforce password expiration | check | same | on | policy on | `CHECK_EXPIRATION`. |
+| User must change password at next login | check | same | on | expiration on | `MUST_CHANGE`. |
+| Mapped to certificate / asymmetric key | radio + drop-down | same | off | new login only (could) | Lists `sys.certificates` / `sys.asymmetric_keys` of master. |
+| Map to Credential + Add / Remove + grid | check, drop-down, buttons, grid | same | off | could | |
+| Default database | drop-down | `Default database:` | `master` | always | All databases. |
+| Default language | drop-down | `Default language:` | `<default>` | always | `sys.syslanguages` aliases. |
+
+### Other pages
+| Control | Behavior |
+| --- | --- |
+| Server role check boxes | `public` is checked and disabled. Others add/drop role membership. User-defined roles follow the fixed ones. |
+| Map check box | Checking creates a database user (name defaults to the login name; editable in the User cell). Unchecking drops the user (confirmation on OK lists users to be dropped †). |
+| Default Schema cell + `[...]` | Text with a schema browse dialog; empty = `dbo`. |
+| Guest account enabled for | Read-only indicator for the selected database. |
+| Database role membership | Check list of the selected database's roles; `public` checked and disabled. |
+| Securables Search... | Dialog "Add Objects": `(•) Specific objects...` / `( ) All objects of the types...` / `( ) The server '<name>'`; then Select Objects (object types: Endpoints, Logins, Servers, Availability Groups, Server roles; names text box, Check Names, Browse...). |
+| Explicit / Effective tabs | Explicit: editable Grant / With Grant / Deny check boxes. Effective: read-only list of effective permissions. Checking With Grant also checks Grant; Deny clears the other two. |
+| Permission to connect | Grant/Deny `CONNECT SQL`. |
+| Login Enabled/Disabled | `ALTER LOGIN … ENABLE/DISABLE`. |
+| Login is locked out | Shown checked when locked; unchecking unlocks (requires a password change or policy off, per engine rules). Disabled when not locked. |
+
+## 6. Menus & context menus
+Script menu (DLG-002).
+
+## 7. Behavior
+1. New: Logins ▸ New Login.... Properties: login ▸ Properties or double-click.
+2. Validation: name required; passwords match; password required unless policy rules allow
+   blank (engine decides; a blank password asks "A blank password is a security risk. Continue?"
+   Yes/No †).
+3. OK order for a new login: `CREATE LOGIN` → server role membership → per mapped database:
+   `CREATE USER`, default schema, role membership → securables grants → status.
+4. For existing logins only differences are executed.
+5. Failure in the middle: error box lists the failing statement; earlier statements stay
+   applied; the dialog remains open with remaining changes pending †.
+6. Passwords are never included in clear text in scripts produced by **Script** for existing
+   logins; for new logins the script contains the typed password in an `N'…'` literal (as the
+   action would send it) and a comment warns about it †.
+7. Databases the current login cannot access are listed in User Mapping but disabled.
+8. A login mapped to a Windows principal on an engine that does not support integrated
+   authentication fails on OK with the server's error.
+
+## 8. Keyboard shortcuts
+DLG-002.
+
+## 9. SQL it runs
+Read: `sys.server_principals`, `sys.sql_logins` (`is_policy_checked`, `is_expiration_checked`,
+`LOGINPROPERTY(name,'IsLocked')`, `'IsMustChange'`), `sys.server_role_members`,
+`sys.server_permissions`, `sys.databases`; per database `sys.database_principals` (join on
+`sid`), `sys.database_role_members`, `sys.schemas`; `sys.fn_my_permissions` /
+`EXECUTE AS LOGIN` + `fn_my_permissions` for the Effective tab.
+
+Write:
+```sql
+CREATE LOGIN [appuser] WITH PASSWORD = N'…' MUST_CHANGE, DEFAULT_DATABASE = [Sales],
+    DEFAULT_LANGUAGE = [us_english], CHECK_EXPIRATION = ON, CHECK_POLICY = ON;
+ALTER SERVER ROLE [dbcreator] ADD MEMBER [appuser];
+USE [Sales];
+CREATE USER [appuser] FOR LOGIN [appuser] WITH DEFAULT_SCHEMA = [dbo];
+ALTER ROLE [db_datareader] ADD MEMBER [appuser];
+USE [master];
+GRANT VIEW ANY DATABASE TO [appuser];
+DENY CONNECT SQL TO [appuser];
+ALTER LOGIN [appuser] DISABLE;
+ALTER LOGIN [appuser] WITH PASSWORD = N'new' OLD_PASSWORD = N'old';
+ALTER LOGIN [appuser] WITH PASSWORD = N'new' UNLOCK;
+```
+
+## 10. Linux adaptation
+- The reference's **Search...** button opens the Windows "Select User or Group" picker. That
+  does not exist on Linux: the button is hidden and Windows-authentication logins are entered as
+  text (`DOMAIN\user` or `user@realm`). A hint under the field says "Enter the domain account as
+  DOMAIN\name."
+- SQL Server authentication is the pre-selected radio for new logins.
+
+## 11. Acceptance criteria
+- [ ] Logins ▸ New Login... opens `Login - New` with pages General, Server Roles, User Mapping, Securables, Status.
+- [ ] With SQL Server authentication selected, password fields and the three policy check boxes are enabled, all three checked by default.
+- [ ] Unchecking Enforce password policy disables and unchecks the two dependent boxes.
+- [ ] Mismatched passwords block OK with a message.
+- [ ] OK creates the login; it appears under Security ▸ Logins.
+- [ ] Checking `dbcreator` adds the login to that role; `public` cannot be unchecked.
+- [ ] Mapping the login to a database creates a user there with the chosen default schema and role membership.
+- [ ] Status ▸ Disabled disables the login and the tree icon shows the disabled badge after refresh.
+- [ ] Script for a new login produces `CREATE LOGIN` plus the role and user statements in the documented order.
+- [ ] Opening an existing login shows its roles, mappings and status; changing only the default database scripts a single `ALTER LOGIN … WITH DEFAULT_DATABASE`.
+- [ ] No Windows principal picker is shown.
+
+## 12. Dependencies
+DLG-002, OE-004.
+
+## 13. Sources
+- https://learn.microsoft.com/sql/relational-databases/security/authentication-access/create-a-login
+- https://learn.microsoft.com/sql/relational-databases/security/permissions-or-securables-page
+- https://learn.microsoft.com/ssms/object/select-objects-object-explorer
+- https://learn.microsoft.com/ssms/object/select-object-types-object-explorer
+- https://learn.microsoft.com/ssms/object/add-objects
+- https://learn.microsoft.com/ssms/object/browse-for-objects-object-explorer
