@@ -1,0 +1,298 @@
+# Backlog
+
+Proposed issues, grouped by epic. Nothing here has been created on GitHub.
+
+- **#** is a local key used only for the "Depends on" column; replace with real issue numbers
+  when creating them.
+- **Size**: S ≈ half a day, M ≈ one day, L ≈ two days. Nothing is larger than L; bigger work was
+  split.
+- **Priority**: must / should / could, taken from the spec.
+- Each issue should link its spec and copy the relevant acceptance criteria from it.
+- Issues assume two foundations exist that are not UI specs: an application skeleton with a UI
+  toolkit, and a database driver layer (connect, execute, cancel, streaming rows, messages).
+  They are listed first as `F-` items because everything depends on them.
+
+## Epic 0: Foundations
+
+| # | Issue title | Spec ID(s) | Phase | Priority | Depends on | Size |
+| --- | --- | --- | --- | --- | --- | --- |
+| F-01 | Choose UI toolkit, language and driver stack; record the decision | SH-001, DLG-001 | 1 | must | — | M |
+| F-02 | Application skeleton: process start, single main window, logging, XDG paths | SH-001 | 1 | must | F-01 | M |
+| F-03 | Settings store (`settings.json`, defaults, unknown-key preservation, corrupt-file recovery) | DLG-010 | 1 | must | F-02 | M |
+| F-04 | Driver layer: open/close connection with encryption options and timeouts | DLG-001 | 1 | must | F-01 | L |
+| F-05 | Driver layer: execute batch with streamed result sets, messages, row counts | QE-003 | 1 | must | F-04 | L |
+| F-06 | Driver layer: cancel, execution timeout, connection-loss detection | QE-003 | 1 | must | F-05 | M |
+| F-07 | Command registry: named commands, enabled state, scopes | SH-002, SH-007 | 1 | must | F-02 | M |
+| F-08 | Original icon set, first pass (placeholder glyphs for every key in OE-003) | OE-003 | 1 | must | F-01 | M |
+| F-09 | Test rig: containerized engine instance and UI test harness in CI | — | 1 | must | F-04 | L |
+
+## Epic 1: Shell
+
+| # | Issue title | Spec ID(s) | Phase | Priority | Depends on | Size |
+| --- | --- | --- | --- | --- | --- | --- |
+| S-01 | Main window frame: title rules, size/position persistence | SH-001 | 1 | must | F-02, F-03 | M |
+| S-02 | Menu bar with File, Edit, View, Tools, Window, Help wired to the command registry | SH-002 | 1 | must | F-07 | L |
+| S-03 | Query menu: dynamic visibility and items | SH-002 | 1 | must | S-02, Q-01 | S |
+| S-04 | Recent Files list with missing-file handling | SH-002 | 1 | should | S-02, Q-04 | S |
+| S-05 | Window menu: document list, Windows... dialog | SH-002 | 1 | should | S-02, S-12 | M |
+| S-06 | Help menu and About box | SH-002 | 1 | should | S-02 | S |
+| S-07 | Toolbar container: rows, grips, overflow chevron, visibility menu | SH-001, SH-003 | 1 | must | S-01 | M |
+| S-08 | Standard toolbar buttons and enabled states | SH-003 | 1 | must | S-07, F-07 | M |
+| S-09 | Standard toolbar Find box (plain forward search, history) | SH-003 | 1 | should | S-08, Q-02 | S |
+| S-10 | Application status bar: state text, Ln/Col/Ch, INS/OVR | SH-005 | 1 | must | S-01, Q-02 | S |
+| S-11 | Docking: tool window frame, dock left/right/bottom, close, reopen from View | SH-006 | 1 | must | S-01 | L |
+| S-12 | Document well: tabs, activate, close, modified marker, active-files drop-down | SH-006 | 1 | must | S-01 | L |
+| S-13 | Auto-hide tool windows and Auto Hide All | SH-006 | 1 | must | S-11 | M |
+| S-14 | Drag to re-dock with dock guides and preview | SH-006 | 1 | must | S-11 | L |
+| S-15 | Floating tool and document windows | SH-006 | 1 | should | S-14 | M |
+| S-16 | Tab groups: new horizontal/vertical, move between groups | SH-006 | 1 | should | S-12 | M |
+| S-17 | Tab context menu, pin tab, Copy Full Path, Open Containing Folder | SH-006 | 1 | should | S-12 | M |
+| S-18 | Layout persistence and Reset Window Layout | SH-006 | 1 | must | S-11, S-12, F-03 | M |
+| S-19 | Ctrl+Tab navigator overlay | SH-006 | 1 | should | S-12 | M |
+| S-20 | Full screen toggle | SH-001, SH-006 | 1 | should | S-01 | S |
+| S-21 | Key binding engine: scopes, two-step chords, status messages | SH-007 | 1 | must | F-07 | L |
+| S-22 | Default key map tables 7.1–7.5 and 7.9 | SH-007 | 1 | must | S-21 | M |
+| S-23 | Query shortcuts (Alt+F1, Ctrl+0–9) | SH-007 | 1 | should | S-21, Q-10 | S |
+| S-24 | Property grid control (categorized/alphabetical, description pane, editors) | SH-008 | 1 | must | F-01 | L |
+| S-25 | Properties window for the current query connection | SH-008 | 1 | should | S-24, S-11, Q-13 | M |
+| S-26 | Startup options and startup flow | SH-001 | 1 | must | S-01, C-01, F-03 | S |
+| S-27 | Command-line arguments and opening files at startup | SH-001 | 1 | should | S-01, Q-04 | S |
+| S-28 | Light and dark themes, follow desktop setting | SH-001 | 1 | should | S-01 | M |
+| S-29 | Close flow: combined save prompt and transaction check on exit | SH-001 | 1 | must | Q-05, Q-12 | S |
+| S-30 | Output window with channel selector | SH-002, DLG-010 | 1 | should | S-11 | M |
+| S-31 | `.desktop` file and MIME registration for `.sql` / `.sqlplan` | SH-001 | 1 | should | S-27 | S |
+
+## Epic 2: Connection
+
+| # | Issue title | Spec ID(s) | Phase | Priority | Depends on | Size |
+| --- | --- | --- | --- | --- | --- | --- |
+| C-01 | Connect dialog: collapsed Login form with SQL login authentication | DLG-001 | 1 | must | F-04 | L |
+| C-02 | Encryption, Trust server certificate, Host name in certificate | DLG-001 | 1 | must | C-01 | M |
+| C-03 | Connect flow: validation, progress, cancel, error box, certificate retry | DLG-001, DLG-002 | 1 | must | C-01, D-03 | M |
+| C-04 | Server MRU with per-server recall and Delete-key removal | DLG-001 | 1 | must | C-01, F-03 | M |
+| C-05 | Remember password via Secret Service keyring | DLG-001 | 1 | must | C-01 | M |
+| C-06 | Options expander and Connection Properties tab (database, timeouts, packet size, Reset All) | DLG-001 | 1 | must | C-01 | M |
+| C-07 | Custom status bar color selection | DLG-001, QE-007 | 1 | should | C-06 | S |
+| C-08 | Additional Connection Parameters tab | DLG-001 | 1 | should | C-06 | S |
+| C-09 | Kerberos authentication via ticket cache | DLG-001 | 1 | should | C-01 | L |
+| C-10 | Change-password flow for expired or must-change logins | DLG-001 | 1 | should | C-03 | S |
+| C-11 | Browse server for database | DLG-001 | 1 | could | C-06 | S |
+| C-12 | Always Encrypted tab | DLG-001 | 1 | could | C-06 | M |
+| C-13 | Entra MFA (browser and device code) | DLG-001 | 1 | could | C-01 | L |
+| C-14 | Entra Password, Service Principal, Managed Identity, Default | DLG-001 | 1 | could | C-13 | M |
+
+## Epic 3: Object Explorer
+
+| # | Issue title | Spec ID(s) | Phase | Priority | Depends on | Size |
+| --- | --- | --- | --- | --- | --- | --- |
+| O-01 | Object Explorer window, toolbar, server root node, connect/disconnect | OE-001 | 1 | must | S-11, C-03 | M |
+| O-02 | Lazy-loading tree infrastructure: placeholder, Stop, Refresh, error handling | OE-001 | 1 | must | O-01 | L |
+| O-03 | Databases folder: system databases, snapshots, state suffixes | OE-002 | 1 | must | O-02 | M |
+| O-04 | Tables and Views folders with system subfolders | OE-002 | 1 | must | O-03 | M |
+| O-05 | Table children: Columns (with PK/FK/type text), Keys, Constraints | OE-002 | 1 | must | O-04 | M |
+| O-06 | Table children: Triggers, Indexes, Statistics | OE-002 | 1 | must | O-04 | M |
+| O-07 | Programmability: procedures, functions, parameters | OE-002 | 1 | must | O-03 | M |
+| O-08 | Programmability: types, sequences, database triggers, static system lists | OE-002 | 1 | should | O-07 | M |
+| O-09 | Database Security (users, roles, schemas), Synonyms, Storage | OE-002 | 1 | must | O-03 | M |
+| O-10 | Server Security (logins, server roles, credentials) | OE-002 | 1 | must | O-02 | S |
+| O-11 | Server Objects and Management (XEvent sessions, error logs) | OE-002 | 1 | should | O-02 | M |
+| O-12 | Icon mapping with state badges | OE-003 | 1 | must | O-03, F-08 | M |
+| O-13 | Final icon artwork, light/dark, HiDPI | OE-003 | 1 | should | O-12 | L |
+| O-14 | Context menu framework and menus for server, Databases, database | OE-004 | 1 | must | O-03, F-07 | M |
+| O-15 | Context menus for table, view and table child nodes | OE-004 | 1 | must | O-14, O-05 | M |
+| O-16 | Context menus for programmability and security nodes | OE-004 | 1 | must | O-14, O-07, O-09 | M |
+| O-17 | In-place rename with confirmation option | OE-004 | 1 | should | O-14 | M |
+| O-18 | New-object templates opened in a query editor | OE-004, OE-006 | 1 | should | O-14, Q-01 | M |
+| O-19 | View Dependencies dialog | OE-004 | 1 | should | O-15 | M |
+| O-20 | Index and trigger actions (rebuild, reorganize, disable, enable) | OE-004 | 1 | should | O-15 | S |
+| O-21 | Take Offline / Bring Online | OE-004 | 1 | should | O-14 | S |
+| O-22 | Execute Stored Procedure dialog | OE-004 | 1 | should | O-16, Q-10 | M |
+| O-23 | Error log viewer tab | OE-002, OE-004 | 1 | should | O-11, S-12 | M |
+| O-24 | Filter Settings dialog and filtered folder state (Name, Schema) | OE-005 | 1 | must | O-04 | M |
+| O-25 | Filter: remaining operators, Owner and Creation Date | OE-005 | 1 | should | O-24 | S |
+| O-26 | Scripter core: identifier quoting, headers, USE, batches, options model | OE-006 | 1 | must | F-05, F-03 | M |
+| O-27 | Scripter: tables (columns, identity, defaults, PK, checks) | OE-006 | 1 | must | O-26 | L |
+| O-28 | Scripter: indexes, foreign keys, triggers, extended properties | OE-006 | 1 | must | O-27 | L |
+| O-29 | Scripter: modules (CREATE/ALTER/DROP for views, procedures, functions, triggers) | OE-006 | 1 | must | O-26 | M |
+| O-30 | Scripter: DML skeletons (SELECT, INSERT, UPDATE, DELETE, EXECUTE) | OE-006 | 1 | must | O-26 | M |
+| O-31 | Scripter: database, login, user, role, schema | OE-006 | 1 | must | O-26 | M |
+| O-32 | Scripter: remaining object types | OE-006 | 1 | should | O-26 | M |
+| O-33 | Script As menus and targets (new window, file, clipboard) | OE-006 | 1 | must | O-27, O-29, O-30, Q-01 | M |
+| O-34 | Select Top n Rows command | OE-007 | 1 | must | O-15, Q-10 | S |
+| O-35 | Edit Top n Rows: read-only grid tab with navigation strip | OE-007 | 1 | should | O-15, R-01 | M |
+| O-36 | Edit Top n Rows: cell editing, row commit, NULL entry | OE-007 | 1 | should | O-35 | L |
+| O-37 | Edit Top n Rows: insert and delete rows, keyless-table safety | OE-007 | 1 | should | O-36 | M |
+| O-38 | Drag object names into the editor | OE-001 | 1 | should | O-04, Q-02 | S |
+| O-39 | Hide system objects option | OE-001, DLG-010 | 1 | should | O-04, D-20 | S |
+| O-40 | Object Explorer Details: tab, list, navigation, sync with tree | OE-008 | 1 | should | O-04, S-12 | L |
+| O-41 | OED: column chooser, sorting, persistence | OE-008 | 1 | should | O-40 | M |
+| O-42 | OED: property pane with copy commands | OE-008 | 1 | should | O-40 | M |
+| O-43 | OED: multi-select Script As and Delete | OE-008 | 1 | should | O-40, O-33, D-22 | M |
+| O-44 | OED: object search | OE-008 | 1 | could | O-40 | M |
+| O-45 | Group by schema toggle | OE-002 | 1 | could | O-04 | M |
+| O-46 | Object Explorer query logging to the Output window | OE-001 | 1 | could | O-02, S-30 | S |
+
+## Epic 4: Query Editor
+
+| # | Issue title | Spec ID(s) | Phase | Priority | Depends on | Size |
+| --- | --- | --- | --- | --- | --- | --- |
+| Q-01 | Query editor document: layout, tab title, numbering, new query | QE-001 | 1 | must | S-12, C-03 | M |
+| Q-02 | Code editor component: text buffer, caret, selection, undo, margins | QE-002 | 1 | must | F-01 | L |
+| Q-03 | T-SQL tokenizer and default colors | QE-002 | 1 | must | Q-02 | L |
+| Q-04 | Open and save files with encoding and line-ending detection | QE-001 | 1 | must | Q-01 | M |
+| Q-05 | Save prompts, Advanced Save Options, external-change reload | QE-001 | 1 | must | Q-04 | M |
+| Q-06 | Editor context menu | QE-001 | 1 | must | Q-01, F-07 | S |
+| Q-07 | Comment, uncomment, indent, outdent, change case | QE-002 | 1 | must | Q-02 | S |
+| Q-08 | Line numbers, word wrap, white space, zoom, go to line | QE-002 | 1 | must | Q-02 | M |
+| Q-09 | Batch splitter (separator, `GO n`, literals and comments, line offsets) | QE-003 | 1 | must | — | M |
+| Q-10 | Execute flow: selection vs. whole text, state changes, streaming | QE-003 | 1 | must | Q-01, Q-09, F-05 | L |
+| Q-11 | Cancel and execution timeout | QE-003 | 1 | must | Q-10, F-06 | S |
+| Q-12 | Parse; open-transaction check on close | QE-003, QE-001 | 1 | must | Q-10 | S |
+| Q-13 | Per-editor connection: connect, disconnect, change, disconnect all | QE-005 | 1 | must | Q-01, C-03 | M |
+| Q-14 | Available Databases selector and database-change tracking | QE-005, SH-004 | 1 | must | Q-13 | M |
+| Q-15 | SQL Editor toolbar | SH-004 | 1 | must | S-07, Q-10, Q-14 | M |
+| Q-16 | Editor status bar with color coding | QE-007 | 1 | must | Q-10, C-07 | M |
+| Q-17 | Results pane container: tabs, splitter, show/hide, destinations | QE-006 | 1 | must | Q-10 | M |
+| Q-18 | Disk-backed row store for results | QE-006 | 1 | must | F-05 | L |
+| Q-19 | Query Options dialog: Execution ▸ General and session SET application | QE-008 | 1 | must | Q-13 | M |
+| Q-20 | Query Options: Advanced and ANSI pages | QE-008 | 1 | must | Q-19 | M |
+| Q-21 | Query Options: Results ▸ Grid and Text pages | QE-008 | 1 | should | Q-19, R-01 | M |
+| Q-22 | Outlining regions | QE-002 | 1 | should | Q-03 | M |
+| Q-23 | Brace and keyword-pair matching | QE-002 | 1 | must | Q-03 | S |
+| Q-24 | Bookmarks and Bookmarks window | QE-002 | 1 | should | Q-02 | M |
+| Q-25 | Column selection and multi-line typing | QE-002 | 1 | should | Q-02 | M |
+| Q-26 | Incremental search and navigate backward/forward | QE-002 | 1 | should | Q-02 | M |
+| Q-27 | Split editor view | QE-001 | 1 | should | Q-02 | M |
+| Q-28 | Printing of editor text and results | QE-001, RS-001 | 1 | could | Q-01 | M |
+| Q-29 | IntelliSense metadata cache on a background connection | QE-004 | 1 | must | Q-13 | L |
+| Q-30 | Completion list: keywords and object names by context | QE-004 | 1 | must | Q-29, Q-03 | L |
+| Q-31 | Completion: columns via alias resolution, Complete Word | QE-004 | 1 | must | Q-30 | L |
+| Q-32 | IntelliSense toggle, Refresh Local Cache, size limit | QE-004 | 1 | must | Q-30 | S |
+| Q-33 | Quick Info tooltips | QE-004 | 1 | should | Q-29 | M |
+| Q-34 | Parameter Info | QE-004 | 1 | should | Q-29 | M |
+| Q-35 | Error squiggles and Error List window | QE-004 | 1 | should | Q-31 | L |
+| Q-36 | Open Server in Object Explorer | QE-005 | 1 | should | Q-13, O-03 | S |
+| Q-37 | Client Statistics tab | QE-006 | 1 | should | Q-17 | M |
+| Q-38 | Reconnect on execute after connection loss | QE-003 | 1 | should | Q-11, Q-13 | S |
+
+## Epic 5: Results
+
+| # | Issue title | Spec ID(s) | Phase | Priority | Depends on | Size |
+| --- | --- | --- | --- | --- | --- | --- |
+| R-01 | Virtualized results grid: headers, row numbers, streaming | RS-001 | 1 | must | Q-17, Q-18 | L |
+| R-02 | Cell rendering by data type, NULL display | RS-001 | 1 | must | R-01 | M |
+| R-03 | Selection model (cells, rows, columns, multi-range, keyboard) | RS-001 | 1 | must | R-01 | M |
+| R-04 | Column resize, auto-fit, data-type tooltip | RS-001 | 1 | must | R-01 | S |
+| R-05 | Multiple result sets layout with splitters | QE-006, RS-001 | 1 | must | R-01 | M |
+| R-06 | Copy and Copy with Headers | RS-002 | 1 | must | R-03 | M |
+| R-07 | Save Results As CSV with headers option and encoding | RS-002 | 1 | must | R-01 | M |
+| R-08 | Additional save formats (tab text, JSON, Markdown, XML, spreadsheet) | RS-002 | 1 | could | R-07 | L |
+| R-09 | XML/JSON cell links opening in a viewer tab | RS-001 | 1 | should | R-02, S-12 | M |
+| R-10 | Messages tab: formats, error coloring, line translation, navigation | RS-004 | 1 | must | Q-17, Q-09 | M |
+| R-11 | Results to Text: column-aligned formatter | RS-003 | 1 | must | Q-17 | M |
+| R-12 | Results to Text: delimited formats and options | RS-003 | 1 | should | R-11, Q-21 | S |
+| R-13 | Results to File | RS-003 | 1 | should | R-11 | S |
+| R-14 | Grid zoom and Grid Results font setting | RS-001 | 1 | could | R-01, D-19 | S |
+
+## Epic 6: Dialogs
+
+| # | Issue title | Spec ID(s) | Phase | Priority | Depends on | Size |
+| --- | --- | --- | --- | --- | --- | --- |
+| D-01 | Task dialog frame: page list, connection and progress panels, OK/Cancel | DLG-002 | 1 | must | F-01, F-04 | L |
+| D-02 | Script button with targets and change tracking hook | DLG-002 | 1 | must | D-01, Q-01 | M |
+| D-03 | Standard error box with nested details and copy | DLG-002 | 1 | must | F-01 | S |
+| D-04 | Wizard frame with step list and execution page | DLG-002 | 1 | must | F-01 | M |
+| D-05 | Server folder/file picker | DLG-005 | 1 | should | D-01 | M |
+| D-06 | Server Properties: General page | DLG-003 | 1 | must | D-01, S-24, O-14 | S |
+| D-07 | Server Properties: Memory, Connections, Database Settings | DLG-003 | 1 | should | D-06, D-02 | L |
+| D-08 | Server Properties: Security and Advanced | DLG-003 | 1 | should | D-06, D-02 | M |
+| D-09 | Database Properties: General and Files | DLG-004 | 1 | must | D-01, S-24, O-14 | L |
+| D-10 | Database Properties: Options page | DLG-004 | 1 | must | D-09, D-02 | L |
+| D-11 | Database Properties: Filegroups and Extended Properties | DLG-004 | 1 | should | D-09 | M |
+| D-12 | New Database: General page and create | DLG-005 | 1 | must | D-01, D-02 | L |
+| D-13 | New Database: Options, Filegroups, autogrowth sub-dialog | DLG-005 | 1 | should | D-12, D-10 | M |
+| D-14 | Table Properties: General and Storage | DLG-006 | 1 | must | D-01, S-24, O-15 | M |
+| D-15 | Table Properties: Extended Properties, Change Tracking | DLG-006 | 1 | should | D-14 | S |
+| D-16 | Login dialog: General page (create and edit SQL logins) | DLG-007 | 1 | must | D-01, D-02, O-16 | L |
+| D-17 | Login dialog: Server Roles and Status | DLG-007 | 1 | must | D-16 | M |
+| D-18 | Login dialog: User Mapping | DLG-007 | 1 | must | D-16 | L |
+| D-19 | Options dialog frame, search, Fonts and Colors | DLG-010 | 1 | must | F-03, Q-03 | L |
+| D-20 | Options: Environment (General, Startup, Tabs and Windows) | DLG-010 | 1 | must | D-19 | M |
+| D-21 | Options: Keyboard page with rebinding and Query Shortcuts | DLG-010, SH-007 | 1 | must | D-19, S-21 | L |
+| D-22 | Delete Object dialog | DLG-011 | 1 | must | D-01, O-14 | M |
+| D-23 | Options: Text Editor pages | DLG-010 | 1 | should | D-19, Q-08 | M |
+| D-24 | Options: Query Execution and Query Results defaults | DLG-010, QE-008 | 1 | must | D-19, Q-20 | M |
+| D-25 | Options: Object Explorer (Commands, Scripting), Designers, Output Window | DLG-010 | 1 | must | D-19, S-24 | M |
+| D-26 | Table Designer: document tab, column grid, type list | DLG-008 | 1 | must | S-12, O-15 | L |
+| D-27 | Table Designer: Column Properties pane | DLG-008 | 1 | must | D-26, S-24 | L |
+| D-28 | Table Designer: primary key, save new table with name prompt | DLG-008 | 1 | must | D-26 | M |
+| D-29 | Table Designer: change script for in-place alterations | DLG-008 | 1 | must | D-28 | L |
+| D-30 | Table Designer: table re-creation path and safety options | DLG-008 | 1 | must | D-29 | L |
+| D-31 | Table Designer: menu, toolbar, Generate Change Script | DLG-008 | 1 | should | D-29, S-02 | M |
+| D-32 | Table Designer: Relationships dialog | DLG-008 | 1 | should | D-29 | L |
+| D-33 | Table Designer: Indexes/Keys and Check Constraints dialogs | DLG-008 | 1 | should | D-29 | L |
+| D-34 | Generate Scripts: Introduction and Choose Objects | DLG-009 | 1 | must | D-04, O-14 | M |
+| D-35 | Generate Scripts: Set Scripting Options and Advanced options | DLG-009 | 1 | must | D-34, S-24 | M |
+| D-36 | Generate Scripts: dependency ordering and generation run | DLG-009 | 1 | must | D-35, O-28, O-29, O-31 | L |
+| D-37 | Generate Scripts: targets, per-object files, report | DLG-009 | 1 | must | D-36 | M |
+| D-38 | Generate Scripts: data scripting (INSERT statements) | DLG-009 | 1 | should | D-36 | L |
+| D-39 | Login dialog: Securables page | DLG-007 | 1 | should | D-16 | L |
+| D-40 | Permissions pages for server, database and table | DLG-003, DLG-004, DLG-006 | 1 | could | D-39 | M |
+
+## Epic 7: Phase 2
+
+| # | Issue title | Spec ID(s) | Phase | Priority | Depends on | Size |
+| --- | --- | --- | --- | --- | --- | --- |
+| P-01 | Estimated and actual plan capture; Execution plan tab | P2-001 | 2 | should | Q-17 | M |
+| P-02 | Plan layout and rendering (nodes, arrows, costs, zoom, pan) | P2-001 | 2 | should | P-01 | L |
+| P-03 | Operator tooltips and Properties window integration | P2-001 | 2 | should | P-02, S-25 | M |
+| P-04 | Operator icon set | P2-001 | 2 | should | P-02 | L |
+| P-05 | Save, open and show XML of `.sqlplan` files | P2-001 | 2 | should | P-02 | S |
+| P-06 | Plan comparison view | P2-001 | 2 | could | P-05 | L |
+| P-07 | Live Query Statistics | P2-001 | 2 | could | P-02 | L |
+| P-08 | Activity Monitor: tab, Overview graphs, refresh control | P2-002 | 2 | should | S-12, F-05 | L |
+| P-09 | Activity Monitor: Processes pane with details and kill | P2-002 | 2 | should | P-08 | M |
+| P-10 | Activity Monitor: waits, file I/O, expensive queries panes | P2-002 | 2 | should | P-08 | L |
+| P-11 | Template Browser window and shipped templates | P2-003 | 2 | should | S-11, Q-01 | L |
+| P-12 | Specify Values for Template Parameters dialog | P2-003 | 2 | should | Q-02 | S |
+| P-13 | Registered Servers: window, groups, registration dialog | P2-004 | 2 | should | S-11, C-06 | L |
+| P-14 | Registered Servers: export, import, Register from Object Explorer | P2-004 | 2 | should | P-13 | M |
+| P-15 | Multi-server query on a server group | P2-004 | 2 | could | P-13, Q-10 | L |
+| P-16 | Solution Explorer window and project/solution file formats | P2-005 | 2 | could | S-11 | L |
+| P-17 | Project items: add, remove, rename, connection association | P2-005 | 2 | could | P-16 | L |
+| P-18 | Quick Find and Quick Replace panel | P2-006 | 2 | should | Q-02 | L |
+| P-19 | Regular expression and wildcard search modes | P2-006 | 2 | should | P-18 | S |
+| P-20 | Find in Files, Replace in Files, Find Results windows | P2-006 | 2 | could | P-18, S-11 | L |
+| P-21 | Snippet engine: file format, picker, placeholders | P2-007 | 2 | could | Q-02 | L |
+| P-22 | Surround With and Code Snippets Manager | P2-007 | 2 | could | P-21 | M |
+| P-23 | SQLCMD mode: toggle, coloring, `:setvar`, variable substitution | P2-008 | 2 | should | Q-09, Q-03 | M |
+| P-24 | SQLCMD mode: `:r`, `:connect`, `:on error`, `:out`, `:error`, `:exit`, `!!` | P2-008 | 2 | should | P-23 | L |
+| P-25 | Import Flat File: format and type detection | P2-009 | 2 | should | — | L |
+| P-26 | Import Flat File: wizard pages and bulk load | P2-009 | 2 | should | P-25, D-04 | L |
+| P-27 | Export data to flat file wizard | P2-010 | 2 | could | D-04, R-07 | M |
+| P-28 | Back Up Database: General page and execution with progress | P2-011 | 2 | should | D-01, D-05 | L |
+| P-29 | Back Up Database: Media Options and Backup Options | P2-011 | 2 | should | P-28 | M |
+| P-30 | Restore Database: device source, plan grid, execution | P2-012 | 2 | should | D-01, D-05 | L |
+| P-31 | Restore Database: Files and Options pages | P2-012 | 2 | should | P-30 | M |
+| P-32 | Restore Database: history-based plans and timeline | P2-012 | 2 | could | P-30 | L |
+| P-33 | Agent node, Jobs folder, job context menu, start/stop | P2-013 | 2 | should | O-02 | M |
+| P-34 | Job Properties: General and Steps with step dialog | P2-013 | 2 | should | P-33, D-01 | L |
+| P-35 | Job Properties: Schedules with schedule dialog | P2-013 | 2 | should | P-34 | L |
+| P-36 | Job history viewer | P2-013 | 2 | should | P-33 | L |
+| P-37 | Job Activity Monitor; alerts and operators lists | P2-013 | 2 | could | P-33 | L |
+| P-38 | XEvent Profiler nodes, session creation, start/stop | P2-014 | 2 | should | O-11 | M |
+| P-39 | Live event viewer grid with details pane | P2-014 | 2 | should | P-38, S-12 | L |
+| P-40 | Event viewer filters, column chooser, grouping, export | P2-014 | 2 | could | P-39 | L |
+| P-41 | Query Store folder and Top Resource Consuming Queries report | P2-015 | 2 | could | P-02, O-03 | L |
+| P-42 | Regressed Queries, force/unforce plan | P2-015 | 2 | could | P-41 | M |
+| P-43 | Remaining Query Store reports and properties page | P2-015 | 2 | could | P-41, D-09 | L |
+| P-44 | Report viewer and declarative report format | P2-016 | 2 | could | S-12 | L |
+| P-45 | Database standard reports | P2-016 | 2 | could | P-44 | L |
+| P-46 | Server standard reports | P2-016 | 2 | could | P-44 | L |
+
+## Suggested order
+
+1. Epic 0, then S-01, S-02, S-07, S-11, S-12, C-01 to C-04: an empty app that can connect.
+2. O-01 to O-05, Q-01 to Q-03, Q-09, Q-10, Q-17, Q-18, R-01, R-02, R-10: browse and run a query.
+3. Remaining `must` rows of Epics 1 to 6.
+4. `should` rows of Phase 1, then Phase 2 by priority.
