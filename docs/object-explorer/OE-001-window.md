@@ -119,7 +119,7 @@ Dragging an object node into a query editor inserts its name at the drop positio
 folder inserts all column names separated by `, ` †.
 
 ### Hide system objects
-Option "Hide system objects in Object Explorer" (DLG-010 ▸ Environment ▸ Startup) removes System
+Option "Hide system objects in Object Explorer" (DLG-010 ▸ Object Explorer ▸ General) removes System
 Databases and the System Tables / System Views / System Stored Procedures folders. It applies to
 servers connected after the change; the reference requires a restart, TSDM applies it on the
 next connect or root refresh.

@@ -67,20 +67,23 @@ Step list on the left: visited steps are links, the current step is highlighted,
 are gray text.
 
 ### 4.3 Error box
+Layout from the version 22 screenshot `research/screenshots/ssms-connection-error-certificate-chain.png`:
 ```
-+-- TSDM ------------------------------------------------------- [X] +
++-- <operation title> ------------------------------------------ [X] +
 | ⛔  Create failed for Database 'Sales'.                             |
-|                                                                    |
 |     Additional information:                                        |
-|      └ An exception occurred while executing a Transact-SQL        |
+|      ↳ An exception occurred while executing a Transact-SQL        |
 |        statement or batch.                                         |
-|         └ Database 'Sales' already exists. Choose a different      |
+|         ↳ Database 'Sales' already exists. Choose a different      |
 |           database name. (Error: 1801)                             |
 |                                                                    |
-| [📋 Copy] [Show details ▾]                                  [ OK ] |
+| [❓ Help ▾] [📋 Copy message] [Show details]                 [ OK ] |
 +--------------------------------------------------------------------+
 ```
-Wording is TSDM's own; the nesting shows outer message → server message with error number.
+Title = the operation (`Connect to Server`, `Delete Object`, …). Heading = outer failure;
+**Additional information:** = nested chain down to the server message with its error number.
+Footer: `Help ▾` (online help for the error), `Copy message` (copies all text), `Show details`
+(expands technical details: error number, severity, state, procedure, line, stack), `OK`.
 
 ## 5. Controls
 
@@ -164,7 +167,7 @@ stacking window managers place them sensibly. Position restore is skipped on Way
 - [ ] Script ▸ Script Action to Clipboard puts the same text on the clipboard.
 - [ ] OK with invalid input selects the offending page and shows a message; nothing is executed.
 - [ ] A server error on OK appears in the error box with the server's message and error number; the dialog stays open.
-- [ ] The Copy button of the error box copies the full message text.
+- [ ] The error box footer shows Help, Copy message, Show details and OK; Copy message copies the full message chain.
 - [ ] Cancel closes immediately without changes.
 - [ ] The main window remains usable while a task dialog is open.
 - [ ] Wizards show the step list on the left with the current step highlighted, and Previous/Next/Finish/Cancel at the bottom.
@@ -178,3 +181,4 @@ SH-008 (property grid), OE-006 (script targets), QE-001.
 - https://learn.microsoft.com/ssms/property-pages-in-sql-server-management-studio
 - https://learn.microsoft.com/ssms/menu-help/options-sql-server-object-explorer-commands (remember task dialog position)
 - https://learn.microsoft.com/ssms/scripting/generate-and-publish-scripts-wizard (wizard frame screenshots `intro.png`, `script-specific-objects.png`, `save.png`)
+- Screenshot `research/screenshots/ssms-connection-error-certificate-chain.png` (error box).

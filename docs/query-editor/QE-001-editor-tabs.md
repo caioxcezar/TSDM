@@ -195,9 +195,10 @@ Shift+F6 (cycle panes), Shift+Alt+Enter (full screen), Ctrl+wheel (zoom), F4.
   repeated until zero.
 
 ## 10. Linux adaptation
-- **Line endings.** Existing files keep their style. New files default to `Unix (LF)`; option
-  "Default line endings for new files" in DLG-010 offers CR LF for teams sharing with Windows
-  users. `UNSPECIFIED (OQ-028)`.
+- **Line endings and encoding.** Existing files keep their style and encoding (shown in the
+  margin bar). New files default to UTF-8 with signature (readable by the reference app) and
+  `Unix (LF)` line endings; the options "Default encoding for new files" and "Default line
+  endings for new files" in DLG-010 offer CR LF for teams sharing with Windows users.
 - **Paths** are case-sensitive; "already open" detection compares canonical paths (symlinks
   resolved).
 - **File chooser** is the toolkit/portal dialog, so there is no split Save button; hence the

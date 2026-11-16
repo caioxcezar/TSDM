@@ -1,125 +1,273 @@
-# P2-013 Agent node
+# P2-013 SQL Server Agent node
 
 ## 1. ID & name
-`P2-013` Agent node (jobs, schedules, history)
+`P2-013` SQL Server Agent node (jobs, schedules, alerts, operators, proxies, history)
 
 ## 2. Purpose
 Shows the engine's job scheduling service in Object Explorer and lets the user create, edit,
-start, stop and inspect jobs.
+start, stop and inspect jobs, and manage the schedules, alerts, operators and proxies jobs use.
 
 ## 3. Phase / Priority
-Phase 2. Priority: should for Jobs (list, start/stop, history, T-SQL steps, schedules); could
-for Job Activity Monitor, Alerts, Operators, Proxies, Error Logs. Multiserver administration
-(master/target servers) is out of scope.
+Phase 2. Priority: should for Jobs (list, properties, T-SQL steps, schedules, start/stop,
+history) and Job Activity Monitor; could for Alerts, Operators, Proxies, Agent Properties and the
+Agent error logs. Multiserver administration (master/target servers, the job Targets page) is out
+of scope.
 
 ## 4. Layout
-Object Explorer subtree (the reference shows this node at the bottom of the server node, with a
-suffix when its extended procedures are disabled):
+
+### Object Explorer subtree
+Node text `SQL Server Agent`; with the Agent extended procedures disabled the text becomes
+`SQL Server Agent (Agent XPs disabled)` and the icon gets the stopped badge (version 21 and 22
+screenshots).
 
 ```
-⏱ Agent                         (or "Agent (Agent XPs disabled)" with the stopped badge)
-├─ 📁 Jobs            └─ 📋 <job name>
+⏱ SQL Server Agent
+├─ 📁 Jobs                 └─ 📋 <job>
 ├─ 📊 Job Activity Monitor
-├─ 📁 Alerts          └─ 🔔 <alert>
-├─ 📁 Operators       └─ 👤 <operator>
-├─ 📁 Proxies         (list only)
-└─ 📁 Error Logs      └─ 📄 Current / Archive #n
-```
-The source snapshot has 156 pages for this area; only the job-related core is specified.
-Detailed field lists are `UNSPECIFIED (OQ-031)` pending a dedicated pass over those pages.
-
-**Job Properties** task dialog (`New Job` / `Job Properties - <name>`), pages: **General**,
-**Steps**, **Schedules**, **Alerts**, **Notifications**, **Targets** (hidden).
-
-```
-General:   Name [            ]  Owner [sa ▾] [...]  Category [[Uncategorized (Local)] ▾]
-           Description [multi-line]   [x] Enabled
-           (read-only) Created, Last modified, Last executed
-Steps:     grid  Step | Name | Type | On Success | On Failure
-           Start step: [1: <name> ▾]     [Move step ↑ ↓] [ New... ] [ Insert... ] [ Edit ] [ Delete ]
-Schedules: grid  ID | Name | Enabled | Description | Jobs in schedule
-           [ New... ] [ Pick... ] [ Edit ] [ Remove ]
+├─ 📁 Alerts               └─ 🔔 <alert>
+├─ 📁 Operators            └─ 👤 <operator>
+├─ 📁 Proxies              └─ 📁 <subsystem> └─ 🪪 <proxy>
+└─ 📁 Error Logs           └─ 📄 Current / Archive #n
 ```
 
-**Job Step** dialog, pages General and Advanced: Step name; Type (`Transact-SQL script (T-SQL)`
-only in TSDM; other subsystems are listed read-only when they exist); Run as; Database;
-Command (multi-line with Open..., Select All, Copy, Paste, Parse); Advanced: On success action
-(Go to the next step / Quit the job reporting success / Quit reporting failure / Go to step n),
-Retry attempts, Retry interval (minutes), On failure action, Output file, Append output, Log to
-table, Include step output in history.
+### Job Properties (task dialog, DLG-002)
+Title `New Job` or `Job Properties - <name>`. Pages (documented): **General**, **Steps**,
+**Schedules**, **Alerts**, **Notifications**, **Targets** (hidden; multiserver).
 
-**Job Schedule** dialog: Name; Schedule type (Start automatically when Agent starts / Start
-whenever the CPUs become idle / Recurring / One time); Enabled; Frequency: Occurs
-(Daily/Weekly/Monthly), Recurs every n, weekday check boxes; Daily frequency: Occurs once at /
-Occurs every n (hours|minutes|seconds) starting at … ending at …; Duration: Start date, End
-date / No end date; Summary description text. (The four schedule types match the documented
-list.)
+```
+General
+| Name:        [NightlyBackups                                  ]                      |
+| Owner:       [sa                                     ] [ ... ]                       |
+| Category:    [[Uncategorized (Local)]               ▾] [ ... ]                         |
+| Description: [                                                ]  (multi-line)        |
+| [x] Enabled                                                                          |
+| Source: (master server)  Created: …  Last modified: …  Last executed: …              |
+| [ View Job History ]                                                                 |
+Steps
+| Job step list:                                                                       |
+| Step | Name           | Type                         | On Success     | On Failure   |
+| 1    | Backup Sales   | Transact-SQL script (T-SQL)  | Go to next step| Quit failure |
+| Move step: [↑][↓]   Start step: [1:Backup Sales ▾]                                    |
+|                                   [ New... ] [ Insert... ] [ Edit... ] [ Delete ]    |
+Schedules
+| Schedule list:  ID | Name | Enabled | Description | Jobs in schedule                  |
+|                                   [ New... ] [ Pick... ] [ Edit... ] [ Remove ]      |
+Alerts
+| Alert list:  Name | Type | Enabled                    [ Add... ] [ Edit... ] [ Remove ] |
+Notifications
+| Actions to perform when the job completes:                                           |
+| [ ] E-mail:  [operator ▾]  [When the job fails ▾]                                    |
+| [ ] Page:    [operator ▾]  [When the job fails ▾]                                    |
+| [ ] Write to the Windows Application event log  [When the job fails ▾]               |
+| [ ] Automatically delete job  [When the job succeeds ▾]                              |
+```
+Field names, buttons and dependencies are documented; layout †. Condition lists: `When the job
+succeeds`, `When the job fails`, `When the job completes` (documented values).
 
-**Log File Viewer** (job history): left check tree of jobs; grid `Date | Step ID | Server | Job
-Name | Step Name | Notifications | Message | Duration | Sql Severity | Sql Message ID …` with
-expandable rows per run; detail pane with the selected row's message; toolbar Load Log, Export,
-Refresh, Filter..., Search..., Stop, Delete.
+### Job Step Properties
+Title `New Job Step` / `Job Step Properties - <step>`. Pages **General** and **Advanced**
+(documented).
+
+```
+General
+| Step name: [Backup Sales                                       ]                    |
+| Type:      [Transact-SQL script (T-SQL)                        ▾]                   |
+| Run as:    [                                                   ▾]                   |
+| Database:  [master                                             ▾]                   |
+| Command:   +--------------------------------------------------+                    |
+|            | BACKUP DATABASE [Sales] TO DISK = N'…'            |                    |
+|            +--------------------------------------------------+                    |
+|            [ Open... ] [ Select All ] [ Copy ] [ Paste ] [ Parse ]                  |
+Advanced
+| On success action: [Go to the next step                         ▾]                   |
+| Retry attempts: [0 ⇅]   Retry interval (minutes): [0 ⇅]                              |
+| On failure action: [Quit the job reporting failure              ▾]                   |
+| Transact-SQL script (T-SQL)                                                          |
+|   Output file: [                              ] [...] [ View ]                      |
+|   [ ] Append output to existing file                                                 |
+|   [ ] Log to table  [ View ]   [ ] Append output to existing entry in table         |
+|   [ ] Include step output in history                                                 |
+|   Run as user: [                               ] [...]                               |
+```
+Action lists: `Go to the next step`, `Quit the job reporting success`, `Quit the job reporting
+failure`, `Go to step: <n> <name>` †.
+
+### Job Schedule Properties
+Title `New Job Schedule` / `Job Schedule Properties - <name>` (documented fields):
+
+```
+| Name: [Nightly                  ]   Jobs in schedule: [ ... ]                         |
+| Schedule type: [Recurring                       ▾]   [x] Enabled                       |
+| One-time occurrence:  Date: [2026-11-16 📅]  Time: [02:00:00 ⇅]                       |
+| Frequency:  Occurs: [Weekly ▾]  Recurs every: [1 ⇅] week(s) on                        |
+|             [x] Monday [ ] Tuesday … [ ] Sunday                                       |
+|             (Monthly: (•) Day [1] of every [1] month(s)  ( ) The [first ▾][Monday ▾]   |
+|              of every [1] month(s))                                                   |
+| Daily frequency: (•) Occurs once at: [02:00:00]                                       |
+|                  ( ) Occurs every: [1 ⇅][hour(s) ▾] Starting at: [..] Ending at: [..]  |
+| Duration: Start date: [2026-11-16 📅]   ( ) End date: [ … 📅]  (•) No end date        |
+| Summary — Description: Occurs every week on Monday at 02:00:00. Schedule will be used  |
+|           starting on 16/11/2026.                                                     |
+```
+Schedule types (documented): `Start automatically when SQL Server Agent starts`, `Start whenever
+the CPUs become idle`, `Recurring`, `One time`. **Pick Schedule for Job** (Pick... button) lists
+schedules owned by the job owner with Name, Enabled, Description, Jobs in schedule (link) and a
+Properties button (documented).
+
+### Alert Properties (could)
+Pages **General**, **Response**, **Options** (documented), plus **History**.
+- General: Name, Enable, Type (`SQL Server event alert`, `SQL Server performance condition
+  alert`; the WMI type is not offered). Event alert: Database name (`<all databases>` or one),
+  `(•) Error number` / `( ) Severity`, `[ ] Raise alert when message contains` + Message text.
+  Performance condition: Object, Counter, Instance, Alert if counter (`falls below`, `becomes
+  equal to`, `rises above`), Value.
+- Response: `[ ] Execute job` + job list + New Job... + View Job...; `[ ] Notify operators` + grid
+  `Operator | E-mail | Pager` + New Operator... + View Operator....
+- Options: Include alert error text in `[ ] E-mail` `[ ] Pager`; Additional notification message
+  to send; Delay between responses `Minutes` `Seconds` (0/0 = respond every time).
+
+### Operator Properties (could)
+Pages **General**, **Notifications**, **History** (documented). General: Name, Enabled, E-mail
+name, Pager e-mail name, Pager on duty schedule (Monday…Sunday check boxes with Workday begin /
+Workday end times). Notifications: `(•) Alerts ( ) Jobs` and a list with E-mail / Pager check
+boxes. The reference's Net send address and net send notifications are omitted.
+
+### Proxy Account Properties (could)
+Pages **General**, **Principals**, **References** (documented). General: Proxy name, Credential
+name + `...` (Select Credential), Description, `Active to the following subsystems` check list
+(TSDM: `Operating system (CmdExec)` only, see Linux adaptation), `Reassign job steps to`.
+
+### Job Activity Monitor
+Document tab `Job Activity Monitor - <server>` with a grid (documented columns): Name, Enabled
+(yes/no), Status, Last Run Outcome, Last Run, Next Run, Category, Runnable (Yes/No), Scheduled
+(Yes/No). Toolbar: Refresh, Filter... (filter by name, category, enabled, status, outcome,
+runnable, scheduled), and auto-refresh settings †. Right-click a job: Start Job at Step...,
+Stop Job, Enable, Disable, Refresh, View History, Properties.
+
+### Log File Viewer (job history and Agent error logs)
+Document tab `Log File Viewer - <server>`:
+```
+| Select logs           | [Load Log] [Export] [⟳ Refresh] [▽ Filter...] [🔍 Search...] [■ Stop] [Delete] |
+| [x] Job History       | Log file summary: No filter applied                                      |
+|   [x] NightlyBackups  | Date              | Step ID | Server | Job Name | Step Name | Message …    |
+| [ ] SQL Server Agent  | ⊞ 16/11/2026 02:00| 0       | srv01  | Nightly… | (Job outcome) | The job…   |
+|                       |-------------------------------------------------------------------------|
+|                       | Selected row details:  (full message text)                              |
+```
+Columns †: Date, Step ID, Server, Job Name, Step Name, Notifications, Message, Duration, Sql
+Severity, Sql Message ID, Operator Emailed, Retries Attempted. Job runs are expandable to show
+their steps. Refresh and Filter are documented.
+
+### SQL Server Agent Properties (could)
+Pages (documented names and fields):
+
+| Page | Fields |
+| --- | --- |
+| General | Service state (read-only); Auto restart SQL Server if it stops unexpectedly; Auto restart SQL Server Agent if it stops unexpectedly; Error log: File name + `...`, Include execution trace messages, Write OEM file; Net send recipient (omitted) |
+| Advanced | SQL Server event forwarding: Forward events to a different server, Server, Unhandled events / All events, If event has severity at or above; Idle CPU condition: Define idle CPU condition, Average CPU usage falls below (%), And remains below this level for (seconds) |
+| Alert System | Mail session: Enable mail profile, Mail system, Mail profile; Pager e-mails: address formatting (To line, Cc line prefix/suffix, Subject prefix/suffix), Include body of e-mail in notification message; Fail-safe operator: Enable, Operator, Notify using; Token replacement: Replace tokens for all job responses to alerts |
+| Job System | Shutdown time-out interval (seconds); Use a non-administrator proxy account (omitted on Linux) |
+| Connection | Alias local host server; Use Windows Authentication / Use SQL Server Authentication (Login, Password) |
+| History | Limit size of job history log; Maximum job history log size (rows); Maximum job history rows per job; Remove agent history older than (n Days/Weeks/Months) |
 
 ## 5. Controls
-Described per dialog above. Job node icon states: enabled, disabled (grayed), running (play
-badge) †.
+Described per dialog above.
 
 ## 6. Menus & context menus
-- Agent node: `Start` / `Stop` / `Restart` are **not** offered (service control is out of
-  scope); `Refresh`; `Properties` (read-only summary).
-- Jobs folder: `New Job...` · `Manage Job Categories` (could) · `Filter ▸` · `Refresh`.
+- SQL Server Agent node: `Start` / `Stop` / `Restart` are **not** offered (service control is out
+  of scope); `Job Activity Monitor`; `Refresh`; `Properties`.
+- Jobs folder: `New Job...` · `Manage Job Categories` · `---` · `View History` · `---` ·
+  `Filter ▸` · `---` · `Refresh`.
 - Job: `New Job...` · `Start Job at Step...` · `Stop Job` · `Script Job as ▸` · `View History` ·
-  `Enable` / `Disable` · `Rename` · `Delete` · `Refresh` · `Properties`.
-- Script As target `Agent Job ...` (OE-006) and task dialog `Script Action to Job`: open New Job
-  pre-filled with one T-SQL step containing the script.
+  `---` · `Enable` / `Disable` · `---` · `Rename` · `Delete` · `---` · `Refresh` · `Properties`.
+- Alerts / Operators / Proxies folders: `New Alert...` / `New Operator...` / `New Proxy...`,
+  `Refresh`; item: `Enable`/`Disable` (alerts), `Rename`, `Delete`, `Script ... as ▸`,
+  `Properties`.
+- Error Logs folder: `Configure`, `Recycle`, `Refresh`; log entry: `View Agent Log`.
+- Script As target `Agent Job ...` (OE-006) and task dialog `Script Action to Job` (DLG-002) open
+  New Job pre-filled with one T-SQL step containing the script.
 
 ## 7. Behavior
-1. The node appears only on engines that have the service (not on single-database cloud
-   endpoints or express editions).
-2. Start Job at Step: with one step it starts immediately; with several it asks for the step.
-   A small progress dialog shows `Start Job` / `Execute job` actions with status until the job
-   finishes or the user closes it (the job keeps running).
-3. Job Activity Monitor: grid of all jobs with Name, Enabled, Status (Idle/Executing), Last Run
-   Outcome, Last Run, Next Run, Category, Runnable, Scheduled; toolbar Refresh, Filter...;
-   auto-refresh option (documented pages exist for filter and refresh settings).
-4. All job dialogs support the Script button.
+1. The node appears only when the engine has the Agent service (not on single-database cloud
+   endpoints or Express editions).
+2. **Enabled** off: the job does not run on schedules or alerts but can still be started manually
+   (documented).
+3. **Steps.** New adds below the selection, Insert above (documented). Deleting a step deletes its
+   output log (documented). Start step chooses the first step.
+4. **Schedules.** New creates and attaches a schedule; Pick attaches an existing one with the same
+   owner; Remove detaches and deletes the schedule if no other job uses it (documented).
+5. **Step output.** Output file is available only to sysadmin (documented); Log to table writes to
+   `msdb.dbo.sysjobstepslogs`, and its View button works after the step ran once (documented).
+6. **Start Job at Step...**: one step → starts immediately; several → asks for the start step. A
+   progress dialog shows `Start Job '<name>'` and `Execute job '<name>'` with status until the job
+   finishes or the dialog is closed (the job keeps running).
+7. **View History** opens the Log File Viewer filtered to the job; Refresh reloads; Filter...
+   narrows by date, user, computer, message text and outcome (documented actions).
+8. Every dialog supports the Script button (DLG-002).
+9. Changes require membership in sysadmin or the msdb Agent roles (SQLAgentUserRole,
+   SQLAgentReaderRole, SQLAgentOperatorRole); without it the dialogs open read-only.
 
 ## 8. Keyboard shortcuts
-Tree keys (SH-007 §7.9).
+Tree keys (SH-007 §7.9); grid keys in Job Activity Monitor and the Log File Viewer (RS-001).
 
 ## 9. SQL it runs
 Reads: `msdb.dbo.sysjobs`, `sysjobsteps`, `sysjobschedules`, `sysschedules`, `sysjobhistory`,
-`sysjobactivity`, `syscategories`, `sysalerts`, `sysoperators`, `sysproxies`;
-`sys.dm_server_services` / `sp_configure 'Agent XPs'` for state.
+`sysjobactivity`, `syscategories`, `sysalerts`, `sysoperators`, `sysproxies`,
+`sysproxysubsystem`, `sysjobstepslogs`, `sys.dm_server_services` and
+`sys.configurations (name = 'Agent XPs')` for the node state, `msdb.dbo.sp_help_jobhistory`.
 Writes: `msdb.dbo.sp_add_job`, `sp_update_job`, `sp_delete_job`, `sp_add_jobstep`,
-`sp_update_jobstep`, `sp_delete_jobstep`, `sp_add_jobschedule` / `sp_add_schedule`,
+`sp_update_jobstep`, `sp_delete_jobstep`, `sp_add_schedule`, `sp_update_schedule`,
 `sp_attach_schedule`, `sp_detach_schedule`, `sp_add_jobserver`, `sp_start_job`, `sp_stop_job`,
-`sp_purge_jobhistory`.
+`sp_purge_jobhistory`, `sp_add_alert`, `sp_update_alert`, `sp_add_notification`,
+`sp_add_operator`, `sp_update_operator`, `sp_add_proxy`, `sp_grant_proxy_to_subsystem`,
+`sp_set_sqlagent_properties`, `sp_cycle_agent_errorlog`.
 
 ## 10. Linux adaptation
-- Starting/stopping the service itself is done with the host's service manager, outside TSDM.
-- Step types that depend on Windows subsystems (operating-system command with Windows shell,
-  PowerShell, ActiveX, package execution) are shown read-only if present and cannot be created.
-- "net send" and pager notifications are not offered; e-mail only.
+- Starting/stopping the Agent service is done with the host's service manager, outside TSDM.
+- Step types that depend on Windows (PowerShell, ActiveX script, package execution) and the
+  replication and multidimensional step types are shown read-only when an existing job has them
+  and cannot be created. New steps offer `Transact-SQL script (T-SQL)` and `Operating system
+  (CmdExec)`. On Linux-hosted engines CmdExec runs on the server host's shell.
+- Net send notifications, the Windows event-log notification on Linux-hosted engines, WMI alerts
+  and the non-administrator proxy account are omitted.
 
 ## 11. Acceptance criteria
-- [ ] A server with the service shows an Agent node with Jobs, Job Activity Monitor, Alerts, Operators, Proxies, Error Logs.
-- [ ] New Job with one T-SQL step and a daily schedule creates the job; it appears under Jobs.
-- [ ] Start Job at Step runs the job and reports its outcome.
-- [ ] View History lists past runs with step messages.
-- [ ] Disable changes the job's icon and `enabled` flag.
-- [ ] Script Job as ▸ CREATE To produces `sp_add_job` / `sp_add_jobstep` / `sp_add_schedule` calls.
+- [ ] A server with the Agent service shows `SQL Server Agent` with Jobs, Job Activity Monitor, Alerts, Operators, Proxies, Error Logs; with Agent XPs disabled the node text says so.
+- [ ] New Job shows the pages General, Steps, Schedules, Alerts, Notifications with the documented fields.
+- [ ] Creating a job with one T-SQL step and a weekly Monday 02:00 schedule stores the job; the schedule summary text describes the recurrence.
+- [ ] New adds a step below the selected one; Insert adds one above.
+- [ ] Remove on a schedule shared by another job only detaches it; on an unshared schedule it also deletes it.
+- [ ] Disabling a job keeps it startable with Start Job at Step.
+- [ ] Start Job at Step on a two-step job asks for the start step and shows progress until completion.
+- [ ] View History opens the Log File Viewer with the job's runs, expandable to steps; Refresh and Filter work.
+- [ ] Job Activity Monitor lists every job with the documented columns.
+- [ ] Script Job as ▸ CREATE To produces `sp_add_job`, `sp_add_jobstep`, `sp_add_schedule` and `sp_attach_schedule` calls that recreate the job.
 - [ ] No service start/stop commands are present.
 
 ## 12. Dependencies
-OE-001, OE-002, OE-004, OE-006, DLG-002.
+OE-001, OE-002, OE-004, OE-006, DLG-002, RS-001.
 
 ## 13. Sources
 - https://learn.microsoft.com/ssms/agent/sql-server-agent
-- https://learn.microsoft.com/ssms/agent/create-a-job
-- https://learn.microsoft.com/ssms/agent/create-a-transact-sql-job-step
-- https://learn.microsoft.com/ssms/agent/create-and-attach-schedules-to-jobs
-- https://learn.microsoft.com/ssms/agent/view-the-job-history
+- https://learn.microsoft.com/ssms/agent/jobs-node-sql-server-agent-f1-help
+- https://learn.microsoft.com/ssms/agent/job-properties-new-job-general-page
+- https://learn.microsoft.com/ssms/agent/job-properties-new-job-steps-page
+- https://learn.microsoft.com/ssms/agent/job-properties-new-job-schedules-page
+- https://learn.microsoft.com/ssms/agent/job-properties-new-job-alerts-page
+- https://learn.microsoft.com/ssms/agent/job-properties-new-job-notifications-page
+- https://learn.microsoft.com/ssms/agent/job-properties-new-job-targets-page
+- https://learn.microsoft.com/ssms/agent/job-step-properties-new-job-step-general-page
+- https://learn.microsoft.com/ssms/agent/job-step-properties-new-job-step-advanced-page
+- https://learn.microsoft.com/ssms/agent/new-job-schedule-job-schedule-properties
+- https://learn.microsoft.com/ssms/agent/pick-schedule-for-job
+- https://learn.microsoft.com/ssms/agent/alert-properties-new-alert-general-page
+- https://learn.microsoft.com/ssms/agent/alert-properties-new-alert-response-page
+- https://learn.microsoft.com/ssms/agent/alert-properties-new-alert-options-page
+- https://learn.microsoft.com/ssms/agent/operator-properties-new-operator-general-page
+- https://learn.microsoft.com/ssms/agent/operator-properties-new-operator-notifications-page
+- https://learn.microsoft.com/ssms/agent/proxy-account-properties-new-proxy-account-general-page
 - https://learn.microsoft.com/ssms/agent/job-activity-monitor
-- https://learn.microsoft.com/ssms/agent/start-a-job
-- https://learn.microsoft.com/ssms/tutorials/ssms-configuration (screenshot showing the node and its disabled suffix)
+- https://learn.microsoft.com/ssms/agent/view-the-job-history
+- https://learn.microsoft.com/ssms/agent/sql-server-agent-properties-general-page (and advanced, alert-system, job-system, connection, history pages)
+- https://learn.microsoft.com/ssms/agent/configure-sql-server-agent-error-logs-general-page
+- Screenshots in `research/screenshots/`: `git menu option.png`, `object-explorer.png`, `unified-settings.gif` (node text and disabled state).

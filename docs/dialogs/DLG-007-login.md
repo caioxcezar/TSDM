@@ -110,21 +110,23 @@ Task dialog (DLG-002). Title `Login - New` or `Login Properties - <name>`. Pages
 | Control | Behavior |
 | --- | --- |
 | Server role check boxes | `public` is checked and disabled. Others add/drop role membership. User-defined roles follow the fixed ones. |
-| Map check box | Checking creates a database user (name defaults to the login name; editable in the User cell). Unchecking drops the user (confirmation on OK lists users to be dropped †). |
-| Default Schema cell + `[...]` | Text with a schema browse dialog; empty = `dbo`. |
+| Map check box | Checking creates a database user; the user name defaults to the login name (documented) and is editable in the User cell. Unchecking drops the user (confirmation on OK lists users to be dropped †). |
+| Default Schema cell + `[...]` | Text with a schema browse dialog; a new user's default schema is `dbo`; a schema that does not exist yet is accepted (documented). |
 | Guest account enabled for | Read-only indicator for the selected database. |
 | Database role membership | Check list of the selected database's roles; `public` checked and disabled. |
-| Securables Search... | Dialog "Add Objects": `(•) Specific objects...` / `( ) All objects of the types...` / `( ) The server '<name>'`; then Select Objects (object types: Endpoints, Logins, Servers, Availability Groups, Server roles; names text box, Check Names, Browse...). |
-| Explicit / Effective tabs | Explicit: editable Grant / With Grant / Deny check boxes. Effective: read-only list of effective permissions. Checking With Grant also checks Grant; Deny clears the other two. |
+| Securables Search... | Dialog "Add Objects" (documented): `(•) Specific objects...` / `( ) All objects of the types...` / `( ) The server '<name>'` (fills the grid with all server securables). Specific objects → **Select Objects** (`Select these object types` + `Object Types...` → **Select Object Types** check list: Endpoints, Logins, Servers, Availability Groups, Server roles; `Enter the object names to select` + `Check Names` + `Browse...` → **Browse for Objects** grid with check box, icon, Name, Type). |
+| Explicit / Effective tabs | Explicit (documented columns Permissions, Grantor, Grant, With Grant, Deny): Grant and Deny are editable check boxes (clearing either revokes); With Grant is **read-only** and only reflects the current state (documented: use the GRANT statement to change it). Effective: read-only Permissions and Column lists. Objects with columns show a **Column Permissions** button that opens per-column Grant/With Grant/Deny (documented). |
 | Permission to connect | Grant/Deny `CONNECT SQL`. |
 | Login Enabled/Disabled | `ALTER LOGIN … ENABLE/DISABLE`. |
-| Login is locked out | Shown checked when locked; unchecking unlocks (requires a password change or policy off, per engine rules). Disabled when not locked. |
+| Login is locked out | Read-only indicator, shown only for SQL Server Authentication logins that are locked out (documented). To unlock, set a new password on the General page; TSDM then sends `ALTER LOGIN … WITH PASSWORD = … UNLOCK`. |
 
 ## 6. Menus & context menus
 Script menu (DLG-002).
 
 ## 7. Behavior
-1. New: Logins ▸ New Login.... Properties: login ▸ Properties or double-click.
+1. New: Security ▸ New ▸ Login... (documented path) or Logins ▸ New Login.... Properties: login ▸
+   Properties or double-click. Requires ALTER ANY LOGIN or ALTER LOGIN, or membership in
+   `##MS_LoginManager##` (documented).
 2. Validation: name required; passwords match; password required unless policy rules allow
    blank (engine decides; a blank password asks "A blank password is a security risk. Continue?"
    Yes/No †).

@@ -17,6 +17,15 @@ button or tree node in TSDM unless a later decision moves it into a phase.
 - Backup to URL and restore from URL (blob storage).
 - Deploy Database to cloud, data-tier application (dacpac/bacpac) wizards.
 
+## Version 22 additions not carried over
+- Git menu and source-control integration, including the status-bar repository picker.
+- Extensions menu and marketplace.
+- Start window (version 22 startup choice that opens a launcher dialog).
+- Manage Preview Features (Tools menu).
+- Database DevOps workload: SQL database projects, schema compare, publish profiles.
+- Saving import/export runs as integration-services packages (P2-010 runs only).
+- Sign-in account picker in the title bar.
+
 ## Installer and product plumbing
 - Visual Studio Installer, workloads, components, offline layouts, update channels, command-line install parameters.
 - Telemetry, customer experience program, feedback hub, "report a problem".

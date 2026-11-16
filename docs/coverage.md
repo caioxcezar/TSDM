@@ -1,44 +1,48 @@
 # Coverage
 
-Every documentation page considered for these specs, and where it landed.
+Every documentation page and screenshot considered for these specs, and where it landed. Second
+pass: 16 Nov 2026.
 
 ## How to read this file
 
 - **Phase**: `1` = feeds a Phase 1 spec, `2` = feeds a Phase 2 spec, `out` = out of scope
   (see [out-of-scope.md](out-of-scope.md)).
 - **Spec**: the spec ID(s) that cover the page. `—` means none.
-- **Read** says how closely the page was actually read, so nobody mistakes a listing for a study:
+- **Read** says how closely the page was read:
   - `full`: the whole page was read and its facts are used in the spec.
-  - `outline`: headings, tables and UI element names were read; body text was skimmed.
-  - `title`: only classified by title and path. Its details are **not** reflected in any spec.
+  - `outline`: headings, field names and tables were read; body text was skimmed.
+  - `title`: only classified by title and path; its details are **not** reflected in any spec.
 
-Pages marked `title` inside Phase 1 or 2 are the first place to look when resolving an open
-question for that spec. The Agent pages (156, all Phase 2, nearly all `title`) are the largest
-unread block; see OQ-031.
+Second-pass rule (project decision): every page mapped to a Phase 1 spec is now read in full.
+Phase 2 and out-of-scope pages keep their status, except the Agent pages read for P2-013.
 
 ## Source set
 
 - Repository `MicrosoftDocs/sql-docs`, commit `cddb8a6` (10 Feb 2025), folder `docs/ssms`:
-  **498 pages**. This is the last public commit containing these pages.
-- 34 pages elsewhere in the same repository (section "Pages outside `docs/ssms`").
-- 4 live pages on `https://learn.microsoft.com/ssms/` read in November 2026 for version 22
-  (section "Live site").
-- About 30 screenshots from the repository's `media/` folders were opened and described in the
-  specs; they are named in each spec's Sources section.
+  **498 pages** (version 20/21 documentation).
+- Pages elsewhere in the same repository: dialog references (database, server, login, table),
+  backup/restore, Activity Monitor, performance, Extended Events, and the 33 Import and Export
+  Wizard pages.
+- The live site `https://learn.microsoft.com/ssms/` (version 22): the table of contents (557
+  entries, saved as `research/live/toc.txt`) was compared with the snapshot; the 24 pages below
+  were downloaded to `research/live/`.
+- 30 screenshots and animations of version 22 in `research/screenshots/` (supplied by the project
+  owner) plus about 30 repository screenshots.
 
-Titles below have the product name replaced by "the reference app". Paths map to URLs as
-`https://learn.microsoft.com/ssms/<path>`.
+Paths map to URLs as `https://learn.microsoft.com/ssms/<path>`.
 
 ## Totals for `docs/ssms`
 
-| | Pages |
-| --- | --- |
-| Phase 1 | 89 |
-| Phase 2 | 215 |
-| Out of scope | 194 |
-| Read in full | 50 |
-| Read as outline | 17 |
-| Classified by title only | 431 |
+| | Pages | (first pass) |
+| --- | --- | --- |
+| Phase 1 | 89 | 89 |
+| Phase 2 | 215 | 215 |
+| Out of scope | 194 | 194 |
+| Read in full | 113 | 50 |
+| Read as outline | 19 | 17 |
+| Classified by title only | 366 | 431 |
+
+Every Phase 1 page: read in full (89 of 89).
 
 ## Phase 1 checklist
 
@@ -72,25 +76,25 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | Page (`/ssms/…`) | Title | Phase | Spec | Read |
 | --- | --- | --- | --- | --- |
 | `add-an-external-tool-to-the-tools-menu-sql-server-management-studio` | Add an External Tool to the Tools Menu | out | — | title |
-| `administer-servers-with-sql-server-management-studio` | Administer servers with the reference app | 1 | OE-001 | title |
+| `administer-servers-with-sql-server-management-studio` | Administer servers with the reference app | 1 | OE-001 | full |
 | `build-database-projects-by-using-sql-server-management-studio` | Build Database Projects | out | — | title |
-| `configure-login-auditing-sql-server-management-studio` | Configure login auditing | 1 | DLG-003 | title |
+| `configure-login-auditing-sql-server-management-studio` | Configure login auditing | 1 | DLG-003 | full |
 | `configure-wmi-to-show-server-status-in-sql-server-tools` | Configure WMI to Show Server Status in SQL Server Tools | out | — (noted in OE-003) | title |
 | `customize-menus-and-shortcut-keys` | Customize Menus and Shortcut Keys | 1 | SH-007, SH-002 | full |
 | `download-sql-server-management-studio-ssms` | Download the reference app | out | — | title |
 | `general-user-interface-elements` | General User Interface Elements | 1 | SH-006, SH-001 | full |
 | `install-extensions-in-sql-server-management-studio-ssms` | Install extensions in the reference app | out | — | title |
 | `install-other-languages` | Install non-English language versions | out | — | title |
-| `properties-window-management-studio` | Properties Window (Management Studio) | 1 | SH-008, DLG-002 | title |
+| `properties-window-management-studio` | Properties Window (Management Studio) | 1 | SH-008, DLG-002 | full |
 | `property-pages-in-sql-server-management-studio` | Property Pages in the reference app | 1 | SH-008, DLG-002 | full |
 | `release-notes-ssms` | Release notes for (the reference app) | out | — | title |
 | `sql-server-management-studio-keyboard-shortcuts` | the reference app keyboard shortcuts | 1 | SH-007 | full |
-| `sql-server-management-studio-ssms` | the reference app | 1 | SH-001 | title |
+| `sql-server-management-studio-ssms` | the reference app | 1 | SH-001 | full |
 | `sql-server-management-studio-telemetry-ssms` | Usage and Diagnostic Data | out | — | title |
 | `sql-server-management-studio-web-browser` | Web Browser | out | — | title |
-| `ssms-utility` | the reference app Utility | 1 | SH-001 | title |
+| `ssms-utility` | the reference app Utility | 1 | SH-001 | full |
 | `support-policy` | the reference app support policy | out | — | title |
-| `the-sql-server-management-studio-environment` | The the reference app Environment | 1 | SH-006, SH-001 | title |
+| `the-sql-server-management-studio-environment` | The the reference app Environment | 1 | SH-006, SH-001 | full |
 | `tool-windows-in-sql-server-management-studio` | Tool Windows in the reference app | 1 | SH-006, SH-001 | full |
 | `understand-sql-server-management-studio-windows-management` | Understand the reference app Windows Management | 1 | SH-006, SH-001 | full |
 | `use-of-sql-server-features-and-capabilities-wwi-oltp` | Arguments for External Tools | out | — | title |
@@ -102,9 +106,9 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | Page (`/ssms/…`) | Title | Phase | Spec | Read |
 | --- | --- | --- | --- | --- |
 | `agent/alert-properties-history-page` | Alert Properties (History Page) | 2 | P2-013 | title |
-| `agent/alert-properties-new-alert-general-page` | Alert Properties - New Alert (General Page) | 2 | P2-013 | title |
-| `agent/alert-properties-new-alert-options-page` | Alert Properties - New Alert (Options Page) | 2 | P2-013 | title |
-| `agent/alert-properties-new-alert-response-page` | Alert Properties - New Alert (Response Page) | 2 | P2-013 | title |
+| `agent/alert-properties-new-alert-general-page` | Alert Properties - New Alert (General Page) | 2 | P2-013 | full |
+| `agent/alert-properties-new-alert-options-page` | Alert Properties - New Alert (Options Page) | 2 | P2-013 | full |
+| `agent/alert-properties-new-alert-response-page` | Alert Properties - New Alert (Response Page) | 2 | P2-013 | full |
 | `agent/alerts` | Alerts | 2 | P2-013 | title |
 | `agent/alerts-node-sql-server-agent-f1-help` | Alerts Node (SQL Server Agent F1 Help) | 2 | P2-013 | title |
 | `agent/assign-a-job-to-a-job-category` | Assign a Job to a Job Category | 2 | P2-013 | title |
@@ -121,16 +125,16 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `agent/clear-the-job-history-log` | Clear the Job History Log | 2 | P2-013 | title |
 | `agent/configure-a-user-to-create-and-manage-sql-server-agent-jobs` | Configure a User to Create and Manage SQL Server Agent Jobs | 2 | P2-013 | title |
 | `agent/configure-sql-server-agent` | Configure SQL Server Agent | 2 | P2-013 | title |
-| `agent/configure-sql-server-agent-error-logs-general-page` | Configure Error Logs (General Page) | 2 | P2-013 | title |
+| `agent/configure-sql-server-agent-error-logs-general-page` | Configure Error Logs (General Page) | 2 | P2-013 | outline |
 | `agent/create-a-cmdexec-job-step` | Create a CmdExec Job Step | 2 | P2-013 | title |
-| `agent/create-a-job` | Create a SQL Server Agent Job in the reference app | 2 | P2-013 | title |
+| `agent/create-a-job` | Create a SQL Server Agent Job in the reference app | 2 | P2-013 | outline |
 | `agent/create-a-job-category` | Create a Job Category | 2 | P2-013 | title |
 | `agent/create-a-multiserver-environment` | Create a multiserver environment | 2 | P2-013 | title |
 | `agent/create-a-powershell-script-job-step` | Create a PowerShell Script Job Step | 2 | P2-013 | title |
 | `agent/create-a-schedule` | Create a Schedule | 2 | P2-013 | title |
 | `agent/create-a-sql-server-agent-master-job` | Create a SQL Server Agent Master Job | 2 | P2-013 | title |
 | `agent/create-a-sql-server-agent-proxy` | Create a SQL Server Agent Proxy | 2 | P2-013 | title |
-| `agent/create-a-transact-sql-job-step` | Create a Transact-SQL Job Step | 2 | P2-013 | title |
+| `agent/create-a-transact-sql-job-step` | Create a Transact-SQL Job Step | 2 | P2-013 | outline |
 | `agent/create-a-user-defined-event` | Create a User-Defined Event | 2 | P2-013 | title |
 | `agent/create-a-wmi-event-alert` | Create a WMI Event Alert | 2 | P2-013 | title |
 | `agent/create-an-activex-script-job-step` | Create an ActiveX Script Job Step | 2 | P2-013 | title |
@@ -138,7 +142,7 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `agent/create-an-alert-using-severity-level` | Create an Alert Using Severity Level | 2 | P2-013 | title |
 | `agent/create-an-analysis-services-job-step` | Create an Analysis Services Job Step | 2 | P2-013 | title |
 | `agent/create-an-operator` | Create an Operator | 2 | P2-013 | title |
-| `agent/create-and-attach-schedules-to-jobs` | Create and Attach Schedules to Jobs | 2 | P2-013 | title |
+| `agent/create-and-attach-schedules-to-jobs` | Create and Attach Schedules to Jobs | 2 | P2-013 | outline |
 | `agent/create-jobs` | Create Jobs | 2 | P2-013 | title |
 | `agent/defect-a-target-server-from-a-master-server` | Defect a Target Server from a Master Server | 2 | P2-013 | title |
 | `agent/defect-multiple-target-servers-from-a-master-server` | Defect Multiple Target Servers from a Master Server | 2 | P2-013 | title |
@@ -165,18 +169,18 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `agent/handle-multiple-job-steps` | Handle Multiple Job Steps | 2 | P2-013 | title |
 | `agent/implement-jobs` | Implement Jobs | 2 | P2-013 | title |
 | `agent/implement-sql-server-agent-security` | Implement SQL Server Agent Security | 2 | P2-013 | title |
-| `agent/job-activity-monitor` | Job Activity Monitor | 2 | P2-013 | title |
+| `agent/job-activity-monitor` | Job Activity Monitor | 2 | P2-013 | full |
 | `agent/job-categories-manage-job-categories` | Job Categories - Manage Job Categories | 2 | P2-013 | title |
 | `agent/job-categories-properties-new-job-category` | Job Categories Properties - New Job Category | 2 | P2-013 | title |
-| `agent/job-properties-new-job-alerts-page` | Job Properties - New Job (Alerts Page) | 2 | P2-013 | title |
-| `agent/job-properties-new-job-general-page` | Job Properties - New Job (General Page) | 2 | P2-013 | title |
-| `agent/job-properties-new-job-notifications-page` | Job Properties - New Job (Notifications Page) | 2 | P2-013 | title |
-| `agent/job-properties-new-job-schedules-page` | Job Properties - New Job (Schedules Page) | 2 | P2-013 | title |
-| `agent/job-properties-new-job-steps-page` | Job Properties - New Job (Steps Page) | 2 | P2-013 | title |
-| `agent/job-properties-new-job-targets-page` | Job Properties - New Job (Targets Page) | 2 | P2-013 | title |
-| `agent/job-step-properties-new-job-step-advanced-page` | New Job Step Properties (Advanced Page) | 2 | P2-013 | title |
-| `agent/job-step-properties-new-job-step-general-page` | New Job Step Properties (General Page) | 2 | P2-013 | title |
-| `agent/jobs-node-sql-server-agent-f1-help` | Jobs Node (SQL Server Agent F1 Help) | 2 | P2-013 | title |
+| `agent/job-properties-new-job-alerts-page` | Job Properties - New Job (Alerts Page) | 2 | P2-013 | full |
+| `agent/job-properties-new-job-general-page` | Job Properties - New Job (General Page) | 2 | P2-013 | full |
+| `agent/job-properties-new-job-notifications-page` | Job Properties - New Job (Notifications Page) | 2 | P2-013 | full |
+| `agent/job-properties-new-job-schedules-page` | Job Properties - New Job (Schedules Page) | 2 | P2-013 | full |
+| `agent/job-properties-new-job-steps-page` | Job Properties - New Job (Steps Page) | 2 | P2-013 | full |
+| `agent/job-properties-new-job-targets-page` | Job Properties - New Job (Targets Page) | 2 | P2-013 | full |
+| `agent/job-step-properties-new-job-step-advanced-page` | New Job Step Properties (Advanced Page) | 2 | P2-013 | full |
+| `agent/job-step-properties-new-job-step-general-page` | New Job Step Properties (General Page) | 2 | P2-013 | full |
+| `agent/jobs-node-sql-server-agent-f1-help` | Jobs Node (SQL Server Agent F1 Help) | 2 | P2-013 | full |
 | `agent/jobs-that-reference-a-schedule` | Jobs That Reference a Schedule | 2 | P2-013 | title |
 | `agent/list-job-category-information` | List Job Category Information | 2 | P2-013 | title |
 | `agent/make-a-master-server` | Make a master server | 2 | P2-013 | title |
@@ -192,19 +196,19 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `agent/modify-the-target-servers-for-a-job` | Modify the Target Servers for a Job | 2 | P2-013 | title |
 | `agent/monitor-and-respond-to-events` | Monitor and Respond to Events | 2 | P2-013 | title |
 | `agent/monitor-job-activity` | Monitor Job Activity | 2 | P2-013 | title |
-| `agent/new-job-schedule-job-schedule-properties` | New Job Schedule - Job Schedule Properties | 2 | P2-013 | title |
+| `agent/new-job-schedule-job-schedule-properties` | New Job Schedule - Job Schedule Properties | 2 | P2-013 | full |
 | `agent/notify-an-operator-of-job-status` | Notify an Operator of Job Status | 2 | P2-013 | title |
 | `agent/operator-properties-history-page` | Operator Properties (History Page) | 2 | P2-013 | title |
-| `agent/operator-properties-new-operator-general-page` | New Operator Properties (General Page) | 2 | P2-013 | title |
-| `agent/operator-properties-new-operator-notifications-page` | New Operator (Notifications Page) | 2 | P2-013 | title |
+| `agent/operator-properties-new-operator-general-page` | New Operator Properties (General Page) | 2 | P2-013 | full |
+| `agent/operator-properties-new-operator-notifications-page` | New Operator (Notifications Page) | 2 | P2-013 | full |
 | `agent/operators` | Operators | 2 | P2-013 | title |
 | `agent/operators-node-sql-server-agent-f1-help` | Operators Node (SQL Server Agent F1 Help) | 2 | P2-013 | title |
 | `agent/organize-jobs` | Organize Jobs | 2 | P2-013 | title |
-| `agent/pick-schedule-for-job` | Pick Schedule for Job | 2 | P2-013 | title |
+| `agent/pick-schedule-for-job` | Pick Schedule for Job | 2 | P2-013 | full |
 | `agent/poll-servers` | Poll Servers | 2 | P2-013 | title |
 | `agent/post-download-instructions` | Post Download Instructions | 2 | P2-013 | title |
 | `agent/proxies-node-sql-server-agent-f1-help` | Proxies Node (SQL Server Agent F1 Help) | 2 | P2-013 | title |
-| `agent/proxy-account-properties-new-proxy-account-general-page` | Proxy Account Properties - New Proxy Account (General Page) | 2 | P2-013 | title |
+| `agent/proxy-account-properties-new-proxy-account-general-page` | Proxy Account Properties - New Proxy Account (General Page) | 2 | P2-013 | full |
 | `agent/proxy-account-properties-new-proxy-account-principals-tab` | New Proxy Account (Principals Tab) | 2 | P2-013 | title |
 | `agent/proxy-account-properties-references-tab` | Proxy Account Properties (References Tab) | 2 | P2-013 | title |
 | `agent/proxy-editor-add-principal` | Proxy Editor - Add Principal | 2 | P2-013 | title |
@@ -227,17 +231,17 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `agent/set-up-the-job-history-log` | Set Up the Job History Log | 2 | P2-013 | title |
 | `agent/specify-a-target-server-s-location-sql-server-management-studio` | Specify a Target Server Location | 2 | P2-013 | title |
 | `agent/specify-job-responses` | Specify Job Responses | 2 | P2-013 | title |
-| `agent/sql-server-agent` | SQL Server Agent | 2 | P2-013 | outline |
+| `agent/sql-server-agent` | SQL Server Agent | 2 | P2-013 | full |
 | `agent/sql-server-agent-error-log` | SQL Server Agent Error Log | 2 | P2-013 | title |
 | `agent/sql-server-agent-f1-help` | SQL Server Agent F1 Help | 2 | P2-013 | title |
 | `agent/sql-server-agent-fixed-database-roles` | SQL Server Agent fixed database roles | 2 | P2-013 | title |
-| `agent/sql-server-agent-properties-advanced-page` | SQL Server Agent Properties (Advanced Page) | 2 | P2-013 | title |
-| `agent/sql-server-agent-properties-alert-system-page` | SQL Server Agent Properties (Alert System Page) | 2 | P2-013 | title |
-| `agent/sql-server-agent-properties-connection-page` | SQL Server Agent Properties (Connection Page) | 2 | P2-013 | title |
-| `agent/sql-server-agent-properties-general-page` | SQL Server Agent Properties (General Page) | 2 | P2-013 | title |
-| `agent/sql-server-agent-properties-history-page` | SQL Server Agent Properties (History Page) | 2 | P2-013 | title |
-| `agent/sql-server-agent-properties-job-system-page` | SQL Server Agent Properties (Job System Page) | 2 | P2-013 | title |
-| `agent/start-a-job` | Start a Job | 2 | P2-013 | title |
+| `agent/sql-server-agent-properties-advanced-page` | SQL Server Agent Properties (Advanced Page) | 2 | P2-013 | outline |
+| `agent/sql-server-agent-properties-alert-system-page` | SQL Server Agent Properties (Alert System Page) | 2 | P2-013 | outline |
+| `agent/sql-server-agent-properties-connection-page` | SQL Server Agent Properties (Connection Page) | 2 | P2-013 | outline |
+| `agent/sql-server-agent-properties-general-page` | SQL Server Agent Properties (General Page) | 2 | P2-013 | outline |
+| `agent/sql-server-agent-properties-history-page` | SQL Server Agent Properties (History Page) | 2 | P2-013 | outline |
+| `agent/sql-server-agent-properties-job-system-page` | SQL Server Agent Properties (Job System Page) | 2 | P2-013 | outline |
+| `agent/start-a-job` | Start a Job | 2 | P2-013 | outline |
 | `agent/start-stop-or-pause-the-sql-server-agent-service` | Start, stop, or pause the SQL Server Agent service | 2 | P2-013 | title |
 | `agent/stop-a-job` | Stop a Job | 2 | P2-013 | title |
 | `agent/synchronize-target-server-clocks-sql-server-management-studio` | Synchronize Target Server Clocks | 2 | P2-013 | title |
@@ -254,7 +258,7 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `agent/view-job-step-information` | View Job Step Information | 2 | P2-013 | title |
 | `agent/view-or-modify-jobs` | View or Modify Jobs | 2 | P2-013 | title |
 | `agent/view-sql-server-agent-error-log-sql-server-management-studio` | View SQL Server Agent Error Log | 2 | P2-013 | title |
-| `agent/view-the-job-history` | View the Job History | 2 | P2-013 | title |
+| `agent/view-the-job-history` | View the Job History | 2 | P2-013 | full |
 | `agent/write-execution-trace-messages-to-sql-server-agent-log-ssms` | Write Execution Trace Messages to SQL Server Agent Error Log | 2 | P2-013 | title |
 | `agent/write-the-job-status-to-the-windows-application-log` | Write the Job Status to the Windows Application Log | 2 | P2-013 | title |
 
@@ -262,14 +266,14 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 
 | Page (`/ssms/…`) | Title | Phase | Spec | Read |
 | --- | --- | --- | --- | --- |
-| `f1-help/connect-to-any-sql-server-component-from-sql-server-management-studio` | Connect to Any SQL Server Component | 1 | DLG-001 | title |
+| `f1-help/connect-to-any-sql-server-component-from-sql-server-management-studio` | Connect to Any SQL Server Component | 1 | DLG-001 | full |
 | `f1-help/connect-to-microsoft-azure-storage` | Connect to Microsoft Azure Storage | out | — | title |
 | `f1-help/connect-to-server-additional-connection-parameters-page-database-engine` | Connect to Server (Additional Connection Parameters page) Database Engine | 1 | DLG-001 | full |
 | `f1-help/connect-to-server-always-encrypted-page-database-engine` | Connect to Server (Always Encrypted page) - Database Engine | 1 | DLG-001 | full |
 | `f1-help/connect-to-server-connection-properties-page-database-engine` | Connect to Server (Connection Properties) - Database Engine | 1 | DLG-001 | full |
 | `f1-help/connect-to-server-login-page-database-engine` | Connect to Server (Login page) - Database Engine | 1 | DLG-001 | full |
 | `f1-help/database-engine-query-editor-sql-server-management-studio` | the reference app Query Editor | 1 | QE-001, QE-003, SH-004 | full |
-| `f1-help/f1-help-for-server-connections-sql-server-management-studio` | F1 Help for Server Connections | 1 | DLG-001 | title |
+| `f1-help/f1-help-for-server-connections-sql-server-management-studio` | F1 Help for Server Connections | 1 | DLG-001 | full |
 
 ### `feedback-and-troubleshooting` (3 pages)
 
@@ -309,7 +313,7 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 
 | Page (`/ssms/…`) | Title | Phase | Spec | Read |
 | --- | --- | --- | --- | --- |
-| `menu-help/about-sql-server-management-studio` | About the reference app | 1 | SH-002 | title |
+| `menu-help/about-sql-server-management-studio` | About the reference app | 1 | SH-002 | full |
 | `menu-help/advanced-save-options` | Advanced Save Options | 1 | QE-001 | full |
 | `menu-help/choose-toolbox-items-maintenance-tasks-page` | Choose Toolbox Items (Maintenance Tasks Page) | out | — (customization; toolbar list in SH-002) | title |
 | `menu-help/customize-commands-page` | Customize (Commands Page) | out | — (customization; toolbar list in SH-002) | full |
@@ -340,9 +344,9 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | Page (`/ssms/…`) | Title | Phase | Spec | Read |
 | --- | --- | --- | --- | --- |
 | `object/add-a-custom-report-to-management-studio` | Add a Custom Report to Management Studio | out | — (custom reports; see P2-016) | title |
-| `object/add-objects` | Add Objects | 1 | DLG-007 | title |
+| `object/add-objects` | Add Objects | 1 | DLG-007 | full |
 | `object/add-steps-to-a-sql-server-agent-master-job` | Add Steps to a SQL Server Agent Master Job | 2 | P2-013 | title |
-| `object/browse-for-objects-object-explorer` | Browse for Objects (Object Explorer) | 1 | DLG-007 | title |
+| `object/browse-for-objects-object-explorer` | Browse for Objects (Object Explorer) | 1 | DLG-007 | full |
 | `object/connect-to-an-instance-from-object-explorer` | Connect to a SQL Server or Azure SQL Database | 1 | OE-001, DLG-001 | full |
 | `object/custom-reports-in-management-studio` | Custom Reports in Management Studio | out | — (custom reports; see P2-016) | title |
 | `object/delete-objects` | Delete Objects | 1 | DLG-011 | full |
@@ -352,7 +356,7 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `object/object-explorer` | Object Explorer | 1 | OE-001, OE-002 | full |
 | `object/object-explorer-details-pane` | Object Explorer Details Pane | 1 | OE-008 | full |
 | `object/open-and-configure-object-explorer` | Open and Configure Object Explorer | 1 | OE-001, OE-002 | full |
-| `object/select-object-types-object-explorer` | Select Object Types (Object Explorer) | 1 | DLG-007 | title |
+| `object/select-object-types-object-explorer` | Select Object Types (Object Explorer) | 1 | DLG-007 | full |
 | `object/select-objects-object-explorer` | Select Objects (Object Explorer) | 1 | DLG-007 | full |
 | `object/unsuppress-run-custom-report-warnings` | Unsuppress Run Custom Report Warnings | out | — (custom reports; see P2-016) | title |
 | `object/use-custom-reports-with-object-explorer-node-properties` | Use Custom Reports with Object Explorer Node Properties | out | — (custom reports; see P2-016) | title |
@@ -394,18 +398,18 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | Page (`/ssms/…`) | Title | Phase | Spec | Read |
 | --- | --- | --- | --- | --- |
 | `scripting/add-transact-sql-snippets` | Add Transact-SQL Snippets | 2 | P2-007 | outline |
-| `scripting/associate-file-extensions-to-a-code-editor` | Associate File Extensions to a Code Editor | 1 | QE-001 | title |
-| `scripting/automatic-matching-of-syntax-pairs` | Automatic Matching of Syntax Pairs | 1 | QE-002 | title |
-| `scripting/bookmarks-f1-help` | Bookmarks F1 Help | 1 | QE-002 | title |
-| `scripting/change-font-color-size-and-style` | Change Font Color, Size, and Style | 1 | QE-002 | title |
-| `scripting/code-outlining` | Code outlining | 1 | QE-002 | outline |
-| `scripting/color-coding-in-query-editors` | Color Coding in Query Editors | 1 | QE-002 | outline |
+| `scripting/associate-file-extensions-to-a-code-editor` | Associate File Extensions to a Code Editor | 1 | QE-001 | full |
+| `scripting/automatic-matching-of-syntax-pairs` | Automatic Matching of Syntax Pairs | 1 | QE-002 | full |
+| `scripting/bookmarks-f1-help` | Bookmarks F1 Help | 1 | QE-002 | full |
+| `scripting/change-font-color-size-and-style` | Change Font Color, Size, and Style | 1 | QE-002 | full |
+| `scripting/code-outlining` | Code outlining | 1 | QE-002 | full |
+| `scripting/color-coding-in-query-editors` | Color Coding in Query Editors | 1 | QE-002 | full |
 | `scripting/complete-transact-sql-snippets` | Complete Transact-SQL Snippets | 2 | P2-007 | title |
-| `scripting/complete-word-intellisense` | Complete Word (IntelliSense) | 1 | QE-004 | title |
-| `scripting/configure-editors-sql-server-management-studio` | Configure Editors (the reference app) | 1 | QE-002 | title |
+| `scripting/complete-word-intellisense` | Complete Word (IntelliSense) | 1 | QE-004 | full |
+| `scripting/configure-editors-sql-server-management-studio` | Configure Editors (the reference app) | 1 | QE-002 | full |
 | `scripting/configure-intellisense-sql-server-management-studio` | Configure IntelliSense (the reference app) | 1 | QE-004 | full |
-| `scripting/database-engine-scripting` | Database Engine Scripting | 1 | OE-006, QE-003 | title |
-| `scripting/drag-and-drop-text` | Drag and Drop Text | 1 | QE-002 | title |
+| `scripting/database-engine-scripting` | Database Engine Scripting | 1 | OE-006, QE-003 | full |
+| `scripting/drag-and-drop-text` | Drag and Drop Text | 1 | QE-002 | full |
 | `scripting/edit-a-breakpoint-location` | Edit a Breakpoint Location | 2 | P2-006 | title |
 | `scripting/find-and-replace` | Find and Replace | 2 | P2-006 | outline |
 | `scripting/find-in-files` | Find in Files | 2 | P2-006 | title |
@@ -414,18 +418,18 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `scripting/generate-scripts-sql-server-management-studio` | Generate Scripts | 1 | DLG-009, OE-006 | full |
 | `scripting/insert-surround-with-transact-sql-snippets` | Insert Surround-with Transact-SQL snippets | 2 | P2-007 | title |
 | `scripting/insert-transact-sql-snippets` | Insert Transact-SQL Snippets | 2 | P2-007 | title |
-| `scripting/intellisense-sql-server-management-studio` | IntelliSense (the reference app) | 1 | QE-004 | outline |
-| `scripting/manage-bookmarks` | Manage Bookmarks | 1 | QE-002 | title |
-| `scripting/manage-code-formatting` | Manage Code Formatting | 1 | QE-002 | title |
-| `scripting/manage-the-editor-and-view-mode` | Manage the Editor and View Mode | 1 | QE-001 | outline |
-| `scripting/navigate-code-and-text` | Navigate Code and Text | 1 | QE-002 | title |
+| `scripting/intellisense-sql-server-management-studio` | IntelliSense (the reference app) | 1 | QE-004 | full |
+| `scripting/manage-bookmarks` | Manage Bookmarks | 1 | QE-002 | full |
+| `scripting/manage-code-formatting` | Manage Code Formatting | 1 | QE-002 | full |
+| `scripting/manage-the-editor-and-view-mode` | Manage the Editor and View Mode | 1 | QE-001 | full |
+| `scripting/navigate-code-and-text` | Navigate Code and Text | 1 | QE-002 | full |
 | `scripting/objects-supported-by-the-generate-scripts-wizard` | Objects Supported by the Generate Scripts Wizard | 1 | DLG-009, OE-006 | full |
-| `scripting/open-an-editor-sql-server-management-studio` | Open an Editor (the reference app) | 1 | QE-001 | outline |
-| `scripting/parameter-info-intellisense` | Parameter Info (IntelliSense) | 1 | QE-004 | title |
-| `scripting/print-code-and-results` | Print Code and Results | 1 | QE-001 | title |
-| `scripting/quick-info-intellisense` | Quick Info (IntelliSense) | 1 | QE-004 | title |
+| `scripting/open-an-editor-sql-server-management-studio` | Open an Editor (the reference app) | 1 | QE-001 | full |
+| `scripting/parameter-info-intellisense` | Parameter Info (IntelliSense) | 1 | QE-004 | full |
+| `scripting/print-code-and-results` | Print Code and Results | 1 | QE-001 | full |
+| `scripting/quick-info-intellisense` | Quick Info (IntelliSense) | 1 | QE-004 | full |
 | `scripting/replace-in-files` | Replace in Files | 2 | P2-006 | title |
-| `scripting/search-an-active-document-incrementally` | Search an Active Document Incrementally | 1 | QE-002 | title |
+| `scripting/search-an-active-document-incrementally` | Search an Active Document Incrementally | 1 | QE-002 | full |
 | `scripting/search-and-replace` | Search and Replace | 2 | P2-006 | title |
 | `scripting/search-documents-interactively` | Search Documents Interactively | 2 | P2-006 | title |
 | `scripting/search-documents-using-results-lists` | Search Documents Using Results Lists | 2 | P2-006 | title |
@@ -433,9 +437,9 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `scripting/spatial-results-window` | Spatial Results Window | out | — | title |
 | `scripting/status-bar-database-engine-query-editor` | Status Bar (Database Engine Query Editor) | 1 | QE-007 | full |
 | `scripting/transact-sql-code-snippets` | Transact-SQL Code Snippets | 2 | P2-007 | title |
-| `scripting/transact-sql-syntax-supported-by-intellisense` | Transact-SQL Syntax Supported by IntelliSense | 1 | QE-004 | outline |
+| `scripting/transact-sql-syntax-supported-by-intellisense` | Transact-SQL Syntax Supported by IntelliSense | 1 | QE-004 | full |
 | `scripting/troubleshooting-intellisense` | Identify issues with IntelliSense (the reference app) | 1 | QE-004 | full |
-| `scripting/use-the-properties-window-in-management-studio` | Use the Properties Window in Management Studio | 1 | SH-008 | title |
+| `scripting/use-the-properties-window-in-management-studio` | Use the Properties Window in Management Studio | 1 | SH-008 | full |
 | `scripting/view-spatial-data-in-object-explorer` | View Spatial Data in Object Explorer | out | — | title |
 | `scripting/xml-editor-sql-server-management-studio` | XML Editor (the reference app) | out | — | title |
 
@@ -455,7 +459,7 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `solution/create-a-project` | Create a Project | 2 | P2-005 | title |
 | `solution/delete-a-solution` | Delete a Solution | 2 | P2-005 | title |
 | `solution/files-that-manage-solutions-and-projects` | Files That Manage Solutions and Projects | 2 | P2-005 | outline |
-| `solution/manage-files-with-encoding` | Manage Files with Encoding | 1 | QE-001 | title |
+| `solution/manage-files-with-encoding` | Manage Files with Encoding | 1 | QE-001 | full |
 | `solution/miscellaneous-files` | Miscellaneous Files | 2 | P2-005 | title |
 | `solution/move-items-in-a-solution` | Move Items in a Solution | 2 | P2-005 | title |
 | `solution/open-an-existing-solution` | Open an Existing Solution | 2 | P2-005 | title |
@@ -497,7 +501,7 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `troubleshoot/get-full-memory-dump` | Get Full Memory Dump to troubleshoot the reference app | out | — | title |
 | `troubleshoot/install-failed-requires-restart` | the reference app setup failed or requires restart | out | — | title |
 | `troubleshoot/ssms-troubleshoot` | Advanced troubleshooting for the reference app | out | — | title |
-| `troubleshoot/workaround-move-tabs` | Enable tabs to move without the reference app crash | 1 | SH-006 | title |
+| `troubleshoot/workaround-move-tabs` | Enable tabs to move without the reference app crash | 1 | SH-006 | full |
 
 ### `tutorials` (4 pages)
 
@@ -514,7 +518,7 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | --- | --- | --- | --- | --- |
 | `visual-db-tools/add-columns-to-queries-visual-database-tools` | Add Columns to Queries | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/add-derived-tables-to-queries-visual-database-tools` | Add Derived Tables to Queries | out | — (diagram, query and view designers) | title |
-| `visual-db-tools/add-new-rows-in-the-results-pane-visual-database-tools` | Add New Rows in the Results Pane | 1 | OE-007 | title |
+| `visual-db-tools/add-new-rows-in-the-results-pane-visual-database-tools` | Add New Rows in the Results Pane | 1 | OE-007 | full |
 | `visual-db-tools/add-related-tables-to-diagrams-visual-database-tools` | Add Related Tables to Diagrams | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/add-tables-to-diagrams-visual-database-tools` | Add Tables to Diagrams | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/add-tables-to-queries-visual-database-tools` | Add Tables to Queries | out | — (diagram, query and view designers) | title |
@@ -524,7 +528,7 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `visual-db-tools/change-the-font-color-size-and-style-in-diagrams-visual-database-tools` | Change the Font Color, Size, and Style in Diagrams | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/clear-query-results-visual-database-tools` | Clear Query Results | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/collapse-groups-of-rows-visual-database-tools` | Collapse Groups of Rows | out | — (diagram, query and view designers) | title |
-| `visual-db-tools/column-properties-visual-database-tools` | Column Properties | 1 | DLG-008 | outline |
+| `visual-db-tools/column-properties-visual-database-tools` | Column Properties | 1 | DLG-008 | full |
 | `visual-db-tools/combine-conditions-when-and-has-precedence-visual-database-tools` | Combine Conditions When AND Has Precedence | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/combine-conditions-when-or-has-precedence-visual-database-tools` | Combine Conditions When OR Has Precedence | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/conventions-combine-search-conditions-in-criteria-pane-visual-db-tools` | Conventions for Combining Search Conditions in the Criteria Pane | out | — (diagram, query and view designers) | title |
@@ -555,7 +559,7 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `visual-db-tools/customize-the-amount-of-information-displayed-in-diagrams-visual-database-tools` | Customize the Amount of Information Displayed in Diagrams | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/delete-a-database-diagram-visual-database-tools` | Delete a Database Diagram | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/delete-queries-visual-database-tools` | Delete Queries | out | — (diagram, query and view designers) | title |
-| `visual-db-tools/delete-rows-in-the-results-pane-visual-database-tools` | Delete Rows in the Results Pane | 1 | OE-007 | title |
+| `visual-db-tools/delete-rows-in-the-results-pane-visual-database-tools` | Delete Rows in the Results Pane | 1 | OE-007 | full |
 | `visual-db-tools/design-database-diagrams-visual-database-tools` | Design Database Diagrams | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/design-queries-and-views-how-to-topics-visual-database-tools` | Design Queries and Views How-to Topics | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/design-tables-visual-database-tools` | Create and Update Tables | 1 | DLG-008 | full |
@@ -600,9 +604,9 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `visual-db-tools/remove-tables-from-queries-visual-database-tools` | Remove Tables from Queries | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/rename-queries-visual-database-tools` | Rename Queries | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/reorder-output-columns-visual-database-tools` | Reorder Output Columns | out | — (diagram, query and view designers) | title |
-| `visual-db-tools/results-pane-visual-database-tools` | Results Pane | 1 | OE-007 | title |
+| `visual-db-tools/results-pane-visual-database-tools` | Results Pane | 1 | OE-007 | full |
 | `visual-db-tools/rules-for-entering-search-values-visual-database-tools` | Rules for Entering Search Values | out | — (diagram, query and view designers) | title |
-| `visual-db-tools/rules-for-updating-results-visual-database-tools` | Rules for Updating Results | 1 | OE-007 | title |
+| `visual-db-tools/rules-for-updating-results-visual-database-tools` | Rules for Updating Results | 1 | OE-007 | full |
 | `visual-db-tools/run-queries-visual-database-tools` | Run Queries | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/save-database-diagrams-visual-database-tools` | Save Database Diagrams | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/save-queries-visual-database-tools` | Save Queries | out | — (diagram, query and view designers) | title |
@@ -630,7 +634,7 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `visual-db-tools/summarize-or-aggregate-values-using-custom-expressions-visual-database-tools` | Summarize or Aggregate Values Using Custom Expressions | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/summarize-query-results-visual-database-tools` | Summarize Query Results | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/supported-query-types-visual-database-tools` | Supported Query Types | out | — (diagram, query and view designers) | title |
-| `visual-db-tools/table-properties-visual-database-tools` | Table Properties | 1 | DLG-008 | outline |
+| `visual-db-tools/table-properties-visual-database-tools` | Table Properties | 1 | DLG-008 | full |
 | `visual-db-tools/table-valued-object-column-properties-visual-database-tools` | Table-Valued Object (Column) Properties | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/table-valued-object-properties-visual-database-tools` | Table-Valued Object Properties | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/types-of-queries-visual-database-tools` | Types of Queries | out | — (diagram, query and view designers) | title |
@@ -645,7 +649,7 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | `visual-db-tools/visual-database-tools-f1-help` | Visual Database Tools F1 Help | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/walkthrough-adding-and-changing-a-database-diagram` | Adding and Changing a Database Diagram | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/work-with-columns-in-aggregate-queries-visual-database-tools` | Work with Columns in Aggregate Queries | out | — (diagram, query and view designers) | title |
-| `visual-db-tools/work-with-data-in-the-results-pane-visual-database-tools` | Work with Data in the Results Pane | 1 | OE-007 | title |
+| `visual-db-tools/work-with-data-in-the-results-pane-visual-database-tools` | Work with Data in the Results Pane | 1 | OE-007 | full |
 | `visual-db-tools/work-with-database-diagrams-visual-database-tools` | Work with Database Diagrams | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/work-with-diagram-layout-visual-database-tools` | Work with Diagram Layout | out | — (diagram, query and view designers) | title |
 | `visual-db-tools/work-with-tables-in-database-diagram-visual-database-tools` | Work with Tables in Database Diagram | out | — (diagram, query and view designers) | title |
@@ -656,25 +660,25 @@ Same repository and commit. URL prefix `https://learn.microsoft.com/sql/`.
 
 | Page | Phase | Spec | Read |
 | --- | --- | --- | --- |
-| `database-engine/configure-windows/server-properties-general-page` | 1 | DLG-003 | outline |
-| `database-engine/configure-windows/server-properties-memory-page` | 1 | DLG-003 | outline |
-| `database-engine/configure-windows/server-properties-processors-page` | 1 | DLG-003 | outline |
-| `database-engine/configure-windows/server-properties-security-page` | 1 | DLG-003 | outline |
-| `database-engine/configure-windows/server-properties-connections-page` | 1 | DLG-003, QE-008 | outline |
-| `database-engine/configure-windows/server-properties-database-settings-page` | 1 | DLG-003 | outline |
-| `database-engine/configure-windows/server-properties-advanced-page` | 1 | DLG-003 | outline |
-| `database-engine/configure-windows/server-properties-misc-server-settings-page` | 1 | DLG-003 | title |
-| `relational-databases/databases/create-a-database` | 1 | DLG-005 | outline |
-| `relational-databases/databases/database-properties-general-page` | 1 | DLG-004 | outline |
-| `relational-databases/databases/database-properties-files-page` | 1 | DLG-004, DLG-005 | outline |
-| `relational-databases/databases/database-properties-filegroups-page` | 1 | DLG-004 | outline |
-| `relational-databases/databases/database-properties-options-page` | 1 | DLG-004 | outline |
-| `relational-databases/databases/database-properties-changetracking-page` | 1 | DLG-004 | title |
+| `database-engine/configure-windows/server-properties-general-page` | 1 | DLG-003 | full |
+| `database-engine/configure-windows/server-properties-memory-page` | 1 | DLG-003 | full |
+| `database-engine/configure-windows/server-properties-processors-page` | 1 | DLG-003 | full |
+| `database-engine/configure-windows/server-properties-security-page` | 1 | DLG-003 | full |
+| `database-engine/configure-windows/server-properties-connections-page` | 1 | DLG-003, QE-008 | full |
+| `database-engine/configure-windows/server-properties-database-settings-page` | 1 | DLG-003 | full |
+| `database-engine/configure-windows/server-properties-advanced-page` | 1 | DLG-003 | full |
+| `database-engine/configure-windows/server-properties-misc-server-settings-page` | 1 | DLG-003 (page removed in v22) | full |
+| `relational-databases/databases/create-a-database` | 1 | DLG-005 | full |
+| `relational-databases/databases/database-properties-general-page` | 1 | DLG-004 | full |
+| `relational-databases/databases/database-properties-files-page` | 1 | DLG-004, DLG-005 | full |
+| `relational-databases/databases/database-properties-filegroups-page` | 1 | DLG-004 | full |
+| `relational-databases/databases/database-properties-options-page` | 1 | DLG-004 | full |
+| `relational-databases/databases/database-properties-changetracking-page` | 1 | DLG-004 | full |
 | `relational-databases/databases/database-properties-query-store-page` | 2 | P2-015 | title |
-| `relational-databases/tables/table-properties-ssms` | 1 | DLG-006 | outline |
-| `relational-databases/tables/create-tables-database-engine` | 1 | DLG-008 | title |
-| `relational-databases/security/authentication-access/create-a-login` | 1 | DLG-007 | outline |
-| `relational-databases/security/permissions-or-securables-page` | 1 | DLG-007 | title |
+| `relational-databases/tables/table-properties-ssms` | 1 | DLG-006 | full |
+| `relational-databases/tables/create-tables-database-engine` | 1 | DLG-008 | full |
+| `relational-databases/security/authentication-access/create-a-login` | 1 | DLG-007 | full |
+| `relational-databases/security/permissions-or-securables-page` | 1 | DLG-007 | full |
 | `tools/sqlcmd/edit-sqlcmd-scripts-query-editor` | 2 | P2-008 | outline |
 | `relational-databases/backup-restore/back-up-database-general-page` | 2 | P2-011 | outline |
 | `relational-databases/backup-restore/back-up-database-media-options-page` | 2 | P2-011 | outline |
@@ -685,35 +689,131 @@ Same repository and commit. URL prefix `https://learn.microsoft.com/sql/`.
 | `relational-databases/performance-monitor/activity-monitor` | 2 | P2-002 | full |
 | `relational-databases/import-export/import-flat-file-wizard` | 2 | P2-009 | full |
 | `relational-databases/extended-events/use-the-ssms-xe-profiler` | 2 | P2-014 | full |
-| `relational-databases/extended-events/advanced-viewing-of-target-data-from-extended-events-in-sql-server` | 2 | P2-014 | outline |
+| `relational-databases/extended-events/advanced-viewing-of-target-data-from-extended-events-in-sql-server` | 2 | P2-014 | full |
 | `relational-databases/performance/display-the-estimated-execution-plan` | 2 | P2-001 | full |
 | `relational-databases/performance/display-an-actual-execution-plan` | 2 | P2-001 | full |
 | `relational-databases/performance/compare-execution-plans` | 2 | P2-001 | outline |
 | `relational-databases/performance/monitoring-performance-by-using-the-query-store` | 2 | P2-015 | outline |
 
-The other pages under `relational-databases/performance` and `relational-databases/extended-events`
-were checked out as the brief asked but not read; they are engine concepts rather than UI
-descriptions, apart from `live-query-statistics`, `save-an-execution-plan-in-xml-format`,
-`query-store-usage-scenarios` and `manage-event-sessions-in-the-object-explorer`, which are
-cited by title in P2-001, P2-015 and P2-014.
+### Import and Export Wizard (`integration-services/import-export-data/`)
 
-## Live site
+| Page | Phase | Spec | Read |
+| --- | --- | --- | --- |
+| `choose-a-data-source-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `choose-a-destination-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `column-conversion-details-dialog-box-sql-server-import-and-export-wizard` | 2 | P2-010 | title |
+| `column-mappings-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `complete-the-wizard-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `configure-flat-file-destination-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `connect-to-a-flat-file-data-source-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `connect-to-a-mysql-data-source-sql-server-import-and-export-wizard` | out | — (other providers, packages) | title |
+| `connect-to-a-postgresql-data-source-sql-server-import-and-export-wizard` | out | — (other providers, packages) | title |
+| `connect-to-a-sql-server-data-source-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `connect-to-an-access-data-source-sql-server-import-and-export-wizard` | out | — (other providers, packages) | title |
+| `connect-to-an-excel-data-source-sql-server-import-and-export-wizard` | out | — (other providers, packages) | title |
+| `connect-to-an-odbc-data-source-sql-server-import-and-export-wizard` | out | — (other providers, packages) | title |
+| `connect-to-an-oracle-data-source-sql-server-import-and-export-wizard` | out | — (other providers, packages) | title |
+| `connect-to-azure-blob-storage-sql-server-import-and-export-wizard` | out | — (other providers, packages) | title |
+| `connect-to-data-sources-with-the-sql-server-import-and-export-wizard` | 2 | P2-010 | title |
+| `convert-types-without-conversion-checking-sql-server-import-and-export-wizard` | out | — (other providers, packages) | title |
+| `create-database-sql-server-import-and-export-wizard` | out | — (other providers, packages) | title |
+| `create-table-sql-statement-sql-server-import-and-export-wizard` | 2 | P2-010 | title |
+| `data-type-mapping-in-the-sql-server-import-and-export-wizard` | 2 | P2-010 | title |
+| `get-started-with-this-simple-example-of-the-import-and-export-wizard` | 2 | P2-010 | title |
+| `import-and-export-data-with-the-sql-server-import-and-export-wizard` | 2 | P2-010 | title |
+| `performing-operation-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `preview-data-dialog-box-sql-server-import-and-export-wizard` | 2 | P2-010 | title |
+| `provide-a-source-query-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `review-data-type-mapping-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `save-and-run-package-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `save-ssis-package-sql-server-import-and-export-wizard` | out | — (other providers, packages) | title |
+| `select-source-tables-and-views-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `specify-table-copy-or-query-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `start-the-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `steps-in-the-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
+| `welcome-to-sql-server-import-and-export-wizard` | 2 | P2-010 | full |
 
-Read through a fetch-and-summarize step, so treat details as second-hand.
+## Live site (version 22)
 
-| URL | Used for | Spec |
-| --- | --- | --- |
-| `https://learn.microsoft.com/ssms/release-notes-22` | Version 22 UI changes (partly from a truncated page) | SH-001, SH-005, DLG-001, OE-001, RS-001, RS-002, DLG-010 |
-| `https://learn.microsoft.com/ssms/quickstarts/ssms-connect-query-sql-server` | Field lists of both connection dialogs | DLG-001 |
-| `https://learn.microsoft.com/ssms/f1-help/connect-to-server-login-page-database-engine` | Current authentication list and encryption options | DLG-001 |
-| `https://learn.microsoft.com/ssms/sql-server-management-studio-keyboard-shortcuts` | Current query shortcuts | SH-007 |
+Downloaded to `research/live/` (text) and `research/live/media/` (images).
+
+| URL (`https://learn.microsoft.com/en-us/…`) | Used for | Spec | Read |
+| --- | --- | --- | --- |
+| `ssms/release-notes-22` | v22 changes throughout | many | full |
+| `ssms/sql-server-management-studio-keyboard-shortcuts` | v22 shortcut table | SH-007 | full |
+| `ssms/quickstarts/ssms-connect-query-sql-server` | modern and classic dialog fields | DLG-001, P2-017 | full |
+| `ssms/quickstarts/ssms-connect` | certificate prompts | DLG-001 | full |
+| `ssms/quickstarts/work-with-query-results` | destinations, options, save formats | QE-006, RS-002, RS-003, DLG-010 | full |
+| `ssms/rename-tabs` | Rename Tab | QE-001, SH-006 | full |
+| `ssms/scripting/format-t-sql` | SQL formatter | P2-018, SH-002 | full |
+| `ssms/scripting/sqlcmd-scripts-query-editor` | SQLCMD (same content as repository page) | P2-008 | full |
+| `ssms/connection-pooling-sql-server-management-studio` | pooling, Close Idle SQL Connections | OE-001, SH-002 | full |
+| `ssms/presenter-mode` | presenter mode | SH-001, SH-002 | full |
+| `ssms/components-features` | component list | README | full |
+| `ssms/faq` | general | — | full |
+| `ssms/f1-help/database-engine-query-editor-sql-server-management-studio` | v22 editor page (unchanged) | QE-001, SH-004 | full |
+| `ssms/f1-help/connect-to-server-login-page-database-engine` | v22 login page (unchanged) | DLG-001 | full |
+| `ssms/f1-help/connect-to-server-connection-properties-page-database-engine` | v22 page (unchanged) | DLG-001 | full |
+| `ssms/server-properties/server-properties-window` | v22 server properties | DLG-003 | full |
+| `ssms/server-properties/general-page` | v22 | DLG-003 | full |
+| `ssms/server-properties/memory-page` | v22 | DLG-003 | full |
+| `ssms/server-properties/processors-page` | v22 | DLG-003 | full |
+| `ssms/server-properties/security-page` | v22 | DLG-003 | full |
+| `ssms/server-properties/connections-page` | v22 | DLG-003 | full |
+| `ssms/server-properties/database-settings-page` | v22 | DLG-003 | full |
+| `ssms/server-properties/advanced-page` | v22 | DLG-003 | full |
+| `ssms/server-properties/permissions-page` | v22 | DLG-003 | full |
+
+Live pages missing from the snapshot that were **not** downloaded: Copilot and AI pages, the
+query hint tool, install pages, migration guides, database DevOps and schema compare (all out of
+scope), the cloud quickstarts, and release notes for older versions.
+
+## Screenshots (`research/screenshots/`)
+
+Version 22 images supplied by the project owner. For animations only the first frame was
+inspected.
+
+| File | Used in |
+| --- | --- |
+| `11548_sql-server-management-studio-22-download-install-and-configure-16.webp` | OE-002, OE-004 (Indexes menu) |
+| `Anonymized connection dialog reset button GIF.gif` | P2-017 (Reset) |
+| `Connection.gif` | P2-017 |
+| `Grid Results and GitHub Copilot.png` | QE-002, QE-007, RS-001 (Copilot pane out of scope) |
+| `Intellisense.png` | QE-004 |
+| `Query Hint Recommendation tool start gif.gif` | — (out of scope) |
+| `Query Hint Recommendation tool.png` | — (out of scope) |
+| `QueryPlanXML.png` | P2-001 (plan XML view) |
+| `Zoom results grid GIF.gif` | RS-001 |
+| `color-theme-options.png` | SH-001, QE-002, QE-007 (themes, margin bar, status bar) |
+| `git menu option.png` | SH-002 (top-level menus), OE-002, P2-013 |
+| `help menu option.png` | SH-002 (Help menu, complete) |
+| `horizontal-connection-dialog.png` | P2-017 |
+| `image_0005.png` | SH-001, SH-002 (Tools menu, partial; Theme submenu) |
+| `image_0006.png` | SH-003, SH-004 (toolbars) |
+| `object-explorer.png` | OE-001 (toolbar), OE-004 (database menu, Tasks) |
+| `results grid focus editor scroll.gif` | QE-007, RS-001 |
+| `screenshot_20261116_004745.png` | SH-001, SH-005, QE-002, QE-007 |
+| `screenshot_20261116_004754.png` | QE-001, QE-007 |
+| `screenshot_20261116_004803.png` | QE-002, RS-004 (Messages) |
+| `solution-explorer.png` | P2-005 |
+| `sql-server-management-studio-22-preview-008.png` | DLG-010 (Environment ▸ General) |
+| `sql-server-table-output-of-xml-data.png` | RS-001 (XML cell links) |
+| `ssms-connection-error-certificate-chain.png` | DLG-001, DLG-002 |
+| `ssms-import-settings.png` | — (settings import, out of scope) |
+| `ssms-prompt-trust-server-certificate.png` | DLG-001 |
+| `ssms.png` | SH-001, SH-003, SH-004, OE-002 |
+| `tab context menu.png` | SH-006, QE-001 (tab menu, partial) |
+| `unified-settings.gif` | DLG-010, SH-005 |
+| `vertical-connection-dialog.png` | P2-017 |
+
+**What the screenshots do not show** (still open, see `open-questions.md`): the File, Edit,
+View, Query and Window menus; the top of the Tools menu; the end of the tab context menu; the
+context menus of server, table, view, procedure, function and login nodes; the editor context
+menu; the results grid context menu; most Options pages.
 
 ## Known gaps
 
-- **Query Results option pages** and the **Query Options ▸ Advanced/ANSI** pages do not exist in
-  the snapshot (OQ-017).
-- **Menus** are not documented page by page (OQ-002).
-- **Agent** pages were classified, not read (OQ-031).
-- **Table Designer sub-dialogs** (relationships, indexes/keys, check constraints): their pages
-  were removed from the documentation before this snapshot (the repository's redirect file lists
-  them); DLG-008 describes them from general familiarity (OQ-021).
+- **Query Results option pages** and the **Query Options ▸ Advanced/ANSI** pages exist in neither
+  the snapshot nor the live site (OQ-017).
+- **Menus** not covered by screenshots (OQ-002, OQ-011).
+- **Table Designer sub-dialogs**: their pages were removed before the snapshot (OQ-021).

@@ -13,8 +13,9 @@ could for Permissions, Change Tracking, Security Predicates/temporal info.
 
 ## 4. Layout
 Task dialog (DLG-002), title `Table Properties - <table name>` (name without schema). Pages in
-order: **General**, **Permissions**, **Change Tracking**, **Storage**, **Extended Properties**.
-The reference's FileTable page is omitted.
+order: **General**, **Permissions**, **Change Tracking**, **FileTable** (only for FileTables;
+`could`), **Storage**, **Extended Properties**. The FileTable page shows FileTable name column
+collation, FileTable directory name and FileTable namespace enabled (documented).
 
 Every page except Permissions and Extended Properties is a property grid (SH-008).
 
@@ -23,21 +24,20 @@ Every page except Permissions and Extended Properties is a property grid (SH-008
 | --- | --- |
 | Current connection parameters | Database; Server; User |
 | Description | Created date; Name; Schema; System object |
-| Options | ANSI NULLs; Quoted identifier |
-| Lock Escalation † | Lock Escalation (TABLE / AUTO / DISABLE) — editable |
+| Options | ANSI NULLs; Quoted identifier; Lock Escalation (TABLE default / AUTO / DISABLE; documented values) — editable |
 | Replication | Table is replicated |
 
 ### Storage (documented rows)
 | Category | Rows |
 | --- | --- |
-| Compression | Compression type (None / Row / Page / mixed); Partitions using page compression; Partitions not compressed; Partitions using row compression |
+| Compression | Compression type (non-partitioned tables only); Partitions using page compression; Partitions not compressed; Partitions using row compression (partitioned tables only) — documented availability rules |
 | Filegroup | Text filegroup; Filegroup; Table is partitioned; Filestream filegroup |
 | General | Vardecimal storage format is enabled; Index space (MB, 3 decimals); Row count; Data space (MB, 3 decimals) |
 | Partitioning (only when partitioned) | Partition column; Partition scheme; Number of partitions; FILESTREAM partition scheme |
 
 ### Change Tracking (could)
-Rows: Change Tracking (True/False, editable when enabled at database level); Track Columns
-Updated (True/False).
+Rows: Change Tracking (default False; available only when change tracking is enabled for the
+database and the table has a primary key; documented); Track Columns Updated (True/False).
 
 ### Permissions (could) and Extended Properties
 As in DLG-004 / DLG-007, scoped to the table. Extended Properties header shows Database and

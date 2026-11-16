@@ -23,20 +23,21 @@ Task dialog (DLG-002), title `New Database`. Pages (documented): **General**, **
 | +--------------+-----------+----------------+-----------------+----------------------+---------------------+--------------+
 | | Logical Name | File Type | Filegroup      | Initial Size(MB)| Autogrowth / Maxsize | Path                | File Name    |
 | +--------------+-----------+----------------+-----------------+----------------------+---------------------+--------------+
-| |              | ROWS Data | PRIMARY        | 8               | By 64 MB, Unlimited  | /var/opt/mssql/data |              |
-| | _log         | LOG       | Not Applicable | 8               | By 64 MB, Unlimited  | /var/opt/mssql/data |              |
+| |              | Data      | PRIMARY        | 8               | By 64 MB, Unlimited  | /var/opt/mssql/data |              |
+| | _log         | Log       | Not Applicable | 8               | By 64 MB, Unlimited  | /var/opt/mssql/data |              |
 | +--------------+-----------+----------------+-----------------+----------------------+---------------------+--------------+
 |                                                                       [ Add ]  [ Remove ]    |
 ```
-Initial sizes and growth are taken from the `model` database at open time; 8 MB / 64 MB are
-typical current defaults. `UNSPECIFIED (OQ-037)`.
+Initial sizes are taken from the `model` database at open time (documented: "By default, this is
+the value of the model database"); growth and maximum size are taken from `model` as well. The
+`Use full-text indexing` check box (checked and disabled) appears under Owner (documented).
 
 ### Options, Filegroups, Extended Properties
 Same layout as the corresponding pages of DLG-004 (Options header fields default to: Collation
 `<default>`, Recovery model = model's, Compatibility level = server's highest, Containment type
 `None`).
 
-### Change Autogrowth sub-dialog †
+### Change Autogrowth sub-dialog (opened by the documented edit button of the Autogrowth cell; layout †)
 ```
 +-- Change Autogrowth for <logical name> ---------------- [X] +
 | [x] Enable Autogrowth                                       |
@@ -73,13 +74,13 @@ and a `File name` box.
 | Database name | text | `Database name:` | empty | always | Required; max 128 chars. Typing updates Logical Name of the first data file (`<name>`) and log file (`<name>_log`) until the user edits those cells manually. |
 | Owner | text + `[...]` | `Owner:` | `<default>` (= current login) | always | Browse → Select Login. |
 | Logical Name | grid text | | from name | always | Must be unique in the database. |
-| File Type | grid drop-down | | `ROWS Data` / `LOG` | new rows only | First two rows fixed. |
-| Filegroup | grid drop-down | | `PRIMARY` | data rows | Lists filegroups from the Filegroups page + `<new filegroup>` (opens a small name dialog with Read-only and Default check boxes). |
+| File Type | grid drop-down | | `Data` / `Log` / `Filestream Data` (documented values) | new rows only | First two rows fixed. |
+| Filegroup | grid drop-down | | `PRIMARY` | data rows | Lists filegroups from the Filegroups page + `<new filegroup>`, which opens the New Filegroup dialog (documented): Name, Read-only, Default. |
 | Initial Size (MB) | grid spin | | model's size | always | Min = model size for the primary file. |
 | Autogrowth / Maxsize | read-only + `[...]` | | model's | always | Opens Change Autogrowth. Display format: `By 64 MB, Unlimited`, `By 10 percent, Limited to 2048 MB`, `None`. |
 | Path | grid text + `[...]` | | server default data / log path | always | Server folder picker. |
 | File Name | grid text | | empty = `<logical name>.mdf` / `.ndf` / `.ldf` | always | Shown in gray placeholder when empty. |
-| Add | button | `Add` | | always | Appends a `ROWS Data` row with default values, file extension `.ndf`. |
+| Add | button | `Add` | | always | Appends a `Data` row with default values, file extension `.ndf`. |
 | Remove | button | `Remove` | disabled | a user-added row is selected | The two initial rows cannot be removed. |
 
 Options page controls: see DLG-004 §5.
@@ -88,11 +89,14 @@ Options page controls: see DLG-004 §5.
 Script menu (DLG-002).
 
 ## 7. Behavior
-1. Opens from Databases ▸ New Database... or any database ▸ New Database....
+1. Opens from Databases ▸ New Database... or any database ▸ New Database.... Requires CREATE
+   DATABASE in master, or CREATE ANY DATABASE / ALTER ANY DATABASE (documented); without it OK
+   fails with the server error.
 2. The documented shortest path: type a name, press OK → database created with all defaults.
 3. Validation on OK: name not empty; name not already used (server will also reject); logical
    names unique and non-empty; sizes > 0; paths non-empty.
-4. OK runs `CREATE DATABASE` and then one `ALTER DATABASE … SET` per option that differs from
+4. `CREATE DATABASE` must run in autocommit mode (documented), so TSDM never wraps it in a
+   transaction. OK runs `CREATE DATABASE` and then one `ALTER DATABASE … SET` per option that differs from
    what the new database inherited from model, then owner change and extended properties.
    If `CREATE DATABASE` succeeds and a later statement fails, the error box says the database
    was created but some options were not applied; the dialog closes and Object Explorer
@@ -138,7 +142,7 @@ GO
 
 ## 11. Acceptance criteria
 - [ ] Databases ▸ New Database... opens `New Database` with pages General, Options, Filegroups, Extended Properties.
-- [ ] The files grid starts with one `ROWS Data` row in PRIMARY and one `LOG` row, with sizes, growth and paths from the server's defaults.
+- [ ] The files grid starts with one `Data` row in PRIMARY and one `Log` row, with sizes, growth and paths from the server's defaults.
 - [ ] Typing `Shop` in Database name fills logical names `Shop` and `Shop_log`.
 - [ ] OK with only a name creates the database and it appears, selected, under Databases.
 - [ ] OK with an empty name shows a validation message and executes nothing.

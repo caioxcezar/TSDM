@@ -65,7 +65,7 @@ Options**, **Summary**, **Save Scripts**.
 | +----------------------------------------------------------------------+ |
 ```
 The reference lists a first option "Save as notebook" (a notebook file for a companion tool);
-TSDM omits it. `UNSPECIFIED (OQ-039)`.
+TSDM omits it, because notebooks belong to a separate tool (out of scope).
 
 ### Advanced Scripting Options (modal sub-dialog, from the screenshot)
 ```

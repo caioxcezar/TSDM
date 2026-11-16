@@ -49,18 +49,35 @@ kept and marked "None" so that tooling can rely on the structure.
 - **Wireframes** are ASCII, sizes are approximate device-independent pixels.
 - **Shortcuts** are written `Ctrl+K, Ctrl+C` for a two-step chord.
 
-## Source snapshot
+## Sources and decisions
 
-- Documentation repository `MicrosoftDocs/sql-docs`, folder `docs/ssms`, at commit `cddb8a6`
-  (10 Feb 2025). This is the last commit that contains the tool's documentation; it was moved to
-  a non-public repository the next day. It describes versions 20 and 21.
-- The live site `https://learn.microsoft.com/ssms/` was consulted in November 2026 for version 22
-  differences (release notes, connection quickstart, login page, shortcuts page).
-- A few dialog reference pages live outside `docs/ssms` in the same repository (database, server,
-  login, table properties; backup/restore; Activity Monitor). They are listed in `coverage.md`.
+**Source priority** (decision of 16 Nov 2026): match version 22 where it is documented, else
+version 21. Evidence used, in that order:
 
-Because the bulk of the source predates version 22, anything that changed in 22 and is only
-known from release notes is flagged in `open-questions.md`.
+1. The live site `https://learn.microsoft.com/ssms/` for version 22 pages (release notes,
+   keyboard shortcuts, server-properties pages, query results, rename tabs, formatter, connection
+   pooling, presenter mode, connection quickstart). Copies are in `research/live/` with their
+   images in `research/live/media/`.
+2. Version 22 screenshots supplied by the project owner in `research/screenshots/` (menus,
+   toolbars, Object Explorer menus, the new connection dialog, the settings page). They are the
+   source of truth for the menus and toolbars they show; menus they do not show stay marked as
+   guesses.
+3. The documentation repository `MicrosoftDocs/sql-docs`, folder `docs/ssms`, at commit
+   `cddb8a6` (10 Feb 2025), the last commit that contains the tool's documentation (versions
+   20/21), plus pages elsewhere in that repository (database, server, login, table properties;
+   backup/restore; Activity Monitor; the Import and Export Wizard under
+   `docs/integration-services/import-export-data`).
+
+**Other decisions of 16 Nov 2026**, applied throughout:
+
+- Phase 1 uses the classic Connect dialog (DLG-001); the modern dialog is P2-017.
+- Minimum supported engine: SQL Server 2017 (14.x).
+- Integrated authentication = Kerberos through the user's `kinit` ticket; Phase 1 Entra support
+  is the interactive method only.
+- Generated scripts must be equivalent to the reference's output, not byte-identical (OE-006).
+
+`coverage.md` lists every page read and how closely; `open-questions.md` lists what is still
+unknown.
 
 ## Spec list
 
@@ -135,10 +152,12 @@ known from release notes is flagged in `open-questions.md`.
 | P2-007 | [Code snippets](phase2/P2-007-snippets.md) |
 | P2-008 | [SQLCMD mode](phase2/P2-008-sqlcmd-mode.md) |
 | P2-009 | [Import Flat File wizard](phase2/P2-009-import-flat-file.md) |
-| P2-010 | [Export data to flat file](phase2/P2-010-export-flat-file.md) |
+| P2-010 | [Import and Export Data wizard (flat files)](phase2/P2-010-import-export-wizard.md) |
 | P2-011 | [Back Up Database](phase2/P2-011-backup.md) |
 | P2-012 | [Restore Database](phase2/P2-012-restore.md) |
-| P2-013 | [Agent node](phase2/P2-013-agent.md) |
+| P2-013 | [SQL Server Agent node](phase2/P2-013-agent.md) |
 | P2-014 | [XEvent Profiler](phase2/P2-014-xevent-profiler.md) |
 | P2-015 | [Query Store reports](phase2/P2-015-query-store.md) |
 | P2-016 | [Standard reports](phase2/P2-016-standard-reports.md) |
+| P2-017 | [Modern connection dialog](phase2/P2-017-modern-connection-dialog.md) |
+| P2-018 | [SQL formatter](phase2/P2-018-sql-formatter.md) |

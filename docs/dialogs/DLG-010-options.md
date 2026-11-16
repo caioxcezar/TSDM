@@ -13,55 +13,73 @@ Fonts and Colors, Keyboard; Query Execution ▸ General; Object Explorer ▸ Com
 the remaining pages.
 
 ## 4. Layout
-Modal dialog `Options`, 760×480, resizable.
+Version 22 opens Options as a **document tab** named `Options` (the "unified settings" layout),
+shown in the screenshots `research/screenshots/unified-settings.gif` and
+`sql-server-management-studio-22-preview-008.png`. TSDM adopts this layout.
 
 ```
-+-- Options ---------------------------------------------------------- [X] +
-| [Search Options (Ctrl+E)    ]  |  <page title>                           |
-| ⊟ Environment                  |                                         |
-|     General                    |  (page content)                         |
-|     Fonts and Colors           |                                         |
-|     Keyboard                   |                                         |
-|     Startup                    |                                         |
-|     Tabs and Windows           |                                         |
-| ⊟ Text Editor                  |                                         |
-|   ⊞ All Languages              |                                         |
-|   ⊟ Transact-SQL               |                                         |
-|       General                  |                                         |
-|       Tabs                     |                                         |
-|       IntelliSense             |                                         |
-|     Editor Tab and Status Bar  |                                         |
-| ⊟ Query Execution              |                                         |
-|     General  Advanced  ANSI    |                                         |
-| ⊟ Query Results                |                                         |
-|     General  Results to Grid  Results to Text                            |
-| ⊟ Object Explorer              |                                         |
-|     General  Commands  Scripting                                         |
-| ⊟ Designers                    |                                         |
-|     Table Designer             |                                         |
-| ⊟ Output Window                |                                         |
-|     General                    |                                         |
-+--------------------------------+-----------------------------------------+
-|                                               [ OK ]  [ Cancel ]         |
-+--------------------------------------------------------------------------+
+| Options  📌 X | SQLQuery1.sql - … |                                                          |
++---------------------------------------------------------------------------------------------+
+| [Search Settings                     🔍 ▾]  Filter: [All Settings ▾]  Applies to: [user ▾]  |
+|                                             [📝 Edit user settings as JSON]                 |
++------------------------------+--------------------------------------------------------------+
+| ⌄ All Settings               |  All Settings > Environment                                  |
+|   › Environment              |  General ⓘ                                                   |
+|   › Text Editor              |  ⚙ Items to show in Window menu                              |
+|   › Query Execution          |     [10                    ]                                 |
+|   › Query Results            |    Items to show in recently used files list                 |
+|   › Object Explorer          |     [10                    ]                                 |
+|   › Designers                |    [x] Show status bar                                       |
+|     Connection Dialog        |        Displays the status bar at the bottom of the window.  |
+|     Output Window            |    [x] Close button affects active tool window only          |
+|     SQL Formatter            |    [ ] Auto Hide button affects active tool window only      |
+|     XEvent Profiler          |    On startup, open                                          |
+|                              |     [Open Object Explorer          ▾]                        |
+|                              |  Visual Experience                                           |
+|                              |    Color theme   [Use system setting ▾]                      |
+|                              |    Editor Appearance [Match Theme ▾]                         |
++------------------------------+--------------------------------------------------------------+
+| Open settings documentation                                                                 |
++---------------------------------------------------------------------------------------------+
 ```
 
-The reference names its fourth and fifth groups after the engine product
-("… ▸ SQL Server ▸ General"); TSDM flattens them to `Query Execution` and `Query Results`, and
-names the tree group `Object Explorer`. Version 22 is migrating pages to a new tabbed "unified
-settings" document; TSDM keeps the classic dialog. `UNSPECIFIED (OQ-020)`.
+- Left: category tree. Selecting a category scrolls the right pane to it; the right pane is one
+  long scrolling page of all settings in the selected branch, each group with a heading and
+  each setting with label, editor and optional description line (as in the screenshots).
+- Top: search box (filters to matching settings across all categories), **Filter** (`All
+  Settings`, `Modified Settings` †), **Applies to** (`user` only in TSDM), and **Edit user
+  settings as JSON** (opens `settings.json` in a text editor tab).
+- A gear icon appears beside a setting on hover with `Reset to default` and `Copy setting ID` †.
+- The reference tree has more nodes (Projects and Solutions, Languages, Preview Features, Azure
+  Services, GitHub, Source Control, Always On, Windows Forms Designer); those are out of scope.
+  The reference names the Object Explorer node "SQL Server Object Explorer".
 
-Pages marked † below are not in the source snapshot.
+Version 22 is still migrating pages into this layout (release notes 22.6 moved IntelliSense and
+Query Shortcuts); every page the reference still shows as a classic dialog is presented in TSDM
+in the same unified layout.
+
+Settings marked † below appear neither in the documentation nor in the version 22 screenshots;
+their labels and defaults are best guesses, `UNSPECIFIED (OQ-020)`.
 
 ## 5. Controls
 
-### Environment ▸ General (documented)
+### Environment ▸ General (version 22 screenshots; the two Close/Auto Hide items also documented)
 | Setting | Type | Default |
 | --- | --- | --- |
-| Color theme † | drop-down: Use system setting, Light, Dark | Use system setting |
+| Items to show in Window menu | number | 10 |
+| Items to show in recently used files list | number | 10 |
+| Show status bar | check | on |
 | Close button affects active tool window only | check | on |
 | Auto Hide button affects active tool window only | check | off |
-| Items shown in Window menu / in recently used lists † | spin | 10 / 10 |
+| On startup, open | drop-down (SH-001 §7) | Open Object Explorer |
+| Color theme (Visual Experience) | drop-down: Use system setting, Light, Dark | Use system setting |
+| Editor Appearance (Visual Experience) | drop-down: Match Theme, Light, Dark | Match Theme |
+
+### Environment ▸ Connection Dialog (version 22)
+| Setting | Type | Default |
+| --- | --- | --- |
+| Connection dialog style | drop-down: Classic, Modern (P2-017) | Classic |
+| Automatically select the most recent connection | check | on |
 
 ### Environment ▸ Fonts and Colors (documented)
 ```
@@ -86,7 +104,7 @@ Pages marked † below are not in the source snapshot.
 | Bold | Per item. |
 | Sample | Live preview. |
 
-The source says color changes need a new session; TSDM applies them to open windows on OK.
+The source says color changes need a new session; TSDM applies them to open windows immediately.
 
 ### Environment ▸ Keyboard (documented)
 | Control | Behavior |
@@ -97,11 +115,10 @@ The source says color changes need a new session; TSDM applies them to open wind
 | Press shortcut keys; Use new shortcut in (Global / Text Editor / Results Grid / Object Explorer); Assign; "Shortcut currently used by" | † |
 | **Query Shortcuts** sub-page | Grid `Shortcut | Stored Procedure`: rows Alt+F1 `sp_help`, Ctrl+F1 (reserved, read-only), Ctrl+1 `sp_who`, Ctrl+2 `sp_lock`, Ctrl+3 … Ctrl+0 empty. Shortcut column read-only; Stored Procedure column editable text. Note under the grid: changes apply to newly opened query windows. Button `Restore Defaults`. |
 
-### Environment ▸ Startup (documented)
-| Setting | Type | Default |
-| --- | --- | --- |
-| At startup | drop-down: Open Object Explorer; Open new query window; Open Object Explorer and query window; Open Object Explorer and Activity Monitor; Open empty environment | Open Object Explorer |
-| Hide system objects in Object Explorer | check | off |
+### Environment ▸ Startup (version 21 page; version 22 moved these to General)
+The version 21 **At startup** option is the version 22 **On startup, open** setting above.
+**Hide system objects in Object Explorer** (check, default off) moves to Object Explorer ▸
+General in TSDM.
 
 ### Environment ▸ Tabs and Windows †
 | Setting | Default |
@@ -142,17 +159,25 @@ exist only here (open new queries in SQLCMD mode; prompt to save unsaved query w
 for open transactions) and the version-22 defaults (include actual plan / client statistics /
 live statistics by default).
 
-### Query Results ▸ General †
-Default destination for results: Results to grids | Results to text | Results to file (grids).
-Default location for saving query results: folder (`~/Documents/TSDM`). Play a sound when a
-query batch completes (off) — omitted.
+### Query Results ▸ SQL Server ▸ General
+| Setting | Default |
+| --- | --- |
+| Default destination for results (documented) | Results to grids |
+| Query results directory (documented) | `~/Documents/TSDM` |
 
 ### Query Results ▸ Results to Grid / Results to Text
 QE-008 §5 pages. Version 22.4 adds, on Results to Grid, a setting for how JSON in text columns
 is displayed (plain | link) †.
 
-### Object Explorer ▸ General †
-Group objects by schema by default (off; version 22.4).
+### Object Explorer ▸ General
+| Setting | Default |
+| --- | --- |
+| Group objects by schema (version 22.4 release notes) | off |
+| Hide system objects in Object Explorer (documented) | off |
+
+### SQL Formatter (version 22.7+, P2-018)
+Subcategories General, Alignment, Paths, Formatting, Indentation, Multiline, New Line, Spacing
+(documented). Detailed settings in P2-018.
 
 ### Object Explorer ▸ Commands (documented)
 Property grid:
@@ -226,23 +251,25 @@ Monitor (off; P2). Telemetry and cloud channels are omitted.
 None.
 
 ## 7. Behavior
-1. Opens on the page that was open last time. The search box filters the tree to pages whose
-   title or setting labels contain the text.
-2. All pages edit a working copy. **OK** validates every visited page, saves, applies, closes.
-   **Cancel** discards everything, including changes on pages no longer visible.
-3. Application of changes: fonts/colors, tabs, status bar → immediately on open windows;
-   Query Execution/Results defaults, query shortcuts → new editors only; Hide system objects →
-   next connect; SQL Client output channel → after restart (a notice says so).
+1. Tools ▸ Options opens the Options tab (or activates it if open) on the category used last.
+   The search box filters the tree and the page to settings whose label or description contains
+   the text.
+2. **Changes apply immediately** as in the version 22 settings page (there is no OK or Cancel in
+   the screenshots): each edit is validated, saved to `settings.json` and applied. Invalid
+   values show an inline message and are not saved.
+3. What an applied change affects: fonts/colors, tabs, status bar, theme → open windows at once;
+   Query Execution/Results defaults and query shortcuts → editors opened afterwards; Hide system
+   objects → next connect; SQL Client output channel → after restart (a notice says so).
 4. Storage: `$XDG_CONFIG_HOME/tsdm/settings.json`, one key per setting, only non-default values
-   written. Unknown keys are preserved (forward compatibility). Corrupt file → renamed
-   `.bad`, defaults used, one-time notice.
-5. No import/export of the reference app's settings files (out of scope). `Reset All Settings`
-   † button on Environment ▸ General asks for confirmation and deletes `settings.json`.
-6. Each page has implicit "reset page" via the property grid context menu or its own button
-   where shown.
+   written. Editing the file through **Edit user settings as JSON** and saving it reloads the
+   settings. Unknown keys are preserved. Corrupt file → renamed `.bad`, defaults used, one-time
+   notice.
+5. `Reset to default` on a setting's gear menu restores that setting. `Reset All Settings` † at
+   the bottom of Environment ▸ General asks for confirmation and deletes `settings.json`.
+6. No import/export of the reference app's settings files (out of scope).
 
 ## 8. Keyboard shortcuts
-Ctrl+E focus search · Up/Down navigate tree · Enter OK · Esc Cancel · F1 help for the page.
+Ctrl+E focus search · Up/Down navigate tree · Esc returns focus to the previous document · F1 help for the page.
 
 ## 9. SQL it runs
 None.
@@ -255,15 +282,16 @@ None.
 - Extra "File defaults" page for encoding and line endings.
 
 ## 11. Acceptance criteria
-- [ ] Tools ▸ Options opens a dialog with the tree groups Environment, Text Editor, Query Execution, Query Results, Object Explorer, Designers, Output Window.
-- [ ] Environment ▸ Startup offers the five documented startup actions and the Hide system objects check box.
+- [ ] Tools ▸ Options opens a document tab named `Options` with a search box, Filter, Applies to, Edit user settings as JSON, and the tree groups Environment, Text Editor, Query Execution, Query Results, Object Explorer, Designers, Connection Dialog, Output Window, SQL Formatter.
+- [ ] Environment ▸ General shows the version 22 items in the table, including Show status bar, On startup, open, Color theme and Editor Appearance.
+- [ ] Changing a setting takes effect without pressing any OK button and survives a restart.
+- [ ] Edit user settings as JSON opens `settings.json`; changing a value there and saving updates the Options page.
 - [ ] Changing "Value for Select Top <n> Rows command" to 500 changes the table context menu label and generated script.
-- [ ] Changing the Text Editor font size updates open editors on OK.
-- [ ] Changing a Keyword color updates syntax coloring on OK; Use Defaults restores it.
+- [ ] Changing the Text Editor font size updates open editors immediately.
+- [ ] Changing a Keyword color updates syntax coloring immediately; Use Defaults restores it.
 - [ ] Query Shortcuts shows Alt+F1 `sp_help`, Ctrl+1 `sp_who`, Ctrl+2 `sp_lock`; editing Ctrl+3 takes effect in new editors.
 - [ ] Query Execution ▸ General shows the QE-008 fields plus the SQLCMD-mode, save-prompt and open-transaction check boxes.
 - [ ] Object Explorer ▸ Scripting lists the documented options with the documented defaults.
-- [ ] Cancel discards changes made on several pages.
 - [ ] Settings persist across restarts in `~/.config/tsdm/settings.json`; deleting the file restores defaults.
 - [ ] Typing "font" in the search box narrows the tree to Fonts and Colors.
 - [ ] No page mentions PowerShell, cloud services or the companion tool.
@@ -286,3 +314,7 @@ SH-001, SH-006, SH-007, QE-002, QE-004, QE-008, OE-001, OE-006, OE-007, DLG-008.
 - https://learn.microsoft.com/ssms/scripting/change-font-color-size-and-style
 - https://learn.microsoft.com/ssms/tutorials/ssms-configuration (screenshots `fontsandcolors.png`, `startup.png`)
 - https://learn.microsoft.com/ssms/release-notes-22
+- https://learn.microsoft.com/ssms/quickstarts/work-with-query-results (Query Results ▸ SQL Server ▸ General settings)
+- https://learn.microsoft.com/ssms/quickstarts/ssms-connect-query-sql-server (Environment ▸ Connection Dialog)
+- https://learn.microsoft.com/ssms/scripting/format-t-sql (SQL Formatter settings)
+- Screenshots in `research/screenshots/`: `unified-settings.gif`, `sql-server-management-studio-22-preview-008.png`, `image_0005.png`.

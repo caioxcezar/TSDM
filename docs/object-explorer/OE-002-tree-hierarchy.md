@@ -150,9 +150,10 @@ OE-004.
 See OE-001.
 
 ## 9. SQL it runs
-`UNSPECIFIED (OQ-027)`: the source does not publish the catalog queries (it only says the tree
-queries the server on first expansion). The following are TSDM's design. All run on the server
-node's metadata connection; database-scoped ones run after `USE [<db>]` or with three-part
+The reference does not publish its catalog queries (it only says the tree queries the server on
+first expansion). The following are TSDM's design, written for the minimum engine (14.x) and
+verified by the integration tests of each folder issue. All run on a pooled connection of the
+server node; database-scoped ones run after `USE [<db>]` or with three-part
 names. Filters (OE-005) add predicates to the `WHERE` clause.
 
 | Folder | Query shape |

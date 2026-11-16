@@ -35,11 +35,11 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | S-03 | Query menu: dynamic visibility and items | SH-002 | 1 | must | S-02, Q-01 | S |
 | S-04 | Recent Files list with missing-file handling | SH-002 | 1 | should | S-02, Q-04 | S |
 | S-05 | Window menu: document list, Windows... dialog | SH-002 | 1 | should | S-02, S-12 | M |
-| S-06 | Help menu and About box | SH-002 | 1 | should | S-02 | S |
+| S-06 | Help menu (v22 items incl. Close Idle SQL Connections, Clear Entra ID Token Cache) and About box with Copy Info | SH-002 | 1 | should | S-02 | M |
 | S-07 | Toolbar container: rows, grips, overflow chevron, visibility menu | SH-001, SH-003 | 1 | must | S-01 | M |
-| S-08 | Standard toolbar buttons and enabled states | SH-003 | 1 | must | S-07, F-07 | M |
-| S-09 | Standard toolbar Find box (plain forward search, history) | SH-003 | 1 | should | S-08, Q-02 | S |
-| S-10 | Application status bar: state text, Ln/Col/Ch, INS/OVR | SH-005 | 1 | must | S-01, Q-02 | S |
+| S-08 | Standard toolbar (v22 button set, overflow) and enabled states | SH-003 | 1 | must | S-07, F-07 | M |
+| S-09 | Feature search box in the menu-bar row | SH-001 | 1 | could | S-02 | M |
+| S-10 | Application status bar: state text, notifications panel, Show status bar setting | SH-005 | 1 | must | S-01 | M |
 | S-11 | Docking: tool window frame, dock left/right/bottom, close, reopen from View | SH-006 | 1 | must | S-01 | L |
 | S-12 | Document well: tabs, activate, close, modified marker, active-files drop-down | SH-006 | 1 | must | S-01 | L |
 | S-13 | Auto-hide tool windows and Auto Hide All | SH-006 | 1 | must | S-11 | M |
@@ -57,10 +57,12 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | S-25 | Properties window for the current query connection | SH-008 | 1 | should | S-24, S-11, Q-13 | M |
 | S-26 | Startup options and startup flow | SH-001 | 1 | must | S-01, C-01, F-03 | S |
 | S-27 | Command-line arguments and opening files at startup | SH-001 | 1 | should | S-01, Q-04 | S |
-| S-28 | Light and dark themes, follow desktop setting | SH-001 | 1 | should | S-01 | M |
+| S-28 | Themes: Tools ▸ Theme menu (Light, Dark, Use system setting) and Editor Appearance | SH-001, SH-002 | 1 | should | S-01, S-02 | M |
 | S-29 | Close flow: combined save prompt and transaction check on exit | SH-001 | 1 | must | Q-05, Q-12 | S |
 | S-30 | Output window with channel selector | SH-002, DLG-010 | 1 | should | S-11 | M |
 | S-31 | `.desktop` file and MIME registration for `.sql` / `.sqlplan` | SH-001 | 1 | should | S-27 | S |
+| S-32 | Presenter mode (View ▸ Presenter Mode, Ctrl+Shift+F5) | SH-001, SH-002 | 1 | could | S-28 | S |
+| S-33 | Tab context menu v22 items and Ctrl+W close rule | SH-006, SH-007 | 1 | should | S-17, S-21 | S |
 
 ## Epic 2: Connection
 
@@ -74,12 +76,12 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | C-06 | Options expander and Connection Properties tab (database, timeouts, packet size, Reset All) | DLG-001 | 1 | must | C-01 | M |
 | C-07 | Custom status bar color selection | DLG-001, QE-007 | 1 | should | C-06 | S |
 | C-08 | Additional Connection Parameters tab | DLG-001 | 1 | should | C-06 | S |
-| C-09 | Kerberos authentication via ticket cache | DLG-001 | 1 | should | C-01 | L |
+| C-09 | Kerberos authentication via `kinit` ticket cache | DLG-001 | 1 | must | C-01 | L |
 | C-10 | Change-password flow for expired or must-change logins | DLG-001 | 1 | should | C-03 | S |
 | C-11 | Browse server for database | DLG-001 | 1 | could | C-06 | S |
 | C-12 | Always Encrypted tab | DLG-001 | 1 | could | C-06 | M |
-| C-13 | Entra MFA (browser and device code) | DLG-001 | 1 | could | C-01 | L |
-| C-14 | Entra Password, Service Principal, Managed Identity, Default | DLG-001 | 1 | could | C-13 | M |
+| C-13 | Entra interactive (MFA) sign-in: browser and device code, token cache | DLG-001 | 1 | should | C-01 | L |
+| C-15 | Untrusted-certificate prompt with Trust and retry | DLG-001 | 1 | should | C-03 | S |
 
 ## Epic 3: Object Explorer
 
@@ -129,7 +131,8 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | O-42 | OED: property pane with copy commands | OE-008 | 1 | should | O-40 | M |
 | O-43 | OED: multi-select Script As and Delete | OE-008 | 1 | should | O-40, O-33, D-22 | M |
 | O-44 | OED: object search | OE-008 | 1 | could | O-40 | M |
-| O-45 | Group by schema toggle | OE-002 | 1 | could | O-04 | M |
+| O-45 | Group by schema toggle and default setting | OE-001, OE-002 | 1 | should | O-04 | M |
+| O-47 | Minimum engine version check and banner (14.x) | OE-002 | 1 | must | O-01 | S |
 | O-46 | Object Explorer query logging to the Output window | OE-001 | 1 | could | O-02, S-30 | S |
 
 ## Epic 4: Query Editor
@@ -174,6 +177,8 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | Q-36 | Open Server in Object Explorer | QE-005 | 1 | should | Q-13, O-03 | S |
 | Q-37 | Client Statistics tab | QE-006 | 1 | should | Q-17 | M |
 | Q-38 | Reconnect on execute after connection loss | QE-003 | 1 | should | Q-11, Q-13 | S |
+| Q-39 | Rename Tab for unsaved query tabs | QE-001 | 1 | should | Q-01, S-17 | S |
+| Q-40 | Editor margin bar: zoom, issues, Ln/Ch, selection size, whitespace, line endings, encoding | QE-002 | 1 | must | Q-02, Q-04 | M |
 
 ## Epic 5: Results
 
@@ -186,13 +191,15 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | R-05 | Multiple result sets layout with splitters | QE-006, RS-001 | 1 | must | R-01 | M |
 | R-06 | Copy and Copy with Headers | RS-002 | 1 | must | R-03 | M |
 | R-07 | Save Results As CSV with headers option and encoding | RS-002 | 1 | must | R-01 | M |
-| R-08 | Additional save formats (tab text, JSON, Markdown, XML, spreadsheet) | RS-002 | 1 | could | R-07 | L |
+| R-08 | Save as JSON, XML and Markdown | RS-002 | 1 | should | R-07 | M |
+| R-15 | Save as Excel workbook | RS-002 | 1 | should | R-07 | M |
 | R-09 | XML/JSON cell links opening in a viewer tab | RS-001 | 1 | should | R-02, S-12 | M |
 | R-10 | Messages tab: formats, error coloring, line translation, navigation | RS-004 | 1 | must | Q-17, Q-09 | M |
 | R-11 | Results to Text: column-aligned formatter | RS-003 | 1 | must | Q-17 | M |
 | R-12 | Results to Text: delimited formats and options | RS-003 | 1 | should | R-11, Q-21 | S |
 | R-13 | Results to File | RS-003 | 1 | should | R-11 | S |
-| R-14 | Grid zoom and Grid Results font setting | RS-001 | 1 | could | R-01, D-19 | S |
+| R-14 | Grid zoom and Grid Results font setting | RS-001 | 1 | should | R-01, D-19 | S |
+| R-16 | Query status bar grid position (Row, Col) and encrypted-connection lock | QE-007 | 1 | should | Q-16, R-03 | S |
 
 ## Epic 6: Dialogs
 
@@ -205,7 +212,8 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | D-05 | Server folder/file picker | DLG-005 | 1 | should | D-01 | M |
 | D-06 | Server Properties: General page | DLG-003 | 1 | must | D-01, S-24, O-14 | S |
 | D-07 | Server Properties: Memory, Connections, Database Settings | DLG-003 | 1 | should | D-06, D-02 | L |
-| D-08 | Server Properties: Security and Advanced | DLG-003 | 1 | should | D-06, D-02 | M |
+| D-08 | Server Properties: Security (incl. proxy account, Common Criteria) and Advanced (v22 rows) | DLG-003 | 1 | should | D-06, D-02 | M |
+| D-42 | Server Properties: Processors (affinity grid, worker threads) | DLG-003 | 1 | could | D-06 | M |
 | D-09 | Database Properties: General and Files | DLG-004 | 1 | must | D-01, S-24, O-14 | L |
 | D-10 | Database Properties: Options page | DLG-004 | 1 | must | D-09, D-02 | L |
 | D-11 | Database Properties: Filegroups and Extended Properties | DLG-004 | 1 | should | D-09 | M |
@@ -216,8 +224,9 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | D-16 | Login dialog: General page (create and edit SQL logins) | DLG-007 | 1 | must | D-01, D-02, O-16 | L |
 | D-17 | Login dialog: Server Roles and Status | DLG-007 | 1 | must | D-16 | M |
 | D-18 | Login dialog: User Mapping | DLG-007 | 1 | must | D-16 | L |
-| D-19 | Options dialog frame, search, Fonts and Colors | DLG-010 | 1 | must | F-03, Q-03 | L |
-| D-20 | Options: Environment (General, Startup, Tabs and Windows) | DLG-010 | 1 | must | D-19 | M |
+| D-19 | Options document tab: category tree, scrolling page, search, immediate apply, Edit settings as JSON | DLG-010 | 1 | must | F-03, S-12 | L |
+| D-41 | Options: Fonts and Colors | DLG-010 | 1 | must | D-19, Q-03 | M |
+| D-20 | Options: Environment (General incl. startup and theme, Connection Dialog, Tabs and Windows) | DLG-010 | 1 | must | D-19 | M |
 | D-21 | Options: Keyboard page with rebinding and Query Shortcuts | DLG-010, SH-007 | 1 | must | D-19, S-21 | L |
 | D-22 | Delete Object dialog | DLG-011 | 1 | must | D-01, O-14 | M |
 | D-23 | Options: Text Editor pages | DLG-010 | 1 | should | D-19, Q-08 | M |
@@ -269,7 +278,11 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | P-24 | SQLCMD mode: `:r`, `:connect`, `:on error`, `:out`, `:error`, `:exit`, `!!` | P2-008 | 2 | should | P-23 | L |
 | P-25 | Import Flat File: format and type detection | P2-009 | 2 | should | — | L |
 | P-26 | Import Flat File: wizard pages and bulk load | P2-009 | 2 | should | P-25, D-04 | L |
-| P-27 | Export data to flat file wizard | P2-010 | 2 | could | D-04, R-07 | M |
+| P-27 | Import/Export wizard: frame, Welcome, Choose a Data Source / Destination (flat file, engine) | P2-010 | 2 | should | D-04, C-03 | L |
+| P-50 | Wizard: Specify Table Copy or Query, Provide a Source Query, Select Source Tables and Views | P2-010 | 2 | should | P-27 | M |
+| P-51 | Wizard: flat-file source tabs (General, Columns, Advanced, Preview) and Configure Flat File Destination | P2-010 | 2 | should | P-27 | L |
+| P-52 | Wizard: Column Mappings and Create Table SQL Statement | P2-010 | 2 | should | P-50 | M |
+| P-53 | Wizard: Review Data Type Mapping, run engine, Complete and Performing Operation | P2-010 | 2 | should | P-51, P-52 | L |
 | P-28 | Back Up Database: General page and execution with progress | P2-011 | 2 | should | D-01, D-05 | L |
 | P-29 | Back Up Database: Media Options and Backup Options | P2-011 | 2 | should | P-28 | M |
 | P-30 | Restore Database: device source, plan grid, execution | P2-012 | 2 | should | D-01, D-05 | L |
@@ -279,7 +292,12 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | P-34 | Job Properties: General and Steps with step dialog | P2-013 | 2 | should | P-33, D-01 | L |
 | P-35 | Job Properties: Schedules with schedule dialog | P2-013 | 2 | should | P-34 | L |
 | P-36 | Job history viewer | P2-013 | 2 | should | P-33 | L |
-| P-37 | Job Activity Monitor; alerts and operators lists | P2-013 | 2 | could | P-33 | L |
+| P-37 | Job Activity Monitor | P2-013 | 2 | should | P-33 | M |
+| P-54 | Job Properties: Alerts and Notifications pages | P2-013 | 2 | should | P-34 | M |
+| P-55 | Alerts node and Alert Properties (General, Response, Options) | P2-013 | 2 | could | P-33 | L |
+| P-56 | Operators node and Operator Properties | P2-013 | 2 | could | P-33 | M |
+| P-57 | Proxies node and Proxy Account Properties | P2-013 | 2 | could | P-33 | M |
+| P-58 | SQL Server Agent Properties pages and Agent error logs | P2-013 | 2 | could | P-33, P-36 | L |
 | P-38 | XEvent Profiler nodes, session creation, start/stop | P2-014 | 2 | should | O-11 | M |
 | P-39 | Live event viewer grid with details pane | P2-014 | 2 | should | P-38, S-12 | L |
 | P-40 | Event viewer filters, column chooser, grouping, export | P2-014 | 2 | could | P-39 | L |
@@ -289,6 +307,12 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | P-44 | Report viewer and declarative report format | P2-016 | 2 | could | S-12 | L |
 | P-45 | Database standard reports | P2-016 | 2 | could | P-44 | L |
 | P-46 | Server standard reports | P2-016 | 2 | could | P-44 | L |
+| P-59 | Modern connection dialog: layout toggle, History/Browse lists, favorites, filter | P2-017 | 2 | should | C-04, C-06 | L |
+| P-60 | Modern connection dialog: form, Advanced grid, Connection String tab, custom name and color, Reset | P2-017 | 2 | should | P-59 | M |
+| P-61 | Connection dialog setting and import/export of connection history | P2-017, DLG-010 | 2 | should | P-59, D-20 | S |
+| P-62 | Entra Password, Service Principal, Managed Identity and Default authentication | DLG-001 | 2 | should | C-13 | M |
+| P-63 | SQL formatter engine: parse and format selection or document | P2-018 | 2 | should | Q-02 | L |
+| P-64 | SQL formatter settings, `.editorconfig` overrides, format on save | P2-018, DLG-010 | 2 | should | P-63, D-19 | M |
 
 ## Suggested order
 

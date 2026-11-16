@@ -21,11 +21,12 @@ scope.
 | Category | Rows (documented names) |
 | --- | --- |
 | Backup | Last Database Backup; Last Database Log Backup |
-| Database | Name; Status; Owner; Date Created; Size; Space Available; Number of Users; Memory Allocated To Memory Optimized Objects †; Memory Used By Memory Optimized Objects † |
+| Database | Name; Status; Owner; Date Created; Size; Space Available; Number of Users |
 | Maintenance | Collation Name |
 
-Size and Space Available are shown as `512.00 MB`; backup dates show `None` when never backed
-up.
+Size and Space Available are in megabytes (documented), shown as `512.00 MB`; backup dates show
+`None` when never backed up †. Owner is changed on the Files page and collation on the Options
+page (documented).
 
 ### Files
 ```
@@ -35,14 +36,14 @@ up.
 | +-------------+-----------+-----------+----------+---------------------+------------+----------+
 | | Logical Name| File Type | Filegroup | Size (MB)| Autogrowth / Maxsize| Path       | File Name|
 | +-------------+-----------+-----------+----------+---------------------+------------+----------+
-| | Sales       | ROWS Data | PRIMARY   | 512      | By 64 MB, Unlimited | /var/opt/..| Sales.mdf|
-| | Sales_log   | LOG       | Not Appl..| 64       | By 64 MB, Limited ..| /var/opt/..| Sales_log.ldf|
+| | Sales       | Data      | PRIMARY   | 512      | By 64 MB, Unlimited | /var/opt/..| Sales.mdf|
+| | Sales_log   | Log       | Not Appl..| 64       | By 64 MB, Limited ..| /var/opt/..| Sales_log.ldf|
 | +-------------+-----------+-----------+----------+---------------------+------------+----------+
 |                                                              [ Add ]  [ Remove ]     |
 ```
 Documented columns: Logical Name, File Type, Filegroup, Initial Size, Autogrowth, Path, File
-Name; buttons Add, Remove; fields Database name, Owner. ("Use full-text indexing" is always on
-in current engines and is not shown.)
+Name; buttons Add, Remove; fields Database name, Owner, and a **Use full-text indexing** check box
+that is always checked and disabled (documented).
 
 ### Filegroups
 ```
@@ -71,18 +72,20 @@ Header fields, then a property grid:
 | --- | --- |
 | Automatic | Auto Close; Auto Create Incremental Statistics; Auto Create Statistics; Auto Shrink; Auto Update Statistics; Auto Update Statistics Asynchronously |
 | Containment (enabled only when containment ≠ None) | Default Fulltext Language LCID; Default Language; Nested Triggers Enabled; Transform Noise Words; Two Digit Year Cutoff |
-| Cursor | Close Cursor on Commit Enabled; Default Cursor (GLOBAL/LOCAL) |
+| Cursor | Close Cursor on Commit Enabled; Default Cursor (True = LOCAL, False = GLOBAL; documented) |
 | Database Scoped Configurations | Legacy Cardinality Estimation; … for Secondary; Max DOP; Max DOP for Secondary; Parameter Sniffing; … for Secondary; Query Optimizer Fixes; … for Secondary |
-| Miscellaneous | Allow Snapshot Isolation; ANSI NULL Default; ANSI NULLS Enabled; ANSI Padding Enabled; ANSI Warnings Enabled; Arithmetic Abort Enabled; Concatenate Null Yields Null; Cross-database Ownership Chaining Enabled; Date Correlation Optimization Enabled; Delayed Durability; Is Read Committed Snapshot On; Numeric Round-Abort; Parameterization (Simple/Forced); Quoted Identifiers Enabled; Recursive Triggers Enabled; Trustworthy (read-only); VarDecimal Storage Format Enabled (read-only) |
-| Recovery | Page Verify (CHECKSUM/TORN_PAGE_DETECTION/NONE); Target Recovery Time (Seconds) |
+| FILESTREAM | FILESTREAM Directory Name; FILESTREAM Non-transacted Access (OFF / READ_ONLY / FULL) — shown only when FILESTREAM is enabled on the server |
+| Miscellaneous | Allow Snapshot Isolation; ANSI NULL Default; ANSI NULLS Enabled; ANSI Padding Enabled; ANSI Warnings Enabled; Arithmetic Abort Enabled; Concatenate Null Yields Null; Cross-database Ownership Chaining Enabled (read-only); Date Correlation Optimization Enabled; Delayed Durability; Is Read Committed Snapshot On; Numeric Round-Abort; Parameterization (Simple/Forced); Quoted Identifiers Enabled; Recursive Triggers Enabled; Trustworthy (read-only); VarDecimal Storage Format Enabled (read-only) |
+| Recovery | Page Verify (None / TornPageDetection / Checksum); Target Recovery Time (Seconds) |
 | Service Broker | Broker Enabled; Honor Broker Priority; Service Broker Identifier (read-only) |
-| State | Database Read-Only; Database State (read-only); Encryption Enabled; Restrict Access (MULTI_USER/SINGLE_USER/RESTRICTED_USER) |
+| State | Database Read Only; Database State (read-only); Encryption Enabled; Restrict Access (Multiple / Single / Restricted) |
 
-The Azure and FILESTREAM categories of the reference are omitted.
+The Azure category of the reference is omitted.
 
 ### Change Tracking (could)
-Property grid: Change Tracking (True/False), Retention Period, Retention Period Units
-(Days/Hours/Minutes), Auto Cleanup (True/False).
+Property grid (documented): Change Tracking (True/False), Retention Period (default 2), Retention
+Period Units (Days default / Hours / Minutes; minimum 1 minute), Auto Clean-Up (True/False;
+turning it on resets a custom retention to 2 days).
 
 ### Extended Properties
 ```
@@ -106,14 +109,14 @@ grid of permissions with Grant / With Grant / Deny check boxes.
 | --- | --- | --- |
 | Owner + `[...]` | text + browse | Browse opens Select Login (list of logins with a filter box). |
 | Files grid — Logical Name | editable text | Rename via `MODIFY FILE (NAME, NEWNAME)`. |
-| Files grid — File Type | read-only for existing; drop-down `ROWS Data` / `LOG` for new rows | |
-| Files grid — Filegroup | drop-down of row filegroups + `<new filegroup>` for new data files; `Not Applicable` for log | |
+| Files grid — File Type | read-only for existing; drop-down for new rows | Documented values: `Data`, `Log`, `Filestream Data` (Filestream Data adds a container to the memory-optimized filegroup). |
+| Files grid — Filegroup | drop-down of row filegroups + `<new filegroup>` for new data files; `Not Applicable` for log | `<new filegroup>` opens the New Filegroup dialog (documented). Default `PRIMARY`. |
 | Files grid — Size (MB) | spin | Can only grow here; smaller than current → "use Shrink" message †. |
 | Files grid — Autogrowth / Maxsize | read-only text + `[...]` | Opens Change Autogrowth (DLG-005 §4). |
-| Files grid — Path, File Name | read-only for existing; editable for new rows (`[...]` server folder picker) | |
-| Add / Remove | buttons | Remove disabled for the primary data file and the first log file; removing a non-empty file fails on OK with the server error. |
+| Files grid — Path, File Name | read-only for existing (documented: the path of an existing file cannot be changed); editable for new rows (`[...]` server folder picker) | For FILESTREAM containers the path is a folder and File Name is blank. |
+| Add / Remove | buttons | Remove disabled for the primary data file and the primary log file (documented); a file can be removed only when empty (documented), otherwise OK fails with the server error. |
 | Collation | drop-down | All collations from `fn_helpcollations()`; type-ahead. |
-| Recovery model | drop-down | Full, Bulk-logged, Simple. |
+| Recovery model | drop-down | Full, Bulk-Logged, Simple (documented). |
 | Compatibility level | drop-down | Levels the server supports, labeled `<product version name> (<level>)`. |
 | Containment type | drop-down | None, Partial (if the server allows contained databases). |
 | Property grid rows | True/False or enumerated drop-downs, spin for numbers | Read-only rows gray. |
@@ -188,3 +191,4 @@ DLG-002, SH-008, DLG-005 (autogrowth dialog, server folder picker), OE-004.
 - https://learn.microsoft.com/sql/relational-databases/databases/database-properties-changetracking-page
 - https://learn.microsoft.com/sql/relational-databases/databases/database-properties-query-store-page
 - https://learn.microsoft.com/ssms/property-pages-in-sql-server-management-studio
+- https://learn.microsoft.com/sql/relational-databases/databases/create-a-database

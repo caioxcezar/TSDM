@@ -70,23 +70,24 @@ While the designer is active:
 | (General) | (Name) | text | Mirrors grid. |
 | | Allow Nulls | Yes/No | Mirrors grid. |
 | | Data Type | drop-down | Type name without size. |
-| | Default Value or Binding | text | Expression, e.g. `(getdate())`, `((0))`. |
+| | Default Value or Binding | editable combo | Expression, e.g. `(getdate())`, `((0))`, or a global default chosen from the drop-down (documented). |
 | | Length | number | For char/binary types; gray otherwise. |
 | | Precision, Scale | numbers | For decimal/numeric (Scale also for time/datetime2/datetimeoffset). |
 | Table Designer | Collation | text + `[...]` | `<database default>` unless changed; `[...]` opens a collation picker. Character types only. |
 | | Computed Column Specification ▸ (Formula), Is Persisted | text, Yes/No | A formula makes the Data Type cell read-only. |
 | | Condensed Data Type | text | e.g. `nvarchar(50)`; editable, parsed back into type/length. |
 | | Description | text | Stored as extended property `MS_Description`. |
-| | Deterministic, Indexable, Is Columnset, Size | read-only | Gray. |
-| | Identity Specification ▸ (Is Identity), Identity Increment, Identity Seed | Yes/No, numbers (default 1, 1) | Only for integer and decimal(p,0) types; one identity column per table (setting another clears the first after confirmation). |
+| | Deterministic, Indexable, Is Columnset, Size | read-only | Gray. Size is the byte size; `varchar(max)` shows -1 (documented). |
+| | Identity Specification ▸ (Is Identity), Identity Increment, Identity Seed | Yes/No, numbers (blank = 1; documented) | Only for numeric types; one identity column per table, selectable also through the table property Identity Column (documented). |
 | | Is Sparse | Yes/No | |
 | | RowGuid | Yes/No | uniqueidentifier only. |
-| | Not For Replication, replication/DTS/full-text rows | — | Omitted (out of scope). |
+| | Full-text Specification ▸ (Is Full-text Indexed, Full-text type column, Language, Statistical Semantics); Has Non-SQL Server Subscriber; Is DTS-published; Is Merge-published; Is Not For Replication; Is Replicated | — | Documented, but shown read-only in TSDM (full-text and replication editing are out of scope). |
 
 ### Table properties (Properties window, documented names)
-(Identity) Name, Database Name, Description, Schema (drop-down of schemas), Server Name; Table
-Designer: Identity Column, Indexable, Lock Escalation †; Regular Data Space Specification:
-(Data Space Type), Filegroup or Partition Scheme Name, Text/Image Filegroup; Row GUID Column.
+(Identity) Name, Database Name, Description (`...` editor), Schema (drop-down of schemas), Server
+Name; Table Designer: Identity Column (numeric columns only), Is Indexable, Is Replicated; Regular
+Data Space Specification: (Data Space Type), Filegroup or Partition Scheme Name, Partition Column
+List (`...`); Row GUID Column; Text/Image Filegroup (all documented).
 
 ### Table Designer toolbar †
 `Generate Change Script` · `Set Primary Key` · `Relationships` · `Manage Indexes and Keys` ·
@@ -94,7 +95,7 @@ Designer: Identity Column, Indexable, Lock Escalation †; Regular Data Space Sp
 
 ## 6. Menus & context menus
 
-### Table Designer menu and row context menu †
+### Table Designer menu and row context menu (documented items: Set Primary Key, Relationships, Indexes/Keys, Check Constraints, Properties on the designer pane's right-click menu; the rest †)
 | # | Item | Enabled when |
 | --- | --- | --- |
 | 1 | Set Primary Key / Remove Primary Key | row(s) selected |
@@ -106,6 +107,8 @@ Designer: Identity Column, Indexable, Lock Escalation †; Regular Data Space Sp
 | 6 | Check Constraints... | always |
 | --- | | |
 | 7 | Generate Change Script... | table modified |
+| --- | | |
+| 8 | Properties | always (opens table properties in the Properties window; documented) |
 
 (Full-text Index, XML Indexes, Spatial Indexes entries of the reference are omitted.)
 
@@ -124,9 +127,10 @@ property grid on the right, `Close` at the bottom.
 ### New table
 1. Tables ▸ New ▸ Table... opens an empty designer `dbo.Table_<n>`.
 2. The user adds rows. Tab moves Column Name → Data Type → Allow Nulls → next row.
-3. Save (Ctrl+S) or closing with changes opens **Choose Name**: "Enter a name for the table:"
-   text box pre-filled with `Table_<n>`, OK/Cancel (documented: the name is asked on close/
-   save). The schema comes from the table property Schema (default: the user's default schema).
+3. Save (File ▸ Save `<table name>`, Ctrl+S) or closing with changes opens **Choose Name**: a
+   text box for the table name, pre-filled with `Table_<n>`, OK/Cancel (documented). The schema
+   comes from the table property **Schema**, set by right-clicking the designer pane ▸
+   Properties; the default is `dbo` (documented).
 4. After saving, the tab title shows the real name and the Tables folder refreshes.
 
 ### Existing table (Design)

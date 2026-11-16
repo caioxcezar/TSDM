@@ -11,6 +11,11 @@ Shows instance-level facts and lets an administrator change server configuration
 Phase 1. Priority: must for the General page (read-only); should for Memory, Security,
 Connections, Database Settings, Advanced; could for Processors and Permissions.
 
+Source: the version 22 server-properties pages on the live site (saved in
+`research/live/ssms_server-properties_*.txt`), which supersede the repository pages where they
+differ. The version 21 "Misc Server Settings" page no longer exists in version 22; its items are
+on Connections and Advanced.
+
 ## 4. Layout
 Task dialog (DLG-002), title `Server Properties - <server>`. Pages, in order: **General**,
 **Memory**, **Processors**, **Security**, **Connections**, **Database Settings**, **Advanced**,
@@ -46,7 +51,7 @@ Pages other than General have, at the bottom, two radio buttons: `(•) Configur
 |   Minimum server memory (in MB):   [0            ⇅]             |
 |   Maximum server memory (in MB):   [2147483647   ⇅]             |
 | Other memory options                                            |
-|   Index creation memory (in KB, 0 = dynamic memory): [0     ⇅]  |
+|   Index creation memory (in KB, 0 = dynamic memory): [0     ⇅]  |  (values 1–703 are replaced by 704)
 |   Minimum memory per query (in KB):                  [1024  ⇅]  |
 | (•) Configured values   ( ) Running values                      |
 ```
@@ -60,7 +65,11 @@ Pages other than General have, at the bottom, two radio buttons: `(•) Configur
 |   ( ) None   (•) Failed logins only                             |
 |   ( ) Successful logins only                                    |
 |   ( ) Both failed and successful logins                         |
+| Server proxy account                                            |
+|   [ ] Enable server proxy account                               |
+|       Proxy account: [            ]  Password: [••••••••]       |
 | Options                                                         |
+|   [ ] Enable Common Criteria compliance                         |
 |   [ ] Enable C2 audit tracing                                   |
 |   [ ] Cross database ownership chaining                         |
 ```
@@ -93,23 +102,29 @@ Pages other than General have, at the bottom, two radio buttons: `(•) Configur
 | Database default locations                                      |
 |   Data:   [/var/opt/mssql/data              ] [...]             |
 |   Log:    [/var/opt/mssql/data              ] [...]             |
-|   Backup: [/var/opt/mssql/data              ] [...] †           |
 ```
 (The reference's tape wait options — wait indefinitely, try once, try for minutes — are dropped
 with tape support.)
 
 ### Advanced page
-Property grid with categories and rows (documented names):
-- **Containment**: Enable Contained Databases †
-- **Miscellaneous**: Allow Triggers to Fire Others; Blocked Process Threshold; Cursor Threshold;
-  Default Full-Text Language; Default Language; Max Text Replication Size; Scan for Startup
-  Procs; Two Digit Year Cutoff; Optimize for Ad hoc Workloads †
+Property grid with categories and rows (version 22 names):
+- **Containment**: Enable Contained Databases
+- **FILESTREAM**: FILESTREAM Access Level (Disabled / Transact-SQL access enabled / Full access
+  enabled); FILESTREAM Share Name (read-only)
+- **Miscellaneous**: Allow Triggers to Fire Others; Blocked Process Threshold (0–86,400);
+  Boost SQL Server Priority; Cursor Threshold; Default Full-Text Language; Default Language;
+  Full-Text Upgrade Option (Import / Rebuild / Reset); Max Text Replication Size; Optimize for Ad
+  hoc Workloads; Scan for Startup Procs; Two Digit Year Cutoff; Use Windows fibers (lightweight
+  pooling)
 - **Network**: Network Packet Size; Remote Login Timeout
 - **Parallelism**: Cost Threshold for Parallelism; Locks; Max Degree of Parallelism; Query Wait
 
 ### Processors page (could)
-Read-only display of processor count and affinity (auto), plus editable `Maximum worker
-threads` (0). Affinity editing, "Boost priority" and fibers are not offered.
+Version 22 layout: **Enable processors** — a tree grid `Processor | Processor Affinity | I/O
+Affinity` grouped by NUMA node, with check boxes (enabled only with more than one processor);
+`[x] Automatically set processor affinity mask for all processors`; `[x] Automatically set I/O
+affinity mask for all processors`. **Threads** — `Maximum worker threads` (0 = dynamic).
+Configured/Running values radios.
 
 ### Permissions page (could)
 Same grid as DLG-007 Securables, scoped to the server.
@@ -119,7 +134,7 @@ Each labelled field above is a control; types as drawn (spin box, check box, rad
 text + browse button, property grid row). Defaults are the server's current configured values.
 
 Default connection options check list (documented names, in this order): disable deferred
-constraint checking †, implicit transactions, cursor close on commit, ansi warnings, ansi
+constraint checking, implicit transactions, cursor close on commit, ansi warnings, ansi
 padding, ansi nulls, arithmetic abort, arithmetic ignore, quoted identifier, no count, ansi null
 default on, ansi null default off, concat null yields null, numeric round abort, xact abort.
 
@@ -136,7 +151,10 @@ Property grid context menu (SH-008). Script menu (DLG-002).
 1. General is read-only. Other pages are editable only for logins with `ALTER SETTINGS`
    (sysadmin/serveradmin); otherwise disabled.
 2. Switching to **Running values** disables editing and shows `value_in_use`; switching back
-   restores pending edits.
+   restores pending edits. If a changed value still differs from its running value after OK,
+   the server must be restarted (documented).
+2a. Switching server authentication mode while the `sa` password is blank prompts for an `sa`
+   password; enabling mixed mode does not enable the `sa` login (documented).
 3. OK builds one batch of `sp_configure` calls for changed options, followed by `RECONFIGURE`.
    Advanced options are bracketed by enabling `show advanced options` when needed.
 4. Options that need a restart: after success show "Some of your configuration changes will not
@@ -173,7 +191,9 @@ Authentication mode / audit level: `EXEC xp_instance_regwrite … N'LoginMode' |
 Default locations: same mechanism with `DefaultData`, `DefaultLog`, `BackupDirectory`.
 
 ## 10. Linux adaptation
-- Server proxy account, processor/I-O affinity masks, priority boost, fibers: not shown.
+- All options are engine settings and are shown for any engine host. On Linux-hosted engines the
+  engine rejects some of them (fibers, priority boost, proxy account, C2/Common Criteria); the
+  server error is shown on OK.
 - "Operating System" and "Platform" come from `sys.dm_os_host_info` so Linux-hosted engines show
   their distribution.
 - All path fields hold **server** paths in the server's syntax (may be `/var/opt/…` or
@@ -189,12 +209,15 @@ Default locations: same mechanism with `DefaultData`, `DefaultLog`, `BackupDirec
 - [ ] Minimum memory greater than maximum is rejected with a message.
 - [ ] A non-admin login sees all pages read-only with OK disabled.
 - [ ] Changing the authentication mode shows the restart notice.
-- [ ] No affinity, proxy account or tape controls are present.
+- [ ] No tape controls are present; the Processors page shows the affinity grid and Maximum worker threads.
+- [ ] Security shows Server authentication, Login auditing, Server proxy account and Options (Common Criteria, C2, cross database ownership chaining).
 
 ## 12. Dependencies
 DLG-002, SH-008, OE-004.
 
 ## 13. Sources
+- https://learn.microsoft.com/ssms/server-properties/server-properties-window (version 22)
+- https://learn.microsoft.com/ssms/server-properties/general-page, memory-page, processors-page, security-page, connections-page, database-settings-page, advanced-page, permissions-page (version 22)
 - https://learn.microsoft.com/sql/database-engine/configure-windows/server-properties-general-page
 - https://learn.microsoft.com/sql/database-engine/configure-windows/server-properties-memory-page
 - https://learn.microsoft.com/sql/database-engine/configure-windows/server-properties-processors-page
