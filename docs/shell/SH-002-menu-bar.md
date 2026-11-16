@@ -11,26 +11,36 @@ state. Other specs reference commands by the names used here.
 Phase 1. Priority: must. Items marked `P2` are added with the phase 2 spec named in the row.
 
 ## 4. Layout
-A single row directly under the title bar. Top-level menus, in order:
+A single row directly under the title bar. Version 22 top-level menus, in order (screenshots
+`help menu option.png`, `git menu option.png`, `color-theme-options.png`):
+
+```
+File   Edit   View   Query   Git   Project   Tools   Extensions   Window   Help      [🔍 Search ▾]
+```
+
+TSDM shows:
 
 ```
 File   Edit   View   Query   Project   Tools   Window   Help
 ```
 
-- **Query** is visible only while a query editor is the active document (the reference
-  screenshots show the menu bar with and without it).
+- **Git** (source control) and **Extensions** (extension marketplace) are out of scope and not
+  shown.
+- **Query** is visible only while a query editor is the active document (version 22 screenshots
+  show it with an editor active and without it when Options or Object Explorer has focus).
 - **Project** is always visible; its items are disabled until P2-005 is implemented.
-- While the Table Designer is active a **Table Designer** menu appears between Query's position
-  and Project (DLG-008).
-- Mnemonics: the underlined letter is marked with `&` below. `Alt+<letter>` opens the menu.
+- While the Table Designer is active a **Table Designer** menu appears after Query's position
+  (screenshot `media/design-tables/new-table2.png`).
+- Mnemonics: `Alt+<first letter>` opens the menu.
 
 ## 5. Controls
 Each menu item is a control of type *menu item* (or *check item*, *submenu*). The tables in
 section 6 give label, shortcut, enabled condition and behavior.
 
-Evidence note: the source documents the View and Tools menus (screenshots), the editor context
-menu, and scattered File/Query/Window items. Rows marked `†` are best guesses
-(`UNSPECIFIED (OQ-002)`).
+Evidence: version 22 screenshots show the complete **Help** menu and the lower part of the
+**Tools** menu; version 21 screenshots show the **View** menu; documentation names individual
+File, Edit, Query and Window items. Rows marked `†` are best guesses (`UNSPECIFIED (OQ-002)`):
+no screenshot or page shows the full File, Edit, Window or Query menu.
 
 ## 6. Menus & context menus
 
@@ -66,7 +76,7 @@ menu, and scattered File/Query/Window items. Rows marked `†` are best guesses
 | 1 | Query with Current Connection | Ctrl+N | New query editor using the active editor's connection, or the server selected in OE; if neither exists, opens DLG-001. |
 | 2 | Database Engine Query | | Opens DLG-001, then a new editor on that connection (allows a custom status bar color). |
 | --- | | | |
-| 3 | File... † | | New File dialog: choose `SQL Query` or `Text File`. |
+| 3 | File... | Ctrl+Alt+N | New File dialog (shortcut documented in version 22): choose `SQL Query` or `Text File` †. |
 | 4 | Project... | Ctrl+Shift+N | P2-005. |
 
 **File ▸ Open**
@@ -103,17 +113,17 @@ menu, and scattered File/Query/Window items. Rows marked `†` are best guesses
 (Ctrl+Shift+F is *not* used here because it is Results to File; no default binding †), Replace in
 Files (Ctrl+Shift+H).
 
-**Edit ▸ Advanced**
+**Edit ▸ Advanced** (items documented across the formatting, shortcut and formatter pages)
 | Item | Shortcut |
 | --- | --- |
-| Format Selection † | Ctrl+K, Ctrl+F |
-| Tabify Selected Lines † | |
-| Untabify Selected Lines † | |
+| Format SQL | Ctrl+K, Ctrl+Q (P2-018; version 22.7+) |
+| Tabify Selection | |
+| Untabify Selection | |
 | Make Uppercase | Ctrl+Shift+U |
 | Make Lowercase | Ctrl+Shift+L |
-| Delete Horizontal White Space | Ctrl+K, Ctrl+\ † |
+| Delete Horizontal White Space | Ctrl+K, Ctrl+\ |
 | View White Space | Ctrl+R, Ctrl+W |
-| Word Wrap | Ctrl+E, Ctrl+W † |
+| Word Wrap | (no default shortcut) |
 | Incremental Search | Ctrl+I |
 | Comment Selection | Ctrl+K, Ctrl+C |
 | Uncomment Selection | Ctrl+K, Ctrl+U |
@@ -158,6 +168,7 @@ Order and shortcuts taken from the reference screenshot of this menu.
 | --- | | | |
 | 11 | Toolbars ▸ | | Check list: SQL Editor, Standard, Table Designer, Text Editor. |
 | 12 | Full Screen | Shift+Alt+Enter | Toggle. |
+| 12a | Presenter Mode ▸ | | Toggle Presenter Mode (Ctrl+Shift+F5), Edit Presenter Mode Settings, Restore Default Font Settings (documented; `could`, SH-001). |
 | --- | | | |
 | 13 | Navigate Backward | Ctrl+- | Previous caret location in navigation history. |
 | 14 | Navigate Forward | Ctrl+Shift+- | Next location. |
@@ -179,7 +190,7 @@ Items and shortcuts follow the documented editor toolbar and context menu.
 | --- | | | | |
 | 3 | Specify Values for Template Parameters... | Ctrl+Shift+M | item | P2-003. |
 | --- | | | | |
-| 4 | Execute | F5 | item | QE-003. Also Ctrl+E †. |
+| 4 | Execute | F5 | item | QE-003. |
 | 5 | Cancel Executing Query | Alt+Break | item | QE-003. |
 | 6 | Parse | Ctrl+F5 | item | QE-003. |
 | --- | | | | |
@@ -190,7 +201,7 @@ Items and shortcuts follow the documented editor toolbar and context menu.
 | 10 | Include Live Query Statistics | | check | P2-001 (`could`). |
 | 11 | Include Client Statistics | Shift+Alt+S | check | QE-006. |
 | --- | | | | |
-| 12 | Results To ▸ | | submenu | Results to Text (Ctrl+T), Results to Grid (Ctrl+D), Results to File (Ctrl+Shift+F). Radio group. |
+| 12 | Results ▸ | | submenu | Results to Grid (Ctrl+D), Results to Text (Ctrl+T), Results to File (Ctrl+Shift+F). Radio group. The version 22 page names the submenu `Results`; older screenshots show `Results To`. |
 | 13 | SQLCMD Mode | | check | P2-008. |
 | --- | | | | |
 | 14 | Query Options... | | item | QE-008. |
@@ -202,16 +213,26 @@ Editor (out of scope).
 Add New Item... (Ctrl+Shift+A) · Add Existing Item... (Shift+Alt+A) · --- · Properties.
 
 ### Tools (`&Tools`)
-The reference screenshot lists: Profiler, Tuning Advisor, Code Snippets Manager, Choose Toolbox
-Items, External Tools, Check for Updates, Import and Export Settings, Customize, Options. TSDM
-keeps:
+Version 22 screenshot (`image_0005.png`, top of the menu cut off) shows, from the visible top:
+Manage Preview Features · --- · SQL Server Profiler · Database Engine Tuning Advisor ·
+Azure-SSIS Integration Runtime ▸ · --- · Code Snippets Manager... (Ctrl+K, Ctrl+B) · --- ·
+External Tools... · --- · Theme ▸ · Editor Appearance ▸ · Import and Export Settings... ·
+Customize... · Options.... Items above "Manage Preview Features" are not visible
+(`UNSPECIFIED (OQ-002)`).
+
+TSDM keeps:
 
 | # | Item | Shortcut | Behavior |
 | --- | --- | --- | --- |
-| 1 | Activity Monitor † | Ctrl+Alt+A | P2-002. (In the reference app this lives on the Standard toolbar and the server context menu; a menu entry is added for discoverability.) |
-| 2 | Code Snippets Manager... | Ctrl+K, Ctrl+B | P2-007. |
+| 1 | Code Snippets Manager... | Ctrl+K, Ctrl+B | P2-007. |
 | --- | | | |
-| 3 | Options... | | DLG-010. |
+| 2 | Theme ▸ | | Light, Dark, ---, Use system setting (radio; SH-001). |
+| 3 | Editor Appearance ▸ † | | Match Theme (default), Light, Dark (`could`; values from the settings screenshot "Editor Appearance: Match Theme"). |
+| 4 | Options... | | DLG-010. |
+
+Dropped: Manage Preview Features, profiler, tuning advisor, cloud integration runtime, External
+Tools, Import and Export Settings, Customize (all out of scope). Activity Monitor is reached from
+the Standard toolbar, Object Explorer and Ctrl+Alt+A, as in the reference.
 
 ### Window (`&Window`) — rows 1–10 †
 | # | Item | Shortcut | Enabled when | Behavior |
@@ -236,13 +257,27 @@ keeps:
 | 14 | `1 <title>` … `9 <title>` | | documents open | Radio list of the first nine documents; check on the active one. |
 | 15 | Windows... | | documents open | Dialog listing all documents with Activate, Save, Close Window(s). |
 
-### Help (`&Help`) — all rows †
+### Help (`&Help`)
+Version 22 screenshot (`help menu option.png`) shows the complete menu: View Help (Ctrl+F1) ·
+Getting Started · Tips and Tricks · --- · Send Feedback ▸ · --- · Check for Updates · Release
+Notes · Roadmap · --- · Check Service Status · Privacy ▸ · --- · Close Idle SQL Connections ·
+Clear Entra ID Token Cache · --- · About.... TSDM keeps:
+
 | # | Item | Shortcut | Behavior |
 | --- | --- | --- | --- |
 | 1 | View Help | Ctrl+F1 | Opens TSDM documentation in the default browser. |
-| 2 | Keyboard Shortcuts | | Opens the shortcut reference (SH-007 rendered). |
+| 2 | Getting Started | | Opens the getting-started page of TSDM's documentation. |
+| 3 | Tips and Tricks | | Opens the tips page of TSDM's documentation. |
 | --- | | | |
-| 3 | About TSDM | | About box: name "TSDM", version, build, license, component list with Copy Info button. No vendor branding. |
+| 4 | Release Notes | | Opens TSDM's release notes. |
+| --- | | | |
+| 5 | Close Idle SQL Connections | | Closes every idle pooled connection of this TSDM process (Object Explorer and dialog connections). Query editor connections are never pooled and are not affected (documented connection-pooling behavior). |
+| 6 | Clear Entra ID Token Cache | | Deletes cached Entra tokens; the next Entra connection signs in again. Disabled when no token is cached. |
+| --- | | | |
+| 7 | About TSDM... | | About box: grid `Component Name | Version` (TSDM, driver, parser, toolkit, operating system) and a `Copy Info` button that copies the grid (documented layout of the reference's About box). No vendor branding. |
+
+Dropped: Send Feedback, Check for Updates, Roadmap, Check Service Status, Privacy (telemetry and
+updater, out of scope).
 
 `F1` with a T-SQL keyword selected in an editor opens the online T-SQL reference search for that
 word in the default browser.
@@ -271,10 +306,13 @@ None.
 - `Alt+Break`: see SH-007 for the extra Linux binding.
 
 ## 11. Acceptance criteria
-- [ ] The menu bar shows File, Edit, View, Project, Tools, Window, Help with no query editor open, and inserts Query after View when a query editor is active.
+- [ ] The menu bar shows File, Edit, View, Project, Tools, Window, Help with no query editor open, and inserts Query after View when a query editor is active. No Git or Extensions menu exists.
+- [ ] Help shows View Help, Getting Started, Tips and Tricks, ---, Release Notes, ---, Close Idle SQL Connections, Clear Entra ID Token Cache, ---, About TSDM... in that order.
+- [ ] Close Idle SQL Connections closes idle pooled connections and leaves every query editor connected.
+- [ ] Tools shows Code Snippets Manager..., ---, Theme ▸, Editor Appearance ▸, Options....
 - [ ] Every item in the tables above exists in the stated order with the stated separators.
 - [ ] View menu shortcuts match: F8, F7, Ctrl+Alt+G, Ctrl+Alt+T, Ctrl+Alt+L, Ctrl+K Ctrl+W, Ctrl+\ Ctrl+E, Ctrl+Alt+O, Shift+Alt+Enter, Ctrl+-, Ctrl+Shift+-, F4, F5.
-- [ ] Query ▸ Results To is a radio group; exactly one entry is checked and it matches the SQL Editor toolbar state.
+- [ ] Query ▸ Results is a radio group; exactly one entry is checked and it matches the SQL Editor toolbar state.
 - [ ] File ▸ Save shows the active document's name ("Save SQLQuery1.sql").
 - [ ] Window menu lists open documents and marks the active one.
 - [ ] Reset Window Layout asks for confirmation and restores the default layout of SH-001.
@@ -292,3 +330,9 @@ SH-001, SH-006, SH-007, QE-001, QE-003, QE-005, DLG-010.
 - https://learn.microsoft.com/ssms/menu-help/save-as
 - https://learn.microsoft.com/ssms/understand-sql-server-management-studio-windows-management
 - https://learn.microsoft.com/ssms/customize-menus-and-shortcut-keys
+- https://learn.microsoft.com/ssms/connection-pooling-sql-server-management-studio (Close Idle SQL Connections)
+- https://learn.microsoft.com/ssms/scripting/format-t-sql (Edit ▸ Advanced ▸ Format SQL)
+- https://learn.microsoft.com/ssms/presenter-mode (View ▸ Presenter Mode)
+- https://learn.microsoft.com/ssms/menu-help/about-sql-server-management-studio
+- https://learn.microsoft.com/ssms/quickstarts/work-with-query-results (Results submenu)
+- Screenshots in `research/screenshots/`: `help menu option.png`, `git menu option.png`, `image_0005.png`, `color-theme-options.png`.

@@ -89,9 +89,18 @@ None of its own. The menu is reachable with Shift+F10 and arrow keys.
 
 ## 9. SQL it runs
 
+### Equivalence rule
+Decision (16 Nov 2026): generated scripts must be **equivalent** to the reference's, not
+byte-identical. "Equivalent" means: running the script against an empty database on the same
+engine version produces an object whose catalog metadata (`sys.*` rows for the object, its
+columns, constraints, indexes, permissions and extended properties, as selected by the options)
+matches the original. Formatting, comment wording, the order of independent statements and
+default-valued clauses may differ. The shapes below are TSDM's own and serve as the reference
+output for TSDM's tests.
+
 ### Metadata read
-`UNSPECIFIED (OQ-014)`: the reference generates scripts through its management object library;
-the catalog sources below are TSDM's design.
+The reference generates scripts through its management object library; the catalog sources
+below are TSDM's design. All views exist on the minimum engine, 14.x.
 
 | Object | Source |
 | --- | --- |
@@ -148,15 +157,15 @@ IF  EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Error
 DROP TABLE [dbo].[ErrorLog]
 GO
 ```
-On engines ≥ 13.0 the compact `DROP TABLE IF EXISTS [dbo].[ErrorLog]` form is used when "Check
-for object existence" is on †; with the option off, a bare `DROP TABLE`.
+Because the minimum engine is 14.x, the compact `DROP TABLE IF EXISTS [dbo].[ErrorLog]` form is
+used when "Check for object existence" is on; with the option off, a bare `DROP TABLE`.
 
 **DROP And CREATE To** = DROP script, then CREATE script.
 
 **ALTER To (modules)**: the stored definition with its leading `CREATE` keyword replaced by
 `ALTER`, preserving all original formatting and comments. If the stored text's object name
 differs from the catalog name (after `sp_rename`), the name in the text is left as-is and a
-comment line warns about the mismatch †.
+comment line warns about the mismatch.
 
 **SELECT To**
 ```sql
@@ -232,6 +241,7 @@ written from scratch, using `<Name, sysname, default>` placeholders.
 - [ ] A table's Script Table as menu lists CREATE To, ALTER To (disabled), DROP To, DROP And CREATE To, ---, SELECT To, INSERT To, UPDATE To, DELETE To, ---, EXECUTE To (disabled).
 - [ ] Each enabled entry offers New Query Editor Window, File ..., Clipboard.
 - [ ] CREATE To ▸ New Query Editor Window opens a connected editor whose text starts with `USE [<db>]` / `GO` and contains a `CREATE TABLE` statement that recreates the table when run on an empty database (columns, types, nullability, identity, primary key, defaults).
+- [ ] Equivalence test: for a fixture database, scripting every table, view, procedure and function with CREATE To, running the script on an empty database, and comparing catalog metadata shows no differences.
 - [ ] DROP And CREATE To contains the DROP statement before the CREATE statement.
 - [ ] ALTER To on a stored procedure yields the original body, comments intact, starting with `ALTER PROCEDURE`.
 - [ ] SELECT To lists every column, one per line, bracket-quoted.

@@ -16,7 +16,29 @@ space view, incremental search. Could for clipboard ring, hidden text.
 The editor pane of QE-001. Margins left to right: indicator margin (16 px; bookmark glyphs),
 line numbers (optional), change bar (4 px), outlining margin (12 px; `⊟`/`⊞` boxes and vertical
 guides). Default font: the desktop's monospace font at 10 pt (the reference default is a
-specific Windows font; see Linux adaptation).
+specific Windows font; see Linux adaptation). There is one editor font for all editors
+(documented).
+
+### 4.1 Editor margin bar (version 22)
+A 20 px strip at the bottom of each editor pane, above the results pane, from the version 22
+screenshots (`screenshot_20261116_004745.png`, `…004803.png`, `color-theme-options.png`,
+`Grid Results and GitHub Copilot.png`):
+
+```
+| [100 % ▾] | ⊗ 6  ⚠ 0  ↑ ↓ | ◀━━━ horizontal scrollbar ━━━▶ | Ln: 11  Ch: 1 | (299 chars, 13 lines) | TABS | LF | UTF-8 |
+```
+
+| Item | Content | Behavior |
+| --- | --- | --- |
+| Zoom | `100 %` drop-down: 20, 50, 70, 100, 150, 200, 400 % | Per editor; Ctrl+wheel also zooms. |
+| Issues | `✔ No issues found`, or `⊗ <errors>  ⚠ <warnings>` | From IntelliSense (QE-004). Click opens the Error List. |
+| ↑ ↓ | buttons | Jump to previous / next issue in the document. |
+| Horizontal scrollbar | — | Hidden when word wrap is on (documented). |
+| Caret | `Ln: <n>  Ch: <n>` | 1-based line and character. Double-click opens Go To Line. |
+| Selection | `(<chars> chars, <lines> lines)` | Shown only while text is selected. |
+| Whitespace | `TABS` or `SPC` | Indentation style detected for the document. |
+| Line endings | `CRLF`, `LF`, or `MIXED` | Detected style; click offers Convert to CRLF / LF (TSDM addition). |
+| Encoding | e.g. `UTF-8`, `Windows 1252` | Click opens Advanced Save Options (QE-001). |
 
 ## 5. Controls
 
@@ -51,11 +73,11 @@ are editable in DLG-010 ▸ Environment ▸ Fonts and Colors under "Text Editor"
 | Line numbers | off |
 | Word wrap / show visual glyphs for word wrap | off / off |
 | Auto list members, Parameter information | on / on |
-| Enable virtual space | off |
+| Enable virtual space | off (documented: when off, the caret wraps from line end to the next line start) |
 | Apply Cut or Copy commands to blank lines when there is no selection | on |
 | Tab size / Indent size | 4 / 4 |
 | Insert spaces / Keep tabs | Keep tabs |
-| Indenting | None / Block / **Smart** |
+| Indenting | None / Block / **Smart** (documented; Smart is the default) |
 | Navigation bar | off |
 | Enable single-click URL navigation | on |
 | Track changes (change bar) | on |
@@ -93,40 +115,66 @@ Editor context menu: QE-001 §6. Edit menu commands: SH-002.
 Make Uppercase (Ctrl+Shift+U) and Make Lowercase (Ctrl+Shift+L) transform the selection.
 
 ### Outlining (documented region kinds)
-1. Collapsible regions are created automatically for: each batch (text between separators);
-   multi-line statements; `BEGIN … END`, `BEGIN TRY … END TRY`, `BEGIN CATCH … END CATCH`;
-   multi-line block comments.
-2. Clicking `⊟` collapses the region to its first line followed by a boxed `...`; hovering the
-   box shows the hidden text in a tooltip (first 25 lines †).
+1. Collapsible regions are created automatically, nested in this hierarchy: each **batch** (the
+   first batch runs from the start of the file to the first `GO`, then one batch from each `GO`
+   to the next or to the end); **blocks** `BEGIN … END`, `BEGIN TRY … END TRY`,
+   `BEGIN CATCH … END CATCH`; **multi-line statements**. Single-line statements get no region.
+2. Clicking `⊟` collapses the region to its first line followed by a boxed `...`, and the box
+   changes to `⊞`; hovering the `...` box shows the hidden code in a tooltip.
 3. Commands: Toggle Outlining Expansion, Toggle All Outlining, Stop Outlining, Start Automatic
    Outlining (SH-002 Edit ▸ Outlining).
-4. Outlining is on by default (option in Text Editor ▸ Transact-SQL ▸ IntelliSense ▸ "Outline
+4. Outlining is on by default (option Text Editor ▸ Transact-SQL ▸ IntelliSense ▸ "Outline
    statements"); it is disabled together with IntelliSense for scripts over the size limit.
 5. Collapsed state is not saved with the file.
 
-### Brace matching (documented as "automatic matching of syntax pairs")
-When the caret is next to one of a pair, both are highlighted: `( )`, `BEGIN END`,
-`BEGIN TRY END TRY`, `BEGIN CATCH END CATCH`, `CASE END` †. Ctrl+] jumps to the partner.
+### Delimiter matching (documented)
+1. Pairs recognized: `( )`, `BEGIN END`, `BEGIN TRY END TRY`, `BEGIN CATCH END CATCH`. Bracketed
+   and quoted identifiers and string quotes are not matched.
+2. Both members are highlighted when the user types the final letter that completes a pair, in
+   either order (typing `END` first and `BEGIN` later works; the completing letter need not be
+   the last letter of the word).
+3. The highlight disappears as soon as the caret moves.
+4. With the caret in either delimiter, Ctrl+] jumps to the partner.
 
-### Bookmarks (should)
-Toggle (Ctrl+K, Ctrl+K) puts a glyph in the indicator margin; next/previous cycle within the
-document; Clear removes all in the document after confirmation. A Bookmarks window (Ctrl+K,
-Ctrl+W) lists bookmarks across open documents with file, line, and an editable name. Bookmarks
-are session-only †.
+### Bookmarks (should; documented)
+1. Toggle (Ctrl+K, Ctrl+K) adds or removes a bookmark glyph on the caret line.
+2. Next / previous (Ctrl+K, Ctrl+N / Ctrl+K, Ctrl+P) move through **enabled** bookmarks in all
+   open documents, wrapping at the ends, opening the file if needed.
+3. Clear (Ctrl+K, Ctrl+L) asks for confirmation and removes all bookmarks of the active document;
+   it cannot be undone.
+4. **Bookmarks window** (Ctrl+K, Ctrl+W): toolbar `Toggle a bookmark on the current line`,
+   `New folder`, `Move the caret to previous bookmark`, `… next bookmark`, `… previous bookmark in
+   the current folder`, `… next bookmark in the current folder`, `Disable/Enable All Bookmarks`,
+   `Delete`. Rows: check box (enabled), name, file, line. Bookmarks can be dragged into folders;
+   selecting a folder enables the in-folder buttons. Right-click: Delete, Rename,
+   Disable/Enable Bookmark, Disable/Enable All Bookmarks.
+5. A **Text Editor** toolbar (View ▸ Toolbars ▸ Text Editor) offers Toggle, Previous, Next and
+   Clear bookmark buttons, plus Complete Word.
+6. Bookmarks last for the session (TSDM decision; not persisted to disk).
 
 ### Navigation
-- Go To Line (Ctrl+G): dialog "Go To Line" with `Line number (1 - <max>):` text box, OK/Cancel;
-  out-of-range values disable OK.
+- Go To Line (Ctrl+G, Edit ▸ Go To): dialog "Go To Line" with `Line number (1 - <max>):` text
+  box, OK/Cancel; out-of-range values disable OK.
+- Ctrl+PageUp / Ctrl+PageDown move the caret to the top / bottom of the window; Ctrl+Up /
+  Ctrl+Down scroll without moving the caret (documented).
 - Navigate Backward/Forward maintain a history of caret positions that moved more than 10 lines
   or to another document.
-- Incremental search (Ctrl+I): typed characters extend the search from the caret; Ctrl+I again
-  finds next; Backspace shortens; Esc/Enter ends; status bar shows the text (SH-005).
+- Incremental search (Ctrl+I, Edit ▸ Advanced ▸ Incremental Search): searches downward from the
+  caret as characters are typed and highlights the first match; skips hidden text; uses the
+  Match case setting of the last search; the pointer shows a binocular-with-arrow icon; the
+  status bar shows the text (SH-005). Ctrl+I again finds next; Backspace shortens; Esc/Enter
+  ends.
 
 ### Selection and clipboard
 - Stream selection and column (box) selection (Shift+Alt+arrows or Alt+drag). Typing with a box
   selection inserts on every line.
 - Copy or Cut with no selection acts on the whole current line (option).
-- Drag and drop of selected text moves it; with Ctrl held it copies (documented).
+- Drag and drop of selected text moves it, within an editor or between editors; with Ctrl held
+  it copies (documented).
+- Tabify Selection / Untabify Selection (Edit ▸ Advanced) convert runs of spaces to tabs and back
+  using the tab size (documented).
+- URLs in the text are underlined and open on click when "Enable single-click URL navigation" is
+  on (documented, default on).
 - Dropping an Object Explorer node inserts its name (OE-001). Dropping a file from the file
   manager opens it (QE-001).
 
@@ -136,7 +184,12 @@ are grouped by word.
 
 ### View
 - White space glyphs (Ctrl+R, Ctrl+W): dots for spaces, arrows for tabs.
-- Word wrap toggles soft wrapping at the pane width.
+- Word wrap toggles soft wrapping at the pane width and removes the horizontal scrollbar
+  (documented).
+- Split view: drag the splitter above the vertical scrollbar; double-click the splitter between
+  panes to return to one pane (documented).
+- Printing never prints line numbers unless `Include line numbers` is checked in the Print
+  dialog (documented).
 - Full screen: Shift+Alt+Enter.
 
 ### Editing during execution
@@ -165,7 +218,10 @@ None.
 - [ ] Comment Selection on three selected lines prefixes each with `--`; Uncomment removes them; each is a single undo step.
 - [ ] Increase/Decrease Indent shift all selected lines by one indent unit.
 - [ ] A `BEGIN … END` block spanning several lines can be collapsed and shows its text in a tooltip.
-- [ ] Placing the caret after `(` highlights the matching `)`; Ctrl+] moves to it.
+- [ ] Typing the `D` of `END` after a `BEGIN` highlights both words; moving the caret removes the highlight; Ctrl+] from either word jumps to the other.
+- [ ] A script with two batches and a BEGIN…END block shows outline boxes on each batch's first line, the BEGIN line and each multi-line statement, and none on single-line statements.
+- [ ] The margin bar shows `Ln`/`Ch`, the selection size while text is selected, TABS or SPC, the line-ending style and the encoding.
+- [ ] Bookmarks can be grouped into folders in the Bookmarks window and disabled with their check box; next/previous skips disabled ones.
 - [ ] Ctrl+G accepts a line number and moves the caret there.
 - [ ] Shift+Alt+Down creates a column selection; typing inserts on each line.
 - [ ] Changing the Keyword color in Options recolors open editors after OK.
@@ -187,3 +243,6 @@ QE-001, SH-007, DLG-010.
 - https://learn.microsoft.com/ssms/scripting/configure-editors-sql-server-management-studio
 - https://learn.microsoft.com/ssms/scripting/change-font-color-size-and-style
 - https://learn.microsoft.com/ssms/tutorials/ssms-tricks (comment and indent buttons)
+- https://learn.microsoft.com/ssms/scripting/manage-the-editor-and-view-mode
+- https://learn.microsoft.com/ssms/scripting/print-code-and-results
+- Screenshots in `research/screenshots/`: `screenshot_20261116_004745.png`, `screenshot_20261116_004803.png`, `color-theme-options.png`, `Grid Results and GitHub Copilot.png` (margin bar).

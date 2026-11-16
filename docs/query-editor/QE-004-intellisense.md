@@ -115,25 +115,36 @@ syntax error above the caret †, and for encrypted or not-yet-cached objects.
 6. Ctrl held while the list is open makes it translucent to see the text underneath †.
 
 ### Quick info (documented)
-Hovering an identifier shows its declaration: `table Sales.Customer`,
+Hovering an identifier shows its declaration in a pale-yellow pop-up; for objects whose data type
+IntelliSense does not support, the pop-up says the type is not supported. Hovering shows: `table Sales.Customer`,
 `column Name(nvarchar(50), not null)`, `function DATEADD(...) RETURNS datetime`, variable type,
 or the error message when hovering a squiggle.
 
 ### Parameter info (documented)
-Shows the signature of the function or procedure being called, with the current parameter in
-bold; updates as commas are typed; Up/Down switch overloads; closes at `)` or Esc. For stored
-procedures it lists parameter names and types.
+Opens after typing `(` following a function name, or a space following a stored procedure name,
+or with Ctrl+Shift+Space. Shows the full declaration with the next required parameter in bold;
+the bold moves as parameters are typed; for a function nested inside another function's
+arguments it shows the inner function and reverts to the outer one when the inner call is
+complete; closes at `)` (functions) or Esc. Up/Down switch overloads (TSDM addition). Not
+available for extended stored procedures and CLR user-defined types (documented).
 
 ### Syntax and reference errors
 1. A background parser checks the script 500 ms after the last keystroke.
 2. Syntax errors and unresolved object/column names are underlined and listed in the Error List
    with line and column.
-3. Supported statement coverage: the source lists the statements for which the reference
+3. **Objects defined in the script.** Tables and procedures created or altered earlier in the
+   same script are offered even before the script runs (documented example: columns of a
+   `CREATE TABLE` above a `SELECT` are listed). Columns of a `CREATE VIEW` are not available
+   until the view exists (documented).
+4. **Scope.** Inside the body of `CREATE FUNCTION` and other unsupported statements no
+   IntelliSense is offered, even for statements that are supported elsewhere (documented
+   example).
+5. Supported statement coverage: the source lists the statements for which the reference
    provides IntelliSense: SELECT (all join types including APPLY, PIVOT/UNPIVOT), INSERT,
    UPDATE, DELETE, DECLARE @variable, SET @variable, EXECUTE, CREATE TABLE, CREATE VIEW,
    CREATE/ALTER PROCEDURE, USE. TSDM targets at least this set. Outside covered
    syntax, TSDM shows no squiggles rather than false errors.
-4. Squiggles never block execution.
+6. Squiggles never block execution.
 
 ### Encrypted and inaccessible objects
 Objects without VIEW DEFINITION appear by name only if visible in the catalog; no column lists.
@@ -174,6 +185,8 @@ None.
 - [ ] Toggling IntelliSense Enabled off stops lists, tooltips and squiggles in that editor only.
 - [ ] A syntax error is underlined in red and listed in the Error List; double-clicking the entry moves the caret to it.
 - [ ] IntelliSense is inactive in SQLCMD mode and for scripts above the maximum size.
+- [ ] After `CREATE TABLE t (a int, b int)` / `GO` / `SELECT ` in an unexecuted script, the completion list offers `a` and `b` for `t`.
+- [ ] Typing `EXEC dbo.uspGetBillOfMaterials ` (with the space) shows the procedure's parameters.
 - [ ] Metadata loading never delays typing or execution.
 - [ ] A name containing a space is inserted bracket-quoted.
 
@@ -190,3 +203,4 @@ QE-001, QE-002, QE-005, OE-003 (icons), DLG-010.
 - https://learn.microsoft.com/ssms/scripting/troubleshooting-intellisense
 - https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio
 - https://learn.microsoft.com/ssms/release-notes-22 (IntelliSense settings location)
+- Screenshot `research/screenshots/Intellisense.png` (completion list after `f.` with column icons).

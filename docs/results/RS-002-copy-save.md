@@ -8,16 +8,17 @@ Getting data out of the results grid: clipboard copy with or without column head
 result set to a file.
 
 ## 3. Phase / Priority
-Phase 1. Priority: must for Copy, Copy with Headers and CSV save. Should for the other formats.
+Phase 1. Priority: must for Copy, Copy with Headers, and saving as CSV and TXT (the formats of
+versions up to 22.3.3). Should for JSON, XML, Excel and Markdown (added in 22.4.1).
 
 ## 4. Layout
 Commands on the grid context menu (RS-001 §6) and Edit menu. Save uses the native file chooser:
 
 ```
 +-- Save Grid Results ------------------------------------------- [X] +
-| Folder: ~/Documents/TSDM                                            |
-| Name:   [Results.csv                                              ] |
-| Type:   [CSV (Comma delimited) (*.csv)                           ▾] |
+| Folder: <Query results directory>                                   |
+| File name:    [Results.csv                                        ] |
+| Save as type: [CSV (Comma delimited) (*.csv)                     ▾] |
 | [x] Include column headers                                          |
 | [ Encoding... ]                               [ Cancel ]  [ Save ]  |
 +---------------------------------------------------------------------+
@@ -32,7 +33,7 @@ Commands on the grid context menu (RS-001 §6) and Edit menu. Save uses the nati
 | Select All | command | `Select All` (Ctrl+A) | — | RS-001. |
 | Save Results As... | command | `Save Results As...` | — | Opens the save dialog for the **focused grid's whole result set** (not just the selection). |
 | Name | text | `Name:` | `Results.<ext>` † | |
-| Type | drop-down | `Type:` | last used type (version 22.8 behavior); first time CSV | Formats below. |
+| Save as type | drop-down | `Save as type:` | last used type (version 22.8 behavior); first time CSV | Formats below (documented list). Default folder: the **Query results directory** option (DLG-010 ▸ Query Results ▸ SQL Server ▸ General; documented). |
 | Include column headers | check box | `Include column headers` | value of the grid option "Include column headers when copying or saving the results" | Added to this dialog in version 22.10. |
 | Encoding... | button | `Encoding...` | UTF-8 with signature † | Same Advanced Save Options dialog as QE-001. |
 
@@ -40,12 +41,12 @@ Commands on the grid context menu (RS-001 §6) and Edit menu. Save uses the nati
 | Type label | Ext | Phase 1 | Content rules |
 | --- | --- | --- | --- |
 | CSV (Comma delimited) | `.csv` | must | Separator = locale list separator † (comma when the locale's is not usable). Rows end with CR LF. Quoting: with option "Quote strings containing list separators when saving .csv results" on, a field containing the separator, `"` or a line break is wrapped in `"` with inner `"` doubled; with it off, written raw (reference default) †. TSDM defaults this option to **on** to produce valid CSV †. NULL is written as the text `NULL`. |
-| Tab delimited text | `.txt` | should | Same as clipboard format. |
+| Text | `.txt` | must | Tab-delimited, same as the clipboard format (documented as TXT). |
 | All files | `*` | must | Written as CSV. |
-| Excel workbook | `.xlsx` | could | Version 22.4 added Excel, JSON, Markdown and XML outputs. One sheet, header row bold, typed cells. |
-| JSON | `.json` | could | Array of objects keyed by column name; NULL → `null`; duplicate column names get `_2`, `_3` suffixes †. |
-| Markdown | `.md` | could | Pipe table; `|` escaped. |
-| XML | `.xml` | could | `<rows><row><col name="…">value</col>…</row></rows>` †. |
+| Excel workbook | `.xlsx` | should | Added in 22.4.1 (documented). One sheet, header row bold, typed cells. |
+| JSON | `.json` | should | Added in 22.4.1 (documented). Array of objects keyed by column name; NULL → `null`; duplicate column names get `_2`, `_3` suffixes (TSDM rule). |
+| Markdown | `.md` | should | Added in 22.4.1 (documented). Pipe table; `|` escaped. |
+| XML | `.xml` | should | Added in 22.4.1 (documented). `<rows><row><col name="…">value</col>…</row></rows>` (TSDM layout). |
 
 ## 6. Menus & context menus
 Grid context menu items 1–4 (RS-001). Edit ▸ Copy mirrors Copy when a grid has focus.
@@ -116,3 +117,4 @@ RS-001, QE-006, QE-008, DLG-010.
 - https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio (Save Results, Save with Encoding)
 - https://learn.microsoft.com/ssms/release-notes-22 (save formats, header check box, last used type)
 - https://learn.microsoft.com/ssms/menu-help/advanced-save-options
+- https://learn.microsoft.com/ssms/quickstarts/work-with-query-results (Save Grid Results, Save as type, formats by version, Query results directory)

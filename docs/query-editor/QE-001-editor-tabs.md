@@ -18,7 +18,7 @@ Phase 1. Priority: must.
 | ▌ 2  SELECT * FROM dbo.Customers                                        | |  (÷ = split handle)
 |   3                                                                     | |
 +---------------------------------------------------------------------------+
-| [100 % ▾] ◀━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━▶ |  zoom + horizontal scroll
+| [100 % ▾] ✔ No issues found  ↑ ↓ ◀━━━━━━━━━━━━━━▶   Ln: 2  Ch: 1  TABS  LF  UTF-8 |  margin bar (QE-002 §4.1)
 +═══════════════════════════ splitter ══════════════════════════════════════+
 | ▦ Results | 🗎 Messages |                                                 |  results pane (QE-006)
 | ...                                                                       |
@@ -34,14 +34,17 @@ Phase 1. Priority: must.
 - Left margin, from left: indicator margin (bookmarks), line numbers (off by default, option),
   change-tracking bar (yellow = edited and unsaved, green = edited and saved; the screenshot
   shows the yellow bar), outlining margin.
-- Zoom drop-down bottom-left of the editor pane: 20 %, 50 %, 70 %, 100 %, 150 %, 200 %, 400 %;
-  Ctrl+wheel zooms.
+- The editor's margin bar (zoom, issue count, caret position, tabs/spaces, line endings,
+  encoding) is specified in QE-002 §4.1.
 
 ### Tab title
-Screenshot evidence: `SQLQuery3.sql - SQ...T\userconnect (51))*`.
+Version 22 screenshots show `SQLQuery...(sa (52))*`, `getlocks.s... (sa (52))`,
+`SQLQuery2....ator (54))`, `bob.sql - (l...y.Brown (71))` and, for a renamed unsaved tab,
+`AW_Top5_Cust...ventureWorks*`.
 
-Format: `<file name> - <server>.<database> (<login> (<spid>))` followed by `*` when modified and
-` (Executing...)` † prefix-less suffix when running.
+Format: `<file name> - <server>.<database> (<login> (<spid>))`, followed by `*` when modified.
+When the title is longer than the tab, the middle is replaced by `...` (the screenshots show
+elision inside the file name and inside the connection part).
 
 | State | Title |
 | --- | --- |
@@ -50,14 +53,22 @@ Format: `<file name> - <server>.<database> (<login> (<spid>))` followed by `*` w
 | Disconnected | `SQLQuery1.sql - not connected` |
 | Executing | `SQLQuery1.sql - srv01.Sales (sa (57)) Executing...` † |
 | Saved file | `orders.sql - srv01.Sales (sa (57))` |
+| Renamed (unsaved) | `<custom name> - srv01.Sales (sa (57))` |
 
 - New editors are numbered `SQLQuery<n>.sql`, n starting at 1 per application session and never
   reused in that session.
-- Elision and tooltip: SH-006. Tooltip for a saved file is its full path; for an unsaved one the
-  full title.
+- Tooltip for a saved file is its full path; for an unsaved one the full title.
 - Which parts appear is configurable (DLG-010 ▸ Text Editor ▸ Editor Tab and Status Bar): include
-  database name, file name, login name, server name (all true by default).
-  `UNSPECIFIED (OQ-006)` for exact truncation rules.
+  database name, file name, login name, server name (all true by default). `UNSPECIFIED (OQ-006)`
+  for the exact elision rule.
+
+### Rename tab (documented, version 22)
+Tab context menu ▸ `Rename Tab` on an **unsaved** `.sql` tab opens a small dialog (text box, OK,
+Cancel). The name may not contain `\ / : * ? " < >`; OK is disabled while it does. The custom
+name replaces the file-name part of the title and can be changed again while the tab is unsaved.
+On first save the custom name pre-fills **File name** in Save File As; after saving, the tab shows
+the file name and Rename Tab is no longer available (use Save As to rename). Executing a query
+keeps the custom name (22.8 fix).
 
 ## 5. Controls
 
@@ -65,7 +76,7 @@ Format: `<file name> - <server>.<database> (<login> (<spid>))` followed by `*` w
 | --- | --- | --- | --- | --- | --- |
 | Text editor | code editor | — | empty | always (also while executing) | QE-002. |
 | Split handle | drag handle above the vertical scrollbar | tooltip `Split` † | unsplit | always | Drag down to split the editor pane into two synchronized views of the same text; drag to the top to remove. |
-| Zoom | drop-down | `100 %` | 100 % | always | Per editor; not persisted. |
+| Margin bar | status strip | QE-002 §4.1 | visible | always | Zoom, issues, caret, whitespace, line endings, encoding. |
 | Splitter | horizontal drag bar | — | — | results pane visible | Double-click toggles between last position and 50/50 †. |
 | Results pane | tab control | QE-006 | hidden | after first run | Ctrl+R shows/hides. |
 | Editor status bar | status strip | QE-007 | visible | — | |
@@ -96,7 +107,8 @@ Format: `<file name> - <server>.<database> (<login> (<spid>))` followed by `*` w
 | 12 | Include Live Query Statistics | | P2-001 (check) |
 | 13 | Include Client Statistics | Shift+Alt+S | ✓ (check) |
 | --- | | | |
-| 14 | Results To ▸ | | ✓ Results to Text, Results to Grid, Results to File |
+| 13a | Format SQL | Ctrl+K, Ctrl+Q | P2-018 (version 22.7+) |
+| 14 | Results ▸ | | ✓ Results to Grid, Results to Text, Results to File (version 22 page calls the submenu `Results`; the older screenshot shows `Results To`) |
 | --- | | | |
 | 15 | Properties Window | F4 | ✓ |
 | --- | | | |
@@ -198,7 +210,8 @@ Shift+F6 (cycle panes), Shift+Alt+Enter (full screen), Ctrl+wheel (zoom), F4.
 - [ ] Typing adds `*` to the title; saving removes it and replaces the file-name part with the saved name.
 - [ ] The second new query in a session is `SQLQuery2.sql` even if the first was closed.
 - [ ] The results pane is hidden until the first execution and toggles with Ctrl+R afterwards.
-- [ ] The right-click menu shows the 16 items of the table in order, with the dropped items absent.
+- [ ] The right-click menu shows the items of the table in order, with the dropped items absent.
+- [ ] Rename Tab on an unsaved tab changes its title; a name containing `?` is rejected; saving pre-fills the file name with the custom name and removes Rename Tab from the menu.
 - [ ] Opening a UTF-16 LE file and saving it unchanged leaves it byte-identical.
 - [ ] Advanced Save Options lets the user save as UTF-8 without signature with LF endings; a hex dump confirms it.
 - [ ] Closing a modified editor shows the Yes/No/Cancel save prompt; Cancel keeps it open.
@@ -221,3 +234,6 @@ SH-001, SH-004, SH-006, QE-002, QE-003, QE-005, QE-006, QE-007, DLG-001, DLG-010
 - https://learn.microsoft.com/ssms/menu-help/options-query-execution (save prompt and open-transaction options)
 - https://learn.microsoft.com/ssms/solution/manage-files-with-encoding
 - https://learn.microsoft.com/ssms/scripting/print-code-and-results
+- https://learn.microsoft.com/ssms/rename-tabs
+- https://learn.microsoft.com/ssms/quickstarts/work-with-query-results
+- Screenshots in `research/screenshots/`: `screenshot_20261116_004754.png`, `screenshot_20261116_004803.png`, `color-theme-options.png`, `tab context menu.png`.

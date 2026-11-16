@@ -15,7 +15,9 @@ Second toolbar row. Shown automatically when a query editor becomes active; it c
 manually from View ▸ Toolbars ▸ SQL Editor, in which case every control is disabled while no
 query editor is open (documented).
 
-Order taken from the reference screenshot of this toolbar:
+Order taken from the reference screenshot of this toolbar and confirmed by the version 22
+screenshots (`research/screenshots/ssms.png`, `help menu option.png`), which end the row with an
+overflow button `…`:
 
 ```
 ⋮ [Connect][ChangeConn] | [master              ▾] | [▶ Execute][■][✓] [EstPlan][QryOpts][ISense] | [ActPlan][LiveStats][ClientStats] | [ToText][ToGrid][ToFile] | [Comment][Uncomment] | [Outdent][Indent] | [TemplParams] ▾
@@ -28,7 +30,7 @@ Order taken from the reference screenshot of this toolbar:
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Connect | button (plug icon) | Connect | — | editor is disconnected | Opens DLG-001; on success attaches the connection to this editor. |
 | 2 | Change Connection | button (plug with arrows) | Change Connection | — | editor exists and is not executing | Opens DLG-001; on success replaces the editor's connection (QE-005). |
-| 3 | Available Databases | drop-down list, 240 px | Available Databases (Ctrl+U †) | current database | connected and not executing | Lists databases; choosing one switches the session database (QE-005). |
+| 3 | Available Databases | drop-down list, 240 px | Available Databases | current database | connected and not executing | Lists databases; choosing one switches the session database (QE-005). |
 | 4 | Execute | button, icon (green triangle) + text `Execute` | Execute (F5) | — | connected and not executing | QE-003. |
 | 5 | Cancel Executing Query | button (square) | Cancel Executing Query (Alt+Break) | disabled | executing | QE-003. Red while enabled. |
 | 6 | Parse | button (check mark) | Parse (Ctrl+F5) | — | connected and not executing | QE-003. |
@@ -71,9 +73,9 @@ Execution ▸ General); the toggle defaults above follow those settings.
    visible, with all controls disabled.
 
 ## 8. Keyboard shortcuts
-F5 and Ctrl+E † (Execute), Alt+Break (Cancel), Ctrl+F5 (Parse), Ctrl+L, Ctrl+M, Shift+Alt+S,
-Ctrl+T, Ctrl+D, Ctrl+Shift+F, Ctrl+K Ctrl+C, Ctrl+K Ctrl+U, Ctrl+B Ctrl+I, Ctrl+Shift+M,
-Ctrl+U † (focus database list).
+F5 (Execute), Alt+Break (Cancel), Ctrl+F5 (Parse), Ctrl+L, Ctrl+M, Shift+Alt+S,
+Ctrl+T, Ctrl+D, Ctrl+Shift+F, Ctrl+K Ctrl+C, Ctrl+K Ctrl+U, Ctrl+B Ctrl+I, Ctrl+Shift+M. The
+database list has no default shortcut (none is documented).
 
 ## 9. SQL it runs
 Populating the database list (QE-005):
@@ -81,7 +83,7 @@ Populating the database list (QE-005):
 ```sql
 SELECT name FROM sys.databases
 WHERE HAS_DBACCESS(name) = 1 AND state = 0
-ORDER BY name;
+ORDER BY name;   -- engine 14.0 (2017) or later is the minimum supported
 ```
 
 Selecting an entry runs `USE [<name>];` on the editor's connection.
@@ -108,3 +110,4 @@ SH-001, QE-001, QE-002, QE-003, QE-004, QE-005, QE-006, QE-008, DLG-001.
 - https://learn.microsoft.com/ssms/tutorials/ssms-tricks (comment/indent buttons)
 - https://learn.microsoft.com/ssms/sql-server-management-studio-keyboard-shortcuts
 - https://learn.microsoft.com/ssms/release-notes-22
+- Screenshots in `research/screenshots/`: `ssms.png`, `help menu option.png`.

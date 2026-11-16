@@ -36,11 +36,15 @@ None.
    appended as the argument, separated by a space. The call runs on the editor's connection and
    its output goes to the results pane like any execution. Defaults: Alt+F1 `sp_help`, Ctrl+1
    `sp_who`, Ctrl+2 `sp_lock`; Ctrl+3…Ctrl+0 empty. Changes apply to editors opened afterwards.
-5. **Conflicts in the source.** The shortcut page in the repository snapshot lists older values
-   for several query commands (for example Ctrl+Shift+Alt+L for the estimated plan and
-   Ctrl+Shift+D for results to grid) while the editor reference page, its screenshots and the
-   live shortcut page list Ctrl+L, Ctrl+M, Ctrl+D, Ctrl+T, Ctrl+Shift+F. TSDM uses the latter.
-   `UNSPECIFIED (OQ-024)`.
+5. **Source and conflicts.** This table follows the live version 22 shortcut page (saved in
+   `research/live/ssms_sql-server-management-studio-keyboard-shortcuts.txt`), which supersedes
+   the older snapshot (the snapshot listed obsolete bindings such as Ctrl+Shift+Alt+L for the
+   estimated plan). Where the two agree, both are cited. Remaining overlaps are resolved by
+   scope: **Ctrl+W** selects the current word in a text editor (documented in both versions)
+   and closes the document when focus is on a tab or any non-text document (the version 22 tab
+   menu shows `Close Ctrl+W`); **Ctrl+M** alone toggles Include Actual Execution Plan and is
+   also the first key of the outlining chords, so after Ctrl+M TSDM waits 250 ms for a second
+   key and runs the single-key command if none arrives.
 6. **Rebinding.** Every command can be rebound; a binding already in use shows which command
    holds it and asks before reassigning. "Reset" restores this table.
 
@@ -51,6 +55,7 @@ None.
 | Context menu for the focused item | Shift+F10 or Menu key |
 | Close menu/dialog, cancel operation, return focus to document | Esc |
 | New query with current connection | Ctrl+N |
+| New file | Ctrl+Alt+N |
 | New project | Ctrl+Shift+N |
 | Open file | Ctrl+O |
 | Open project/solution | Ctrl+Shift+O |
@@ -58,9 +63,10 @@ None.
 | Save / Save all | Ctrl+S / Ctrl+Shift+S |
 | Print | Ctrl+P |
 | Exit | Alt+F4 |
-| Close current document | Ctrl+F4 |
+| Close current document | Ctrl+F4; Ctrl+W outside text editors |
 | Close current tool window | Shift+Esc |
 | Full screen toggle | Shift+Alt+Enter |
+| Presenter mode toggle (not rebindable) | Ctrl+Shift+F5 |
 | Next / previous document | Ctrl+F6 / Ctrl+Shift+F6 |
 | Document navigator forward / back | Ctrl+Tab / Ctrl+Shift+Tab |
 | Tool window navigator forward / back | Alt+F7 / Shift+Alt+F7 |
@@ -86,9 +92,9 @@ None.
 ### 7.2 Query execution (M)
 | Action | Shortcut |
 | --- | --- |
-| Execute selection, or whole editor when nothing is selected | F5 (also Ctrl+E †) |
+| Execute selection, or whole editor when nothing is selected | F5 |
 | Parse selection or whole editor | Ctrl+F5 |
-| Cancel the executing query | Alt+Break (Linux: also Alt+Pause and Ctrl+Shift+Esc †, see section 10) |
+| Cancel the executing query | Alt+Break (Linux: Alt+Pause, and the alternate Alt+End; see section 10) |
 | Display estimated execution plan | Ctrl+L |
 | Include actual execution plan | Ctrl+M |
 | Include client statistics | Shift+Alt+S |
@@ -100,7 +106,6 @@ None.
 | IntelliSense enabled toggle | Ctrl+B, Ctrl+I |
 | Specify values for template parameters | Ctrl+Shift+M |
 | Open server in Object Explorer | Alt+F8 |
-| Focus Available Databases list | Ctrl+U † |
 | Query shortcut `sp_help` | Alt+F1 |
 | Query shortcuts 1–10 | Ctrl+1 … Ctrl+9, Ctrl+0 |
 
@@ -112,7 +117,7 @@ None.
 | Select all cells | Ctrl+A |
 | Move cell focus | Arrow keys, Home/End, Ctrl+Home/Ctrl+End, PageUp/PageDown |
 | Extend selection | Shift+movement key |
-| Next / previous result pane tab † | Ctrl+PageDown / Ctrl+PageUp |
+| Next / previous result pane tab (TSDM addition) | Ctrl+PageDown / Ctrl+PageUp |
 
 ### 7.4 Caret movement and selection (M)
 | Action | Shortcut |
@@ -137,10 +142,9 @@ None.
 ### 7.5 Editing (M)
 | Action | Shortcut |
 | --- | --- |
-| Undo | Ctrl+Z, Alt+Backspace |
-| Redo | Ctrl+Y, Ctrl+Shift+Z, Shift+Alt+Backspace |
+| Undo | Ctrl+Z (also Alt+Backspace, version 21) |
+| Redo | Ctrl+Shift+Z (version 22); also Ctrl+Y and Shift+Alt+Backspace (version 21) |
 | Cut / Copy / Paste | Ctrl+X / Ctrl+C / Ctrl+V (also Shift+Del / Ctrl+Insert / Shift+Insert) |
-| Cut current line (or selected lines) | Ctrl+L is taken by the plan command; use Ctrl+Shift+L † |
 | Cycle clipboard ring | Ctrl+Shift+V (S) |
 | Delete char right / left | Delete / Backspace |
 | Delete word right / left | Ctrl+Delete / Ctrl+Backspace |
@@ -149,18 +153,13 @@ None.
 | Indent / outdent | Tab / Shift+Tab |
 | Comment selection | Ctrl+K, Ctrl+C |
 | Uncomment selection | Ctrl+K, Ctrl+U |
-| Uppercase / lowercase selection | Ctrl+Shift+U / Ctrl+Shift+L (also Ctrl+U †, see note) |
+| Uppercase / lowercase selection | Ctrl+Shift+U / Ctrl+Shift+L |
+| Format SQL (selection or document) | Ctrl+K, Ctrl+Q (P2-018) |
 | Transpose line with next | Shift+Alt+T (C) |
-| Format selection (indent to context) | Ctrl+K, Ctrl+F (S) |
 | Delete horizontal white space | Ctrl+K, Ctrl+\ (C) |
 | Show white space | Ctrl+R, Ctrl+W |
-| Word wrap toggle | Ctrl+E, Ctrl+W † |
 | Insert/overtype toggle | Insert |
 | Delete all text in the document | Ctrl+Shift+Del (C) |
-
-Note: the source lists both Ctrl+U and Ctrl+Shift+L for lowercase, and Ctrl+L / Ctrl+Shift+L for
-cut-line; Ctrl+U is also widely used for the database list. TSDM's defaults: lowercase =
-Ctrl+Shift+L, database list = Ctrl+U, cut line = unbound. `UNSPECIFIED (OQ-024)`.
 
 ### 7.6 Bookmarks and outlining (S)
 | Action | Shortcut |
@@ -176,9 +175,6 @@ Ctrl+Shift+L, database list = Ctrl+U, cut line = unbound. `UNSPECIFIED (OQ-024)`
 | Hide selection | Ctrl+M, Ctrl+H (C) |
 | Stop hiding current | Ctrl+M, Ctrl+U (C) |
 | Stop outlining | Ctrl+M, Ctrl+P |
-
-Because Ctrl+M alone toggles "Include Actual Execution Plan", the chord rule is: Ctrl+M waits
-250 ms † for a second key; if none arrives, the single-key command runs. `UNSPECIFIED (OQ-024)`.
 
 ### 7.7 IntelliSense and snippets (M / S)
 | Action | Shortcut |
@@ -216,7 +212,7 @@ Because Ctrl+M alone toggles "Include Actual Execution Plan", the chord rule is:
 | Rename | F2 |
 | Delete | Del |
 | Refresh | F5 |
-| Properties | Alt+Enter † |
+| Properties (TSDM addition) | Alt+Enter |
 | Default action (same as double-click) | Enter |
 
 ### 7.10 Object Explorer Details (S)
@@ -229,7 +225,7 @@ Because Ctrl+M alone toggles "Include Actual Execution Plan", the chord rule is:
 ### 7.11 Activity Monitor (phase 2)
 | Action | Shortcut |
 | --- | --- |
-| Open / close | Ctrl+Alt+A / Ctrl+F4 |
+| Open / close | Ctrl+Alt+A / Shift+Esc (version 22; Ctrl+F4 in version 21) |
 | Refresh | F5 |
 | Filter | Ctrl+Shift+F |
 | Cycle panes | F6 |
@@ -248,12 +244,12 @@ This file is the table.
 ## 9. SQL it runs
 Query shortcuts send `<configured text> <selected text>` as one batch, e.g. selecting
 `dbo.Orders` and pressing Alt+F1 sends `sp_help dbo.Orders`. Text containing spaces or dots is
-passed as typed; quoting is the user's responsibility †.
+passed as typed; quoting is the user's responsibility (TSDM rule; the reference does not document it).
 
 ## 10. Linux adaptation
 - **Cancel.** The Break key is the same physical key as Pause; toolkits report `Alt+Pause`.
-  Many laptops lack it, so TSDM adds a second default, `Ctrl+Shift+Esc` †, and always offers the
-  toolbar button. `UNSPECIFIED (OQ-026)`.
+  Many laptops lack it, so TSDM adds a second default, `Alt+End` (unused in the reference's
+  table and rarely grabbed by desktops), and always offers the toolbar button.
 - **Desktop conflicts.** Common desktop bindings that collide with this table: Alt+F4 (same
   meaning, fine), Alt+F7/Alt+F8 (window move/resize on some desktops), Ctrl+Alt+T (terminal),
   Ctrl+Alt+L (lock screen), Ctrl+Alt+Down (workspace switch), Alt+F1/Alt+F2 (launchers). The
@@ -270,7 +266,9 @@ passed as typed; quoting is the user's responsibility †.
 - [ ] Selecting a table name and pressing Alt+F1 executes `sp_help <name>` and shows its result sets.
 - [ ] Assigning `sp_whoisactive` to Ctrl+3 in Options makes Ctrl+3 run it in editors opened afterwards.
 - [ ] Rebinding Execute to another key updates the Query menu and the toolbar tooltip.
-- [ ] Alt+Pause and the alternate cancel binding both cancel a running query.
+- [ ] Alt+Pause and Alt+End both cancel a running query.
+- [ ] Ctrl+W selects the current word in a query editor and closes the active Object Explorer Details tab when that tab has focus.
+- [ ] Ctrl+Alt+N opens the New File dialog; Ctrl+Shift+F5 toggles presenter mode.
 - [ ] Menu key opens the same context menu as right-click on the focused tree node.
 - [ ] Reset restores all defaults in this file.
 
@@ -278,7 +276,11 @@ passed as typed; quoting is the user's responsibility †.
 SH-002, DLG-010, QE-002, QE-003.
 
 ## 13. Sources
-- https://learn.microsoft.com/ssms/sql-server-management-studio-keyboard-shortcuts
+- https://learn.microsoft.com/ssms/sql-server-management-studio-keyboard-shortcuts (live version 22 page and the repository snapshot)
+- https://learn.microsoft.com/ssms/presenter-mode
+- https://learn.microsoft.com/ssms/scripting/format-t-sql
+- https://learn.microsoft.com/ssms/scripting/complete-word-intellisense
+- Screenshot `research/screenshots/tab context menu.png` (Close Ctrl+W).
 - https://learn.microsoft.com/ssms/menu-help/options-environment-keyboard-page
 - https://learn.microsoft.com/ssms/customize-menus-and-shortcut-keys
 - https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio

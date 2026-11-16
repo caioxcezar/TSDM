@@ -20,8 +20,10 @@ Right-click first selects the node under the pointer.
 Each row below is a menu item. `▸` = submenu. `---` = separator. **Bold** = default action
 (double-click / Enter).
 
-Evidence: the source shows two menus completely (table node; Tables folder) and mentions single
-items of others (New Query on server and database; Register; Tasks ▸ Back Up, Shrink ▸ Files,
+Evidence: the source shows four menus completely: the table node and the Tables folder
+(version 21 screenshots) and the database node with its Tasks submenu and the Indexes folder
+(version 22 screenshots `research/screenshots/object-explorer.png`,
+`11548_…-16.webp`). It mentions single items of others (New Query on server and database; Register; Tasks ▸ Back Up, Shrink ▸ Files,
 Generate Scripts, Import Flat File; Script Database As; Start/Delete on XEvent sessions; View
 Dependencies; Filter). Items of the reference menus that belong to out-of-scope features
 (Start PowerShell, Policies, Facets, Full-Text index, Reports ▸ Custom Reports, Azure items) are
@@ -59,6 +61,11 @@ Dropped: Start/Stop/Pause/Resume/Restart, Policies, Facets, Start PowerShell, Az
 | 5 | Refresh | |
 
 ### 6.3 Database node (user database)
+Version 22 menu (screenshot), in order: New Database... · New Query · Script Database as ▸ · ---
+· Tasks ▸ · --- · Policies ▸ · Facets · --- · Start PowerShell · --- · Azure SQL Managed Instance
+link ▸ · --- · Reports ▸ · --- · Rename · Delete · --- · Refresh · Properties. TSDM drops
+Policies, Facets, Start PowerShell and the cloud link:
+
 | # | Item | Behavior |
 | --- | --- | --- |
 | 1 | New Database... | DLG-005. |
@@ -73,27 +80,44 @@ Dropped: Start/Stop/Pause/Resume/Restart, Policies, Facets, Start PowerShell, Az
 | 7 | Delete | DLG-011. |
 | --- | | |
 | 8 | Refresh | |
-| 9 | **Properties** | DLG-004. |
+| 9 | Properties | DLG-004. |
 
 System databases: same menu without Rename and Delete; Tasks limited to Back Up, Shrink,
-Generate Scripts. Double-click on a database expands it; Properties is the Enter default only
-when the node is already expanded †.
+Generate Scripts. Double-click on a database expands it.
 
 #### 6.3.1 Database ▸ Tasks
+Version 22 submenu (screenshot), in order: Detach... · --- · Take Offline · Bring Online · --- ·
+Always Encrypted Wizard... · Data Discovery and Classification ▸ · --- · Shrink ▸ · --- ·
+Back Up... · Restore ▸ · --- · Mirror... · Launch Database Mirroring Monitor... · Ship
+Transaction Logs... · --- · Generate Scripts... · Generate In-Memory OLTP Migration Checklists ·
+--- · Extract Data-tier Application... · Deploy Database to Microsoft Azure SQL Database... ·
+Export Data-tier Application... · Register as Data-tier Application... · Upgrade Data-tier
+Application... · Delete Data-tier Application... · Create Project from Database... · Import Flat
+File... · (Import Data..., Export Data... follow; documented on the wizard pages, cut off in the
+screenshot). Take Offline and Bring Online are mutually exclusive (one is disabled).
+
+TSDM keeps:
+
 | # | Item | Behavior |
 | --- | --- | --- |
-| 1 | Detach... † | `could`. |
-| 2 | Take Offline † / Bring Online † | Confirmation dialog with "Drop all active connections" check box; runs `ALTER DATABASE … SET OFFLINE [WITH ROLLBACK IMMEDIATE]` / `SET ONLINE`. `should`. |
+| 1 | Detach... | `could`: confirmation dialog listing the database with Drop Connections and Update Statistics check boxes; runs `sp_detach_db`. Hidden in phase 1. |
 | --- | | |
-| 3 | Shrink ▸ † | Database..., Files... (`could`; the source shows Shrink ▸ Files with a File type list). |
+| 2 | Take Offline | Confirmation with a "Drop all active connections" check box; runs `ALTER DATABASE … SET OFFLINE [WITH ROLLBACK IMMEDIATE]`. Disabled when offline. `should`. |
+| 3 | Bring Online | Runs `ALTER DATABASE … SET ONLINE`. Disabled when online. `should`. |
 | --- | | |
-| 4 | Back Up... | P2-011. |
-| 5 | Restore ▸ | Database..., Files and Filegroups... †, Transaction Log... † (P2-012). |
+| 4 | Shrink ▸ | Database..., Files... (`could`). |
 | --- | | |
-| 6 | Generate Scripts... | DLG-009. |
+| 5 | Back Up... | P2-011. |
+| 6 | Restore ▸ | Database..., Files and Filegroups..., Transaction Log... (P2-012). |
 | --- | | |
-| 7 | Import Flat File... | P2-009. Placed directly above Import Data in the reference. |
-| 8 | Export Data... | P2-010 (flat-file export only). |
+| 7 | Generate Scripts... | DLG-009. |
+| --- | | |
+| 8 | Import Flat File... | P2-009. |
+| 9 | Import Data... | P2-010 (flat-file source). |
+| 10 | Export Data... | P2-010 (flat-file destination). |
+
+Dropped: encryption and classification wizards, mirroring, log shipping, in-memory checklists,
+data-tier applications, cloud deploy, database projects (out of scope).
 
 ### 6.4 Tables folder (from the reference screenshot, minus dropped items)
 | # | Item | Behavior |
@@ -140,7 +164,7 @@ System tables: no Design, Rename, Delete.
 | Constraint | Modify, Script Constraint as ▸, Rename, Delete, ---, Refresh |
 | Triggers folder | New Trigger... (template in editor), ---, Refresh |
 | Trigger | **Modify** (ALTER script in editor), Script Trigger as ▸, View Dependencies, ---, Enable / Disable, Delete, ---, Refresh |
-| Indexes folder | New Index ▸ (Clustered Index..., Non-Clustered Index... → template in editor; a dialog is `could`), ---, Refresh |
+| Indexes folder | Version 22 screenshot: New Index ▸ (Clustered Index..., Non-Clustered Index..., Primary XML Index..., Secondary XML Index..., Spatial Index..., Clustered Columnstore Index..., Non-Clustered Columnstore Index..., Vector Index...) · Rebuild All · Reorganize All · Disable All · --- · Filter ▸ · --- · Start PowerShell · --- · Reports ▸ · --- · Refresh. TSDM keeps New Index ▸ (Clustered Index..., Non-Clustered Index..., Clustered Columnstore Index..., Non-Clustered Columnstore Index...; items that cannot apply are disabled, e.g. Clustered Index... when the table already has one), Rebuild All, Reorganize All, Disable All, ---, Filter ▸, ---, Refresh. Each New Index item opens a CREATE INDEX template in a new editor; the reference's New Index dialog is `could`. |
 | Index | Script Index as ▸, ---, Rebuild, Reorganize, Disable, ---, Rename, Delete, ---, Refresh, Properties (read-only grid) |
 | Statistics folder | New Statistics... (template), ---, Refresh |
 | Statistics | Script Statistics as ▸, Delete, ---, Refresh, Properties (read-only grid) |
@@ -261,7 +285,8 @@ Alt+Enter Properties †.
 - [ ] Right-clicking a table shows: New Table..., Design, Select Top 1000 Rows, Edit Top 200 Rows, Script Table as ▸, View Dependencies, ---, Rename, Delete, ---, Refresh, Properties.
 - [ ] Right-clicking the Tables folder shows New ▸, Filter ▸, ---, Refresh; Filter ▸ shows Remove Filter (disabled without a filter) and Filter Settings.
 - [ ] Right-clicking a user database shows New Database..., New Query, Script Database as ▸, Tasks ▸, Rename, Delete, Refresh, Properties in that order.
-- [ ] Database ▸ Tasks contains Generate Scripts... and it opens DLG-009 for that database.
+- [ ] Database ▸ Tasks shows Take Offline, Bring Online, ---, Shrink ▸, ---, Back Up..., Restore ▸, ---, Generate Scripts..., ---, Import Flat File..., Import Data..., Export Data... (phase 2 items disabled until implemented), and Generate Scripts... opens DLG-009 for that database.
+- [ ] Right-clicking an Indexes folder shows New Index ▸, Rebuild All, Reorganize All, Disable All, ---, Filter ▸, ---, Refresh.
 - [ ] System databases have no Rename or Delete.
 - [ ] Double-clicking a stored procedure opens an editor containing its ALTER PROCEDURE script.
 - [ ] Double-clicking a login opens its Properties dialog.
@@ -281,3 +306,5 @@ OE-001, OE-002, OE-005, OE-006, OE-007, DLG-003…DLG-009, DLG-011.
 - https://learn.microsoft.com/ssms/object/delete-objects
 - https://learn.microsoft.com/ssms/menu-help/options-sql-server-object-explorer-commands (rename prompt, Top n values)
 - https://learn.microsoft.com/sql/relational-databases/import-export/import-flat-file-wizard (Tasks ▸ Import Flat File position)
+- https://learn.microsoft.com/sql/integration-services/import-export-data/start-the-sql-server-import-and-export-wizard (Tasks ▸ Import Data / Export Data)
+- Screenshots in `research/screenshots/`: `object-explorer.png` (database menu and Tasks), `11548_sql-server-management-studio-22-download-install-and-configure-16.webp` (Indexes menu).

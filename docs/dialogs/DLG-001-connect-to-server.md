@@ -9,9 +9,10 @@ encryption, and optional connection properties. Used by Object Explorer, query e
 Connection and (phase 2) server registration.
 
 ## 3. Phase / Priority
-Phase 1. Priority: must for the Login tab with SQL login authentication, encryption, MRU, and
-the Connection Properties tab. Should for Kerberos and Additional Connection Parameters. Could
-for Entra methods and the Always Encrypted tab.
+Phase 1. Priority: must for the Login tab with SQL login authentication, Kerberos
+authentication, encryption, MRU, and the Connection Properties tab. Should for Microsoft Entra
+interactive (MFA) authentication and Additional Connection Parameters. Could for the Always
+Encrypted tab. The other Entra methods are Phase 2 (decision of 16 Nov 2026).
 
 ## 4. Layout
 Modal dialog, fixed width 480 px. Collapsed height 330 px (no tab strip, Login fields only);
@@ -19,12 +20,10 @@ expanded height 520 px (tab strip visible). The banner area at the top shows the
 in large type and a subtitle "Database Engine" on a plain band, in place of the reference app's
 product banner.
 
-Version 22 of the reference app ships two dialogs: a newer one (sections for recent, browse and
-manual entry, plus a color field) that is its default, and the classic one specified here. The
-snapshot documents the classic dialog field by field; the newer one is known only from the
-quickstart table. TSDM implements the classic layout and adds the newer dialog's **Database** and
-**Color** conveniences on the Connection Properties tab, where the classic dialog already has
-them. `UNSPECIFIED (OQ-007)`.
+Version 22 of the reference app ships two dialogs, selectable in its settings (Environment ▸
+Connection Dialog): the modern dialog, which is its default, and the classic dialog specified
+here. Decision (16 Nov 2026): TSDM Phase 1 implements the **classic** dialog; the modern dialog is
+specified separately as P2-017. Every field below is documented for the classic dialog.
 
 ### Login tab (expanded state; from the reference screenshot)
 ```
@@ -91,7 +90,7 @@ them. `UNSPECIFIED (OQ-007)`.
 | --- | --- | --- | --- | --- | --- |
 | Server type | drop-down | `Server type:` | `Database Engine` | never (single value) | Kept for layout parity; read-only. |
 | Server name | editable combo | `Server name:` | last used server | always | Free text. Drop-down lists MRU servers (max 20 †; the newer reference dialog keeps up to 60), most recent first, then `<Browse for more...>` † (hidden in phase 1). Accepted forms: `host`, `host,port`, `host\instance`, `tcp:host,port`, IPv4/IPv6 literal. Hovering an MRU entry and pressing Delete removes it (documented). |
-| Authentication | drop-down | `Authentication:` | last used for this server, else `SQL Server Authentication` (Linux adaptation; the reference default is Windows Authentication) | always | Values in order: see table below. Changing it shows/hides and enables/disables the fields under it. |
+| Authentication | drop-down | `Authentication:` | last used for this server, else `SQL Server Authentication` (Linux adaptation; the reference default is Windows Authentication) | always | Phase 1 values in order: `Kerberos Authentication`, `SQL Server Authentication`, `Microsoft Entra MFA`. Changing it shows/hides and enables/disables the fields under it. |
 | User name / Login | editable combo | `Login:` for SQL authentication, `User name:` otherwise | last login used for this server | per auth table | Drop-down lists logins previously used with this server. |
 | Password | password box | `Password:` | empty, or filled from the keyring if remembered | per auth table | Masked. Never shown in plain text anywhere. |
 | Remember password | check box | `Remember password` | off | Password enabled | When checked and the connection succeeds, the password is stored in the keyring keyed by server + auth + login. Unchecking and connecting deletes the stored secret. |
@@ -105,19 +104,20 @@ them. `UNSPECIFIED (OQ-007)`.
 
 Authentication values and field rules:
 
-| # | Value (label) | Login/User name | Password | Remember | Phase 1 |
+| # | Value (label) | Login/User name | Password | Remember | Phase |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `Kerberos Authentication` (replaces "Windows Authentication") | read-only, shows current principal from the ticket cache, or `(no ticket)` | disabled | disabled | should |
-| 2 | `SQL Server Authentication` | editable, required | editable | enabled | must |
-| 3 | `Microsoft Entra MFA` | editable, optional hint | disabled | disabled | could |
-| 4 | `Microsoft Entra Password` | editable, required | editable | enabled | could |
-| 5 | `Microsoft Entra Integrated` | — not offered on Linux — | | | no |
-| 6 | `Microsoft Entra Service Principal` | label `User name:` holds the client id | holds the secret | enabled | could |
-| 7 | `Microsoft Entra Managed Identity` | label changes to `User assigned identity:`; optional | disabled | disabled | could |
-| 8 | `Microsoft Entra Default` | editable, optional | disabled | disabled | could |
+| 1 | `Kerberos Authentication` (replaces "Windows Authentication") | read-only, shows current principal from the ticket cache, or `(no ticket)` | disabled | disabled | 1 (must) |
+| 2 | `SQL Server Authentication` | editable, required, label `Login:` | editable | enabled | 1 (must) |
+| 3 | `Microsoft Entra MFA` (interactive) | label `User name:`, optional sign-in hint | disabled | disabled | 1 (should) |
+| 4 | `Microsoft Entra Password` | editable, required | editable | enabled | 2 |
+| 5 | `Microsoft Entra Integrated` | — not offered on Linux — | | | — |
+| 6 | `Microsoft Entra Service Principal` | label `User name:` holds the client id | holds the secret | enabled | 2 |
+| 7 | `Microsoft Entra Managed Identity` | label changes to `User assigned identity:`; optional | disabled | disabled | 2 |
+| 8 | `Microsoft Entra Default` | editable, optional | disabled | disabled | 2 |
 
 The reference lists eight methods in this order (1 = Windows Authentication). "Microsoft Entra"
 is kept because it is the identity provider's name that users must select, not app branding.
+Phase 2 methods are not listed in the drop-down until implemented.
 
 ### Connection Properties tab
 | Control | Type | Label | Default | Enabled when | Behavior |
@@ -172,16 +172,23 @@ the Login tab in version 20 and are not duplicated here.)
 3. Build connection properties from the tabs, then apply Additional Connection Parameters.
 4. Success: store MRU entry and optional secret, close the dialog, hand the connection to the
    caller (OE adds a server node; an editor attaches).
-5. Failure: show an error box titled `Connect to Server` with text
-   `Cannot connect to <server>.` and an "Additional information" section containing the provider
-   message, error number, severity, state. Buttons: OK, and a "Show details" expander with a
-   copy button †. After OK the dialog is active again with all values kept; focus goes to
-   Password for login failures (error 18456), otherwise to Server name.
+5. Failure: show the standard error box (DLG-002 §4.3) titled `Connect to Server` with the
+   heading `Cannot connect to <server>.`, an **Additional information:** tree with the provider
+   message (error number, severity, state) and its inner messages, and the footer `Help ▾`,
+   `Copy message`, `Show details`, `OK` (version 22 screenshot
+   `ssms-connection-error-certificate-chain.png`). After OK the dialog is active again with all
+   values kept; focus goes to Password for login failures (error 18456), otherwise to Server name.
 6. **Untrusted certificate.** When encryption is Mandatory, trust is off and validation fails
-   (self-signed certificate), the error box explains that the certificate chain was issued by an
-   authority that is not trusted and that the user can enable **Trust server certificate** or
-   install the certificate. The reference shows this exact situation in its quickstart. TSDM
-   adds a button `Trust and connect` † that sets the check box and retries once.
+   (self-signed certificate), the error box above appears with the message that the certificate
+   chain was issued by an authority that is not trusted. Version 22 also has a prompt for
+   connections imported from older versions (screenshot `ssms-prompt-trust-server-certificate.png`):
+   "Connection to `<server>` failed with error: '…'. Should TSDM add the 'Trust Server
+   Certificate' setting to the connection to unblock the connection?" with a check box
+   `Remember my selection for all connections imported from older versions`, a note that a
+   self-signed certificate offers only limited protection, `Copy message`, `Yes`, `No`. TSDM has
+   no imports, so it shows this prompt (without the check box) after the first certificate
+   failure of a server that is not yet in the MRU list; `Yes` sets **Trust server certificate**
+   and retries once.
 7. **Password expired / must change** (errors 18487, 18488): show a Change Password dialog (new
    password, confirm) and retry with the new password †.
 8. Timeout: after Connection time-out seconds the attempt fails like any other error.
@@ -226,19 +233,22 @@ SELECT @@SPID AS spid,
 Connection-level `SET` options are applied by QE-008, not here.
 
 ## 10. Linux adaptation
-- **Windows Authentication → Kerberos.** Method 1 is labeled `Kerberos Authentication`. It uses
-  GSSAPI with the default credential cache (`KRB5CCNAME`). The read-only User name box shows the
-  cache's default principal (`user@REALM`). With no valid ticket it shows `(no ticket)` and
-  Connect fails fast with: "No Kerberos ticket found. Run `kinit user@REALM` in a terminal and
-  try again." A link button `Refresh` † re-reads the cache. The server name must be the FQDN that
-  matches the service principal name; the error text says so when the SPN lookup fails.
-  `UNSPECIFIED (OQ-008)`.
+- **Windows Authentication → Kerberos** (decision of 16 Nov 2026). Method 1 is labeled
+  `Kerberos Authentication`. It uses GSSAPI with the default credential cache (`KRB5CCNAME`),
+  i.e. the ticket the user obtained with `kinit`. The read-only User name box shows the cache's
+  default principal (`user@REALM`). With no valid ticket it shows `(no ticket)` and Connect fails
+  fast with: "No Kerberos ticket found. Run `kinit user@REALM` in a terminal and try again." A
+  link button `Refresh` re-reads the cache. The server name must be the host name that matches
+  the service principal name `MSSQLSvc/<fqdn>:<port>`; when the SPN lookup fails the error text
+  says so. TSDM never runs `kinit` itself.
 - **Default method.** Because most Linux desktops are not domain-joined, the first-run default
   is SQL Server Authentication.
-- **Entra.** Integrated (OS-brokered) sign-in does not exist on Linux and is not listed. MFA
-  opens the system browser for interactive sign-in (authorization code with PKCE on a loopback
-  redirect) and falls back to device code when no browser can be opened. Default uses the
-  environment/CLI credential chain. `UNSPECIFIED (OQ-009)`.
+- **Entra.** Phase 1 offers only the interactive method (`Microsoft Entra MFA`): TSDM opens the
+  system browser for sign-in (authorization code with PKCE on a loopback redirect) and falls
+  back to device-code sign-in when no browser can be opened. Tokens are cached in the keyring;
+  Help ▸ Clear Entra ID Token Cache deletes them. Integrated (OS-brokered) sign-in does not
+  exist on Linux and is never listed. Password, Service Principal, Managed Identity and Default
+  are Phase 2.
 - **Remember password.** Uses the Secret Service API (libsecret). If no keyring service is
   running, the check box is disabled with tooltip "No keyring service available"; passwords are
   never written to disk in plain text.
@@ -262,7 +272,10 @@ Connection-level `SET` options are applied by QE-008, not here.
 - [ ] `ApplicationIntent=ReadOnly` typed on the last tab is applied to the connection.
 - [ ] Choosing a custom color makes query editors opened from that connection use it in their status bar.
 - [ ] Reset All restores `<default>`, `<default>`, 4096, 30, 0 and unchecks the color.
-- [ ] Kerberos Authentication with no ticket shows the `kinit` guidance instead of a generic failure.
+- [ ] Kerberos Authentication with no ticket shows the `kinit` guidance instead of a generic failure; after `kinit`, Refresh shows the principal and Connect succeeds.
+- [ ] The Authentication list contains exactly Kerberos Authentication, SQL Server Authentication and Microsoft Entra MFA in Phase 1.
+- [ ] Microsoft Entra MFA opens the system browser for sign-in and connects after sign-in completes.
+- [ ] A connection error shows `Cannot connect to <server>.` with Additional information and the buttons Help, Copy message, Show details, OK.
 - [ ] The dialog shows "TSDM" in the banner and no vendor branding.
 
 ## 12. Dependencies
@@ -279,3 +292,4 @@ SH-001. Used by OE-001, QE-005, P2-004.
 - https://learn.microsoft.com/ssms/object/connect-to-an-instance-from-object-explorer
 - https://learn.microsoft.com/ssms/scripting/status-bar-database-engine-query-editor (custom color)
 - https://learn.microsoft.com/ssms/release-notes-22 (newer dialog, MRU limits)
+- Screenshots in `research/screenshots/`: `ssms-connection-error-certificate-chain.png`, `ssms-prompt-trust-server-certificate.png`.

@@ -34,9 +34,10 @@ Completion time: 2026-11-15T14:02:11.1234567-03:00
 ```
 
 ### Save Results dialog (file mode)
-Native file chooser titled **Save Results**, shown when execution starts:
-Name default `SQLQuery<n>.rpt` †, type filter `Report Files (*.rpt)`, `All files (*)`, and the
-`Encoding...` button (documented: file extension .rpt, optional Save with Encoding).
+Native file chooser titled **Save Results**, shown when execution starts, opened in the **Query
+results directory** (documented). Fields (documented): **Save in** (folder), **File name**
+(default `SQLQuery<n>.rpt` †), **Save as type** (`Report Files (*.rpt)` default, `All files (*)`),
+and `Encoding...` (the reference's "Save with Encoding" split button).
 
 ## 5. Controls
 
@@ -126,6 +127,7 @@ QE-003, QE-006, QE-008, RS-004.
 
 ## 13. Sources
 - https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio (Results to text, Results to file, .rpt, Save with Encoding)
+- https://learn.microsoft.com/ssms/quickstarts/work-with-query-results (Save Results fields, Results to Text options)
 - https://learn.microsoft.com/ssms/menu-help/options-environment-fonts-and-colors-page (Text Results)
 - https://learn.microsoft.com/ssms/menu-help/options-query-execution (TEXTSIZE)
 - https://learn.microsoft.com/sql/tools/sqlcmd/edit-sqlcmd-scripts-query-editor (example of text output with rows-affected lines)

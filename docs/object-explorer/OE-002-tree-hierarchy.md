@@ -18,8 +18,12 @@ The source shows the top of this hierarchy in screenshots (server node; Database
 Databases, Database Snapshots and user databases; under a database: Database Diagrams, Tables,
 Views, External Resources, Synonyms, Programmability, Service Broker, Storage, Security; under
 the server: Security, Server Objects, Replication, PolyBase, Always On High Availability,
-Management, Integration Services Catalogs, Agent, XEvent Profiler). Deeper levels are not
-enumerated anywhere in the source: `UNSPECIFIED (OQ-010)`, best guess below.
+Management, Integration Services Catalogs, SQL Server Agent, XEvent Profiler). Version 22
+screenshots (`research/screenshots/ssms.png`, `object-explorer.png`, `11548_…-16.webp`) confirm
+the same top levels, add a **Query Store** folder after Programmability, show the Tables
+subfolders System Tables, FileTables, External Tables, Graph Tables, and the table children
+Columns, Keys, Constraints, Triggers, Indexes, Statistics. Levels below those, and node text
+formats, are not documented: `UNSPECIFIED (OQ-010)`, best guess below.
 
 ```
 🖥 <server> (SQL Server <version> - <login>)
@@ -30,6 +34,7 @@ enumerated anywhere in the source: `UNSPECIFIED (OQ-010)`, best guess below.
 │  └─ 🛢 <database>                         (one per user database, A–Z)
 │     ├─ 📁 Tables
 │     │  ├─ 📁 System Tables
+│     │  ├─ 📁 FileTables                   (list only)
 │     │  ├─ 📁 External Tables              (list only)
 │     │  ├─ 📁 Graph Tables                 (list only)
 │     │  └─ ▦ <schema>.<table>
@@ -61,6 +66,7 @@ enumerated anywhere in the source: `UNSPECIFIED (OQ-010)`, best guess below.
 │     │  │  ├─ 📁 User-Defined Data Types
 │     │  │  └─ 📁 User-Defined Table Types
 │     │  └─ 📁 Sequences
+│     ├─ 📁 Query Store                                       (P2-015)
 │     ├─ 📁 Storage                                           (list only)
 │     │  ├─ 📁 Filegroups  ├─ 📁 Partition Schemes  └─ 📁 Partition Functions
 │     └─ 📁 Security
@@ -80,7 +86,7 @@ enumerated anywhere in the source: `UNSPECIFIED (OQ-010)`, best guess below.
 ├─ 📁 Management
 │  ├─ 📁 Extended Events ▸ 📁 Sessions ▸ ● <session>          (list only; start/stop in P2-014)
 │  └─ 📁 Error Logs ▸ 📄 Current / Archive #n                 (should; opens log text in a read-only tab)
-├─ ⏱ Agent                                                    (P2-013)
+├─ ⏱ SQL Server Agent                                         (P2-013)
 └─ 📁 XEvent Profiler                                         (P2-014)
 ```
 
@@ -89,6 +95,9 @@ Replication, PolyBase, Always On High Availability, Integration Services Catalog
 Management, Data Collection, Resource Governor, Maintenance Plans, Query Store (until P2-015
 adds a `Query Store` folder under each database), Full Text Catalogs, Assemblies, Rules,
 Defaults, Plan Guides, Audits, Cryptographic Providers, Endpoints.
+
+"SQL Server Agent" keeps its engine name because it is the name of the engine's job service, in
+the same way as "SQL Server Authentication".
 
 ## 5. Controls
 The tree is one control. Node display text rules:
@@ -120,13 +129,17 @@ OE-004.
 3. **Permissions.** Objects the login cannot see are simply absent. A database the login cannot
    access is listed but expanding it shows the error
    "The database `<name>` is not accessible." and the node stays collapsed.
-4. **Engine version differences.** Folders for features the connected engine lacks (for example
-   Sequences before version 11, Graph Tables before 14) are omitted. Minimum supported engine
-   version: `UNSPECIFIED (OQ-034)`, best guess 11.0 (2012).
-5. **Group by schema** (toggle, OE-001 control 8). When on, Tables, Views, Synonyms, Stored
+4. **Engine version.** The minimum supported engine is SQL Server 2017 (14.x) (decision of
+   16 Nov 2026). Connecting to an older engine succeeds, but a yellow banner at the top of
+   Object Explorer says "This server version is older than the minimum supported (14.0); some
+   features may not work." and nothing else is adapted. Every folder listed above exists on
+   14.x, so no folder is hidden by version. Features newer than 14.x are detected per server:
+   the Query Store folder is shown only when `sys.database_query_store_options` reports the store
+   is not OFF; ledger, vector and JSON index items appear only when the catalog columns exist.
+5. **Group by schema** (toggle, OE-001 control 7). When on, Tables, Views, Synonyms, Stored
    Procedures and Functions folders show one subfolder per schema that has objects; object text
-   drops the schema prefix. Default off; default configurable in DLG-010.
-   `UNSPECIFIED (OQ-038)`.
+   drops the schema prefix. Default off; default configurable in DLG-010 (Object Explorer ▸
+   General), as documented in the 22.4 release notes.
 6. **Static folders.** System Data Types and System Functions are built from a list shipped with
    TSDM (grouped: Exact Numerics, Approximate Numerics, Date and Time, Character Strings, Unicode
    Character Strings, Binary Strings, Other Data Types, Spatial †), filtered by engine version.
@@ -145,7 +158,7 @@ names. Filters (OE-005) add predicates to the `WHERE` clause.
 | Folder | Query shape |
 | --- | --- |
 | Databases | `SELECT name, database_id, state_desc, is_read_only, user_access_desc, source_database_id FROM sys.databases` — `database_id <= 4` → System Databases; `source_database_id IS NOT NULL` → Database Snapshots; rest are user databases. |
-| Tables | `SELECT s.name, t.name, t.object_id, t.is_ms_shipped, t.create_date, t.temporal_type, t.is_external, t.is_node, t.is_edge FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id` |
+| Tables | `SELECT s.name, t.name, t.object_id, t.is_ms_shipped, t.create_date, t.temporal_type, t.is_external, t.is_node, t.is_edge, t.is_filetable FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id` (all columns exist on 14.x) |
 | Columns | `SELECT c.name, c.column_id, TYPE_NAME(c.user_type_id), c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.is_computed FROM sys.columns c WHERE c.object_id = @id ORDER BY c.column_id` plus PK membership from `sys.index_columns`/`sys.indexes (is_primary_key = 1)` and FK membership from `sys.foreign_key_columns`. Columns are shown in `column_id` order, not alphabetically. |
 | Keys | `sys.key_constraints` (PK, UQ) and `sys.foreign_keys` where `parent_object_id = @id` |
 | Constraints | `sys.check_constraints` and `sys.default_constraints` where `parent_object_id = @id` |
@@ -188,6 +201,8 @@ None beyond OE-001 §10.
 - [ ] An offline database shows `(Offline)` after its name and cannot be expanded.
 - [ ] A read-only database shows `(Read-Only)`.
 - [ ] Folders for out-of-scope features are absent.
+- [ ] Tables shows System Tables, FileTables, External Tables, Graph Tables before the user tables.
+- [ ] Connecting to a 13.x engine shows the minimum-version banner.
 - [ ] A procedure's Parameters folder lists each parameter with type and direction.
 - [ ] With Group by Schema on, Tables shows one folder per schema and table names without the schema prefix.
 
@@ -203,3 +218,4 @@ OE-001, OE-003, OE-005.
 - https://learn.microsoft.com/ssms/tutorials/scripting-ssms (table children, Programmability ▸ Stored Procedures, Management ▸ Extended Events ▸ Sessions)
 - https://learn.microsoft.com/ssms/tutorials/ssms-tricks (Tables ▸ System Tables, FileTables, External Tables)
 - https://learn.microsoft.com/ssms/release-notes-22 (group by schema)
+- Screenshots in `research/screenshots/`: `ssms.png`, `object-explorer.png`, `11548_sql-server-management-studio-22-download-install-and-configure-16.webp`, `color-theme-options.png`.

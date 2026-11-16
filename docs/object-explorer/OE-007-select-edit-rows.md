@@ -36,7 +36,10 @@ A document tab titled `<server>.<database> - <schema>.<table>` containing only a
 ```
 
 The source confirms the two commands, their default row counts and that the counts are options.
-The editing grid's layout and rules are `UNSPECIFIED (OQ-015)` best guess.
+The editing grid follows the documented results-pane behavior of the reference's visual
+database tools (navigation bar, commit on leaving a row, ESC rules, NULL entry, paste, delete,
+update rules, optimistic concurrency). Its exact pixel layout and context menu are
+`UNSPECIFIED (OQ-015)`.
 
 ## 5. Controls
 
@@ -45,9 +48,9 @@ The editing grid's layout and rules are `UNSPECIFIED (OQ-015)` best guess.
 | --- | --- | --- | --- | --- | --- |
 | Row header | 24 px column | glyph | — | — | `▶` current row, `✎` row with uncommitted edits, `*` new-row placeholder, `!` red badge on a row whose last commit failed. Click selects the row. |
 | Data cells | editable grid | column names as headers | — | column is updatable | See Behavior. Read-only cells (identity, computed, rowversion, non-updatable view columns) have a gray background. |
-| First / Previous / Next / Last | buttons | `|◀ ◀ ▶ ▶|` | — | rows exist | Move the current row. |
-| Position | text box + label | `[n] of <count>` | 1 | rows exist | Typing a number and Enter jumps to that row. |
-| New row | button | `▶*` | — | table is insertable | Moves to the placeholder row. |
+| First / Previous / Next / Last | buttons | `|◀ ◀ ▶ ▶|` | — | rows exist | Move the current row (documented navigation bar). |
+| Position | text box + label | `[n] of <count>` | 1 | rows exist | Typing a row number and pressing Enter goes to that row (documented). |
+| New row | button | `▶*` | — | table is insertable | Goes directly to the first empty row (documented). |
 | Stop | button | `⏹` | disabled | rows still loading | Stops fetching. |
 | Status text | label | — | empty | — | `Cell is Modified.`, `Cell is Read Only.`, `Row committed.` † |
 
@@ -83,33 +86,46 @@ Criteria, SQL, Results). TSDM offers only one extra item at the end: `Edit Query
 ### Edit Top `<n>` Rows
 1. `<n>` = option "Value for Edit Top `<n>` Rows command" (default 200); 0 = all rows.
 2. Opens the grid tab on a **dedicated connection** and loads rows asynchronously.
-3. **Editing a cell.** Typing or F2 starts editing; the row header shows the pencil. Esc once
-   reverts the cell, twice reverts the whole row.
-4. **Commit.** Leaving the row (arrow, click, Tab past the last cell, closing the tab) sends one
-   statement for that row. Success → the row is re-read from the server (to show defaults,
-   computed values, trigger effects). Failure → error box with the server message; the row stays
-   in edit mode with the `!` badge; the user fixes it or presses Esc to revert.
-5. **Insert.** Typing in the `*` row creates a pending row; leaving it sends an INSERT. Columns
-   left untouched are omitted from the column list so defaults apply. Identity value is fetched
-   back.
-6. **Delete.** Select rows by header, press Del → confirmation "You are about to delete `<k>`
-   row(s). If you click Yes, you won't be able to undo these changes." Yes/No. One DELETE per row
-   inside a single transaction.
-7. **NULL.** NULL shows as the word `NULL` in italics (documented: italics distinguish a null
-   from a string). Typing `NULL` in capital letters into a cell enters a null value
-   (documented); Ctrl+0 does the same. To store the literal text NULL the user types it in a
-   different case or edits it in the query editor †.
-8. **Type handling.** Strings longer than the cell show with an ellipsis and edit in a popup
-   editor for text over 256 chars or containing line breaks. `varbinary`/`image` show as
-   `<Binary data>` and are read-only. `xml`, `geography`, `geometry`, `hierarchyid`,
-   `sql_variant` are read-only †. `bit` accepts True/False/1/0. Dates use ISO format on send.
-9. **Row identity.** Updates and deletes locate the row by primary key; without a primary key,
-   by a unique index; without either, by comparing all comparable original column values. If the
-   statement affects 0 rows: "Data has changed since the Results pane was last retrieved… No
-   row was updated." If it would affect more than 1 row: the change is rolled back with "The
-   row values updated or deleted either do not make the row unique or they alter multiple rows
-   (`<k>` rows)." (messages in TSDM's own wording).
-10. **Views.** Enabled for views; non-updatable views fail on commit with the server error.
+3. **Editing a cell.** Typing or F2 starts editing; the row header shows the pencil. Esc in a cell
+   you changed cancels that cell's change; Esc in a cell you did not change cancels the whole
+   row's changes (documented).
+4. **Commit.** Changes are committed when the user leaves the row (documented). Success → the row
+   is re-read from the server (to show defaults, computed values, trigger effects). Failure →
+   an error message, then the grid returns to the row being edited; the user fixes it or presses
+   Esc (documented).
+5. **Insert.** The blank row at the bottom starts with every column `NULL` (documented). Leaving
+   it sends an INSERT. Columns left `NULL` and untouched are omitted from the column list so
+   defaults apply.
+6. **Paste.** Rows copied from another program can be pasted: select the new row (or existing
+   rows) by the row header and Paste. Each pasted row must have the same number and types of
+   columns. Rows that cannot be committed are reported by row number in one message
+   (documented).
+7. **Delete.** Select rows by header, press Del → confirmation; Yes deletes. If any selected row
+   cannot be deleted, none are deleted and a message names the rows (documented). Deleted rows
+   cannot be recovered.
+7a. **NULL and empty values.** NULL shows as `NULL` in italics. Typing `NULL` in capital letters
+   enters a null; typing it with at least one lower-case letter enters the string (documented).
+   Deleting the text of a cell and leaving it stores an empty string (documented). Ctrl+0 also
+   sets a nullable cell to NULL (TSDM addition).
+8. **Type handling.** Values are validated against the column type on commit; an invalid value
+   (e.g. `abc` in a float column) shows an error and is not committed (documented). Binary
+   columns show `<Binary data>` (or `NULL`) and cannot be edited (documented). Timestamp/
+   rowversion and BLOB columns, columns based on expressions or scalar functions are read-only
+   (documented). Values whose precision exceeds what the grid can represent (above 27 digits)
+   show `<Unable to read data>` and are read-only (documented). Long strings edit in a popup
+   editor for text over 256 chars or containing line breaks (TSDM decision).
+9. **Row identity and concurrency.** The grid uses optimistic concurrency: it shows a copy of the
+   data, and edits are compared on commit (documented). Updates and deletes locate the row by
+   primary key; without one, by a unique index; without either, by comparing all comparable
+   original column values. If another user changed or deleted the row since it was read, a
+   dialog offers the documented choices: **overwrite** the other change, **refresh** the row with
+   the other user's values, or **keep editing** without committing. If the statement would affect
+   more than one row the change is rolled back with a message that the row is not unique.
+10. **Updatable sources** (documented rules): single tables with a key; views over one table or
+    whose constraints allow it; not updatable: multi-table queries, aggregates, DISTINCT, GROUP BY,
+    multi-statement table-valued functions. Missing UPDATE permission still allows delete, and
+    missing DELETE permission still allows update. Non-updatable cases fail on commit with the
+    server error.
 11. **Closing** with a pending row edit asks: "Save changes to the current row?" Yes/No/Cancel †.
 12. **No transactions across rows**: each row commit is its own autocommit statement.
 13. Sorting and filtering in this grid are not available; the query has no ORDER BY, so row
@@ -170,7 +186,10 @@ None.
 - [ ] Deleting two selected rows asks for confirmation and removes both.
 - [ ] A constraint violation shows the server error and keeps the row in edit mode.
 - [ ] Identity and computed columns cannot be edited.
-- [ ] NULL cells display `NULL` in italics; typing `NULL` in capitals or pressing Ctrl+0 sets a nullable cell to NULL.
+- [ ] NULL cells display `NULL` in italics; typing `NULL` in capitals or pressing Ctrl+0 sets a nullable cell to NULL; typing `Null` stores the string.
+- [ ] Pasting two rows copied from a spreadsheet into the new-row line inserts both.
+- [ ] Deleting three rows where one is referenced by a foreign key deletes none and names the failing row.
+- [ ] Editing a row that another session changed meanwhile shows the overwrite / refresh / keep-editing choice.
 - [ ] Editing a row in a table with no key and duplicate rows is refused with the multi-row message and changes nothing.
 - [ ] Closing the tab with a pending row edit prompts to save.
 
@@ -183,4 +202,8 @@ OE-004, QE-001, QE-003, RS-001, DLG-010.
 - https://learn.microsoft.com/ssms/tutorials/scripting-ssms (screenshot `scripttable.png`: menu labels)
 - https://learn.microsoft.com/ssms/visual-db-tools/edit-rows-in-the-results-pane-visual-database-tools (commit on leaving the row; typing NULL)
 - https://learn.microsoft.com/ssms/visual-db-tools/rules-for-updating-results-visual-database-tools
+- https://learn.microsoft.com/ssms/visual-db-tools/work-with-data-in-the-results-pane-visual-database-tools
+- https://learn.microsoft.com/ssms/visual-db-tools/add-new-rows-in-the-results-pane-visual-database-tools
+- https://learn.microsoft.com/ssms/visual-db-tools/delete-rows-in-the-results-pane-visual-database-tools
+- https://learn.microsoft.com/ssms/visual-db-tools/results-pane-visual-database-tools
 - https://learn.microsoft.com/ssms/visual-db-tools/visual-database-tools

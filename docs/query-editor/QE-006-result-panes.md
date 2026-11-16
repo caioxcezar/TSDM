@@ -68,13 +68,18 @@ shows this); option to place them at the bottom †.
 2. **Text**: result sets and messages are written, in arrival order, into one text view.
 3. **File**: at execution start a Save Results dialog asks for a file (RS-003); output in text
    format goes to the file; the pane shows only messages.
-4. The default destination for new editors is an option (DLG-010 ▸ Query Results ▸ General:
-   "Default destination for results", values Results to grids / Results to text / Results to
-   file). `UNSPECIFIED (OQ-017)`: the Query Results option pages are not in the source snapshot.
+4. The default destination for new editors is the option **Default destination for results**
+   in DLG-010 ▸ Query Results ▸ SQL Server ▸ General (documented on the live query-results page),
+   values Results to grids / Results to text / Results to file. The same page holds **Query
+   results directory**, the default folder for Results to File and for Save Results As
+   (documented). Text formatting (column separator, maximum column width) is on Query Results ▸
+   SQL Server ▸ Results to Text (documented).
 5. Changing destination never converts results already displayed.
 
 ### Multiple result sets (grid mode)
-1. Grids are stacked top to bottom in arrival order, across all batches of the run.
+1. Grids are stacked top to bottom in arrival order, across all batches of the run. (The live
+   page says each result set appears "in its own grid"; screenshots of multi-result runs show
+   stacked grids in one Results tab.)
 2. Layout rule †: with 1 result set it fills the tab. With n > 1, each grid gets
    `max(120 px, available / n)`; when the sum exceeds the tab height the tab scrolls vertically
    and each grid keeps its own scrollbars. Splitters adjust individual heights.
@@ -154,3 +159,4 @@ QE-001, QE-003, RS-001, RS-002, RS-003, RS-004, DLG-010.
 - https://learn.microsoft.com/ssms/quickstarts/ssms-connect-query-sql-server (screenshots `query-results.png`, `results.png`)
 - https://learn.microsoft.com/ssms/menu-help/options-environment-fonts-and-colors-page (Grid Results, Text Results display items)
 - https://learn.microsoft.com/ssms/sql-server-management-studio-keyboard-shortcuts
+- https://learn.microsoft.com/ssms/quickstarts/work-with-query-results (destinations, options, file formats)

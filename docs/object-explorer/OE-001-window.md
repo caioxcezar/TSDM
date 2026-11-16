@@ -18,7 +18,7 @@ Tool window, docked left, 300 px wide by default, visible by default.
 +----------------------------------------+
 | Object Explorer                 ▾ 📌 X |
 +----------------------------------------+
-| Connect▾  🔌  🔌✖  ■  ▽  ⟳  ∿  ⊞      |  toolbar
+| Connect▾  🔌  🔌✖  ■  ▽  ⟳  ⊞  ∿      |  toolbar
 +----------------------------------------+
 | ⊟ 🖥 srv01 (SQL Server 16.0.4135 - sa) |
 |   ⊟ 📁 Databases                       |
@@ -28,15 +28,16 @@ Tool window, docked left, 300 px wide by default, visible by default.
 |   ⊞ 📁 Security                        |
 |   ⊞ 📁 Server Objects                  |
 |   ⊞ 📁 Management                      |
-|   ⊞ ⏱ Agent                            |
+|   ⊞ ⏱ SQL Server Agent                 |
 |   ⊞ 📁 XEvent Profiler                 |
 | ⊞ 🖥 srv02,1444 (SQL Server 15.0 - app)|
 +----------------------------------------+
 ```
 
-Toolbar order follows the reference screenshots: Connect drop-down, connect (plug), disconnect
-(plug with red x), stop (square), filter (funnel), refresh (circular arrow), activity monitor
-(pulse line). Version 22.4 added a group-by-schema toggle between refresh and the next icon.
+Toolbar order follows the version 22 screenshot `research/screenshots/object-explorer.png`:
+Connect drop-down, connect (plug), disconnect (plug with red x), stop (square), filter (funnel),
+refresh (circular arrow), group by schema (tree icon; added in 22.4 "between the Refresh and Show
+Policy Health icons"), activity monitor (pulse line).
 
 ## 5. Controls
 
@@ -48,8 +49,8 @@ Toolbar order follows the reference screenshots: Connect drop-down, connect (plu
 | 4 | Stop | button | `Stop` | disabled | a tree load is in progress | Cancels the running population query (documented). |
 | 5 | Filter | button | `Filter` | disabled | selected folder supports filtering | Opens Filter Settings (OE-005). Shows a highlighted state when the selected folder has an active filter †. |
 | 6 | Refresh | button | `Refresh` | disabled | a node is selected | Reloads the selected node's children (F5). |
-| 7 | Activity Monitor | button | `Activity Monitor` | hidden until P2-002 | server node context | Opens Activity Monitor for the selected node's server. |
-| 8 | Group by Schema | toggle | `Group by Schema` | off | a server is connected | OE-002 §7. `could`. |
+| 7 | Group by Schema | toggle | `Group by Schema` | off (default set in DLG-010 ▸ Object Explorer ▸ General) | a server is connected | OE-002 §7. `should`. |
+| 8 | Activity Monitor | button | `Activity Monitor` | hidden until P2-002 | server node context | Opens Activity Monitor for the selected node's server. |
 | 9 | Tree | tree view, single selection | — | empty | — | OE-002. |
 
 ## 6. Menus & context menus
@@ -65,9 +66,10 @@ Toolbar order follows the reference screenshots: Connect drop-down, connect (plu
 2. Root node text: `<server name> (SQL Server <version> - <login>)`, e.g.
    `srv01 (SQL Server 16.0.4135 - sa)`. `<server name>` is the text typed in the dialog.
 3. Multiple servers can be connected at once (documented).
-4. Each root node owns one metadata connection used for all tree queries for that server.
-   Dialogs and designers opened from the tree open their own connections with the same
-   parameters.
+4. Tree queries, dialogs and designers for a server draw from a connection pool built from the
+   server node's parameters; idle pooled connections close after 4–8 minutes or immediately via
+   Help ▸ Close Idle SQL Connections (documented connection-pooling behavior). Query editors
+   always use their own non-pooled connection (QE-005).
 
 ### Lazy loading
 1. A folder's children are queried the first time it is expanded (documented). While loading,
@@ -164,3 +166,5 @@ SH-006, DLG-001, OE-002, OE-003, OE-004, OE-005.
 - https://learn.microsoft.com/ssms/menu-help/options-sql-server-object-explorer-commands
 - https://learn.microsoft.com/ssms/menu-help/options-output-window-page
 - https://learn.microsoft.com/ssms/release-notes-22
+- https://learn.microsoft.com/ssms/connection-pooling-sql-server-management-studio
+- Screenshots in `research/screenshots/`: `object-explorer.png`, `ssms.png`.

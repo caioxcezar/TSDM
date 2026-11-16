@@ -27,12 +27,13 @@ classic theme; accent color in TSDM themes).
 
 ### Document well
 ```
-| SQLQuery1.sql - srv...(57))* 📌 X | SQLQuery2.sql - srv...(58)) | Object Explorer Details |   ▾ |
+| SQLQuery1.sql - srv...(57))* 📌 X | SQLQuery2.sql - srv...(58)) | Object Explorer Details |  … ⚙ |
 ```
 - Tabs on top, left-aligned, newest tab inserted to the **left** † (`UNSPECIFIED (OQ-006)`; an
   option controls it, DLG-010 Environment ▸ Tabs and Windows).
 - Active tab shows a pin toggle and a close button; inactive tabs show them on hover.
-- A drop-down at the far right lists all documents in the well.
+- At the far right of the tab strip, `…` lists all documents in the well and `⚙` opens tab
+  layout settings (version 22 screenshots).
 - A modified document shows `*` after its title.
 
 ### Auto-hidden windows
@@ -69,29 +70,30 @@ translucent preview shows where the window would land.
 The item matching the current state is disabled (the screenshot shows Dock disabled for a docked
 window).
 
-### Document tab context menu † (`UNSPECIFIED (OQ-006)`)
+### Document tab context menu
+Version 22 screenshot (`research/screenshots/tab context menu.png`, cut off after six items)
+shows, in order: `Save <file name>` (Ctrl+S) · `Rename Tab` · `Close` (Ctrl+W) · `Close Other
+Tabs` · `Close All Tabs` · `Close Document Tabs` · … The rest is not visible; rows 7–13 below are
+best guesses from older documentation (`UNSPECIFIED (OQ-006)`).
+
 | # | Item | Shortcut | Notes |
 | --- | --- | --- | --- |
-| 1 | Save `<name>` | Ctrl+S | |
-| 2 | Close | Ctrl+F4 | |
-| 3 | Close All Documents | | |
-| 4 | Close All But This | | |
-| 5 | Close All But Pinned † | | only if a tab is pinned |
+| 1 | Save `<file name>` | Ctrl+S | |
+| 2 | Rename Tab | | Only for unsaved query tabs (documented, QE-001 §7). |
+| 3 | Close | Ctrl+W, Ctrl+F4 | Ctrl+W is shown on this item in version 22; Ctrl+F4 is documented. |
+| 4 | Close Other Tabs | | |
+| 5 | Close All Tabs | | Includes tool windows docked as tabs. |
+| 6 | Close Document Tabs | | Closes all document tabs only. |
 | --- | | | |
-| 6 | Copy Full Path | | disabled for unsaved documents |
-| 7 | Open Containing Folder | | documented in the templates tutorial; disabled for unsaved documents |
+| 7 | Copy Full Path † | | disabled for unsaved documents |
+| 8 | Open Containing Folder | | documented in the templates tutorial; disabled for unsaved documents |
 | --- | | | |
-| 8 | Float | | |
-| 9 | Pin Tab | | toggles to Unpin Tab |
+| 9 | Float † | | |
+| 10 | Pin Tab † | | toggles to Unpin Tab |
 | --- | | | |
-| 10 | New Horizontal Tab Group | | documented; needs ≥2 tabs in the group |
-| 11 | New Vertical Tab Group | | documented |
-| 12 | Move to Next Tab Group | | documented; needs ≥2 groups |
-| 13 | Move to Previous Tab Group | | documented |
-
-Version 22 added a "Rename Tab" capability for query tabs (release notes mention a Rename Tabs
-dialog). `could` priority: item `Rename Tab...` after Close All But Pinned; the custom name
-replaces the generated title until the document is saved under a new file name.
+| 11 | New Horizontal Tab Group | | documented; needs ≥2 tabs in the group |
+| 12 | New Vertical Tab Group | | documented |
+| 13 | Move to Next Tab Group / Move to Previous Tab Group | | documented; needs ≥2 groups |
 
 ## 7. Behavior
 
@@ -136,7 +138,7 @@ A corrupt layout file is renamed to `window-layout.json.bad` and defaults are us
 ## 8. Keyboard shortcuts
 | Action | Shortcut |
 | --- | --- |
-| Close document | Ctrl+F4 |
+| Close document | Ctrl+F4, Ctrl+W (tab focus; see SH-007 §7 rule 5) |
 | Close/hide current tool window | Shift+Esc |
 | Next / previous document | Ctrl+F6 / Ctrl+Shift+F6 |
 | Navigator (documents) | Ctrl+Tab / Ctrl+Shift+Tab |
@@ -181,3 +183,5 @@ SH-001, SH-002, DLG-010.
 - https://learn.microsoft.com/ssms/troubleshoot/workaround-move-tabs
 - https://learn.microsoft.com/ssms/template/templates-ssms (Open Containing Folder on the tab)
 - https://learn.microsoft.com/ssms/release-notes-22 (rename tabs)
+- https://learn.microsoft.com/ssms/rename-tabs
+- Screenshot `research/screenshots/tab context menu.png`.

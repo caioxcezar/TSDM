@@ -24,9 +24,9 @@ Second tab of the results pane (grid mode). Read-only text view, "Text Results" 
 | Completion time: 2026-11-15T14:02:11.1234567-03:00
 ```
 
-Exact message formats below are `UNSPECIFIED (OQ-035)` best guess, except where the source shows
-them (`(6 row(s) affected)` appears in an older source example; current engines' tooling prints
-`(n rows affected)`).
+`Commands completed successfully.` and the completion-time line are confirmed by a version 22
+screenshot (`research/screenshots/screenshot_20261116_004803.png`: `Completion time:
+2025-09-15T13:08:46.3518770-06:00`). Other formats below are `UNSPECIFIED (OQ-035)` best guess.
 
 ## 5. Controls
 
@@ -102,3 +102,4 @@ QE-003, QE-006, QE-008.
 - https://learn.microsoft.com/ssms/quickstarts/ssms-connect-query-sql-server (Results and Messages tabs screenshot)
 - https://learn.microsoft.com/sql/tools/sqlcmd/edit-sqlcmd-scripts-query-editor (rows-affected message example)
 - https://learn.microsoft.com/ssms/menu-help/options-query-execution
+- Screenshot `research/screenshots/screenshot_20261116_004803.png` (Messages tab).

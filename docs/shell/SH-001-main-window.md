@@ -15,13 +15,16 @@ Phase 1. Priority: must.
 Default size 1280×800, minimum 800×500, remembered between sessions (size, position, maximized
 state). `UNSPECIFIED (OQ-004)`: the source gives no pixel sizes; these are best guesses.
 
+Layout below follows version 22 screenshots (`research/screenshots/ssms.png`,
+`screenshot_20261116_004745.png`, `color-theme-options.png`).
+
 ```
 +--------------------------------------------------------------------------------------+
-| [app icon] SQLQuery1.sql - srv01.Sales (sa (57)) - TSDM                    [_][□][X] |  title bar
+| [app icon] SQLQuery1.sql - srv01.Sales* - TSDM                              [_][□][X] |  title bar
 +--------------------------------------------------------------------------------------+
-| File  Edit  View  Query  Project  Tools  Window  Help                                |  menu bar (SH-002)
+| File Edit View Query Project Tools Window Help   [🔍 Search ▾]               Sign in  |  menu bar (SH-002) + feature search
 +--------------------------------------------------------------------------------------+
-| ⋮ ◀▾ ▶ | 📄▾ 📂 💾 🗐 | [New Query] | ✂ ⧉ 📋 | ↶▾ ↷▾ | [find box      ▾] | 🔧 ...      |  Standard toolbar (SH-003)
+| ⋮ ◀▾ ▶ | 📄▾ 💾 🗐 | [New Query] 🗎 | ↶▾ ↷▾ | 📊 🗁 … |                                   |  Standard toolbar (SH-003)
 | ⋮ 🔌 🔁 | [master        ▾] | ▶ Execute ■ ✓ | plan opts isense | ... | ⇤ ⇥ |          |  SQL Editor toolbar (SH-004)
 +----------------------+---------------------------------------------------------------+
 | Object Explorer  ▾📌X| SQLQuery1.sql - sr...(57))* 📌 X | SQLQuery2.sql ...     ▾    |  document tab strip
@@ -32,30 +35,39 @@ state). `UNSPECIFIED (OQ-004)`: the source gives no pixel sizes; these are best 
 |     ⊞ Sales         | | Results | Messages |                                      | |
 |   ⊞ Security        | | grid ...                                                  | |
 |   ⊞ Server Objects  | +-----------------------------------------------------------+ |
-|   ⊞ Management      | | ✔ Query executed successfully. | srv01 (16.0) | sa (57)..| |  editor status bar (QE-007)
+|   ⊞ Management      | | 100 % ▾ ✔ No issues found        Ln: 1 Ch: 1  TABS  LF UTF-8| |  editor margin bar (QE-002)
+|                      | | ✔ Query executed successfully. 🔒 srv01 (16.0) sa (57) ..| |  query status bar (QE-007)
 +----------------------+---------------------------------------------------------------+
-| Ready                                                    Ln 1    Col 1    Ch 1   INS |  application status bar (SH-005)
+| Ready                                                                           🔔  |  application status bar (SH-005)
 +--------------------------------------------------------------------------------------+
 ```
 
 Regions, top to bottom:
 
-1. **Title bar.** Text is `<active document title> - TSDM`; with no document open it is `TSDM`.
-   When a solution is open: `<solution name> - TSDM`. The format required by the project brief
-   (`TSDM - <server> - <file>`) is satisfied by the document title itself containing server and
-   file; see QE-001 for the document title format. Running as root adds ` (Administrator)`
-   after the product name, matching the screenshots of the reference app run elevated.
-2. **Menu bar** (SH-002). Cannot be hidden.
-3. **Toolbar area.** Rows of dockable toolbars. Default: Standard on row 1; SQL Editor on row 2,
+1. **Title bar.** Version 22 shows `<file name> - <connection>.<database>[*] - <product>`
+   (screenshot: `SQLQuery2.sql - SQL Server 2025.WideWorldImporters* - …`), where
+   `<connection>` is the connection's custom name if one was given, else the server name, and `*`
+   marks unsaved changes. TSDM: `<file name> - <server>.<database>[*] - TSDM`, e.g.
+   `SQLQuery1.sql - srv01.Sales* - TSDM`; for a non-query document `<document title> - TSDM`;
+   with no document `TSDM`; with a solution open and no document `<solution name> - TSDM`.
+   This satisfies the brief's `TSDM - <server> - <file>` intent (server and file are both
+   present). Running as root adds ` (Administrator)` after the product name, as the reference
+   does when elevated.
+2. **Feature search** (`could`). A `Search ▾` box in the title/menu bar row (version 22
+   screenshots; the presenter-mode page calls it the "Feature Search" window) finds menu
+   commands and settings by name and runs the chosen one.
+3. **Menu bar** (SH-002). Cannot be hidden.
+4. **Toolbar area.** Rows of dockable toolbars. Default: Standard on row 1; SQL Editor on row 2,
    shown automatically while a query editor is the active document.
-4. **Work area.** Document well in the center; tool windows docked on the four sides (SH-006).
+5. **Work area.** Document well in the center; tool windows docked on the four sides (SH-006).
    Default layout: Object Explorer docked left at 300 px wide; nothing else visible.
-5. **Application status bar** (SH-005), 22 px high.
+6. **Application status bar** (SH-005), 22 px high.
 
 ### Empty state
 With no documents open the document well shows a plain background in the theme's well color (dark
-slate in the default theme, as in the reference screenshots) and no start page.
-`UNSPECIFIED (OQ-041)`: the reference app shows no start page; TSDM follows that.
+slate in the default theme, as in the reference screenshots) and no start page. Version 22 offers
+a "Start window" startup choice (settings screenshot); it is a launcher dialog and is out of
+scope for TSDM (see out-of-scope.md).
 
 ## 5. Controls
 
@@ -77,7 +89,10 @@ slate in the default theme, as in the reference screenshots) and no start page.
 ## 7. Behavior
 
 ### Startup
-1. Read settings (DLG-010, Environment ▸ Startup). Option **At startup** has five values:
+1. Read settings (DLG-010, Environment ▸ General ▸ **On startup, open** in version 22; the
+   version 21 page calls it **At startup**). TSDM offers the five documented values below.
+   Version 22 screenshots also show `Start window` and `Empty environment` as labels; TSDM
+   uses `Empty environment` as the label of the last row and omits `Start window`.
 
    | Value | Result |
    | --- | --- |
@@ -85,7 +100,7 @@ slate in the default theme, as in the reference screenshots) and no start page.
    | Open new query window | Connect dialog, then one query editor on that connection. |
    | Open Object Explorer and query window | Connect dialog, then both. |
    | Open Object Explorer and Activity Monitor | Connect dialog, then OE and Activity Monitor (falls back to OE only until P2-002 exists). |
-   | Open empty environment | No dialog, no connection, empty document well. |
+   | Empty environment (v21 label: Open empty environment) | No dialog, no connection, empty document well. |
 
 2. Restore the saved window layout (SH-006). If the layout file is missing or corrupt, use the
    default layout and continue without an error dialog.
@@ -94,17 +109,24 @@ slate in the default theme, as in the reference screenshots) and no start page.
    connection unless connection arguments were given (see Command line).
 
 ### Command line
-`UNSPECIFIED (OQ-042)` best guess, adapted from the reference app's documented utility options:
+Documented by the reference's command-line utility page; version 22 replaced `-E` and `-G` with
+`-A` (release notes). TSDM accepts:
 
 | Argument | Meaning |
 | --- | --- |
-| `file ...` | Files to open (`.sql`, `.sqlplan`). |
-| `-S server` | Server to connect to. |
-| `-d database` | Initial database. |
-| `-U login` | SQL login name (password is always prompted or read from the keyring). |
-| `-A auth` | Authentication method name. Version 22 replaced the older `-E`/`-G` switches with `-A`. |
+| `scriptfile ...` | Files to open (`.sql`, `.sqlplan`), separated by spaces or commas. |
+| `projectfile`, `solutionfile` | Project or solution to open (P2-005). |
+| `-S servername` | Server to connect to. |
+| `-d databasename` | Initial database. |
+| `-U username` | Login for SQL Server Authentication. There is no password switch (the reference removed `-P`); the password comes from the keyring or a prompt. |
+| `-A authentication` | Authentication method: `SqlPassword`, `Kerberos`, `EntraInteractive`. Without `-A`, `-U` implies `SqlPassword` and no `-U` implies `Kerberos`. |
 | `-nosplash` | Skip the splash screen. |
-| `--help` | Print usage and exit. |
+| `-log [filename]` | Write an activity log for troubleshooting; must be the last switch. Default file `$XDG_STATE_HOME/tsdm/activity.log`. |
+| `-?`, `--help` | Print usage and exit. |
+
+Files with query extensions are connected automatically when connection switches are given;
+otherwise each asks for a connection (documented behavior). TSDM never runs queries from the
+command line (the reference points users to the command-line query tool for that).
 
 ### Closing
 1. For every modified document, apply the save prompt rules in QE-001 (one combined
@@ -118,15 +140,24 @@ The shell never blocks. Any operation over 200 ms shows the busy text in the app
 bar (SH-005). All server calls run off the UI thread.
 
 ### Themes
-Version 22 of the reference app removed its blue theme and ships Light, Dark and additional
-tinted themes. TSDM ships **Light** and **Dark** and follows the desktop color scheme by default.
-`UNSPECIFIED (OQ-025)`.
+Version 22 has a **Tools ▸ Theme ▸** submenu (screenshot `image_0005.png`) listing Light, Dark,
+eleven tinted themes, and `Use system setting`, plus **Tools ▸ Editor Appearance ▸** to give the
+editor a different theme from the shell. TSDM ships **Light** and **Dark** with the same menu
+shape (`Light`, `Dark`, ---, `Use system setting`), default `Use system setting`. Additional
+tinted palettes are `could` and must use TSDM's own names.
+
+### Presenter mode (could)
+View ▸ Presenter Mode ▸ `Toggle Presenter Mode` (Ctrl+Shift+F5, not customizable), `Edit
+Presenter Mode Settings` (opens a small settings file with environment and editor font family and
+size), `Restore Default Font Settings`. Toggling switches all fonts to the presenter values and
+back (documented).
 
 ## 8. Keyboard shortcuts
 | Action | Shortcut |
 | --- | --- |
 | Focus menu bar | Alt |
 | Toggle full screen | Shift+Alt+Enter |
+| Toggle presenter mode | Ctrl+Shift+F5 |
 | Exit | Alt+F4 |
 | Window system menu | Alt+Space (desktop-provided) |
 
@@ -149,7 +180,9 @@ None.
 - [ ] With the default startup option, the Connect to Server dialog opens on top of the main window at launch.
 - [ ] Canceling the startup Connect dialog leaves an empty main window with title `TSDM`.
 - [ ] With "Open empty environment" selected, no dialog appears at launch.
-- [ ] Activating a query editor sets the title bar to `<document title> - TSDM`; closing all documents resets it to `TSDM`.
+- [ ] Activating a query editor sets the title bar to `<file> - <server>.<database> - TSDM`, with `*` after the database while the editor has unsaved changes; closing all documents resets it to `TSDM`.
+- [ ] `tsdm -S srv01 -U sa -d Sales q.sql` opens `q.sql` connected to srv01/Sales after a password prompt (or keyring).
+- [ ] Tools ▸ Theme ▸ Dark switches the shell and editor to the dark theme without restart.
 - [ ] The SQL Editor toolbar appears when a query editor becomes active and its buttons are disabled when no query editor is active.
 - [ ] Window size, position and maximized state persist across restarts.
 - [ ] Closing with unsaved editors shows one combined save prompt; Cancel keeps the app open.
@@ -166,4 +199,7 @@ SH-002, SH-003, SH-004, SH-005, SH-006, DLG-001, DLG-010, QE-001.
 - https://learn.microsoft.com/ssms/understand-sql-server-management-studio-windows-management
 - https://learn.microsoft.com/ssms/ssms-utility
 - https://learn.microsoft.com/ssms/release-notes-22
+- https://learn.microsoft.com/ssms/presenter-mode
+- https://learn.microsoft.com/ssms/the-sql-server-management-studio-environment
+- Screenshots in `research/screenshots/`: `ssms.png`, `screenshot_20261116_004745.png`, `color-theme-options.png`, `image_0005.png`, `unified-settings.gif`.
 - Screenshots described: `media/sql-server-management-studio-ssms/ssms.png`, `tutorials/media/ssms-configuration/toolbar.png`.

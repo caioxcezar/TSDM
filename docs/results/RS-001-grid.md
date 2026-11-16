@@ -86,8 +86,10 @@ features omitted):
 | 5 | Page Setup... | | always |
 | 6 | Print... | Ctrl+P | always |
 
-Details of items 1–4: RS-002. Version 22 adds "zoom" for grids: Ctrl+wheel over a grid changes
-its font scale for that editor (50–300 %) †.
+Details of items 1–4: RS-002. Version 22.0 added zoom for grid results (release notes; animation
+`research/screenshots/Zoom results grid GIF.gif` shows the results pane's own `100 % ▾` box
+under the grid). Ctrl+wheel over a grid or the zoom box changes the grid's scale for that editor
+(50–400 %, TSDM range).
 
 ## 7. Behavior
 
@@ -163,3 +165,4 @@ QE-006, RS-002, DLG-010.
 - https://learn.microsoft.com/ssms/scripting/xml-editor-sql-server-management-studio (XML opened from results)
 - https://learn.microsoft.com/ssms/scripting/print-code-and-results
 - https://learn.microsoft.com/ssms/release-notes-22 (data type tooltip, zoom, JSON viewing, NULL readability fix)
+- Screenshots in `research/screenshots/`: `Grid Results and GitHub Copilot.png`, `Zoom results grid GIF.gif`, `results grid focus editor scroll.gif`, `sql-server-table-output-of-xml-data.png`.

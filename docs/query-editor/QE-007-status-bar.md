@@ -11,14 +11,15 @@ database, elapsed time and row count, and its per-connection custom color.
 Phase 1. Priority: must.
 
 ## 4. Layout
-Bottom of the query editor document, 22 px high, full document width. From the reference
-screenshot:
+Bottom of the query editor document, below the results pane, 22 px high, full document width.
+Version 22 screenshots (`screenshot_20261116_004745.png`, `Grid Results and GitHub Copilot.png`,
+`results grid focus editor scroll.gif`):
 
 ```
-+--------------------------------------------------------------------------------------------+
-| ✔ Query executed successfully.      | SQLCONNECT (15.0 RTM) | SQLCONNECT\userconnect (51) | TutorialDB | 00:00:00 | 4 rows |
-+--------------------------------------------------------------------------------------------+
-   state icon + text (stretches)        server (version)        login (spid)                  database     elapsed    rows
++---------------------------------------------------------------------------------------------------+
+| ✔ Query executed successfully.    🔒 (local)\SQL2025 (17.0 RTM) | DOMAIN\user (55) | WideWorldImporters | 00:00:00 | Row: 1, Col: 1 | 612 rows |
++---------------------------------------------------------------------------------------------------+
+  state icon + text (stretches)       lock + server (version)        login (spid)       database        elapsed     grid position    rows
 ```
 
 Default background: pale yellow in the light theme (as in the screenshot), muted amber in the
@@ -30,10 +31,11 @@ background.
 | # | Panel | Type | Content | Default | Behavior |
 | --- | --- | --- | --- | --- | --- |
 | 1 | State | icon + label, stretches | see state table | `Connected.` | Tooltip repeats the text. |
-| 2 | Server | label | `<server name> (<major.minor> <level>)`, e.g. `srv01 (16.0 RTM)` | — | Tooltip: full version string. Elided at 30 chars with `...` at the end. |
+| 2 | Server | lock icon + label | `<server name> (<major.minor> <level>)`, e.g. `srv01 (16.0 RTM)` | — | The lock icon appears when the connection is encrypted (shown in every version 22 screenshot of an encrypted connection). Tooltip: full version string. Elided at 30 chars with `...` at the end. |
 | 3 | Login | label | `<login> (<spid>)` | — | Elided in the middle (screenshot shows `…userconnect...`). |
 | 4 | Database | label | current database | — | Updates on database change. |
 | 5 | Elapsed | label | `hh:mm:ss` | `00:00:00` | Counts up every second while executing; final value after completion. |
+| 5a | Grid position | label | `Row: <n>, Col: <n>` | hidden | Shown while a results grid has focus; 1-based row and column of the current cell (version 22 screenshots). |
 | 6 | Rows | label | `<n> rows` | `0 rows` | Total rows returned by all result sets of the last/current run. |
 
 Panels are separated by thin vertical lines. Which panels show is configurable (DLG-010 ▸ Text
@@ -53,7 +55,7 @@ location `Bottom` (default) or `Top`. `UNSPECIFIED (OQ-017)`.
 | Errors | warning | `Query completed with errors.` |
 | Canceled | warning | `Query was canceled by user.` † |
 
-Only `Query executed successfully.` is confirmed by the source; the rest are
+`Query executed successfully.` is confirmed by the version 21 and 22 screenshots; the rest are
 `UNSPECIFIED (OQ-005)`.
 
 ## 6. Menus & context menus
@@ -105,6 +107,8 @@ None.
 - [ ] An editor opened via File ▸ New ▸ Database Engine Query with a different color uses that color only for itself.
 - [ ] A disconnected editor shows `Disconnected.` and empty server/login/database panels.
 - [ ] Two result sets of 3 and 5 rows show `8 rows`.
+- [ ] An encrypted connection shows a lock icon before the server name; an unencrypted one does not.
+- [ ] Clicking a grid cell in row 3, column 2 shows `Row: 3, Col: 2`; focusing the editor hides it.
 
 ## 12. Dependencies
 QE-001, QE-003, QE-005, DLG-001.
@@ -114,3 +118,4 @@ QE-001, QE-003, QE-005, DLG-001.
 - https://learn.microsoft.com/ssms/quickstarts/ssms-connect-query-sql-server (screenshot `query-results.png`)
 - https://learn.microsoft.com/ssms/f1-help/connect-to-server-connection-properties-page-database-engine (Use custom color)
 - https://learn.microsoft.com/ssms/scripting/color-coding-in-query-editors (status bar section)
+- Screenshots in `research/screenshots/`: `screenshot_20261116_004745.png`, `screenshot_20261116_004754.png`, `Grid Results and GitHub Copilot.png`, `results grid focus editor scroll.gif`, `color-theme-options.png`.
