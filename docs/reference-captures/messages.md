@@ -75,3 +75,14 @@ dialog, about 427×314 px, no title bar text, a close (x) button at the top righ
 
 The option behind this prompt is Query Execution > SQL Server > General >
 `Prompt to save unsaved T-SQL query windows on close` (checked by default).
+### MSG-ALWAYSON-DISABLED — expanding Always On High Availability when the feature is off
+Screenshot: research/captures/MSG-ALWAYSON.png (local only; read on screen)
+Shown when the node is expanded on an instance without Always On. Second style of error box:
+- Title: `Microsoft SQL Server Management Studio`
+- Icon: red circle with a white X.
+- Text: `The Always On feature must be enabled for the server instance 'DESKTOP-9OIGKR1' before you can create an availability group on this instance. To enable Always On, open the SQL Server Configuration Manager, select SQL Server Services, right-click the SQL Server instance name, select Properties, and use the Always On Availability Groups tab of the SQL Server Properties dialog. (ObjectExplorer)`
+- Bottom left: two links with icons, `Copy message` and `Show details`.
+- Button: `OK`.
+- After OK the node shows no expand box.
+
+The message ends with the source component in parentheses `(ObjectExplorer)`.

@@ -279,3 +279,244 @@ Screenshot: research/captures/D-CONNECT-CLASSIC-ADDL.png (local only)
 Label `Enter additional connection string parameters (will be sent in clear text):`, a large
 multi-line text box (empty), and the note
 `(Note: Connection string parameters override graphical selections on other panels)`.
+
+## Object properties dialogs (common frame)
+
+Captured on 2026-11-17 against the same server. Screenshots: research/captures/D-SRVPROPS-nn.png,
+D-DBPROPS-nn.png, D-PROPS-nn.png (local only). All opened and closed with `Cancel`.
+
+### D-FRAME — frame shared by every properties / New dialog
+Classic resizable window with minimize, maximize and close buttons; default size ≈ 550×500 at
+100% scaling; the window icon is the object type's icon.
+
+```
++ <icon> <Title> ----------------------------------- [_][□][x] +
+| Select a page          | [Script ▾] [? Help]                  |
+|  🔧 General            |--------------------------------------|
+|  🔧 <page 2>           |                                      |
+|  🔧 ...                |          <page content>              |
+|                        |                                      |
+| Connection             |                                      |
+|  Server:               |                                      |
+|  DESKTOP-9OIGKR1       |                                      |
+|  Connection:           |                                      |
+|  DESKTOP-9OIGKR1\VMUser|                                      |
+|  ⚯ View connection properties                                 |
+|                        |                                      |
+| Progress               |                                      |
+|  (spinner) Ready       |                                      |
++------------------------+--------------------------------------+
+|                                            [  OK  ] [Cancel]  |
++---------------------------------------------------------------+
+```
+
+| Part | Observed |
+|------|----------|
+| Title | `Server Properties - <server>`, `Database Properties - <db>`, `Table Properties - <table>` (no schema), `Login Properties - <login>`, `Job Properties - <job>`, `Login - New`, `New Database` |
+| Left column | ≈ 130 px, three stacked panels with gray caption bars: `Select a page`, `Connection`, `Progress` |
+| Page list | One row per page, each with the same small wrench icon; the selected page is highlighted; single click switches |
+| Connection panel | `Server:` + server name; `Connection:` + login; link `View connection properties` with a connection icon |
+| Progress panel | Animated circle and `Ready` |
+| Toolbar | `Script` split button (icon + text + drop-down arrow) and `Help` (blue question icon). Script menu: `Script Action to New Query Window`, `Script Action to File`, `Script Action to Clipboard`, `Script Action to Job` (each with an icon); the button itself scripts to a new query window |
+| Buttons | `OK` (default) and `Cancel`, bottom right. No `Apply` |
+| Server Properties only | A yellow info strip at the bottom of the General page with a warning icon: `Changes to server properties and settings may affect the performance, security, and availability of this SQL Server instance. Before making any such changes, consult the product documentation.` |
+| Configured / Running | Server pages Memory, Processors, Connections, Database Settings, Advanced end with two radio buttons `Configured values` (selected) / `Running values` |
+
+### D-SRVPROPS — Server Properties pages
+Pages: `General`, `Memory`, `Processors`, `Security`, `Connections`, `Database Settings`,
+`Advanced`, `Permissions`.
+- **General**: read-only property grid (toolbar Categorized / Alphabetical / Property Pages),
+  rows `Name`, `Product`, `Operating System`, `Platform`, `Version`, `Language`, `Memory`,
+  `Processors`, `Root Directory`, `Server Collation`, `Is Clustered`, `Is HADR Enabled`,
+  `Is XTP Supported`, `Is LocalDB`, description pane under the grid. Values on this machine:
+  `Microsoft SQL Server Standard Developer (64-bit)`, `Windows 10 Home Single Language (10.0)`,
+  `Windows`, `17.0.1000.7`, `Português (Brasil)`, `16, GB` (sic), `16`, `Latin1_General_CI_AS`.
+- **Memory**: group `Server memory options`: `Minimum server memory (in MB):` `0`,
+  `Maximum server memory (in MB):` `2147483647` (spin boxes); group `Other memory options`:
+  `Index creation memory (in KB, 0 = dynamic memory):` `0`, `Minimum memory per query (in KB):`
+  `1024`.
+- **Processors**: group `Enable processors` with `Automatically set processor affinity mask for
+  all processors` (checked), `Automatically set I/O affinity mask for all processors` (checked),
+  grid `Processor | Processor Affinity | I/O Affinity` with an `ALL` row; group `Threads`:
+  `Maximum worker threads:` `0`.
+- **Security**: `Server authentication` radios `Windows Authentication mode` (selected) /
+  `SQL Server and Windows Authentication mode`; `Login auditing` radios `None`,
+  `Failed logins only` (selected), `Successful logins only`, `Both failed and successful logins`;
+  `Server proxy account`: `Enable server proxy account`, `Proxy account:`, `Password:`;
+  `Options`: `Enable C2 audit tracing`, `Cross database ownership chaining`.
+- **Connections**: `Maximum number of concurrent connections (0 = unlimited):` `0`;
+  `Use query governor to prevent long-running queries` (+ disabled spin box);
+  `Default connection options:` check list (`implicit transactions`, `cursor close on commit`,
+  `ansi warnings`, `ansi padding`, `ANSI NULLS`, `arithmetic abort`, `arithmetic ignore`,
+  `quoted identifier`, …); `Remote server connections`: `Allow remote connections to this
+  server` (checked), `Remote query timeout (in seconds, 0 = no timeout):` `600`,
+  `Require distributed transactions for server-to-server communication`.
+- **Database Settings**: `Default index fill factor:` `0`; `Backup and restore` (`Wait
+  indefinitely` / `Try once` / `Try for … minute(s)`, disabled), `Default backup media retention
+  (in days):` `0`, `Compress backup`, `Backup checksum`; `Recovery`: `Recovery interval
+  (minutes):` `0`; `Database default locations`: `Data:`, `Log:`, `Backup:` with `...` buttons.
+- **Advanced**: property grid, categories `Containment`, `FILESTREAM`, `Miscellaneous`,
+  `Network`, `Parallelism` (e.g. `Allow Triggers to Fire Others` True, `Max Text Replication
+  Size` 65536, `Two Digit Year Cutoff` 2049, `Network Packet Size` 4096, `Remote Login Timeout`
+  10, `Cost Threshold for Parallelism` 5).
+- **Permissions**: `Logins or roles:` grid (`Name`, `Type`) with `Search...`; below,
+  `Permissions for <selected>:` with tabs `Explicit` / `Effective` and a grid
+  `Permission | Grantor | Grant | With Grant | Deny`.
+
+### D-DBPROPS — Database Properties pages
+Pages: `General`, `Files`, `Filegroups`, `Options`, `Configurations`, `Change Tracking`,
+`Permissions`, `Extended Properties`, `Transaction Log Shipping`, `Query Store`.
+- **General**: read-only property grid: `Backup` (`Last Database Backup` None,
+  `Last Database Log Backup` None), `Database` (`Name`, `Status` Normal, `Owner`,
+  `Date Created` (`16/11/2026 13:50:22`, regional format), `Size` `16,00 MB`,
+  `Space Available` `2,95 MB`, `Number of Users` 5, `Memory Allocated To Memory Optimized
+  Objects`, `Memory Used By Memory Optimized Objects`), `Maintenance` (`Collation`).
+- **Files**: `Database name:` (read-only), `Owner:` + `...`, `Use full-text indexing` (checked,
+  disabled); grid `Database files:` with columns `Logical Name`, `File Type`, `Filegroup`,
+  `Size (MB)`, `Autogrowth / Maxsize` (+ `...` button), `Path`, …; rows `ROWS… PRIMARY 8
+  By 64 MB, Unlimited` and `LOG Not Applicable 8 By 64 MB, Limited to 2…`; buttons `Add`,
+  `Remove` (disabled).
+- **Filegroups**: three grids `Rows` (Name, Files, Read-Only, Default, Autogrow All Files),
+  `FILESTREAM`, `MEMORY OPTIMIZED DATA`, each with `Add Filegroup` / `Remove`.
+- **Options**: `Collation:`, `Recovery model:` (`Full`), `Compatibility level:`
+  (`SQL Server 2025 (170)`), `Containment type:` (`None`) drop-downs; `Other options:` property
+  grid with categories `Automatic` (Auto Close False, Auto Create Incremental Statistics False,
+  Auto Create Statistics True, Auto Shrink False, Auto Update Statistics True, Auto Update
+  Statistics Asynchronously False), `Containment`, `Cursor`, `FILESTREAM`, `Ledger`, …
+- **Configurations**: grid `Name | Value for Primary | Value for Secondary` of database-scoped
+  configurations (`ACCELERATED_PLAN_FORCING`, `MAXDOP`, …).
+- **Change Tracking**: property grid (`Change Tracking` False, `Retention Period`,
+  `Retention Period Units`, `Auto Cleanup`).
+- **Permissions**: `Server name:`, `View server permissions` link, `Database name:`,
+  `Users or roles:` grid + `Search...`, `Permissions for <x>:` Explicit/Effective grid.
+- **Extended Properties**: `Database:`, `Collation:`, grid `Name | Value` (`...` per value),
+  `Delete`.
+- **Query Store**: property grid (`Operation Mode (Actual)` Read write, `Data Flush Interval
+  (Minutes)` 15, `Statistics Collection Interval` 1 Hour, `Max Plans Per Query` 200,
+  `Max Size (MB)` 1000, `Query Store Capture Mode` Auto, …), two pie charts under
+  `Current Disk Usage`, button `Purge Query Data`.
+
+### D-TABLEPROPS — Table Properties
+Pages: `General`, `Permissions`, `Change Tracking`, `Storage`, `Security Predicates`,
+`Extended Properties`.
+- **General**: read-only grid: `Current connection parameters` (`User`, `Server`, `Database`),
+  `Description` (`System object`, `Created date`, `Name`, `Schema`), `Options` (`Quoted
+  identifier`, `ANSI NULLs`, `Memory optimized`, `Durability` SchemaAndData, `Table temporal
+  type` None), `Replication` (`Table is replicated`).
+- **Storage**: read-only grid: `Compression` (`Compression type` None), `Filegroups`
+  (`FILESTREAM filegroup`, `Table is partitioned`, `Text filegroup`, `Filegroup`), `General`
+  (`Data space` 0,008 MB, `Vardecimal storage format is enabled`, `Index space` 0,023 MB,
+  `Row count` 3).
+
+### D-LOGINPROPS — Login Properties / D-LOGINNEW — Login - New
+Pages: `General`, `Server Roles`, `User Mapping`, `Securables`, `Status`.
+- **General**: `Login name:` + `Search...` (disabled when editing); radios
+  `Windows authentication`, `Microsoft Entra authentication`, `SQL authentication` (all
+  disabled when editing; new login default `Windows authentication`); `Password:`,
+  `Confirm password:`, `Specify old password` + `Old password:`, `Enforce password policy`,
+  `Enforce password expiration`, `User must change password at next login` (the three checked
+  and disabled for a new Windows login); `Mapped to certificate`, `Mapped to asymmetric key`
+  radios with drop-downs; `Map to Credential` check box + drop-down + `Add`; grid `Mapped
+  Credentials` (`Credential`, `Provider`) + `Remove`; `Default database:` (new: `master`),
+  `Default language:` (new: `<default>`).
+- **Server Roles**: caption `Server role is used to grant server-wide security privileges to a
+  user.`; check list `Server roles:` (fixed and `##MS_…##` roles; `public` checked).
+- **User Mapping**: grid `Users mapped to this login:` (`Map`, `Database`, `User`,
+  `Default Schema` + `...`); `Guest account enabled for: <db>` (disabled); check list
+  `Database role membership for: <db>` (`db_accessadmin` … `public`).
+- **Securables**: `Login name:`, `Securables:` grid + `Search...`, `Permissions for <x>:`
+  Explicit/Effective grid.
+- **Status**: `Settings`: `Permission to connect to database engine:` `Grant`/`Deny`;
+  `Login:` `Enabled`/`Disabled`; `Status`: `SQL authentication:` `Login is locked out`
+  (disabled).
+
+### D-NEWDB — New Database
+Pages: `General`, `Options`, `Filegroups`.
+**General**: `Database name:` (empty, focused), `Owner:` `<default>` + `...`,
+`Use full-text indexing` (checked, disabled); grid `Database files:` with two rows whose logical
+names follow the typed name (`` and `_log` while empty): `ROWS… PRIMARY 8 By 64 MB, Unlimited`,
+`LOG Not Applicable 8 By 64 MB, Unlimited`, path `C:\Program Files\…`; `Add`, `Remove`
+(disabled). Initial size column header: `Initial Size (MB)`.
+
+### D-JOBPROPS — Job Properties
+Pages: `General`, `Steps`, `Schedules`, `Alerts`, `Notifications`, `Targets`.
+- **General**: `Name:`, `Owner:` + `...`, `Category:` (`[Uncategorized (Local)]`) + `...`,
+  `Description:` (multi-line), `Enabled` (unchecked for this job), read-only `Source:`,
+  `Created:`, `Last modified:`, `Last executed:`, link `View Job History`.
+- **Steps**: grid `Job step list:` (`Step`, `Name`, `Type`, `On Success`, `On Failure`);
+  `Move step:` up/down buttons; `Start step:` drop-down (`1:Step 1`); buttons `New...`,
+  `Insert...`, `Edit`, `Delete`.
+- **Schedules**: grid `Schedule list:` (`ID`, `Name`, `Enabled`, `Description`); `New...`,
+  `Pick...`, `Edit`, `Remove`.
+- **Notifications**: `Actions to perform when the job completes:` `Email:`, `Page:`,
+  `Write to the Windows Application event log:` (checked, `When the job fails`),
+  `Automatically delete job:` (`When the job succeeds`).
+
+## Generate Scripts wizard
+
+### D-GENSCRIPTS — frame
+Screenshots: research/captures/D-GENSCRIPTS-nn.png (local only)
+Resizable window ≈ 543×508, title `Generate Scripts` with a script icon; header band with a
+large scroll icon and the page title in bold; left step list (`Introduction`, `Choose Objects`,
+`Set Scripting Options`, `Summary`, `Save Scripts`: visited/available steps are blue links, the
+current one highlighted, unavailable ones gray); `Help` link (top right of the page area);
+buttons `< Previous`, `Next >`, `Finish` (disabled until the end), `Cancel`.
+Cancel closes the wizard at once, with no confirmation.
+
+### Pages
+1. **Introduction** — `Generate scripts for database objects.` / `This wizard generates a script
+   of selected database objects. The scripts can be saved for later use in creating databases in
+   an instance of the Database Engine.` / `There are four steps to complete this wizard:` /
+   `1. Select database objects.` `2. Specify scripting options.` `3. Review your selections.`
+   `4. Generate scripts, then save them.` / picture (database → script) / `To begin the script
+   generation process, click Next.` / check box `Do not show this page again.`
+2. **Choose Objects** — `Select the database objects to script.`; radios
+   `Script entire database and all database objects` (selected) and `Select specific database
+   objects`; a tree of object types with check boxes (`Tables`, `Views`, `Stored Procedures`,
+   `User-Defined Functions`, `Users` here; disabled while the first radio is selected);
+   `Select All` / `Deselect All` (disabled).
+3. **Set Scripting Options** — `Specify how scripts should be saved.`; button `Advanced`;
+   radios (none selected initially; `Next >` disabled until one is chosen):
+   `Save as notebook` (+ `File name:` + `...`), `Save as script file` (`Files to generate:`
+   `Single script file` / `One script file per object`; `File name:`
+   `C:\Users\<user>\Documents\script.sql` + `...`; `Overwrite existing file` (checked);
+   `Save as:` `Unicode text` / `ANSI text`), `Save to clipboard`, `Open in new query window`.
+4. **Advanced Scripting Options** (modal, from `Advanced`) — title `Advanced Scripting
+   Options`, caption `Options`, property grid (Categorized/Alphabetical) with a description pane,
+   `OK` / `Cancel`. Category `General` (values as shown): `ANSI Padding` False,
+   `Append to File` False, `Check for object existence` False, `Continue scripting on Error`
+   False, `Convert UDDTs to Base Types` False, `Generate Script for Dependent Objects` True,
+   `Include Descriptive Headers` True, `Include Scripting Parameters Header` False,
+   `Include system constraint names` False, `Include unsupported statements` False,
+   `Schema qualify object names.` True (sic, trailing period), `Script Bindings` False, …,
+   `Script Collation` False, `Script Defaults` True, `Script DROP and CREATE`
+   `Script CREATE`, `Script Extended Properties` True, `Script for Server Version`
+   `SQL Server 2025`, `Script for the database engine edition` `Microsoft SQL Server Standard
+   Edition`, `Script for the database engine type` `Stand-alone instance`, `Script Logins` False,
+   `Script Object-Level Permissions` False, `Script Owner` False, `Script Statistics`
+   `Do not script statistics`, `Script USE DATABASE` True, `Types of data to script`
+   `Schema only`. Category `Table/View Options`: `Script Change Tracking` False, `Script Check
+   Constraints` True, `Script Data Compression Options` True, `Script Foreign Keys` True,
+   `Script Full-Text Indexes` False, `Script Indexes` True, `Script Primary Keys` True,
+   `Script Triggers` False, `Script Unique Keys` True, `Script Xml Compression Options` True.
+   (A few rows between `Script Bindings` and `Script Collation` were scrolled past.)
+   Note: wizard defaults differ from the Options page (e.g. dependent objects True, indexes
+   True here).
+5. **Summary** — `Review your selections.`; tree: `Source` (`Server: …`, `Database: …`,
+   `Selected Objects: Entire database and all database objects`), `Target`
+   (`Destination: Save to new query window`), `Options` (`General`, `Table/View Options`,
+   collapsed). `Next >` would start generation (`Save Scripts` page); the wizard was cancelled
+   here.
+
+## About
+
+### D-ABOUT — About SQL Server Management Studio
+Screenshot: research/captures/D-ABOUT.png (local only; read on screen)
+Classic dialog ≈ 361×387, title `About SQL Server Management Studio`, close button only.
+Product name in large text, version under it (`22.12.0`); grid `Component Name | Version`
+with rows such as `SQL Server Management Studio` (`22.12.0+222.12…`), `SQL Server Management
+Objects (SMO)`, `Microsoft T-SQL Parser`, `Microsoft Analysis Services Client Tools`,
+`Microsoft Data SqlClient (MDS)`, `Microsoft SQL Server Data-Tier Application Framework
+(DacFX)`, `Microsoft SQL Copilot Server`, … (scrolls); caption `To copy component name and
+version information, click Copy Info.` + button `Copy Info`; a copyright warning paragraph;
+`© 2026 Microsoft Corporation. All rights reserved.`; `OK`.
