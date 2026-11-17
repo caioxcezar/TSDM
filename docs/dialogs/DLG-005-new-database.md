@@ -12,8 +12,10 @@ Phase 1. Priority: must for General (name, owner, files) and Options (collation,
 model, compatibility); should for Filegroups, the options grid and Extended Properties.
 
 ## 4. Layout
-Task dialog (DLG-002), title `New Database`. Pages (documented): **General**, **Options**,
-**Filegroups**, **Extended Properties**.
+Task dialog (DLG-002), title `New Database`. Pages captured in version 22.12 (D-NEWDB):
+**General**, **Options**, **Filegroups** (no Extended Properties page; TSDM adds it as `could`).
+Database name is empty and focused; the two file rows' logical names follow the typed name
+(`` and `_log` while empty); Remove is disabled.
 
 ### General
 ```
@@ -157,6 +159,7 @@ GO
 DLG-002, DLG-004 (shared pages), OE-004.
 
 ## 13. Sources
+- Reference capture (version 22.12, 2026-11-17): `docs/reference-captures/dialogs.md` D-NEWDB.
 - https://learn.microsoft.com/sql/relational-databases/databases/create-a-database
 - https://learn.microsoft.com/sql/relational-databases/databases/database-properties-files-page
 - https://learn.microsoft.com/sql/relational-databases/databases/database-properties-filegroups-page

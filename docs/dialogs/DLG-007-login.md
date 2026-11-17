@@ -12,8 +12,12 @@ Phase 1. Priority: must for General (SQL authentication logins), Server Roles, U
 Status. Should for Securables. Could for certificate/asymmetric key/credential mapping.
 
 ## 4. Layout
-Task dialog (DLG-002). Title `Login - New` or `Login Properties - <name>`. Pages (documented):
-**General**, **Server Roles**, **User Mapping**, **Securables**, **Status**.
+Task dialog (DLG-002). Title `Login - New` or `Login Properties - <name>`. Pages (documented and
+captured, D-LOGINPROPS / D-LOGINNEW): **General**, **Server Roles**, **User Mapping**,
+**Securables**, **Status**. The reference's General page also has `Microsoft Entra authentication`
+between Windows and SQL authentication; a new login defaults to Windows authentication with the
+three password-policy boxes checked and disabled, Default database `master`, Default language
+`<default>`. In Properties the authentication radios and Search... are disabled.
 
 ### General
 ```
@@ -192,6 +196,7 @@ ALTER LOGIN [appuser] WITH PASSWORD = N'new' UNLOCK;
 DLG-002, OE-004.
 
 ## 13. Sources
+- Reference captures (version 22.12, 2026-11-17): `docs/reference-captures/dialogs.md` D-LOGINPROPS, D-LOGINNEW.
 - https://learn.microsoft.com/sql/relational-databases/security/authentication-access/create-a-login
 - https://learn.microsoft.com/sql/relational-databases/security/permissions-or-securables-page
 - https://learn.microsoft.com/ssms/object/select-objects-object-explorer

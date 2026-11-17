@@ -39,43 +39,47 @@ Two layouts exist (screenshots `research/screenshots/horizontal-connection-dialo
 +---------------------------------------------------------------------------------+
 ```
 
-### Vertical layout (≈ 615×750)
-History/Browse list on top (title `Recent Connections`; empty state `No connection history to
-display.`), the same properties form below, buttons `Connect`, `Cancel`, `Help` (`Reset` at the
-bottom-left in later builds).
+### Vertical layout (default; captured ≈ 507×712, D-CONNECT-HISTORY)
+Heading `Connect` drawn inside the client area; maximize and close buttons only. History/Browse
+tabs, filter box and `...`, groups `Favorites` (empty text `No favorite connections`) and
+`Recent Connections (<n>)`, then the `Connection Properties` / `Connection String` tabs and the
+form, then `Reset` (left), `Connect` (accent), `Cancel`. There is no Help button in 22.12.
+While connecting, a spinner and `Connecting...` replace `Reset` and Connect is disabled.
 
 ## 5. Controls
 
 | Control | Type | Label | Default | Behavior |
 | --- | --- | --- | --- | --- |
-| History / Browse | tabs | `History`, `Browse` | History | History: saved connections. Browse: servers found on the local network and (in the reference) cloud subscriptions; TSDM Browse lists Registered Servers (P2-004) and servers announced on the network †. |
+| History / Browse | tabs | `History`, `Browse` | History | History: saved connections. Browse (D-CONNECT-BROWSE) shows collapsed roots `Local`, `Network`, `Azure`, `Fabric`, `Registered Servers`; TSDM keeps `Local`, `Network` and `Registered Servers` (P2-004). |
 | Filter | text | placeholder `Type here to filter the list` | empty | Filters both groups by any part of the entry text (version 22.9). |
-| `...` | menu button | — | — | Import connections..., Export connections... (version 22.9), Clear history †. |
+| `...` | menu button | — | — | Captured (D-CONNECT-MORE): `Clear Favorite Connections`, `Clear Recent Connections`, ---, `Sort By ▸` (`Date Added` checked, `Name`), ---, `Import...`, `Export...`. |
 | Layout toggle | icon button | — | horizontal | Switches horizontal/vertical layout; remembered. |
 | Favorites (n) | collapsible group | `Favorites (<count>)` | expanded | Pinned entries. The pin button on hover pins/unpins an entry. |
 | Recent Connections (n) | collapsible group | `Recent Connections (<count>)` | expanded | Most recent first. Entry text: `<custom name or server> - <server>, <database or <default>> (<user>)`. Up to 60 recent and favorite entries (version 22.9). Selecting fills the form; double-click connects. |
-| Connection Properties / Connection String | tabs | same | Connection Properties | Connection String shows the equivalent connection string read-only, with the password masked (version 22.6). |
+| Connection Properties / Connection String | tabs | same | Connection Properties | Connection String (D-CONNECT-CONNSTR): caption `Connection string (Note: Only ADO.NET connection strings are supported.)`, an editable multi-line box with the generated string (`Data Source=…;Integrated Security=True;Persist Security Info=False;Pooling=False;MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=True;Application Name="…";Command Timeout=0`), and buttons `Copy`, `Paste`, `Apply`, `Reset`. Passwords are masked. |
 | Server Name | editable combo | `Server Name` | last used | Same rules as DLG-001. |
 | Authentication | drop-down | `Authentication` | last used | Same list and rules as DLG-001. |
 | User Name | text | `User Name` | — | Enabled per authentication. |
 | Password | password | `Password` | — | Enabled per authentication. |
 | Remember Password | check | `Remember Password` | off | Keyring, as DLG-001. |
 | Database Name | editable combo | `Database Name` | `<default>` | Drop-down lists databases after a successful probe connection. |
-| Encrypt | drop-down | `Encrypt` | `Mandatory` | Optional / Mandatory / Strict. |
+| Encrypt | drop-down | `Encrypt` | `Mandatory` | `Mandatory`, `Optional`, `Strict (Minimum SQL 2022 or Azure SQL)`. |
 | Trust Server Certificate | check | same | off | As DLG-001. |
 | Host Name In Certificate | text | same | empty | In the default view since version 22.9. |
-| Advanced... | button | `Advanced...` | — | Opens a property grid of all connection properties (timeouts, application intent, network protocol, packet size, application name, additional keywords). Advanced values carry over to later connections (version 22.3). |
+| Advanced... | button | `Advanced...` | — | Opens `Advanced Properties` (D-CONNECT-ADVANCED): a two-column form with groups Common (Command Timeout 0, Connect Timeout 15), Always Encrypted, Advanced (Multiple Active Result Sets False, Network Library, Packet Size 8000, Transaction Binding Implicit Unbind, Type System Version Latest), Connection Resiliency (Connect Retry Count 1, Connect Retry Interval 10), Context (Application Name, Workstation ID), Initialization (Application Intent ReadWrite, Current Language), Replication, Security (IP Address Preference IP v4 First, Server Certificate), Source (Attach DB File Name, Failover Partner, Failover Partner SPN, Multi Subnet Failover False, Server SPN, Transparent Network IP Resolution True, User Instance False); `OK` / `Cancel`. TSDM keeps the groups its driver supports. Advanced values carry over to later connections (version 22.3). |
 | Name | text | `Name` (Custom Properties) | empty | Display name used in Object Explorer and in history. Cleared automatically when server, authentication, user or database changes (version 22.5). |
-| Color | drop-down + `Custom...` + swatch | `Color` | `<default>` | `<default>`, Red, Green, Blue, Yellow, Orange (documented), or a custom color. Sets the query status bar color (QE-007). |
+| Color | drop-down + `Custom...` + swatch | `Color` | `<default>` | `<default>`, `Red`, `Green`, `Blue`, `Yellow`, `Orange` (captured, D-CONNECT-COLOR), or a custom color. Sets the query status bar color (QE-007). |
 | Reset | button | `Reset` | — | Clears the form fields (version 22.0). |
-| Connect / Cancel / Help | buttons | same | — | As DLG-001. |
+| Connect / Cancel | buttons | same | — | As DLG-001. Connect is the accent-colored default button. |
 
 ## 6. Menus & context menus
-History entry right-click †: `Connect`, `Pin to Favorites` / `Unpin`, `Edit name`, `Remove`.
+History entry right-click (D-CONNECT-RECENT-CTX): `Pin`, `Remove from History`, ---, `Clear Favorite
+Connections`, `Clear Recent Connections`, ---, `Sort By ▸`, ---, `Import...`, `Export...`.
 
 ## 7. Behavior
 1. The dialog used is chosen in DLG-010 ▸ Environment ▸ Connection Dialog: `Modern` or
-   `Classic` (version 22 setting). TSDM default: Classic.
+   `Classic` (setting `Connection Experience` on the top-level `Connection Dialog` options page;
+reference default Modern). TSDM default: Classic until this spec is implemented.
 2. Option "Automatically select the most recent connection" (version 22.4, default on) preselects
    the newest history entry.
 3. Connecting follows DLG-001 §7 (validation, progress, errors, certificate prompt).
@@ -110,6 +114,7 @@ service over UDP 1434); cloud subscription browsing is out of scope.
 DLG-001, DLG-010, QE-007, P2-004.
 
 ## 13. Sources
+- Reference captures (version 22.12, 2026-11-16): `docs/reference-captures/dialogs.md` D-CONNECT-HISTORY, D-CONNECT-BROWSE, D-CONNECT-CONNSTR, D-CONNECT-AUTH, D-CONNECT-ENCRYPT, D-CONNECT-COLOR, D-CONNECT-MORE, D-CONNECT-RECENT-CTX, D-CONNECT-ADVANCED; `options.md` Connection Dialog.
 - https://learn.microsoft.com/ssms/quickstarts/ssms-connect-query-sql-server (modern dialog field table)
 - https://learn.microsoft.com/ssms/release-notes-22 (layouts, filter, 60 entries, import/export, Reset, custom name, connection string masking)
 - Screenshots in `research/screenshots/`: `horizontal-connection-dialog.png`, `vertical-connection-dialog.png`, `Connection.gif`, `Anonymized connection dialog reset button GIF.gif`.

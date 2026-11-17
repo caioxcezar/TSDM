@@ -49,8 +49,10 @@ with `*` when modified; a new table is `dbo.Table_1` (numbered per session).
 ```
 
 While the designer is active:
-- A **Table Designer** menu appears in the menu bar (the screenshot shows it between the debug
-  menu position and Tools; in TSDM between View/Query's slot and Project).
+- A **Table Designer** menu appears in the menu bar between Project and Tools; the Query menu is
+  hidden (T-DESIGNER). In TSDM it takes Query's slot after View (SH-002).
+- On first use the tab opens empty (light gray) for about 20–30 s while the designer loads, with
+  a busy cursor and no progress text; TSDM shows a spinner in the empty tab instead.
 - The **Table Designer** toolbar is shown.
 - The Properties window (F4) shows **table** properties.
 
@@ -89,37 +91,51 @@ Name; Table Designer: Identity Column (numeric columns only), Is Indexable, Is R
 Data Space Specification: (Data Space Type), Filegroup or Partition Scheme Name, Partition Column
 List (`...`); Row GUID Column; Text/Image Filegroup (all documented).
 
-### Table Designer toolbar †
-`Generate Change Script` · `Set Primary Key` · `Relationships` · `Manage Indexes and Keys` ·
-`Manage Check Constraints`.
+### Table Designer toolbar (TB-TABLEDESIGNER)
+Icon buttons, left to right: `Set Primary Key` (framed when the current row is the key) ·
+`Relationships` · `Manage Indexes and Keys` · `Manage Check Constraints` · `Generate Change Script`
+(disabled until modified). Tooltip texts were not read; TSDM uses the menu labels.
 
 ## 6. Menus & context menus
 
-### Table Designer menu and row context menu (documented items: Set Primary Key, Relationships, Indexes/Keys, Check Constraints, Properties on the designer pane's right-click menu; the rest †)
-| # | Item | Enabled when |
-| --- | --- | --- |
-| 1 | Set Primary Key / Remove Primary Key | row(s) selected |
-| 2 | Insert Column | row selected (inserts an empty row above) |
-| 3 | Delete Column | row(s) selected |
-| --- | | |
-| 4 | Relationships... | always |
-| 5 | Indexes/Keys... | always |
-| 6 | Check Constraints... | always |
-| --- | | |
-| 7 | Generate Change Script... | table modified |
-| --- | | |
-| 8 | Properties | always (opens table properties in the Properties window; documented) |
+### Table Designer menu and row context menu (M-TABLEDESIGNER, T-COLGRID-CTX)
+Captured reference order (every row has an icon): Set Primary Key / Remove Primary Key · Insert
+Column · Delete Column · --- · Relationships... · Indexes/Keys... · Fulltext Index... · XML
+Indexes... · Check Constraints... · Spatial Indexes... · --- · Generate Change Script... ; the
+context menu adds --- · Properties (Alt+Enter). TSDM:
 
-(Full-text Index, XML Indexes, Spatial Indexes entries of the reference are omitted.)
+| # | Item | Shortcut | Enabled when |
+| --- | --- | --- | --- |
+| 1 | Set Primary Key / Remove Primary Key | | row(s) selected; label reads Remove when the current row is part of the key |
+| 2 | Insert Column | | row selected (inserts an empty row above) |
+| 3 | Delete Column | | row(s) selected |
+| --- | | | |
+| 4 | Relationships... | | always |
+| 5 | Indexes/Keys... | | always |
+| 6 | Check Constraints... | | always |
+| --- | | | |
+| 7 | Generate Change Script... | | table modified (disabled otherwise, as captured) |
+| --- | | | |
+| 8 | Properties (context menu only) | Alt+Enter | always (opens table properties in the Properties window) |
+
+(Fulltext Index... — disabled without a full-text catalog — XML Indexes... and Spatial Indexes...
+are omitted; their dialogs only say `You need to select a single column with a data type of XML
+to create an XML index.` / `… of Spatial to create an Spatial index.` when no such column is
+current.)
 
 ### Sub-dialogs (should)
-All three share one layout: list of items on the left with `Add` / `Delete` buttons under it, a
-property grid on the right, `Close` at the bottom.
+All three share one captured layout (T-RELATIONSHIPS, T-INDEXESKEYS, T-CHECKCONSTRAINTS):
+resizable modal ≈ 490×330 with `?` and close buttons; list captioned `Selected <thing>:` on the
+left with `Add` / `Delete` under it; a read-only description box at the top right
+(`Editing properties for existing relationship.` / `… primary/unique key or index.` /
+`… check constraint.`); a property grid below it; `Close` (default) at the bottom right. No
+OK/Cancel: edits stay in the designer until the table is saved. Property labels are cut at the
+grid's column width in the reference (`Check Existing Data On Creat…`); TSDM widens the column.
 
 | Dialog | Left list | Property grid rows |
 | --- | --- | --- |
 | Foreign Key Relationships | `FK_<table>_<reftable>*` | (General) Check Existing Data On Creation Or Re-Enabling; Tables And Columns Specification `[...]` (opens Tables and Columns: Relationship name, Primary key table + columns, Foreign key table + columns). Identity: (Name), Description. Table Designer: Enforce Foreign Key Constraint; INSERT And UPDATE Specification ▸ Delete Rule, Update Rule (No Action / Cascade / Set Null / Set Default). |
-| Indexes/Keys | `PK_<table>`, `IX_<table>*` | (General) Columns `[...]` (column + sort order list), Is Unique, Type (Index / Unique Key / Primary Key). Identity: (Name), Description. Table Designer: Create As Clustered, Fill Specification ▸ Fill Factor, Pad Index; Ignore Duplicate Keys; Included Columns `[...]`; Is Disabled; Re-compute Statistics; Filter. |
+| Indexes/Keys | `PK_<table>`, `IX_<table>*` (caption `Selected Primary/Unique Key or Index:`) | (General) Columns `[...]` (shown as `CustomerId (ASC)`), Is Unique, Type (Index / Unique Key / Primary Key). Table Designer also shows Data Space Specification (`PRIMARY`). Identity: (Name), Description. Table Designer: Create As Clustered, Fill Specification ▸ Fill Factor, Pad Index; Ignore Duplicate Keys; Included Columns `[...]`; Is Disabled; Re-compute Statistics; Filter. |
 | Check Constraints | `CK_<table>*` | (General) Expression `[...]`. Identity: (Name), Description. Table Designer: Check Existing Data On Creation Or Re-Enabling, Enforce For INSERTs And UPDATEs. |
 
 ## 7. Behavior
@@ -161,8 +177,14 @@ property grid on the right, `Close` at the bottom.
    Script dialog (script preview, `Automatically generate change script on every save` check
    box, Yes = save script to file, No = continue without file).
 9. **Generate Change Script...** shows the script preview without applying.
+9a. **Save Change Script** dialog (T-CHANGESCRIPT): title `Save Change Script`, warning icon,
+    question `Do you want to save this change script to a text file?`, read-only scrolling text
+    box starting with `/* To prevent any potential data loss issues, you should review this script
+    in detail before r…` (the rest of the line was cut off in the capture) then
+    `BEGIN TRANSACTION` and the session SET options, check box `Automatically generate change
+    script on every save` (off), buttons `Yes` (default) and `No`.
 10. The script runs in a transaction with the options timeout (**Transaction time-out after**,
-    default 30 s; **Override connection string time-out value for table designer updates**).
+    default 30 s; **Override connection string time-out value for table designer updates**, on).
     Failure rolls back, shows a Post-Save Notifications dialog listing each step and the error
     †, and the designer stays modified.
 11. Not supported: memory-optimized, temporal (history) editing, graph, external and
@@ -175,7 +197,10 @@ property grid on the right, `Close` at the bottom.
 - Deleting a column used by a key/index/constraint asks to remove those as well.
 
 ### Closing
-Modified → "Save changes to the following items? `<schema.table>`" Yes/No/Cancel.
+Modified → the standard prompt (T-SAVEPROMPT): heading `Save changes to the following items?`,
+list item `<server>.<database> - <schema>.<table>*` (`DESKTOP-9OIGKR1.TSDM_Capture -
+dbo.Customer*`), buttons `Save`, `Don't Save`, `Cancel`. After any change the tab title shows
+`*` (T-MODIFIED).
 
 ## 8. Keyboard shortcuts
 Ctrl+S save · Tab/Shift+Tab next/previous cell · F6 switch between column grid and Column
@@ -235,6 +260,7 @@ None.
 DLG-002, DLG-010, SH-002, SH-006, SH-008, OE-004.
 
 ## 13. Sources
+- Reference captures (version 22.12, 2026-11-16): `docs/reference-captures/table-designer.md` T-DESIGNER-OPEN, T-DESIGNER, M-TABLEDESIGNER, T-COLGRID-CTX, TB-TABLEDESIGNER, T-RELATIONSHIPS, T-INDEXESKEYS, T-XMLINDEXES, T-CHECKCONSTRAINTS, T-SPATIALINDEXES, T-MODIFIED, T-CHANGESCRIPT, T-SAVEPROMPT; `options.md` Designers ▸ Table Options.
 - https://learn.microsoft.com/ssms/visual-db-tools/design-tables-visual-database-tools (screenshots `new-table.png`, `new-table2.png`, `update-table.png`)
 - https://learn.microsoft.com/ssms/visual-db-tools/column-properties-visual-database-tools
 - https://learn.microsoft.com/ssms/visual-db-tools/table-properties-visual-database-tools
