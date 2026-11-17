@@ -30,14 +30,22 @@ Total
 
 (1 row affected)
 
+
 Completion time: 2026-11-15T14:02:11.1234567-03:00
 ```
+
+Captured layout (G-TEXT-RESULT): the pane has a single tab named `Results`; informational
+messages that precede the first result set (for example `Changed language setting to
+us_english.`) come directly before the header line with no blank line; each result set is
+followed by a blank line, `(n rows affected)` and a blank line; **two** blank lines precede
+`Completion time:`; the text ends with a line break.
 
 ### Save Results dialog (file mode)
 Native file chooser titled **Save Results**, shown when execution starts, opened in the **Query
 results directory** (documented). Fields (documented): **Save in** (folder), **File name**
-(default `SQLQuery<n>.rpt` †), **Save as type** (`Report Files (*.rpt)` default, `All files (*)`),
-and `Encoding...` (the reference's "Save with Encoding" split button).
+(empty in version 22.12, G-FILE-DIALOG; TSDM proposes `SQLQuery<n>.rpt`), **Save as type**
+(`Report files (*.rpt)` default, `All files (*)`), and `Encoding...` (the reference's `Save` split
+button with a drop-down arrow).
 
 ## 5. Controls
 
@@ -56,7 +64,7 @@ Text view context menu: `Copy`, `Select All`, `---`, `Save Results As...`, `---`
 
 ## 7. Behavior
 
-### Column-aligned format (default) †
+### Column-aligned format (default) — G-TEXT-RESULT
 1. Header line: column names, each padded to the column's width, separated by one space.
 2. Underline line: `-` repeated to each column's width, separated by one space.
 3. Data lines: values padded with spaces (left-aligned; numerics right-aligned only when the
@@ -65,8 +73,13 @@ Text view context menu: `Copy`, `Select All`, `---`, `Save Results As...`, `---`
    arrival order (PRINT output, errors).
 5. **Column width** is fixed before the first row prints, from metadata:
    `min(max(name length, type display width), max chars per column)` where type display width is
-   e.g. int 11, bigint 20, smallint 6, tinyint 3, bit 5, datetime 23, date 10, uniqueidentifier
-   36, decimal(p,s) p+2, char/varchar(n) n, nvarchar(n) n, (max) types → the max-chars option.
+   e.g. int 11, bigint 20, smallint 6, tinyint 3, bit 5, money 21, datetime 23, date 10,
+   uniqueidentifier 36, decimal(p,s) p+2, char/varchar(n) n, nvarchar(n) n, (max) types → the
+   max-chars option. Captured: `int` 11, `nvarchar(100)` 100, `varchar(200)` 200, `money` 21,
+   `date` 10, and `bit` 8 because the header `IsActive` is longer than the type width.
+5a. The last column is not padded on data lines; its underline still spans the full width.
+5b. Numbers are left-aligned and use the same text as the grid (money with the locale decimal
+   separator: `1234,56` on pt-BR).
 6. Values longer than the width are truncated without a marker.
 7. NULL prints as `NULL`.
 8. Line breaks inside values are replaced by spaces †.
@@ -87,7 +100,8 @@ Default: messages are in the same text stream and there is no separate Messages 
 ### Results to File (documented)
 1. On Execute the Save Results dialog opens first. Cancel → execution does not start.
 2. Result sets are written to the file in the text format above; the results pane shows the
-   Messages tab with the usual messages plus a final line with the file path †.
+   Messages tab with the usual messages plus a final line with the file path †. Cancelling the
+   chooser leaves the previous results and the status bar unchanged (G-FILE-CANCELLED).
 3. Each execution asks for a file again; choosing an existing file overwrites it after the
    chooser's confirmation.
 4. Default encoding UTF-8 with signature †; `Encoding...` changes it.
@@ -126,6 +140,7 @@ Encoding... †. The `.rpt` extension is kept for compatibility; the file is pla
 QE-003, QE-006, QE-008, RS-004.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/results-grid.md` G-TEXT-RESULT (exact text copied from the pane), G-FILE-DIALOG, G-FILE-CANCELLED; `options.md` Query Results ▸ SQL Server ▸ Results to Text.
 - https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio (Results to text, Results to file, .rpt, Save with Encoding)
 - https://learn.microsoft.com/ssms/quickstarts/work-with-query-results (Save Results fields, Results to Text options)
 - https://learn.microsoft.com/ssms/menu-help/options-environment-fonts-and-colors-page (Text Results)
