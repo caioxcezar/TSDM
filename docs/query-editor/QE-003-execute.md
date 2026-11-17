@@ -18,7 +18,7 @@ context menu, shortcuts. Output appears in the results pane (QE-006) and status 
 
 | Command | Entry points | Enabled when |
 | --- | --- | --- |
-| Execute | toolbar `▶ Execute`, Query ▸ Execute, context menu, F5, Ctrl+E † | editor connected (or connectable) and idle |
+| Execute | toolbar `▶ Execute`, Query ▸ Execute, context menu, F5, Ctrl+E, Alt+X (the shortcut the version 22 menus display) | editor connected (or connectable) and idle |
 | Cancel Executing Query | toolbar `■`, Query menu, Alt+Break (+ Linux alternates) | editor executing |
 | Parse | toolbar `✓`, Query ▸ Parse, Ctrl+F5 | editor connected and idle |
 
@@ -66,18 +66,22 @@ SH-002 (Query), QE-001 (context menu).
 | Outcome | Status text | Status icon |
 | --- | --- | --- |
 | All batches succeeded | `Query executed successfully.` | green check |
-| At least one error message (severity ≥ 11) | `Query completed with errors.` | red/yellow warning |
-| Canceled by user | `Query was canceled by user.` † | yellow |
+| At least one error message (severity ≥ 11) | `Query completed with errors.` | yellow warning triangle |
+| Canceled by user | `Query canceled.` | red circle-x |
 | Connection lost | `Disconnected.` | gray |
 
-The first text appears in the reference screenshot; the others are `UNSPECIFIED (OQ-005)`.
+The first three were captured in version 22.12 (G-Q1, G-Q4-ERRORS, G-Q6-CANCELLED);
+`Disconnected.` remains `UNSPECIFIED (OQ-005)`.
 
 ### Cancel (documented)
 1. Sends an attention/cancel request for the running batch. Remaining batches are not run.
 2. The status shows `Cancelling query...` † until the server acknowledges. The source notes that
    some queries cannot stop immediately and that rollbacks can delay completion; the UI stays
    responsive meanwhile and Cancel becomes disabled after the first press.
-3. Rows already displayed stay. Messages tab ends with `Query was canceled by user.`
+3. Rows already displayed stay. Messages tab ends with `Query was canceled by user.` and has no
+   completion-time line. In G-Q6-CANCELLED (`SELECT 1; WAITFOR DELAY …; SELECT 2;` cancelled
+   during the wait) the first result set had not reached the client and no Results tab was shown;
+   TSDM shows whatever result sets were fully received.
 4. Any transaction opened by the script stays open on the session unless the server rolled it
    back; TSDM does not issue ROLLBACK on cancel.
 
@@ -111,7 +115,7 @@ TSDM never wraps user batches in a transaction. Implicit transactions follow the
 The open-transaction check happens on close (QE-001).
 
 ## 8. Keyboard shortcuts
-F5 or Ctrl+E † Execute · Alt+Break (Alt+Pause; Ctrl+Shift+Esc †) Cancel · Ctrl+F5 Parse ·
+F5, Ctrl+E or Alt+X Execute · Alt+Break (Alt+Pause; Ctrl+Shift+Esc †) Cancel · Ctrl+F5 Parse ·
 Alt+F1, Ctrl+0…9 query shortcuts (SH-007 §7.4).
 
 ## 9. SQL it runs
@@ -143,6 +147,7 @@ Cancel shortcut alternates (SH-007 §10).
 QE-001, QE-005, QE-006, QE-007, QE-008, RS-004, SH-004.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/menus.md` M-QUERY-QE; `results-grid.md` G-Q1, G-Q3-EXECUTING, G-Q4-ERRORS, G-Q5-SYNTAX, G-Q6-CANCELLING, G-Q6-CANCELLED.
 - https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio (Execute, Cancel, Parse descriptions)
 - https://learn.microsoft.com/ssms/menu-help/options-query-execution (batch separator, time-out, ROWCOUNT, TEXTSIZE)
 - https://learn.microsoft.com/ssms/sql-server-management-studio-keyboard-shortcuts

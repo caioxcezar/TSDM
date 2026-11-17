@@ -65,10 +65,10 @@ Options (DLG-010 ▸ Text Editor ▸ Transact-SQL ▸ IntelliSense; documented i
 | Option | Default | Meaning |
 | --- | --- | --- |
 | Enable IntelliSense | on | Master switch for new editors. |
-| Underline errors | on † | Squiggles. |
-| Outline statements | on † | QE-002 outlining. |
-| Maximum script size | `1MB` † (list: 100KB, 500KB, 1MB, 5MB, Unlimited †) | Above it, IntelliSense features are off for that script. |
-| Casing for built-in function names | `Upper Case` † (list: Upper Case, Lower Case, Default †) | Case used when inserting function names. |
+| Underline errors | on | Squiggles. |
+| Outline statements | on | QE-002 outlining. |
+| Maximum script size | `1 MB` (list: `100 KB`, `500 KB`, `1 MB`, `2 MB`, `5 MB`, `Unlimited`) | Above it, IntelliSense features are off for that script. |
+| Casing for built-in function names | `Upper case` (list: `Upper case`, `Lower case`); an info line under it shows `Example: DATEADD` | Case used when inserting function names. |
 
 and (Text Editor ▸ Transact-SQL ▸ General, statement completion): Auto list members (on),
 Parameter information (on). With Auto list members off, the list appears only on Ctrl+J /
@@ -194,6 +194,7 @@ None.
 QE-001, QE-002, QE-005, OE-003 (icons), DLG-010.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/options.md` Languages ▸ Transact-SQL ▸ IntelliSense and General ▸ Statement Completion; `menus.md` M-EDIT-INTELLISENSE-QE.
 - https://learn.microsoft.com/ssms/scripting/intellisense-sql-server-management-studio
 - https://learn.microsoft.com/ssms/scripting/configure-intellisense-sql-server-management-studio
 - https://learn.microsoft.com/ssms/scripting/complete-word-intellisense

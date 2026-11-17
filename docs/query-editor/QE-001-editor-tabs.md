@@ -30,7 +30,8 @@ Phase 1. Priority: must.
 - Editor pane on top, results pane below, editor status bar at the bottom; taken from the
   reference screenshot.
 - The results pane is hidden until the first execution (or Parse) in that editor.
-- Default split after first execution: editor 40 %, results 60 % †.
+- Default split after first execution: editor ≈ 45 %, results ≈ 55 % of the document height
+  (G-Q1-RESULT-LEFT: editor 340 px, results 390 px).
 - Left margin, from left: indicator margin (bookmarks), line numbers (off by default, option),
   change-tracking bar (yellow = edited and unsaved, green = edited and saved; the screenshot
   shows the yellow bar), outlining margin.
@@ -51,7 +52,7 @@ elision inside the file name and inside the connection part).
 | New, connected | `SQLQuery1.sql - srv01.Sales (sa (57))` |
 | Modified | `SQLQuery1.sql - srv01.Sales (sa (57))*` |
 | Disconnected | `SQLQuery1.sql - not connected` |
-| Executing | `SQLQuery1.sql - srv01.Sales (sa (57)) Executing...` † |
+| Executing | `SQLQuery1.sql - Executing...*`: the connection part is replaced by `Executing...` (G-Q3-EXECUTING shows `SQLQuery1.s...Executing...*`) |
 | Saved file | `orders.sql - srv01.Sales (sa (57))` |
 | Renamed (unsaved) | `<custom name> - srv01.Sales (sa (57))` |
 
@@ -59,8 +60,9 @@ elision inside the file name and inside the connection part).
   reused in that session.
 - Tooltip for a saved file is its full path; for an unsaved one the full title.
 - Which parts appear is configurable (DLG-010 ▸ Text Editor ▸ Editor Tab and Status Bar): include
-  database name, file name, login name, server name (all true by default). `UNSPECIFIED (OQ-006)`
-  for the exact elision rule.
+  database name, file name, login name, server name (all true by default). Elision: the middle of
+  the whole title is replaced by `...` so the tab fits Environment ▸ Tabs ▸ `Maximum tab width`
+  (215 px; minimum 60 px), for example `SQLQuery1.s...MUser (56))` (SHELL-QE-OPEN, SH-006).
 
 ### Rename tab (documented, version 22)
 Tab context menu ▸ `Rename Tab` on an **unsaved** `.sql` tab opens a small dialog (text box, OK,
@@ -165,8 +167,10 @@ SH-006 §6.
 
 ### Closing
 1. Unmodified → closes immediately (after the transaction check below).
-2. Modified → prompt "Save changes to the following items?" with a list containing the
-   document(s) and buttons **Yes**, **No**, **Cancel**. Option "Prompt to save unsaved T-SQL
+2. Modified → modal prompt (MSG-CLOSE-MODIFIED): no title text, heading `Save changes to the
+   following items?`, a list box with one line per document (`SQLQuery1.sql*`; a designer shows
+   `DESKTOP-9OIGKR1.TSDM_Capture - dbo.Customer*`), and buttons **Save** (default, accent),
+   **Don't Save**, **Cancel**. Cancel returns to the document unchanged. Option "Prompt to save unsaved T-SQL
    query windows on close" (default on; documented) turns this off for never-saved query
    windows.
 3. Open transaction check (documented option "Check for open transactions before closing T-SQL
@@ -225,6 +229,7 @@ Shift+F6 (cycle panes), Shift+Alt+Enter (full screen), Ctrl+wheel (zoom), F4.
 SH-001, SH-004, SH-006, QE-002, QE-003, QE-005, QE-006, QE-007, DLG-001, DLG-010.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/messages.md` MSG-CLOSE-MODIFIED; `context-menus.md` SHELL-QE-OPEN, C-TAB; `results-grid.md` G-Q1-RESULT-LEFT, G-Q3-EXECUTING; `table-designer.md` T-SAVEPROMPT.
 - https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio (screenshots `new-query.png`, `context-menu.png`, `context-menu-connections.png`, `context-menu-results.png`)
 - https://learn.microsoft.com/ssms/scripting/open-an-editor-sql-server-management-studio
 - https://learn.microsoft.com/ssms/scripting/manage-the-editor-and-view-mode
