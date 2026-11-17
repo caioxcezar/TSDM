@@ -32,7 +32,7 @@ Phase 1. Priority: must.
 - The results pane is hidden until the first execution (or Parse) in that editor.
 - Default split after first execution: editor ≈ 45 %, results ≈ 55 % of the document height
   (G-Q1-RESULT-LEFT: editor 340 px, results 390 px).
-- Left margin, from left: indicator margin (bookmarks), line numbers (off by default, option),
+- Left margin, from left: indicator margin (bookmarks), line numbers (on by default, option),
   change-tracking bar (yellow = edited and unsaved, green = edited and saved; the screenshot
   shows the yellow bar), outlining margin.
 - The editor's margin bar (zoom, issue count, caret position, tabs/spaces, line endings,

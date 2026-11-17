@@ -54,6 +54,10 @@ kept and marked "None" so that tooling can rely on the structure.
 **Source priority** (decision of 16 Nov 2026): match version 22 where it is documented, else
 version 21. Evidence used, in that order:
 
+0. Direct observation of the running version 22.12 (16–17 Nov 2026), transcribed in
+   [`reference-captures/`](reference-captures/) (menus, context menus, options, results grid,
+   Table Designer, dialogs, messages). Where a capture and an older page disagree, the capture
+   wins; specs cite capture IDs such as `M-FILE-QE` or `G-Q1-MESSAGES` in their Sources.
 1. The live site `https://learn.microsoft.com/ssms/` for version 22 pages (release notes,
    keyboard shortcuts, server-properties pages, query results, rename tabs, formatter, connection
    pooling, presenter mode, connection quickstart). Copies are in `research/live/` with their

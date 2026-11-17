@@ -41,7 +41,8 @@ background.
 Panels are separated by thin vertical lines. Which panels show is configurable (DLG-010 ▸ Text
 Editor ▸ Editor Tab and Status Bar †): show status bar; display server name, database name, login
 name; execution time shows `Elapsed` (default) or `End` (wall-clock completion time); status bar
-location `Bottom` (default) or `Top`. `UNSPECIFIED (OQ-017)`.
+location `Bottom` (default) or `Top`. `UNSPECIFIED (OQ-020)`: this page is not in the version
+22.12 unified settings tree, so the options come from older documentation.
 
 ### State panel values
 | State | Icon | Text |

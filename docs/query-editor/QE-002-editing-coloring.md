@@ -67,18 +67,20 @@ The first nine rows are the documented default categories and colors; the rest a
 Dark theme: same categories with adjusted hues chosen for a 4.5:1 contrast minimum. All colors
 are editable in DLG-010 ▸ Environment ▸ Fonts and Colors under "Text Editor".
 
-### Editor view options (DLG-010 ▸ Text Editor ▸ Transact-SQL ▸ General/Tabs) †
+### Editor view options (DLG-010 ▸ Languages ▸ Transact-SQL ▸ General/Tabs; captured 22.12)
 | Option | Default |
 | --- | --- |
-| Line numbers | off |
+| Line numbers | **on** |
 | Word wrap / show visual glyphs for word wrap | off / off |
 | Auto list members, Parameter information | on / on |
 | Enable virtual space | off (documented: when off, the caret wraps from line end to the next line start) |
 | Apply Cut or Copy commands to blank lines when there is no selection | on |
 | Tab size / Indent size | 4 / 4 |
 | Insert spaces / Keep tabs | Keep tabs |
-| Indenting | None / Block / **Smart** (documented; Smart is the default) |
-| Navigation bar | off |
+| Indenting | None / Block / Smart; **Block** is the version 22 Transact-SQL default (the page notes it differs from Languages ▸ Defaults); the older documentation gave Smart |
+| Navigation bar | reference: on; TSDM has no navigation bar, so the option is omitted |
+| Show Quick Info on hover | on |
+| Enable single-click URL navigation | on |
 | Enable single-click URL navigation | on |
 | Track changes (change bar) | on |
 | Highlight current line | on |
@@ -225,13 +227,14 @@ None.
 - [ ] Ctrl+G accepts a line number and moves the caret there.
 - [ ] Shift+Alt+Down creates a column selection; typing inserts on each line.
 - [ ] Changing the Keyword color in Options recolors open editors after OK.
-- [ ] Line numbers are off by default and appear when the option is enabled.
+- [ ] Line numbers are shown by default and disappear when the option is turned off.
 - [ ] Text can be edited while a query is executing.
 
 ## 12. Dependencies
 QE-001, SH-007, DLG-010.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/options.md` Languages ▸ Transact-SQL ▸ General / Tabs, Text Editor ▸ General ▸ Display; `menus.md` M-EDIT-ADVANCED-QE, M-EDIT-OUTLINING-QE; `context-menus.md` SHELL-QE-OPEN (line-number margin, bottom margin cells).
 - https://learn.microsoft.com/ssms/scripting/color-coding-in-query-editors
 - https://learn.microsoft.com/ssms/scripting/code-outlining
 - https://learn.microsoft.com/ssms/scripting/automatic-matching-of-syntax-pairs
