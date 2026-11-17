@@ -178,3 +178,104 @@ Two-column form; group headers are labels followed by a horizontal rule.
 | Source | Server SPN | text | empty | enabled |
 | Source | Transparent Network IP Resolution | drop-down | `True` | enabled |
 | Source | User Instance | drop-down | `False` | enabled |
+
+## Connect to Server (classic connection dialog)
+
+Shown instead of the modern dialog when Options ▸ Connection Dialog ▸ Connection Experience is
+`Classic` (values: `Classic`, `Modern`; default `Modern`. `Layout` values: `Vertical`,
+`Horizontal`).
+
+### D-CONNECT-CLASSIC — expanded state, Login tab
+Screenshot: research/captures/D-CONNECT-CLASSIC.png (local only)
+Classic framed modal dialog, title bar `Connect to Server` with a small connection icon and a
+close button only. Expanded size ≈ 476×510; collapsed ≈ 476×343. Not resizable.
+A banner area under the title bar shows the text `SQL Server` centered in a large font with a
+thin orange gradient line under it.
+
+```
++ Connect to Server ------------------------------- [x] +
+|                     SQL Server                          |
+|  ~~~~~~~~~~~~~ (orange line) ~~~~~~~~~~~~               |
+| [Login][Connection Properties][Always Encrypted][Additional Connection Parameters] |
+|  Server ---------------------------------------------   |
+|   Server type:      [Database Engine            v] (disabled)
+|   Server name:      [DESKTOP-9OIGKR1            v]      |
+|   Authentication:   [Windows Authentication     v]      |
+|      User name:     [DESKTOP-9OIGKR1\VMUser     v] (disabled)
+|      Password:      [                            ] (disabled)
+|                     [ ] Remember password (disabled)    |
+|  Connection Security ---------------------------------  |
+|   Encryption:       [Mandatory                  v]      |
+|                     [ ] Trust server certificate        |
+|   Host name in certificate: [                    ]      |
+|                                                         |
+|            [Connect] [Cancel] [Help] [Options <<]       |
++---------------------------------------------------------+
+```
+
+| # | Control | Type | Label (exact) | Default | State |
+|---|---------|------|---------------|---------|-------|
+| 1 | tab strip | tabs | `Login`, `Connection Properties`, `Always Encrypted`, `Additional Connection Parameters` | Login | only in the expanded state |
+| 2 | group | label + rule | `Server` | | |
+| 3 | Server type | drop-down | `Server type:` | `Database Engine` | disabled (opened from Object Explorer ▸ Connect) |
+| 4 | Server name | editable combo | `Server name:` | last used | enabled, text selected |
+| 5 | Authentication | drop-down | `Authentication:` | `Windows Authentication` | enabled; list D-CONNECT-CLASSIC-AUTH |
+| 6 | User name | combo | `User name:` (indented) | `<machine>\<user>` | disabled with Windows Authentication |
+| 7 | Password | password box | `Password:` (indented) | empty | disabled with Windows Authentication |
+| 8 | Remember password | check box | `Remember password` | unchecked | disabled with Windows Authentication |
+| 9 | group | label + rule | `Connection Security` | | expanded state only |
+| 10 | Encryption | drop-down | `Encryption:` | `Mandatory` | enabled |
+| 11 | Trust server certificate | check box | `Trust server certificate` | unchecked in this dialog | enabled |
+| 12 | Host name in certificate | text | `Host name in certificate:` | empty | enabled |
+| 13 | Connect | default button | `Connect` | | enabled |
+| 14 | Cancel | button | `Cancel` | | enabled |
+| 15 | Help | button | `Help` | | enabled |
+| 16 | Options | button | `Options <<` (expanded) / `Options >>` (collapsed) | | toggles the two states |
+
+### D-CONNECT-CLASSIC-COLLAPSED — collapsed state
+Screenshot: research/captures/D-CONNECT-CLASSIC-COLLAPSED.png (local only)
+No tab strip and no `Connection Security` group: only `Server type:`, `Server name:`,
+`Authentication:`, `User name:`, `Password:`, `Remember password`, a horizontal rule, and the
+four buttons with `Options >>`.
+
+### D-CONNECT-CLASSIC-AUTH — Authentication list (classic order)
+Screenshot: research/captures/D-CONNECT-CLASSIC-AUTH.png (local only)
+1. `Windows Authentication`
+2. `SQL Server Authentication`
+3. `Microsoft Entra MFA`
+4. `Microsoft Entra Password`
+5. `Microsoft Entra Integrated`
+6. `Microsoft Entra Service Principal`
+7. `Microsoft Entra Managed Identity`
+8. `Microsoft Entra Default`
+
+(Same eight methods as the modern dialog, in a different order.)
+
+### D-CONNECT-CLASSIC-CONNPROPS — Connection Properties tab
+Screenshot: research/captures/D-CONNECT-CLASSIC-CONNPROPS.png (local only)
+| # | Control | Type | Label (exact) | Default | State |
+|---|---------|------|---------------|---------|-------|
+| 1 | caption | label | `Type or select the name of the database for the connection.` | | |
+| 2 | Connect to database | editable combo | `Connect to database:` | `<default>` | enabled |
+| 3 | group | label + rule | `Network` | | |
+| 4 | Network protocol | drop-down | `Network protocol:` | `<default>` | enabled |
+| 5 | Network packet size | spin box + unit | `Network packet size:` … `bytes` | `4096` | enabled |
+| 6 | group | label + rule | `Connection` | | |
+| 7 | Connection time-out | spin box + unit | `Connection time-out:` … `seconds` | `30` | enabled |
+| 8 | Execution time-out | spin box + unit | `Execution time-out:` … `seconds` | `0` | enabled |
+| 9 | Use custom color | check box + color swatch | `Use custom color:` | unchecked | enabled |
+| 10 | Select | button | `Select...` | | disabled until 9 is checked |
+| 11 | Reset All | button | `Reset All` | | enabled, right-aligned |
+
+### D-CONNECT-CLASSIC-AE — Always Encrypted tab
+Screenshot: research/captures/D-CONNECT-CLASSIC-AE.png (local only)
+`Enable Always Encrypted (column encryption)` (check box, unchecked);
+`Enable secure enclaves` (check box, disabled); group `Enclave attestation` (disabled) with
+`Protocol:` drop-down (`Host Guardian Service`) and `URL:` text box; link `Learn More` at the
+bottom right. Phase 2 / out of scope for TSDM Phase 1.
+
+### D-CONNECT-CLASSIC-ADDL — Additional Connection Parameters tab
+Screenshot: research/captures/D-CONNECT-CLASSIC-ADDL.png (local only)
+Label `Enter additional connection string parameters (will be sent in clear text):`, a large
+multi-line text box (empty), and the note
+`(Note: Connection string parameters override graphical selections on other panels)`.

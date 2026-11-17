@@ -48,3 +48,30 @@ usual "Login failed for user" text could **not** be captured on this machine.
 - Text: `A connection was successfully established with the server, but then an error occurred during the login process. (provider: Shared Memory Provider, error: 0 - Não há processo no outro extremo do pipe.) (Microsoft SQL Server, Error: 233)` followed on a new line by `Connection Id 8fa776da-2fff-4458-b940-6d93a310e191 at 2026-11-16 17:03:37Z` (format: `Connection Id <guid> at <UTC yyyy-MM-dd HH:mm:ssZ>`)
 - Additional information: `Não há processo no outro extremo do pipe` *(OS text, pt-BR; English: "No process is on the other end of the pipe")*
 - Buttons: `OK`
+
+## Prompts
+
+### MSG-CLOSE-MODIFIED — closing a modified, never-saved query tab
+Screenshot: research/captures/MSG-CLOSE-MODIFIED.png (local only)
+Opened by the tab's close button on `SQLQuery1.sql*` after typing in it. Modern-style modal
+dialog, about 427×314 px, no title bar text, a close (x) button at the top right.
+
+```
++------------------------------------------- [x] +
+|  Save changes to the following items?           |
+|  +------------------------------------------+   |
+|  | SQLQuery1.sql*                           |   |
+|  |                                          |   |
+|  +------------------------------------------+   |
+|  [ Save ]      [ Don't Save ]      [ Cancel ]   |
++-------------------------------------------------+
+```
+
+- Heading (large text): `Save changes to the following items?`
+- List box with one line per modified document: `SQLQuery1.sql*`
+- Buttons, left to right: `Save` (default, accent color), `Don't Save`, `Cancel`.
+- No icon.
+- `Cancel` returns to the editor with the tab still open and modified.
+
+The option behind this prompt is Query Execution > SQL Server > General >
+`Prompt to save unsaved T-SQL query windows on close` (checked by default).

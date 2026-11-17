@@ -773,3 +773,114 @@ Children: `Analysis Services Designers` (not migrated; links `General`, `Data Mi
 `Projects and Solutions`, `Azure Services`, `GitHub`, `Network`, `NuGet Package Manager`,
 `Source Control`, `Languages` ▸ `Defaults` / `Csharp` / `Markdown` / `Plain Text` / `XML`, and
 the Text Editor nodes after `Inlay Hints`: none of them concerns TSDM's scope.
+
+## Query Options dialog (Query ▸ Query Options...)
+
+### D-QUERYOPTIONS — frame
+Screenshots: research/captures/D-QUERYOPTIONS-1.png (default size), D-QUERYOPTIONS-GENERAL.png …
+D-QUERYOPTIONS-MULTI.png (enlarged) (local only)
+Classic modal dialog, title `Query Options`, close button only, resizable (grip at the bottom
+right). Default size ≈ 637×402; at that size the right part of the page is cut and a
+horizontal scroll bar appears inside the page area. It applies to the current query window only.
+
+```
++ Query Options ------------------------------------------------ [x] +
+| +----------------+  <page content>                                  |
+| | - Execution    |                                                  |
+| |     General    |                                                  |
+| |     Advanced   |                                                  |
+| |     ANSI       |                                                  |
+| | - Results      |                                                  |
+| |     Grid       |                                                  |
+| |     Text       |                                                  |
+| |     Multiserver|                                  [Reset to Default]
+| +----------------+ ------------------------------------------------ |
+|                                         [ OK ] [ Cancel ] [ Help ]  |
++---------------------------------------------------------------------+
+```
+
+Tree (≈ 157 px wide, tree lines and +/- boxes): `Execution` ▸ `General`, `Advanced`, `ANSI`;
+`Results` ▸ `Grid`, `Text`, `Multiserver`. Opens on Execution ▸ General.
+Buttons: `Reset to Default` (bottom right of the page area, above a rule), `OK` (default),
+`Cancel`, `Help`.
+
+### Execution ▸ General
+| # | Control | Type | Label / caption (exact) | Default |
+|---|---------|------|-------------------------|---------|
+| 1 | caption | label | `Specify the maximum number of rows to return before the server stops processing your query.` | |
+| 2 | SET ROWCOUNT | spin box | `SET ROWCOUNT:` | `0` |
+| 3 | caption | label | `Specify the maximum size of text and ntext data returned from a SELECT statement.` | |
+| 4 | SET TEXTSIZE | spin box + unit | `SET TEXTSIZE:` … `bytes` | `2147483647` |
+| 5 | caption | label | `An execution time-out of 0 indicates an unlimited wait (no time-out).` | |
+| 6 | Execution time-out | spin box + unit | `Execution time-out:` … `seconds` | `0` |
+| 7 | caption | label | `Specify a word or character that can be used to separate batches.` | |
+| 8 | Batch separator | text box | `Batch separator:` | `GO` |
+| 9 | check box | | `Check for open transactions before closing T-SQL query windows` | checked |
+
+### Execution ▸ Advanced
+Caption: `Specify the advanced execution settings.` Check boxes in two columns:
+| Left column | Default | Right column | Default |
+|---|---|---|---|
+| SET NOCOUNT | unchecked | SET ARITHABORT | checked |
+| SET NOEXEC | unchecked | SET SHOWPLAN_TEXT | unchecked |
+| SET PARSEONLY | unchecked | SET STATISTICS TIME | unchecked |
+| SET CONCAT_NULL_YIELDS_NULL | checked | SET STATISTICS IO | unchecked |
+| SET XACT_ABORT ON | unchecked | | |
+
+Then, one per row:
+| Label (exact) | Type | Default |
+|---|---|---|
+| SET TRANSACTION ISOLATION LEVEL: | drop-down | `READ COMMITTED` |
+| SET DEADLOCK_PRIORITY: | drop-down | `NORMAL` |
+| SET LOCK TIMEOUT: | spin box + `milliseconds` | `-1` |
+| SET QUERY_GOVERNOR_COST_LIMIT: | spin box | `0` |
+| Suppress provider message headers | check box | checked |
+| Disconnect after the query executes | check box | unchecked |
+| Show completion time | check box | checked |
+| Suppress error messages from unsupported settings | check box | unchecked |
+| Enable Parameterization for Always Encrypted | check box | unchecked |
+
+### Execution ▸ ANSI
+Caption: `These settings collectively specify some of the SQL-92 standard query execution behavior.`
+`SET ANSI_DEFAULTS` (unchecked) on its own row; below it, indented, two columns:
+left `SET QUOTED_IDENTIFIER` (checked), `SET ANSI_NULL_DFLT_ON` (checked),
+`SET IMPLICIT_TRANSACTIONS` (unchecked), `SET CURSOR_CLOSE_ON_COMMIT` (unchecked);
+right `SET ANSI_PADDING` (checked), `SET ANSI_WARNINGS` (checked), `SET ANSI_NULLS` (checked).
+
+### Results ▸ Grid
+Caption: `Specify the options for displaying the result set in grid format.`
+| Label (exact) | Type | Default |
+|---|---|---|
+| Include the query in the result set | check box | unchecked |
+| Include column headers when dragging result sets | check box | unchecked |
+| Retain CR/LF on copy or save | check box | unchecked |
+| Discard results after execution | check box | unchecked |
+| Display results in a separate tab | check box | unchecked |
+| ↳ Switch to results tab after the query executes | check box, disabled | unchecked |
+| Display JSON in text columns as Hyperlink | check box | checked |
+| group `Maximum Characters Retrieved` | | |
+| Non XML data: | spin box | `65535` |
+| XML data: | drop-down | `2 MB` |
+
+(No "Include column headers when saving the results grid" row here; that one exists only in
+Options.)
+
+### Results ▸ Text
+| Label (exact) | Type | Default |
+|---|---|---|
+| Output format: | drop-down (right-aligned) | `Column aligned` |
+| Custom delimiter: | text box, disabled | empty |
+| Include column headers in the result set | check box | checked |
+| Include the query in the result set | check box | unchecked |
+| Scroll as results are received | check box | checked |
+| Right align numeric values | check box | unchecked |
+| Discard results after query executes | check box | unchecked |
+| Display status messages in a separate tab | check box | unchecked |
+| Display results in a separate tab | check box | unchecked |
+| ↳ Switch to results tab after the query executes | check box, disabled | unchecked |
+| Maximum number of characters displayed in each column: | spin box (right-aligned) | `256` |
+
+### Results ▸ Multiserver
+A property grid (no `Reset to Default` button on this page) with one category `Misc`:
+`InsertLoginNameColumn` = `False`, `InsertServerNameColumn` = `True`, `MergeResults` = `True`;
+a description pane below shows the selected item's name.
