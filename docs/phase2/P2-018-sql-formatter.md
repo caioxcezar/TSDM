@@ -18,13 +18,22 @@ No window. Entry points (documented): editor context menu `Format SQL`, Edit ▸
 Settings (documented subcategories and a sample of documented keys; full key list in the source
 page, saved in `research/live/ssms_scripting_format-t-sql.txt`):
 
-| Subcategory | Examples (default) |
+Captured version 22.12 pages (`options.md` SQL Formatter): Alignment, Formatting, General,
+Indentation, Multiline, New Line, Spacing. Each page starts with a `Preview:` box (`Select a
+setting to see examples of how its values format T-SQL.`) that shows sample code for the focused
+setting; each setting has a one-line description.
+
+| Page | Settings (captured default) |
 | --- | --- |
-| General | Target SQL version (`Sql170`), engine type (`All`) |
-| Alignment | Align clause bodies (true), Align column definition fields (true), Align SET clause items (true), Clause body alignment (`Aligned` / `Indented`) |
-| Formatting | AS keyword on own line (true), Built-in function casing (`Preserve` / Uppercase / Lowercase / PascalCase), Column alias style (`Preserve` / AsKeyword / EqualsSign), Comma placement (`Trailing` / Leading), Format on Save (false), keyword and identifier casing, semicolons |
-| Indentation | Indent size, tabs vs spaces |
-| Multiline, New Line, Spacing, Paths | Line breaks for `FROM`, `WHERE`, `JOIN`/`ON`, spacing around operators |
+| General | `SQL version` (`SQL Server 2025 (170)`), `SQL engine` (`All`; info `Parses syntax supported by either standalone SQL Server or Azure SQL Database.`) |
+| Alignment | `Align clause bodies` (on), `Align column definition fields` (on), `Align set clause item` (on), `Clause body alignment` (`Aligned`) |
+| Formatting | `Format on save` (off), `AS keyword on own line` (on), `Keyword casing` (`UPPERCASE`), `Built-in function casing` (`Preserve`), `Terminate block statements` (off), `Preserve comments` (on), `Comma placement` (`Trailing`), `Leading comma space count` (1), further rows not captured † |
+| Indentation | `Indent set clause` (off), `Indentation size` (4), `Indent view body` (off), `Indentation mode` (`Spaces`) |
+| Multiline | `Multiline insert sources list`, `… insert targets list`, `… select elements list`, `… set clause items`, `… view columns list`, `… where predicates list`, `Multiline GROUP BY elements list`, `… HAVING predicates list`, `… ORDER BY elements list`, `… PARTITION BY elements list`, … (all on) |
+| New Line | `New line before closing parenthesis in multiline list` (on), `… before from clause` (on), `… before group by clause` (on), `… before having clause` (on), `… before join clause` (on), `New line after JOIN keyword` (on), `… before ON clause` (on), `… before offset clause` (on), `… before opening parenthesis in multiline list` (off), `… before order by clause` (on), … |
+| Spacing | `Space between data type and parameters` (on), `Space between parameters in data type` (on) |
+
+There is no `Paths` page in 22.12. The `.editorconfig` key names stay as documented.
 
 ## 6. Menus & context menus
 `Format SQL` in the editor context menu and Edit ▸ Advanced.
@@ -63,5 +72,6 @@ tools.
 QE-001, QE-002, DLG-010.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/options.md` SQL Formatter (all seven pages); `menus.md` M-EDIT-ADVANCED-QE; `context-menus.md` C-EDITOR (Format SQL Ctrl+K, Ctrl+Q).
 - https://learn.microsoft.com/ssms/scripting/format-t-sql
 - https://learn.microsoft.com/ssms/release-notes-22 (22.7 preview, 22.10 general availability)

@@ -25,17 +25,39 @@ a scrolling, read-only page of headings, key/value blocks, tables and simple cha
 |     Filegroup | Logical Name | Physical Name | Space Reserved | Used    |
 ```
 
-The source states that many nodes offer a set of standard reports that summarize commonly
-requested information, but does not enumerate them. The list below is
-`UNSPECIFIED (OQ-033)` best guess, limited to reports whose data comes from catalog views and
-management views.
+The report lists were captured from version 22.12 (C-SERVER-REPORTS-STD,
+C-DATABASE-REPORTS-STD). Only the server and database nodes have Standard Reports; every other
+node's Reports ▸ holds only Custom Reports... (C-TABLES, C-TABLE). TSDM keeps the reports whose
+data comes from catalog and management views, in the reference's order; report **content**
+(layout, columns, charts) was not captured and stays `UNSPECIFIED (OQ-033)`.
+
+Reference server list (24, no separators): Performance Dashboard, Server Dashboard,
+Configuration Changes History, Schema Changes History, Scheduler Health, Memory Consumption,
+Activity - All Blocking Transactions, Activity - All Cursors, Activity - Top Cursors, Activity -
+All Sessions, Activity - Top Sessions, Activity - Dormant Sessions, Activity - Top Connections,
+Top Transactions by Age, Top Transactions by Blocked Transactions Count, Top Transactions by
+Locks Count, Performance - Batch Execution Statistics, Performance - Object Execution
+Statistics, Performance - Top Queries by Average CPU Time, Performance - Top Queries by Average
+IO, Performance - Top Queries by Total CPU Time, Performance - Top Queries by Total IO, Service
+Broker Statistics, Transaction Log Shipping Status.
+
+Reference database list (20): Disk Usage, Data Classification, Disk Usage by Top Tables, Disk
+Usage by Table, Disk Usage by Partition, Backup and Restore Events, All Transactions, All
+Blocking Transactions, Top Transactions by Age, Top Transactions by Blocked Transactions Count,
+Top Transactions by Locks Count, Resource Locking Statistics by Objects, Object Execution
+Statistics, Database Consistency History, Memory Usage By Memory Optimized Objects, Transaction
+Performance Analysis Overview, Index Usage Statistics, Index Physical Statistics, Schema Changes
+History, User Statistics.
 
 | Node | Reports (TSDM set) |
 | --- | --- |
-| Server | Server Dashboard; Configuration Changes History †; Memory Consumption; Activity - All Blocking Transactions; Activity - All Sessions; Activity - Top Sessions; Performance - Top Queries by Average CPU Time; Performance - Top Queries by Total CPU Time; Performance - Top Queries by Average IO; Performance - Top Queries by Total IO; Schema Changes History † |
-| Database | Disk Usage; Disk Usage by Top Tables; Disk Usage by Table; Index Usage Statistics; Index Physical Statistics; All Transactions; All Blocking Transactions; Top Transactions by Age; Backup and Restore Events; Database Consistency History †; Object Execution Statistics; User Statistics |
+| Server | Server Dashboard; Configuration Changes History ‡; Schema Changes History ‡; Scheduler Health; Memory Consumption; Activity - All Blocking Transactions; Activity - All Sessions; Activity - Top Sessions; Activity - Top Connections; Top Transactions by Age; Performance - Batch Execution Statistics; Performance - Object Execution Statistics; Performance - Top Queries by Average CPU Time; Performance - Top Queries by Average IO; Performance - Top Queries by Total CPU Time; Performance - Top Queries by Total IO |
+| Database | Disk Usage; Disk Usage by Top Tables; Disk Usage by Table; Disk Usage by Partition; Backup and Restore Events; All Transactions; All Blocking Transactions; Top Transactions by Age; Object Execution Statistics; Database Consistency History ‡; Index Usage Statistics; Index Physical Statistics; Schema Changes History ‡; User Statistics |
 
-Reports marked † depend on the default trace and are shown only when it is enabled.
+Reports marked ‡ depend on the default trace and are shown only when it is enabled. Dropped:
+Performance Dashboard (separate dashboard tool), cursor reports, Dormant Sessions, the
+blocked-count/locks-count transaction reports (`could`), Service Broker, log shipping, data
+classification, memory-optimized and transaction-performance reports.
 
 ## 5. Controls
 | Control | Behavior |
@@ -91,6 +113,7 @@ it. PDF export uses the toolkit's print-to-PDF.
 OE-004, SH-006.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/context-menus.md` C-SERVER-REPORTS, C-SERVER-REPORTS-STD, C-DATABASE-REPORTS, C-DATABASE-REPORTS-STD, C-TABLES and C-TABLE (Reports ▸ Custom Reports only).
 - https://learn.microsoft.com/ssms/object/custom-reports-in-management-studio (existence and placement of standard reports)
 - https://learn.microsoft.com/ssms/object/use-custom-reports-with-object-explorer-node-properties (node context parameters)
 - https://learn.microsoft.com/ssms/tutorials/ssms-tricks (Reports submenu on folders in screenshots)

@@ -63,7 +63,9 @@ export, and context menus on cells and headers.
    connections; **TSQL** captures batch/RPC starting events with statement text †.
 3. Events stream to the grid; display latency follows the session's maximum dispatch latency
    (documented setting), default 1–3 s.
-4. Closing the tab asks nothing and leaves the session running †; a status line reminds the
+4. Closing the viewer stops the session on the server by default: option `Stop session when the
+   viewer is closed` (on; description: it also interrupts other users watching the same
+   session). With the option off, closing asks nothing and leaves the session running; a status line reminds the
    user. Stop Session from the tree stops it. The session is created with no file target, so it
    leaves nothing on disk.
 5. Grid capacity: keeps the most recent 100,000 events in memory †; older rows are dropped and
@@ -113,6 +115,7 @@ above keeps the feature working on Linux. Event-tracing-for-Windows targets are 
 OE-001, OE-002, OE-003, OE-004, SH-006.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/context-menus.md` C-XEVENT, C-XEVENT-SESSION (sessions `Standard` and `TSQL`, menu Stop Session / **Launch Session** / Refresh); `options.md` XEvent Profiler; `menus.md` M-FILE-OPEN-NC (Merge Extended Event Files...).
 - https://learn.microsoft.com/sql/relational-databases/extended-events/use-the-ssms-xe-profiler
 - https://learn.microsoft.com/sql/relational-databases/extended-events/advanced-viewing-of-target-data-from-extended-events-in-sql-server
 - https://learn.microsoft.com/sql/relational-databases/extended-events/manage-event-sessions-in-the-object-explorer
