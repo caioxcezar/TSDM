@@ -40,19 +40,27 @@ Menu label: `Script <Type> as` where `<Type>` is `Database`, `Table`, `View`,
 Availability matrix (✓ enabled, – shown disabled; the screenshot shows ALTER To and EXECUTE To
 disabled for a table):
 
-| Object | CREATE | ALTER | DROP | DROP And CREATE | SELECT | INSERT | UPDATE | DELETE | EXECUTE |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Database | ✓ | – | ✓ | ✓ | | | | | |
-| Table | ✓ | – | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – |
-| View | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – |
-| Stored procedure | ✓ | ✓ | ✓ | ✓ | – | – | – | – | ✓ |
-| Scalar function | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
-| Table-valued function | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
-| Trigger | ✓ | ✓ | ✓ | ✓ | | | | | |
-| Index, key, constraint, statistics, synonym, sequence, type, schema, role, user, login, session, other | ✓ | – | ✓ | ✓ | | | | | |
+The submenu always lists ten rows in this order, with separators after DROP And CREATE To and
+after DELETE To: CREATE To, ALTER To, CREATE OR ALTER To, DROP To, DROP And CREATE To, ---,
+SELECT To, INSERT To, UPDATE To, DELETE To, ---, EXECUTE To. Rows that do not apply are
+**disabled**, never removed (captured for database, table, view, procedure, scalar function and
+login). ✓ = enabled, – = disabled:
 
-Blank cell = the item is not in the menu for that type. System (shipped) objects: all items
-disabled except SELECT To and EXECUTE To †.
+| Object | CREATE | ALTER | CREATE OR ALTER | DROP | DROP And CREATE | SELECT | INSERT | UPDATE | DELETE | EXECUTE |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Database (C-DATABASE-SCRIPT) | ✓ | – | – | ✓ | ✓ | – | – | – | – | – |
+| Table (C-TABLE-SCRIPT) | ✓ | – | – | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – |
+| View (C-VIEW-SCRIPT) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – |
+| Stored procedure (C-PROC-SCRIPT) | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – | – | ✓ |
+| Scalar function (C-SCALAR-SCRIPT) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| Table-valued function † | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
+| Trigger † | ✓ | ✓ | ✓ | ✓ | ✓ | – | – | – | – | – |
+| Login (C-LOGIN-SCRIPT) | ✓ | – | – | ✓ | ✓ | – | – | – | – | – |
+| Index, key, constraint, statistics, synonym, sequence, type, schema, role, user, session, other † | ✓ | – | – | ✓ | ✓ | – | – | – | – | – |
+
+Statistics that belong to an index have the whole `Script Statistic as` row disabled
+(C-STATISTIC). System (shipped) objects: all items disabled except SELECT To and EXECUTE To †.
+Rows marked † were not captured.
 
 ## 6. Menus & context menus
 Section 4. Targets:
@@ -62,16 +70,22 @@ Section 4. Targets:
 | New Query Editor Window | Opens a new editor connected to the same server (database context = the object's database), containing the script. The document is unsaved and **not** marked modified †. |
 | File ... | Save dialog, default name `<schema>.<object>.<Type>.sql` †, filter `SQL Files (*.sql)`. Encoding UTF-8 with BOM †, line endings per QE-001. Overwrite confirmation by the file chooser. |
 | Clipboard | Puts the script on the clipboard as plain text; the status bar shows `Script copied to clipboard` †. |
+| Agent Job ... | Dropped until P2-013 (creates a job step with the script). |
+
+Target labels as captured (C-DATABASE-SCRIPT-CREATE): `New Query Editor Window`, ---, `File ...`, `Clipboard`, `Agent Job ...` (note the space before each ellipsis); this is the only Object Explorer submenu with icons.
 
 ## 7. Behavior
 1. Choosing a target starts scripting in the background; the application status bar shows
    `Scripting <object>...`. Scripts normally complete in under a second.
 2. Options come from DLG-010 ▸ Object Explorer ▸ Scripting (documented list; defaults there).
    The most visible: Script USE `<database>` (true), Include descriptive headers (true), Schema
-   qualify object names, Check for object existence (false), Script indexes (true), Script
-   primary keys (true), Script CHECK constraints (true), Script foreign keys, Script defaults,
-   Script triggers (false), Script permissions, Include collation, Include IDENTITY property
-   (true), Generate SET ANSI PADDING commands (true), Match script settings to source (true).
+   qualify object names (true), Check for object existence (false), Script indexes (false), Script
+   primary keys (true), Script CHECK constraints (true), Script foreign keys (true), Script defaults (true),
+   Script triggers (false), Script permissions (false), Include collation (false), Include
+   IDENTITY property (true), Generate SET ANSI PADDING commands (false), Match script settings to
+   source (true). Captured defaults (O: SQL Server Object Explorer ▸ Scripting) correct two values
+   the earlier draft had wrong: **Script indexes is false** and **Generate SET ANSI PADDING
+   commands is false** by default.
 3. **Multi-object scripting** is available from OED (OE-008): the same menu acts on all selected
    objects of one type and concatenates their scripts in selection order, separated by `GO`.
 4. Errors (object dropped meanwhile, no VIEW DEFINITION permission, encrypted module): error box
@@ -257,6 +271,7 @@ written from scratch, using `<Name, sysname, default>` placeholders.
 OE-004, QE-001, DLG-010. Used by OE-008, DLG-002, DLG-009.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/context-menus.md` C-DATABASE-SCRIPT, C-DATABASE-SCRIPT-CREATE, C-TABLE-SCRIPT, C-VIEW-SCRIPT, C-PROC-SCRIPT, C-SCALAR-SCRIPT, C-LOGIN-SCRIPT, C-STATISTIC; `options.md` SQL Server Object Explorer ▸ Scripting (defaults).
 - https://learn.microsoft.com/ssms/scripting/generate-scripts-sql-server-management-studio
 - https://learn.microsoft.com/ssms/tutorials/scripting-ssms (screenshot `scripttable.png`; database, table, procedure, session examples)
 - https://learn.microsoft.com/ssms/menu-help/options-sql-server-object-explorer-scripting
