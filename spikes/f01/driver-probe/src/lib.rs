@@ -42,6 +42,9 @@ impl Driver for Session {
             cfg.host(host);
             cfg.port(port.parse()?);
             cfg.authentication(AuthMethod::Integrated);
+            if host == "localhost" && std::env::var("TSDM_TRUST").as_deref() == Ok("1") {
+                cfg.trust_cert();
+            }
             cfg.encryption(EncryptionLevel::Required);
         } else {
             cfg.authentication(AuthMethod::sql_server(

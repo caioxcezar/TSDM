@@ -25,6 +25,12 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | F-07 | Command registry: named commands, enabled state, scopes | SH-002, SH-007 | 1 | must | F-02 | M |
 | F-08 | Original icon set, first pass (placeholder glyphs for every key in OE-003) | OE-003 | 1 | must | F-01 | M |
 | F-09 | Test rig: containerized engine instance and UI test harness in CI | — | 1 | must | F-04 | L |
+| F-10 | Compare ODBC Driver 18 cancellation, Strict TLS and batch diagnostics against the F-01 fixture | QE-003, DLG-001 | 1 | must | F-01 | L |
+| F-11 | Provision a Kerberos domain and prove SQL integrated login with an existing ticket | DLG-001 | 1 | must | F-09 | L |
+| F-12 | Benchmark virtualized T-SQL editing, native IME and caret geometry | QE-002 | 1 | must | F-01 | L |
+| F-13 | Implement dock auto-hide, focus restoration and native floating | SH-006 | 1 | must | F-02 | L |
+| F-14 | Register an Entra public client and verify loopback PKCE against Azure SQL | DLG-001 | 1 | should | F-04 | M |
+| F-15 | Verify Linux packaging, scaling, clipboard and screen-reader integration | SH-001, RS-002 | 1 | must | F-02 | M |
 
 ## Epic 1: Shell
 
