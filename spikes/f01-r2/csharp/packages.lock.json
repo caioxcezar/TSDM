@@ -21,6 +21,15 @@
           "System.Threading.RateLimiting": "9.0.21"
         }
       },
+      "Microsoft.SqlServer.Types": {
+        "type": "Direct",
+        "requested": "[170.1000.7, 170.1000.7]",
+        "resolved": "170.1000.7",
+        "contentHash": "sHpJ8rg9WvBc9q8FZrWGEgcfp/7ZERVhkL8ry9lMzjzhtrdP663RaDpMqG7EyBPxvSrSqI+biDOLqTPLlne1Dg==",
+        "dependencies": {
+          "Microsoft.SqlServer.Server": "1.0.0"
+        }
+      },
       "Microsoft.Bcl.Cryptography": {
         "type": "Transitive",
         "resolved": "9.0.21",

@@ -8,6 +8,9 @@ using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using AvaloniaEdit;
+using AvaloniaEdit.CodeCompletion;
+using AvaloniaEdit.Editing;
+using ISegment = AvaloniaEdit.Document.ISegment;
 using AvaloniaEdit.Highlighting.Xshd;
 using AvaloniaEdit.Highlighting;
 using Dock.Avalonia.Controls;
@@ -76,7 +79,10 @@ class Shell : Window {
             ("_File",["New Query","Open","Save"]),("_Edit",["Undo","Redo","Copy"]),("_View",["Object Explorer","Properties"]),
             ("_Query",["Execute","Cancel"]),("_Git",["Changes"]),("_Project",["Add New Item"]),("_Tools",["Options"]),("_Extensions",["Manage Extensions"]),("_Window",["New Window"]),("_Help",["About TSDM"])}){
             var group=new MenuItem{Header=title};
-            foreach(var name in items){var item=new MenuItem{Header=name};if(name=="Execute")item.Click+=async(_,_)=>await Execute();group.Items.Add(item);}
+            foreach(var name in items){var item=new MenuItem{Header=name};if(name=="New Query"){
+                    item.Header="New";var query=new MenuItem{Header="Query"};query.Click+=(_,_)=>editor.Text="";item.Items.Add(query);
+                }
+                if(name=="Execute")item.Click+=async(_,_)=>await Execute();group.Items.Add(item);}
             menu.Items.Add(group);
         }
         DockPanel.SetDock(menu,Avalonia.Controls.Dock.Top);root.Children.Add(menu);
@@ -125,11 +131,9 @@ class Shell : Window {
             if(e.KeyModifiers==KeyModifiers.Control && e.Key==Key.K){chord=true;status.Text="Ctrl+K, waiting for second key";e.Handled=true;}
             else if(chord && e.Key==Key.C){editor.Document.Insert(0,"-- ");chord=false;status.Text="Commented";e.Handled=true;}
             if(e.KeyModifiers==KeyModifiers.Control && e.Key==Key.Space){
-                var suggestions=new ContextMenu();
-                foreach(var s in new[]{"SELECT","FROM","WHERE","ORDER BY"}){
-                    var item=new MenuItem{Header=s};item.Click+=(_,_)=>{editor.Document.Insert(editor.CaretOffset,s);editor.Focus();};suggestions.Items.Add(item);
-                }
-                suggestions.Open(editor);e.Handled=true;
+                var suggestions=new CompletionWindow(editor.TextArea);
+                foreach(var word in new[]{"SELECT","FROM","WHERE","ORDER BY"})suggestions.CompletionList.CompletionData.Add(new Keyword(word));
+                suggestions.Show();e.Handled=true;
             }
         };
         if(Environment.GetEnvironmentVariable("TSDM_SQL") is {} path) editor.Text=File.ReadAllText(path);
@@ -142,7 +146,7 @@ class Shell : Window {
     }
     async Task Bench(){
         foreach(var n in new[]{10000,100000}){
-            editor.Text=string.Concat(Enumerable.Repeat("SELECT 1;\n",n));editor.CaretOffset=0;editor.ScrollToHome();
+            editor.Text=Environment.GetEnvironmentVariable("TSDM_EDITOR_CORPUS") is {} dir ? File.ReadAllText(Path.Combine(dir,n+".sql")) : string.Concat(Enumerable.Repeat("SELECT 1;\n",n));editor.CaretOffset=0;editor.ScrollToHome();
             await Dispatcher.UIThread.InvokeAsync(()=>{},DispatcherPriority.Background);
             var samples=new List<double>();
             for(int i=0;i<50;i++){
@@ -212,4 +216,14 @@ class Shell : Window {
             if(scrolling && frames.Count>0){frames.Sort();Console.Error.WriteLine($"G1 rows={count} frames={frames.Count} p95={frames[(int)Math.Ceiling(.95*frames.Count)-1]:F3} ms peak={Process.GetCurrentProcess().PeakWorkingSet64}");}
         }catch(Exception ex){status.Text=ex.Message;}finally{running.Dispose();running=null;stop.IsEnabled=false;}
     }
+}
+
+
+sealed class Keyword(string text) : ICompletionData {
+    public Avalonia.Media.IImage? Image => null;
+    public string Text => text;
+    public object Content => text;
+    public object Description => text;
+    public double Priority => 0;
+    public void Complete(TextArea area, ISegment segment, EventArgs args) => area.Document.Replace(segment,text);
 }

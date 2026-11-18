@@ -20,9 +20,9 @@ else
   export SWAYSOCK=$(ls "$XDG_RUNTIME_DIR"/sway-ipc* |head -1)
   export WAYLAND_DISPLAY=$(basename "$(ls "$XDG_RUNTIME_DIR"/wayland-* |grep -v lock |head -1)")
   key(){ case "$1" in ctrl+*) wtype -M ctrl -k "${1#ctrl+}" -m ctrl;; *) wtype -k "$1";; esac; }
-  click(){ swaymsg seat seat0 cursor set "$1" "$2" >/dev/null; swaymsg seat seat0 cursor press button1 >/dev/null; swaymsg seat seat0 cursor release button1 >/dev/null; }
+  click(){ wlrctl pointer move -3000 -3000; wlrctl pointer move "$1" "$2"; wlrctl pointer click left; sleep .15; }
   type(){ wtype "$1"; }
-  clip(){ timeout 2 wl-paste --no-newline 2>/dev/null || true; }
+  clip(){ timeout 2 wl-paste --no-newline || true; }
 fi
 trap 'kill "$compositor" 2>/dev/null || true' EXIT
 sleep .5
@@ -36,6 +36,10 @@ for lang in R C; do
   for i in {1..80}; do [[ $(grep -c 'batch 0' "$log") -ge 2 ]] && break; kill -0 "$pid" 2>/dev/null || break; sleep .1; done
   if ! kill -0 "$pid" 2>/dev/null; then echo "$lang $BACKEND startup FAIL"; head -4 "$log"; continue; fi
   sleep 1
+  if [[ $BACKEND == Wayland ]]; then
+    swaymsg -r -t get_outputs | python3 -c 'import json,sys; print([(o["name"],o["rect"]) for o in json.load(sys.stdin)])'
+    grim "/tmp/$lang-$BACKEND.png"
+  else import -window root "/tmp/$lang-$BACKEND.png"; fi
   python3 - <<'A11Y' || true
 import pyatspi
 def walk(node,depth=0):
@@ -52,13 +56,17 @@ A11Y
     wid=$(xdotool search --onlyvisible --name '^TSDM$' | head -1); xdotool windowfocus "$wid"
   fi
   if [[ $lang == R ]]; then y=97; else y=128; fi
-  [[ $BACKEND == Wayland ]] && y=$((y+20))
+  if [[ $BACKEND == Wayland ]]; then y=127; fi
   click 360 "$y";key ctrl+a;type 'SELECT 12345';key ctrl+a;key ctrl+c;sleep .2
   echo "$lang $BACKEND editor copy [$(clip)]"
   key Right;type 'x';key ctrl+z;key ctrl+a;key ctrl+c;sleep .2
   echo "$lang $BACKEND undo [$(clip)]"
-  key Right;key ctrl+space;key Down;key Return;key ctrl+a;key ctrl+c;sleep .2
+  key Right;key ctrl+space;sleep .3;key Down;sleep .2;key Return;sleep .3;key ctrl+a;key ctrl+c;sleep .2
   echo "$lang $BACKEND completion [$(clip)]"
+  if [[ $lang == R ]]; then grid_y=136; else grid_y=499; fi
+  if [[ $BACKEND == Wayland ]]; then if [[ $lang == R ]]; then grid_y=184; else grid_y=484; fi; fi
+  click 405 "$grid_y";key ctrl+a;key ctrl+c;sleep .2
+  echo "$lang $BACKEND grid copy [$(clip)]"
   if [[ $BACKEND == Wayland ]]; then
     for scale in 1 1.5 2; do swaymsg output '*' scale "$scale" >/dev/null; sleep .4; kill -0 "$pid"; done
     swaymsg output '*' scale 1 >/dev/null

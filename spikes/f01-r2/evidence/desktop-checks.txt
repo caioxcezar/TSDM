@@ -1,0 +1,22 @@
+11:R X11 completed batches 2
+12:R X11 editor copy [SELECT 12345]
+13:R X11 undo [SELECT 12345]
+14:R X11 completion [SELECT 12345FROM]
+15:R X11 grid copy [42	NULL]
+16:C X11 completed batches 2
+17:C X11 editor copy [SELECT 12345]
+18:C X11 undo [SELECT 12345]
+19:C X11 completion [SELECT 12345SELECT]
+20:C X11 grid copy [42	NULL]
+29:R Wayland completed batches 2
+31:R Wayland editor copy []
+33:R Wayland undo []
+35:R Wayland completion []
+37:R Wayland grid copy []
+38:R scale transitions completed
+40:C Wayland completed batches 2
+42:C Wayland editor copy []
+44:C Wayland undo []
+46:C Wayland completion []
+48:C Wayland grid copy []
+49:C scale transitions completed

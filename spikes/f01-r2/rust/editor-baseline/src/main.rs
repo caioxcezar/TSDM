@@ -3,7 +3,9 @@ use egui_code_editor::{CodeEditor, Syntax};
 use std::time::Instant;
 fn main() {
     for n in [10000, 100000] {
-        let mut text = "SELECT 1;\n".repeat(n);
+        let mut text = std::env::var("TSDM_EDITOR_CORPUS")
+            .map(|dir| std::fs::read_to_string(format!("{dir}/{n}.sql")).unwrap())
+            .unwrap_or_else(|_| "SELECT 1;\n".repeat(n));
         let context = Context::default();
         let syntax = Syntax::sql();
         let mut editor = CodeEditor::default();

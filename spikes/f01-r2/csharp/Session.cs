@@ -22,6 +22,12 @@ sealed class Session : IDriver {
         if(token!=null)connection.AccessToken=token;
         connection.InfoMessage+=(_,e)=>{foreach(SqlError item in e.Errors)Diagnostic(item);};
     }
+    static string HierarchyPath(SqlBytes value) {
+        using var stream=new BinaryReader(value.Stream);
+        var hierarchy=new Microsoft.SqlServer.Types.SqlHierarchyId();
+        hierarchy.Read(stream);
+        return hierarchy.ToString();
+    }
     public Task ConnectAsync()=>connection.OpenAsync();
     public void Cancel()=>active?.Cancel();
     public ValueTask DisposeAsync()=>connection.DisposeAsync();
@@ -74,7 +80,10 @@ public void Diagnostic(SqlError item) {
                         if (reader.IsDBNull(col)) continue;
                         cells[col] = reader.GetDataTypeName(col).Split('.')[^1] switch {
                             "decimal" or "numeric" => reader.GetSqlDecimal(col).ToString(),
-                            "hierarchyid" or "geometry" or "geography" => "0x" + Convert.ToHexString(reader.GetSqlBytes(col).Value),
+                            "hierarchyid" => HierarchyPath(reader.GetSqlBytes(col)),
+                            "datetime" => reader.GetDateTime(col).ToString("yyyy-MM-dd HH:mm:ss.fff",CultureInfo.InvariantCulture),
+                            "smalldatetime" => reader.GetDateTime(col).ToString("yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture),
+                            "geometry" or "geography" => "0x" + Convert.ToHexString(reader.GetSqlBytes(col).Value),
                             "money" or "smallmoney" => reader.GetDecimal(col).ToString("0.00##", CultureInfo.CurrentCulture),
                             "vector" => JsonSerializer.Serialize(reader.GetFieldValue<Microsoft.Data.SqlTypes.SqlVector<float>>(col).Memory.ToArray()),
                             "bit" => reader.GetBoolean(col) ? "1" : "0",

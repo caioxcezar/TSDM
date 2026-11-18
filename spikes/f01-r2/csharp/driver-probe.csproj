@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="ui/**/*.cs;smo/**/*.cs" />
+    <PackageReference Include="Microsoft.SqlServer.Types" Version="[170.1000.7]" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="[7.1.2]" />
   </ItemGroup>
 </Project>

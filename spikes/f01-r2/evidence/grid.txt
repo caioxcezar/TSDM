@@ -1,0 +1,4 @@
+Xvfb 1920x1080, 1,000,000 streamed rows with 20 columns, automatic scrolling.
+R: rows=1000000 samples=3902 frame_p95_ms=54.16 viewport_px=[1920.0 1080.0]
+R: VmHWM: 1696364 kB
+C: G1 rows=1000000 frames=156 p95=67.319 ms peak=1500688384

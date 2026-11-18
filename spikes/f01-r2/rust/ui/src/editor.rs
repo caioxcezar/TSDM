@@ -267,7 +267,11 @@ impl Editor {
 #[test]
 fn typing_cost() {
     for n in [10000, 100000] {
-        let mut e = Editor::new(&"SELECT 1;\n".repeat(n));
+        let mut e = Editor::new(
+            &std::env::var("TSDM_EDITOR_CORPUS")
+                .map(|dir| std::fs::read_to_string(format!("{dir}/{n}.sql")).unwrap())
+                .unwrap_or_else(|_| "SELECT 1;\n".repeat(n)),
+        );
         let ctx = Context::default();
         let mut samples = Vec::new();
         for i in 0..51 {

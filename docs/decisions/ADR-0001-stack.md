@@ -1,5 +1,189 @@
 # ADR-0001 · Linux desktop and SQL driver stack
 
+**Status: Proposed.** Keep F-01 open. Give **C# with Avalonia and Microsoft.Data.SqlClient**
+the next implementation slot. Neither candidate clears the must gates for adoption. The
+project owner decides after the outstanding gates are measured.
+
+Three results favor C#. Its reader streamed about 284k rows/s and passed the corrected
+32-column display oracle. AvaloniaEdit met the editor layout budget with a stock editor
+and a small syntax definition. SMO recreated a table, descending index, primary key and
+foreign key on Linux with the same tested catalog properties. That last result reduces
+the likely cost of OE-006. Rust used substantially less memory in the standalone driver and
+produced a smaller package.
+
+Both adapters recovered the same SPID after two kinds of cancellation and emitted the D5
+and D6 traces in the required order. The common failures are Strict on the 2022 Linux
+fixture, million-row scrolling on the software display, and the Wayland clipboard automation
+end to end. Rust additionally missed canonical hierarchyid and shortest float text. A
+positive real-desktop clipboard check would distinguish a harness issue from a product gap.
+
+## Results
+
+Read round-one verdicts under their original criteria. In particular, its D7 checked
+retrieval and its E2 used 20 edits. Frame timings from its hardware-backed desktop and this
+round's private Xvfb display have different rendering costs. HUMAN means that a specific
+observable outcome remains on the owner's checklist.
+
+| ID | tiberius-ng / egui, round 1 | R · ODBC / egui | C · SqlClient / Avalonia |
+|---|---|---|---|
+| D1 | PASS · 3 engines | PASS · 2017, 2022, 2025 | PASS · 2017, 2022, 2025 |
+| D2 | FAIL · Strict EOF | FAIL · Strict works on 2025, rejected on 2022 | FAIL · same 2025 success and 2022 rejection |
+| D3 | PASS · 212,749 rows/s, 12,748 KiB | PASS · 89,977 rows/s, first 0.335 ms, 14,416–14,472 KiB | PASS · 284,126 rows/s, first 52.7 ms, 99,452–100,088 KiB |
+| D4 | FAIL · missing DONE_ATTN | PASS · WAITFOR 501 ms, stream 150 ms, SPID reused twice | PASS · 511 ms and 223 ms, SPID reused twice |
+| D5 | FAIL · PRINT and severity 10 absent | PASS · exact oracle, NOWAIT at 1,001 of 2,002 ms | PASS · exact oracle, NOWAIT at 58 of 2,033 ms |
+| D6 | FAIL · two DML counts missing | PASS · 2 sets, counts 0/2/2/2 | PASS · 2 sets, counts 0/2/2/2 after buffering read callbacks |
+| D7 | PASS · 32 values retrieved, display partial | FAIL · 30/32 display types matched, 32 NULLs preserved | PASS · 32/32 including vector, canonical hierarchyid and pt-BR money |
+| D8 | PASS · SPID/db/version | PASS · 3 fields after USE | PASS · 3 fields after USE |
+| D9 | PASS · timeout and loss | PASS · 1 s deadline and server stop returned errors | PASS · 1 s deadline and server stop returned errors |
+| D10 | UNTESTED · ticket, 15401/18452 | UNTESTED · server rejected CREATE LOGIN 15401 | UNTESTED · same fixture, post-login timeout |
+| D11 | SKIPPED · no registration | SKIPPED · four settings absent | SKIPPED · four settings absent |
+| D12 | PASS · 2 plan modes | PASS · ShowPlanXML in both modes | PASS · ShowPlanXML in both modes |
+| E1 | PASS · highlighting visible | HUMAN · visible highlighting, multiline edits pending | HUMAN · highlighting loaded, multiline edits pending |
+| E2 | FAIL · 19.17 / 209.21 ms | PASS · 0.039 / 0.030 ms, 50 edits each | PASS · 0.022 / 0.023 ms, 50 edits each |
+| E3 | UNTESTED · native selection/history | HUMAN · X11 edit/undo verified, cross-viewport selection open | HUMAN · X11 edit/undo verified, redo and across-view selection open |
+| E4 | UNTESTED · focus/insertion | HUMAN · X11 insertion FROM verified, native Wayland focus open | HUMAN · X11 insertion SELECT verified, native Wayland focus open |
+| E5 | UNTESTED · IME | HUMAN · preedit/commit/cancel/dead keys on 2 backends | HUMAN · same 2 backends |
+| E6 | PASS · 1–2 weeks estimated | PASS · estimate 1–2 weeks for box/multicaret transactions | PASS · estimate 3–6 days to verify rectangular selection and extend multi-caret editing |
+| U1 | UNTESTED · nested Alt navigation | HUMAN · 10 menus, nested New, keyboard traversal open | HUMAN · 10 menus, nested New, keyboard traversal open |
+| U2 | PASS · idle Stop | HUMAN · idle capture, running state/tooltip pending | HUMAN · idle capture, running state/tooltip pending |
+| U3 | UNTESTED · drag and restore | HUMAN · DockState persisted, drag/split/restart pending | HUMAN · serialized Dock model, drag/split/restart pending |
+| U4 | PASS · documented viewport limit | PASS · floats within main viewport, external windows need child viewports | HUMAN · verify native floating, both backends |
+| U5 | PASS · estimate 3–5 days | PASS · edge hover control, 3–5 days for interactive pin and return to saved location | HUMAN · Dock tool pin controls, verify focus and return position |
+| U6 | UNTESTED · metadata stop/refresh | HUMAN · database list populated, stale-load cancellation pending | HUMAN · database list populated, table refresh/cancellation pending |
+| U7 | PASS · 2 themes | PASS · both theme captures, runtime control | PASS · both theme captures, runtime button |
+| U8 | UNTESTED · native chord | HUMAN · chord status and comment command implemented | HUMAN · chord status and comment command implemented |
+| G1 | PASS · 5.69 ms, 3,903 intervals | FAIL · 54.16 ms p95, 3,902 intervals, 1,696,364 KiB peak | FAIL · 67.32 ms p95, 156 intervals, 1,500,688,384 bytes peak |
+| G2 | UNTESTED · resize/NULL | HUMAN · 1-based rows, yellow NULL visible, drag width pending | HUMAN · 1-based rows, yellow NULL visible, drag width pending |
+| G3 | UNTESTED · clipboard | FAIL · X11 TSV verified, native Wayland clipboard empty | FAIL · X11 TSV verified, native Wayland clipboard empty |
+| G4 | UNTESTED · divider drag | HUMAN · two result sets, verify draggable divider | HUMAN · two result sets, verify draggable divider |
+| P1 | PASS · Wayland and XWayland captures | PASS · native Wayland and X11 windows, queried fixture | PASS · native Wayland and X11 windows, queried fixture |
+| P2 | UNTESTED · physical scale | HUMAN · compositor switched 1/1.5/2, inspect targets and sharpness | HUMAN · same 3 compositor scales |
+| P3 | BLOCKED · Orca absent | HUMAN · Orca installed, AT-SPI exposes explorer nodes as buttons, speech open | HUMAN · Orca installed, spoken roles open |
+| P4 | FAIL · libssl.so.4 missing on Ubuntu | PASS · Jammy build launched and queried on Noble and Bookworm | PASS · self-contained Jammy publish launched and queried on both |
+| P5 | UNTESTED · 24.4 MB UI, 179 ms to creation | PASS · about 24 MB, first visible frame ≤375 ms | PASS · about 115 MB, first visible frame ≤1,333 ms |
+| P6 | UNTESTED · distribution | PASS · assessed 3 distros, driver license and both bundle formats below | PASS · assessed 3 distros and both bundle formats below |
+| X1 | SKIPPED · C# only | SKIPPED · C# only | PASS · SMO script replay preserved tested catalog properties |
+
+**Evidence.** The [runbook](../../spikes/f01-r2/README.md) defines timing boundaries and
+workarounds. The [verification report](../../spikes/f01-r2/evidence/driver-checks.txt) and
+[driver traces](../../spikes/f01-r2/evidence/) retain native diagnostics. For example,
+SqlClient's StatementCompleted can fire for following DML during Read() on an empty result.
+The C adapter stages those callbacks until it can emit set_end. R uses statement-level ODBC
+calls under odbc-api to inspect diagnostics before another ODBC call overwrites them.
+Severity 10 is delivered by these servers as severity 0. Both drivers rejected untrusted
+Strict on 2025 even with the trust-server-certificate switch on.
+
+**Visuals.** [R light](adr-0001/round2-R-light.png) · [R dark](adr-0001/round2-R-dark.png)
+· [C light](adr-0001/round2-C-light.png) · [C dark](adr-0001/round2-C-dark.png).
+
+## Gates, scoring and effort
+
+Neither stack is eligible to adopt today. Reserve **1–2 days** to isolate the 2022
+Strict-certificate refusal with the server team. A successful 2025 connection gives a
+positive control. Reserve **1–2 days** to isolate Wayland clipboard ownership on a physical
+session, with a second application receiving the TSV. Rust D7 needs a canonical UDT
+decoder and shortest round-trip float formatting, estimated **2–5 days**, followed by a
+broader UDT corpus. G1 has no demonstrated bounded fix on either stack. The heavy UI row
+store, JSONL transport, per-frame ingestion and software rendering are separate variables.
+Use the same physical display for the next paired measurement before attributing the
+whole gap to a UI toolkit.
+
+Scores use 0 for no usable evidence, 3 for a viable prototype with material gaps and 5
+for measured parity with low remaining effort. They rank the next investment. The owner
+still has to resolve the gates.
+
+| Area | Weight | R (0–5) | C (0–5) | Basis |
+|---|---:|---:|---:|---|
+| Driver correctness | 25% | 4 | 4 | Both recover the session and preserve D5/D6, C has stronger type fidelity |
+| Editor | 20% | 3 | 4 | Both meet E2, R owns the viewport, lexer-state and selection seams |
+| Shell and docking | 15% | 2 | 3 | R lacks native floating and full auto-hide, C has library support pending human tests |
+| Grid | 10% | 2 | 2 | Both exceed 16 ms and have open clipboard and selection gates |
+| Packaging | 10% | 3 | 4 | R is smaller, C avoids a separately installed SQL driver |
+| Ecosystem/maintenance | 10% | 3 | 4 | Microsoft drivers on both, C also has SMO and a maintained editor |
+| Effort to Phase 1 parity | 10% | 2 | 4 | R needs more custom editor, docking and scripting work |
+| **Weighted total / 5** | **100%** | **2.90** | **3.65** | R = (100+60+30+20+30+30+20)/100. C = (100+80+45+20+40+40+40)/100 |
+
+The stock egui_code_editor needed **25.34 / 238.46 ms** at 10k / 100k lines. The custom
+R editor was **294 source lines**, including its benchmark. It keeps a rope and per-line lexer
+states, with TextEdit handling visible text input. Core R source totals about **1,243 lines**
+including the alternative editor benchmark and reused shell. About 450 lines of the shell
+came directly from round one. Core C totals about **479 lines** including highlighting,
+plus **41** for optional SMO. Counts include blank lines, exclude generated files, and use
+different language formatting conventions. These are prototype costs, not production estimates.
+
+Elapsed effort was not instrumented per edit. From the overlapping implementation/build
+intervals, estimate **0.25–0.4 active hours per candidate**, including **0.08–0.15 hours**
+for R editor implementation and measurement. Shared fixture work, builds, validation,
+reporting and the pause between work sessions are excluded. For planning, R's editor alone
+still merits the round-one **3–5 week** allowance for arbitrary selection, IME, wrapping
+and accessibility. Budget **1–2 weeks** on C editor integration before estimating product
+features. SMO's single fixture supports extending that experiment to OE-006's remaining
+object types before counting a full scripter saving.
+
+**What would change the recommendation.** Prefer R for the next implementation slot if
+it clears D7, external clipboard, input and grid gates while C misses native docking,
+editor input or scaling on the target compositor. If both fail G1 on the deployment
+hardware, address the row store and renderer first. A human PASS alone cannot close a
+measured latency or driver correctness failure.
+
+## Distribution findings
+
+Count user actions from a compatible x86-64 graphical desktop with its graphics libraries
+already installed. Download, unpack and launch the application are three common actions.
+Counts below are installation-path estimates. The clean-image executions were on Ubuntu
+and Debian. On both, C uses its self-contained runtime with invariant globalization disabled.
+
+| Distribution | Candidate R | Candidate C |
+|---|---|---|
+| Ubuntu | 6 actions: configure Microsoft package source, refresh index, install msodbcsql18/unixODBC accepting terms, then the 3 common actions | 3 common actions |
+| Fedora | 3 common actions plus driver provisioning. At least 5 actions with a separately validated compatible RPM and its dependencies. An official Fedora-specific ODBC route was not verified | 3 common actions, desktop dependencies assumed |
+| Arch | About 6: obtain and inspect the community PKGBUILD, build/install it and dependencies, then the 3 common actions | 3 common actions, desktop dependencies assumed |
+
+R's UI executable links glibc, libm and libgcc_s; its probe also links libodbc and
+libltdl and loads msodbcsql18 at runtime. Both UIs load additional desktop libraries at
+runtime, including X11/Wayland, text/font and rendering support. A clean winit startup
+first failed on libXcursor.so.1. Adding it to the fixture made the X11 run reproducible.
+C packages the runtime, managed assemblies and bundled native assets. The C UI NativeAOT
+publish produced native code and trimming/AOT warnings from style loading and Dock. The
+self-contained build is the one exercised on both distributions.
+
+The installed Ubuntu image strips documentation. We extracted the same 18.7.1.1-1
+Debian package and read its LICENSE.txt. Section 2 conditions distribution of object code
+on its REDIST listing and imposes end-user/distributor terms. No REDIST file was found in
+that package. The R install estimate assumes driver installation from a package source.
+[Microsoft installation guide](https://learn.microsoft.com/en-us/sql/connect/odbc/linux-mac/installing-the-microsoft-odbc-driver-for-sql-server)
+· [Arch community package metadata](https://aur.archlinux.org/rpc/v5/info/msodbcsql).
+
+A C AppImage can stage the self-contained publish in an AppDir. A C Flatpak can stage the
+same publish with a compatible runtime, network, graphics and display access. For R,
+an AppImage needs a compatible driver manager and discoverable external driver; a Flatpak
+also needs a driver available inside the sandbox. Host ODBC registration alone does not
+demonstrate that path. Neither bundle format was built in this round. These are feasibility
+assessments. [Flatpak permissions](https://docs.flatpak.org/en/latest/sandbox-permissions.html)
+· [AppImage packaging](https://docs.appimage.org/packaging-guide/from-source/linuxdeploy-user-guide.html).
+
+## Backlog proposal if R wins
+
+| Existing work | Proposed change after owner decision |
+|---|---|
+| F-04–F-06, F-10 | Adopt the ODBC worker/event interface, add typed certificate failures, canonical UDT display and session health after cancel |
+| F-11, F-14 | Retain Kerberos mapping and project-owned interactive registration as explicit integration work |
+| F-12, QE-002 | Fund the rope editor, including global selections, IME, accessibility and incremental lexer regression tests |
+| F-13, SH-006 | Implement external native viewports, interactive pinning and stable restoration by tool identity |
+| F-15, Q-18 | Validate driver installation and distribution rights, replace the grid's retained row strings and rerun G1 |
+
+## Backlog proposal if C wins
+
+| Existing work | Proposed change after owner decision |
+|---|---|
+| F-04–F-06, F-10 | Use SqlClient, retain event-order fixtures and typed display tests, document Strict support by target engine |
+| F-11, F-14 | Retain end-to-end authentication gates including project-owned Entra registration |
+| F-12, F-13 | Integrate AvaloniaEdit and Dock; require native IME, external clipboard, floating and layout migration checks |
+| F-15, Q-18 | Use self-contained publish, keep ICU locale data, profile the virtualized grid on deployment hardware |
+| O-26, OE-006, DLG-009 | Expand SMO replay tests to object families and scripting options, then resize custom scripting work |
+
+# Round-one evidence (historical)
+
 **Decision — rejected as tested.** Rust and egui remain candidates. The tested
 tiberius-ng adapter misses required cancellation and batch telemetry. The highlighted
 TextEdit also missed the editor latency budget on this workstation. Keep F-01 open.
@@ -118,3 +302,5 @@ F-10 compares the ODBC adapter on failed protocol gates. F-11 provisions a repro
 Kerberos environment. F-12 benchmarks a virtualized editor and Linux IME. F-13 implements
 auto-hide and native floating. F-14 covers Entra public-client registration. F-15 verifies
 distribution packaging and native desktop integrations. See [backlog](../backlog.md).
+
+**Current ADR status: Proposed.**

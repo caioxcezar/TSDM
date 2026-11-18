@@ -22,3 +22,9 @@ docker cp shared/desktop-tests.sh "$c:/tmp/desktop-tests.sh"
 for backend in X11 Wayland; do
   docker exec -u ubuntu -e BACKEND="$backend" "$c" dbus-run-session -- bash /tmp/desktop-tests.sh
 done
+mkdir -p measurements
+for backend in X11 Wayland; do
+  for lang in R C; do
+    docker cp "$c:/tmp/$lang-$backend.png" "measurements/$lang-$backend.png" || true
+  done
+done

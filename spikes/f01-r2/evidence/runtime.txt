@@ -1,0 +1,96 @@
+
+ubuntu-24.04 R
+23979444	.
+	linux-vdso.so.1
+	libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1
+	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6
+	/lib64/ld-linux-x86-64.so.2
+	linux-vdso.so.1
+	libodbc.so.2 => /lib/x86_64-linux-gnu/libodbc.so.2
+	libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6
+	/lib64/ld-linux-x86-64.so.2
+	libltdl.so.7 => /lib/x86_64-linux-gnu/libltdl.so.7
+4194306
+startup_to_creation_ms=47
+columns received after 0.354 ms
+batch 0 0.369 ms
+rows=1 elapsed=396.337µs VmRSS:	   14024 kB
+columns received after 0.240 ms
+rows=1 elapsed=281.628µs VmRSS:	   13916 kB
+batch 0 1.843 ms
+
+ubuntu-24.04 C
+115238412	.
+	linux-vdso.so.1
+	libdl.so.2 => /lib/x86_64-linux-gnu/libdl.so.2
+	libpthread.so.0 => /lib/x86_64-linux-gnu/libpthread.so.0
+	libstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6
+	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6
+	libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6
+	/lib64/ld-linux-x86-64.so.2
+	linux-vdso.so.1
+	libdl.so.2 => /lib/x86_64-linux-gnu/libdl.so.2
+	libpthread.so.0 => /lib/x86_64-linux-gnu/libpthread.so.0
+	libstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6
+	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6
+	libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6
+	/lib64/ld-linux-x86-64.so.2
+4194316
+rows=1 elapsed_ms=51.167 VmRSS:	   78332 kB
+batch 0 70.511 ms
+rows=1 elapsed_ms=51.451 VmRSS:	   78856 kB
+batch 0 71.810 ms
+
+debian-12 R
+23979502	.
+	linux-vdso.so.1
+	libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1
+	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6
+	/lib64/ld-linux-x86-64.so.2
+	linux-vdso.so.1
+	libodbc.so.2 => /lib/x86_64-linux-gnu/libodbc.so.2
+	libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6
+	/lib64/ld-linux-x86-64.so.2
+	libltdl.so.7 => /lib/x86_64-linux-gnu/libltdl.so.7
+4194306
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+startup_to_creation_ms=32
+columns received after 0.277 ms
+rows=1 elapsed=328.118µs VmRSS:	   13940 kB
+columns received after 0.440 ms
+batch 0 0.459 ms
+rows=1 elapsed=470.057µs VmRSS:	   13636 kB
+batch 0 1.816 ms
+
+debian-12 C
+115254752	.
+	linux-vdso.so.1
+	libdl.so.2 => /lib/x86_64-linux-gnu/libdl.so.2
+	libpthread.so.0 => /lib/x86_64-linux-gnu/libpthread.so.0
+	libstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6
+	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6
+	libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6
+	/lib64/ld-linux-x86-64.so.2
+	linux-vdso.so.1
+	libdl.so.2 => /lib/x86_64-linux-gnu/libdl.so.2
+	libpthread.so.0 => /lib/x86_64-linux-gnu/libpthread.so.0
+	libstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6
+	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6
+	libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6
+	/lib64/ld-linux-x86-64.so.2
+4194316
+rows=1 elapsed_ms=50.140 VmRSS:	   77704 kB
+batch 0 68.254 ms
+rows=1 elapsed_ms=53.537 VmRSS:	   78316 kB
+batch 0 74.045 ms

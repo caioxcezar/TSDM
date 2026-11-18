@@ -357,6 +357,11 @@ impl eframe::App for App {
                 .enumerate()
                 {
                     let menu = ui.menu_button(name, |ui| match name {
+                        "File" => {
+                            ui.menu_button("New", |ui|{
+                                if ui.button("Query").clicked(){self.data.sql=editor::Editor::new("");ui.close_menu();}
+                            });
+                        }
                         "View" => {
                             widgets::global_theme_preference_buttons(ui);
                         }

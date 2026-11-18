@@ -17,7 +17,12 @@ def rows(trace):
     return [e["cells"] for e in trace if e["ev"] == "row"]
 
 
+failures_by_test = []
+
+
 def check(label, condition):
+    if not condition:
+        failures_by_test.append((lang, label))
     print(lang, label, "PASS" if condition else "FAIL")
     return condition
 
@@ -46,16 +51,16 @@ for lang in ("R", "C"):
                      d="9999999999999999999999999999.9999999999", m="-12,34", sm="0,01",
                      r="-1,25", dt="0001-01-01", tm="23:59:59.9999999", dt2="9999-12-31 00:00:00.0000000",
                      c="a  ", v="", nc="á  ", nv="漢", vm="x"*9000, nm="λ", bin="0x000100", vb="0x00FF",
-                     sv="42", h="0x58", gg="0xE6100000010C000000000000F03F0000000000000040",
+                     sv="42", h="/1/", gg="0xE6100000010C000000000000F03F0000000000000040",
                      gm="0x00000000010C000000000000F03F0000000000000040")
     v = dict(zip(names, values, strict=True))
     failures = [name for name in reference if v[name] != reference[name]]
     for name, matches in {
         "g": re.fullmatch(r"[A-F0-9]{8}(?:-[A-F0-9]{4}){3}-[A-F0-9]{12}", v["g"]),
-        "f": float(v["f"].replace(",", ".")) == 1e100,
+        "f": v["f"].upper() in {"1E+100","1E100"},
         "dto": v["dto"].startswith("2020-01-01 01:02:03") and v["dto"].endswith("+05:30"),
-        "legacy": v["legacy"].startswith("1753-01-01 00:00:00"),
-        "sd": v["sd"].startswith("1900-01-01 00:00:00"),
+        "legacy": v["legacy"]=="1753-01-01 00:00:00.000",
+        "sd": v["sd"]=="1900-01-01 00:00:00",
         "x": v["x"].replace(" ", "") == "<r/>",
         "j": json.loads(v["j"]) == {"edge": True},
         "embedding": json.loads(v["embedding"]) == [0, -1, 1],
@@ -63,3 +68,6 @@ for lang in ("R", "C"):
         if not matches: failures.append(name)
     check("D7", len(names) == len(nulls) == 32 and all(x is None for x in nulls) and not failures)
     print("D7 mismatches", failures)
+
+if failures_by_test:
+    raise SystemExit(f"Unmet checks: {failures_by_test}")
