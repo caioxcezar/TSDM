@@ -1,0 +1,1 @@
+USE TsdmSpike; SELECT @@SPID, DB_NAME(), @@VERSION;

@@ -1,0 +1,8 @@
+{"ev":"message","number":0,"severity":0,"state":1,"line":2,"proc":null,"text":"hello"}
+{"ev":"columns","set":0,"cols":[{"name":"a","type":"int","nullable":true}]}
+{"ev":"row","set":0,"cells":[null]}
+{"ev":"set_end","set":0}
+{"ev":"row_count","stmt":0,"count":1}
+{"ev":"message","number":50000,"severity":0,"state":2,"line":4,"proc":null,"text":"notice"}
+{"ev":"error","number":50000,"severity":16,"state":3,"line":1,"proc":"#bad","text":"bad"}
+{"ev":"batch_end","ok":false}
