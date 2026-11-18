@@ -46,10 +46,18 @@ shown in the screenshots `research/screenshots/unified-settings.gif` and
 - Left: category tree. Selecting a category scrolls the right pane to it; the right pane is one
   long scrolling page of all settings in the selected branch, each group with a heading and
   each setting with label, editor and optional description line (as in the screenshots).
-- Top: search box (filters to matching settings across all categories), **Filter** (`All
-  Settings`, `Modified Settings` †), **Applies to** (`user` only in TSDM), and **Edit user
-  settings as JSON** (opens `settings.json` in a text editor tab).
-- A gear icon appears beside a setting on hover with `Reset to default` and `Copy setting ID` †.
+- Top: search box (placeholder `Search Settings`, with a drop-down arrow; filters to matching
+  settings across all categories and shows `Search results for '<text>'`), **Filter**
+  (`All Settings`; other values †), **Applies to** (`user (current install)`; `user` only in
+  TSDM), and **Edit user settings as JSON** (opens `settings.json` in a text editor tab).
+- Selecting a node shows a breadcrumb heading (`All Settings > Environment > General`) and, for a
+  parent node, all of its child pages one after another. Bottom left: `Do you like this
+  experience?` with thumbs up/down (dropped in TSDM).
+- A gear icon appears to the left of a setting on hover (O-FRAME); its menu items
+  (`Reset to default`, `Copy setting ID`) are †.
+- There are no OK/Cancel buttons. Pages not yet migrated show `These settings haven't been
+  migrated yet. Links will open in the legacy Options dialog.` and a link (Keyboard, File
+  Extension, Import and Export Settings); TSDM presents every page in the unified layout.
 - The reference tree has more nodes (Projects and Solutions, Languages, Preview Features, Azure
   Services, GitHub, Source Control, Always On, Windows Forms Designer); those are out of scope.
   The reference names the Object Explorer node "SQL Server Object Explorer".
@@ -58,12 +66,13 @@ Version 22 is still migrating pages into this layout (release notes 22.6 moved I
 Query Shortcuts); every page the reference still shows as a classic dialog is presented in TSDM
 in the same unified layout.
 
-Settings marked † below appear neither in the documentation nor in the version 22 screenshots;
-their labels and defaults are best guesses, `UNSPECIFIED (OQ-020)`.
+Every page below was captured from version 22.12 (`docs/reference-captures/options.md`).
+Labels and defaults are the captured ones unless a row says "TSDM". Settings still marked † were
+not visible in the captures, `UNSPECIFIED (OQ-020)`.
 
 ## 5. Controls
 
-### Environment ▸ General (version 22 screenshots; the two Close/Auto Hide items also documented)
+### Environment ▸ General
 | Setting | Type | Default |
 | --- | --- | --- |
 | Items to show in Window menu | number | 10 |
@@ -71,79 +80,158 @@ their labels and defaults are best guesses, `UNSPECIFIED (OQ-020)`.
 | Show status bar | check | on |
 | Close button affects active tool window only | check | on |
 | Auto Hide button affects active tool window only | check | off |
-| On startup, open | drop-down (SH-001 §7) | Open Object Explorer |
-| Color theme (Visual Experience) | drop-down: Use system setting, Light, Dark | Use system setting |
-| Editor Appearance (Visual Experience) | drop-down: Match Theme, Light, Dark | Match Theme |
 
-### Environment ▸ Connection Dialog (version 22)
+**Startup** sub-page, caption `On startup, open`, check boxes with descriptions:
+`Open most recent solution` (off; P2-005), `Open Query Window` (off), `Open Object Explorer`
+(on), and indented under it `Open Activity Monitor` (off; P2-002). TSDM keeps the same four.
+
+**Visual Experience**: `Color theme` (TSDM: Use system setting, Light, Dark; default Use system
+setting), `System light theme` (Light), `System dark theme` (Dark), `Editor appearance` (Match
+Theme), `Use Windows High Contrast settings` (on; TSDM: follow the desktop high-contrast
+setting), `Apply title case styling to menu bar` (on), `Use compact menu bar` (on; dropped),
+`Optimize rendering for screens with different pixel densities` (off; dropped), `Hide Copilot
+Badge`, `Enable colorized output`, `Use hardware graphics acceleration`, `Enable rich client
+visual experience` (dropped).
+
+### Environment ▸ AutoRecover (`could`)
+`Automatically back up unsaved files` (on), `Backup interval (minutes)` 5, `AutoRecover
+information lifetime (days)` 7.
+
+### Environment ▸ Documents (QE-001)
+| Setting | Default |
+| --- | --- |
+| Detect when file is changed outside the environment | on |
+| ↳ Reload modified files unless there are unsaved changes | on |
+| Allow editing of read-only files; warn when attempting to save | on |
+| Open file using directory of currently active document | on |
+| Check for consistent line endings on load | on |
+| Save documents as Unicode when data cannot be saved in codepage | off |
+| Save files with a specific encoding (+ `Save encoding` drop-down) | off |
+
+### Connection Dialog (top-level node in version 22)
 | Setting | Type | Default |
 | --- | --- | --- |
-| Connection dialog style | drop-down: Classic, Modern (P2-017) | Classic |
+| Connection Experience | drop-down: Classic, Modern | reference: Modern. TSDM: Classic until P2-017 (project decision) |
+| Layout | drop-down: Vertical, Horizontal | Vertical (P2-017) |
 | Automatically select the most recent connection | check | on |
 
-### Environment ▸ Fonts and Colors (documented)
+### Environment ▸ Fonts and Colors (version 22 unified layout)
 ```
-| Show settings for: [Text Editor                    ▾]  [ Use Defaults ] |
-| Font (bold type indicates fixed-width fonts):          Size:            |
-| [DejaVu Sans Mono                                ▾]    [10   ▾]         |
-| Display items:              Item foreground: [■ Default ▾] [ Custom... ]|
-| +------------------------+  Item background: [□ Default ▾] [ Custom... ]|
-| | Plain Text             |  [ ] Bold                                    |
-| | Selected Text          |  Sample:                                     |
-| | Comment                |  +--------------------------+                |
-| | Keyword                |  |  AaBbCcXxYyZz            |                |
-| | ...                    |  +--------------------------+                |
+| Show settings for: [Text Editor              ▾]                                  |
+| Showing settings for the Light theme                                              |
+| Font: [▤ Cascadia Mono                        ▾]                                  |
+| Size: [10                                     ▾]                                  |
+| Display items: [Search items                   ]                                  |
+| +----------------------+------------+------------+-------------+----------------+ |
+| | Item               ▾ | Foreground▾| Background▾| Font style ▾| Preview        | |
+| | Plain Text           | [■ ▾]      | [□ ▾]   🔗 | [None    ▾] | ij = I::oO(0xB81l); |
+| | Selected Text        |            | [■ ▾]      |             | ...            | |
+| | ...                  |            |            |             |                | |
+| +----------------------+------------+------------+-------------+----------------+ |
+| [Reset category to defaults]  [Reset all categories to defaults]                  |
 ```
 | Control | Behavior |
 | --- | --- |
-| Show settings for | `Text Editor`, `Printer`, `[All Text Tool Windows]`, `Find Results Window` †P2, `Output Window`, `Grid Results`, `Execution Plan` (P2), `Text Results`. (The reference's business-intelligence entry is dropped.) |
-| Use Defaults | Resets the selected category. |
-| Font / Size | Installed fonts, fixed-width in bold; sizes 6–24. Applies to all display items of the category. |
-| Display items | For Text Editor: Plain Text, Selected Text, Inactive Selected Text, Indicator Margin, Line Number, Visible White Space, Brace Matching, Collapsible Text, Comment, Identifier, Keyword, Number, Operator, String, SQL String, SQL Operator, SQL Stored Procedure, SQL System Function, SQL System Table, SQLCMD Command, Template Parameter, Syntax Error, Bookmark † (set partly documented). |
-| Item foreground / background + Custom... | Named palette + color picker. |
-| Bold | Per item. |
-| Sample | Live preview. |
+| Show settings for | `Text Editor`, `Printer`, `[All Text Tool Windows]`, `Find Results Window` (P2), `Output Window`, `Grid Results`, `Execution Plan` (P2), `Text Results` † (only `Text Editor` was seen). |
+| Theme caption | `Showing settings for the <Light|Dark> theme`: colors are stored per theme. |
+| Font / Size | Installed fonts (icon marks fixed-width); sizes 6–24. Default Text Editor font in the reference: Cascadia Mono 10; TSDM: the desktop's monospace font at 10 pt. |
+| Display items | Search box `Search items`, then a grid with columns `Item`, `Foreground`, `Background`, `Font style`, `Preview`; a link icon shows that a color follows another item. Text Editor items start with Plain Text, Selected Text, Inactive Selected Text, Indicator Margin, Line Number, Visible White Space, Active Statement, then the ANSI colors and the SQL items (Comment, Keyword, Number, Operator, String, SQL String, SQL Operator, SQL Stored Procedure, SQL System Function, SQL System Table, SQLCMD Command, Template Parameter, Syntax Error, Bookmark †). |
+| Foreground / Background | Color swatch drop-downs with a palette and custom color. |
+| Font style | `None`, `Bold` †. |
+| Preview | Sample text `ij = I::oO(0xB81l);` in the item's colors. |
+| Reset category to defaults / Reset all categories to defaults | Buttons, disabled while nothing differs from the defaults. |
 
 The source says color changes need a new session; TSDM applies them to open windows immediately.
 
-### Environment ▸ Keyboard (documented)
+### Environment ▸ Keyboard
+The key-binding part is not migrated in version 22 (link `Keyboard` to the legacy dialog, not
+opened during capture); its controls stay as documented:
+
 | Control | Behavior |
 | --- | --- |
 | Keyboard scheme | drop-down, one value `Default`; `Reset` button. |
 | Show commands containing | filter box over the command list †. |
 | Command list; Shortcuts for selected command; Remove | † |
 | Press shortcut keys; Use new shortcut in (Global / Text Editor / Results Grid / Object Explorer); Assign; "Shortcut currently used by" | † |
-| **Query Shortcuts** sub-page | Grid `Shortcut | Stored Procedure`: rows Alt+F1 `sp_help`, Ctrl+F1 (reserved, read-only), Ctrl+1 `sp_who`, Ctrl+2 `sp_lock`, Ctrl+3 … Ctrl+0 empty. Shortcut column read-only; Stored Procedure column editable text. Note under the grid: changes apply to newly opened query windows. Button `Restore Defaults`. |
+
+**Query Shortcuts** (captured): grid `Query shortcuts` with columns `Shortcut` and `Stored
+Procedure`, rows Alt+F1 `sp_help`, Ctrl+F1 (empty), Ctrl+1 `sp_who`, Ctrl+2 `sp_lock`, Ctrl+3 …
+Ctrl+0 empty (the defaults show in gray). An `Edit` button (pencil icon) under the grid edits the
+selected row. Check box `Execute stored procedure shortcuts without additional execution options`
+(off). Changes apply to newly opened query windows.
 
 ### Environment ▸ Startup (version 21 page; version 22 moved these to General)
 The version 21 **At startup** option is the version 22 **On startup, open** setting above.
 **Hide system objects in Object Explorer** (check, default off) moves to Object Explorer ▸
 General in TSDM.
 
-### Environment ▸ Tabs and Windows †
+### Environment ▸ Tabs (SH-006)
+| Page | Setting | Default |
+| --- | --- | --- |
+| Document Tabs | Tab layout (Top / Left / Right †) | Top |
+| | ↳ Tab Sorting (disabled with Top) | Alphabetical |
+| | ↳ Insert new tabs to the right of existing tabs | off |
+| | ↳ Show tabs in multiple rows | off |
+| | ↳ Toggle multiple rows with mouse wheel | on |
+| | ↳ Show invisible tabs in italic in tab dropdown menu | off |
+| | ↳ Show pinned tabs in a separate row | off |
+| | Bold text on selected tabs | on |
+| | Minimum tab width | 60 |
+| | Maximum tab width | 215 |
+| | Show Close button on document tabs | on |
+| | Show Close button in the document well | off |
+| | Dirty indicator | Default |
+| | Tab colorization method | None |
+| Pinned Tabs | Show Pin button on unpinned tabs | on |
+| | Maintain pin status if document is removed from well | off |
+| Preview Tab | Allow new files to be opened in the preview tab (+ three children) | on (dropped: no Solution Explorer) |
+| Tool Window Tabs | Minimum tab width / Maximum tab width | 60 / 215 |
+
+### Environment ▸ Windows (SH-006)
+`These floating windows are owned by the main window` = `Tool Windows`; `Keep the auto-hide
+flyout open when it loses focus` (off); `Show auto-hidden windows on mouse over` (off); `Skip
+confirmation when applying custom window layout` (off).
+
+### Languages ▸ Transact-SQL ▸ General
+Version 22 moved the language pages from Text Editor to a top-level **Languages** node
+(`Defaults`, `Csharp`, `Markdown`, `Plain Text`, `Transact-SQL`, `XML`). TSDM shows only
+`Transact-SQL` and calls the node "Text Editor ▸ Transact-SQL" in its own tree.
 | Setting | Default |
 | --- | --- |
-| Insert new tabs to the right of existing tabs | off |
-| Show pin button in unpinned tabs | on |
-| Show close button on document tabs | on |
-| Tab layout (Top / Left / Right) | Top |
-| Show pinned tabs in a separate row | off |
+| Enable virtual space | off |
+| Word wrap | off |
+| ↳ Show visual glyphs for word wrap | off (disabled) |
+| Line numbers | **on** |
+| Enable single-click URL navigation | on |
+| Show Quick Info on hover | on |
+| Navigation bar | **on** (TSDM: off, no navigation bar) |
+| Apply Cut or Copy to blank lines when there is no selection | on |
+| Statement Completion ▸ Auto list members | on |
+| Statement Completion ▸ Parameter information | on |
 
-### Text Editor ▸ All Languages / Transact-SQL ▸ General †
-Statement completion: Auto list members (on), Parameter information (on). Settings: Enable
-virtual space (off), Word wrap (off), Show visual glyphs for word wrap (off), Apply Cut or Copy
-commands to blank lines when there is no selection (on). Display: Line numbers (off), Enable
-single-click URL navigation (on), Navigation bar (off).
+### Languages ▸ Transact-SQL ▸ Scroll Bars
+Show horizontal scroll bar (on), Show vertical scroll bar (on), Show annotations over vertical
+scroll bar (on) with Show changes / marks / errors / caret position (all on), Vertical scroll bar
+mode `Bar mode` (`Map mode` children disabled). `should`.
 
-### Text Editor ▸ Transact-SQL ▸ Tabs †
-Indenting: None / Block / Smart (Smart). Tab size 4. Indent size 4. Insert spaces / Keep tabs
-(Keep tabs).
+### Languages ▸ Transact-SQL ▸ Tabs
+Indenting `Block` (list: None / Block / Smart †), Tab size 4, Indent size 4, Tab character
+`Keep tabs` (other value `Insert spaces`). A note says adaptive formatting may override these.
 
-### Text Editor ▸ Transact-SQL ▸ IntelliSense (documented items)
-Enable IntelliSense (on); Underline errors (on) †; Outline statements (on) †; Maximum script
-size (1MB †); Casing for built-in function names (Upper Case †). See QE-004.
+### Languages ▸ Transact-SQL ▸ IntelliSense (QE-004)
+Enable IntelliSense (on); Underline errors (on); Outline statements (on); Maximum script size
+`1 MB` (list `100 KB`, `500 KB`, `1 MB`, `2 MB`, `5 MB`, `Unlimited`); Casing for built-in
+function names `Upper case` (list `Upper case`, `Lower case`).
 
-### Text Editor ▸ Editor Tab and Status Bar †
+### Text Editor ▸ General and Display (shared editor settings; QE-002)
+Captured defaults TSDM keeps: Drag and drop text editing (on), Cut or Copy the current line
+without selection (on), Automatic delimiter highlighting (on), Track changes (on), Auto-detect
+UTF-8 encoding without signature (on), Show whitespace (off), Highlight current line (on), Show
+error squiggles (on), Show selection matches (on), Line spacing `1.0`, Show editing context in
+the editor (on) with its nine cells Zoom Control, File health indicator, Line/Col, Selection,
+Selection State, Insert/Overwrite, Tab/Space, Line endings, Encoding (all on).
+
+### Text Editor ▸ Editor Tab and Status Bar † (not found in the version 22.12 tree)
 Status bar content: Display server name / database name / login name / row count / execution
 time (Elapsed | End) — all on, Elapsed. Status bar layout: location Bottom | Top; colors for
 single and group connections. Tab text: include database name, file name, login name, server
@@ -165,9 +253,17 @@ live statistics by default).
 | Default destination for results (documented) | Results to grids |
 | Query results directory (documented) | `~/Documents/TSDM` |
 
-### Query Results ▸ Results to Grid / Results to Text
-QE-008 §5 pages. Version 22.4 adds, on Results to Grid, a setting for how JSON in text columns
-is displayed (plain | link) †.
+The reference leaves Query results directory empty (placeholder `Example: c:\folder\subfolder`,
+with a `...` browse button); TSDM's default is a TSDM choice. A third row, `Play the Windows
+default beep when a query batch completes.` (off), is dropped.
+
+### Query Results ▸ Results to Grid / Results to Text / Multiserver Results
+QE-008 §5 pages, with these Options-only rows on Results to Grid: `Include column headers when
+saving the results grid` (off) and the long labels `Display JSON as hyperlink` (on; description
+`Display JSON in text columns as a hyperlink that will open in a new editor when clicked`),
+`Maximum characters retrieved Non XML Data` (65535), `Maximum characters retrieved XML Data`
+(2 MB). Multiserver Results here are check boxes: `Add login name to the results` (off), `Add
+server name to the results` (on), `Merge results` (on).
 
 ### Object Explorer ▸ General
 | Setting | Default |
@@ -176,8 +272,8 @@ is displayed (plain | link) †.
 | Hide system objects in Object Explorer (documented) | off |
 
 ### SQL Formatter (version 22.7+, P2-018)
-Subcategories General, Alignment, Paths, Formatting, Indentation, Multiline, New Line, Spacing
-(documented). Detailed settings in P2-018.
+Subcategories as captured in 22.12: Alignment, Formatting, General, Indentation, Multiline,
+New Line, Spacing (no Paths page). Detailed settings in P2-018.
 
 ### Object Explorer ▸ Commands (documented)
 Property grid:
@@ -193,59 +289,80 @@ Property grid:
 | Task dialogs | Remember task dialog position | False | ✓ |
 | Audit Log Viewer, companion-tool path, PowerShell options | | | omitted |
 
-### Object Explorer ▸ Scripting (documented; defaults as documented)
+### Object Explorer ▸ Scripting (captured version 22.12 defaults)
+Version 22 shows these as check boxes with descriptions on four sub-pages. Several defaults
+differ from the version 20/21 documentation used earlier; the captured values are authoritative.
+
 | Category | Setting | Default |
 | --- | --- | --- |
-| General scripting options | Delimit individual statements | False |
+| General scripting options | Delimit individual statements | True |
 | | Include descriptive headers | True |
-| | Include enabling vardecimal compression | False |
+| | Include enabling VarDecimal compression | False |
+| | Include scripting parameters header | False |
 | | Script change tracking | False |
 | | Script full-text catalogs | False |
 | | Script USE `<database>` | True |
 | Object scripting options | Check for object existence | False |
 | | Generate script for dependent objects | False |
-| | Schema qualify object names | False (TSDM: True †, unqualified names are rarely wanted) |
-| | Script data compression options | False |
-| | Script extended properties | False |
+| | Schema qualify object names | True |
+| | Script Data Compression Options | True |
+| | Script extended properties | True |
 | | Script owner | False |
-| | Script permissions | True |
-| Table/View options | Convert user-defined data types to base types | False |
-| | Generate SET ANSI PADDING commands | True |
-| | Include collation | True |
+| | Script permissions | False |
+| | Script XML Compression Options | True |
+| Table and view options | Convert user-defined data types to base types | False |
+| | Generate SET ANSI PADDING commands | False |
+| | Include collation | False |
+| | Include DRI System Names | False |
 | | Include IDENTITY property | True |
 | | Schema qualify foreign key references | True |
-| | Script bound defaults and rules | True |
+| | Script bound defaults and rules | False |
 | | Script CHECK constraints | True |
-| | Script defaults | False |
-| | Script file groups | False |
-| | Script foreign keys | False |
+| | Script defaults | True |
+| | Script file groups | True |
+| | Script foreign keys | True |
 | | Script full-text indexes | False |
-| | Script indexes | True |
-| | Script partition schemes | False |
+| | Script indexes | False |
+| | Script partition schemes | True |
 | | Script primary keys | True |
 | | Script statistics | False |
 | | Script triggers | False |
-| | Script unique keys | False |
-| | Script view columns | False |
-| | Include DRI system names | False |
-| Version options | Match script settings to source | True (fixed in TSDM; the three "Script for …" rows are read-only) |
+| | Script unique keys | True |
+| | Script view columns | True |
+| Version options | Match script settings to source | True (fixed in TSDM; the three "Script for database engine type / edition / server version" rows are shown disabled, as in the reference while the box is checked) |
 
-### Designers ▸ Table Designer (documented)
+The Generate Scripts wizard (DLG-009) has its own defaults that differ from these (for example
+`Generate Script for Dependent Objects` True and `Script Indexes` True there).
+
+### Designers ▸ Table and Database Designers ▸ Table Options (captured)
 | Setting | Default |
 | --- | --- |
-| Override connection string time-out value for table designer updates | on † |
-| Transaction time-out after (seconds) | 30 † |
+| Override connection string time-out value for table designer updates | on |
+| ↳ Transaction time-out after (seconds) | 30 |
 | Auto generate change scripts | off |
-| Warn on null primary keys | off † |
-| Warn about difference detection | on † |
-| Warn about tables affected | on † |
+| Warn on null primary keys | off |
+| Warn about difference detection | on |
+| Warn about tables affected | on |
 | Prevent saving changes that require table re-creation | on |
 
-(The diagram options — default table view, launch add-table dialog — are omitted.)
+(Diagram Options — `Default table view` Column Names, `Launch Add Table Dialog on New Diagram`
+on — and Analysis Services Designers are omitted.)
 
-### Output Window ▸ General (documented channels)
-Check list of logging channels: Object Explorer (off), SQL Client (off; needs restart), Activity
-Monitor (off; P2). Telemetry and cloud channels are omitted.
+### Output Window (captured)
+| Setting | Default |
+| --- | --- |
+| Object Explorer (`Include object explorer logging in the output window`) | **on** |
+| SQL Client (`Include SQL Client logging in the output window`) | off (needs restart) |
+| Microsoft Entra Interactive authentication | off |
+| Azure REST API | off (dropped) |
+| SQL Management Objects (SMO) (drop-down) | None (TSDM: `Metadata queries` channel, same values †) |
+| SQL Parser (drop-down) | None |
+
+Activity Monitor logging (P2) is a TSDM addition.
+
+### XEvent Profiler (P2-014)
+`Stop session when the viewer is closed` (on), `Toolbar commands stop and restart the session`
+(on).
 
 ## 6. Menus & context menus
 None.
@@ -300,6 +417,7 @@ None.
 SH-001, SH-006, SH-007, QE-002, QE-004, QE-008, OE-001, OE-006, OE-007, DLG-008.
 
 ## 13. Sources
+- Reference captures (version 22.12, 2026-11-16): `docs/reference-captures/options.md` — O-FRAME, O-TREE and every page transcribed there (Environment ▸ General/Startup/Visual Experience/Accounts/AutoRecover/Documents/Fonts and Colors/Keyboard/Tabs/Windows, Languages ▸ Transact-SQL ▸ General/Scroll Bars/Tabs/IntelliSense, Text Editor ▸ General/Display/Advanced, Query Execution, Query Results, SQL Formatter, SQL Server Object Explorer ▸ Commands/General/Scripting, Designers, Connection Dialog, Output Window, XEvent Profiler).
 - https://learn.microsoft.com/ssms/menu-help/options-environment-general-page
 - https://learn.microsoft.com/ssms/menu-help/options-environment-fonts-and-colors-page
 - https://learn.microsoft.com/ssms/menu-help/options-environment-keyboard-page

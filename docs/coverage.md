@@ -51,7 +51,7 @@ Every Phase 1 scope item from the brief, and the spec that covers it.
 | Scope item | Spec(s) | Covered |
 | --- | --- | --- |
 | Main window shell, title bar, empty state | SH-001 | ✓ |
-| Menu bar, every menu and item | SH-002 | ✓ (large best-guess share, OQ-002) |
+| Menu bar, every menu and item | SH-002 | ✓ (captured from version 22.12, `reference-captures/menus.md`) |
 | Standard toolbar, SQL Editor toolbar | SH-003, SH-004 | ✓ |
 | Status bar | SH-005, QE-007 | ✓ |
 | Docking / tabbed window system | SH-006 | ✓ |
@@ -806,14 +806,31 @@ inspected.
 | `unified-settings.gif` | DLG-010, SH-005 |
 | `vertical-connection-dialog.png` | P2-017 |
 
-**What the screenshots do not show** (still open, see `open-questions.md`): the File, Edit,
-View, Query and Window menus; the top of the Tools menu; the end of the tab context menu; the
-context menus of server, table, view, procedure, function and login nodes; the editor context
-menu; the results grid context menu; most Options pages.
+**What the screenshots did not show** was captured directly from the running version 22.12 on
+16–17 Nov 2026: every menu, all Object Explorer context menus, the editor, tab, grid and
+Messages context menus, and the Options and Query Options pages (see "Reference captures"
+below).
 
 ## Known gaps
 
-- **Query Results option pages** and the **Query Options ▸ Advanced/ANSI** pages exist in neither
-  the snapshot nor the live site (OQ-017).
-- **Menus** not covered by screenshots (OQ-002, OQ-011).
-- **Table Designer sub-dialogs**: their pages were removed before the snapshot (OQ-021).
+- **Query Results option pages** and the **Query Options ▸ Advanced/ANSI** pages: resolved by
+  capture (`reference-captures/options.md`).
+- **Menus**: resolved by capture (`reference-captures/menus.md`, `context-menus.md`).
+- **Table Designer sub-dialogs**: captured (`reference-captures/table-designer.md`); behavior
+  after Save remains open (OQ-021).
+
+## Reference captures
+
+Direct observation of the reference app, version 22.12 (build 22.12.12405.243), English UI,
+1920×1080 at 100 %, SQL Server 2025 Developer test instance, 16–17 Nov 2026. Screenshots are kept
+locally in `research/captures/` (git-ignored); the transcriptions are committed.
+
+| File | Captures | Specs |
+| --- | --- | --- |
+| `reference-captures/menus.md` | M-* (all menus and submenus, two contexts) | SH-002, SH-007, SH-001 |
+| `reference-captures/context-menus.md` | C-* (Object Explorer nodes, editor, tab), TB-OE, OE-TREE-*, SHELL-QE-OPEN | OE-001, OE-002, OE-004, OE-006, SH-006, QE-001, QE-007, P2-013, P2-014, P2-016 |
+| `reference-captures/options.md` | O-* (unified settings pages), D-QUERYOPTIONS | DLG-010, QE-008, QE-002, QE-004, RS-002, RS-003, P2-018 |
+| `reference-captures/results-grid.md` | G-* (grid, clipboard, messages, text, file, save dialog) | RS-001…RS-004, QE-003, QE-006, QE-007 |
+| `reference-captures/table-designer.md` | T-* | DLG-008 |
+| `reference-captures/dialogs.md` | D-CONNECT-*, D-FRAME, D-*PROPS, D-NEWDB, D-GENSCRIPTS, D-ABOUT | DLG-001…DLG-009, P2-017, SH-002 |
+| `reference-captures/messages.md` | MSG-* | DLG-001, QE-001, DLG-002, OE-004 |

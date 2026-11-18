@@ -22,8 +22,7 @@ Management, Integration Services Catalogs, SQL Server Agent, XEvent Profiler). V
 screenshots (`research/screenshots/ssms.png`, `object-explorer.png`, `11548_…-16.webp`) confirm
 the same top levels, add a **Query Store** folder after Programmability, show the Tables
 subfolders System Tables, FileTables, External Tables, Graph Tables, and the table children
-Columns, Keys, Constraints, Triggers, Indexes, Statistics. Levels below those, and node text
-formats, are not documented: `UNSPECIFIED (OQ-010)`, best guess below.
+Columns, Keys, Constraints, Triggers, Indexes, Statistics. Node text formats and the levels below were captured from version 22.12 (OE-TREE-TABLE-EXPANDED, OE-TREE-ORDER-EXPANDED, OE-TREE-SERVER-EXPANDED, C-PROC). Children of Tables, in order: System Tables, FileTables, External Tables, Graph Tables, user tables, Dropped Ledger Tables; children of Views: System Views, user views, Dropped Ledger Views. A few deeper folders (database state suffixes, return value of a function) remain `UNSPECIFIED (OQ-010)`.
 
 ```
 🖥 <server> (SQL Server <version> - <login>)
@@ -107,12 +106,14 @@ The tree is one control. Node display text rules:
 | Server | `<typed name> (SQL Server <major.minor.build> - <login>)` | `srv01 (SQL Server 16.0.4135 - sa)` |
 | Database | `<name>`, plus a state suffix in parentheses when not ONLINE or when restricted: `(Restoring...)`, `(Recovery Pending)`, `(Offline)`, `(Read-Only)`, `(Single User)`, `(Emergency)`, `(Suspect)` † | `Archive (Read-Only)` |
 | Schema-scoped object | `<schema>.<name>` | `Sales.Customer` |
-| Column | `<name> (<flags>, <type>, <null|not null>)` where flags = `PK`, `FK`, comma-separated, omitted when none; type includes length/precision (`nvarchar(50)`, `decimal(18,2)`, `varchar(max)`) † | `CustomerID (PK, int, not null)` |
+| Column | `<name> (<flags>, <type>, <null|not null>)` where flags = `PK`, `FK`, comma-separated, omitted when none; type as in DDL with length/precision and no space after the comma (`nvarchar(100)`, `decimal(9,4)`, `nvarchar(max)`, `varbinary(max)`, `datetime2(7)`, `char(1)`); typed XML shows `XML(.)` | `CustomerId (PK, int, not null)`, `CustomerId (FK, int, not null)` |
 | Key | constraint name | `PK_Customer` |
-| Index | `<name> (<Clustered|Non-Clustered|Clustered Columnstore|…>)`, prefixed by `Unique, ` when unique † | `IX_Name (Unique, Non-Clustered)` |
-| Parameter | `<@name> (<type>, <Input|Input/Output>, <No default|Default>)` † | `@Id (int, Input, No default)` |
-| Return value | `Returns <type>` as first child of function Parameters † | `Returns int` |
-| Empty folder | expands to nothing; the expander disappears after the first load | |
+| Index | `<name> (<properties>)`: a clustered primary key shows `(Clustered)`; other indexes show `(Unique, Non-Clustered)` or `(Non-Unique, Non-Clustered)` | `PK_Customer (Clustered)`, `IX_Order_CustomerId (Non-Unique, Non-Clustered)` |
+| Parameter | `<@name> (<type>, <Input|Input/Output>, <No default|Default>)`, in declaration order | `@From (datetime, Input, Default)`, `@Count (int, Input/Output, No default)` |
+| Return value | Procedures: last child of Parameters, `Returns integer`. Functions: `Returns <type>` as a child of Parameters † (not captured) | `Returns integer` |
+| Empty folder | expands to nothing; the expander disappears after the first load (observed on Triggers) | |
+| Loading folder | `<folder name> (expanding...)` while its children load | `Tables (expanding...)` |
+| Constraint, trigger, statistic, user, login, job | bare name | `CK_Customer_Balance`, `TR_Order_Insert` |
 | Filtered folder | `<folder name> (filtered)` (OE-005) | `Tables (filtered)` |
 
 Sort order: folders first in the fixed order shown above, then objects sorted by display text
@@ -211,6 +212,7 @@ None beyond OE-001 §10.
 OE-001, OE-003, OE-005.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/context-menus.md` OE-TREE-TABLE-EXPANDED, OE-TREE-ORDER-EXPANDED, OE-TREE-SERVER-EXPANDED, C-DATABASE (database children), C-PROC (parameter nodes), C-TABLES (Tables children), C-USERS, C-LOGINS.
 - https://learn.microsoft.com/ssms/object/object-explorer
 - https://learn.microsoft.com/ssms/object/manage-objects-by-using-object-explorer
 - https://learn.microsoft.com/ssms/object/hide-system-objects-in-object-explorer

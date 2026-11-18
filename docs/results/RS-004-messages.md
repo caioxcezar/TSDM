@@ -16,17 +16,27 @@ Second tab of the results pane (grid mode). Read-only text view, "Text Results" 
 
 ```
 | ▦ Results | 🗎 Messages |
-| (4 rows affected)
+| Changed language setting to us_english.
+| hello from print
+| Msg 8134, Level 16, State 1, Line 3                        ← red
+| Divide by zero error encountered.                          ← red
+| Msg 208, Level 16, State 1, Line 4                         ← red
+| Invalid object name 'dbo.NoSuchTable'.                     ← red
 |
-| Msg 208, Level 16, State 1, Line 3                         ← red
-| Invalid object name 'dbo.Custmer'.                         ← red
+| (1 row affected)
 |
-| Completion time: 2026-11-15T14:02:11.1234567-03:00
+| Completion time: 2026-11-16T14:26:31.3043396-03:00
 ```
+
+The example is the exact output of G-Q4-ERRORS (shortened). The view uses a monospaced
+(Courier-like) font, black on white, with a text caret; it has its own bottom margin with zoom,
+issue indicator, `Ln/Ch`, `TABS`, line-ending and encoding cells.
 
 `Commands completed successfully.` and the completion-time line are confirmed by a version 22
 screenshot (`research/screenshots/screenshot_20261116_004803.png`: `Completion time:
-2025-09-15T13:08:46.3518770-06:00`). Other formats below are `UNSPECIFIED (OQ-035)` best guess.
+2025-09-15T13:08:46.3518770-06:00`). Row counts, error headers, informational lines, cancellation and the completion line were
+captured from version 22.12 (G-Q1-MESSAGES … G-Q6-CANCELLED). Rows still marked † were not
+observed (`UNSPECIFIED (OQ-035)`).
 
 ## 5. Controls
 
@@ -36,25 +46,28 @@ screenshot (`research/screenshots/screenshot_20261116_004803.png`: `Completion t
 | Error lines | Rendered in red (light theme) / light red (dark theme). Double-click moves the editor caret to the reported line and selects the line. |
 
 ## 6. Menus & context menus
-`Copy` · `Select All` · `---` · `Save Results As...` (saves the messages text, default
-`Messages.txt` †) · `---` · `Print...`.
+The reference (G-MSG-CTX) shows the text editor's menu: `Cut` (Ctrl+X) · `Copy` (Ctrl+C) ·
+`Paste` (Ctrl+V) · `Show Clipboard History` · `Duplicate` · `Delete` · `---` · `Save Results As...`
+· `---` · `Page Setup...` · `Print...`, even though the pane is read-only. TSDM shows `Copy` ·
+`Select All` · `---` · `Save Results As...` (default name `Messages.txt` †) · `---` ·
+`Page Setup...` · `Print...`.
 
 ## 7. Behavior
 
 ### Message kinds and formats
 | Event | Text |
 | --- | --- |
-| Statement affected/returned rows (NOCOUNT off) | `(1 row affected)` or `(<n> rows affected)`, followed by a blank line |
+| Statement affected/returned rows (NOCOUNT off) | `(1 row affected)`, `(0 rows affected)` or `(<n> rows affected)` with no digit grouping (`(1500 rows affected)`); preceded and followed by a blank line |
 | Batch with no row counts and no output | `Commands completed successfully.` |
-| PRINT / RAISERROR severity ≤ 10 | the message text as-is, black |
-| Error (severity ≥ 11) | two red lines: `Msg <number>, Level <severity>, State <state>, Line <editor line>` then the message text. With a procedure: `Msg <n>, Level <l>, State <s>, Procedure <name>, Line <line>` (line inside the procedure, not translated) |
+| PRINT / RAISERROR severity ≤ 10 / informational (`Changed language setting to us_english.`) | the message text as-is, black, no blank line before or after |
+| Error (severity ≥ 11) | two red lines, no blank line between consecutive errors; `RAISERROR` with a message text reports `Msg 50000`: `Msg <number>, Level <severity>, State <state>, Line <editor line>` then the message text. With a procedure: `Msg <n>, Level <l>, State <s>, Procedure <name>, Line <line>` (line inside the procedure, not translated) |
 | Server name in header | when "Suppress provider message headers" is off, lines are prefixed by the provider name † |
 | SET STATISTICS IO / TIME output | as sent by the server, black |
 | `GO n` loops | `Beginning execution loop` / `Batch execution completed <n> times.` |
-| Cancel | `Query was canceled by user.` |
+| Cancel | `Query was canceled by user.` in black, and **no** completion-time line; result sets returned before the cancel are discarded and only the Messages tab is shown (G-Q6-CANCELLED) |
 | Timeout | timeout text (QE-003) in red |
 | Connection lost | driver error text in red |
-| End of run (option "Show completion time", default on) | blank line, `Completion time: <ISO 8601 local time with offset, 7 fractional digits>` |
+| End of run (option "Show completion time", default on) | blank line, `Completion time: yyyy-MM-ddTHH:mm:ss.fffffff±hh:mm` (local time). In text mode two blank lines precede it (RS-003) |
 
 ### Rules
 1. Messages appear in arrival order across batches, appended live.
@@ -62,7 +75,9 @@ screenshot (`research/screenshots/screenshot_20261116_004803.png`: `Completion t
    starting line of the batch − 1 (+ start line of the selection − 1 when a selection ran).
 3. Double-click on either line of an error navigates to that line; if the text changed since
    execution, navigation goes to the same line number anyway.
-4. Grid mode: the tab always exists after a run. Text mode: messages are inline (RS-003) unless
+4. Grid mode: the Messages tab always exists after a run; the Results tab exists only when at
+   least one result set was returned (G-Q5-SYNTAX shows only `Messages`). When a run reports
+   errors, the Messages tab is selected automatically; otherwise Results is selected. Text mode: messages are inline (RS-003) unless
    separated by option.
 5. The tab title stays `Messages`; when a run produced errors and the Results tab is active, the
    Messages tab shows a small red dot † until viewed.
@@ -88,6 +103,8 @@ None.
 - [ ] Selecting from a missing table shows a red `Msg 208, Level 16, State 1, Line <n>` header and the message on the next line.
 - [ ] With the failing statement on editor line 7 inside the second batch, the header says `Line 7`.
 - [ ] Double-clicking the error moves the caret to that line in the editor.
+- [ ] A batch with an error and a result set selects the Messages tab automatically and the editor status bar shows `Query completed with errors.`.
+- [ ] Cancelling a running batch shows `Query was canceled by user.` with no completion-time line.
 - [ ] An error raised inside a stored procedure includes `Procedure <name>`.
 - [ ] `SET NOCOUNT ON` suppresses the rows-affected lines.
 - [ ] The last line is `Completion time: …` in ISO 8601 with the local UTC offset; turning the option off removes it.
@@ -98,6 +115,7 @@ None.
 QE-003, QE-006, QE-008.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/results-grid.md` G-Q1-MESSAGES, G-Q2-MESSAGES, G-Q3-MESSAGES, G-Q4-ERRORS, G-Q5-SYNTAX, G-Q6-CANCELLED, G-MSG-CTX.
 - https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio
 - https://learn.microsoft.com/ssms/quickstarts/ssms-connect-query-sql-server (Results and Messages tabs screenshot)
 - https://learn.microsoft.com/sql/tools/sqlcmd/edit-sqlcmd-scripts-query-editor (rows-affected message example)

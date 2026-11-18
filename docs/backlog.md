@@ -69,6 +69,8 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | S-31 | `.desktop` file and MIME registration for `.sql` / `.sqlplan` | SH-001 | 1 | should | S-27 | S |
 | S-32 | Presenter mode (View ▸ Presenter Mode, Ctrl+Shift+F5) | SH-001, SH-002 | 1 | could | S-28 | S |
 | S-33 | Tab context menu v22 items and Ctrl+W close rule | SH-006, SH-007 | 1 | should | S-17, S-21 | S |
+| S-34 | Window menu pane commands: Next Pane, Previous Pane, Show Results Pane, Restore Closed Tab | SH-002, SH-006 | 1 | should | S-05, Q-17 | S |
+| S-35 | Named window layouts: Save, Apply, Manage Window Layouts | SH-002, SH-006 | 1 | could | S-18 | M |
 
 ## Epic 2: Connection
 
@@ -185,13 +187,16 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | Q-38 | Reconnect on execute after connection loss | QE-003 | 1 | should | Q-11, Q-13 | S |
 | Q-39 | Rename Tab for unsaved query tabs | QE-001 | 1 | should | Q-01, S-17 | S |
 | Q-40 | Editor margin bar: zoom, issues, Ln/Ch, selection size, whitespace, line endings, encoding | QE-002 | 1 | must | Q-02, Q-04 | M |
+| Q-41 | Edit ▸ Advanced line commands: move lines, toggle line/block comment, sort and join lines, expand selection, word wrap toggle | QE-002, SH-002 | 1 | should | Q-07 | M |
+| Q-42 | Edit ▸ Advanced ▸ Set End of Line Sequence, Set Indentation, Set Encoding | QE-001, QE-002, SH-002 | 1 | should | Q-40 | S |
+| Q-43 | Multiple carets (Edit ▸ Multiple Carets) | QE-002, SH-002 | 1 | could | Q-25 | M |
 
 ## Epic 5: Results
 
 | # | Issue title | Spec ID(s) | Phase | Priority | Depends on | Size |
 | --- | --- | --- | --- | --- | --- | --- |
 | R-01 | Virtualized results grid: headers, row numbers, streaming | RS-001 | 1 | must | Q-17, Q-18 | L |
-| R-02 | Cell rendering by data type, NULL display | RS-001 | 1 | must | R-01 | M |
+| R-02 | Cell rendering by data type (locale-aware money/float), NULL display | RS-001 | 1 | must | R-01 | M |
 | R-03 | Selection model (cells, rows, columns, multi-range, keyboard) | RS-001 | 1 | must | R-01 | M |
 | R-04 | Column resize, auto-fit, data-type tooltip | RS-001 | 1 | must | R-01 | S |
 | R-05 | Multiple result sets layout with splitters | QE-006, RS-001 | 1 | must | R-01 | M |
@@ -232,7 +237,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | D-18 | Login dialog: User Mapping | DLG-007 | 1 | must | D-16 | L |
 | D-19 | Options document tab: category tree, scrolling page, search, immediate apply, Edit settings as JSON | DLG-010 | 1 | must | F-03, S-12 | L |
 | D-41 | Options: Fonts and Colors | DLG-010 | 1 | must | D-19, Q-03 | M |
-| D-20 | Options: Environment (General incl. startup and theme, Connection Dialog, Tabs and Windows) | DLG-010 | 1 | must | D-19 | M |
+| D-20 | Options: Environment (General, Startup, Visual Experience, Connection Dialog, Tabs, Windows) | DLG-010 | 1 | must | D-19 | M |
 | D-21 | Options: Keyboard page with rebinding and Query Shortcuts | DLG-010, SH-007 | 1 | must | D-19, S-21 | L |
 | D-22 | Delete Object dialog | DLG-011 | 1 | must | D-01, O-14 | M |
 | D-23 | Options: Text Editor pages | DLG-010 | 1 | should | D-19, Q-08 | M |
@@ -253,6 +258,8 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | D-38 | Generate Scripts: data scripting (INSERT statements) | DLG-009 | 1 | should | D-36 | L |
 | D-39 | Login dialog: Securables page | DLG-007 | 1 | should | D-16 | L |
 | D-40 | Permissions pages for server, database and table | DLG-003, DLG-004, DLG-006 | 1 | could | D-39 | M |
+| D-44 | Options: Environment ▸ Documents (external change detection and reload, line-ending check, save encoding) | DLG-010, QE-001 | 1 | should | D-19, Q-04 | M |
+| D-45 | Options: Environment ▸ AutoRecover and backup of unsaved query files | DLG-010, QE-001 | 1 | could | D-44 | M |
 
 ## Epic 7: Phase 2
 
@@ -319,6 +326,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | P-62 | Entra Password, Service Principal, Managed Identity and Default authentication | DLG-001 | 2 | should | C-13 | M |
 | P-63 | SQL formatter engine: parse and format selection or document | P2-018 | 2 | should | Q-02 | L |
 | P-64 | SQL formatter settings, `.editorconfig` overrides, format on save | P2-018, DLG-010 | 2 | should | P-63, D-19 | M |
+| P-65 | Query Options: Results ▸ Multiserver page | QE-008, P2-004 | 2 | could | Q-21 | S |
 
 ## Suggested order
 

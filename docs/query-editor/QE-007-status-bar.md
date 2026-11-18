@@ -30,32 +30,34 @@ background.
 
 | # | Panel | Type | Content | Default | Behavior |
 | --- | --- | --- | --- | --- | --- |
-| 1 | State | icon + label, stretches | see state table | `Connected.` | Tooltip repeats the text. |
+| 1 | State | icon + label, stretches | see state table | `Connected. (1/1)` | Tooltip repeats the text. |
 | 2 | Server | lock icon + label | `<server name> (<major.minor> <level>)`, e.g. `srv01 (16.0 RTM)` | — | The lock icon appears when the connection is encrypted (shown in every version 22 screenshot of an encrypted connection). Tooltip: full version string. Elided at 30 chars with `...` at the end. |
 | 3 | Login | label | `<login> (<spid>)` | — | Elided in the middle (screenshot shows `…userconnect...`). |
 | 4 | Database | label | current database | — | Updates on database change. |
 | 5 | Elapsed | label | `hh:mm:ss` | `00:00:00` | Counts up every second while executing; final value after completion. |
-| 5a | Grid position | label | `Row: <n>, Col: <n>` | hidden | Shown while a results grid has focus; 1-based row and column of the current cell (version 22 screenshots). |
-| 6 | Rows | label | `<n> rows` | `0 rows` | Total rows returned by all result sets of the last/current run. |
+| 5a | Grid position | label | `Row: <n>, Col: <n>` | `Row: 0, Col: 0` | Always shown; 1-based row and column of the current cell of the last focused grid (`Row: 2, Col: 3` after clicking that cell); `Row: 0, Col: 0` before any result (SHELL-QE-OPEN, G-Q1). |
+| 6 | Rows | label | `<n> rows` | `0 rows` | Total rows returned by all result sets of the last/current run, formatted with the locale's digit grouping (`1.500 rows` on pt-BR, G-Q3-RESULT). |
 
 Panels are separated by thin vertical lines. Which panels show is configurable (DLG-010 ▸ Text
 Editor ▸ Editor Tab and Status Bar †): show status bar; display server name, database name, login
 name; execution time shows `Elapsed` (default) or `End` (wall-clock completion time); status bar
-location `Bottom` (default) or `Top`. `UNSPECIFIED (OQ-017)`.
+location `Bottom` (default) or `Top`. `UNSPECIFIED (OQ-020)`: this page is not in the version
+22.12 unified settings tree, so the options come from older documentation.
 
 ### State panel values
 | State | Icon | Text |
 | --- | --- | --- |
-| Connected, idle, nothing run yet | plug | `Connected.` † |
+| Connected, idle, nothing run yet | plug | `Connected. (1/1)` (SHELL-QE-OPEN; the counter is connected/total connections of the editor) |
 | Disconnected | unplugged | `Disconnected.` |
 | Connecting | spinner | `Connecting...` † |
-| Executing | spinner | `Executing query...` |
-| Cancel requested | spinner | `Cancelling query...` † |
+| Executing | spinner | `Executing query...` (G-Q3-EXECUTING) |
+| Cancel requested | spinner | `Cancelling query...` † (not observed; may not exist) |
 | Success | green check | `Query executed successfully.` |
-| Errors | warning | `Query completed with errors.` |
-| Canceled | warning | `Query was canceled by user.` † |
+| Errors | yellow warning triangle | `Query completed with errors.` (G-Q4-ERRORS) |
+| Canceled | red circle-x | `Query canceled.` (G-Q6-CANCELLED; the Messages tab says `Query was canceled by user.`) |
 
-`Query executed successfully.` is confirmed by the version 21 and 22 screenshots; the rest are
+Captured in version 22.12 except `Connecting...` and `Cancelling query...` (no intermediate
+cancel text was seen: the panel switched straight to `Query canceled.`), which stay
 `UNSPECIFIED (OQ-005)`.
 
 ## 6. Menus & context menus
@@ -114,6 +116,7 @@ None.
 QE-001, QE-003, QE-005, DLG-001.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/context-menus.md` SHELL-QE-OPEN; `results-grid.md` G-Q1, G-Q3-EXECUTING, G-Q3-RESULT, G-Q4-ERRORS, G-Q6-CANCELLED.
 - https://learn.microsoft.com/ssms/scripting/status-bar-database-engine-query-editor
 - https://learn.microsoft.com/ssms/quickstarts/ssms-connect-query-sql-server (screenshot `query-results.png`)
 - https://learn.microsoft.com/ssms/f1-help/connect-to-server-connection-properties-page-database-engine (Use custom color)

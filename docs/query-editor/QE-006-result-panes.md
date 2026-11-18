@@ -41,8 +41,9 @@ to Text. Should for Results to File and Client Statistics.
 
 ### Tab order (left to right; tabs appear only when they have content)
 `Results` · `Messages` · `Client Statistics` · `Execution plan` (P2-001) · `Live Query
-Statistics` (P2-001). Tabs are at the **top** of the results pane by default (the screenshot
-shows this); option to place them at the bottom †.
+Statistics` (P2-001). Tabs are at the **top left** of the results pane, each with a small icon (grid icon for
+Results, page icon for Messages), 18 px high (G-Q1). The option to place them at the bottom †
+was not found in version 22.12 Options; TSDM omits it.
 
 ## 5. Controls
 
@@ -56,8 +57,9 @@ shows this); option to place them at the bottom †.
 
 ## 6. Menus & context menus
 - Grid: RS-001/RS-002.
-- Text results and Messages: `Copy` (Ctrl+C), `Select All` (Ctrl+A), `Save Results As...`,
-  `Find...` †, `Print...`.
+- Text results and Messages: `Copy` (Ctrl+C), `Select All` (Ctrl+A), `---`, `Save Results As...`,
+  `---`, `Page Setup...`, `Print...` (the reference shows the text editor's editing items too;
+  RS-004 §6).
 - Query ▸ Results To ▸ and editor context menu ▸ Results To ▸: `Results to Text` (Ctrl+T),
   `Results to Grid` (Ctrl+D), `Results to File` (Ctrl+Shift+F).
 
@@ -80,7 +82,8 @@ shows this); option to place them at the bottom †.
 1. Grids are stacked top to bottom in arrival order, across all batches of the run. (The live
    page says each result set appears "in its own grid"; screenshots of multi-result runs show
    stacked grids in one Results tab.)
-2. Layout rule †: with 1 result set it fills the tab. With n > 1, each grid gets
+2. Layout rule (G-Q2-RESULT: three sets on a 300 px pane got ≈ 120 px each): with 1 result set
+   it fills the tab. With n > 1, each grid gets
    `max(120 px, available / n)`; when the sum exceeds the tab height the tab scrolls vertically
    and each grid keeps its own scrollbars. Splitters adjust individual heights.
 3. A result set with zero rows still shows its column headers.
@@ -88,15 +91,20 @@ shows this); option to place them at the bottom †.
    result sets are discarded: `The query has exceeded the maximum number of result sets that can
    be displayed in the results grid. Only the first 100 result sets are displayed in the grid.`
 
-### Which tab is active after a run †
+### Which tab is active after a run (G-Q1 … G-Q6)
 | Situation | Active tab |
 | --- | --- |
-| Grid mode, ≥1 result set | Results |
-| Grid mode, no result set (DML, DDL, PRINT only) | Messages |
-| Any error and no result set | Messages |
-| Any error with result sets | Results (option "Switch to results tab after the query executes" default on; Messages is flagged) |
-| Text mode | Results |
+| While executing | Messages (already shown, empty until messages arrive); Results appears with the first result set |
+| Grid mode, ≥1 result set, no error | Results |
+| Grid mode, no result set (DML, DDL, PRINT only) | Messages; no Results tab is shown |
+| Any error and no result set | Messages; no Results tab |
+| Any error with result sets | **Messages** (G-Q4-ERRORS) |
+| Cancelled | Messages; only that tab when no result set was received |
+| Text mode | Results (the only tab) |
 | Parse | Messages |
+
+"Switch to results tab after the query executes" (default off) applies only with "Display
+results in a separate tab".
 
 ### Streaming
 Rows appear while the query runs: the grid appends in chunks (every 200 ms or 500 rows †) and
@@ -155,6 +163,7 @@ Temp files honor `$XDG_CACHE_HOME` and `$TMPDIR`; they are created with mode 060
 QE-001, QE-003, RS-001, RS-002, RS-003, RS-004, DLG-010.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/results-grid.md` G-Q1-RESULT-LEFT, G-Q2-RESULT, G-Q3-EXECUTING, G-Q4-ERRORS, G-Q5-SYNTAX, G-Q6-CANCELLED, G-TEXT-RESULT, G-MSG-CTX; `options.md` Query Results ▸ Results to Grid.
 - https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio (results to text/grid/file, client statistics)
 - https://learn.microsoft.com/ssms/quickstarts/ssms-connect-query-sql-server (screenshots `query-results.png`, `results.png`)
 - https://learn.microsoft.com/ssms/menu-help/options-environment-fonts-and-colors-page (Grid Results, Text Results display items)

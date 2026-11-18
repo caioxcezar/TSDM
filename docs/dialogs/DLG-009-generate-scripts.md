@@ -20,20 +20,25 @@ Options**, **Summary**, **Save Scripts**.
 ### Introduction
 ```
 | Generate scripts for database objects.                                   |
-| This wizard generates scripts for database objects. The steps are:       |
-|   • Select database objects.                                             |
-|   • Specify scripting or publishing options.                             |
-|   • Review your selections.                                              |
-|   • Generate script and save or publish it.                              |
+| This wizard generates a script of selected database objects. The scripts |
+| can be saved for later use in creating databases.                        |
+| There are four steps to complete this wizard:                            |
+|   1. Select database objects.                                            |
+|   2. Specify scripting options.                                          |
+|   3. Review your selections.                                             |
+|   4. Generate scripts, then save them.                                   |
+|              [database] → [script]  (picture)                            |
+| To begin the script generation process, click Next.                      |
 | [ ] Do not show this page again.                                         |
 ```
-(Wording is TSDM's own summary of four steps.)
+(Captured text, D-GENSCRIPTS; the reference's sentence ends "…in an instance of the Database
+Engine", which TSDM shortens.)
 
 ### Choose Objects
 ```
 | Select the database objects to script.                                   |
-| ( ) Script entire database and all database objects                      |
-| (•) Select specific database objects                                     |
+| (•) Script entire database and all database objects   (default)         |
+| ( ) Select specific database objects   (tree below enabled when chosen)  |
 | +----------------------------------------------------------------------+ |
 | | ⊞ [x] Tables                                                         | |
 | | ⊞ [ ] Views                                                          | |
@@ -54,7 +59,7 @@ Options**, **Summary**, **Save Scripts**.
 ```
 | Specify how scripts should be saved.                                     |
 | +----------------------------------------------------------------------+ |
-| | (•) Save as script file                              [ Advanced ]    | |
+| | ( ) Save as script file                              [ Advanced ]    | |
 | |       Files to generate:  (•) Single script file                     | |
 | |                           ( ) One script file per object             | |
 | |       File name: [~/Documents/script.sql               ] [...]       | |
@@ -64,8 +69,11 @@ Options**, **Summary**, **Save Scripts**.
 | | ( ) Open in new query window                                         | |
 | +----------------------------------------------------------------------+ |
 ```
-The reference lists a first option "Save as notebook" (a notebook file for a companion tool);
-TSDM omits it, because notebooks belong to a separate tool (out of scope).
+Captured (D-GENSCRIPTS): the reference lists first `Save as notebook` (with `File name:` and
+`...`), then `Save as script file`, `Save to clipboard`, `Open in new query window`. **No radio is
+selected when the page opens**, so `Next >` stays disabled until the user picks one; the file
+name defaults to `C:\Users\<user>\Documents\script.sql`. TSDM omits Save as notebook (separate
+tool, out of scope).
 
 ### Advanced Scripting Options (modal sub-dialog, from the screenshot)
 ```
@@ -87,9 +95,10 @@ TSDM omits it, because notebooks belong to a separate tool (out of scope).
 ```
 
 ### Summary
-Tree, expandable: `Source Database: <name>`; `Options` ▸ `Target Location` ▸ file path /
-Clipboard / New Query Window; `General` ▸ changed options; `Table/View Options`;
-`Objects` ▸ by type ▸ object names (or "All objects").
+Caption `Review your selections.` and an expandable tree (captured):
+`Source` ▸ `Server: <server>`, `Database: <db>`, `Selected Objects: Entire database and all
+database objects` (or the chosen objects); `Target` ▸ `Destination: Save to new query window`
+(or the file path / clipboard); `Options` ▸ `General`, `Table/View Options` (collapsed).
 
 ### Save Scripts
 Execution page (DLG-002 §7.11): grid `Action | Result`, rows `Getting the list of objects from
@@ -101,15 +110,15 @@ to new query window`; buttons `Save Report`, `Finish`.
 ### Choose Objects
 | Control | Type | Default | Behavior |
 | --- | --- | --- | --- |
-| Script entire database and all database objects | radio | selected | Scripts everything including the `CREATE DATABASE` statement. Disables the tree. |
+| Script entire database and all database objects | radio | selected | Scripts everything including the `CREATE DATABASE` statement. Disables the tree and the Select All / Deselect All buttons. |
 | Select specific database objects | radio | — | Enables the tree. Preselected when the wizard was started with objects selected in OED †. |
-| Object tree | tri-state check tree | all unchecked | Top level = object types that have at least one object: Tables, Views, Stored Procedures, User-Defined Functions, User-Defined Data Types, User-Defined Table Types, DDL Triggers, Xml Schema Collections, Schemas, Sequences †, Synonyms †, Users, Database Roles, Application Roles, FullText Catalogs (list only). Children = `schema.name` sorted. Checking a type checks all children. |
+| Object tree | tri-state check tree | all unchecked | Top level = object types that have at least one object (captured on the test database: `Tables`, `Views`, `Stored Procedures`, `User-Defined Functions`, `Users`). Other types when present: User-Defined Data Types, User-Defined Table Types, DDL Triggers, Xml Schema Collections, Schemas, Sequences †, Synonyms †, Database Roles, Application Roles, FullText Catalogs (list only). Children = `schema.name` sorted. Checking a type checks all children. |
 | Select All / Deselect All | buttons | — | Next is disabled until at least one object is checked (documented). |
 
 ### Set Scripting Options
 | Control | Type | Default | Enabled when |
 | --- | --- | --- | --- |
-| Save as script file | radio | selected | — |
+| Save as script file | radio | none selected initially (captured); TSDM preselects it | — |
 | Single script file / One script file per object | radios | Single | file target |
 | File name / Directory name | text + `[...]` | `<Documents>/script.sql` | file target. Label becomes `Directory name:` for one-file-per-object; files are named `<schema>.<object>.<Type>.sql`. |
 | Overwrite existing file | check | on | file target |
@@ -129,11 +138,11 @@ to new query window`; buttons `Save Report`, `Finish`.
 | Continue scripting on Error | True/False | False |
 | Convert UDDTs to Base Types | True/False | False |
 | Generate Script for Dependent Objects | True/False | True (entire) / False (specific) |
-| Include Descriptive Headers | True/False | False |
+| Include Descriptive Headers | True/False | True (captured) |
 | Include Scripting Parameters Header | True/False | False |
 | Include system constraint names | True/False | False |
 | Include unsupported statements | True/False | False |
-| Schema qualify object names | True/False | True |
+| Schema qualify object names. (sic, trailing period) | True/False | True |
 | Script Bindings | True/False | False |
 | Script Collation | True/False | False |
 | Script Defaults | True/False | True |
@@ -141,7 +150,7 @@ to new query window`; buttons `Save Report`, `Finish`.
 | Script Extended Properties | True/False | True |
 | Script for Server Version | engine versions | source server's version |
 | Script for the database engine edition | editions | source's |
-| Script for the database engine type | Stand-alone instance / cloud database | source's |
+| Script for the database engine type | Stand-alone instance / cloud database | source's (`Stand-alone instance`) |
 | Script Logins | True/False | False |
 | Script Object-Level Permissions | True/False | False |
 | Script Owner | True/False | False |
@@ -155,16 +164,19 @@ to new query window`; buttons `Save Report`, `Finish`.
 | --- | --- |
 | Script Change Tracking | False |
 | Script Check Constraints | True |
-| Script Data Compression Options | False |
+| Script Data Compression Options | True (captured) |
 | Script Foreign Keys | True |
 | Script Full-Text Indexes | False |
 | Script Indexes | True (entire) / False (specific) |
 | Script Primary Keys | True |
 | Script Triggers | False |
 | Script Unique Keys | True |
+| Script Xml Compression Options | True (captured) |
 
-In TSDM the three "Script for …" target rows are shown read-only (fixed to the source), per
-OE-006 §7.7. Initial values of the other rows come from DLG-010 ▸ Object Explorer ▸ Scripting.
+Values above were captured with "Script entire database" selected (D-GENSCRIPTS Advanced). In
+TSDM the three "Script for …" target rows are shown read-only (fixed to the source), per
+OE-006 §7.7. The wizard's defaults are its own and differ from DLG-010 ▸ Object Explorer ▸
+Scripting (for example Script Indexes is True here and False there).
 
 ## 6. Menus & context menus
 None beyond the property grid menu.
@@ -244,6 +256,7 @@ GO
 DLG-002, OE-006 (scripter), SH-008 (property grid), DLG-010, QE-001.
 
 ## 13. Sources
+- Reference captures (version 22.12, 2026-11-17): `docs/reference-captures/dialogs.md` D-GENSCRIPTS (Introduction, Choose Objects, Set Scripting Options, Advanced Scripting Options, Summary; cancelled before Save Scripts).
 - https://learn.microsoft.com/ssms/scripting/generate-and-publish-scripts-wizard (screenshots `intro.png`, `script-all.png`, `script-specific-objects.png`, `save.png`, `advanced.png`, `summary.png`, `save-scripts-finish.png`)
 - https://learn.microsoft.com/ssms/scripting/generate-scripts-sql-server-management-studio
 - https://learn.microsoft.com/ssms/scripting/objects-supported-by-the-generate-scripts-wizard

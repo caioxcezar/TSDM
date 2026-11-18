@@ -13,8 +13,9 @@ could for Permissions, Change Tracking, Security Predicates/temporal info.
 
 ## 4. Layout
 Task dialog (DLG-002), title `Table Properties - <table name>` (name without schema). Pages in
-order: **General**, **Permissions**, **Change Tracking**, **FileTable** (only for FileTables;
-`could`), **Storage**, **Extended Properties**. The FileTable page shows FileTable name column
+order (captured, D-TABLEPROPS): **General**, **Permissions**, **Change Tracking**, **Storage**,
+**Security Predicates**, **Extended Properties**; **FileTable** appears only for FileTables
+(`could`). Security Predicates (row-level security) is out of scope. The FileTable page shows FileTable name column
 collation, FileTable directory name and FileTable namespace enabled (documented).
 
 Every page except Permissions and Extended Properties is a property grid (SH-008).
@@ -107,6 +108,7 @@ None.
 DLG-002, SH-008, OE-004.
 
 ## 13. Sources
+- Reference capture (version 22.12, 2026-11-17): `docs/reference-captures/dialogs.md` D-TABLEPROPS (General and Storage rows as listed there).
 - https://learn.microsoft.com/sql/relational-databases/tables/table-properties-ssms
 - https://learn.microsoft.com/ssms/visual-db-tools/table-properties-visual-database-tools
 - https://learn.microsoft.com/ssms/property-pages-in-sql-server-management-studio

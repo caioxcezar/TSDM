@@ -45,7 +45,10 @@ None.
    menu shows `Close Ctrl+W`); **Ctrl+M** alone toggles Include Actual Execution Plan and is
    also the first key of the outlining chords, so after Ctrl+M TSDM waits 250 ms for a second
    key and runs the single-key command if none arrives.
-6. **Rebinding.** Every command can be rebound; a binding already in use shows which command
+6. **Ctrl+D.** The version 22 Edit menu shows `Duplicate Ctrl+D` while the Query menu shows
+   `Results to Grid Ctrl+D` (M-EDIT-QE, M-QUERY-RESULTSTO-QE). TSDM binds Ctrl+D to Results to
+   grid only, because it is the documented SQL Editor shortcut; Duplicate has no default binding.
+7. **Rebinding.** Every command can be rebound; a binding already in use shows which command
    holds it and asks before reassigning. "Reset" restores this table.
 
 ### 7.1 Global and window management (M)
@@ -64,6 +67,7 @@ None.
 | Print | Ctrl+P |
 | Exit | Alt+F4 |
 | Close current document | Ctrl+F4; Ctrl+W outside text editors |
+| Restore closed tab | Ctrl+K, Ctrl+Z (Window menu and tab menu, C-TAB) |
 | Close current tool window | Shift+Esc |
 | Full screen toggle | Shift+Alt+Enter |
 | Presenter mode toggle (not rebindable) | Ctrl+Shift+F5 |
@@ -92,7 +96,7 @@ None.
 ### 7.2 Query execution (M)
 | Action | Shortcut |
 | --- | --- |
-| Execute selection, or whole editor when nothing is selected | F5 |
+| Execute selection, or whole editor when nothing is selected | F5; also Ctrl+E and Alt+X (the version 22 Query menu and editor menu display `Alt+X`, M-QUERY-QE) |
 | Parse selection or whole editor | Ctrl+F5 |
 | Cancel the executing query | Alt+Break (Linux: Alt+Pause, and the alternate Alt+End; see section 10) |
 | Display estimated execution plan | Ctrl+L |
@@ -143,7 +147,7 @@ None.
 | Action | Shortcut |
 | --- | --- |
 | Undo | Ctrl+Z (also Alt+Backspace, version 21) |
-| Redo | Ctrl+Shift+Z (version 22); also Ctrl+Y and Shift+Alt+Backspace (version 21) |
+| Redo | Ctrl+Y (shown in the version 22 Edit menu, M-EDIT-NC) and Ctrl+Shift+Z (version 22 shortcut page); also Shift+Alt+Backspace (version 21) |
 | Cut / Copy / Paste | Ctrl+X / Ctrl+C / Ctrl+V (also Shift+Del / Ctrl+Insert / Shift+Insert) |
 | Cycle clipboard ring | Ctrl+Shift+V (S) |
 | Delete char right / left | Delete / Backspace |
@@ -157,6 +161,11 @@ None.
 | Format SQL (selection or document) | Ctrl+K, Ctrl+Q (P2-018) |
 | Transpose line with next | Shift+Alt+T (C) |
 | Delete horizontal white space | Ctrl+K, Ctrl+\ (C) |
+| Move selected lines up / down | Alt+Up / Alt+Down (M-EDIT-ADVANCED-QE) |
+| Toggle line comment / block comment | Ctrl+/ / Ctrl+Shift+/ (M-EDIT-ADVANCED-QE) |
+| Word wrap toggle | Ctrl+E, Ctrl+W |
+| Expand selection / expand selection to line | Shift+Alt+= / Shift+Alt+E (C) |
+| Duplicate line or selection | none (the reference binds Ctrl+D, which TSDM keeps for Results to grid; see rule 6) |
 | Show white space | Ctrl+R, Ctrl+W |
 | Insert/overtype toggle | Insert |
 | Delete all text in the document | Ctrl+Shift+Del (C) |
@@ -184,6 +193,7 @@ None.
 | Quick info | Ctrl+K, Ctrl+I |
 | Parameter info | Ctrl+Shift+Space |
 | Refresh local cache | Ctrl+Shift+R |
+| Switch between automatic and tab-only completion | Ctrl+Alt+Space (M-EDIT-INTELLISENSE-QE) |
 | Jump between syntax pairs | Ctrl+] |
 | Insert snippet | Ctrl+K, Ctrl+X (S) |
 | Surround with | Ctrl+K, Ctrl+S (S) |
@@ -199,7 +209,7 @@ None.
 | Find next / previous | F3 / Shift+F3 |
 | Find next / previous occurrence of selection | Ctrl+F3 / Ctrl+Shift+F3 |
 | Incremental search / reverse | Ctrl+I / Ctrl+Shift+I |
-| Focus the Find box on the Standard toolbar | Ctrl+/ |
+| Next / previous issue in file | Alt+PageDown / Alt+PageUp (M-EDIT-GOTO-QE) |
 | Toggle search up / whole word / wildcard in Find | Alt+F3, B / Alt+F3, W / Alt+F3, P (C) |
 | Stop Find in Files | Alt+F3, S (C) |
 
@@ -276,6 +286,7 @@ passed as typed; quoting is the user's responsibility (TSDM rule; the reference 
 SH-002, DLG-010, QE-002, QE-003.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/menus.md` (shortcut text of every menu row), `context-menus.md` C-TAB, C-EDITOR; `options.md` Environment ▸ Keyboard ▸ Query Shortcuts.
 - https://learn.microsoft.com/ssms/sql-server-management-studio-keyboard-shortcuts (live version 22 page and the repository snapshot)
 - https://learn.microsoft.com/ssms/presenter-mode
 - https://learn.microsoft.com/ssms/scripting/format-t-sql

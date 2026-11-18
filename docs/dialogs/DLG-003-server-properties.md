@@ -22,8 +22,12 @@ Task dialog (DLG-002), title `Server Properties - <server>`. Pages, in order: **
 **Permissions**. (The reference also has Misc Server Settings/FILESTREAM items inside these
 pages; FILESTREAM settings are omitted.)
 
-Pages other than General have, at the bottom, two radio buttons: `(•) Configured values`
-`( ) Running values`. Running shows the values in effect (read-only).
+The Memory, Processors, Connections, Database Settings and Advanced pages have, at the bottom,
+two radio buttons: `(•) Configured values` `( ) Running values` (Security and Permissions do not;
+D-SRVPROPS). Running shows the values in effect (read-only). The General page ends with a yellow
+strip, warning icon and the text `Changes to server properties and settings may affect the
+performance, security, and availability of this SQL Server instance. Before making any such
+changes, consult the product documentation.`
 
 ### General page
 ```
@@ -216,6 +220,7 @@ Default locations: same mechanism with `DefaultData`, `DefaultLog`, `BackupDirec
 DLG-002, SH-008, OE-004.
 
 ## 13. Sources
+- Reference captures (version 22.12, 2026-11-17): `docs/reference-captures/dialogs.md` D-FRAME, D-SRVPROPS (all eight pages).
 - https://learn.microsoft.com/ssms/server-properties/server-properties-window (version 22)
 - https://learn.microsoft.com/ssms/server-properties/general-page, memory-page, processors-page, security-page, connections-page, database-settings-page, advanced-page, permissions-page (version 22)
 - https://learn.microsoft.com/sql/database-engine/configure-windows/server-properties-general-page

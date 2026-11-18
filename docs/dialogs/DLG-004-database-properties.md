@@ -25,7 +25,7 @@ scope.
 | Maintenance | Collation Name |
 
 Size and Space Available are in megabytes (documented), shown as `512.00 MB`; backup dates show
-`None` when never backed up †. Owner is changed on the Files page and collation on the Options
+`None` when never backed up (captured). Owner is changed on the Files page and collation on the Options
 page (documented).
 
 ### Files
@@ -49,7 +49,7 @@ that is always checked and disabled (documented).
 ```
 | Rows                                                                |
 | +-----------+-------+-----------+---------+------------------------+|
-| | Name      | Files | Read-Only | Default | Autogrow All Files †   ||
+| | Name      | Files | Read-Only | Default | Autogrow All Files     ||
 | | PRIMARY   | 1     | [ ]       | [x]     | [ ]                    ||
 | +-----------+-------+-----------+---------+------------------------+|
 |                                         [ Add Filegroup ] [ Remove ]|
@@ -184,6 +184,7 @@ Paths are server paths (see DLG-003 §10). Dates in General use the client local
 DLG-002, SH-008, DLG-005 (autogrowth dialog, server folder picker), OE-004.
 
 ## 13. Sources
+- Reference captures (version 22.12, 2026-11-17): `docs/reference-captures/dialogs.md` D-DBPROPS (pages General, Files, Filegroups, Options, Configurations, Change Tracking, Permissions, Extended Properties, Query Store; Transaction Log Shipping out of scope).
 - https://learn.microsoft.com/sql/relational-databases/databases/database-properties-general-page
 - https://learn.microsoft.com/sql/relational-databases/databases/database-properties-files-page
 - https://learn.microsoft.com/sql/relational-databases/databases/database-properties-filegroups-page

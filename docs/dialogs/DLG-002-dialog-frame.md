@@ -14,8 +14,10 @@ Phase 1. Priority: must.
 ## 4. Layout
 
 ### 4.1 Task dialog (properties and "New …" dialogs)
-Resizable, default 704×632 †, minimum 600×480, non-modal to the main window (several can be
-open; the main window stays usable) †.
+Resizable, with minimize, maximize and close buttons and the object type's icon in the title
+bar (D-FRAME). Default size in the reference ≈ 550×500 at 100 % scaling; TSDM opens at 704×632
+(minimum 600×480) because Linux UI fonts are larger. Non-modal to the main window (several can
+be open) †.
 
 ```
 +-- <Title> ----------------------------------------------------------- [_][□][X] +
@@ -41,14 +43,17 @@ open; the main window stays usable) †.
 +----------------------------------------------------------------------------------+
 ```
 
-Left column 190 px: **Select a page** list (icon + page name; single selection), **Connection**
-panel, **Progress** panel. The "page list on the left, pages on the right" structure is stated
-in the project brief; the Script button is documented (tutorial: Script ▸ Script Action to New
-Query Window / to Clipboard). The Connection and Progress panels are `UNSPECIFIED (OQ-045)` best
-guess.
+Left column (≈ 130 px in the reference; 190 px in TSDM): three stacked panels with gray
+caption bars, **Select a page** (each page with the same small wrench icon; single selection),
+**Connection** (`Server:` + name, `Connection:` + login, and a `View connection properties` link
+with a connection icon), **Progress** (animated circle and `Ready`). All captured from version
+22.12 in the Server, Database, Table, Login and Job Properties dialogs and in New Database and
+Login - New (D-FRAME). Server Properties adds a yellow info strip at the bottom of its General
+page (DLG-003).
 
 ### 4.2 Wizard frame
-Fixed 740×640 †, modal. From the reference screenshots of a wizard:
+Modal, resizable (minimize, maximize, close), default ≈ 543×508 in the reference (Generate
+Scripts, D-GENSCRIPTS); TSDM uses 740×640. Captured layout:
 
 ```
 +-- <Wizard title> ---------------------------------------------- [_][□][X] +
@@ -64,7 +69,8 @@ Fixed 740×640 †, modal. From the reference screenshots of a wizard:
 +-----------------------------------------------------------------------------+
 ```
 Step list on the left: visited steps are links, the current step is highlighted, future steps
-are gray text.
+are gray text. `Finish` stays disabled until the run is possible; `Cancel` on a page before the
+run closes the wizard at once with no confirmation (D-GENSCRIPTS).
 
 ### 4.3 Error box
 Layout from the version 22 screenshot `research/screenshots/ssms-connection-error-certificate-chain.png`:
@@ -80,7 +86,11 @@ Layout from the version 22 screenshot `research/screenshots/ssms-connection-erro
 | [❓ Help ▾] [📋 Copy message] [Show details]                 [ OK ] |
 +--------------------------------------------------------------------+
 ```
-Title = the operation (`Connect to Server`, `Delete Object`, …). Heading = outer failure;
+Title = the operation (`Connect to Server`, `Delete Object`, …) or the product name
+(`Microsoft SQL Server Management Studio`, MSG-ALWAYSON-DISABLED); TSDM uses `TSDM` there.
+Connection errors use the classic frame with an `Error` title and a bottom row of three icon
+buttons (help with drop-down, copy, details); other errors use the links `Copy message` and
+`Show details` (messages.md). Heading = outer failure;
 **Additional information:** = nested chain down to the server message with its error number.
 Footer: `Help ▾` (online help for the error), `Copy message` (copies all text), `Show details`
 (expands technical details: error number, severity, state, procedure, line, stack), `OK`.
@@ -106,16 +116,18 @@ Footer: `Help ▾` (online help for the error), `Copy message` (copies all text)
 | Previous | `< Previous` | not on first page, not executing | |
 | Next | `Next >` | current page valid and not last | |
 | Finish | `Finish` | all required pages valid (may be enabled before the last page) or run complete | Runs with current settings, or closes after completion. |
-| Cancel | `Cancel` | always | Confirms "Are you sure you want to cancel?" only while executing †. |
+| Cancel | `Cancel` | always | Before the run: closes at once, no confirmation (captured). While executing: confirms "Are you sure you want to cancel?" †. |
 | Help | `Help` | always | |
 | Step list | links | visited steps | Jump back to a visited step. |
 
 ## 6. Menus & context menus
-**Script ▾** menu (first two documented; others †):
-1. `Script Action to New Query Window` (Ctrl+Shift+N)
-2. `Script Action to File...` (Ctrl+Shift+F)
-3. `Script Action to Clipboard` (Ctrl+Shift+C)
-4. `Script Action to Job` (Ctrl+Shift+M) — P2-013 only; hidden before.
+**Script ▾** menu (captured, D-FRAME; each row has an icon, no shortcut text):
+1. `Script Action to New Query Window`
+2. `Script Action to File`
+3. `Script Action to Clipboard`
+4. `Script Action to Job` — P2-013 only; hidden before.
+
+TSDM keeps the shortcuts Ctrl+Shift+N / F / C / M for these rows (TSDM addition).
 
 ## 7. Behavior
 1. **Opening.** A task dialog opens its own connection (same parameters as the Object Explorer
@@ -177,6 +189,7 @@ stacking window managers place them sensibly. Position restore is skipped on Way
 SH-008 (property grid), OE-006 (script targets), QE-001.
 
 ## 13. Sources
+- Reference captures (version 22.12, 2026-11-17): `docs/reference-captures/dialogs.md` D-FRAME, D-SRVPROPS, D-DBPROPS, D-TABLEPROPS, D-LOGINPROPS, D-NEWDB, D-JOBPROPS, D-GENSCRIPTS; `messages.md` MSG-CONNECT-NOSERVER, MSG-ALWAYSON-DISABLED.
 - https://learn.microsoft.com/ssms/tutorials/scripting-ssms (Script button on task dialogs; screenshots `scriptdbbackup.PNG`, `scriptactiontoclipboard.png`)
 - https://learn.microsoft.com/ssms/property-pages-in-sql-server-management-studio
 - https://learn.microsoft.com/ssms/menu-help/options-sql-server-object-explorer-commands (remember task dialog position)

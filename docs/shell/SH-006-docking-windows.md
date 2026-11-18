@@ -29,8 +29,11 @@ classic theme; accent color in TSDM themes).
 ```
 | SQLQuery1.sql - srv...(57))* 📌 X | SQLQuery2.sql - srv...(58)) | Object Explorer Details |  … ⚙ |
 ```
-- Tabs on top, left-aligned, newest tab inserted to the **left** † (`UNSPECIFIED (OQ-006)`; an
-  option controls it, DLG-010 Environment ▸ Tabs and Windows).
+- Tabs on top (`Tab layout: Top`), left-aligned, newest tab inserted to the **left**: the
+  option `Insert new tabs to the right of existing tabs` is off by default (O: Environment ▸
+  Tabs ▸ Document Tabs, DLG-010).
+- Tab width between 60 px (`Minimum tab width`) and 215 px (`Maximum tab width`); the selected
+  tab's text is bold (`Bold text on selected tabs`, default on).
 - Active tab shows a pin toggle and a close button; inactive tabs show them on hover.
 - At the far right of the tab strip, `…` lists all documents in the well and `⚙` opens tab
   layout settings (version 22 screenshots).
@@ -60,40 +63,40 @@ translucent preview shows where the window would land.
 
 ## 6. Menus & context menus
 
-### Tool window menu (caption `▾` or right-click caption) — from the reference screenshot
-1. Float
-2. Dock
-3. Dock as Tabbed Document
-4. Auto Hide
-5. Hide
+### Tool window menu (caption `▾`) — C-OE-TITLEMENU
+| # | Item | Shortcut | Notes |
+| --- | --- | --- | --- |
+| 1 | Doc&k | | disabled while docked |
+| 2 | Dock in &Tab Group | | docks the window as a tab of the document well |
+| 3 | &Auto Hide | | |
+| 4 | Move To &New Window | | floats the window |
+| --- | | | |
+| 5 | &Close | Shift+Esc | hides the tool window |
 
-The item matching the current state is disabled (the screenshot shows Dock disabled for a docked
-window).
+The item matching the current state is disabled. Access keys are underlined in this menu.
 
-### Document tab context menu
-Version 22 screenshot (`research/screenshots/tab context menu.png`, cut off after six items)
-shows, in order: `Save <file name>` (Ctrl+S) · `Rename Tab` · `Close` (Ctrl+W) · `Close Other
-Tabs` · `Close All Tabs` · `Close Document Tabs` · … The rest is not visible; rows 7–13 below are
-best guesses from older documentation (`UNSPECIFIED (OQ-006)`).
-
+### Document tab context menu — C-TAB (one unsaved query tab open)
 | # | Item | Shortcut | Notes |
 | --- | --- | --- | --- |
 | 1 | Save `<file name>` | Ctrl+S | |
-| 2 | Rename Tab | | Only for unsaved query tabs (documented, QE-001 §7). |
-| 3 | Close | Ctrl+W, Ctrl+F4 | Ctrl+W is shown on this item in version 22; Ctrl+F4 is documented. |
-| 4 | Close Other Tabs | | |
-| 5 | Close All Tabs | | Includes tool windows docked as tabs. |
-| 6 | Close Document Tabs | | Closes all document tabs only. |
+| 2 | Rename Tab | | Only for unsaved query tabs (QE-001 §7). |
+| 3 | Close | Ctrl+W | Ctrl+F4 also closes (SH-007). |
+| 4 | Close Other Tabs | | disabled with one tab |
+| 5 | Close Tabs to the Right | | disabled when the tab is the last one |
+| 6 | Close All Tabs | | |
+| 7 | Restore Closed Tab | Ctrl+K, Ctrl+Z | disabled until a tab was closed |
 | --- | | | |
-| 7 | Copy Full Path † | | disabled for unsaved documents |
-| 8 | Open Containing Folder | | documented in the templates tutorial; disabled for unsaved documents |
+| 8 | Move To New Window | | floats the document |
+| 9 | Duplicate ▸ | | `could`: opens a second view of the document |
 | --- | | | |
-| 9 | Float † | | |
-| 10 | Pin Tab † | | toggles to Unpin Tab |
+| 10 | Pin Tab | | toggles to Unpin Tab |
 | --- | | | |
-| 11 | New Horizontal Tab Group | | documented; needs ≥2 tabs in the group |
-| 12 | New Vertical Tab Group | | documented |
-| 13 | Move to Next Tab Group / Move to Previous Tab Group | | documented; needs ≥2 groups |
+| 11 | Copy Full Path | | disabled for unsaved documents in TSDM (the reference leaves it enabled) |
+| 12 | Open in File Explorer | | TSDM label `Open Containing Folder`; opens the folder in the desktop file manager; disabled for unsaved documents |
+
+Tab groups (New Horizontal/Vertical Tab Group, Move to Next/Previous Tab Group) do not appear in
+the version 22 Window menu or in the tab menu with a single tab; TSDM offers them in the tab
+menu when the well has at least two tabs (`could`), as in earlier versions.
 
 ## 7. Behavior
 
@@ -120,8 +123,10 @@ best guesses from older documentation (`UNSPECIFIED (OQ-006)`).
 4. Ctrl+Tab shows a navigator overlay with two columns (Active Tool Windows, Active Files);
    holding Ctrl and pressing Tab cycles; releasing Ctrl activates.
 5. Closing a tab follows the save prompt in QE-001.
-6. The tab title is elided in the middle of the server part when longer than 40 characters †;
-   the tooltip always shows the full title (the screenshot shows `SQLQuery3.sql - SQ...T\userconnect (51))*`).
+6. The tab title is elided in the middle with `...` so that the tab fits the maximum tab width
+   (215 px by default); the tooltip always shows the full title. Observed: `SQLQuery1.s...MUser (56))`,
+   `DESKTOP-9O...o.Customer` (SHELL-QE-OPEN, T-DESIGNER). While a query runs the right part
+   is replaced by `Executing...` (`SQLQuery1.s...Executing...*`, G-Q3-EXECUTING).
 
 ### Persistence and reset
 1. On exit the layout (dock tree, sizes, floating positions, auto-hide state, toolbar positions)
@@ -162,7 +167,9 @@ None.
 
 ## 11. Acceptance criteria
 - [ ] Object Explorer can be dragged to the left, right and bottom edges and docks there with a live preview.
-- [ ] The tool window menu shows Float, Dock, Dock as Tabbed Document, Auto Hide, Hide in that order.
+- [ ] The tool window menu shows Dock, Dock in Tab Group, Auto Hide, Move To New Window, ---, Close (Shift+Esc) in that order, with the current state's item disabled.
+- [ ] The document tab menu shows the twelve rows of section 6 in order, with Close Other Tabs and Close Tabs to the Right disabled when only one tab is open.
+- [ ] A new query tab is inserted to the left of existing tabs unless "Insert new tabs to the right" is on.
 - [ ] Clicking the pushpin collapses the window to an edge tab; hovering the tab slides it out over the document well.
 - [ ] Closing a tool window and choosing it in the View menu shows it at its previous dock location.
 - [ ] Two query tabs can be shown side by side with New Vertical Tab Group and merged back with Move to Previous Tab Group.
@@ -176,6 +183,7 @@ None.
 SH-001, SH-002, DLG-010.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/context-menus.md` C-TAB, C-OE-TITLEMENU, SHELL-QE-OPEN; `options.md` Environment ▸ Tabs; `results-grid.md` G-Q3-EXECUTING; `table-designer.md` T-DESIGNER.
 - https://learn.microsoft.com/ssms/understand-sql-server-management-studio-windows-management
 - https://learn.microsoft.com/ssms/tutorials/ssms-configuration (screenshots `windowoptions.png`, `pushpin.png`, `querytabbedoptions.png`, `verticaltabgroup.png`, `mergetabgroups.png`, `resetwindowlayout.png`)
 - https://learn.microsoft.com/ssms/menu-help/options-environment-general-page

@@ -43,13 +43,13 @@ Policy Health icons"), activity monitor (pulse line).
 
 | # | Control | Type | Label / tooltip | Default | Enabled when | Behavior |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Connect | drop-down button with text | `Connect ▾` | — | always | Menu with one entry `Database Engine...` (the reference also lists other server types and a storage type; out of scope). Opens DLG-001. |
+| 1 | Connect | drop-down button with text | `Connect ▾` | — | always | Menu with one entry `Database Engine...` (the reference lists Database Engine..., Analysis Services..., Integration Services..., Reporting Services..., Azure Storage..., Azure-SSIS Integration Runtime..., each with an icon; C-OE-CONNECTMENU). Opens DLG-001. |
 | 2 | Connect Object Explorer | button | `Connect Object Explorer` | — | always | Opens DLG-001 directly. |
 | 3 | Disconnect | button | `Disconnect` | disabled | a node is selected | Disconnects the server that owns the selected node. |
-| 4 | Stop | button | `Stop` | disabled | a tree load is in progress | Cancels the running population query (documented). |
+| 4 | Stop | button | `Stop` | disabled | a tree load is in progress | Cancels the running population query (documented). Drawn red while enabled (TB-OE). |
 | 5 | Filter | button | `Filter` | disabled | selected folder supports filtering | Opens Filter Settings (OE-005). Shows a highlighted state when the selected folder has an active filter †. |
-| 6 | Refresh | button | `Refresh` | disabled | a node is selected | Reloads the selected node's children (F5). |
-| 7 | Group by Schema | toggle | `Group by Schema` | off (default set in DLG-010 ▸ Object Explorer ▸ General) | a server is connected | OE-002 §7. `should`. |
+| 6 | Refresh | button | `Refresh (F5)` | disabled | a node is selected | Reloads the selected node's children (F5). |
+| 7 | Group by Schema | toggle | `Group by schema` (tooltip, lower-case s) | off (default set in DLG-010 ▸ Object Explorer ▸ General) | a server is connected | OE-002 §7. `should`. |
 | 8 | Activity Monitor | button | `Activity Monitor` | hidden until P2-002 | server node context | Opens Activity Monitor for the selected node's server. |
 | 9 | Tree | tree view, single selection | — | empty | — | OE-002. |
 
@@ -73,7 +73,7 @@ Policy Health icons"), activity monitor (pulse line).
 
 ### Lazy loading
 1. A folder's children are queried the first time it is expanded (documented). While loading,
-   the folder shows one placeholder child `(expanding...)` † and Stop is enabled.
+   the folder's own text gains the suffix ` (expanding...)` (for example `Tables (expanding...)`, C-TABLES) and Stop is enabled; no placeholder child is added.
 2. The UI stays responsive; other nodes can be selected and expanded during a load.
 3. Stop cancels the query; the folder shows what was loaded so far. Later actions such as
    filtering act only on that partial list until the folder is refreshed (documented).
@@ -158,6 +158,7 @@ On connect: the session facts batch in DLG-001 §9. Per-folder queries: OE-002 �
 SH-006, DLG-001, OE-002, OE-003, OE-004, OE-005.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/context-menus.md` TB-OE (toolbar tooltips), C-OE-CONNECTMENU, C-OE-TITLEMENU, C-TABLES (expanding suffix).
 - https://learn.microsoft.com/ssms/object/object-explorer
 - https://learn.microsoft.com/ssms/object/manage-objects-by-using-object-explorer
 - https://learn.microsoft.com/ssms/object/open-and-configure-object-explorer

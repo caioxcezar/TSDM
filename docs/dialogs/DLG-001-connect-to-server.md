@@ -15,10 +15,13 @@ interactive (MFA) authentication and Additional Connection Parameters. Could for
 Encrypted tab. The other Entra methods are Phase 2 (decision of 16 Nov 2026).
 
 ## 4. Layout
-Modal dialog, fixed width 480 px. Collapsed height 330 px (no tab strip, Login fields only);
-expanded height 520 px (tab strip visible). The banner area at the top shows the text **TSDM**
-in large type and a subtitle "Database Engine" on a plain band, in place of the reference app's
-product banner.
+Modal dialog, not resizable, close button only (title `Connect to Server` with a small
+connection icon). Captured reference size: ≈ 476×510 expanded, ≈ 476×343 collapsed
+(D-CONNECT-CLASSIC, D-CONNECT-CLASSIC-COLLAPSED); TSDM uses 480×520 and 480×330. Collapsed: no
+tab strip and no Connection Security group, only Server type, Server name, Authentication, User
+name, Password, Remember password, a rule and the buttons. The banner shows the product name
+centered in large type over a thin accent-colored line (the reference shows `SQL Server` with an
+orange gradient line); TSDM shows **TSDM** and the subtitle "Database Engine".
 
 Version 22 of the reference app ships two dialogs, selectable in its settings (Environment ▸
 Connection Dialog): the modern dialog, which is its default, and the classic dialog specified
@@ -69,7 +72,7 @@ specified separately as P2-017. Every field below is documented for the classic 
 |   [ ] Enable Always Encrypted (column encryption)                        |
 |   [ ] Enable secure enclaves                                             |
 | Enclave attestation ---------------------------------------------------- |
-|   Protocol:   [None                                              ▾]      |
+|   Protocol:   [Host Guardian Service                             ▾]      |
 |   URL:        [                                                   ]      |
 ```
 
@@ -80,7 +83,8 @@ specified separately as P2-017. Every field below is documented for the classic 
 | +----------------------------------------------------------------------+ |
 | | ApplicationIntent=ReadOnly;MultiSubnetFailover=True                  | |  multi-line text box
 | +----------------------------------------------------------------------+ |
-| Note: these values override the selections on the other tabs.            |
+| (Note: Connection string parameters override graphical selections on     |
+| other panels)                                                            |
 ```
 
 ## 5. Controls
@@ -94,7 +98,7 @@ specified separately as P2-017. Every field below is documented for the classic 
 | User name / Login | editable combo | `Login:` for SQL authentication, `User name:` otherwise | last login used for this server | per auth table | Drop-down lists logins previously used with this server. |
 | Password | password box | `Password:` | empty, or filled from the keyring if remembered | per auth table | Masked. Never shown in plain text anywhere. |
 | Remember password | check box | `Remember password` | off | Password enabled | When checked and the connection succeeds, the password is stored in the keyring keyed by server + auth + login. Unchecking and connecting deletes the stored secret. |
-| Encryption | drop-down | `Encryption:` | `Mandatory` | always | Values: `Optional`, `Mandatory`, `Strict (SQL Server 2022 and Azure SQL)`. The reference documents Mandatory as its default since version 20. |
+| Encryption | drop-down | `Encryption:` | `Mandatory` | always | Values: `Mandatory`, `Optional`, `Strict (Minimum SQL 2022 or Azure SQL)` (order and text as captured in the modern dialog, D-CONNECT-ENCRYPT). |
 | Trust server certificate | check box | `Trust server certificate` | off | Encryption ≠ Strict | When on, the server certificate chain is not validated. Forced off and disabled under Strict. |
 | Host name in certificate | text box | `Host name in certificate:` | empty | Encryption ≠ Optional and Trust server certificate off † | Expected certificate CN/SAN when it differs from the server name (DNS alias). Empty = must match server name. |
 | Connect | default button | `Connect` | — | Server name not empty | Starts the connection attempt. |
@@ -139,7 +143,7 @@ the Login tab in version 20 and are not duplicated here.)
 | --- | --- | --- | --- | --- |
 | Enable Always Encrypted | check box | `Enable Always Encrypted (column encryption)` | off | always |
 | Enable secure enclaves | check box | `Enable secure enclaves` | off | first box on |
-| Protocol | drop-down | `Protocol:` | `None` | enclaves on. Values: `None`, `Host Guardian Service`, `Microsoft Azure Attestation`. |
+| Protocol | drop-down | `Protocol:` | `Host Guardian Service` (captured, disabled) | enclaves on. Values: `Host Guardian Service`, `Microsoft Azure Attestation`, `None` †. |
 | URL | text box | `URL:` | empty | Protocol ≠ None |
 
 ### Additional Connection Parameters tab
@@ -167,8 +171,9 @@ the Login tab in version 20 and are not duplicated here.)
 ### Connecting
 1. Validate: Server name required; Login required for methods that need it. Invalid → inline
    message under the field and focus moves there; no server call.
-2. All inputs are disabled, Connect is replaced by a progress label "Connecting..." † and Cancel
-   stays enabled.
+2. All inputs are disabled, a spinner and the label `Connecting...` appear at the bottom left,
+   Connect is disabled and Cancel stays enabled (captured in the modern dialog,
+   D-CONNECT-CONNECTING; the classic dialog was not observed while connecting).
 3. Build connection properties from the tabs, then apply Additional Connection Parameters.
 4. Success: store MRU entry and optional secret, close the dialog, hand the connection to the
    caller (OE adds a server node; an editor attaches).
@@ -192,6 +197,17 @@ the Login tab in version 20 and are not duplicated here.)
 7. **Password expired / must change** (errors 18487, 18488): show a Change Password dialog (new
    password, confirm) and retry with the new password †.
 8. Timeout: after Connection time-out seconds the attempt fails like any other error.
+10. Captured error texts (version 22.12, MSG-CONNECT-NOSERVER, MSG-CONNECT-BADPWD): a
+    non-existent server reports `A network-related or instance-specific error occurred while
+    establishing a connection to SQL Server. The server was not found or was not accessible.
+    Verify that the instance name is correct and that SQL Server is configured to allow remote
+    connections. (provider: Named Pipes Provider, error: 40 - Could not open a connection to SQL
+    Server) (Microsoft SQL Server, Error: 53)` after about 20 s, in a box titled `Error`; a login
+    rejected after the session was established reports `A connection was successfully
+    established with the server, but then an error occurred during the login process. …
+    (Microsoft SQL Server, Error: 233)` followed by `Connection Id <guid> at <UTC time>`. TSDM
+    words its own messages for TCP and Kerberos (no named pipes on Linux) but keeps the
+    `(… Error: <n>)` suffix and the Connection Id line.
 9. Cancel during an attempt aborts it within 1 s and re-enables the form.
 
 ### Duplicate connections
@@ -282,6 +298,7 @@ Connection-level `SET` options are applied by QE-008, not here.
 SH-001. Used by OE-001, QE-005, P2-004.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/dialogs.md` D-CONNECT-CLASSIC, D-CONNECT-CLASSIC-COLLAPSED, D-CONNECT-CLASSIC-AUTH, D-CONNECT-CLASSIC-CONNPROPS, D-CONNECT-CLASSIC-AE, D-CONNECT-CLASSIC-ADDL, D-CONNECT-ENCRYPT, D-CONNECT-CONNECTING; `messages.md` MSG-CONNECT-NOSERVER, MSG-CONNECT-BADPWD; `options.md` Connection Dialog.
 - https://learn.microsoft.com/ssms/f1-help/connect-to-server-login-page-database-engine
 - https://learn.microsoft.com/ssms/f1-help/connect-to-server-connection-properties-page-database-engine
 - https://learn.microsoft.com/ssms/f1-help/connect-to-server-always-encrypted-page-database-engine

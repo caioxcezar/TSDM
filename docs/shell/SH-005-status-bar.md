@@ -48,7 +48,7 @@ None.
    | Idle | `Ready` |
    | Incremental search active | `Incremental Search: <typed text>`; `Incremental Search: <text> (not found)` when nothing matches (documented) |
    | File saved | `Item(s) Saved` † (reverts to `Ready` after 5 s) |
-   | Background operation (tree expanding, scripting, wizard running) | operation text, e.g. `Expanding Databases...`, `Scripting...` † |
+   | Background operation (tree expanding, query running, dialog loading) | stays `Ready`; progress is shown where the work happens (Object Explorer node text `Databases (expanding...)`, editor status bar `Executing query...`, dialog Progress panel) — observed in OE-TREE and G-Q3-EXECUTING |
    | Chord shortcut started | `(Ctrl+K) was pressed. Waiting for second key of chord...` † |
    | Chord second key not bound | `The key combination (Ctrl+K, Ctrl+J) is not a command.` † |
 
@@ -81,6 +81,7 @@ also sent through the freedesktop notification service.
 SH-001, QE-002.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/context-menus.md` C-DATABASES (expanding suffix), `results-grid.md` G-Q3-EXECUTING (main status bar stays Ready).
 - https://learn.microsoft.com/ssms/release-notes-22 (line/column numbers in status bar)
 - https://learn.microsoft.com/ssms/scripting/search-an-active-document-incrementally (status bar texts)
 - https://learn.microsoft.com/ssms/scripting/status-bar-database-engine-query-editor (distinguishes the editor status bar)

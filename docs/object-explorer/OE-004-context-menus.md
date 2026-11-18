@@ -20,48 +20,69 @@ Right-click first selects the node under the pointer.
 Each row below is a menu item. `▸` = submenu. `---` = separator. **Bold** = default action
 (double-click / Enter).
 
-Evidence: the source shows four menus completely: the table node and the Tables folder
-(version 21 screenshots) and the database node with its Tasks submenu and the Indexes folder
-(version 22 screenshots `research/screenshots/object-explorer.png`,
-`11548_…-16.webp`). It mentions single items of others (New Query on server and database; Register; Tasks ▸ Back Up, Shrink ▸ Files,
-Generate Scripts, Import Flat File; Script Database As; Start/Delete on XEvent sessions; View
-Dependencies; Filter). Items of the reference menus that belong to out-of-scope features
-(Start PowerShell, Policies, Facets, Full-Text index, Reports ▸ Custom Reports, Azure items) are
-dropped. Everything not named in this paragraph is `UNSPECIFIED (OQ-011)` and marked †.
+Evidence: every menu below was captured from the running version 22.12 against a
+SQL Server 2025 instance (`docs/reference-captures/context-menus.md`, IDs `C-…`). Object
+Explorer menus are classic menus with no icons and no shortcut text, except the Script … as ▸
+target submenu. Rows that do not apply to the node are disabled, not hidden. Items of the
+reference menus that belong to out-of-scope features (Start PowerShell, Policies, Facets,
+Full-Text index, Reports ▸ Custom Reports, Azure items, data-tier applications, encryption and
+classification wizards) are dropped; each table says what the reference shows.
+
+The reference marks a default action in **bold** only on some nodes: column, key, check
+constraint, trigger, index, statistic, login, user, server role (Properties or Modify), job
+(Properties), Job Activity Monitor (View Job Activity) and XEvent Profiler sessions (Launch
+Session). Tables, views, procedures and functions have no bold item; double-click expands them.
 
 ## 6. Menus & context menus
 
-### 6.1 Server node
+### 6.1 Server node (C-SERVER)
+Reference: Connect... · Disconnect · Register... · --- · New Query · --- · Activity Monitor ·
+--- · Start · Stop · Pause · Resume · Restart · --- · Migrate SQL Server · --- · Policies ▸ ·
+Facets · --- · Start PowerShell · --- · Reports ▸ (Standard Reports ▸, Custom Reports...) · ---
+· Refresh · Properties. No bold item.
+
 | # | Item | Behavior |
 | --- | --- | --- |
 | 1 | Connect... | DLG-001 (adds another server). |
 | 2 | Disconnect | OE-001. |
-| --- | | |
-| 3 | Register... † | P2-004; disabled before. |
+| 3 | Register... | P2-004; disabled before. |
 | --- | | |
 | 4 | New Query | New editor on this server, default database. |
+| --- | | |
 | 5 | Activity Monitor | P2-002; disabled before. |
 | --- | | |
-| 6 | Reports ▸ | P2-016; hidden before. |
+| 6 | Reports ▸ | Standard Reports ▸ (P2-016; hidden before). Custom Reports... is dropped. |
 | --- | | |
 | 7 | Refresh | Re-reads server facts. |
-| 8 | **Properties** | DLG-003. |
+| 8 | Properties | DLG-003. Not bold: double-click on the server expands it. |
 
-Dropped: Start/Stop/Pause/Resume/Restart, Policies, Facets, Start PowerShell, Azure items.
+Dropped: Start/Stop/Pause/Resume/Restart (WMI), Migrate SQL Server, Policies, Facets, Start
+PowerShell.
 
-### 6.2 Databases folder
+### 6.2 Databases folder (C-DATABASES)
+Reference: New Database... · --- · Attach... · Restore Database... · Restore Files and
+Filegroups... · --- · Filter ▸ · --- · Deploy Data-tier Application... · Import Data-tier
+Application... · --- · Start PowerShell · --- · Reports ▸ · --- · Refresh.
+
 | # | Item | Behavior |
 | --- | --- | --- |
 | 1 | New Database... | DLG-005. |
-| 2 | Attach... † | `could`; hidden in phase 1. |
+| --- | | |
+| 2 | Attach... | `could`; hidden in phase 1. |
 | 3 | Restore Database... | P2-012; disabled before. |
+| 4 | Restore Files and Filegroups... | P2-012; disabled before. |
 | --- | | |
-| 4 | Filter ▸ | Filter Settings, Remove Filter (OE-005). |
+| 5 | Filter ▸ | Remove Filter, Filter Settings (OE-005). |
 | --- | | |
-| 5 | Refresh | |
+| 6 | Reports ▸ | Standard Reports ▸ (P2-016; hidden before). |
+| --- | | |
+| 7 | Refresh | |
 
-### 6.3 Database node (user database)
-Version 22 menu (screenshot), in order: New Database... · New Query · Script Database as ▸ · ---
+System Databases folder (C-SYSDATABASES): Restore Database..., Restore Files and Filegroups...,
+---, Reports ▸, ---, Refresh. Database Snapshots folder (C-SNAPSHOTS): Reports ▸, ---, Refresh.
+
+### 6.3 Database node (user database) (C-DATABASE)
+Version 22 menu (captured), in order: New Database... · New Query · Script Database as ▸ · ---
 · Tasks ▸ · --- · Policies ▸ · Facets · --- · Start PowerShell · --- · Azure SQL Managed Instance
 link ▸ · --- · Reports ▸ · --- · Rename · Delete · --- · Refresh · Properties. TSDM drops
 Policies, Facets, Start PowerShell and the cloud link:
@@ -85,16 +106,19 @@ Policies, Facets, Start PowerShell and the cloud link:
 System databases: same menu without Rename and Delete; Tasks limited to Back Up, Shrink,
 Generate Scripts. Double-click on a database expands it.
 
-#### 6.3.1 Database ▸ Tasks
-Version 22 submenu (screenshot), in order: Detach... · --- · Take Offline · Bring Online · --- ·
-Always Encrypted Wizard... · Data Discovery and Classification ▸ · --- · Shrink ▸ · --- ·
-Back Up... · Restore ▸ · --- · Mirror... · Launch Database Mirroring Monitor... · Ship
+#### 6.3.1 Database ▸ Tasks (C-DATABASE-TASKS)
+Version 22 submenu (captured), in order: Detach... · --- · Take Offline · Bring Online · --- ·
+Always Encrypted Wizard... · --- · Data Discovery and Classification ▸ · --- · Shrink ▸
+(Database, Files) · --- · Back Up... · Restore ▸ (Database..., Files and Filegroups...,
+Transaction Log..., Page...) · --- · Mirror... · Launch Database Mirroring Monitor... · Ship
 Transaction Logs... · --- · Generate Scripts... · Generate In-Memory OLTP Migration Checklists ·
 --- · Extract Data-tier Application... · Deploy Database to Microsoft Azure SQL Database... ·
 Export Data-tier Application... · Register as Data-tier Application... · Upgrade Data-tier
-Application... · Delete Data-tier Application... · Create Project from Database... · Import Flat
-File... · (Import Data..., Export Data... follow; documented on the wizard pages, cut off in the
-screenshot). Take Offline and Bring Online are mutually exclusive (one is disabled).
+Application... · Delete Data-tier Application... · --- · Schema Compare · Create Project from
+Database... · --- · Import Flat File... · Import Data... · Export Data... · Copy Database... ·
+--- · Manage Database Encryption... · --- · Database Upgrade ▸. Take Offline and Bring Online
+are mutually exclusive (one is disabled); Restore ▸ Transaction Log... is disabled when the
+database has no backup.
 
 TSDM keeps:
 
@@ -105,7 +129,7 @@ TSDM keeps:
 | 2 | Take Offline | Confirmation with a "Drop all active connections" check box; runs `ALTER DATABASE … SET OFFLINE [WITH ROLLBACK IMMEDIATE]`. Disabled when offline. `should`. |
 | 3 | Bring Online | Runs `ALTER DATABASE … SET ONLINE`. Disabled when online. `should`. |
 | --- | | |
-| 4 | Shrink ▸ | Database..., Files... (`could`). |
+| 4 | Shrink ▸ | Database, Files (no ellipsis in the reference; `could`). |
 | --- | | |
 | 5 | Back Up... | P2-011. |
 | 6 | Restore ▸ | Database..., Files and Filegroups..., Transaction Log... (P2-012). |
@@ -117,22 +141,45 @@ TSDM keeps:
 | 10 | Export Data... | P2-010 (flat-file destination). |
 
 Dropped: encryption and classification wizards, mirroring, log shipping, in-memory checklists,
-data-tier applications, cloud deploy, database projects (out of scope).
+data-tier applications, cloud deploy, database projects, schema compare, Copy Database,
+encryption management, Database Upgrade, Restore ▸ Page... (out of scope).
 
-### 6.4 Tables folder (from the reference screenshot, minus dropped items)
+### 6.4 Tables folder (C-TABLES)
+Reference: New ▸ (Table..., Memory Optimized Table..., Temporal Table ▸ System-Versioned
+Table..., Ledger Table ▸ Updatable / Append-Only Ledger Table..., Graph Table ▸ Node / Edge
+Table..., External Table..., File Table...) · --- · Filter ▸ · --- · Start PowerShell · --- ·
+Reports ▸ (Custom Reports... only) · --- · Refresh.
+
 | # | Item | Behavior |
 | --- | --- | --- |
-| 1 | New ▸ | `Table...` (DLG-008). The reference submenu also lists special table kinds; not carried over. |
-| 2 | Filter ▸ | `Remove Filter` (disabled when no filter), `Filter Settings`. |
+| 1 | New ▸ | `Table...` (DLG-008). The special table kinds are not carried over. |
+| --- | | |
+| 2 | Filter ▸ | `Remove Filter` (disabled when no filter), `Filter Settings` (no ellipsis). |
 | --- | | |
 | 3 | Refresh | |
 
-Views, Stored Procedures, Functions, Synonyms, Users, Schemas, Logins and other object folders
-follow the same shape: `New <Type>...` (or `New ▸`), `Filter ▸`, `---`, `Refresh`. For types
-without a designer, `New <Type>...` opens a query editor containing a CREATE template for that
-type (see OE-006 §9, "new object templates").
+Other object folders follow the same shape: `New <Type>...` (or `New ▸`), `---`, `Filter ▸`,
+`---`, `Refresh`. Captured variants:
 
-### 6.5 Table node (from the reference screenshot, minus dropped items)
+| Folder | Reference items (dropped items omitted) |
+| --- | --- |
+| Views (C-VIEWS) | New View..., Filter ▸, Refresh |
+| Stored Procedures (C-PROCS) | New ▸ (Stored Procedure..., Natively Compiled Stored Procedure...), Filter ▸, Refresh |
+| Functions (C-FUNCTIONS) | New ▸ (Inline Table-valued Function..., Multi-statement Table-valued Function..., Scalar-valued Function...), Refresh — no Filter |
+| Table-valued Functions (C-TVFS) | New Inline Table-valued Function..., New Multi-statement Table-valued Function..., Filter ▸, Refresh |
+| Scalar-valued Functions (C-SCALARS) | New Scalar-valued Function..., Filter ▸, Refresh |
+| Programmability (C-PROGRAMMABILITY) | Refresh |
+
+TSDM drops Natively Compiled Stored Procedure. For types without a designer, `New <Type>...`
+opens a query editor containing a CREATE template for that type (see OE-006 §9, "new object
+templates").
+
+### 6.5 Table node (C-TABLE)
+Reference: New Table... · Design · Select Top 1000 Rows · Edit Top 200 Rows · Script Table as ▸ ·
+View Dependencies · Memory Optimization Advisor · --- · Always Encrypted Wizard... · --- ·
+Full-Text index ▸ · --- · Storage ▸ (Create Partition..., Manage Partition..., Manage
+Compression...) · --- · Policies ▸ · Facets · --- · Start PowerShell · --- · Reports ▸ · --- ·
+Rename · Delete · --- · Refresh · Properties. No bold item.
 | # | Item | Behavior |
 | --- | --- | --- |
 | 1 | New Table... | DLG-008 (empty). |
@@ -142,7 +189,7 @@ type (see OE-006 §9, "new object templates").
 | 5 | Script Table as ▸ | OE-006. |
 | 6 | View Dependencies | Dependencies dialog (6.12). |
 | --- | | |
-| 7 | Storage ▸ † | `Manage Compression...` — `could`; hidden in phase 1. |
+| 7 | Storage ▸ | `Manage Compression...` — `could`; hidden in phase 1. Partition items are dropped. |
 | --- | | |
 | 8 | Rename | In-place edit; `EXEC sp_rename`. |
 | 9 | Delete | DLG-011. |
@@ -153,35 +200,56 @@ type (see OE-006 §9, "new object templates").
 Default action on double-click: expand. (No bold item; Enter on a collapsed table expands it.)
 System tables: no Design, Rename, Delete.
 
-### 6.6 Table child folders and items †
+### 6.6 Table child folders and items (C-COLUMNS … C-STATISTIC)
+TSDM rows below are the captured reference menus minus Always Encrypted Wizard, Start
+PowerShell, Policies, Facets and Reports.
+
 | Node | Items |
 | --- | --- |
 | Columns folder | New Column... (opens DLG-008 with the caret on a new row), ---, Refresh |
-| Column | Modify (DLG-008 with this column selected), Rename, Delete, ---, Refresh, **Properties** (read-only property grid: name, type, length, precision, scale, nullable, identity, computed text, collation, default) |
+| Column (incl. key column) | New Column..., Modify (DLG-008 with this column selected), ---, Rename, Delete, ---, Refresh, **Properties** (read-only property grid: name, type, length, precision, scale, nullable, identity, computed text, collation, default) |
 | Keys folder | New Foreign Key... (DLG-008 ▸ Relationships), ---, Refresh |
-| Key | Modify, Script Key as ▸, Rename, Delete, ---, Refresh |
+| Primary key | Script Key as ▸, **Modify** (DLG-008 ▸ Indexes/Keys), ---, Rename, Delete, ---, Refresh |
+| Unique key | Script Constraint as ▸ (sic: the reference uses "Constraint" here), **Modify**, ---, Rename, Delete, ---, Refresh |
+| Foreign key | New Foreign Key..., Script Key as ▸, **Modify** (DLG-008 ▸ Relationships), ---, Rename, Delete, ---, Refresh |
 | Constraints folder | New Constraint... (DLG-008 ▸ Check Constraints), ---, Refresh |
-| Constraint | Modify, Script Constraint as ▸, Rename, Delete, ---, Refresh |
+| Check constraint | New Constraint..., Script Constraint as ▸, **Modify**, ---, Rename, Delete, ---, Refresh |
+| Default constraint | Script Constraint as ▸, ---, Rename, Delete, ---, Refresh (no Modify, no default action) |
 | Triggers folder | New Trigger... (template in editor), ---, Refresh |
-| Trigger | **Modify** (ALTER script in editor), Script Trigger as ▸, View Dependencies, ---, Enable / Disable, Delete, ---, Refresh |
-| Indexes folder | Version 22 screenshot: New Index ▸ (Clustered Index..., Non-Clustered Index..., Primary XML Index..., Secondary XML Index..., Spatial Index..., Clustered Columnstore Index..., Non-Clustered Columnstore Index..., Vector Index...) · Rebuild All · Reorganize All · Disable All · --- · Filter ▸ · --- · Start PowerShell · --- · Reports ▸ · --- · Refresh. TSDM keeps New Index ▸ (Clustered Index..., Non-Clustered Index..., Clustered Columnstore Index..., Non-Clustered Columnstore Index...; items that cannot apply are disabled, e.g. Clustered Index... when the table already has one), Rebuild All, Reorganize All, Disable All, ---, Filter ▸, ---, Refresh. Each New Index item opens a CREATE INDEX template in a new editor; the reference's New Index dialog is `could`. |
-| Index | Script Index as ▸, ---, Rebuild, Reorganize, Disable, ---, Rename, Delete, ---, Refresh, Properties (read-only grid) |
+| Trigger | New Trigger..., **Modify** (ALTER script in editor), Script Trigger as ▸, View Dependencies, Enable, Disable (the one matching the current state is disabled), ---, Delete, ---, Refresh |
+| Indexes folder (C-INDEXES) | New Index ▸, Rebuild All, Reorganize All, Disable All, ---, Filter ▸, ---, Refresh |
+| Index (C-INDEX-*) | New Index ▸, Script Index as ▸, Rebuild, Reorganize, Disable, ---, Rename, Delete, ---, Refresh, **Properties** (read-only grid). The reference's `Recreate as Columnstore` (disabled, clustered index only) is dropped. |
 | Statistics folder | New Statistics... (template), ---, Refresh |
-| Statistics | Script Statistics as ▸, Delete, ---, Refresh, Properties (read-only grid) |
+| Statistic | New Statistics..., Script Statistic as ▸ (disabled for index statistics), ---, Delete (disabled for index statistics), ---, Refresh, **Properties** (read-only grid) |
+
+New Index ▸ (C-INDEX-NEW) in the reference: Clustered Index..., Non-Clustered Index...,
+Primary XML Index..., Secondary XML Index..., Spatial Index..., Clustered Columnstore Index...,
+Non-Clustered Columnstore Index..., Vector Index..., JSON Index...; items that cannot apply are
+disabled (Clustered Index... when the table already has one; XML/Spatial items without such a
+column). TSDM keeps Clustered Index..., Non-Clustered Index..., Clustered Columnstore Index...,
+Non-Clustered Columnstore Index..., with the same disabling rule. Each opens a CREATE INDEX
+template in a new editor; the reference's New Index dialog is `could`.
 
 Rebuild / Reorganize / Disable show a confirmation listing the index and run
 `ALTER INDEX … REBUILD | REORGANIZE | DISABLE` with progress in a small task dialog.
 
-### 6.7 View node
-New View... (template in editor) · Design † (hidden; View Designer is out of scope) ·
-Select Top 1000 Rows · Edit Top 200 Rows · Script View as ▸ · View Dependencies · --- · Rename ·
-Delete · --- · Refresh · Properties (read-only grid).
+### 6.7 View node (C-VIEW)
+New View... (template in editor) · Design (present in the reference; hidden in TSDM because the
+View Designer is out of scope) · Select Top 1000 Rows · Edit Top 200 Rows · Script View as ▸ ·
+View Dependencies · --- · Rename · Delete · --- · Refresh · Properties (read-only grid). The
+reference also shows Full-Text index ▸ (disabled), Policies, Facets, Start PowerShell, Reports.
+No bold item.
 
-### 6.8 Stored procedure node
+### 6.8 Stored procedure node (C-PROC)
+Reference order: New Stored Procedure... · Modify · Execute Stored Procedure... · Script Stored
+Procedure as ▸ · View Dependencies · Native Compilation Advisor · --- · Policies ▸ · Facets ·
+--- · Start PowerShell · --- · Reports ▸ · --- · Rename · Delete · --- · Refresh · Properties.
+No bold item: double-click expands the procedure to its Parameters folder (OE-002).
+
 | # | Item | Behavior |
 | --- | --- | --- |
 | 1 | New Stored Procedure... | CREATE PROCEDURE template in a new editor. |
-| 2 | **Modify** | New editor with the ALTER script (OE-006, ALTER To ▸ New Query Editor Window). |
+| 2 | Modify | New editor with the ALTER script (OE-006, ALTER To ▸ New Query Editor Window). |
 | 3 | Execute Stored Procedure... | Dialog with a grid of parameters (Parameter, Data Type, Output Parameter, Pass Null Value check, Value); OK opens an editor with a generated `EXEC` batch and runs it. `should`. |
 | 4 | Script Stored Procedure as ▸ | OE-006. |
 | 5 | View Dependencies | 6.12. |
@@ -192,23 +260,32 @@ Delete · --- · Refresh · Properties (read-only grid).
 | 8 | Refresh | |
 | 9 | Properties | Read-only grid + Permissions page (`could`). |
 
-### 6.9 Function node
-New ▸ (Inline Table-valued Function..., Multi-statement Table-valued Function..., Scalar-valued
-Function... → templates) · **Modify** · Script Function as ▸ · View Dependencies · --- · Rename ·
-Delete · --- · Refresh · Properties.
+### 6.9 Function node (C-TVF, C-SCALAR)
+Table-valued function: New Inline Table-valued Function... · New Multi-statement Table-valued
+Function... · Modify · Script Function as ▸ · View Dependencies · --- · Rename · Delete · --- ·
+Refresh · Properties.
+Scalar function: Scalar-valued Function... (the reference label has no "New") · Modify · Script
+Function as ▸ · View Dependencies · --- · Rename · Delete · --- · Refresh · Properties. TSDM labels
+the first row `New Scalar-valued Function...` for consistency. The reference's Native Compilation
+Advisor, Policies, Facets, Start PowerShell and Reports are dropped. No bold item.
 
-### 6.10 Security nodes
+### 6.10 Security nodes (C-SRVSECURITY … C-USER)
 | Node | Items |
 | --- | --- |
+| Server Security folder | New ▸ (Login..., Server Role..., Credential..., Audit..., Server Audit Specification...), ---, Refresh. TSDM keeps Login... and Server Role...; the others are dropped. |
 | Logins folder | New Login... (DLG-007), Filter ▸, ---, Refresh |
-| Login | New Login..., Script Login as ▸, ---, Rename, Delete, ---, Refresh, **Properties** (DLG-007) |
-| Server Roles folder | New Server Role... (template), ---, Refresh |
-| Server role | Script Server Role as ▸, Delete (user-defined only), ---, Refresh, **Properties** (members list, read-only in phase 1) |
+| Login | New Login..., Script Login as ▸ (CREATE To, DROP To, DROP And CREATE To), ---, Rename, Delete, ---, Refresh, **Properties** (DLG-007) |
+| Server Roles folder | New Server Role... (template), Filter ▸, ---, Refresh |
+| Server role | New Server Role..., Script Server Role as ▸, ---, Rename (user-defined only in TSDM), Delete (user-defined only; fixed roles show no Delete row), ---, Refresh, **Properties** (members list, read-only in phase 1) |
+| Database Security folder | New ▸ (User..., Database Role..., Application Role..., Schema..., Column Master Key..., Column Encryption Key..., Database Audit Specification..., Security Policy...), ---, Refresh. TSDM keeps User..., Database Role..., Schema.... |
 | Users folder | New User... (template in editor; dialog is `could`), Filter ▸, ---, Refresh |
-| User | New User..., Script User as ▸, ---, Delete, ---, Refresh, **Properties** (read-only grid) |
+| User | New User..., Script User as ▸, ---, Rename, Delete, ---, Refresh, **Properties** (read-only grid) |
+| Database Roles folder | New ▸ (New Database Role..., New Application Role...), ---, Refresh. TSDM keeps New Database Role.... |
 | Database role | New Database Role..., Script Database Role as ▸, Delete, ---, Refresh, **Properties** |
 | Schemas folder | New Schema... (template), Filter ▸, ---, Refresh |
 | Schema | Script Schema as ▸, Delete, ---, Refresh, **Properties** |
+
+Database role and schema node menus were not captured; they follow the user pattern.
 
 ### 6.11 Other nodes
 | Node | Items |
@@ -218,6 +295,15 @@ Delete · --- · Refresh · Properties.
 | Synonym | New Synonym..., Script Synonym as ▸, Delete, ---, Refresh, Properties |
 | User-defined type / table type / sequence | New …, Script … as ▸, View Dependencies, Delete, ---, Refresh |
 | Extended Events session | Start Session / Stop Session, Script Session as ▸, Delete, ---, Refresh (documented: Start, Delete, Script Session As) |
+| XEvent Profiler node (C-XEVENT) | Refresh (Reports dropped) |
+| XEvent Profiler session `Standard` / `TSQL` (C-XEVENT-SESSION) | Stop Session, **Launch Session**, ---, Refresh (P2-014) |
+| Server Objects (C-SERVEROBJECTS) | New ▸, ---, Refresh |
+| Management (C-MANAGEMENT) | Back Up... (P2-011), Generate Scripts... (DLG-009), Import Data..., Export Data... (P2-010), ---, Refresh. The reference also lists Copy Database.... |
+| Replication, Always On High Availability, Integration Services Catalogs | Not shown in TSDM (out of scope). Expanding Always On on an instance without the feature shows MSG-ALWAYSON-DISABLED in the reference. |
+| SQL Server Agent (C-AGENT) | New ▸ (Job..., Schedule..., Operator..., Alert...), ---, Refresh, Properties (P2-013). The reference's Multi Server Administration ▸ and Start/Stop/Restart are dropped. |
+| Jobs folder (C-JOBS) | New Job..., ---, Manage Schedules, Manage Job Categories, ---, View History, ---, Filter ▸, ---, Refresh (P2-013; Migrate SSIS Jobs to ADF dropped) |
+| Job (C-JOB) | New Job..., ---, Start Job at Step..., Stop Job, ---, Script Job as ▸, View History, Enable, Disable, ---, Rename, Delete, ---, Refresh, **Properties** (P2-013) |
+| Job Activity Monitor (C-JOBACTIVITY) | **View Job Activity**, ---, Refresh |
 | Error Logs folder | Refresh |
 | Error log entry | **View Log** (opens the log text read-only in a document tab with a filter box) |
 | System folders (System Tables, …) | Filter ▸, ---, Refresh |
@@ -262,7 +348,7 @@ type (`Schema-bound dependency`, `Non-schema-bound dependency`, `Unresolved Enti
 
 ## 8. Keyboard shortcuts
 Shift+F10 / Menu key open the menu; F2 Rename; Del Delete; F5 Refresh; Enter default action;
-Alt+Enter Properties †.
+Alt+Enter Properties (TSDM addition; the reference's Object Explorer menus show no shortcut text).
 
 ## 9. SQL it runs
 | Action | Statement |
@@ -288,7 +374,9 @@ Alt+Enter Properties †.
 - [ ] Database ▸ Tasks shows Take Offline, Bring Online, ---, Shrink ▸, ---, Back Up..., Restore ▸, ---, Generate Scripts..., ---, Import Flat File..., Import Data..., Export Data... (phase 2 items disabled until implemented), and Generate Scripts... opens DLG-009 for that database.
 - [ ] Right-clicking an Indexes folder shows New Index ▸, Rebuild All, Reorganize All, Disable All, ---, Filter ▸, ---, Refresh.
 - [ ] System databases have no Rename or Delete.
-- [ ] Double-clicking a stored procedure opens an editor containing its ALTER PROCEDURE script.
+- [ ] Double-clicking a stored procedure expands it to its Parameters folder; Modify opens an editor containing its ALTER PROCEDURE script.
+- [ ] Bold default items appear exactly on the node types listed in section 5 (for example Properties on a column, Modify on a trigger) and on no others.
+- [ ] Script … as ▸ always lists all ten rows (CREATE, ALTER, CREATE OR ALTER, DROP, DROP And CREATE, SELECT, INSERT, UPDATE, DELETE, EXECUTE To) with the inapplicable ones disabled.
 - [ ] Double-clicking a login opens its Properties dialog.
 - [ ] Renaming a table with F2 runs `sp_rename` and the node shows the new name; a server error restores the old name and shows the message.
 - [ ] Changing the option to 500 makes the table menu read "Select Top 500 Rows".
@@ -299,6 +387,7 @@ Alt+Enter Properties †.
 OE-001, OE-002, OE-005, OE-006, OE-007, DLG-003…DLG-009, DLG-011.
 
 ## 13. Sources
+- Reference captures (version 22.12, 2026-11-16): `docs/reference-captures/context-menus.md` — C-SERVER, C-SERVER-REPORTS-STD, C-DATABASES, C-SYSDATABASES, C-SNAPSHOTS, C-DATABASE, C-DATABASE-SCRIPT, C-DATABASE-TASKS, C-TABLES, C-TABLES-NEW, C-TABLES-FILTER, C-TABLE, C-TABLE-SCRIPT, C-TABLE-STORAGE, C-COLUMNS … C-STATISTICS, C-COLUMN, C-KEY-PK, C-KEY-UQ, C-KEY-FK, C-CONSTRAINT-CK, C-CONSTRAINT-DF, C-INDEX-PK/UQ/NC, C-INDEX-NEW, C-STATISTIC, C-TRIGGER, C-VIEWS, C-VIEW, C-PROCS, C-PROC, C-FUNCTIONS, C-TVFS, C-TVF, C-SCALARS, C-SCALAR, C-DBSECURITY, C-USERS, C-USER, C-DBROLES, C-SRVSECURITY, C-LOGINS, C-LOGIN, C-SRVROLES, C-SRVROLE, C-SERVEROBJECTS, C-MANAGEMENT, C-AGENT, C-JOBS, C-JOB, C-JOBACTIVITY, C-XEVENT, C-XEVENT-SESSION; `messages.md` MSG-ALWAYSON-DISABLED.
 - https://learn.microsoft.com/ssms/object/manage-objects-by-using-object-explorer
 - https://learn.microsoft.com/ssms/tutorials/scripting-ssms (screenshot `scripttable.png`: full table menu and Script submenu; Tasks items; XEvent session items)
 - https://learn.microsoft.com/ssms/tutorials/ssms-tricks (screenshot `filter-settings.png`: Tables folder menu)

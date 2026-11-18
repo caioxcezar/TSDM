@@ -83,7 +83,7 @@ scope for TSDM (see out-of-scope.md).
 ## 6. Menus & context menus
 - Menu bar: SH-002.
 - Right-click on empty toolbar area: list of toolbars (check = visible) in alphabetical order:
-  `SQL Editor`, `Standard`, `Table Designer`, `Text Editor`†; no Customize entry (out of scope).
+  `SQL Editor`, `Standard`, `Table Designer`, `Text Editor`; no Customize entry (out of scope). The reference list (M-VIEW-TOOLBARS-NC) has 15 toolbars with SQL Editor and Standard checked by default; TSDM lists only its four.
 - Right-click on the title bar: the desktop environment's own window menu.
 
 ## 7. Behavior
@@ -193,6 +193,7 @@ None.
 SH-002, SH-003, SH-004, SH-005, SH-006, DLG-001, DLG-010, QE-001.
 
 ## 13. Sources
+- Reference capture (version 22.12): `docs/reference-captures/menus.md` M-VIEW-TOOLBARS-NC.
 - https://learn.microsoft.com/ssms/sql-server-management-studio-ssms
 - https://learn.microsoft.com/ssms/tutorials/ssms-configuration
 - https://learn.microsoft.com/ssms/menu-help/options-environment-startup-page

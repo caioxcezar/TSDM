@@ -61,7 +61,10 @@ Notifications
 | [ ] Write to the Windows Application event log  [When the job fails ▾]               |
 | [ ] Automatically delete job  [When the job succeeds ▾]                              |
 ```
-Field names, buttons and dependencies are documented; layout †. Condition lists: `When the job
+Field names, buttons and dependencies are documented; layout captured in version 22.12
+(D-JOBPROPS): label column left, controls right, `Write to the Windows Application event log`
+checked by default with `When the job fails` (on a Linux-hosted engine TSDM still shows the
+row; the engine decides where the entry goes). Condition lists: `When the job
 succeeds`, `When the job fails`, `When the job completes` (documented values).
 
 ### Job Step Properties
@@ -248,6 +251,7 @@ Writes: `msdb.dbo.sp_add_job`, `sp_update_job`, `sp_delete_job`, `sp_add_jobstep
 OE-001, OE-002, OE-004, OE-006, DLG-002, RS-001.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/context-menus.md` C-AGENT, C-AGENT-NEW, C-AGENT-MSA, C-JOBS, C-JOB, C-JOBACTIVITY; `dialogs.md` D-JOBPROPS (General, Steps, Schedules, Notifications pages).
 - https://learn.microsoft.com/ssms/agent/sql-server-agent
 - https://learn.microsoft.com/ssms/agent/jobs-node-sql-server-agent-f1-help
 - https://learn.microsoft.com/ssms/agent/job-properties-new-job-general-page

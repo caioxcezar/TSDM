@@ -19,8 +19,8 @@ Commands on the grid context menu (RS-001 §6) and Edit menu. Save uses the nati
 | Folder: <Query results directory>                                   |
 | File name:    [Results.csv                                        ] |
 | Save as type: [CSV (Comma delimited) (*.csv)                     ▾] |
-| [x] Include column headers                                          |
-| [ Encoding... ]                               [ Cancel ]  [ Save ]  |
+| [ ] Include column headers      Encoding: [UTF-8               ▾]   |
+|                                               [ Save ]  [ Cancel ]  |
 +---------------------------------------------------------------------+
 ```
 
@@ -32,17 +32,17 @@ Commands on the grid context menu (RS-001 §6) and Edit menu. Save uses the nati
 | Copy with Headers | command | `Copy with Headers` (Ctrl+Shift+C) | — | Same, with a first line of column names for the selected columns. Documented shortcut. |
 | Select All | command | `Select All` (Ctrl+A) | — | RS-001. |
 | Save Results As... | command | `Save Results As...` | — | Opens the save dialog for the **focused grid's whole result set** (not just the selection). |
-| Name | text | `Name:` | `Results.<ext>` † | |
+| Name | text | `Name:` | `Results.<ext>`, preselected (`Results.csv`, G-SAVEAS-DIALOG) | |
 | Save as type | drop-down | `Save as type:` | last used type (version 22.8 behavior); first time CSV | Formats below (documented list). Default folder: the **Query results directory** option (DLG-010 ▸ Query Results ▸ SQL Server ▸ General; documented). |
-| Include column headers | check box | `Include column headers` | value of the grid option "Include column headers when copying or saving the results" | Added to this dialog in version 22.10. |
-| Encoding... | button | `Encoding...` | UTF-8 with signature † | Same Advanced Save Options dialog as QE-001. |
+| Include column headers | check box | `Include column headers` | value of the option "Include column headers when saving the results grid" (default off, so unchecked) | Added to this dialog in version 22.10; sits under the type list. |
+| Encoding | drop-down | `Encoding:` | `UTF-8` | Values in order: `UTF-8`, `Unicode`, `ANSI`, `Chinese Simplified (GB18030)` (G-SAVEAS-DIALOG). TSDM offers UTF-8, UTF-8 with signature, UTF-16 LE (`Unicode`) and the locale charset (`ANSI`). |
 
 ### File formats
 | Type label | Ext | Phase 1 | Content rules |
 | --- | --- | --- | --- |
 | CSV (Comma delimited) | `.csv` | must | Separator = locale list separator † (comma when the locale's is not usable). Rows end with CR LF. Quoting: with option "Quote strings containing list separators when saving .csv results" on, a field containing the separator, `"` or a line break is wrapped in `"` with inner `"` doubled; with it off, written raw (reference default) †. TSDM defaults this option to **on** to produce valid CSV †. NULL is written as the text `NULL`. |
-| Text | `.txt` | must | Tab-delimited, same as the clipboard format (documented as TXT). |
-| All files | `*` | must | Written as CSV. |
+| Text (Tab delimited) | `.txt` | must | Tab-delimited, same as the clipboard format. |
+| All files | `*` | must | Written as CSV. Last in the reference list: CSV, Text, JSON, XML, Excel, Markdown, All files. |
 | Excel workbook | `.xlsx` | should | Added in 22.4.1 (documented). One sheet, header row bold, typed cells. |
 | JSON | `.json` | should | Added in 22.4.1 (documented). Array of objects keyed by column name; NULL → `null`; duplicate column names get `_2`, `_3` suffixes (TSDM rule). |
 | Markdown | `.md` | should | Added in 22.4.1 (documented). Pipe table; `|` escaped. |
@@ -54,17 +54,19 @@ Grid context menu items 1–4 (RS-001). Edit ▸ Copy mirrors Copy when a grid h
 ## 7. Behavior
 
 ### Clipboard format
-1. Plain text: cells of a row joined by TAB; rows joined by CR LF; no trailing line break †.
+1. Plain text: cells of a row joined by TAB; rows joined by CR LF; no line break after the last row (G-Q1 clipboard capture).
 2. Values use the same text as displayed (RS-001 rendering), but **untruncated by column width**
    (the retrieve limit still applies).
 3. NULL is copied as the text `NULL`.
-4. Line breaks inside values: with option "Retain CR/LF on copy or save" on (default), the raw
-   characters are copied; off, each is replaced by a space.
+4. Line breaks inside values: with option "Retain CR/LF on copy or save" off (**default**,
+   O: Results to Grid), each CR, LF and TAB inside a value is replaced by one space
+   (`Line one  Line two with tab`); on, CR and LF are copied raw.
 5. Non-contiguous selections: the bounding set of selected rows × selected columns is copied;
    cells in that rectangle that are not selected are copied as empty †.
-6. Copy with Headers adds one header line with the selected columns' names. When the grid option
-   "Include column headers when copying or saving the results" is on, plain Copy also includes
-   headers (so the two commands behave the same).
+6. Copy with Headers adds one header line with the selected columns' names (G-Q1: `Name→Email`
+   then the rows). Version 22 has no option that makes plain Copy add headers: the related options
+   are "Include column headers when dragging result sets" and "Include column headers when saving
+   the results grid", both off by default.
 7. Column order and row order follow the grid.
 8. Besides `text/plain`, TSDM also offers `text/html` (a simple `<table>`) so pasting into a
    spreadsheet or mail keeps cells † (`could`).
@@ -99,6 +101,8 @@ None.
 ## 11. Acceptance criteria
 - [ ] Selecting a 2×2 range and pressing Ctrl+C puts `a<TAB>b<CRLF>c<TAB>d` on the clipboard.
 - [ ] Ctrl+Shift+C puts the column names on the first line.
+- [ ] A value containing CR LF and TAB is copied with each of those characters replaced by one space while "Retain CR/LF on copy or save" is off (default).
+- [ ] Save Results As proposes `Results.csv`, lists CSV, Text, JSON, XML, Excel, Markdown, All files in that order, and starts with Include column headers unchecked.
 - [ ] NULL cells are copied as `NULL`.
 - [ ] A value wider than its column is copied in full.
 - [ ] Copying a whole column copies only that column's values, one per line.
@@ -113,6 +117,7 @@ None.
 RS-001, QE-006, QE-008, DLG-010.
 
 ## 13. Sources
+- Reference captures (version 22.12): `docs/reference-captures/results-grid.md` G-Q1 clipboard (Copy, Copy with Headers), G-Q2 clipboard, G-SAVEAS-DIALOG; `options.md` Query Results ▸ SQL Server ▸ Results to Grid.
 - https://learn.microsoft.com/ssms/sql-server-management-studio-keyboard-shortcuts (copy grid with headers)
 - https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio (Save Results, Save with Encoding)
 - https://learn.microsoft.com/ssms/release-notes-22 (save formats, header check box, last used type)

@@ -33,8 +33,10 @@ From the reference screenshot:
 - The grid does not stretch the last column; empty space to the right is blank (as in the
   screenshot).
 
-Selection, NULL styling, sizing rules and the context menu are not described in the source
-snapshot: `UNSPECIFIED (OQ-018)`, best guess where marked †.
+Selection, NULL styling, sizing, value formats and the context menu were captured from version
+22.12 (`docs/reference-captures/results-grid.md`, G-*). Row height ≈ 19 px at 100 % scaling;
+header row the same height, gray background, plain (not bold) left-aligned text. After execution
+the current cell is row 1, column 1, drawn with a dotted focus rectangle and no fill.
 
 ## 5. Controls
 
@@ -46,16 +48,20 @@ snapshot: `UNSPECIFIED (OQ-018)`, best guess where marked †.
 | Cell | Click sets the current cell and selects it. Read-only. Tooltip with the full value when truncated. |
 | Hyperlink cell | `xml` values (and, per the option, JSON text) are rendered as underlined links; click opens the content in a new document tab (XML/JSON viewer with formatting and folding, read-only until saved). |
 
-### Initial column width †
-`min(max(header text width, widest value in the first 100 rows), 300 px) + 12 px padding`.
-Widths are not remembered between executions.
+### Initial column width
+Fitted to the wider of the header text and the values, capped at about 260 px (G-Q1: `Notes`
+≈ 250 px and `Profile` ≈ 262 px were capped; `RowGuid` ≈ 235 px and the 34-character binary
+value ≈ 228 px fitted). TSDM rule: `min(max(header width, widest value in the first 100 rows) +
+12 px padding, 260 px)`. Widths are not remembered between executions.
 
 ### Cell rendering by type
 | Type | Rendering |
 | --- | --- |
-| NULL (any type) | the text `NULL`; cell background pale yellow (light theme) / dark olive (dark theme) † so NULL is distinguishable from the string 'NULL' |
-| char, varchar, nchar, nvarchar, text, ntext | as-is, single line; CR/LF and tabs shown as spaces; truncated at "Maximum Characters Retrieved — Non XML data" (65535) |
-| int family, decimal, numeric, money, float, real | invariant format, no thousands separators, `.` decimal point; left-aligned †; float uses shortest round-trip form |
+| NULL (any type) | the text `NULL` in the normal text color on a pale yellow background (light theme, G-Q1); dark theme: dark olive † (not captured). An empty string is an empty white cell. While a NULL cell is selected the selection fill replaces the yellow; the current cell of a grid that has not been clicked keeps a white background |
+| char, varchar, nchar, nvarchar, text, ntext | as-is, single line; each CR, LF and TAB shown as one space; text wider than the column ends with `...`; `char(n)` keeps its trailing pad spaces; values are truncated at "Maximum Characters Retrieved — Non XML data" (65535) |
+| int family, decimal, numeric | invariant format, no thousands separators, `.` decimal point, full scale for decimal (`0.1250`, `12.5000`); left-aligned like every cell |
+| money, smallmoney | the **user's locale decimal separator**, no grouping, at least two and at most four decimals (`1234,56`, `0,00`, `99999,9999`, `-1234,50` on a pt-BR system) |
+| float, real | locale decimal separator, shortest round-trip form (`1234567,891`, `1,5` on pt-BR) |
 | bit | `0` / `1` |
 | date | `yyyy-MM-dd` |
 | time(n) | `HH:mm:ss.fffffff` trimmed to scale |
@@ -64,16 +70,17 @@ Widths are not remembered between executions.
 | datetime2(n) | `yyyy-MM-dd HH:mm:ss.fffffff` to scale |
 | datetimeoffset(n) | as datetime2 + ` +hh:mm` |
 | uniqueidentifier | upper-case hyphenated |
-| binary, varbinary, image, rowversion | `0x` + upper-case hex, truncated like strings |
-| xml | hyperlink showing the XML text on one line |
-| sql_variant | rendering of the underlying value |
+| binary, varbinary, image, rowversion | `0x` + upper-case hex in full (`0x89504E47…`, `0x00FF`; empty value `0x`) |
+| xml | blue underlined hyperlink showing the XML text on one line as serialized by the engine (`<a b="1" />`), cut at the column width |
+| sql_variant | rendering of the underlying value (`42`) |
 | hierarchyid | canonical string `/1/2/` † |
 | geography, geometry | hex of the serialized value † |
 | vector, json (newer engines) | text form † |
 
 ## 6. Menus & context menus
-Right-click in the grid † (order follows the reference's well-known menu; items for dropped
-features omitted):
+Right-click in the grid (G-Q1-CELL-CTX). The same menu opens on a cell, a row header, a column
+header and the corner; access keys are `Cop&y`, `Select &All`, `Sa&ve Results As...`,
+`Page Set&up...`, `&Print...`:
 
 | # | Item | Shortcut | Enabled when |
 | --- | --- | --- | --- |
@@ -84,7 +91,7 @@ features omitted):
 | 4 | Save Results As... | | grid has columns |
 | --- | | | |
 | 5 | Page Setup... | | always |
-| 6 | Print... | Ctrl+P | always |
+| 6 | Print... | Ctrl+P (not displayed in the reference menu) | always |
 
 Details of items 1–4: RS-002. Version 22.0 added zoom for grid results (release notes; animation
 `research/screenshots/Zoom results grid GIF.gif` shows the results pane's own `100 % ▾` box
@@ -93,16 +100,19 @@ under the grid). Ctrl+wheel over a grid or the zoom box changes the grid's scale
 
 ## 7. Behavior
 
-### Selection model †
+### Selection model
 1. A selection is a set of rectangular cell ranges.
-2. Click: single cell. Drag: rectangular range. Shift+click: range from the anchor.
-   Ctrl+click / Ctrl+drag: add a range (non-contiguous selection).
-3. Column header click selects the column; Ctrl+click adds columns; Shift+click selects a column
-   range. Same for row headers.
+2. Click: single cell (light-blue fill plus dotted focus rectangle). Drag: rectangular range.
+   Shift+click: range from the anchor; the anchor keeps the dotted rectangle (G-SEL).
+   Ctrl+click / Ctrl+drag: add a range (non-contiguous selection) †.
+3. Column header click selects the whole column and does not sort; row header click selects the
+   whole row; the header cell itself is not highlighted (G-SEL-ROW, G-SEL-COL). Ctrl+click adds
+   columns or rows and Shift+click selects a range of them †.
 4. Keyboard: arrows move the current cell; Shift+arrows extend; Ctrl+A all; Ctrl+Home/End first/
    last cell; Home/End first/last column in row; PageUp/PageDown by page; Ctrl+Space column;
    Shift+Space row.
-5. Selected cells use the system selection colors; when the grid loses focus the selection
+5. Selected cells use a light-blue fill with unchanged black text (not the dark system
+   highlight); when the grid loses focus the selection
    stays visible in a muted color (a version 22.12 fix concerns exactly the readability of NULL
    cells in an unfocused, selected state in the dark theme).
 
@@ -117,11 +127,14 @@ Values beyond the retrieve limit are truncated silently at the limit; the toolti
 chars †) ends with `…`. XML is limited by the XML option (2 MB default).
 
 ### Multiple grids
-Each result set has an independent grid with its own selection; only the focused grid's
+All result sets of an execution are stacked vertically inside the single `Results` tab, each
+with its own header row, row numbers starting at 1 and horizontal scroll bar; the pane height is
+divided equally between them and thin splitters separate them (G-Q2-RESULT). Each result set
+has an independent grid with its own selection; only the focused grid's
 selection is used by Copy. Ctrl+A selects all cells of the focused grid only.
 
 ### Empty states
-- Zero rows: headers only.
+- Zero rows: header row only, no placeholder text (G-Q2-RESULT).
 - Zero columns cannot occur.
 
 ### No editing
@@ -149,7 +162,9 @@ writes to the clipboard.
 - [ ] Dragging a column border resizes it; double-clicking the border auto-fits.
 - [ ] Clicking a column header selects the column; clicking the corner selects everything.
 - [ ] Shift+click and Ctrl+click build range and multi-range selections.
-- [ ] `datetime` values display as `yyyy-MM-dd HH:mm:ss.fff` regardless of locale; `varbinary` as `0x…` hex.
+- [ ] `datetime` values display as `yyyy-MM-dd HH:mm:ss.fff` regardless of locale; `varbinary` as `0x…` hex; `money` and `float` use the locale decimal separator and `decimal` always uses `.`.
+- [ ] Column widths fit their content up to about 260 px; longer text ends with `...` and CR/LF/TAB inside a value show as spaces.
+- [ ] Three result sets from one batch appear as three stacked grids in one Results tab, an empty result set showing only its header row.
 - [ ] An `xml` value is shown as a link and opens in a new tab when clicked.
 - [ ] Hovering a column header shows its data type.
 - [ ] A 1,000,000-row result scrolls smoothly from first to last row.
@@ -160,6 +175,7 @@ writes to the clipboard.
 QE-006, RS-002, DLG-010.
 
 ## 13. Sources
+- Reference captures (version 22.12, 2026-11-16): `docs/reference-captures/results-grid.md` G-Q1-RESULT-LEFT, G-Q1-RESULT-RIGHT, G-Q1-CELL-CTX, G-ROWHDR-CTX, G-COLHDR-CTX, G-CORNER-CTX, G-SEL-ROW, G-SEL-COL, G-Q2-RESULT, G-Q2-SELECTALL, G-Q3-RESULT.
 - https://learn.microsoft.com/ssms/quickstarts/ssms-connect-query-sql-server (screenshots `query-results.png`, `results.png`)
 - https://learn.microsoft.com/ssms/menu-help/options-environment-fonts-and-colors-page (Grid Results)
 - https://learn.microsoft.com/ssms/scripting/xml-editor-sql-server-management-studio (XML opened from results)
