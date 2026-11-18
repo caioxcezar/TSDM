@@ -15,13 +15,15 @@ docker cp cases "$fresh:/work/"
 for lang in R C; do
   probe=/work/rust-probe
   [[ $lang == C ]] && probe=/work/c-bin/driver-probe
+  for server in sql2022 sql2025; do
   for mode in Optional Mandatory Strict; do
     for trust in 0 1; do
-      file="$out/$lang-D2-untrusted-$mode-$trust"
+      file="$out/$lang-D2-untrusted-$server-$mode-$trust"
       status=0
-      docker exec tsdm-f01-sql2022-1 printenv MSSQL_SA_PASSWORD | docker exec -i -e TLS="$mode" -e TRUST="$trust" "$fresh" "$probe" sql2022 /work/cases/D2.sql >"$file.jsonl" 2>"$file.log" || status=$?
+      docker exec tsdm-f01-sql2022-1 printenv MSSQL_SA_PASSWORD | docker exec -i -e TLS="$mode" -e TRUST="$trust" "$fresh" "$probe" "$server" /work/cases/D2.sql >"$file.jsonl" 2>"$file.log" || status=$?
       echo "$status" >"$file.exit"
     done
+  done
   done
   [[ $lang == R ]] && probe=/work/rust/target/release/driver-probe
   ready=false

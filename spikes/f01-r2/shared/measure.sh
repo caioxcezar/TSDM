@@ -26,7 +26,7 @@ for lang in R C; do
     done
   done
   for case in D5 D6 D8 D12; do run "$case" sql2022 "$case"; done
-  run D7 sql2025 D7
+  run D7 sql2025 D7 TSDM_CULTURE=pt-BR
   run D9-timeout sql2022 D4 MODE=timeout
   run D12-estimated sql2022 D1 MODE=estimated
   run D4-delay sql2022 D4 MODE=cancel-delay

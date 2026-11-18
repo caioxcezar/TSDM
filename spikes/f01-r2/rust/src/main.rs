@@ -96,6 +96,28 @@ fn attr(stmt: HStmt, col: u16, id: Desc) -> Result<String> {
     Ok(String::from_utf16_lossy(&buf[..usize::try_from(len)? / 2]))
 }
 
+fn display(kind: &str, raw: String, comma: bool) -> String {
+    match kind {
+        "binary" | "varbinary" | "udt" => format!("0x{raw}"),
+        "money" | "smallmoney" => {
+            let mut s = raw;
+            if s.starts_with('.') {
+                s.insert(0, '0')
+            } else if s.starts_with("-.") {
+                s.insert(1, '0')
+            }
+            if let Some(dot) = s.find('.') {
+                while s.ends_with('0') && s.len() > dot + 3 {
+                    s.pop();
+                }
+            }
+            if comma { s.replace('.', ",") } else { s }
+        }
+        "real" | "float" if comma => raw.replace('.', ","),
+        _ => raw,
+    }
+}
+
 fn batch(stmt: HStmt, sql: &str, emit: Emit, stream_cancel: bool) -> Result<()> {
     let sql: Vec<_> = sql.encode_utf16().collect();
     let mut rc = unsafe { SQLExecDirectW(stmt, sql.as_ptr(), sql.len().try_into()?) };
@@ -112,6 +134,8 @@ fn batch(stmt: HStmt, sql: &str, emit: Emit, stream_cancel: bool) -> Result<()> 
         check(unsafe { SQLNumResultCols(stmt, &mut n) })?;
         if n > 0 {
             let mut cols = Vec::new();
+            let mut kinds = Vec::new();
+            let comma = env::var("TSDM_CULTURE").as_deref() == Ok("pt-BR");
             for col in 1..=n as u16 {
                 let mut nullable = 0;
                 check(unsafe {
@@ -125,7 +149,8 @@ fn batch(stmt: HStmt, sql: &str, emit: Emit, stream_cancel: bool) -> Result<()> 
                         &mut nullable,
                     )
                 })?;
-                cols.push(json!({"name":attr(stmt,col,Desc::Name)?,"type":attr(stmt,col,Desc::TypeName)?,"nullable":nullable!=0}));
+                kinds.push(attr(stmt, col, Desc::TypeName)?);
+                cols.push(json!({"name":attr(stmt,col,Desc::Name)?,"type":kinds.last(),"nullable":nullable!=0}));
             }
             emit(json!({"ev":"columns","set":set,"cols":cols}));
             loop {
@@ -170,7 +195,13 @@ fn batch(stmt: HStmt, sql: &str, emit: Emit, stream_cancel: bool) -> Result<()> 
                             break;
                         }
                     }
-                    cells.push((len != -1).then(|| String::from_utf16_lossy(&value)));
+                    cells.push((len != -1).then(|| {
+                        display(
+                            &kinds[col as usize - 1],
+                            String::from_utf16_lossy(&value),
+                            comma,
+                        )
+                    }));
                 }
                 emit(json!({"ev":"row","set":set,"cells":cells}));
                 rows += 1;
@@ -196,7 +227,18 @@ fn batch(stmt: HStmt, sql: &str, emit: Emit, stream_cancel: bool) -> Result<()> 
 fn session(tx: mpsc::SyncSender<Value>) -> Result<()> {
     let args: Vec<_> = env::args().collect();
     let host = args.get(1).ok_or("expected server and SQL file")?;
-    if !["sql2017", "sql2022", "sql2025", "sql2022.f01.test"].contains(&host.as_str()) {
+    let azure = host == "entra";
+    if azure {
+        for key in ["SERVER", "DATABASE", "TENANT", "CLIENT_ID"] {
+            if env::var(format!("TSDM_ENTRA_{key}"))
+                .unwrap_or_default()
+                .is_empty()
+            {
+                return Err("incomplete Entra configuration".into());
+            }
+        }
+    }
+    if !azure && !["sql2017", "sql2022", "sql2025", "sql2022.f01.test"].contains(&host.as_str()) {
         return Err("unknown fixture".into());
     }
     let password = io::stdin()
@@ -220,12 +262,54 @@ fn session(tx: mpsc::SyncSender<Value>) -> Result<()> {
         "No"
     };
     let env = Environment::new()?;
-    let conn=env.connect_with_connection_string(&format!("Driver={{ODBC Driver 18 for SQL Server}};Server={host};{auth};Encrypt={tls};TrustServerCertificate={trust}"),ConnectionOptions{login_timeout_sec:Some(5),..Default::default()})?;
+    let opts = ConnectionOptions {
+        login_timeout_sec: Some(5),
+        ..Default::default()
+    };
+    let token = azure.then(|| SsAccessToken::from_text(&password));
+    let connection = if let Some(token) = token.as_deref() {
+        let server = env::var("TSDM_ENTRA_SERVER")?;
+        let db = env::var("TSDM_ENTRA_DATABASE")?;
+        let profile = format!(
+            "Driver={{ODBC Driver 18 for SQL Server}};Server={};Database={};Encrypt=Mandatory;TrustServerCertificate=No",
+            odbc_api::escape_attribute_value(&server),
+            odbc_api::escape_attribute_value(&db)
+        );
+        // This is Microsoft's ODBC driver and the token allocation outlives the connection.
+        unsafe {
+            env.connect_with_connection_string_and_driver_specific_options(
+                &profile,
+                opts,
+                odbc_api::MicrosoftConnectionOptions {
+                    access_token: Some(token),
+                },
+            )
+        }
+    } else {
+        env.connect_with_connection_string(&format!("Driver={{ODBC Driver 18 for SQL Server}};Server={host};{auth};Encrypt={tls};TrustServerCertificate={trust}"),opts)
+    };
+    let conn = match connection {
+        Ok(conn) => conn,
+        Err(err) => {
+            if let odbc_api::Error::Diagnostics { ref record, .. } = err {
+                let text = record.to_string();
+                tx.send(json!({"ev":"error","number":record.native_error,"severity":0,"state":0,"line":0,"proc":null,"text":text}))?;
+            }
+            tx.send(json!({"ev":"batch_end","ok":false}))?;
+            return Err(err.into());
+        }
+    };
     let mode = env::var("MODE").unwrap_or_default();
     let cancel = mode.starts_with("cancel");
-    let path=args.get(2).ok_or("missing SQL file")?;
-    let query=if path=="-" {let mut sql=String::new();io::stdin().read_to_string(&mut sql)?;sql} else {fs::read_to_string(path)?};
-    let mut queries=vec![query];
+    let path = args.get(2).ok_or("missing SQL file")?;
+    let query = if path == "-" {
+        let mut sql = String::new();
+        io::stdin().read_to_string(&mut sql)?;
+        sql
+    } else {
+        fs::read_to_string(path)?
+    };
+    let mut queries = vec![query];
     if mode == "estimated" {
         queries.insert(0, "SET SHOWPLAN_XML ON".into())
     }
