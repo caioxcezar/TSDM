@@ -1,0 +1,9 @@
+[package]
+name="driver-probe"
+version="0.1.0"
+edition="2024"
+[dependencies]
+tokio.workspace=true
+tokio-util={version="=0.7.18",features=["compat"]}
+futures-util="=0.3.32"
+tiberius={package="tiberius-ng",version="=0.13.1",default-features=false,features=["native-tls","tds80","integrated-auth-gssapi"]}
