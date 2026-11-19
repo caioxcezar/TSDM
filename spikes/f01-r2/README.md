@@ -165,3 +165,22 @@ Dock 12.1.5 and optional SMO 181.38.1. The LTS line is .NET 10. See the
 [Dock](https://www.nuget.org/packages/Dock.Avalonia/12.1.5),
 [native Wayland guidance](https://docs.avaloniaui.net/docs/platform-specific-guides/linux)
 and [SMO](https://www.nuget.org/packages/Microsoft.SqlServer.SqlManagementObjects/181.38.1).
+
+### AT-SPI tree check
+
+Run the C# probe with Object Explorer visible and the TsdmSpike database listed.
+Use the same graphical session for the probe and checker. The checker requires
+Python with PyGObject and the Atspi 2.0 typelib. Enable desktop accessibility
+before starting the probe. Check its setting with the following command.
+
+```sh
+busctl --user get-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled
+```
+
+Run `python shared/a11y-tree.py --pid "$probe_pid"` with the PID of the launched
+UI. The checker waits up to ten seconds, dumps the window tree and exits zero
+when it finds Execute and the expandable TsdmSpike item in Object Explorer.
+For the XWayland control, launch the UI with `env -u WAYLAND_DISPLAY`.
+The close-out run used a temporary XDG data directory and a query bridge that
+returned one database row, so the check exercised the actual controls without
+requiring the SQL containers. See [ADR-0001](../../docs/decisions/ADR-0001-stack.md).
