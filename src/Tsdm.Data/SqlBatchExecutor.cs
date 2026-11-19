@@ -5,20 +5,28 @@ using Microsoft.Data.SqlClient;
 
 namespace Tsdm.Data;
 
+public enum BatchOutcome { Succeeded, Failed, Canceled, TimedOut, ConnectionLost }
+
+public sealed record BatchResult(BatchOutcome Outcome, bool CanReuseConnection);
+
 public static class SqlBatchExecutor
 {
     /// <summary>Runs one verbatim batch on the caller's open, exclusively held connection.
-    /// Events are delivered serially on a worker thread. Returning from the callback allows
-    /// reading to continue. A server failure is reported through diagnostics and BatchEnd.</summary>
-    public static Task ExecuteAsync(SqlConnection connection, string sql, Action<BatchEvent> receive) =>
-        Task.Run(() => Execute(connection, sql, receive));
+    /// Events are delivered serially off the calling thread. The returned result describes
+    /// the outcome and whether the same session can run another batch.</summary>
+    public static Task<BatchResult> ExecuteAsync(SqlConnection connection, string sql,
+        Action<BatchEvent> receive, CancellationToken cancellationToken = default) =>
+        Task.Run(() => Execute(connection, sql, receive, cancellationToken));
 
-    private static void Execute(SqlConnection connection, string sql, Action<BatchEvent> receive)
+    private static async Task<BatchResult> Execute(SqlConnection connection, string sql,
+        Action<BatchEvent> receive, CancellationToken cancellationToken)
     {
+        var sessionId = connection.ClientConnectionId;
         using var command = connection.CreateCommand();
         command.CommandText = sql;
         int statement = 0;
         bool success = true;
+        var outcome = BatchOutcome.Succeeded;
         List<BatchEvent> readAhead = [];
         bool reading = false;
         ExceptionDispatchInfo? callbackFailure = null;
@@ -26,6 +34,7 @@ public static class SqlBatchExecutor
         void Publish(BatchEvent item)
         {
             callbackFailure?.Throw();
+            if (cancellationToken.IsCancellationRequested) return;
             try { receive(item); }
             catch (Exception ex)
             {
@@ -57,10 +66,14 @@ public static class SqlBatchExecutor
         connection.InfoMessage += OnInfo;
         try
         {
+            // Cancellation must reach SqlClient while it waits for the reader or rows.
+            using var cancelCommand = cancellationToken.Register(command.Cancel);
+            cancellationToken.ThrowIfCancellationRequested();
             using var reader = command.ExecuteReader(CommandBehavior.SequentialAccess);
             int set = 0;
             do
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (reader.FieldCount == 0) continue;
                 var columns = reader.GetColumnSchema().Select(c =>
                     new ResultColumn(c.ColumnName, c.DataTypeName!, c.AllowDBNull)).ToArray();
@@ -69,6 +82,7 @@ public static class SqlBatchExecutor
                 Publish(new BatchEvent.Columns(set, columns));
                 while (true)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     // Read can consume this SELECT's count and subsequent DML while finding EOF.
                     reading = true;
                     bool hasRow;
@@ -90,17 +104,70 @@ public static class SqlBatchExecutor
                     Publish(new BatchEvent.Row(set, cells));
                 }
                 set++;
+                cancellationToken.ThrowIfCancellationRequested();
             } while (reader.NextResult());
+        }
+        catch (OperationCanceledException) when (callbackFailure is null && cancellationToken.IsCancellationRequested)
+        {
+            outcome = BatchOutcome.Canceled;
         }
         catch (SqlException ex) when (callbackFailure is null)
         {
             foreach (SqlError error in ex.Errors) Report(error);
-            success = false;
+            if (ex.Errors.Cast<SqlError>().Any(error => error.Number == -2))
+                outcome = BatchOutcome.TimedOut;
+            else if (connection.State != ConnectionState.Open || ex.Class >= 20)
+                outcome = BatchOutcome.ConnectionLost;
+            else
+                outcome = BatchOutcome.Failed;
+        }
+        catch (InvalidOperationException) when (callbackFailure is null &&
+            (cancellationToken.IsCancellationRequested || connection.State != ConnectionState.Open))
+        {
+            outcome = cancellationToken.IsCancellationRequested ? BatchOutcome.Canceled : BatchOutcome.ConnectionLost;
         }
         finally
         {
             connection.InfoMessage -= OnInfo;
         }
-        Publish(new BatchEvent.BatchEnd(success));
+        callbackFailure?.Throw();
+        if (cancellationToken.IsCancellationRequested) outcome = BatchOutcome.Canceled;
+        if (!success && outcome == BatchOutcome.Succeeded) outcome = BatchOutcome.Failed;
+
+        bool canReuse = outcome switch
+        {
+            BatchOutcome.Canceled or BatchOutcome.TimedOut =>
+                await VerifySessionAsync(connection, sessionId).ConfigureAwait(false),
+            BatchOutcome.ConnectionLost => false,
+            _ => connection.State == ConnectionState.Open && connection.ClientConnectionId == sessionId
+        };
+        if (!canReuse)
+        {
+            await connection.CloseAsync().ConfigureAwait(false);
+            if (outcome is BatchOutcome.Succeeded or BatchOutcome.Failed) outcome = BatchOutcome.ConnectionLost;
+        }
+        Publish(new BatchEvent.BatchEnd(outcome == BatchOutcome.Succeeded));
+        return new BatchResult(outcome, canReuse);
+    }
+
+    private static async Task<bool> VerifySessionAsync(SqlConnection connection, Guid sessionId)
+    {
+        if (connection.State != ConnectionState.Open || connection.ClientConnectionId != sessionId) return false;
+        using var probe = connection.CreateCommand();
+        probe.CommandText = "SELECT 1";
+        probe.CommandTimeout = 5;
+        try
+        {
+            return await probe.ExecuteScalarAsync().ConfigureAwait(false) is 1
+                && connection.ClientConnectionId == sessionId;
+        }
+        catch (SqlException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
     }
 }

@@ -10,13 +10,14 @@ namespace Tsdm.IntegrationTests;
 
 public class BatchTests
 {
-    private static Task<SqlConnection> OpenFixture(int port)
+    private static Task<SqlConnection> OpenFixture(int port, int executionTimeoutSeconds = 0)
     {
         string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
         Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
         return SqlConnections.OpenAsync(new ConnectionProfile($"127.0.0.1,{port}", "sa")
         {
-            TrustServerCertificate = true
+            TrustServerCertificate = true,
+            ExecutionTimeoutSeconds = executionTimeoutSeconds
         }, password!, TestContext.Current.CancellationToken);
     }
 
@@ -48,7 +49,7 @@ public class BatchTests
         {
             events.Add(item);
             if (item is Diagnostic { Text: "notice" }) noticeTime = timer.Elapsed;
-        });
+        }, TestContext.Current.CancellationToken);
         Assert.Collection(events,
             item => Assert.Equal(new Diagnostic(0, 0, 1, 2, null, "hello"), item),
             item => CheckColumns(item, 0, "a"),
@@ -61,7 +62,7 @@ public class BatchTests
         Assert.True(timer.Elapsed - noticeTime >= TimeSpan.FromSeconds(1));
 
         List<BatchEvent> next = [];
-        await SqlBatchExecutor.ExecuteAsync(connection, "PRINT 'next'", next.Add);
+        await SqlBatchExecutor.ExecuteAsync(connection, "PRINT 'next'", next.Add, TestContext.Current.CancellationToken);
         Assert.Equal(8, events.Count);
         Assert.Collection(next, item => Assert.IsType<Diagnostic>(item),
             item => Assert.Equal(new BatchEnd(true), item));
@@ -72,7 +73,7 @@ public class BatchTests
     {
         using var connection = await OpenFixture(15417);
         List<BatchEvent> events = [];
-        await SqlBatchExecutor.ExecuteAsync(connection, Fixture("D6"), events.Add);
+        await SqlBatchExecutor.ExecuteAsync(connection, Fixture("D6"), events.Add, TestContext.Current.CancellationToken);
         Assert.Collection(events,
             item => CheckColumns(item, 0, "i"),
             item => Assert.Equal(new SetEnd(0), item),
@@ -93,12 +94,99 @@ public class BatchTests
         using var connection = await OpenFixture(15417);
         var failure = new InvalidOperationException("Consumer stopped");
         var observed = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            SqlBatchExecutor.ExecuteAsync(connection, "PRINT 'first'", _ => throw failure));
+            SqlBatchExecutor.ExecuteAsync(connection, "PRINT 'first'", _ => throw failure, TestContext.Current.CancellationToken));
         Assert.Same(failure, observed);
 
         List<BatchEvent> next = [];
-        await SqlBatchExecutor.ExecuteAsync(connection, "SELECT 1", next.Add);
+        await SqlBatchExecutor.ExecuteAsync(connection, "SELECT 1", next.Add, TestContext.Current.CancellationToken);
         Assert.Equal(new BatchEnd(true), next[^1]);
+    }
+
+    [Fact]
+    public async Task QE003_FiveSecondExecutionTimeout_StopsWaitAndPreservesSession()
+    {
+        using var connection = await OpenFixture(15417, executionTimeoutSeconds: 5);
+        var sessionId = connection.ClientConnectionId;
+        List<BatchEvent> events = [];
+        var timer = Stopwatch.StartNew();
+        var result = await SqlBatchExecutor.ExecuteAsync(connection, "WAITFOR DELAY '00:00:10'", events.Add, TestContext.Current.CancellationToken);
+        Assert.InRange(timer.Elapsed, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(9));
+        Assert.Equal(new BatchResult(BatchOutcome.TimedOut, true), result);
+        Assert.Contains(events.OfType<Diagnostic>(), item => item.Number == -2
+            && item.Text.Contains("Execution Timeout Expired", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(new BatchEnd(false), events[^1]);
+        Assert.Equal(sessionId, connection.ClientConnectionId);
+        await VerifyNextBatch(connection);
+    }
+
+    [Fact]
+    public async Task CancelRunningCommand_StopsWaitAndPreservesOpenTransaction()
+    {
+        using var connection = await OpenFixture(15417);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var execution = SqlBatchExecutor.ExecuteAsync(connection, """
+            BEGIN TRANSACTION;
+            RAISERROR ('waiting', 0, 1) WITH NOWAIT;
+            WAITFOR DELAY '00:00:10';
+            """, item =>
+            {
+                if (item is Diagnostic { Text: "waiting" }) waiting.TrySetResult();
+            }, cancel.Token);
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var timer = Stopwatch.StartNew();
+        await cancel.CancelAsync();
+        Assert.Equal(new BatchResult(BatchOutcome.Canceled, true), await execution);
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(5));
+        using var status = connection.CreateCommand();
+        status.CommandText = "SELECT @@TRANCOUNT";
+        Assert.Equal(1, await status.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        await VerifyNextBatch(connection);
+    }
+
+    [Fact]
+    public async Task CancelBeforeExecution_SendsNoUserBatch()
+    {
+        using var connection = await OpenFixture(15417);
+        var result = await SqlBatchExecutor.ExecuteAsync(connection, "CREATE TABLE #not_sent (i int)",
+            _ => Assert.Fail("Canceled batch emitted an event."), new CancellationToken(true));
+        Assert.Equal(new BatchResult(BatchOutcome.Canceled, true), result);
+        using var status = connection.CreateCommand();
+        status.CommandText = "SELECT OBJECT_ID('tempdb..#not_sent')";
+        Assert.Equal(DBNull.Value, await status.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task LostConnection_IsReportedAndClosedBeforeReuse()
+    {
+        using var connection = await OpenFixture(15417);
+        using var controller = await OpenFixture(15417);
+        using var kill = controller.CreateCommand();
+        kill.CommandText = "KILL " + connection.ServerProcessId.ToString(CultureInfo.InvariantCulture);
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        List<BatchEvent> events = [];
+        var execution = SqlBatchExecutor.ExecuteAsync(connection, """
+            RAISERROR ('waiting', 0, 1) WITH NOWAIT;
+            WAITFOR DELAY '00:00:10';
+            """, item =>
+            {
+                events.Add(item);
+                if (item is Diagnostic { Text: "waiting" }) waiting.TrySetResult();
+            }, TestContext.Current.CancellationToken);
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await kill.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(new BatchResult(BatchOutcome.ConnectionLost, false), await execution);
+        Assert.Equal(System.Data.ConnectionState.Closed, connection.State);
+        Assert.Contains(events.OfType<Diagnostic>(), item => item.Severity >= 20);
+        Assert.Equal(new BatchEnd(false), events[^1]);
+    }
+
+    private static async Task VerifyNextBatch(SqlConnection connection)
+    {
+        List<BatchEvent> next = [];
+        Assert.Equal(new BatchResult(BatchOutcome.Succeeded, true),
+            await SqlBatchExecutor.ExecuteAsync(connection, "SELECT 1 AS i", next.Add, TestContext.Current.CancellationToken));
+        CheckRow(Assert.Single(next.OfType<Row>()), 0, "1");
     }
 
     [Theory]
@@ -110,7 +198,7 @@ public class BatchTests
         using var connection = await OpenFixture(port);
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("pt-BR");
         List<BatchEvent> events = [];
-        await SqlBatchExecutor.ExecuteAsync(connection, Fixture("DisplayTypes"), events.Add);
+        await SqlBatchExecutor.ExecuteAsync(connection, Fixture("DisplayTypes"), events.Add, TestContext.Current.CancellationToken);
         Assert.Equal(new BatchEnd(true), events[^1]);
         var rows = events.OfType<Row>().ToArray();
         Assert.Equal(2, rows.Length);
