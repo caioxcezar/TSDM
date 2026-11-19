@@ -1,0 +1,43 @@
+# Working on TSDM
+
+Read the linked sections in the [spec index](docs/README.md) and the matching
+reference captures before changing behavior. Specs take precedence over intuition.
+Use TSDM branding in UI text and original icons throughout the product.
+
+## Stack and layout
+
+[ADR-0001](docs/decisions/ADR-0001-stack.md) selects C# and .NET 10 LTS,
+Avalonia 12, Dock.Avalonia, AvaloniaEdit, Microsoft.Data.SqlClient 7.x and SMO.
+Pin product and test dependencies centrally in Directory.Packages.props.
+Linux uses Avalonia's default X11 backend (XWayland on Wayland desktops).
+Set TSDM_NATIVE_WAYLAND=1 to opt into native Wayland pending F-16.
+
+- src/Tsdm.App contains Avalonia views, bindings and command calls.
+- src/Tsdm.Core contains commands, settings and models, free of UI and database types.
+- src/Tsdm.Data owns the SqlClient session and driver layer.
+- src/Tsdm.Scripting owns SMO integration.
+- tests contains source-project unit tests, Tsdm.UiTests (Avalonia.Headless)
+  and Tsdm.IntegrationTests (Docker SQL Server). Add projects as features land.
+- spikes contains standalone experiments. Product projects must be independent of them.
+
+## Commands
+
+Run from the repository root using the .NET 10 SDK.
+
+    dotnet build -warnaserror
+    dotnet test
+    dotnet format --verify-no-changes
+    dotnet run --project src/Tsdm.App
+
+For the existing SQL fixtures, export MSSQL_SA_PASSWORD with a strong test
+password, then run:
+
+    docker compose -f spikes/f01/compose.yaml up -d sql2017 sql2022 sql2025
+
+## Contributions
+
+Follow the [issue workflow](docs/agent-workflow.md). Claim one eligible issue,
+post the plan and branch from current main as issue/<number>-<key>-<short-slug>.
+Prefix commits with the backlog key (for example, F-02: create solution layout).
+Open a ready-for-review PR against main titled [<KEY>] <issue title>, linking the
+issue, tests, manual checks and UI screenshots. The owner reviews and merges.
