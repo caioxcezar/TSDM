@@ -7,6 +7,9 @@
   </PropertyGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/ObjectExplorer/*.svg" />
+    <PackageReference Include="Dock.Avalonia" />
+    <PackageReference Include="Dock.Model.Avalonia" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Wayland" />
     <PackageReference Include="Avalonia.Themes.Fluent" />

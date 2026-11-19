@@ -34,7 +34,7 @@ internal static class Program
             {
                 log.WriteLine($"Could not read TSDM settings: {ex.Message}");
             }
-            var builder = AppBuilder.Configure(() => new DesktopApp(settings)).UsePlatformDetect()
+            var builder = AppBuilder.Configure(() => new DesktopApp(settings, new WindowLayoutStore(paths, log.WriteLine))).UsePlatformDetect()
                 .With(new X11PlatformOptions { WmClass = "TSDM" });
             if (Environment.GetEnvironmentVariable("TSDM_NATIVE_WAYLAND") == "1")
                 builder.UseWayland().With(new WaylandPlatformOptions { AppId = "org.tsdm.TSDM" });
