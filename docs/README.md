@@ -5,7 +5,9 @@ querying SQL Server–compatible database engines. These documents specify its u
 behavior. They are modeled on the documented behavior of an existing Windows administration tool,
 called **the reference app** throughout (current major version: 22).
 
-This folder contains documentation only. No code. A later step turns `backlog.md` into issues.
+## Implementation issues
+
+Use the [issue map](issue-map.md) to find the GitHub issue and milestone for each backlog key.
 
 ## How the specs are organized
 
