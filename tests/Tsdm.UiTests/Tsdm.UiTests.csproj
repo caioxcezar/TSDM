@@ -10,6 +10,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <EmbeddedResource Include="../../docs/object-explorer/OE-003-icons.md" LogicalName="OE-003.md" />
     <ProjectReference Include="../../src/Tsdm.App/Tsdm.App.csproj" />
   </ItemGroup>
 </Project>
