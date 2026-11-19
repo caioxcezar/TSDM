@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/Tsdm.App/Tsdm.App.csproj" />
+  <Project Path="src/Tsdm.Core/Tsdm.Core.csproj" />
+  <Project Path="tests/Tsdm.UiTests/Tsdm.UiTests.csproj" />
+  <Project Path="tests/Tsdm.Core.Tests/Tsdm.Core.Tests.csproj" />
+</Solution>
