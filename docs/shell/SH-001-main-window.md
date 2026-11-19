@@ -140,11 +140,52 @@ The shell never blocks. Any operation over 200 ms shows the busy text in the app
 bar (SH-005). All server calls run off the UI thread.
 
 ### Themes
-Version 22 has a **Tools ▸ Theme ▸** submenu (screenshot `image_0005.png`) listing Light, Dark,
-eleven tinted themes, and `Use system setting`, plus **Tools ▸ Editor Appearance ▸** to give the
-editor a different theme from the shell. TSDM ships **Light** and **Dark** with the same menu
-shape (`Light`, `Dark`, ---, `Use system setting`), default `Use system setting`. Additional
-tinted palettes are `could` and must use TSDM's own names.
+Version 22 has a **Tools ▸ Theme ▸** submenu (capture M-TOOLS-THEME-NC) with 14 rows: `Light`,
+`Dark`, eleven tinted themes in alphabetical order, and `Use system setting` (no separator above
+it). Each named row has a small color swatch; the current theme's swatch has a selection frame.
+**Tools ▸ Editor Appearance ▸** (M-TOOLS-EDITORAPP-NC) gives the editor a different theme from the
+shell. Each tinted theme sits on a light or a dark base: its swatch inset shows a light or dark
+editor, and `Match Theme` gives the editor that base.
+
+TSDM offers the same number of entries (13 named themes plus `Use system setting`), with its own
+names and palettes. TSDM never copies the reference's names, colors or theme files; the table
+records which reference row each TSDM theme stands in for, so the menu keeps the same shape and
+the same light/dark split. Accent and background values are TSDM's own picks, chosen to stay
+clear of the reference values.
+
+| # | TSDM label | Base | TSDM accent | TSDM shell background | Stands in for (reference) |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Light | light | `#3B5BDB` | `#F3F3F5` | Light |
+| 2 | Dark | dark | `#8EA2FF` | `#1F1F23` | Dark |
+| 3 | Amethyst | dark | `#C4A8F0` | `#3A2559` | Juicy Plum |
+| 4 | Apricot | light | `#9A4A12` | `#F7D9B8` | Mango Paradise |
+| 5 | Citrine | light | `#6E5A0E` | `#F2E7B6` | Sunny Day |
+| 6 | Ember | dark | `#FF9E8A` | `#5A1A14` | Spicy Red |
+| 7 | Evergreen | dark | `#9AD8A8` | `#1C3A26` | Mystical Forest |
+| 8 | Glacier | light | `#22646E` | `#D3E9EC` | Icy Mint |
+| 9 | Graphite | dark | `#B9C3D1` | `#2E3540` | Cool Slate |
+| 10 | Harbor | light | `#24506B` | `#C9DCEA` | Cool Breeze |
+| 11 | Linen | light | `#7D4E42` | `#F3E8E3` | Silky Pink |
+| 12 | Midnight | dark | `#9CC0EE` | `#13263F` | Moonlight Glow |
+| 13 | Petal | light | `#9C1F52` | `#F8C6DA` | Bubblegum |
+| 14 | Use system setting | — | — | — | Use system setting |
+
+Menu shape: `Light`, `Dark`, then the eleven tinted themes alphabetically by TSDM label, then
+`Use system setting` with no separator, matching the reference. Each named row shows a swatch
+drawn from that theme's own resources (shell background with an editor-base inset); the current
+theme's swatch has a selection frame. `Use system setting` has no swatch.
+
+Default `Use system setting`. With it, TSDM follows the desktop's light or dark preference and
+applies the **System light theme** (default `Light`) or **System dark theme** (default `Dark`)
+setting (DLG-010). The reference lists all 13 named themes in both settings (observed
+2026-11-19), and TSDM does the same.
+
+Each theme is a separate resource file loaded at runtime (F-24); the menu lists the themes found,
+so adding one needs no code change. Phase 1 must: `Light`, `Dark`, `Use system setting` (S-28).
+The eleven tinted themes are `should` (S-36).
+
+`UNSPECIFIED (OQ-025)`: how the menu marks `Use system setting` as current, since it has no
+swatch. Best guess: a check mark in the swatch column.
 
 ### Presenter mode (could)
 View ▸ Presenter Mode ▸ `Toggle Presenter Mode` (Ctrl+Shift+F5, not customizable), `Edit
@@ -183,6 +224,8 @@ None.
 - [ ] Activating a query editor sets the title bar to `<file> - <server>.<database> - TSDM`, with `*` after the database while the editor has unsaved changes; closing all documents resets it to `TSDM`.
 - [ ] `tsdm -S srv01 -U sa -d Sales q.sql` opens `q.sql` connected to srv01/Sales after a password prompt (or keyring).
 - [ ] Tools ▸ Theme ▸ Dark switches the shell and editor to the dark theme without restart.
+- [ ] Tools ▸ Theme lists 14 rows in the order of the §7 Themes table, with no separator and a framed swatch on the current theme.
+- [ ] Dropping a new theme resource file into the themes folder adds it to Tools ▸ Theme without a code change.
 - [ ] The SQL Editor toolbar appears when a query editor becomes active and its buttons are disabled when no query editor is active.
 - [ ] Window size, position and maximized state persist across restarts.
 - [ ] Closing with unsaved editors shows one combined save prompt; Cancel keeps the app open.
@@ -193,7 +236,7 @@ None.
 SH-002, SH-003, SH-004, SH-005, SH-006, DLG-001, DLG-010, QE-001.
 
 ## 13. Sources
-- Reference capture (version 22.12): `docs/reference-captures/menus.md` M-VIEW-TOOLBARS-NC.
+- Reference capture (version 22.12): `docs/reference-captures/menus.md` M-VIEW-TOOLBARS-NC, M-TOOLS-THEME-NC, M-TOOLS-EDITORAPP-NC; Options ▸ Environment ▸ General ▸ Visual Experience drop-downs observed live on 2026-11-19.
 - https://learn.microsoft.com/ssms/sql-server-management-studio-ssms
 - https://learn.microsoft.com/ssms/tutorials/ssms-configuration
 - https://learn.microsoft.com/ssms/menu-help/options-environment-startup-page

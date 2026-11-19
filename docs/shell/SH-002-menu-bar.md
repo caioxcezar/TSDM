@@ -286,7 +286,7 @@ TSDM keeps:
 | --- | --- | --- | --- |
 | 1 | Code Snippets Manager... | Ctrl+K, Ctrl+B | P2-007. |
 | --- | | | |
-| 2 | Theme ▸ | | TSDM: Light, Dark, Use system setting (radio; SH-001). The reference lists Light, Dark, eleven color themes, and Use system setting with no separator (M-TOOLS-THEME-NC). |
+| 2 | Theme ▸ | | Light, Dark, eleven TSDM color themes (Amethyst, Apricot, Citrine, Ember, Evergreen, Glacier, Graphite, Harbor, Linen, Midnight, Petal), Use system setting; no separator; swatch per named row, current one framed (SH-001 §7 Themes, which maps each to the reference row in M-TOOLS-THEME-NC). Light, Dark and Use system setting are S-28; the color themes are S-36. |
 | 3 | Editor Appearance ▸ | | Match Theme (default), Light, Dark, Light Extra Contrast, Dark Extra Contrast (radio; M-TOOLS-EDITORAPP-NC). `could`. |
 | 4 | Options... | | DLG-010. |
 
