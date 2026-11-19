@@ -16,21 +16,29 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 
 | # | Issue title | Spec ID(s) | Phase | Priority | Depends on | Size |
 | --- | --- | --- | --- | --- | --- | --- |
-| F-01 | Choose UI toolkit, language and driver stack; record the decision | SH-001, DLG-001 | 1 | must | — | M |
+| F-01 | Choose UI toolkit, language and driver stack; record the decision — done, see ADR-0001 | SH-001, DLG-001 | 1 | must | — | M |
 | F-02 | Application skeleton: process start, single main window, logging, XDG paths | SH-001 | 1 | must | F-01 | M |
 | F-03 | Settings store (`settings.json`, defaults, unknown-key preservation, corrupt-file recovery) | DLG-010 | 1 | must | F-02 | M |
-| F-04 | Driver layer: open/close connection with encryption options and timeouts | DLG-001 | 1 | must | F-01 | L |
-| F-05 | Driver layer: execute batch with streamed result sets, messages, row counts | QE-003 | 1 | must | F-04 | L |
-| F-06 | Driver layer: cancel, execution timeout, connection-loss detection | QE-003 | 1 | must | F-05 | M |
+| F-04 | Open and close SqlClient connections with typed certificate failures, encryption options and timeouts | DLG-001 | 1 | must | F-01 | M |
+| F-05 | Stream SqlClient result sets, messages and counts in fixture order and verify typed display values | QE-003 | 1 | must | F-04 | L |
+| F-06 | Cancel SqlCommand, enforce timeout, detect connection loss and verify session health before reuse | QE-003 | 1 | must | F-05 | M |
 | F-07 | Command registry: named commands, enabled state, scopes | SH-002, SH-007 | 1 | must | F-02 | M |
 | F-08 | Original icon set, first pass (placeholder glyphs for every key in OE-003) | OE-003 | 1 | must | F-01 | M |
 | F-09 | Test rig: containerized engine instance and UI test harness in CI | — | 1 | must | F-04 | L |
-| F-10 | Compare ODBC Driver 18 cancellation, Strict TLS and batch diagnostics against the F-01 fixture | QE-003, DLG-001 | 1 | must | F-01 | L |
-| F-11 | Provision a Kerberos domain and prove SQL integrated login with an existing ticket | DLG-001 | 1 | must | F-09 | L |
-| F-12 | Benchmark virtualized T-SQL editing, native IME and caret geometry | QE-002 | 1 | must | F-01 | L |
-| F-13 | Implement dock auto-hide, focus restoration and native floating | SH-006 | 1 | must | F-02 | L |
+| F-10 | ~~Compare ODBC Driver 18 cancellation, Strict TLS and batch diagnostics against the F-01 fixture~~ — retired by ADR-0001 | QE-003, DLG-001 | 1 | must | F-01 | L |
+| F-11 | <a id="f-11"></a>Prove SqlClient integrated login from an existing Kerberos ticket on a properly joined server | DLG-001 | 1 | must | F-09 | L |
+| F-12 | Integrate AvaloniaEdit highlighting, caret geometry and large-document latency checks | QE-002 | 1 | must | F-01 | M |
+| F-13 | Integrate Dock.Avalonia layout persistence, migration, auto-hide and focus restoration | SH-006 | 1 | must | F-02 | M |
 | F-14 | Register an Entra public client and verify loopback PKCE against Azure SQL | DLG-001 | 1 | should | F-04 | M |
-| F-15 | Verify Linux packaging, scaling, clipboard and screen-reader integration | SH-001, RS-002 | 1 | must | F-02 | M |
+| F-15 | Package a self-contained Linux publish with ICU as AppImage or Flatpak and test scaling, external clipboard and Orca | SH-001, RS-002 | 1 | must | F-02 | M |
+| F-16 | <a id="f-16"></a>Verify native Wayland AT-SPI registration, named Execute and expandable Object Explorer item, then confirm Orca focus speech | SH-001, OE-001 | 1 | must | F-02 | M |
+| F-17 | <a id="f-17"></a>Verify Hyprland drag targets and edge tabs with managed Dock windows, including redock and restart | SH-006 | 1 | must | F-13 | M |
+| F-18 | <a id="f-18"></a>Fix native-Wayland unpin refresh and report upstream with a minimal repro | SH-006 | 1 | must | F-13 | M |
+| F-19 | <a id="f-19"></a>Register and test floating tool hosts across monitors, re-dock and restore focus on both backends | SH-006 | 1 | must | F-13 | M |
+| F-20 | <a id="f-20"></a>Verify IME preedit, commit and cancel on both backends and dead keys on XWayland | QE-002 | 1 | must | F-12 | M |
+| F-21 | <a id="f-21"></a>Repair SQL Server 2022 Strict TLS fixture and test trusted and rejected chains against the 2025 control | DLG-001 | 1 | must | F-09 | M |
+| F-22 | <a id="f-22"></a>Evaluate ScriptDom and Microsoft.SqlServer.Management.SqlParser for IntelliSense, Q-09 GO handling and formatter coverage, with redistribution licenses and Linux runtime tests | QE-003, QE-004, P2-018 | 1 | must | F-01 | M |
+| F-23 | <a id="f-23"></a>Adopt SMO for scripting and replay representative object families and option combinations on Linux | OE-006, DLG-009 | 1 | must | F-05 | M |
 
 ## Epic 1: Shell
 
@@ -46,7 +54,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | S-08 | Standard toolbar (v22 button set, overflow) and enabled states | SH-003 | 1 | must | S-07, F-07 | M |
 | S-09 | Feature search box in the menu-bar row | SH-001 | 1 | could | S-02 | M |
 | S-10 | Application status bar: state text, notifications panel, Show status bar setting | SH-005 | 1 | must | S-01 | M |
-| S-11 | Docking: tool window frame, dock left/right/bottom, close, reopen from View | SH-006 | 1 | must | S-01 | L |
+| S-11 | Host Dock.Avalonia tool windows, map View commands and restore tool identity | SH-006 | 1 | must | S-01, F-13 | M |
 | S-12 | Document well: tabs, activate, close, modified marker, active-files drop-down | SH-006 | 1 | must | S-01 | L |
 | S-13 | Auto-hide tool windows and Auto Hide All | SH-006 | 1 | must | S-11 | M |
 | S-14 | Drag to re-dock with dock guides and preview | SH-006 | 1 | must | S-11 | L |
@@ -96,7 +104,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | # | Issue title | Spec ID(s) | Phase | Priority | Depends on | Size |
 | --- | --- | --- | --- | --- | --- | --- |
 | O-01 | Object Explorer window, toolbar, server root node, connect/disconnect | OE-001 | 1 | must | S-11, C-03 | M |
-| O-02 | Lazy-loading tree infrastructure: placeholder, Stop, Refresh, error handling | OE-001 | 1 | must | O-01 | L |
+| O-02 | Lazy-load tree children, retain the expander until completion, discard stale loads after Stop or Refresh | OE-001 | 1 | must | O-01 | L |
 | O-03 | Databases folder: system databases, snapshots, state suffixes | OE-002 | 1 | must | O-02 | M |
 | O-04 | Tables and Views folders with system subfolders | OE-002 | 1 | must | O-03 | M |
 | O-05 | Table children: Columns (with PK/FK/type text), Keys, Constraints | OE-002 | 1 | must | O-04 | M |
@@ -120,14 +128,14 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | O-23 | Error log viewer tab | OE-002, OE-004 | 1 | should | O-11, S-12 | M |
 | O-24 | Filter Settings dialog and filtered folder state (Name, Schema) | OE-005 | 1 | must | O-04 | M |
 | O-25 | Filter: remaining operators, Owner and Creation Date | OE-005 | 1 | should | O-24 | S |
-| O-26 | Scripter core: identifier quoting, headers, USE, batches, options model | OE-006 | 1 | must | F-05, F-03 | M |
-| O-27 | Scripter: tables (columns, identity, defaults, PK, checks) | OE-006 | 1 | must | O-26 | L |
-| O-28 | Scripter: indexes, foreign keys, triggers, extended properties | OE-006 | 1 | must | O-27 | L |
-| O-29 | Scripter: modules (CREATE/ALTER/DROP for views, procedures, functions, triggers) | OE-006 | 1 | must | O-26 | M |
-| O-30 | Scripter: DML skeletons (SELECT, INSERT, UPDATE, DELETE, EXECUTE) | OE-006 | 1 | must | O-26 | M |
-| O-31 | Scripter: database, login, user, role, schema | OE-006 | 1 | must | O-26 | M |
-| O-32 | Scripter: remaining object types | OE-006 | 1 | should | O-26 | M |
-| O-33 | Script As menus and targets (new window, file, clipboard) | OE-006 | 1 | must | O-27, O-29, O-30, Q-01 | M |
+| O-26 | Map TSDM scripting options to SMO, including headers, USE and batch boundaries | OE-006 | 1 | must | F-05, F-03, F-23 | M |
+| O-27 | Replay SMO table definitions and compare columns, identity, defaults, PK and checks | OE-006 | 1 | must | O-26 | M |
+| O-28 | Replay SMO indexes, foreign keys, triggers and extended properties | OE-006 | 1 | must | O-27 | M |
+| O-29 | Map module actions to SMO and replay CREATE/ALTER/DROP by object family | OE-006 | 1 | must | O-26 | S |
+| O-30 | Generate DML and EXECUTE templates from SMO metadata | OE-006 | 1 | must | O-26 | M |
+| O-31 | Verify SMO scripts for databases, logins, users, roles and schemas | OE-006 | 1 | must | O-26 | M |
+| O-32 | Map remaining object families and replay supported SMO output | OE-006 | 1 | should | O-26 | M |
+| O-33 | Route SMO output from Script As menus to editor, file and clipboard | OE-006 | 1 | must | O-27, O-29, O-30, Q-01 | S |
 | O-34 | Select Top n Rows command | OE-007 | 1 | must | O-15, Q-10 | S |
 | O-35 | Edit Top n Rows: read-only grid tab with navigation strip | OE-007 | 1 | should | O-15, R-01 | M |
 | O-36 | Edit Top n Rows: cell editing, row commit, NULL entry | OE-007 | 1 | should | O-35 | L |
@@ -148,35 +156,35 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | # | Issue title | Spec ID(s) | Phase | Priority | Depends on | Size |
 | --- | --- | --- | --- | --- | --- | --- |
 | Q-01 | Query editor document: layout, tab title, numbering, new query | QE-001 | 1 | must | S-12, C-03 | M |
-| Q-02 | Code editor component: text buffer, caret, selection, undo, margins | QE-002 | 1 | must | F-01 | L |
+| Q-02 | Integrate AvaloniaEdit document, caret, selection, undo and margins | QE-002 | 1 | must | F-12 | M |
 | Q-03 | T-SQL tokenizer and default colors | QE-002 | 1 | must | Q-02 | L |
 | Q-04 | Open and save files with encoding and line-ending detection | QE-001 | 1 | must | Q-01 | M |
 | Q-05 | Save prompts, Advanced Save Options, external-change reload | QE-001 | 1 | must | Q-04 | M |
 | Q-06 | Editor context menu | QE-001 | 1 | must | Q-01, F-07 | S |
 | Q-07 | Comment, uncomment, indent, outdent, change case | QE-002 | 1 | must | Q-02 | S |
 | Q-08 | Line numbers, word wrap, white space, zoom, go to line | QE-002 | 1 | must | Q-02 | M |
-| Q-09 | Batch splitter (separator, `GO n`, literals and comments, line offsets) | QE-003 | 1 | must | — | M |
+| Q-09 | Batch splitter (separator, `GO n`, literals and comments, line offsets) | QE-003 | 1 | must | F-22 | M |
 | Q-10 | Execute flow: selection vs. whole text, state changes, streaming | QE-003 | 1 | must | Q-01, Q-09, F-05 | L |
-| Q-11 | Cancel and execution timeout | QE-003 | 1 | must | Q-10, F-06 | S |
+| Q-11 | Cancel and time out executions, discard late output after cancel, supersession or tab close | QE-003 | 1 | must | Q-10, F-06 | S |
 | Q-12 | Parse; open-transaction check on close | QE-003, QE-001 | 1 | must | Q-10 | S |
 | Q-13 | Per-editor connection: connect, disconnect, change, disconnect all | QE-005 | 1 | must | Q-01, C-03 | M |
 | Q-14 | Available Databases selector and database-change tracking | QE-005, SH-004 | 1 | must | Q-13 | M |
 | Q-15 | SQL Editor toolbar | SH-004 | 1 | must | S-07, Q-10, Q-14 | M |
 | Q-16 | Editor status bar with color coding | QE-007 | 1 | must | Q-10, C-07 | M |
 | Q-17 | Results pane container: tabs, splitter, show/hide, destinations | QE-006 | 1 | must | Q-10 | M |
-| Q-18 | Disk-backed row store for results | QE-006 | 1 | must | F-05 | L |
+| Q-18 | Profile the virtualized grid on deployment hardware and bound memory with a disk-backed row store | QE-006 | 1 | must | F-05 | L |
 | Q-19 | Query Options dialog: Execution ▸ General and session SET application | QE-008 | 1 | must | Q-13 | M |
 | Q-20 | Query Options: Advanced and ANSI pages | QE-008 | 1 | must | Q-19 | M |
 | Q-21 | Query Options: Results ▸ Grid and Text pages | QE-008 | 1 | should | Q-19, R-01 | M |
 | Q-22 | Outlining regions | QE-002 | 1 | should | Q-03 | M |
 | Q-23 | Brace and keyword-pair matching | QE-002 | 1 | must | Q-03 | S |
 | Q-24 | Bookmarks and Bookmarks window | QE-002 | 1 | should | Q-02 | M |
-| Q-25 | Column selection and multi-line typing | QE-002 | 1 | should | Q-02 | M |
+| Q-25 | Integrate rectangular selection, multiline editing and rectangular clipboard copy in AvaloniaEdit | QE-002 | 1 | should | Q-02 | M |
 | Q-26 | Incremental search and navigate backward/forward | QE-002 | 1 | should | Q-02 | M |
 | Q-27 | Split editor view | QE-001 | 1 | should | Q-02 | M |
 | Q-28 | Printing of editor text and results | QE-001, RS-001 | 1 | could | Q-01 | M |
 | Q-29 | IntelliSense metadata cache on a background connection | QE-004 | 1 | must | Q-13 | L |
-| Q-30 | Completion list: keywords and object names by context | QE-004 | 1 | must | Q-29, Q-03 | L |
+| Q-30 | Completion list: keywords and object names by context | QE-004 | 1 | must | Q-29, Q-03, F-22 | L |
 | Q-31 | Completion: columns via alias resolution, Complete Word | QE-004 | 1 | must | Q-30 | L |
 | Q-32 | IntelliSense toggle, Refresh Local Cache, size limit | QE-004 | 1 | must | Q-30 | S |
 | Q-33 | Quick Info tooltips | QE-004 | 1 | should | Q-29 | M |
@@ -197,7 +205,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | --- | --- | --- | --- | --- | --- | --- |
 | R-01 | Virtualized results grid: headers, row numbers, streaming | RS-001 | 1 | must | Q-17, Q-18 | L |
 | R-02 | Cell rendering by data type (locale-aware money/float), NULL display | RS-001 | 1 | must | R-01 | M |
-| R-03 | Selection model (cells, rows, columns, multi-range, keyboard) | RS-001 | 1 | must | R-01 | M |
+| R-03 | Highlight selected cells, rows, columns and ranges during mouse and keyboard selection | RS-001 | 1 | must | R-01 | M |
 | R-04 | Column resize, auto-fit, data-type tooltip | RS-001 | 1 | must | R-01 | S |
 | R-05 | Multiple result sets layout with splitters | QE-006, RS-001 | 1 | must | R-01 | M |
 | R-06 | Copy and Copy with Headers | RS-002 | 1 | must | R-03 | M |
@@ -251,11 +259,11 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | D-31 | Table Designer: menu, toolbar, Generate Change Script | DLG-008 | 1 | should | D-29, S-02 | M |
 | D-32 | Table Designer: Relationships dialog | DLG-008 | 1 | should | D-29 | L |
 | D-33 | Table Designer: Indexes/Keys and Check Constraints dialogs | DLG-008 | 1 | should | D-29 | L |
-| D-34 | Generate Scripts: Introduction and Choose Objects | DLG-009 | 1 | must | D-04, O-14 | M |
-| D-35 | Generate Scripts: Set Scripting Options and Advanced options | DLG-009 | 1 | must | D-34, S-24 | M |
-| D-36 | Generate Scripts: dependency ordering and generation run | DLG-009 | 1 | must | D-35, O-28, O-29, O-31 | L |
-| D-37 | Generate Scripts: targets, per-object files, report | DLG-009 | 1 | must | D-36 | M |
-| D-38 | Generate Scripts: data scripting (INSERT statements) | DLG-009 | 1 | should | D-36 | L |
+| D-34 | Bind Introduction and Choose Objects pages to SMO object selection | DLG-009 | 1 | must | D-04, O-14 | S |
+| D-35 | Map Set Scripting Options and Advanced choices to SMO options | DLG-009 | 1 | must | D-34, S-24 | M |
+| D-36 | Run SMO generation in dependency order and verify replay | DLG-009 | 1 | must | D-35, O-28, O-29, O-31 | M |
+| D-37 | Write SMO output to selected targets and per-object files, and report progress | DLG-009 | 1 | must | D-36 | M |
+| D-38 | Map the data scripting option to SMO and verify replayed INSERT data | DLG-009 | 1 | should | D-36 | M |
 | D-39 | Login dialog: Securables page | DLG-007 | 1 | should | D-16 | L |
 | D-40 | Permissions pages for server, database and table | DLG-003, DLG-004, DLG-006 | 1 | could | D-39 | M |
 | D-44 | Options: Environment ▸ Documents (external change detection and reload, line-ending check, save encoding) | DLG-010, QE-001 | 1 | should | D-19, Q-04 | M |
@@ -324,7 +332,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | P-60 | Modern connection dialog: form, Advanced grid, Connection String tab, custom name and color, Reset | P2-017 | 2 | should | P-59 | M |
 | P-61 | Connection dialog setting and import/export of connection history | P2-017, DLG-010 | 2 | should | P-59, D-20 | S |
 | P-62 | Entra Password, Service Principal, Managed Identity and Default authentication | DLG-001 | 2 | should | C-13 | M |
-| P-63 | SQL formatter engine: parse and format selection or document | P2-018 | 2 | should | Q-02 | L |
+| P-63 | SQL formatter engine: parse and format selection or document | P2-018 | 2 | should | Q-02, F-22 | L |
 | P-64 | SQL formatter settings, `.editorconfig` overrides, format on save | P2-018, DLG-010 | 2 | should | P-63, D-19 | M |
 | P-65 | Query Options: Results ▸ Multiserver page | QE-008, P2-004 | 2 | could | Q-21 | S |
 
