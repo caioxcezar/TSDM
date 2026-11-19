@@ -41,3 +41,12 @@ post the plan and branch from current main as issue/<number>-<key>-<short-slug>.
 Prefix commits with the backlog key (for example, F-02: create solution layout).
 Open a ready-for-review PR against main titled [<KEY>] <issue title>, linking the
 issue, tests, manual checks and UI screenshots. The owner reviews and merges.
+
+## Images in issues and PRs
+
+The repository is private, so `raw.githubusercontent.com` links don't render for viewers.
+- Commit images under `docs/screenshots/` and link them with a root-relative GitHub path `blob` URL,
+  pinned to the commit SHA, ending in `?raw=true`:
+  `![F-02 dark](/caioxcezar/TSDM/blob/<commit-sha>/docs/screenshots/F-02-dark.png?raw=true)`
+- Never use `raw.githubusercontent.com` links.
+- Use the SHA of a commit that is already pushed; a branch name breaks once the branch is deleted.
