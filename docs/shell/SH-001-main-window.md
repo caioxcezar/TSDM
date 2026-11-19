@@ -173,7 +173,9 @@ clear of the reference values.
 Menu shape: `Light`, `Dark`, then the eleven tinted themes alphabetically by TSDM label, then
 `Use system setting` with no separator, matching the reference. Each named row shows a swatch
 drawn from that theme's own resources (shell background with an editor-base inset); the current
-theme's swatch has a selection frame. `Use system setting` has no swatch.
+theme's swatch has a selection frame. `Use system setting` has no swatch; when it is the current
+choice, a bullet (●) shows in the swatch column and no named theme's swatch is framed (observed on
+the reference 2026-11-19).
 
 Default `Use system setting`. With it, TSDM follows the desktop's light or dark preference and
 applies the **System light theme** (default `Light`) or **System dark theme** (default `Dark`)
@@ -183,9 +185,6 @@ setting (DLG-010). The reference lists all 13 named themes in both settings (obs
 Each theme is a separate resource file loaded at runtime (F-24); the menu lists the themes found,
 so adding one needs no code change. Phase 1 must: `Light`, `Dark`, `Use system setting` (S-28).
 The eleven tinted themes are `should` (S-36).
-
-`UNSPECIFIED (OQ-025)`: how the menu marks `Use system setting` as current, since it has no
-swatch. Best guess: a check mark in the swatch column.
 
 ### Presenter mode (could)
 View ▸ Presenter Mode ▸ `Toggle Presenter Mode` (Ctrl+Shift+F5, not customizable), `Edit
@@ -224,7 +223,7 @@ None.
 - [ ] Activating a query editor sets the title bar to `<file> - <server>.<database> - TSDM`, with `*` after the database while the editor has unsaved changes; closing all documents resets it to `TSDM`.
 - [ ] `tsdm -S srv01 -U sa -d Sales q.sql` opens `q.sql` connected to srv01/Sales after a password prompt (or keyring).
 - [ ] Tools ▸ Theme ▸ Dark switches the shell and editor to the dark theme without restart.
-- [ ] Tools ▸ Theme lists 14 rows in the order of the §7 Themes table, with no separator and a framed swatch on the current theme.
+- [ ] Tools ▸ Theme lists 14 rows in the order of the §7 Themes table, with no separator and a framed swatch on the current theme, or a bullet (●) on `Use system setting` when it is current.
 - [ ] Dropping a new theme resource file into the themes folder adds it to Tools ▸ Theme without a code change.
 - [ ] The SQL Editor toolbar appears when a query editor becomes active and its buttons are disabled when no query editor is active.
 - [ ] Window size, position and maximized state persist across restarts.

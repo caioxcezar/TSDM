@@ -28,7 +28,6 @@ IDs are stable; never reuse one.
 | OQ-003 | SH-003 | Tooltip and action of the folder-with-magnifier button on the version 22 Standard toolbar. | Open Containing Folder. | The Standard toolbar tooltips were not hovered during the capture. |
 | OQ-004 | SH-001 | Default window size, minimum size, default dock widths. | 1280×800, min 800×500, Object Explorer 300 px. | The reference restores the last size of an existing profile; a first-run size can only be seen on a fresh profile. Observed Object Explorer width ≈ 340 px at 1920 px. |
 | OQ-005 | SH-005, QE-003, QE-007 | Status texts other than those captured (`Ready`, `Connected. (1/1)`, `Executing query...`, `Query executed successfully.`, `Query completed with errors.`, `Query canceled.`). | Strings in QE-007 and SH-005. | No intermediate cancel text appeared; connecting, disconnection, file save and key chords were not exercised. |
-| OQ-025 | SH-001 | Reopened 2026-11-19. How Tools ▸ Theme marks `Use system setting` as current (the row has no swatch). The 14-row menu, swatches and System light/dark theme lists are settled in SH-001 §7 Themes. | A check mark in the swatch column. | Selecting `Use system setting` on the capture machine would change the owner's theme, so it was not done. |
 | OQ-043 | SH-008 | Property names and categories shown for a query connection in the Properties window. | Aggregate Status / Connection / Connection Details list in SH-008. | The Properties window (F4) was not opened over a query editor. |
 
 ## Object Explorer
@@ -91,6 +90,7 @@ IDs are stable; never reuse one.
 | OQ-009 | Phase 1 Entra support = interactive (MFA) only; other Entra methods are Phase 2 (project decision). | 2026-11-16 |
 | OQ-014 | Scripts must be equivalent, not byte-identical; equivalence rule in OE-006 §9 (project decision). | 2026-11-16 |
 | OQ-023 | Server Properties pages taken from the version 22 live pages (DLG-003). | 2026-11-16 |
+| OQ-025 | Themes: Tools ▸ Theme lists 13 named themes plus Use system setting, mapped to TSDM palettes in SH-001 §7; the current named theme's swatch is framed and Use system setting shows a bullet (●) when current (observed 2026-11-19). | 2026-11-19 |
 | OQ-024 | Shortcut conflicts resolved by the live version 22 shortcut page plus scope rules (SH-007 §7 rule 5). | 2026-11-16 |
 | OQ-026 | Linux cancel shortcut: Alt+Pause plus Alt+End (TSDM decision, SH-007 §10). | 2026-11-16 |
 | OQ-027 | Catalog queries are TSDM's design, targeted at engine 14.x and covered by integration tests (OE-002 §9). | 2026-11-16 |
