@@ -19,7 +19,7 @@ screenshot:
 ```
 | Object Explorer Details  X |
 +-------------------------------------------------------------------------------+
-| ◀ Back  Forward ▶ | ⬆ | ⇄ | ▽ | ⟳ |            Search: [                    ] |  toolbar
+| Back  Forward | ⬆ | ⇄ | ▽ | ⟳ |                 Search [                    ] |  toolbar
 +-------------------------------------------------------------------------------+
 | srv01 (SQL Server 16.0.4135 - sa)\Databases                                    |  path bar (read-only)
 +----------------------------+---------------------+-------------+--------------+
@@ -44,11 +44,14 @@ screenshot:
 | --- | --- | --- | --- | --- | --- |
 | Back | button with text | `Back` | disabled | history has a previous view | Shows the previous view; if it was a search result, the search is re-run (documented). |
 | Forward | button with text | `Forward` | disabled | after Back | Next view. |
-| Up | button | `Up` | — | not at a server root | Moves to the parent node. |
-| Synchronize | button | `Synchronize` | — | a row is selected | Selects the selected row's object in the Object Explorer tree and focuses the tree. |
+| Up | button | `Up (Alt+Up Arrow)` | — | not at a server root | Moves to the parent node. |
+| Synchronize | button | `Synchronize (Alt+Down Arrow)` | — | a row is selected | Selects the selected row's object in the Object Explorer tree and focuses the tree. |
 | Filter | button | `Filter` | disabled | current folder supports filtering | OE-005 dialog for the current folder. |
-| Refresh | button | `Refresh` | — | always | Reloads the list. |
-| Search | text box, 250 px | `Search:` | empty | connected | Enter runs an object search (section 7). |
+| Refresh | button | `Refresh (F5)` | — | always | Reloads the list. |
+
+The reference also has `Group by schema` and `Show Policy Health State for all nodes` buttons
+(W-OED); TSDM omits both (policy management is out of scope; grouping is not planned).
+| Search | text box, 250 px | `Search` | empty | connected | Enter runs an object search (section 7). |
 | Path bar | read-only text | — | current node path with `\` separators | — | Selectable for copy. |
 | List | multi-select grid | — | — | — | One row per child node. |
 | Splitter | horizontal drag bar | — | property pane 90 px | — | Resizable; focusable with Tab then Up/Down. |
@@ -57,26 +60,34 @@ screenshot:
 
 ### Columns
 Right-click a column header to tick/untick columns (documented). Selections persist across
-folders of the same type and across restarts, per user. Defaults † (`UNSPECIFIED (OQ-016)`):
+folders of the same type and across restarts, per user. Defaults and optional columns follow the
+reference capture C-OED-HEADER (2026-11-19), minus `Policy Health State`; `Name` is always shown
+and cannot be unticked:
 
 | Folder | Default columns | Additional selectable columns |
 | --- | --- | --- |
 | Server root, generic folders | Name | — |
-| Databases | Name, Owner, Date Created | Recovery Model, Compatibility Level, Collation, Size (MB), Space Available (MB), Status, Last Backup Date, Last Log Backup Date, Read-Only, ID |
-| Tables | Name, Schema, Create Date | Row Count, Data Space Used (KB), Index Space Used (KB), Owner, Is Temporal, Partitioned, ID |
-| Views, Procedures, Functions | Name, Schema, Create Date | Date Last Modified, Owner, Encrypted, Schema Bound, ID |
-| Columns | Name, Data Type, Length, Allow Nulls | Precision, Scale, Identity, Computed, Collation, Default |
-| Indexes | Name, Type, Unique | Fill Factor, Disabled, Filegroup |
-| Logins | Name, Login Type, Create Date | Default Database, Disabled, Date Last Modified |
-| Users | Name, User Type, Create Date | Login Name, Default Schema |
+| Databases | Name, Recovery Model, Compatibility Level, Collation, Owner, Containment Type | Date Created, ID, Last Backup Date, Last Log Backup Date, Size (MB), Space Available (KB), Data Space Used (KB), Index Space Used (KB), System Database, Read Only, Default File Group, Primary File Path, Case Sensitive, Ownership Chaining, Trustworthy Enabled, Broker Enabled, Full Text Enabled, Auto Close Enabled, Auto Shrink Enabled, Auto Create Statistics Enabled, Auto Update Statistics Enabled, ANSI NULL Default, ANSI NULL Enabled, ANSI Padding Enabled, ANSI Warnings Enabled, Arithabort Enabled, Quoted Identifiers, GUID |
+| Tables | Name, Schema, Create Date | System Object, Row Count, Data Space Used (KB), Index Space Used (KB), File Group, Owner, Replicated, Memory Optimized, Durability, Is Partitioned, Has Compressed Partitions |
+| Views | Name, Schema, Create Date, Owner | Date Last Modified, Encrypted |
+| Stored Procedures (and Functions †) | Name, Schema, Create Date, Owner | Date Last Modified, Marked For Replication, Encrypted, System Object, Recompile, Natively Compiled, Schema Bound, Assembly Name, Class Name |
+| Columns | Name | — |
+| Indexes | Name | File Group, Fill Factor, Index Type, System Named, Unique, Space Used (KB), Memory Optimized, Is Partitioned, Has Compressed Partitions, Compression Delay |
+| Logins | Name, Create Date | Default Database, Disabled, Locked, Password Expired, System Object, Login Type, Windows Login Access Type |
+| Users | Name, Schema, Create Date | Login, Login Type, Date Last Modified, Default Schema |
+
+The reference lists `Name` twice for Databases; TSDM lists it once. The reference's
+Availability Group, Synchronization State, mirroring, mail host and memory-optimized database
+columns are dropped (those features are out of scope). Column rows show the tree's node text, e.g.
+`CustomerId (int, not null)` (OE-002).
 
 The reference's `Policy Health State` column is not carried over (policy management is out of
 scope). The source warns that showing every column for Databases can slow rendering; TSDM loads
 optional columns only when they are visible.
 
 ## 6. Menus & context menus
-- **Column header:** check list of available columns; `Reset View` † at the end restores
-  defaults and sort.
+- **Column header:** `Sort Ascending`, `Sort Descending`, separator, check list of available
+  columns (`Name` checked and disabled), separator, `Reset View` (restores defaults and sort).
 - **Row(s):** the same context menu as the equivalent Object Explorer node (OE-004). With
   several rows selected, only commands that support multiple objects remain: `Script <Type> as ▸`
   and `Delete` (the screenshot shows exactly these two for several selected databases), plus
@@ -102,11 +113,16 @@ optional columns only when they are visible.
    tooltip.
 6. **Search.** Enter in the search box searches object names within the scope of the current
    tree focus: a database → that database; the Databases folder or the server → all accessible
-   databases (documented). `%` and `_` act as wildcards (`dm_os%counters`); text without
-   wildcards matches as "contains" †. Results replace the list, with columns Name, Schema, Type,
-   Database †, and the path bar shows `Search Results: <text>`. A progress bar and a Stop
-   affordance (Esc) are shown; the source warns that large scopes are slow. Back returns to the
-   previous view. Double-click on a result synchronizes the tree to it.
+   databases (documented). `%` and `_` act as wildcards (`%Customer%`); text without wildcards
+   matches the whole name exactly (observed: `Customer` found only the table `Customer`, not
+   `vCustomerOrders`). Results replace the list with columns `Name`, `Type`, `Schema`, `Path`,
+   added as they are found. The path bar reads `Searching for '<text>' in database '<db>' ...`
+   with a progress bar and `Stop` (Esc), then `Search for '<text>' in database '<db>' has been
+   completed. <n> matches found.`; the bottom pane shows `Search Results` and `<n> Items`. TSDM
+   writes Type as words (`Table`, `View`, `Stored Procedure`, `Function`, `Index`) and Path as
+   the Object Explorer path (`srv01\Databases\Sales\Tables\dbo.Customer`) instead of the
+   reference's provider path. Back returns to the previous view. Double-click on a result
+   synchronizes the tree to it (TSDM behavior; the reference did nothing on double-click).
 7. **Multi-object actions.** Script As concatenates scripts (OE-006 §7.3). Delete opens DLG-011
    listing all selected objects.
 8. **Dates** are formatted with the locale in effect when TSDM started (documented behavior).
@@ -118,7 +134,8 @@ optional columns only when they are visible.
 | --- | --- |
 | Open / focus OED | F7 |
 | Back / Forward | Alt+Left / Alt+Right † |
-| Up | Backspace † |
+| Up | Alt+Up Arrow |
+| Synchronize | Alt+Down Arrow |
 | Toggle list ↔ property pane | F6 |
 | Resize splitter | Tab to splitter, Up/Down |
 | Copy property value / name+value | Ctrl+C / Ctrl+Shift+C |
@@ -159,6 +176,7 @@ Date formatting follows `LC_TIME`.
 OE-001, OE-002, OE-003, OE-004, OE-005, OE-006, DLG-011, SH-006.
 
 ## 13. Sources
+- Reference captures (version 22.12, 2026-11-19): `docs/reference-captures/context-menus.md` C-OED-HEADER; `dialogs.md` W-OED.
 - https://learn.microsoft.com/ssms/object/object-explorer-details-pane
 - https://learn.microsoft.com/ssms/scripting/generate-scripts-sql-server-management-studio (multi-object scripting from details)
 - https://learn.microsoft.com/ssms/tutorials/ssms-configuration (screenshot `objectexplorerdetails.png`)

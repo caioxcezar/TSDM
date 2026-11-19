@@ -17,7 +17,6 @@ IDs are stable; never reuse one.
 
 | ID | Question | Why it matters |
 | --- | --- | --- |
-| OQ-020 | Options pages not visible in the unified settings page: the legacy Keyboard dialog, the gear menu items, and the "Editor Tab and Status Bar" page. | DLG-010 items still marked †. |
 | OQ-021 | Table Designer behavior on Save: when re-creation is used and the post-save notifications. | DLG-008 §7. |
 | OQ-005 | Status texts not observed: `Connecting...`, cancel in progress, `Disconnected.`, save and chord messages. | SH-005, QE-003, QE-007. |
 
@@ -25,10 +24,8 @@ IDs are stable; never reuse one.
 
 | ID | Spec | Question | Best guess in the spec | Why still open |
 | --- | --- | --- | --- | --- |
-| OQ-003 | SH-003 | Tooltip and action of the folder-with-magnifier button on the version 22 Standard toolbar. | Open Containing Folder. | The Standard toolbar tooltips were not hovered during the capture. |
 | OQ-004 | SH-001 | Default window size, minimum size, default dock widths. | 1280×800, min 800×500, Object Explorer 300 px. | The reference restores the last size of an existing profile; a first-run size can only be seen on a fresh profile. Observed Object Explorer width ≈ 340 px at 1920 px. |
 | OQ-005 | SH-005, QE-003, QE-007 | Status texts other than those captured (`Ready`, `Connected. (1/1)`, `Executing query...`, `Query executed successfully.`, `Query completed with errors.`, `Query canceled.`). | Strings in QE-007 and SH-005. | No intermediate cancel text appeared; connecting, disconnection, file save and key chords were not exercised. |
-| OQ-043 | SH-008 | Property names and categories shown for a query connection in the Properties window. | Aggregate Status / Connection / Connection Details list in SH-008. | The Properties window (F4) was not opened over a query editor. |
 
 ## Object Explorer
 
@@ -36,9 +33,7 @@ IDs are stable; never reuse one.
 | --- | --- | --- | --- | --- |
 | OQ-010 | OE-002 | Database state suffixes (`(Offline)`, `(Restoring...)`, …) and the `Returns <type>` node of functions. | Text rules in OE-002. | Showing them needs databases in non-online states, which the capture rules did not allow creating; function parameters were not expanded. |
 | OQ-012 | OE-003 | Icon semantics and state badges beyond those visible in screenshots. | Original icon concept table in OE-003. | Icons are described, not copied; a full badge inventory needs disabled/offline/system objects of every type. |
-| OQ-013 | OE-005 | Operator list per property in Filter Settings; whether filters persist. | Operators in OE-005; session-only. | Filter Settings was not opened (only the Filter submenu was captured). |
 | OQ-015 | OE-007 | Exact layout and context menu of the Edit Top rows grid. | OE-007 §5–6. | Edit Top 200 Rows opens an editable grid; it was not opened under the look-don't-change rule. |
-| OQ-016 | OE-008 | Default and optional columns per folder type in Object Explorer Details; search result columns. | Column table in OE-008. | Object Explorer Details (F7) was not opened. |
 
 ## Query editor and results
 
@@ -54,7 +49,6 @@ IDs are stable; never reuse one.
 
 | ID | Spec | Question | Best guess | Why still open |
 | --- | --- | --- | --- | --- |
-| OQ-020 | DLG-010 | See top questions. Everything on the unified settings page was captured; the legacy Keyboard dialog, the per-setting gear menu and an "Editor Tab and Status Bar" page (not present in the 22.12 tree) were not. | DLG-010 items marked †. | Legacy dialog links and the gear menu were not opened. |
 | OQ-021 | DLG-008 | When re-creation is used; post-save notifications; the Choose Name dialog for a new table. | DLG-008 §7. | Menu, toolbar, sub-dialogs, change script and close prompt are captured; anything after Save needs saving, which the rules forbid. |
 
 ## Phase 2
@@ -65,19 +59,24 @@ IDs are stable; never reuse one.
 | OQ-030 | P2-002 | Activity Monitor columns per pane and graph window. | Tables in P2-002; refresh 10 s. | Activity Monitor was not opened. |
 | OQ-032 | P2-015 | Full list of Query Store views and their controls. | Seven views in P2-015. | The Query Store folder was not expanded (only the database Query Store properties page was captured). |
 | OQ-033 | P2-016 | Content of each standard report. | Report set and layout in P2-016. | The report **lists** are now captured; no report was run. |
-| OQ-040 | P2-003 | Template folder list and template wording. | Original templates for the common object types. | Template Browser was not opened. |
 | OQ-047 | P2-014 | XEvent viewer toolbar, default columns, the two profiler session definitions, live-data transport on Linux. | P2-014. | The session menus and options are captured; Launch Session was not run. |
 
 ## General
 
 | ID | Spec | Question | Best guess | Why still open |
 | --- | --- | --- | --- | --- |
-| OQ-048 | DLG-001, DLG-003, DLG-004, DLG-005, DLG-007, DLG-011, QE-002, QE-005, OE-001, OE-004, OE-006, RS-001, RS-003, P2-004 to P2-013, P2-017, P2-018 | Small details marked † in specs that have no specific question: messages not triggered, list values of drop-downs that were not opened, dark-theme colors, behavior for logins with limited permissions. | Inline in each spec. | Each needs a targeted capture (dark theme, a low-privilege login, opening the specific drop-down). |
+| OQ-048 | DLG-001, DLG-003, DLG-004, DLG-005, DLG-007, DLG-010, DLG-011, QE-002, QE-005, OE-001, OE-004, OE-006, RS-001, RS-003, P2-004 to P2-013, P2-017, P2-018 | Small details marked † in specs that have no specific question: messages not triggered, list values of drop-downs that were not opened, dark-theme colors, behavior for logins with limited permissions. | Inline in each spec. | Each needs a targeted capture (dark theme, a low-privilege login, opening the specific drop-down). |
 
 ## Resolved
 
 | ID | Resolution | Date |
 | --- | --- | --- |
+| OQ-003 | The folder-with-magnifier button on the Standard toolbar is `Start Window`; TSDM omits it. Button 3 is `Open File (Ctrl+O)` with the File ▸ Open drop-down (SH-003, M-TB-STANDARD). | 2026-11-19 |
+| OQ-013 | Filter Settings operators and value lists captured; filters are lost on disconnect (OE-005, D-FILTER-TABLES). | 2026-11-19 |
+| OQ-016 | Object Explorer Details columns per folder, toolbar tooltips and search behavior (exact match without wildcards; Name, Type, Schema, Path) captured (OE-008, C-OED-HEADER, W-OED). | 2026-11-19 |
+| OQ-020 | Legacy Keyboard and Editor Tab and Status Bar pages and the per-setting gear menu captured (DLG-010, QE-007, D-OPTIONS-LEGACY, C-OPTIONS-GEAR). | 2026-11-19 |
+| OQ-040 | Template Browser root `SQL Server Templates` and its 47 folders captured; TSDM ships original templates in 44 of them (P2-003, W-TEMPLATES). | 2026-11-19 |
+| OQ-043 | Properties window rows and descriptions for a query connection captured (SH-008, W-PROPERTIES). | 2026-11-19 |
 | OQ-002 | Every top-level menu and submenu captured in both contexts (no document; query editor active) and applied to SH-002 (M-* captures). Only Recent Files was empty on the capture profile. | 2026-11-17 |
 | OQ-006 | Tab elision (middle `...` to fit the 215 px maximum tab width), new-tab position (left by default) and the full document-tab context menu captured (C-TAB, Environment ▸ Tabs); SH-006, QE-001. | 2026-11-17 |
 | OQ-011 | Context menus of every Object Explorer node type present on the test server captured (C-* captures) and applied to OE-004, including default (bold) actions and the Script … as matrix in OE-006. | 2026-11-17 |

@@ -16,7 +16,7 @@ names), docked right by default.
 
 ```
 | Template Browser                ▾ 📌 X |
-| ⊟ 📁 SQL Templates                      |
+| ⊟ 📁 SQL Server Templates               |
 |   ⊞ 📁 Backup                           |
 |   ⊟ 📁 Database                         |
 |       🗎 Attach Database                |
@@ -63,10 +63,18 @@ Parameter and Type read-only):
    active editor for `<parameter_name, data_type, default_value>` tokens (documented format),
    shows the dialog, and on OK replaces every occurrence of each token with its value. No
    tokens → message "No template parameters found." † Cancel changes nothing. One undo step.
-5. Templates shipped with TSDM are original files covering the common folders (Backup,
-   Database, Function, Index, Login, Role, Schema, Stored Procedure, Synonym, Table, Trigger,
-   User, View, …). They are read-only resources copied to the user's template folder on first
-   edit.
+5. Templates shipped with TSDM are original files. The root is `SQL Server Templates` and the
+   folders are named after object types, alphabetically. Version 22.12 has 47 folders (W-TEMPLATES,
+   2026-11-19). TSDM ships the ones whose objects TSDM supports: Aggregate, Assembly, Audit, Azure
+   SQL Database, Backup, Certificate, Change Data Capture, Change Tracking, Credential, Database,
+   Database Role, Database Trigger, Default, Endpoint, Event Notification, Extended Property,
+   External Data Source, External File Format, Full-text, Function, Index, Linked Server, Login,
+   Partition Function, Partition Scheme, Recursive Queries, Resource Governor, Restore, Rule,
+   Security Policy, Server Role, Server Trigger, Service Broker, Statistics, Stored Procedure,
+   Synonym, Table, Trigger, User, User-defined Data Type, User-defined Table Type, User-defined
+   Type, View, XML Schema Collections. Earlier Versions, External Model and SQL Trace are left out.
+   Template names and text are TSDM's own. The files are read-only resources, copied to the
+   user's template folder on first edit.
 6. The tab context menu ▸ Open Containing Folder shows where a template lives (documented).
 
 ## 8. Keyboard shortcuts
@@ -91,6 +99,7 @@ User templates live in `$XDG_DATA_HOME/tsdm/templates/sql/` (default
 QE-001, SH-006, SH-004.
 
 ## 13. Sources
+- Reference capture (version 22.12, 2026-11-19): `docs/reference-captures/dialogs.md` W-TEMPLATES.
 - https://learn.microsoft.com/ssms/template/template-explorer
 - https://learn.microsoft.com/ssms/template/templates-ssms
 - https://learn.microsoft.com/ssms/template/open-a-template

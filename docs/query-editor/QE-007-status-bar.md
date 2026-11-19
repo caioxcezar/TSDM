@@ -39,10 +39,11 @@ background.
 | 6 | Rows | label | `<n> rows` | `0 rows` | Total rows returned by all result sets of the last/current run, formatted with the locale's digit grouping (`1.500 rows` on pt-BR, G-Q3-RESULT). |
 
 Panels are separated by thin vertical lines. Which panels show is configurable (DLG-010 ▸ Text
-Editor ▸ Editor Tab and Status Bar †): show status bar; display server name, database name, login
-name; execution time shows `Elapsed` (default) or `End` (wall-clock completion time); status bar
-location `Bottom` (default) or `Top`. `UNSPECIFIED (OQ-020)`: this page is not in the version
-22.12 unified settings tree, so the options come from older documentation.
+Editor ▸ Editor Tab and Status Bar, a legacy page in version 22.12 captured on 2026-11-19):
+include server name, database name, login name, row count, and selected row and column (all on);
+execution time shows `Elapsed` (default) or `End` (wall-clock completion time); status bar
+location `Bottom` (default) or `Top`; default colors `Khaki` for single-server connections and
+`Pink` for group connections.
 
 ### State panel values
 | State | Icon | Text |

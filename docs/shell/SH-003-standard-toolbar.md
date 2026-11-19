@@ -18,14 +18,14 @@ Version 22 order, from the screenshots `research/screenshots/ssms.png`, `help me
 `git menu option.png` and `unified-settings.gif`:
 
 ```
-⋮ [◀▾][▶] | [New▾][Save][SaveAll] | [🗎 New Query][DB Query] | [Undo▾][Redo▾] | [ActMon][Folder] | … 
-   1   2      3     4      5          6               7            8     9        10      11      12
+⋮ [◀▾][▶] | [Open▾][Save][SaveAll] | [🗎 New Query][DB Query] | [Undo▾][Redo▾] | [ActMon] | … 
+   1   2      3     4      5          6               7            8     9        10       12
 ```
 
 Differences from version 21 (documented in older screenshots): the Cut/Copy/Paste buttons and the
-Find combo box are gone (search moved to the title-bar feature search, SH-001); the Open File
-button is gone (File ▸ Open, Ctrl+O). The reference's buttons for other server types (multi-
-dimensional, DAX) are not carried over.
+Find combo box are gone (search moved to the title-bar feature search, SH-001). The reference's
+buttons for other server types (multidimensional, `Analysis Services DAX Query`) are not carried
+over. Tooltips were observed on version 22.12 on 2026-11-19 (capture M-TB-STANDARD).
 
 ## 5. Controls
 
@@ -33,20 +33,20 @@ dimensional, DAX) are not carried over.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Navigate Backward | split button | Navigate Backward (Ctrl+-) | disabled | navigation history has a previous entry | Click: go back. Arrow: list of recent locations. |
 | 2 | Navigate Forward | button | Navigate Forward (Ctrl+Shift+-) | disabled | history has a next entry | Go forward. |
-| 3 | New | split button | New File (Ctrl+Alt+N) | enabled | always | Click: File ▸ New ▸ File. Arrow: the File ▸ New submenu. |
+| 3 | Open File | split button | Open File (Ctrl+O) | enabled | always | Click: File ▸ Open ▸ File... Arrow: the File ▸ Open submenu (TSDM's items, SH-002). |
 | 4 | Save | button | Save `<name>` (Ctrl+S) | disabled | active document savable | File ▸ Save. |
 | 5 | Save All | button | Save All (Ctrl+Shift+S) | disabled | any document open | File ▸ Save All. |
 | 6 | New Query | button with text | `New Query` — tooltip New Query (Ctrl+N) | enabled | always | Opens a query editor of the type of the current connection, with the same authentication (documented). Connection used, in order: active editor's connection; server of the node selected in Object Explorer (database context from the node, or the login's default database for a server node); otherwise DLG-001. |
 | 7 | Database Engine Query | button | Database Engine Query | enabled | always | Opens a new query editor and DLG-001 for its connection (documented button; File ▸ New ▸ Database Engine Query). |
 | 8 | Undo | split button | Undo (Ctrl+Z) | disabled | undo history | Arrow lists undo steps; choosing step *n* undoes *n* steps. |
-| 9 | Redo | split button | Redo (Ctrl+Shift+Z) | disabled | redo history | Same for redo. |
+| 9 | Redo | split button | Redo (Ctrl+Y) | disabled | redo history | Same for redo. |
 | 10 | Activity Monitor | button | Activity Monitor (Ctrl+Alt+A) | enabled | P2-002 implemented | Opens Activity Monitor for the OE-selected server; if none, DLG-001. Hidden in phase 1. |
-| 11 | Open folder † | button | Open Containing Folder † | disabled | active document is a saved file | Opens the folder of the active file in the file manager. `UNSPECIFIED (OQ-003)`: the screenshots show a folder-with-magnifier icon here but no tooltip. |
-| 12 | Overflow | menu button `…` | — | — | always | Lists hidden buttons and an `Add or Remove Buttons ▸` check list for this toolbar's buttons †. |
+| 11 | *(not carried over)* | — | — | — | — | The reference's button here is `Start Window` (opens the start window launcher). TSDM has no start window (out-of-scope.md), so the button is omitted. |
+| 12 | Overflow | menu button `…` | — | — | always | Lists hidden buttons, then `Add or Remove Buttons ▸`: a check list of this toolbar's buttons with icons and shortcuts. TSDM lists its own buttons from this table; the reference's `Customize...` and `Reset Toolbar` entries map to TSDM's single `Reset Toolbar`. |
 
 ## 6. Menus & context menus
 - Right-click on the toolbar: toolbar visibility list (SH-001 §6).
-- Overflow `…`: buttons that do not fit, in order, as a vertical menu.
+- Overflow `…`: buttons that do not fit, in order, as a vertical menu, then `Add or Remove Buttons ▸`.
 
 ## 7. Behavior
 1. Enabled state is re-evaluated when focus changes, the active document changes, a selection
@@ -60,7 +60,7 @@ dimensional, DAX) are not carried over.
 6. The new editor inherits the status bar color of the server node it came from (QE-007).
 
 ## 8. Keyboard shortcuts
-Ctrl+N, Ctrl+Alt+N, Ctrl+S, Ctrl+Shift+S, Ctrl+Z, Ctrl+Shift+Z, Ctrl+-, Ctrl+Shift+-,
+Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Z, Ctrl+Y, Ctrl+-, Ctrl+Shift+-,
 Ctrl+Alt+A.
 
 ## 9. SQL it runs
@@ -89,4 +89,5 @@ SH-001, SH-002, QE-001, QE-005, OE-001.
 - https://learn.microsoft.com/ssms/object/manage-objects-by-using-object-explorer (New Query from server or database)
 - https://learn.microsoft.com/ssms/sql-server-management-studio-keyboard-shortcuts (live version 22 page)
 - https://learn.microsoft.com/ssms/tutorials/ssms-configuration (version 21 toolbar screenshot, for the differences)
+- Reference capture (version 22.12, 2026-11-19): `docs/reference-captures/menus.md` M-TB-STANDARD (tooltips, Open drop-down, Add or Remove Buttons).
 - Screenshots in `research/screenshots/`: `ssms.png`, `help menu option.png`, `git menu option.png`, `unified-settings.gif`.
