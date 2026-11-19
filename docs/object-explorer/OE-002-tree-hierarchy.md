@@ -123,6 +123,8 @@ using case-insensitive ordinal comparison †.
 OE-004.
 
 ## 7. Behavior
+
+Stop invalidates outstanding loads for the affected node. Refresh supersedes the previous load. Discard late children, errors and status from either load. A node with no completed load keeps its expand arrow until a current request finishes, including after Stop or a failed first attempt.
 1. Every folder loads lazily (OE-001 §7).
 2. **System object placement.** Objects with `is_ms_shipped = 1` go into the "System …"
    subfolder of their type. The four system databases go under System Databases. When "Hide
@@ -193,6 +195,7 @@ names. Filters (OE-005) add predicates to the `WHERE` clause.
 None beyond OE-001 §10.
 
 ## 11. Acceptance criteria
+- [ ] Refresh during a delayed first load. Deliver the old children and completion after Refresh. Only the refreshed children appear, and only a successful empty load removes the arrow.
 - [ ] A connected server shows Databases, Security, Server Objects, Management in that order (phase 2 nodes after them when implemented).
 - [ ] Databases shows System Databases and Database Snapshots folders first, then user databases A–Z.
 - [ ] A user database shows Tables, Views, Synonyms, Programmability, Storage, Security in that order.

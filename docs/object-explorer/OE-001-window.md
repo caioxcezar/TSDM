@@ -60,6 +60,8 @@ Policy Health icons"), activity monitor (pulse line).
 
 ## 7. Behavior
 
+Stop invalidates outstanding loads for the affected node. Refresh supersedes the previous load. Discard late children, errors and status from either load. A node with no completed load keeps its expand arrow until a current request finishes, including after Stop or a failed first attempt.
+
 ### Connect
 1. DLG-001 success adds a root node at the bottom of the tree, selects it and expands it one
    level.
@@ -142,6 +144,7 @@ On connect: the session facts batch in DLG-001 §9. Per-folder queries: OE-002 �
   offered.
 
 ## 11. Acceptance criteria
+- [ ] Stop the first expansion before any row arrives. Deliver the old rows and completion. The node stays expandable, Stop stays idle, and expanding it again starts a fresh load.
 - [ ] The toolbar shows Connect▾, Connect, Disconnect, Stop, Filter, Refresh in that order.
 - [ ] After connecting, a root node appears with text `<server> (SQL Server <version> - <login>)` and is expanded one level.
 - [ ] A second connection adds a second root node; both stay usable.

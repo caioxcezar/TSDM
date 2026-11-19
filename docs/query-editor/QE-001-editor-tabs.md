@@ -121,6 +121,8 @@ SH-006 §6.
 
 ## 7. Behavior
 
+Discard all incoming results, messages and status updates for an execution as soon as it is canceled or superseded, or its tab closes. This includes callbacks already queued for display.
+
 ### Creating
 1. New Query (Ctrl+N, toolbar, OE node ▸ New Query): creates `SQLQuery<n>.sql`, connected per
    SH-003 control 7, caret at line 1. The document is empty and unmodified.
@@ -211,6 +213,7 @@ Shift+F6 (cycle panes), Shift+Alt+Enter (full screen), Ctrl+wheel (zoom), F4.
   activation.
 
 ## 11. Acceptance criteria
+- [ ] Close a running tab, open another, then deliver the old rows, messages and final status. The closed tab stays closed and the new tab retains its own output and status.
 - [ ] Ctrl+N with a connected server opens a tab titled `SQLQuery<n>.sql - <server>.<db> (<login> (<spid>))`.
 - [ ] Typing adds `*` to the title; saving removes it and replaces the file-name part with the saved name.
 - [ ] The second new query in a session is `SQLQuery2.sql` even if the first was closed.
