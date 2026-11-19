@@ -520,3 +520,113 @@ Objects (SMO)`, `Microsoft T-SQL Parser`, `Microsoft Analysis Services Client To
 (DacFX)`, `Microsoft SQL Copilot Server`, … (scrolls); caption `To copy component name and
 version information, click Copy Info.` + button `Copy Info`; a copyright warning paragraph;
 `© 2026 Microsoft Corporation. All rights reserved.`; `OK`.
+
+## Capture pass of 2026-11-19
+
+Version 22.12, same machine and locale; connected to the local server, database `TSDM_Capture`.
+Screenshots were not saved; facts read from the screen. The capture changed nothing except a
+temporary Object Explorer filter, which was dropped by reconnecting.
+
+### W-PROPERTIES — Properties window over a connected query editor
+Toolbar: Categorized (on), Alphabetical, `…` at the right. No object drop-down with one query
+connection. Rows and descriptions (exact):
+
+| Category | Property | Value seen | Description (exact) |
+|----------|----------|------------|---------------------|
+| Aggregate Status | Connection failures | | The servers that could not be connected. |
+| | Elapsed time | | The amount of time it took for the command to execute and process results from all servers. |
+| | Finish time | | The date and time when the last result was returned. |
+| | Name | server name | The name of the connection. |
+| | Rows returned | 0 | The total number of rows that are returned from all servers. |
+| | Start time | | The date and time when the command was started. |
+| | State | Open | The state of the connection. |
+| Connection | Connection name | `<server> (<login>)` | The list of individual server connections. To see detailed status information, select a connection in the list. |
+| Connection Details | Connection elapsed time | | The amount of time it took to execute the command and process results for the selected connection. |
+| | Connection encryption | Encrypted | The encryption status of the selected connection. |
+| | Connection finish time | | The date and time when results were returned for the selected connection. |
+| | Connection rows returned | 0 | The number of rows that are returned by the selected connection. |
+| | Connection start time | | The date and time when the command was started for the selected connection. |
+| | Connection state | Open | The state of the selected connection. |
+| | Display name | server name | The display name for the selected connection. |
+| | Login name | `<domain>\<user>` | The name of the login for the selected connection. |
+| | Server name | server name | The name of the server for the selected connection. |
+| | Server version | 17.0.1000 | The version number of the instance of SQL Server for the selected connection. |
+| | Session Tracing ID | | The Tracing ID for the current session (Microsoft Azure SQL Database only). |
+| | SPID | 58 | The SQL process identifier for the selected connection. |
+| | TDS protocol version | 0x74000004 | TDS protocol version, in hexadecimal format |
+
+### W-OED — Object Explorer Details (F7)
+Toolbar tooltips, left to right: `Back`, `Forward` (text buttons), `Up (Alt+Up Arrow)`,
+`Synchronize (Alt+Down Arrow)`, `Filter`, `Refresh (F5)`, `Group by schema`, `Show Policy Health
+State for all nodes`, then a `Search` box, a drop-down arrow and `…`. Under the toolbar a yellow
+path bar shows `<server> (SQL Server <version> - <login>)\Databases\<db>\Tables`, with
+` - Loading items ...`, a progress bar and `Stop` while loading.
+
+Search (scope = selected database): while running, the bar reads `Searching for '<text>' in
+database '<db>' ...` and results appear as they are found; at the end `Search for '<text>' in
+database '<db>' has been completed. <n> matches found.` Result columns: `Name`, `Type`, `Schema`,
+`Path`. Type values seen: `Table`, `View`, `StoredProcedure`, `UserDefinedFunction`, `Index`
+(Schema blank for indexes). Path values start with `SQLSERVER:\SQL\<machine>…`. `Customer` matched
+only the table named exactly `Customer`; `%Customer%` matched 7 objects. The bottom pane shows
+`Search Results` and `<n> Items`, also with one row selected. Double-clicking a result did not
+change the tree or the list.
+
+### D-FILTER-TABLES — Filter Settings, Tables folder
+Rows, default operator, operator list, value editor:
+
+| Property | Default | Operators | Value |
+|----------|---------|-----------|-------|
+| Name | Contains | Equals, Contains, Does not contain | text |
+| Schema | Contains | Equals, Contains, Does not contain | text |
+| Owner | Equals | Equals, Does not equal | text |
+| Durability Type | Equals | Equals, Does not equal | list: (blank), SchemaOnly, SchemaAndData |
+| Is Memory Optimized | Equals | Equals | list: (blank), False, True |
+| Creation Date | Equals | Equals, Less than, Less than or equal, Greater than, Greater than or equal, Between, Not between | date |
+
+Descriptions (exact): Name `Include or exclude objects based on the name or part of a name.` ·
+Schema `Include or exclude objects based on the schema or part of a schema name.` · Owner
+`Include or exclude objects based on the owner name.` · Durability Type `Include or exclude
+objects based on the durability type.` · Is Memory Optimized `Include or exclude objects based on
+whether the object is memory optimized.` · Creation Date `Select or type a creation date to
+include or exclude objects created at any time on that date, or enter a starting and ending date
+to include or exclude objects created in that inclusive date range.`
+
+After OK with Name contains `Cust`, the node read `Tables (filtered) (expanding...)` for about
+20 s, then `Tables (filtered)` with only `dbo.Customer` plus the fixed subfolders (System Tables,
+FileTables, External Tables, Graph Tables, Dropped Ledger Tables). After disconnecting and
+reconnecting Object Explorer the node read `Tables` again: the filter was gone.
+
+### D-OPTIONS-LEGACY — pages still in the legacy Options dialog
+The unified Options page lists unmigrated pages as links under the text `These settings haven't
+been migrated yet. Links will open in the legacy Options dialog.` Seen: Environment ▸ Keyboard ▸
+`Keyboard`, and Text Editor ▸ `Editor Tab and Status Bar`. The link opens a modal `Options`
+dialog (title bar `?` and `X`, `Search Options (Ctrl+E)` box) whose tree holds only Environment
+(Import and Export Settings, Keyboard), Projects and Solutions, Text Editor (File Extension,
+Editor Tab and Status Bar), Azure Services, Designers; buttons `OK`, `Cancel`.
+
+Keyboard page: `Apply the following additional keyboard mapping scheme:` [(Default) ▾] [Reset];
+`Show commands containing:` text box; command list (`Add.To.Chat`, `AddQuickFile`,
+`Build.BatchBuild`, …); `Shortcuts for selected command:` [▾] [Remove]; `Use new shortcut in:`
+[Global ▾]; `Press shortcut keys:` text box [Assign]; `Shortcut currently used by:` [▾].
+
+Editor Tab and Status Bar page: a property grid.
+- Misc: `IntellisensePreviewModeEnabled` True.
+- Status Bar Content: `Display execution time` Elapsed, `Include database name` True, `Include
+  login name` True, `Include row count` True, `Include selected row and column` True, `Include
+  server name` True.
+- Status Bar Layout and Colors: `Group connections` Pink (swatch), `Single server connections`
+  Khaki (swatch), `Status bar location` Bottom.
+- Tab Text: `Include database name` True, `Include file name` True, `Include login name` True,
+  `Include server name` True.
+
+### W-TEMPLATES — Template Browser (View ▸ Template Explorer, Ctrl+Alt+T)
+Tool window titled `Template Browser`, docked right. Toolbar: one server-type button (engine) and
+`…`. Tree root `SQL Server Templates`, folders: Aggregate, Assembly, Audit, Azure SQL Database,
+Backup, Certificate, Change Data Capture, Change Tracking, Credential, Database, Database Role,
+Database Trigger, Default, Earlier Versions, Endpoint, Event Notification, Extended Property,
+External Data Source, External File Format, External Model, Full-text, Function, Index, Linked
+Server, Login, Partition Function, Partition Scheme, Recursive Queries, Resource Governor,
+Restore, Rule, Security Policy, Server Role, Server Trigger, Service Broker, SQL Trace,
+Statistics, Stored Procedure, Synonym, Table, Trigger, User, User-defined Data Type,
+User-defined Table Type, User-defined Type, View, XML Schema Collections. Lower pane heading
+`Recently Used Templates` (empty).

@@ -925,3 +925,39 @@ Screenshot: research/captures/SHELL-QE-OPEN.png (local only)
   client-statistics icon, results-to-text icon, results-to-grid icon (framed = selected),
   results-to-file icon, comment and uncomment icons, decrease and increase indent icons,
   template-parameters icon, `...` overflow.
+
+## Capture pass of 2026-11-19
+
+Version 22.12, same machine and locale; connected to the local server, database `TSDM_Capture`.
+Screenshots were not saved; facts read from the screen.
+
+### C-PROPS-GRID — Properties window grid (query connection selected)
+| # | Label (exact) | State |
+|---|---------------|-------|
+| 1 | Reset | disabled |
+| 2 | Commands | enabled, unchecked |
+| 3 | Description | enabled, checked |
+
+No Copy item.
+
+### C-OED-HEADER — Object Explorer Details column header
+Every folder: `Sort Ascending`, `Sort Descending`, separator, column check list (first `Name`,
+checked and disabled), separator, `Reset View`. Checked = shown on the capture profile.
+
+| Folder | Column check list (✓ = shown) |
+|--------|-------------------------------|
+| Databases | ✓ Name (disabled) · ✓ Name · ✓ Policy Health State · ✓ Availability Group Name · ✓ Containment Type · ✓ Recovery Model · ✓ Compatibility Level · ✓ Collation · ✓ Owner · ✓ Synchronization State · Date Created · ID · Last Backup Date · Last Log Backup Date · Size (MB) · System Database · Data Space Used (KB) · Index Space Used (KB) · Space Available (KB) · Memory Allocated To Memory Optimized Objects (KB) · Memory Used By Memory Optimized Objects (KB) · ANSI NULL Default · Case Sensitive · Default File Group · GUID · Mail Host · Mirroring Status · Ownership Chaining · Primary File Path · Read Only · ANSI NULL Enabled · ANSI Padding Enabled · ANSI Warnings Enabled · Arithabort Enabled · Auto Close Enabled · Auto Create Statistics Enabled · Auto Shrink Enabled · Auto Update Statistics Enabled · Broker Enabled · Full Text Enabled · Mirroring Enabled · Quoted Identifiers · Trustworthy Enabled |
+| Tables | ✓ Name · ✓ Schema · ✓ Create Date · ✓ Policy Health State · System Object · Data Space Used (KB) · Index Space Used (KB) · File Group · Replicated · Row Count · Owner · Memory Optimized · Durability · Is Partitioned · Has Compressed Partitions |
+| Views | ✓ Name · ✓ Schema · ✓ Create Date · ✓ Policy Health State · ✓ Owner · Date Last Modified · Encrypted |
+| Stored Procedures | ✓ Name · ✓ Schema · ✓ Create Date · ✓ Policy Health State · ✓ Owner · Date Last Modified · Marked For Replication · Encrypted · System Object · Recompile · Natively Compiled · Schema Bound · Assembly Name · Class Name |
+| Columns (table or view) | ✓ Name · ✓ Policy Health State |
+| Indexes | ✓ Name · ✓ Policy Health State · File Group · Fill Factor · Index Type · System Named · Unique · Space Used (KB) · Memory Optimized · Is Partitioned · Has Compressed Partitions · Compression Delay |
+| Logins | ✓ Name · ✓ Create Date · ✓ Policy Health State · Default Database · Disabled · Locked · Password Expired · System Object · Login Type · Windows Login Access Type |
+| Users | ✓ Name · ✓ Schema · ✓ Create Date · ✓ Policy Health State · Login · Login Type · Date Last Modified · Default Schema |
+
+The Databases list really shows `Name` twice. Column rows display the tree's node text, e.g.
+`CustomerId (int, not null)`.
+
+### C-OPTIONS-GEAR — gear button beside a setting (unified Options page)
+Appears on hover at the left of the setting's label. Items: `Reset property to default value`
+(disabled while the value is the default), `Send feedback`.

@@ -657,3 +657,40 @@ Screenshot: research/captures/M-WINDOW-QE.png (local only)
 
 There are no `New Window`, `Split`, `Float`, `New Horizontal Tab Group` or
 `New Vertical Tab Group` rows in this context (one document open).
+
+## Toolbars (capture pass of 2026-11-19)
+
+Version 22.12, same machine and locale as above; connected, query editor active. Screenshots were
+not saved; facts read from the screen.
+
+### M-TB-STANDARD — Standard toolbar tooltips, left to right
+| # | Tooltip (exact) | Kind | Notes |
+|---|-----------------|------|-------|
+| 1 | Navigate Backward (Ctrl+-) | split button | |
+| 2 | Navigate Forward (Ctrl+Shift+-) | button | |
+| 3 | Open File (Ctrl+O) | split button | icon: open folder; arrow opens the list below |
+| 4 | Save SQLQuery1.sql (Ctrl+S) | button | label carries the active document name |
+| 5 | Save All (Ctrl+Shift+S) | button | |
+| 6 | New Query | button with text | |
+| 7 | Database Engine Query | button | |
+| 8 | Analysis Services DAX Query | button | |
+| 9 | Undo (Ctrl+Z) | split button | |
+| 10 | Redo (Ctrl+Y) | split button | |
+| 11 | Activity Monitor (Ctrl+Alt+A) | button | |
+| 12 | Start Window | button | disabled; folder-with-magnifier style icon |
+| 13 | `…` | overflow | |
+
+Open File drop-down: `Open Project/Solution...` (Ctrl+Shift+O), `Merge Extended Event Files...`,
+`Merge Audit Files...`, separator, `Open Folder...` (Ctrl+Shift+Alt+O), `Open Workspace...`,
+separator, `Open File...` (Ctrl+O).
+
+Overflow `…` ▸ `Add or Remove Buttons ▸` (check = shown on the toolbar):
+✓ Navigate Backward · ✓ Navigate Forward (Ctrl+Shift+-) · New Project/File · ✓ Open
+Project/Folder/File · Add Item · ✓ Save SQLQuery1.sql (Ctrl+S) · ✓ Save All (Ctrl+Shift+S) ·
+✓ New Query (Ctrl+N) · ✓ Database Engine Query · ✓ Analysis Services DAX Query · Cut (Ctrl+X) ·
+Copy (Ctrl+C) · Paste (Ctrl+V) · ✓ Undo (Ctrl+Z) · ✓ Redo (Ctrl+Y) · ✓ Activity Monitor
+(Ctrl+Alt+A) · Select Startup Item · ✓ Project Configuration · Solution Configurations · Solution
+Platforms · ✓ Startup Project/Profile · ✓ Startup Arguments · Debug Target · Debug Type · Find in
+Files · Find (Ctrl+D) · Solution Explorer (Ctrl+Alt+L) · Properties Window (F4) · Team Explorer
+(Ctrl+], Ctrl+M) · ✓ Start Window · Other Windows · separator · `Customize...` · `Reset Toolbar`.
+The checked project items are not visible on the toolbar without a project open.
