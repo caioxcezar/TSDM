@@ -1,0 +1,129 @@
+using System.Diagnostics;
+using System.Globalization;
+using Microsoft.Data.SqlClient;
+using Tsdm.Core;
+using Tsdm.Data;
+using Xunit;
+using static Tsdm.Data.BatchEvent;
+
+namespace Tsdm.IntegrationTests;
+
+public class BatchTests
+{
+    private static Task<SqlConnection> OpenFixture(int port)
+    {
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
+        return SqlConnections.OpenAsync(new ConnectionProfile($"127.0.0.1,{port}", "sa")
+        {
+            TrustServerCertificate = true
+        }, password!, TestContext.Current.CancellationToken);
+    }
+
+    private static string Fixture(string name) =>
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name + ".sql"));
+
+    private static void CheckColumns(BatchEvent item, int set, string name)
+    {
+        var schema = Assert.IsType<Columns>(item);
+        Assert.Equal(set, schema.Set);
+        Assert.Equal(new ResultColumn(name, "int", true), Assert.Single(schema.Items));
+    }
+
+    private static void CheckRow(BatchEvent item, int set, string? value)
+    {
+        var row = Assert.IsType<Row>(item);
+        Assert.Equal(set, row.Set);
+        Assert.Equal(value, Assert.Single(row.Cells));
+    }
+
+    [Fact]
+    public async Task D5_StreamsMessagesBeforeWaitAndPreservesServerErrorFields()
+    {
+        using var connection = await OpenFixture(15417);
+        List<BatchEvent> events = [];
+        var timer = Stopwatch.StartNew();
+        TimeSpan? noticeTime = null;
+        await SqlBatchExecutor.ExecuteAsync(connection, Fixture("D5"), item =>
+        {
+            events.Add(item);
+            if (item is Diagnostic { Text: "notice" }) noticeTime = timer.Elapsed;
+        });
+        Assert.Collection(events,
+            item => Assert.Equal(new Diagnostic(0, 0, 1, 2, null, "hello"), item),
+            item => CheckColumns(item, 0, "a"),
+            item => CheckRow(item, 0, null),
+            item => Assert.Equal(new SetEnd(0), item),
+            item => Assert.Equal(new RowCount(0, 1), item),
+            item => Assert.Equal(new Diagnostic(50000, 0, 2, 4, null, "notice"), item),
+            item => Assert.Equal(new Diagnostic(50000, 16, 3, 1, "#bad", "bad"), item),
+            item => Assert.Equal(new BatchEnd(false), item));
+        Assert.True(timer.Elapsed - noticeTime >= TimeSpan.FromSeconds(1));
+
+        List<BatchEvent> next = [];
+        await SqlBatchExecutor.ExecuteAsync(connection, "PRINT 'next'", next.Add);
+        Assert.Equal(8, events.Count);
+        Assert.Collection(next, item => Assert.IsType<Diagnostic>(item),
+            item => Assert.Equal(new BatchEnd(true), item));
+    }
+
+    [Fact]
+    public async Task D6_EmptyAndPopulatedSetsBracketRowsAndInterleavedDmlCounts()
+    {
+        using var connection = await OpenFixture(15417);
+        List<BatchEvent> events = [];
+        await SqlBatchExecutor.ExecuteAsync(connection, Fixture("D6"), events.Add);
+        Assert.Collection(events,
+            item => CheckColumns(item, 0, "i"),
+            item => Assert.Equal(new SetEnd(0), item),
+            item => Assert.Equal(new RowCount(0, 0), item),
+            item => Assert.Equal(new RowCount(1, 2), item),
+            item => Assert.Equal(new RowCount(2, 2), item),
+            item => CheckColumns(item, 1, "i"),
+            item => CheckRow(item, 1, "2"),
+            item => CheckRow(item, 1, "3"),
+            item => Assert.Equal(new SetEnd(1), item),
+            item => Assert.Equal(new RowCount(3, 2), item),
+            item => Assert.Equal(new BatchEnd(true), item));
+    }
+
+    [Fact]
+    public async Task ConsumerFailureDuringProviderCallbackPropagatesAndDetaches()
+    {
+        using var connection = await OpenFixture(15417);
+        var failure = new InvalidOperationException("Consumer stopped");
+        var observed = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            SqlBatchExecutor.ExecuteAsync(connection, "PRINT 'first'", _ => throw failure));
+        Assert.Same(failure, observed);
+
+        List<BatchEvent> next = [];
+        await SqlBatchExecutor.ExecuteAsync(connection, "SELECT 1", next.Add);
+        Assert.Equal(new BatchEnd(true), next[^1]);
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task D7_PreservesNullsAndFormatsEveryFixtureType(int port)
+    {
+        using var connection = await OpenFixture(port);
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("pt-BR");
+        List<BatchEvent> events = [];
+        await SqlBatchExecutor.ExecuteAsync(connection, Fixture("DisplayTypes"), events.Add);
+        Assert.Equal(new BatchEnd(true), events[^1]);
+        var rows = events.OfType<Row>().ToArray();
+        Assert.Equal(2, rows.Length);
+        string[] expected = ["-2147483648", "1", "255", "-32768", "9223372036854775807",
+            "9999999999999999999999999999.9999999999", "-12,34", "0,01", "1E+100", "-1,25",
+            "0001-01-01", "23:59:59.9999999", "9999-12-31 00:00:00.0000000",
+            "2020-01-01 01:02:03.0000000 +05:30", "1753-01-01 00:00:00.000", "1900-01-01 00:00:00",
+            "C0C9B04B-C0D6-4E12-AF33-22C13D38904A", "a  ", "", "á  ", "漢", new string('x', 9000),
+            "λ", "0x000100", "0x00FF", "<r />", "42", "/1/",
+            "0xE6100000010C000000000000F03F0000000000000040", "0x00000000010C000000000000F03F0000000000000040"];
+        if (port == 15425) expected = [.. expected, """{"edge":true}""", "[0,-1,1]"];
+        Assert.Equal(expected.Length, rows[0].Cells.Count);
+        Assert.All(rows[0].Cells, Assert.Null);
+        Assert.Equal(expected, rows[1].Cells);
+    }
+}
