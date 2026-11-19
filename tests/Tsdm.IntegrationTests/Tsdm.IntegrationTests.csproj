@@ -9,6 +9,8 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <None Include="../../spikes/f01-r2/shared/cases/D5.sql;../../spikes/f01-r2/shared/cases/D6.sql" Link="Fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures/*.sql" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Tsdm.Data/Tsdm.Data.csproj" />
   </ItemGroup>
 </Project>
