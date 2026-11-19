@@ -75,6 +75,8 @@ Section 4. Targets:
 Target labels as captured (C-DATABASE-SCRIPT-CREATE): `New Query Editor Window`, ---, `File ...`, `Clipboard`, `Agent Job ...` (note the space before each ellipsis); this is the only Object Explorer submenu with icons.
 
 ## 7. Behavior
+
+Use SQL Server Management Objects (SMO) on Linux for supported object definitions, dependencies and scripting options. TSDM maps the selected object, options and output target, and supplies action templates where SMO lacks coverage. Replay scripts on the supported engines and compare catalog properties (ADR-0001).
 1. Choosing a target starts scripting in the background; the application status bar shows
    `Scripting <object>...`. Scripts normally complete in under a second.
 2. Options come from DLG-010 ▸ Object Explorer ▸ Scripting (documented list; defaults there).

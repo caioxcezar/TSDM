@@ -1,23 +1,64 @@
 # ADR-0001 · Linux desktop and SQL driver stack
 
-**Status: Proposed.** Keep F-01 open. Give **C# with Avalonia and Microsoft.Data.SqlClient**
-the next implementation slot. Neither candidate clears the must gates for adoption. The
-project owner decides after the outstanding gates are measured.
+**Status: Accepted (with conditions)** · 19 November 2026
 
-Three results favor C#. Its reader streamed about 284k rows/s and passed the corrected
-32-column display oracle. AvaloniaEdit met the editor layout budget with a stock editor
-and a small syntax definition. SMO recreated a table, descending index, primary key and
-foreign key on Linux with the same tested catalog properties. That last result reduces
-the likely cost of OE-006. Rust used substantially less memory in the standalone driver and
-produced a smaller package.
+TSDM will use C# on .NET 10 LTS, Avalonia 12 for the Linux shell, Dock.Avalonia for docking, AvaloniaEdit for editing, Microsoft.Data.SqlClient 7.x for database sessions, and SQL Server Management Objects (SMO) for scripting where its output fits OE-006. The owner closed F-01 and ended work on the Rust/egui and ODBC candidates.
 
-Both adapters recovered the same SPID after two kinds of cancellation and emitted the D5
-and D6 traces in the required order. The common failures are Strict on the 2022 Linux
-fixture, million-row scrolling on the software display, and the Wayland clipboard automation
-end to end. Rust additionally missed canonical hierarchyid and shortest float text. A
-positive real-desktop clipboard check would distinguish a harness issue from a product gap.
+## Results after desktop review
 
-## Results
+| Area | Rust + egui + ODBC | C# + Avalonia + SqlClient | Human checks and follow-up |
+|---|---|---|---|
+| Overall | 2.90/5 | 3.65/5 | Owner accepted C#. Scores are the original round-two weights. |
+| Driver and scripting | Recovered sessions after cancel, 30/32 display types | Recovered sessions, 32/32 display types, SMO catalog replay passed | Both failed Strict on the 2022 fixture. Kerberos still needs a joined server. |
+| Shell | Menus, toolbar and themes worked. Pin unavailable | Menus, toolbar and themes worked. KDE drag worked on both backends | C# Float lost the pane on both backends. Native-Wayland unpin needed a restart. Hyprland drag failed and the edge tab was absent. See docking experiment below. |
+| Editor and input | Editor basics passed, rectangular selection absent | Highlighting, editing, history and completion passed. Rectangular selection worked but copy failed | Both composed á, ã and ç on native Wayland. C# XWayland dead keys and real IME preedit remain unverified. |
+| Execution and explorer | Late output after Stop or tab close | Same defect. First expansion lost the arrow and columns never loaded | Both missed GO splitting and Ctrl+K, Ctrl+C in desktop use. |
+| Grid | Software p95 54.16 ms. Column resize failed | Software p95 67.32 ms. Real-GPU million-row rerun passed | C# copied results but lacked selection highlighting and individual set resizing. No corresponding real-GPU Rust rerun. |
+| Display | Native Wayland passed at 100% and 120% | Same | XWayland at 120% blurred on Hyprland and was sharp on KDE. 150% and 200% await inspection. |
+| Accessibility | Orca spoke editor lines on KDE, missed controls and was silent on Hyprland | Owner heard no control announcements on either desktop | Automated follow-up passed on XWayland and failed on native Wayland. |
+
+The owner used Hyprland 0.57.2, KDE Plasma 6.8.3, a Brazilian keyboard and an RTX 4060 Ti. Full checklist and observations are in [Human checks](../../spikes/f01-r2/HUMAN-CHECKS.md).
+
+## Accessibility gate
+
+**FAIL on native Wayland. PASS on XWayland.** On the owner's Hyprland session, the original self-contained publish launched with a valid session bus and the AT-SPI assembly present. Only the separate experimental NativeAOT build requests trimming. The session initially reported accessibility disabled. With `org.a11y.Status.IsEnabled` set to true, the AT-SPI registry was live, but neither the original nor the rebuilt native Wayland probe registered. The test restored the original disabled setting on exit.
+
+The rebuilt untrimmed executable registered immediately when launched through XWayland under the same compositor. The PID-filtered dump included the TSDM frame, Execute with AT-SPI role PUSH_BUTTON, the Object Explorer tree and its collapsed TsdmSpike tree item. A deterministic one-row query bridge populated the actual TreeView; the SQL containers were stopped. The X11 assembly in 12.1.6 contains the AT-SPI watcher and server startup integration. The native Wayland assembly has no corresponding AT-SPI reference. This isolates the observed failure to native-backend registration. The owner's earlier KDE speech failure has no separate diagnosis. Use XWayland for accessibility today and confirm Orca focus speech manually. [Tree checker](../../spikes/f01-r2/shared/a11y-tree.py) · [Avalonia Linux documentation](https://docs.avaloniaui.net/docs/platform-specific-guides/linux) · [AT-SPI package tested](https://www.nuget.org/packages/Avalonia.FreeDesktop.AtSpi/12.1.6)
+
+The following lines are from the XWayland dump, with intermediate layout containers omitted.
+
+```text
+frame 'TSDM'
+            button 'Execute'
+                                                                  tree 'Object Explorer'
+                                                                                tree item 'TsdmSpike' collapsed
+```
+
+## Hyprland docking experiment
+
+Dock 12.1.5 already draws drop targets inside the window by default. Native floating hosts and drag previews can still create top-level surfaces. A tiling compositor controls placement of those surfaces. Misplaced indicators alone therefore do not establish the cause of the failed drag. The probe now selects managed floating hosts on Hyprland, keeps drop adorners in the window and uses the slide-out panel for auto-hide. An instrumented native launch invoked the Properties pin command. The right pinned collection gained one entry and a visible 32 × 85 edge tab appeared without a restart. This exercises the model and live layout. The physical drag, edge-tab interaction, restore and multi-monitor cases remain open. Managed hosts are confined to their main window. [Dock settings](https://wieslawsoltes.github.io/Dock/articles/dock-settings.html) · [Managed windows](https://wieslawsoltes.github.io/Dock/articles/dock-managed-windows-guide.html) · [Dock package](https://www.nuget.org/packages/Dock.Avalonia/12.1.5)
+
+Use managed overlays for in-window docking on tiling desktops. For detachable tools, register native hosts with stable initial titles such as `TSDM Tool - Properties`. Hyprland reported native app ID `org.tsdm.TSDM` and main title `TSDM`. An optional user rule could float windows matching that exact class and the initial-title pattern `^TSDM Tool - .+$`. The existing XWayland class is `TSDM`. Rules apply only once a host maps a window. This proposed workaround requires testing with F-19. [Hyprland window rules](https://wiki.hypr.land/Configuring/Window-Rules/)
+
+## Conditions
+
+- Expose the native Wayland accessibility tree and confirm speech with Orca. [F-16](../backlog.md#f-16)
+- Verify drag, edge tabs and redocking on Hyprland. [F-17](../backlog.md#f-17)
+- Refresh native-Wayland unpin immediately and report a minimal reproduction upstream. [F-18](../backlog.md#f-18)
+- Verify independent floating tool windows and multi-monitor return. [F-19](../backlog.md#f-19)
+- Verify real IME preedit, commit and cancel, and XWayland dead keys. [F-20](../backlog.md#f-20)
+- Prove Kerberos integrated login against a properly joined server. [F-11](../backlog.md#f-11)
+- Fix Strict TLS on the SQL Server 2022 test fixture. [F-21](../backlog.md#f-21)
+
+## Consequences
+
+F-01 is done and F-10 is retired. F-04–F-06 retain the ordered-event and typed display fixtures on SqlClient. F-14 retains the project-owned Entra registration gate. F-12, F-13, Q-02 and S-11 integrate AvaloniaEdit and Dock. F-15 packages a self-contained publish with ICU, and Q-18 profiles the row store on deployment hardware. R-03, R-05 and Q-25 cover selection highlighting, per-set splitters and rectangular copy. QE-001/QE-003 and OE-001/OE-002 now require late callbacks to be discarded. QE-003 and SH-007 already test GO and two-step chords. [Backlog](../backlog.md)
+
+F-22 compares ScriptDom (MIT, .NET 8 and .NET Standard 2.0) and SqlParser (Microsoft SMO license terms, .NET 6 and .NET Standard 2.0). Verify Linux execution, redistribution terms, incomplete input for completion, batch repetition and offsets, and formatter fidelity before choosing either library. [ScriptDom](https://www.nuget.org/packages/Microsoft.SqlServer.TransactSql.ScriptDom/180.154.0) · [SqlParser](https://www.nuget.org/packages/Microsoft.SqlServer.Management.SqlParser/180.9.0) · [SqlParser terms](https://www.nuget.org/packages/Microsoft.SqlServer.Management.SqlParser/180.9.0/License)
+
+F-23 adopts SMO for supported scripting paths. O-26–O-33 and D-34–D-38 cover option mapping, UI, output targets and catalog replay. The original replay covered a table, descending index and constraints. Each additional family needs its own replay case. [OE-006](../object-explorer/OE-006-script-as.md)
+
+## Round-two measurements (historical)
 
 Read round-one verdicts under their original criteria. In particular, its D7 checked
 retrieval and its E2 used 20 edits. Frame timings from its hardware-backed desktop and this
@@ -76,9 +117,9 @@ Strict on 2025 even with the trust-server-certificate switch on.
 **Visuals.** [R light](adr-0001/round2-R-light.png) · [R dark](adr-0001/round2-R-dark.png)
 · [C light](adr-0001/round2-C-light.png) · [C dark](adr-0001/round2-C-dark.png).
 
-## Gates, scoring and effort
+## Round-two scoring before human checks
 
-Neither stack is eligible to adopt today. Reserve **1–2 days** to isolate the 2022
+At the end of round two, both candidates still had open gates. Reserve **1–2 days** to isolate the 2022
 Strict-certificate refusal with the server team. A successful 2025 connection gives a
 positive control. Reserve **1–2 days** to isolate Wayland clipboard ownership on a physical
 session, with a second application receiving the TSV. Rust D7 needs a canonical UDT
@@ -89,8 +130,7 @@ Use the same physical display for the next paired measurement before attributing
 whole gap to a UI toolkit.
 
 Scores use 0 for no usable evidence, 3 for a viable prototype with material gaps and 5
-for measured parity with low remaining effort. They rank the next investment. The owner
-still has to resolve the gates.
+for measured parity with low remaining effort. They rank the next investment. The table preserves the pre-review scores.
 
 | Area | Weight | R (0–5) | C (0–5) | Basis |
 |---|---:|---:|---:|---|
@@ -119,12 +159,6 @@ still merits the round-one **3–5 week** allowance for arbitrary selection, IME
 and accessibility. Budget **1–2 weeks** on C editor integration before estimating product
 features. SMO's single fixture supports extending that experiment to OE-006's remaining
 object types before counting a full scripter saving.
-
-**What would change the recommendation.** Prefer R for the next implementation slot if
-it clears D7, external clipboard, input and grid gates while C misses native docking,
-editor input or scaling on the target compositor. If both fail G1 on the deployment
-hardware, address the row store and renderer first. A human PASS alone cannot close a
-measured latency or driver correctness failure.
 
 ## Distribution findings
 
@@ -161,26 +195,6 @@ also needs a driver available inside the sandbox. Host ODBC registration alone d
 demonstrate that path. Neither bundle format was built in this round. These are feasibility
 assessments. [Flatpak permissions](https://docs.flatpak.org/en/latest/sandbox-permissions.html)
 · [AppImage packaging](https://docs.appimage.org/packaging-guide/from-source/linuxdeploy-user-guide.html).
-
-## Backlog proposal if R wins
-
-| Existing work | Proposed change after owner decision |
-|---|---|
-| F-04–F-06, F-10 | Adopt the ODBC worker/event interface, add typed certificate failures, canonical UDT display and session health after cancel |
-| F-11, F-14 | Retain Kerberos mapping and project-owned interactive registration as explicit integration work |
-| F-12, QE-002 | Fund the rope editor, including global selections, IME, accessibility and incremental lexer regression tests |
-| F-13, SH-006 | Implement external native viewports, interactive pinning and stable restoration by tool identity |
-| F-15, Q-18 | Validate driver installation and distribution rights, replace the grid's retained row strings and rerun G1 |
-
-## Backlog proposal if C wins
-
-| Existing work | Proposed change after owner decision |
-|---|---|
-| F-04–F-06, F-10 | Use SqlClient, retain event-order fixtures and typed display tests, document Strict support by target engine |
-| F-11, F-14 | Retain end-to-end authentication gates including project-owned Entra registration |
-| F-12, F-13 | Integrate AvaloniaEdit and Dock; require native IME, external clipboard, floating and layout migration checks |
-| F-15, Q-18 | Use self-contained publish, keep ICU locale data, profile the virtualized grid on deployment hardware |
-| O-26, OE-006, DLG-009 | Expand SMO replay tests to object families and scripting options, then resize custom scripting work |
 
 # Round-one evidence (historical)
 
@@ -296,11 +310,9 @@ handle usable by another task and a session-health result after timeout.
    focus. Build on the oldest supported distribution and exercise the packaged binaries
    in a clean image with a display backend.
 
-## Backlog consequences
+## Round-one backlog proposal (historical)
 
 F-10 compares the ODBC adapter on failed protocol gates. F-11 provisions a reproducible
 Kerberos environment. F-12 benchmarks a virtualized editor and Linux IME. F-13 implements
 auto-hide and native floating. F-14 covers Entra public-client registration. F-15 verifies
 distribution packaging and native desktop integrations. See [backlog](../backlog.md).
-
-**Current ADR status: Proposed.**

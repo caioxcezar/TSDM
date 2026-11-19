@@ -1,7 +1,9 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Styling;
@@ -19,6 +21,8 @@ using Dock.Model.Avalonia;
 using Dock.Model.Avalonia.Controls;
 using Dock.Model.Controls;
 using Dock.Model.Core;
+using Dock.Settings;
+using Dock.Controls.ProportionalStackPanel;
 using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
@@ -29,12 +33,33 @@ class App : Application {
     [STAThread]
     static void Main(string[] args) {
         var builder=AppBuilder.Configure<App>().UsePlatformDetect();
-        if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))builder=builder.UseWayland();
+        if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))builder=builder.UseWayland().With(new WaylandPlatformOptions { AppId="org.tsdm.TSDM" });
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE"))) {
+            DockSettings.UseManagedWindows = true;
+            DockSettings.UseFloatingDockAdorner = false;
+            DockSettings.UsePinnedDockWindow = false;
+        }
         builder.StartWithClassicDesktopLifetime(args);
     }
     public override void Initialize() {
         Styles.Add(new FluentTheme());
         Styles.Add(new DockFluentTheme());
+        // The Fluent templates render these controls as icons without text content.
+        foreach (var (part, label) in new[] {
+            ("PART_MenuButton", "Tool window menu"), ("PART_PinButton", "Toggle auto-hide"),
+            ("PART_CloseButton", "Close pane"), ("PART_MaximizeRestoreButton", "Maximize or restore pane"),
+            ("PART_ExpandCollapseChevron", "Expand or collapse item")
+        }) {
+            Styles.Add(new Style(s => s.Is<Button>().Name(part)) {
+                Setters = { new Setter(AutomationProperties.NameProperty, label) }
+            });
+        }
+        Styles.Add(new Style(s => s.OfType<ProportionalStackPanelSplitter>()) {
+            Setters = { new Setter(AutomationProperties.NameProperty, "Resize dock panes") }
+        });
+        Styles.Add(new Style(s => s.OfType<ContentPresenter>().Name("PART_ClosePresenter").Descendant().OfType<Button>()) {
+            Setters = { new Setter(AutomationProperties.NameProperty, "Close document") }
+        });
         Styles.Add(new Avalonia.Markup.Xaml.Styling.StyleInclude(new Uri("avares://TSDM/")) { Source=new Uri("avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml") });
         RequestedThemeVariant = Environment.GetEnvironmentVariable("TSDM_THEME")=="dark" ? ThemeVariant.Dark : ThemeVariant.Light;
     }
@@ -73,8 +98,12 @@ class Shell : Window {
         using var xml=XmlReader.Create(stream!);
         editor.SyntaxHighlighting=HighlightingLoader.Load(xml,HighlightingManager.Instance);
         editor.Options.HighlightCurrentLine=true;
+        AutomationProperties.SetName(editor, "SQL editor");
+        AutomationProperties.SetName(editor.TextArea, "Query text");
+        AutomationProperties.SetName(tree, "Object Explorer");
         var root=new DockPanel();
         var menu=new Menu();
+        AutomationProperties.SetName(menu, "Main menu");
         foreach (var (title,items) in new (string,string[])[]{
             ("_File",["New Query","Open","Save"]),("_Edit",["Undo","Redo","Copy"]),("_View",["Object Explorer","Properties"]),
             ("_Query",["Execute","Cancel"]),("_Git",["Changes"]),("_Project",["Add New Item"]),("_Tools",["Options"]),("_Extensions",["Manage Extensions"]),("_Window",["New Window"]),("_Help",["About TSDM"])}){
@@ -95,8 +124,8 @@ class Shell : Window {
         DockPanel.SetDock(toolbar,Avalonia.Controls.Dock.Top);root.Children.Add(toolbar);
         DockPanel.SetDock(status,Avalonia.Controls.Dock.Bottom);root.Children.Add(status);
         var split=new Grid{RowDefinitions=new RowDefinitions("*,5,*")};split.Children.Add(editor);
-        var divider=new GridSplitter{ResizeDirection=Avalonia.Controls.GridResizeDirection.Rows};Grid.SetRow(divider,1);split.Children.Add(divider);
-        var gridScroll=new ScrollViewer{Content=results,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};Grid.SetRow(gridScroll,2);split.Children.Add(gridScroll);
+        var divider=new GridSplitter{ResizeDirection=Avalonia.Controls.GridResizeDirection.Rows};AutomationProperties.SetName(divider, "Resize editor and results");Grid.SetRow(divider,1);split.Children.Add(divider);
+        var gridScroll=new ScrollViewer{Content=results,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};AutomationProperties.SetName(gridScroll, "Query results");Grid.SetRow(gridScroll,2);split.Children.Add(gridScroll);
         var exp=new DockPanel();
         var tools=new StackPanel{Orientation=AOrientation.Horizontal};
         tools.Children.Add(Button("Refresh",async()=>await Refresh()));tools.Children.Add(Button("Stop",()=>loading?.Cancel()));
@@ -176,7 +205,7 @@ class Shell : Window {
         try{await Query("SELECT name FROM sys.databases ORDER BY name",e=>{
             if(e.GetProperty("ev").GetString()!="row")return;
             var name=e.GetProperty("cells")[0].GetString()!;
-            var item=new TreeViewItem{Header=name};item.Items.Add("Tables");
+            var item=new TreeViewItem{Header=name};AutomationProperties.SetName(item, name);item.Items.Add("Tables");
             item.PropertyChanged+=async(_,change)=>{
                 if(change.Property!=TreeViewItem.IsExpandedProperty || !item.IsExpanded || item.Items.Count!=1 || !Equals(item.Items[0],"Tables"))return;
                 item.Items.Clear();
@@ -204,6 +233,7 @@ class Shell : Window {
                 case "columns":
                     if(rows!=null){
                         var above=rows;var splitter=new Thumb{Height=5,Cursor=new Cursor(StandardCursorType.SizeNorthSouth)};
+                        AutomationProperties.SetName(splitter, "Resize result set");
                         splitter.DragDelta+=(_,args)=>above.Height=Math.Max(45,above.Height+args.Vector.Y);
                         results.Children.Add(splitter);
                     }

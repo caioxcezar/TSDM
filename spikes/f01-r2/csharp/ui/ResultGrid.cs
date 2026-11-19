@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Input.Platform;
 using Avalonia;
 using Avalonia.Controls;
@@ -17,6 +18,7 @@ sealed class ResultGrid : DockPanel {
     (int row,int col) anchor,head;
     readonly int columns;
     public ResultGrid(string[] names) {
+        AutomationProperties.SetName(list, "Result rows");
         Height=240; columns=names.Length;
         var header=new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition(52,GridUnitType.Pixel));
@@ -27,6 +29,7 @@ sealed class ResultGrid : DockPanel {
             var label=new TextBlock{Text=names[i],Margin=new Thickness(4,0)};
             label.PointerPressed+=(_,e)=>{Select(0,column,false);head=(data.Count-1,column);e.Handled=true;list.Focus();};
             var handle=new Thumb{Width=5,HorizontalAlignment=HorizontalAlignment.Right,Cursor=new Cursor(StandardCursorType.SizeWestEast)};
+            AutomationProperties.SetName(handle, $"Resize column {i+1} {names[i]}");
             handle.DragDelta+=(sender,e)=>{
                 widths[column]=Math.Max(45,widths[column]+e.Vector.X);
                 def.Width=new GridLength(widths[column]);

@@ -27,6 +27,8 @@ SH-002 (Query), QE-001 (context menu).
 
 ## 7. Behavior
 
+Discard all incoming results, messages and status updates for an execution as soon as it is canceled or superseded, or its tab closes. This includes callbacks already queued for display.
+
 ### What text is executed (documented)
 - If there is a selection: exactly the selected text.
 - If there is no selection: the entire editor contents.
@@ -129,6 +131,7 @@ Alt+F1, Ctrl+0…9 query shortcuts (SH-007 §7.4).
 Cancel shortcut alternates (SH-007 §10).
 
 ## 11. Acceptance criteria
+- [ ] Queue a row, a message and a completion status. Cancel, start another execution, or close the tab before delivery. In each case the late events are discarded. After Cancel, previously displayed rows and the local canceled status remain visible until the next execution.
 - [ ] Pressing F5 with no selection runs the whole editor contents.
 - [ ] Pressing F5 with a selection runs only the selected text.
 - [ ] `SELECT 1` / `GO` / `SELECT 2` produces two result sets from two batches; `GO` is never sent to the server.
