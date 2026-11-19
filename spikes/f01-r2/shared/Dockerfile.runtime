@@ -1,0 +1,7 @@
+ARG BASE=ubuntu:24.04
+FROM ${BASE}
+ARG DIST=ubuntu
+ARG VERSION=24.04
+ARG CANDIDATE
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y xvfb xauth xdotool xclip libx11-6 libxcursor1 libxi6 libxrandr2 libxinerama1 libxxf86vm1 libice6 libsm6 libfontconfig1 libgl1 libegl1 libgl1-mesa-dri mesa-vulkan-drivers libxkbcommon-x11-0 fonts-dejavu-core ca-certificates curl && if [ "$CANDIDATE" = R ]; then curl -fsSL "https://packages.microsoft.com/config/$DIST/$VERSION/packages-microsoft-prod.deb" -o /tmp/ms.deb && dpkg -i /tmp/ms.deb && apt-get update && ACCEPT_EULA=Y apt-get install -y msodbcsql18; fi

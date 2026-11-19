@@ -1,0 +1,7 @@
+FROM ubuntu:22.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y ca-certificates curl build-essential pkg-config libssl-dev libicu70 unixodbc-dev libfontconfig1-dev libxkbcommon-dev libwayland-dev
+RUN curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install && bash /tmp/dotnet-install --version 10.0.403 --install-dir /opt/dotnet
+RUN curl -fsSL https://sh.rustup.rs -o /tmp/rustup && sh /tmp/rustup -y --profile minimal --default-toolchain 1.100.0
+ENV PATH=/opt/dotnet:/root/.cargo/bin:$PATH
+WORKDIR /work

@@ -1,0 +1,8 @@
+measurements/C-E2.log:10000 lines, p95 0.022 ms
+measurements/C-E2.log:100000 lines, p95 0.023 ms
+measurements/R-E2.log:10000 lines, p95 0.039 ms
+measurements/R-E2.log:100000 lines, p95 0.030 ms
+measurements/R-baseline-E2.log:10000 lines, p95 25.338 ms
+measurements/R-baseline-E2.log:100000 lines, p95 238.459 ms
+measurements/C-P5.log:first visible frame <= 1332.2 ms
+measurements/R-P5.log:first visible frame <= 374.6 ms

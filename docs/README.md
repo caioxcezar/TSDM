@@ -74,6 +74,7 @@ version 21. Evidence used, in that order:
 
 **Other decisions of 16 Nov 2026**, applied throughout:
 
+- [ADR-0001](decisions/ADR-0001-stack.md) records the F-01 stack measurements and the gates for reconsideration.
 - Phase 1 uses the classic Connect dialog (DLG-001); the modern dialog is P2-017.
 - Minimum supported engine: SQL Server 2017 (14.x).
 - Integrated authentication = Kerberos through the user's `kinit` ticket; Phase 1 Entra support

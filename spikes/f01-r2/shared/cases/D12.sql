@@ -1,0 +1,1 @@
+SET STATISTICS XML ON; SELECT TOP (1) id FROM TsdmSpike.dbo.Mixed;

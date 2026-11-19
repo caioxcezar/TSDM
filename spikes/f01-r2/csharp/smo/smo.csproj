@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup><PackageReference Include="System.Security.Cryptography.Pkcs" Version="[9.0.21]" /><PackageReference Include="Microsoft.SqlServer.SqlManagementObjects" Version="[181.38.1]" /></ItemGroup>
+</Project>

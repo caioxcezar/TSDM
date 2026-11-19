@@ -1,0 +1,11 @@
+{"ev":"columns","set":0,"cols":[{"name":"i","type":"int","nullable":true}]}
+{"ev":"set_end","set":0}
+{"ev":"row_count","stmt":0,"count":0}
+{"ev":"row_count","stmt":1,"count":2}
+{"ev":"row_count","stmt":2,"count":2}
+{"ev":"columns","set":1,"cols":[{"name":"i","type":"int","nullable":true}]}
+{"ev":"row","set":1,"cells":["2"]}
+{"ev":"row","set":1,"cells":["3"]}
+{"ev":"set_end","set":1}
+{"ev":"row_count","stmt":3,"count":2}
+{"ev":"batch_end","ok":true}

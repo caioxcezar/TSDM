@@ -1,0 +1,9 @@
+<SyntaxDefinition name="T-SQL" extensions=".sql" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Keyword" foreground="#428FD2"/><Color name="Number" foreground="#AE70BB"/><Color name="Comment" foreground="#599969"/><Color name="String" foreground="#C27548"/>
+  <RuleSet ignoreCase="true">
+    <Span color="Comment" begin="--"/><Span color="Comment" multiline="true" begin="/\*" end="\*/"/>
+    <Span color="String" multiline="true" begin="'" end="'"/>
+    <Keywords color="Keyword"><Word>SELECT</Word><Word>FROM</Word><Word>WHERE</Word><Word>TOP</Word><Word>AS</Word><Word>NULL</Word><Word>ORDER</Word><Word>BY</Word><Word>INSERT</Word><Word>UPDATE</Word><Word>USE</Word></Keywords>
+    <Rule color="Number">\b\d+(\.\d+)?\b</Rule>
+  </RuleSet>
+</SyntaxDefinition>

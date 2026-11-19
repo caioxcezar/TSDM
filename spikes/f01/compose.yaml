@@ -1,0 +1,23 @@
+name: tsdm-f01
+x-server: &server
+  environment: &env
+    ACCEPT_EULA: "Y"
+    MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?export a strong test password}
+  volumes:
+    - ./sql:/fixture:ro
+services:
+  sql2017:
+    <<: *server
+    image: mcr.microsoft.com/mssql/server:2017-latest
+    ports: ["127.0.0.1:15417:1433"]
+  sql2022:
+    <<: *server
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    ports: ["127.0.0.1:15422:1433"]
+    environment:
+      <<: *env
+      MSSQL_AGENT_ENABLED: "true"
+  sql2025:
+    <<: *server
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    ports: ["127.0.0.1:15425:1433"]
