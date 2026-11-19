@@ -1,0 +1,70 @@
+name: Linux CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build
+        run: dotnet build -warnaserror
+      - name: Verify formatting
+        run: dotnet format --verify-no-changes --no-restore
+      - name: Start SQL Server fixtures
+        run: |
+          password="Tsdm!$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          echo "MSSQL_SA_PASSWORD=$password" >> "$GITHUB_ENV"
+          export MSSQL_SA_PASSWORD="$password"
+          docker compose -f spikes/f01/compose.yaml up -d sql2017 sql2022 sql2025
+      - name: Wait for authenticated SQL queries
+        run: |
+          for server in sql2017 sql2022 sql2025; do
+            deadline=$((SECONDS + 120))
+            until timeout 5 docker compose -f spikes/f01/compose.yaml exec -T "$server" sh -ec '
+              sqlcmd=/opt/mssql-tools18/bin/sqlcmd
+              if [ ! -x "$sqlcmd" ]; then
+                sqlcmd=/opt/mssql-tools/bin/sqlcmd
+              fi
+              SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" "$sqlcmd" -S 127.0.0.1 -U sa -C -l 2 -b -Q "SELECT 1"
+            '; do
+              if (( SECONDS >= deadline )); then
+                echo "::error::$server did not accept an authenticated query"
+                exit 1
+              fi
+              sleep 2
+            done
+          done
+      - name: Run unit, Avalonia.Headless and SQL integration tests
+        run: dotnet test --no-build
+      - name: Install X11 smoke test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdotool
+      - name: Launch TSDM on X11
+        run: |
+          xvfb-run -a bash -e -c '
+            TSDM_NATIVE_WAYLAND=0 dotnet src/Tsdm.App/bin/Debug/net10.0/Tsdm.App.dll &
+            app_pid=$!
+            trap "kill $app_pid 2>/dev/null || true" EXIT
+            timeout 30 xdotool search --sync --onlyvisible --all --pid "$app_pid" --name "^TSDM$"
+            kill -0 "$app_pid"
+          '
+      - name: Collect SQL fixture logs on failure
+        if: failure() && env.MSSQL_SA_PASSWORD != ''
+        run: docker compose -f spikes/f01/compose.yaml logs --no-color
+      - name: Remove SQL fixtures
+        if: always() && env.MSSQL_SA_PASSWORD != ''
+        run: docker compose -f spikes/f01/compose.yaml down --volumes
