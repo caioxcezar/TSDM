@@ -39,6 +39,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | F-21 | <a id="f-21"></a>Repair SQL Server 2022 Strict TLS fixture and test trusted and rejected chains against the 2025 control | DLG-001 | 1 | must | F-09 | M |
 | F-22 | <a id="f-22"></a>Evaluate ScriptDom and Microsoft.SqlServer.Management.SqlParser for IntelliSense, Q-09 GO handling and formatter coverage, with redistribution licenses and Linux runtime tests | QE-003, QE-004, P2-018 | 1 | must | F-01 | M |
 | F-23 | <a id="f-23"></a>Adopt SMO for scripting and replay representative object families and option combinations on Linux | OE-006, DLG-009 | 1 | must | F-05 | M |
+| F-24 | <a id="f-24"></a>Visual theme foundation: modern VS-style shell theme (Fluent base, shared light/dark resources, typography, control styles) | SH-001, SH-006, QE-002, RS-001 | 1 | must | F-02 | L |
 
 ## Epic 1: Shell
 
@@ -71,7 +72,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | S-25 | Properties window for the current query connection | SH-008 | 1 | should | S-24, S-11, Q-13 | M |
 | S-26 | Startup options and startup flow | SH-001 | 1 | must | S-01, C-01, F-03 | S |
 | S-27 | Command-line arguments and opening files at startup | SH-001 | 1 | should | S-01, Q-04 | S |
-| S-28 | Themes: Tools ▸ Theme menu (Light, Dark, Use system setting) and Editor Appearance | SH-001, SH-002 | 1 | should | S-01, S-02 | M |
+| S-28 | Themes: Tools ▸ Theme menu (Light, Dark, Use system setting) and Editor Appearance | SH-001, SH-002 | 1 | should | S-01, S-02, F-24 | M |
 | S-29 | Close flow: combined save prompt and transaction check on exit | SH-001 | 1 | must | Q-05, Q-12 | S |
 | S-30 | Output window with channel selector | SH-002, DLG-010 | 1 | should | S-11 | M |
 | S-31 | `.desktop` file and MIME registration for `.sql` / `.sqlplan` | SH-001 | 1 | should | S-27 | S |
@@ -79,6 +80,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | S-33 | Tab context menu v22 items and Ctrl+W close rule | SH-006, SH-007 | 1 | should | S-17, S-21 | S |
 | S-34 | Window menu pane commands: Next Pane, Previous Pane, Show Results Pane, Restore Closed Tab | SH-002, SH-006 | 1 | should | S-05, Q-17 | S |
 | S-35 | Named window layouts: Save, Apply, Manage Window Layouts | SH-002, SH-006 | 1 | could | S-18 | M |
+| S-36 | Additional color themes from the Theme menu | SH-001 | 1 | should | F-24, S-28 | M |
 
 ## Epic 2: Connection
 
@@ -115,7 +117,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | O-10 | Server Security (logins, server roles, credentials) | OE-002 | 1 | must | O-02 | S |
 | O-11 | Server Objects and Management (XEvent sessions, error logs) | OE-002 | 1 | should | O-02 | M |
 | O-12 | Icon mapping with state badges | OE-003 | 1 | must | O-03, F-08 | M |
-| O-13 | Final icon artwork, light/dark, HiDPI | OE-003 | 1 | should | O-12 | L |
+| O-13 | Final icon artwork, light/dark, HiDPI | OE-003 | 1 | should | O-12, F-24 | L |
 | O-14 | Context menu framework and menus for server, Databases, database | OE-004 | 1 | must | O-03, F-07 | M |
 | O-15 | Context menus for table, view and table child nodes | OE-004 | 1 | must | O-14, O-05 | M |
 | O-16 | Context menus for programmability and security nodes | OE-004 | 1 | must | O-14, O-07, O-09 | M |
@@ -244,7 +246,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | D-17 | Login dialog: Server Roles and Status | DLG-007 | 1 | must | D-16 | M |
 | D-18 | Login dialog: User Mapping | DLG-007 | 1 | must | D-16 | L |
 | D-19 | Options document tab: category tree, scrolling page, search, immediate apply, Edit settings as JSON | DLG-010 | 1 | must | F-03, S-12 | L |
-| D-41 | Options: Fonts and Colors | DLG-010 | 1 | must | D-19, Q-03 | M |
+| D-41 | Options: Fonts and Colors | DLG-010 | 1 | must | D-19, Q-03, F-24 | M |
 | D-20 | Options: Environment (General, Startup, Visual Experience, Connection Dialog, Tabs, Windows) | DLG-010 | 1 | must | D-19 | M |
 | D-21 | Options: Keyboard page with rebinding and Query Shortcuts | DLG-010, SH-007 | 1 | must | D-19, S-21 | L |
 | D-22 | Delete Object dialog | DLG-011 | 1 | must | D-01, O-14 | M |
