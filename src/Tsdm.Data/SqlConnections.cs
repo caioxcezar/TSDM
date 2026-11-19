@@ -54,6 +54,7 @@ public static class SqlConnections
                 ? profile.HostNameInCertificate : "",
             ConnectTimeout = profile.ConnectionTimeoutSeconds,
             CommandTimeout = profile.ExecutionTimeoutSeconds,
+            ConnectRetryCount = 0,
             Pooling = false
         };
     }

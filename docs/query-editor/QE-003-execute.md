@@ -116,6 +116,10 @@ success, runs † (session state such as temp tables is gone; a message line
 TSDM never wraps user batches in a transaction. Implicit transactions follow the QE-008 option.
 The open-transaction check happens on close (QE-001).
 
+Before reusing a session after cancellation or timeout, the driver checks that the same
+session can still execute a command. If the check fails or the connection terminates, the
+driver closes it and reports that the caller needs a new session.
+
 ## 8. Keyboard shortcuts
 F5, Ctrl+E or Alt+X Execute · Alt+Break (Alt+Pause; Ctrl+Shift+Esc †) Cancel · Ctrl+F5 Parse ·
 Alt+F1, Ctrl+0…9 query shortcuts (SH-007 §7.4).
