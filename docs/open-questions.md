@@ -90,8 +90,8 @@ IDs are stable; never reuse one.
 | OQ-009 | Phase 1 Entra support = interactive (MFA) only; other Entra methods are Phase 2 (project decision). | 2026-11-16 |
 | OQ-014 | Scripts must be equivalent, not byte-identical; equivalence rule in OE-006 §9 (project decision). | 2026-11-16 |
 | OQ-023 | Server Properties pages taken from the version 22 live pages (DLG-003). | 2026-11-16 |
+| OQ-025 | Themes: Tools ▸ Theme lists 13 named themes plus Use system setting, mapped to TSDM palettes in SH-001 §7; the current named theme's swatch is framed and Use system setting shows a bullet (●) when current (observed 2026-11-19). | 2026-11-19 |
 | OQ-024 | Shortcut conflicts resolved by the live version 22 shortcut page plus scope rules (SH-007 §7 rule 5). | 2026-11-16 |
-| OQ-025 | Themes: Tools ▸ Theme ▸ menu from version 22 screenshots; TSDM ships Light, Dark, Use system setting (SH-001). | 2026-11-16 |
 | OQ-026 | Linux cancel shortcut: Alt+Pause plus Alt+End (TSDM decision, SH-007 §10). | 2026-11-16 |
 | OQ-027 | Catalog queries are TSDM's design, targeted at engine 14.x and covered by integration tests (OE-002 §9). | 2026-11-16 |
 | OQ-028 | New files: UTF-8 with signature and LF, both configurable (TSDM decision, QE-001 §10). | 2026-11-16 |

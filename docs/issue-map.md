@@ -293,3 +293,5 @@
 | D-31 | [#292](https://github.com/caioxcezar/TSDM/issues/292) | Table Designer: menu, toolbar, Generate Change Script | M4 · Phase 1 should/could |
 | D-32 | [#293](https://github.com/caioxcezar/TSDM/issues/293) | Table Designer: Relationships dialog | M4 · Phase 1 should/could |
 | D-33 | [#294](https://github.com/caioxcezar/TSDM/issues/294) | Table Designer: Indexes/Keys and Check Constraints dialogs | M4 · Phase 1 should/could |
+| F-24 | [#304](https://github.com/caioxcezar/TSDM/issues/304) | Visual theme foundation: modern VS-style shell theme (Fluent base, shared light/dark resources, typography, control styles) | M1 · App connects |
+| S-36 | [#305](https://github.com/caioxcezar/TSDM/issues/305) | Additional color themes from the Theme menu | M4 · Phase 1 should/could |

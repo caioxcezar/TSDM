@@ -85,8 +85,9 @@ not visible in the captures, `UNSPECIFIED (OQ-020)`.
 `Open most recent solution` (off; P2-005), `Open Query Window` (off), `Open Object Explorer`
 (on), and indented under it `Open Activity Monitor` (off; P2-002). TSDM keeps the same four.
 
-**Visual Experience**: `Color theme` (TSDM: Use system setting, Light, Dark; default Use system
-setting), `System light theme` (Light), `System dark theme` (Dark), `Editor appearance` (Match
+**Visual Experience**: `Color theme` (TSDM: Use system setting plus the 13 named themes of SH-001;
+default Use system setting), `System light theme` (Light) and `System dark theme` (Dark), each
+listing all 13 named themes as the reference does, `Editor appearance` (Match
 Theme), `Use Windows High Contrast settings` (on; TSDM: follow the desktop high-contrast
 setting), `Apply title case styling to menu bar` (on), `Use compact menu bar` (on; dropped),
 `Optimize rendering for screens with different pixel densities` (off; dropped), `Hide Copilot
