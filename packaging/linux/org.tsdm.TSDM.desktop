@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=TSDM
+Exec=Tsdm.App
+Icon=org.tsdm.TSDM
+Terminal=false
+Categories=Development;Database;
+StartupWMClass=TSDM

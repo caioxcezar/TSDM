@@ -1,0 +1,50 @@
+# TSDM Linux AppImage
+
+The x86-64 AppImage includes the .NET 10 runtime and app-local ICU. It uses the
+host's glibc, graphics and desktop libraries, fonts, OpenSSL, and session
+services. TSDM uses X11 on Linux and XWayland on Wayland desktops by default.
+
+## Build and launch
+
+With the .NET 10 SDK and the executable x86-64 AppImage of [appimagetool 1.9.1],
+run this command from the repository root:
+
+```sh
+packaging/linux/build-appimage.sh /path/to/appimagetool ./TSDM-x86_64.AppImage
+./TSDM-x86_64.AppImage
+```
+
+The packaging tool downloads the AppImage runtime. On a machine without FUSE,
+run `./TSDM-x86_64.AppImage --appimage-extract-and-run`. Linux CI builds the
+bundle and uploads it as the `TSDM-x86_64-AppImage` artifact.
+
+[appimagetool 1.9.1]: https://github.com/AppImage/appimagetool/releases/tag/1.9.1
+
+## Verification
+
+The automated smoke test uses Xvfb, xdotool, xclip, a D-Bus session, and Python 3
+with PyGObject and AT-SPI introspection bindings:
+
+```sh
+xvfb-run -a -s '-screen 0 3200x2200x24' dbus-run-session -- \
+  packaging/linux/smoke-appimage.sh ./TSDM-x86_64.AppImage
+```
+
+The smoke test checks the loaded .NET and ICU libraries, the window width at
+100%, 150% and 200% Avalonia scaling, the AT-SPI frame and Connect button, and
+Unicode clipboard transfer in both directions between xclip and the SQL editor.
+
+For desktop verification:
+
+1. Launch the AppImage as a regular user on X11 or XWayland. Set display scaling
+   to 100%, 150% and 200% in the desktop settings and relaunch at each scale.
+   Check that labels are readable, controls respond at the visible pointer
+   location, and menus and the Connect dialog fit on the display.
+2. Open a query with Ctrl+N. Paste `SELECT N'Olá 日本語';` from a separate text
+   editor, select and copy it in TSDM, then paste back into the external editor.
+   Compare the full text. Results-grid TSV and header copying are tracked in R-06.
+3. Start Orca on that desktop and enable speech. Launch the AppImage. Focus the
+   Connect button with Tab and listen for its name and button role. Press Enter
+   and listen for the dialog title, then Tab through the fields and listen for
+   their names. Use Escape to return to the shell and verify focus returns.
+   Record the desktop, display backend, Orca version and any missing announcement.

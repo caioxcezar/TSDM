@@ -51,6 +51,7 @@ Use managed overlays for in-window docking on tiling desktops. For detachable to
 - Fix Strict TLS on the SQL Server 2022 test fixture. [F-21](../backlog.md#f-21)
 
 ## Consequences
+F-15 builds the x86-64 AppImage with app-local ICU. See the [build and desktop verification steps](../../packaging/linux/README.md).
 
 F-01 is done and F-10 is retired. F-04–F-06 retain the ordered-event and typed display fixtures on SqlClient. F-14 retains the project-owned Entra registration gate. F-12, F-13, Q-02 and S-11 integrate AvaloniaEdit and Dock. F-15 packages a self-contained publish with ICU, and Q-18 profiles the row store on deployment hardware. R-03, R-05 and Q-25 cover selection highlighting, per-set splitters and rectangular copy. QE-001/QE-003 and OE-001/OE-002 now require late callbacks to be discarded. QE-003 and SH-007 already test GO and two-step chords. [Backlog](../backlog.md)
 
