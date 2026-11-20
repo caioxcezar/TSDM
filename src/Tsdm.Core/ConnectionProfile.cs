@@ -1,9 +1,12 @@
 namespace Tsdm.Core;
 
+public enum ConnectionAuthentication { SqlLogin, EntraMfa }
+
 public enum ConnectionEncryption { Mandatory, Optional, Strict }
 
 public sealed record ConnectionProfile(string Server, string Login)
 {
+    public ConnectionAuthentication Authentication { get; init; }
     public ConnectionEncryption Encryption { get; init; } = ConnectionEncryption.Mandatory;
     public bool TrustServerCertificate { get; init; }
     public string HostNameInCertificate { get; init; } = "";

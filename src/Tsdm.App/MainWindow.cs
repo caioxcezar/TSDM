@@ -62,7 +62,9 @@ public sealed class MainWindow : Window
         var host = new DockControl { Factory = factory, Layout = layout, InitializeFactory = true, Focusable = true };
         host.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "DocumentWorkspace"));
         var shell = new DockPanel();
+        var entra = new EntraSignIn();
         Commands.Global.Register("ConnectObjectExplorer", OpenConnectMenu);
+        Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", Close);
         var previousWindowState = WindowState.Normal;
         Commands.Global.Register("FullScreen", () =>
@@ -281,17 +283,34 @@ public sealed class MainWindow : Window
 
         async void OpenConnectMenu() => await ShowConnectDialog();
 
+        async void ClearEntraCache()
+        {
+            try
+            {
+                await entra.ClearAsync();
+            }
+            catch (EntraSignInException error)
+            {
+                var failure = new ErrorDialog(language["ClearEntraCache"],
+                    language["ConnectionEntraCacheError"], OperationErrors.Capture(error));
+                await failure.ShowDialog(this);
+            }
+        }
+
         Task ShowConnectDialog()
         {
             ConnectDialog? dialog = null;
             dialog = new ConnectDialog(language, OpenConnection);
             return dialog.ShowDialog(this);
 
-            async Task<bool> OpenConnection(ConnectionProfile profile, string password, CancellationToken cancellationToken)
+            async Task<bool> OpenConnection(ConnectionProfile profile, string password,
+                Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken)
             {
                 try
                 {
-                    var connection = await SqlConnections.OpenAsync(profile, password, cancellationToken);
+                    var connection = profile.Authentication == ConnectionAuthentication.EntraMfa
+                        ? await SqlConnections.OpenEntraAsync(profile, entra, showDeviceCode, cancellationToken)
+                        : await SqlConnections.OpenAsync(profile, password, cancellationToken);
                     if (cancellationToken.IsCancellationRequested)
                     {
                         await connection.DisposeAsync();
@@ -301,12 +320,20 @@ public sealed class MainWindow : Window
                     _connection = connection;
                     return true;
                 }
-                catch (Exception error) when (error is DbException or CertificateValidationException or ArgumentException)
+                catch (Exception error) when (error is DbException or CertificateValidationException or ArgumentException or EntraSignInException)
                 {
                     if (!cancellationToken.IsCancellationRequested)
                     {
+                        var message = error is EntraSignInException entraError
+                            ? language[entraError.Failure switch
+                            {
+                                EntraSignInFailure.Configuration => "ConnectionEntraConfiguration",
+                                EntraSignInFailure.AccountMismatch => "ConnectionEntraAccountMismatch",
+                                _ => "ConnectionEntraSignInError"
+                            }]
+                            : language.Format("ConnectionFailed", profile.Server);
                         var failure = new ErrorDialog(language["ConnectDialogTitle"],
-                            language.Format("ConnectionFailed", profile.Server), OperationErrors.Capture(error));
+                            message, OperationErrors.Capture(error));
                         await failure.ShowDialog(dialog!);
                     }
                     return false;

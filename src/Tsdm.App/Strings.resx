@@ -1382,4 +1382,28 @@
     <value>SQL Query</value>
     <comment>Title of the disconnected SQL editor tab.</comment>
   </data>
+  <data name="ConnectionEntraDeviceCode" xml:space="preserve">
+    <value>Device sign-in instructions</value>
+    <comment>Accessible name for the device-code instructions.</comment>
+  </data>
+  <data name="ConnectionEntraDeviceInstructions" xml:space="preserve">
+    <value>On another device or in a browser, open {0} and enter this code: {1}</value>
+    <comment>{0} is the Microsoft sign-in URL and {1} is the short-lived user code.</comment>
+  </data>
+  <data name="ConnectionEntraConfiguration" xml:space="preserve">
+    <value>Set TSDM_ENTRA_CLIENT_ID and TSDM_ENTRA_TENANT to the application and tenant IDs of your Entra public client, then restart TSDM.</value>
+    <comment>Shown when the Entra registration settings are missing or invalid.</comment>
+  </data>
+  <data name="ConnectionEntraAccountMismatch" xml:space="preserve">
+    <value>Sign in with the account entered in User name, or leave User name empty to choose another account.</value>
+    <comment>Shown when the signed-in account differs from the sign-in hint.</comment>
+  </data>
+  <data name="ConnectionEntraSignInError" xml:space="preserve">
+    <value>Microsoft Entra sign-in failed.</value>
+    <comment>Shown when the identity provider or browser flow returns an error.</comment>
+  </data>
+  <data name="ConnectionEntraCacheError" xml:space="preserve">
+    <value>TSDM could not clear the Microsoft Entra token cache.</value>
+    <comment>Shown when clearing the local token cache fails.</comment>
+  </data>
 </root>

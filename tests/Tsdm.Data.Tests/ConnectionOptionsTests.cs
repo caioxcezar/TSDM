@@ -27,4 +27,18 @@ public class ConnectionOptionsTests
         Assert.Equal(30, options.ConnectTimeout);
         Assert.Equal(0, options.CommandTimeout);
     }
+
+    [Fact]
+    public void C13_EntraConnectionStringOmitsSqlCredentials()
+    {
+        var profile = new ConnectionProfile("server", "user@example.org")
+        {
+            Authentication = ConnectionAuthentication.EntraMfa
+        };
+        var options = SqlConnections.BuildOptions(profile, "sql-password");
+        Assert.False(options.ShouldSerialize("User ID"));
+        Assert.False(options.ShouldSerialize("Password"));
+        using var connection = new SqlConnection(options.ConnectionString);
+        connection.AccessToken = "test-token";
+    }
 }

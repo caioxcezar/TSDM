@@ -42,4 +42,8 @@
     <value>TSDM recovered its default layout. Saved {0}.bad. {1}</value>
     <comment>Layout recovery notice. {0}.bad is the backup path and {1} is the exception message.</comment>
   </data>
+  <data name="EntraReturnToTsdm" xml:space="preserve">
+    <value>Return to TSDM to complete the connection.</value>
+    <comment>Browser message after receiving the Microsoft Entra sign-in response.</comment>
+  </data>
 </root>

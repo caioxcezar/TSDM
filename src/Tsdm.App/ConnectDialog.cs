@@ -4,7 +4,9 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Tsdm.Core;
+using Tsdm.Data;
 
 namespace Tsdm.App;
 
@@ -14,7 +16,7 @@ internal sealed class ConnectDialog : Window
         "https://learn.microsoft.com/ssms/f1-help/connect-to-server-login-page-database-engine");
 
     public ConnectDialog(Localizer language,
-        Func<ConnectionProfile, string, CancellationToken, Task<bool>> openConnection)
+        Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>> openConnection)
     {
         Bind(TitleProperty, LocExtension.Bind(language, "ConnectDialogTitle"));
         Width = 520;
@@ -46,6 +48,7 @@ internal sealed class ConnectDialog : Window
         AddChoice(authentication, "ConnectionSqlAuthentication");
         AddChoice(authentication, "ConnectionEntraMfa");
         var sqlChoice = authentication.Items[1];
+        var entraChoice = authentication.Items[2];
         var login = new TextBox { Name = "Login" };
         var password = new TextBox { Name = "Password", PasswordChar = '●' };
         password.CopyingToClipboard += (_, e) => e.Handled = true;
@@ -93,9 +96,16 @@ internal sealed class ConnectDialog : Window
         var connect = CreateButton("Connect", "ConnectionConnect");
         connect.IsDefault = true;
         connect.Classes.Add("accent");
+        CancellationTokenSource? entraAttempt = null;
         var cancel = CreateButton("Cancel", "ConnectionCancel");
         cancel.IsCancel = true;
-        cancel.Click += (_, _) => Close();
+        cancel.Click += (_, _) =>
+        {
+            if (entraAttempt != null)
+                entraAttempt.Cancel();
+            else
+                Close();
+        };
         var help = CreateButton("Help", "ConnectionHelp");
         help.Click += async (_, _) => await Launcher.LaunchUriAsync(HelpUri);
         var options = CreateButton("Options", "ConnectionOptions");
@@ -116,24 +126,31 @@ internal sealed class ConnectDialog : Window
         Grid.SetColumn(primaryActions, 1);
         footer.Children.Add(primaryActions);
 
+        var deviceCode = new SelectableTextBlock
+        {
+            Name = "EntraDeviceCode",
+            TextWrapping = TextWrapping.Wrap,
+            IsVisible = false
+        };
+        deviceCode.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionEntraDeviceCode"));
         var body = new StackPanel
         {
             Margin = new Thickness(24),
             Spacing = 12,
-            Children = { banner, form, footer }
+            Children = { banner, form, deviceCode, footer }
         };
         Content = body;
 
         bool UsesSqlLogin() => ReferenceEquals(authentication.SelectedItem, sqlChoice);
-        void UpdateConnect() => connect.IsEnabled = UsesSqlLogin() &&
-            !string.IsNullOrWhiteSpace(server.Text) && !string.IsNullOrWhiteSpace(login.Text);
+        bool UsesEntra() => ReferenceEquals(authentication.SelectedItem, entraChoice);
+        void UpdateConnect() => connect.IsEnabled = !string.IsNullOrWhiteSpace(server.Text) &&
+            (UsesEntra() || (UsesSqlLogin() && !string.IsNullOrWhiteSpace(login.Text)));
 
         string? sqlLogin = null;
         string? entraHint = null;
         var previousChoice = sqlChoice;
         authentication.SelectionChanged += (_, _) =>
         {
-            var entraChoice = authentication.Items[2];
             if (ReferenceEquals(previousChoice, sqlChoice))
                 sqlLogin = login.Text;
             else if (ReferenceEquals(previousChoice, entraChoice))
@@ -159,20 +176,24 @@ internal sealed class ConnectDialog : Window
             if (!form.IsEnabled || !connect.IsEnabled)
                 return;
 
-            var profile = new ConnectionProfile(server.Text!.Trim(), login.Text!)
+            var profile = new ConnectionProfile(server.Text!.Trim(), (UsesEntra() ? login.Text?.Trim() : login.Text) ?? "")
             {
+                Authentication = UsesEntra() ? ConnectionAuthentication.EntraMfa : ConnectionAuthentication.SqlLogin,
                 Encryption = SelectedEncryption(),
                 TrustServerCertificate = trust.IsChecked == true,
                 HostNameInCertificate = host.IsEnabled ? host.Text?.Trim() ?? "" : ""
             };
             using var cancellation = new CancellationTokenSource();
+            if (UsesEntra())
+                entraAttempt = cancellation;
             void CancelRequest(object? sender, EventArgs args) => cancellation.Cancel();
             Closed += CancelRequest;
             form.IsEnabled = false;
             connect.IsEnabled = false;
             try
             {
-                var opened = await openConnection(profile, password.Text ?? "", cancellation.Token);
+                var opened = await openConnection(profile, UsesSqlLogin() ? password.Text ?? "" : "",
+                    ShowDeviceCode, cancellation.Token);
                 if (opened && IsVisible)
                     Close();
             }
@@ -182,9 +203,21 @@ internal sealed class ConnectDialog : Window
             finally
             {
                 Closed -= CancelRequest;
+                entraAttempt = null;
+                deviceCode.IsVisible = false;
+                deviceCode.Text = null;
                 form.IsEnabled = true;
                 UpdateConnect();
             }
+            async Task ShowDeviceCode(EntraDeviceCode code) =>
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    if (!cancellation.IsCancellationRequested)
+                    {
+                        deviceCode.Text = language.Format("ConnectionEntraDeviceInstructions", code.VerificationUrl, code.Code);
+                        deviceCode.IsVisible = true;
+                    }
+                });
         };
 
         TextBlock? AddRow(Control input, string? labelKey = null)

@@ -12,12 +12,26 @@ public static class SqlConnections
     public static void ClearIdlePools() => SqlConnection.ClearAllPools();
 
     /// <summary>Opens a SQL login session. The caller owns the returned connection.</summary>
-    public static async Task<SqlConnection> OpenAsync(ConnectionProfile profile, string password,
+    public static Task<SqlConnection> OpenAsync(ConnectionProfile profile, string password,
         CancellationToken cancellationToken = default)
+        => OpenSessionAsync(BuildOptions(profile, password), null, cancellationToken);
+
+    public static async Task<SqlConnection> OpenEntraAsync(ConnectionProfile profile, EntraSignIn signIn,
+        Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken)
     {
-        var connection = new SqlConnection(BuildOptions(profile, password).ConnectionString);
+        var options = BuildOptions(profile, "");
+        var token = await signIn.AcquireAsync(profile.Login, showDeviceCode, cancellationToken).ConfigureAwait(false);
+        return await OpenSessionAsync(options, token, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<SqlConnection> OpenSessionAsync(SqlConnectionStringBuilder options,
+        string? token, CancellationToken cancellationToken)
+    {
+        var connection = new SqlConnection(options.ConnectionString);
         try
         {
+            if (token != null)
+                connection.AccessToken = token;
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             return connection;
         }
@@ -36,12 +50,10 @@ public static class SqlConnections
     internal static SqlConnectionStringBuilder BuildOptions(ConnectionProfile profile, string password)
     {
         var trust = profile.TrustServerCertificate && profile.Encryption != ConnectionEncryption.Strict;
-        return new SqlConnectionStringBuilder
+        var options = new SqlConnectionStringBuilder
         {
             ApplicationName = "TSDM",
             DataSource = profile.Server,
-            UserID = profile.Login,
-            Password = password,
             InitialCatalog = profile.Database,
             PacketSize = profile.PacketSize,
             Encrypt = profile.Encryption switch
@@ -59,6 +71,12 @@ public static class SqlConnections
             ConnectRetryCount = 0,
             Pooling = false
         };
+        if (profile.Authentication == ConnectionAuthentication.SqlLogin)
+        {
+            options.UserID = profile.Login;
+            options.Password = password;
+        }
+        return options;
     }
 
     private static bool IsCertificateValidationFailure(SqlException error)
