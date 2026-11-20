@@ -62,7 +62,17 @@ Use managed overlays for in-window docking on tiling desktops. For detachable to
 ## Consequences
 F-15 builds the x86-64 AppImage with app-local ICU. See the [build and desktop verification steps](../../packaging/linux/README.md).
 
-F-01 is done and F-10 is retired. F-04–F-06 retain the ordered-event and typed display fixtures on SqlClient. F-14 retains the project-owned Entra registration gate. F-12, F-13, Q-02 and S-11 integrate AvaloniaEdit and Dock. F-15 packages a self-contained publish with ICU, and Q-18 profiles the row store on deployment hardware. R-03, R-05 and Q-25 cover selection highlighting, per-set splitters and rectangular copy. QE-001/QE-003 and OE-001/OE-002 now require late callbacks to be discarded. QE-003 and SH-007 already test GO and two-step chords. [Backlog](../backlog.md)
+F-01 is done and F-10 is retired. F-04–F-06 retain the ordered-event and typed display fixtures on SqlClient. F-14 closed the Entra registration gate (below). F-12, F-13, Q-02 and S-11 integrate AvaloniaEdit and Dock. F-15 packages a self-contained publish with ICU, and Q-18 profiles the row store on deployment hardware. R-03, R-05 and Q-25 cover selection highlighting, per-set splitters and rectangular copy. QE-001/QE-003 and OE-001/OE-002 now require late callbacks to be discarded. QE-003 and SH-007 already test GO and two-step chords. [Backlog](../backlog.md)
+
+F-14 verified D11 live on 2026-11-20. A secretless public client (redirects
+`http://127.0.0.1/callback` and `http://127.0.0.1`, delegated Azure SQL Database
+`user_impersonation`) completed authorization code with S256 PKCE through the system browser
+and the loopback callback. Entra matches loopback redirects on host and path and ignores the
+port. A new tenant needs the Azure SQL Database service principal created before the
+permission can be added. Microsoft.Data.SqlClient 7.1.2 opened an encrypted connection to an
+Entra-only Azure SQL Database with the token as `AccessToken`. The D11 query returned the
+tenant member, the database, engine edition 5 and auth scheme FEDERATED. Run `python3 spikes/f01-r2/shared/entra.py --sqlclient`
+with the four TSDM_ENTRA_ settings and optional TSDM_ENTRA_LOGIN_HINT.
 
 F-22 selects ScriptDom for editor syntax analysis and records the separate batch-splitting
 and formatter requirements in [ADR-0003](ADR-0003-sql-parser.md).
