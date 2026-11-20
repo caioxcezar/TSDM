@@ -6,6 +6,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
+using Avalonia.Input.TextInput;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -137,6 +138,97 @@ public class SqlEditorTests(ITestOutputHelper output)
             }
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void F20_ImeCommitInsertsComposedTextOnceAtCaretAsOneUndoStep()
+    {
+        var (window, editor) = ShowFocusedEditor("SELECT  FROM t");
+        try
+        {
+            editor.CaretOffset = "SELECT ".Length;
+            var client = RequestInputMethodClient(editor);
+
+            client.SetPreeditText("かな");
+            Assert.Equal("SELECT  FROM t", editor.Text);
+
+            client.SetPreeditText(null);
+            window.KeyTextInput("かな");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("SELECT かな FROM t", editor.Text);
+            Assert.Equal("SELECT かな".Length, editor.CaretOffset);
+
+            editor.Undo();
+            Assert.Equal("SELECT  FROM t", editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void F20_CancelledImeCompositionLeavesDocumentAndCaretUnchanged()
+    {
+        var (window, editor) = ShowFocusedEditor("SELECT かな");
+        try
+        {
+            editor.CaretOffset = editor.Text.Length;
+            var client = RequestInputMethodClient(editor);
+
+            client.SetPreeditText("かな");
+            client.SetPreeditText(null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("SELECT かな", editor.Text);
+            Assert.Equal("SELECT かな".Length, editor.CaretOffset);
+            Assert.False(editor.CanUndo);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void F20_DeadKeyResultsCommitAsComposedCharacters()
+    {
+        var (window, editor) = ShowFocusedEditor(string.Empty);
+        try
+        {
+            foreach (var text in new[] { "á", " ", "ã" })
+                window.KeyTextInput(text);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("á ã", editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    // Inline preedit at the caret is a known F-20 limitation of the pinned AvaloniaEdit
+    // (upstream AvaloniaUI/AvaloniaEdit#592). When this fails, adopt the new capability under Q-44.
+    [AvaloniaFact]
+    public void F20_PinnedEditorReportsNoInlinePreedit()
+    {
+        var (window, editor) = ShowFocusedEditor(string.Empty);
+        try { Assert.False(RequestInputMethodClient(editor).SupportsPreedit); }
+        finally { window.Close(); }
+    }
+
+    private static (Window Window, SqlEditor Editor) ShowFocusedEditor(string text)
+    {
+        var editor = CreateEditor();
+        editor.Text = text;
+        var window = new Window { Content = editor, Width = 400, Height = 200 };
+        window.Show();
+        editor.TextArea.Focus();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(editor.TextArea.IsFocused);
+        return (window, editor);
+    }
+
+    private static TextInputMethodClient RequestInputMethodClient(SqlEditor editor)
+    {
+        var args = new TextInputMethodClientRequestedEventArgs
+        {
+            RoutedEvent = InputElement.TextInputMethodClientRequestedEvent,
+        };
+        editor.TextArea.RaiseEvent(args);
+        return Assert.IsAssignableFrom<TextInputMethodClient>(args.Client);
     }
 
     private static SqlEditor CreateEditor() => new(((DesktopApp)Application.Current!).Language);
