@@ -1606,4 +1606,48 @@
     <value>Could not save tab settings: {0}</value>
     <comment>Diagnostic for a tab preference write failure. {0} is the operating system error.</comment>
   </data>
+  <data name="QueryTabConnected" xml:space="preserve">
+    <value>{0} - {1}.{2} ({3} ({4}))</value>
+    <comment>Query tab title (QE-001). Arguments: file name, server, database, login, session ID.</comment>
+  </data>
+  <data name="QueryTabDisconnected" xml:space="preserve">
+    <value>{0} - not connected</value>
+    <comment>Query tab title without a connection. {0} is the file name.</comment>
+  </data>
+  <data name="QueryTabExecuting" xml:space="preserve">
+    <value>{0} - Executing...</value>
+    <comment>Query tab title while a batch runs. {0} is the file name.</comment>
+  </data>
+  <data name="QueryOutputName" xml:space="preserve">
+    <value>Query output</value>
+    <comment>Accessible name for the query results text.</comment>
+  </data>
+  <data name="QueryExecutingStatus" xml:space="preserve">
+    <value>Executing query...</value>
+    <comment>Query status while a batch runs.</comment>
+  </data>
+  <data name="QuerySucceededStatus" xml:space="preserve">
+    <value>Query executed successfully.</value>
+    <comment>Query status after a successful batch.</comment>
+  </data>
+  <data name="QueryErrorsStatus" xml:space="preserve">
+    <value>Query completed with errors.</value>
+    <comment>Query status after a batch with errors.</comment>
+  </data>
+  <data name="QueryCanceledStatus" xml:space="preserve">
+    <value>Query canceled.</value>
+    <comment>Query status after a canceled batch.</comment>
+  </data>
+  <data name="RowsAffectedMessage" xml:space="preserve">
+    <value>({0} rows affected)</value>
+    <comment>Query message. {0} is the row count.</comment>
+  </data>
+  <data name="ErrorMessageHeader" xml:space="preserve">
+    <value>Msg {0}, Level {1}, State {2}, Line {3}</value>
+    <comment>Server error header. Arguments: error number, severity, state, line.</comment>
+  </data>
+  <data name="NewQueryConnectError" xml:space="preserve">
+    <value>Could not connect the new query.</value>
+    <comment>Error box text when New Query cannot open a connection.</comment>
+  </data>
 </root>

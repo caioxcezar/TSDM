@@ -50,7 +50,7 @@ public class DocumentWellTests
             Assert.True(files.IsEnabled);
             files.Flyout!.ShowAt(files);
             var items = Assert.IsType<MenuFlyout>(files.Flyout).Items.OfType<MenuItem>().ToArray();
-            Assert.Equal(["SQLQuery1.sql", "SQLQuery2.sql"], items.Select(item => Assert.IsType<TextBlock>(item.Header).Text));
+            Assert.Equal(["SQLQuery1.sql - not connected", "SQLQuery2.sql - not connected"], items.Select(item => Assert.IsType<TextBlock>(item.Header).Text));
             Click(items[0]);
             Assert.Same(first, dock.ActiveDockable);
         }
@@ -70,7 +70,7 @@ public class DocumentWellTests
         try
         {
             var tab = OpenQuery(window, FindDock(window));
-            var editor = Assert.IsType<SqlEditor>(tab.Content);
+            var editor = Assert.IsType<QueryDocumentView>(tab.Content).Editor;
             editor.Text = "SELECT 1;";
             Update(window);
             Assert.True(tab.IsModified);
@@ -85,7 +85,7 @@ public class DocumentWellTests
             Assert.True(await query.SaveAsync());
             Update(window);
             Assert.False(tab.IsModified);
-            Assert.Equal(Path.GetFileName(filePath), tab.Title);
+            Assert.Equal($"{Path.GetFileName(filePath)} - not connected", tab.Title);
             Assert.DoesNotContain(FindTab(window, tab).GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "*" && text.IsEffectivelyVisible);
             Assert.Equal("SELECT 1;", await File.ReadAllTextAsync(filePath));
         }
@@ -109,7 +109,7 @@ public class DocumentWellTests
             Assert.Empty(window.OwnedWindows);
 
             var modified = OpenQuery(window, dock);
-            Assert.IsType<SqlEditor>(modified.Content).Text = "SELECT 1;";
+            Assert.IsType<QueryDocumentView>(modified.Content).Editor.Text = "SELECT 1;";
             MiddleClick(modified);
             var prompt = Assert.Single(window.OwnedWindows);
             Assert.Contains(prompt.GetVisualDescendants().OfType<TextBlock>(),

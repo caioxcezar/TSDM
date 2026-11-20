@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
@@ -5,16 +6,27 @@ using Avalonia.Data;
 using Avalonia.Data.Converters;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Dock.Model.Avalonia.Controls;
 using Tsdm.Core;
+using Tsdm.Data;
 
 namespace Tsdm.App;
 
-internal sealed class QueryDocument(Window owner, Localizer language, Document tab, SqlEditor editor)
+internal sealed class QueryDocument(Window owner, Localizer language, Document tab, QueryDocumentView view,
+    IQuerySession? session)
 {
+    private readonly SqlEditor editor = view.Editor;
+    private readonly QueryRunGate _gate = new();
+    private readonly StringBuilder _output = new();
     private string _savedText = string.Empty;
     private IStorageFile? _file;
-    private IDisposable? _defaultTitle;
+    private int _number;
+    private bool _flushPending;
+    private bool _hasRun;
+    private CancellationTokenSource? _execution;
+    private Task _running = Task.CompletedTask;
+    private Action _refreshCommands = () => { };
     internal bool IsSaving { get; private set; }
 
     internal static readonly AttachedProperty<QueryDocument?> StateProperty =
@@ -23,18 +35,158 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     internal Func<FilePickerSaveOptions, Task<IStorageFile?>> PickFile { get; set; } =
         owner.StorageProvider.SaveFilePickerAsync;
 
-    internal void Initialize(int number, CommandScope commands)
+    internal IQuerySession? Session { get; private set; } = session;
+    internal bool IsExecuting { get; private set; }
+    internal bool IsClosed => _gate.IsClosed;
+    internal string Output => view.Output.Text ?? string.Empty;
+    internal string? Status => view.Status.Text;
+
+    /// <summary>File-name part of the tab title (QE-001 §4).</summary>
+    internal string FileName => _file?.Name ?? language.Format("SqlEditorTab", _number);
+
+    internal void Initialize(int number, CommandScope commands, Action refreshCommands)
     {
+        _number = number;
+        _refreshCommands = refreshCommands;
         tab.SetValue(StateProperty, this);
-        _defaultTitle = tab.Bind(Document.TitleProperty, new Binding("[SqlEditorTab]")
-        {
-            Source = language,
-            Converter = new FuncValueConverter<string, string>(format =>
-                string.Format(System.Globalization.CultureInfo.InvariantCulture, format!, number))
-        });
+        language.PropertyChanged += LanguageChanged;
+        UpdateTitle();
         editor.TextChanged += (_, _) => UpdateModified();
         commands.Register("SaveDocument", async () => await SaveAsync());
         commands.Register("SaveDocumentAs", async () => await SaveAsync(saveAs: true));
+        commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => Session != null && !IsExecuting);
+        commands.Register("ShowResultsPane", () => view.ResultsVisible = !view.ResultsVisible, () => _hasRun);
+    }
+
+    /// <summary>Runs the editor text as one batch. Batch splitting and selection handling
+    /// belong to the execute flow (QE-003).</summary>
+    internal Task ExecuteAsync()
+    {
+        if (Session is not { } current || IsExecuting || IsClosed)
+            return Task.CompletedTask;
+        var run = _gate.Begin();
+        var execution = _execution = new CancellationTokenSource();
+        IsExecuting = true;
+        _hasRun = true;
+        view.ResultsVisible = true;
+        _output.Clear();
+        view.Output.Text = string.Empty;
+        view.Status.Text = language["QueryExecutingStatus"];
+        UpdateTitle();
+        _refreshCommands();
+        return _running = RunAsync(current, editor.Text, run, execution);
+    }
+
+    private async Task RunAsync(IQuerySession current, string sql, long run, CancellationTokenSource execution)
+    {
+        BatchOutcome outcome;
+        try
+        {
+            outcome = (await current.ExecuteAsync(sql, item =>
+                Dispatcher.UIThread.Post(() => Receive(run, item)), execution.Token)).Outcome;
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException)
+        {
+            Dispatcher.UIThread.Post(() => Append(run, ex.Message));
+            outcome = BatchOutcome.Failed;
+        }
+        // Posted after every event of this run, so the status is applied last.
+        Dispatcher.UIThread.Post(() => Finish(run, outcome));
+    }
+
+    private void Receive(long run, BatchEvent item)
+    {
+        switch (item)
+        {
+            case BatchEvent.Columns columns:
+                Append(run, string.Join('\t', columns.Items.Select(column => column.Name)));
+                break;
+            case BatchEvent.Row row:
+                Append(run, string.Join('\t', row.Cells.Select(cell => cell ?? "NULL")));
+                break;
+            case BatchEvent.RowCount count:
+                Append(run, language.Format("RowsAffectedMessage", count.Count));
+                break;
+            case BatchEvent.Diagnostic message when message.Severity > 10:
+                Append(run, language.Format("ErrorMessageHeader", message.Number, message.Severity,
+                    message.State, message.Line));
+                Append(run, message.Text);
+                break;
+            case BatchEvent.Diagnostic message:
+                Append(run, message.Text);
+                break;
+        }
+    }
+
+    private void Append(long run, string line)
+    {
+        if (!_gate.Accepts(run))
+            return;
+        _output.AppendLine(line);
+        if (_flushPending)
+            return;
+        _flushPending = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _flushPending = false;
+            if (!IsClosed)
+                view.Output.Text = _output.ToString();
+        }, DispatcherPriority.Background);
+    }
+
+    private void Finish(long run, BatchOutcome outcome)
+    {
+        if (!_gate.Accepts(run))
+            return;
+        IsExecuting = false;
+        view.Output.Text = _output.ToString();
+        view.Status.Text = language[outcome switch
+        {
+            BatchOutcome.Succeeded => "QuerySucceededStatus",
+            BatchOutcome.Canceled => "QueryCanceledStatus",
+            _ => "QueryErrorsStatus"
+        }];
+        UpdateTitle();
+        _refreshCommands();
+    }
+
+    /// <summary>Drops pending output, cancels a running batch and closes the editor's
+    /// connection (QE-001 §7 Closing 5).</summary>
+    internal async Task CloseAsync()
+    {
+        if (IsClosed)
+            return;
+        _gate.Close();
+        language.PropertyChanged -= LanguageChanged;
+        if (_execution is { } execution)
+            await execution.CancelAsync();
+        await _running;
+        if (Session is { } current)
+        {
+            Session = null;
+            await current.DisposeAsync();
+        }
+    }
+
+    private void LanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == "Item[]")
+            UpdateTitle();
+    }
+
+    private void UpdateTitle()
+    {
+        var name = FileName;
+        if (IsExecuting)
+            tab.Title = language.Format("QueryTabExecuting", name);
+        else if (Session is { } current)
+            tab.Title = language.Format("QueryTabConnected", name, current.Server, current.Database,
+                current.Login, current.Spid);
+        else
+            tab.Title = language.Format("QueryTabDisconnected", name);
+        tab.SetValue(MainWindow.QueryTitleProperty, Session is { } connected
+            ? new QueryWindowTitle(connected.Server, connected.Database, false, name)
+            : null);
     }
 
     internal async Task<bool> SaveAsync(bool saveAs = false)
@@ -50,7 +202,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                 file = await PickFile(new FilePickerSaveOptions
                 {
                     Title = language["SaveQueryAs"],
-                    SuggestedFileName = tab.Title,
+                    SuggestedFileName = FileName,
                     DefaultExtension = "sql",
                     FileTypeChoices =
                     [
@@ -73,9 +225,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
             _file = file;
             _savedText = text;
-            _defaultTitle?.Dispose();
-            _defaultTitle = null;
-            tab.Title = file.Name;
+            UpdateTitle();
             UpdateModified();
             return !tab.IsModified;
         }
@@ -116,7 +266,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         };
         DockPanel.SetDock(actions, Avalonia.Controls.Dock.Bottom);
         content.Children.Add(actions);
-        content.Children.Add(new ListBox { Items = { language.Format("ModifiedDocumentName", tab.Title) } });
+        content.Children.Add(new ListBox { Items = { language.Format("ModifiedDocumentName", FileName) } });
         var save = AddButton("SaveDocument", CloseChoice.Save);
         save.IsDefault = true;
         save.Classes.Add("accent");
