@@ -390,4 +390,52 @@
     <value>_Close</value>
     <comment>Dock resource for Close on ToolTabStripItem. Underscore introduces a mnemonic.</comment>
   </data>
+  <data name="ErrorHelp" xml:space="preserve">
+    <value>Help</value>
+    <comment>Opens the error dialog help menu.</comment>
+  </data>
+  <data name="ErrorOnlineHelp" xml:space="preserve">
+    <value>Online help</value>
+    <comment>Menu item opening SQL Server error documentation.</comment>
+  </data>
+  <data name="ErrorCopy" xml:space="preserve">
+    <value>Copy message</value>
+    <comment>Copies the full error chain and technical details.</comment>
+  </data>
+  <data name="ErrorShowDetails" xml:space="preserve">
+    <value>Show details</value>
+    <comment>Expands the technical details of an error.</comment>
+  </data>
+  <data name="ErrorHideDetails" xml:space="preserve">
+    <value>Hide details</value>
+    <comment>Collapses the technical details of an error.</comment>
+  </data>
+  <data name="ErrorOk" xml:space="preserve">
+    <value>OK</value>
+    <comment>Dismisses the error dialog.</comment>
+  </data>
+  <data name="ErrorAdditionalInformation" xml:space="preserve">
+    <value>Additional information:</value>
+    <comment>Heading above the nested error messages.</comment>
+  </data>
+  <data name="ErrorMessageWithNumber" xml:space="preserve">
+    <value>{0} (Error: {1})</value>
+    <comment>Server message {0} followed by numeric error code {1}.</comment>
+  </data>
+  <data name="ErrorServerDetails" xml:space="preserve">
+    <value>Error: {0}; Severity: {1}; State: {2}; Line: {3}</value>
+    <comment>Technical error fields. Keep the argument indexes.</comment>
+  </data>
+  <data name="ErrorProcedure" xml:space="preserve">
+    <value>Procedure: {0}</value>
+    <comment>Name of the stored procedure that raised the error.</comment>
+  </data>
+  <data name="ErrorStackTrace" xml:space="preserve">
+    <value>Stack trace:</value>
+    <comment>Heading above the runtime stack trace.</comment>
+  </data>
+  <data name="ErrorDetails" xml:space="preserve">
+    <value>Technical details</value>
+    <comment>Accessible name of the expanded diagnostic text.</comment>
+  </data>
 </root>
