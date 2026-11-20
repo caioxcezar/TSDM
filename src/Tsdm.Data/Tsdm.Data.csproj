@@ -7,6 +7,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Tsdm.Data.Tests" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" />
     <PackageReference Include="Microsoft.Identity.Client.Extensions.Msal" />
     <PackageReference Include="Microsoft.SqlServer.Types" />
     <ProjectReference Include="../Tsdm.Core/Tsdm.Core.csproj" />

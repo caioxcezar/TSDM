@@ -11,7 +11,7 @@ public static class SqlConnections
 {
     public static void ClearIdlePools() => SqlConnection.ClearAllPools();
 
-    /// <summary>Opens a SQL login session. The caller owns the returned connection.</summary>
+    /// <summary>Opens a session using the configured SqlClient authentication. The caller owns the returned connection.</summary>
     public static Task<SqlConnection> OpenAsync(ConnectionProfile profile, string password,
         CancellationToken cancellationToken = default)
         => OpenSessionAsync(BuildOptions(profile, password), null, cancellationToken);
@@ -71,11 +71,23 @@ public static class SqlConnections
             ConnectRetryCount = 0,
             Pooling = false
         };
-        if (profile.Authentication == ConnectionAuthentication.SqlLogin)
+        var authentication = profile.Authentication;
+        options.Authentication = authentication switch
         {
+            ConnectionAuthentication.SqlLogin or ConnectionAuthentication.EntraMfa => SqlAuthenticationMethod.NotSpecified,
+#pragma warning disable CS0618 // P-62 explicitly supports the legacy Entra password mode.
+            ConnectionAuthentication.EntraPassword => SqlAuthenticationMethod.ActiveDirectoryPassword,
+#pragma warning restore CS0618
+            ConnectionAuthentication.EntraServicePrincipal => SqlAuthenticationMethod.ActiveDirectoryServicePrincipal,
+            ConnectionAuthentication.EntraManagedIdentity => SqlAuthenticationMethod.ActiveDirectoryManagedIdentity,
+            ConnectionAuthentication.EntraDefault => SqlAuthenticationMethod.ActiveDirectoryDefault,
+            _ => throw new ArgumentOutOfRangeException(nameof(profile))
+        };
+        if (authentication != ConnectionAuthentication.EntraMfa && !string.IsNullOrEmpty(profile.Login))
             options.UserID = profile.Login;
+        if (authentication is ConnectionAuthentication.SqlLogin or ConnectionAuthentication.EntraPassword
+            or ConnectionAuthentication.EntraServicePrincipal)
             options.Password = password;
-        }
         return options;
     }
 

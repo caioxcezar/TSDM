@@ -462,6 +462,26 @@
     <value>SQL Server Authentication</value>
     <comment>Authentication method using a SQL login.</comment>
   </data>
+  <data name="ConnectionEntraPassword" xml:space="preserve">
+    <value>Microsoft Entra Password</value>
+    <comment>Authentication method for a Microsoft Entra user name and password.</comment>
+  </data>
+  <data name="ConnectionEntraServicePrincipal" xml:space="preserve">
+    <value>Microsoft Entra Service Principal</value>
+    <comment>Authentication method for an application client ID and secret.</comment>
+  </data>
+  <data name="ConnectionEntraManagedIdentity" xml:space="preserve">
+    <value>Microsoft Entra Managed Identity</value>
+    <comment>Authentication method for an Azure-managed identity.</comment>
+  </data>
+  <data name="ConnectionEntraDefault" xml:space="preserve">
+    <value>Microsoft Entra Default</value>
+    <comment>Authentication method using the Azure credential chain.</comment>
+  </data>
+  <data name="ConnectionUserAssignedIdentity" xml:space="preserve">
+    <value>User assigned identity:</value>
+    <comment>Label for the optional managed identity client ID.</comment>
+  </data>
   <data name="ConnectionEntraMfa" xml:space="preserve">
     <value>Microsoft Entra MFA</value>
     <comment>Interactive Microsoft Entra authentication method.</comment>

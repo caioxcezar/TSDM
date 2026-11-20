@@ -93,8 +93,8 @@ specified separately as P2-017. Every field below is documented for the classic 
 | --- | --- | --- | --- | --- | --- |
 | Server type | drop-down | `Server type:` | `Database Engine` | never (single value) | Kept for layout parity; read-only. |
 | Server name | editable combo | `Server name:` | last used server | always | Free text. Drop-down lists MRU servers (max 20 †; the newer reference dialog keeps up to 60), most recent first, then `<Browse for more...>` † (hidden in phase 1). Accepted forms: `host`, `host,port`, `host\instance`, `tcp:host,port`, IPv4/IPv6 literal. Hovering an MRU entry and pressing Delete removes it (documented). |
-| Authentication | drop-down | `Authentication:` | last used for this server, else `SQL Server Authentication` (Linux adaptation; the reference default is Windows Authentication) | always | Phase 1 values in order: `Kerberos Authentication`, `SQL Server Authentication`, `Microsoft Entra MFA`. Changing it shows/hides and enables/disables the fields under it. |
-| User name / Login | editable combo | `Login:` for SQL authentication, `User name:` otherwise | last login used for this server | per auth table | Drop-down lists logins previously used with this server. |
+| Authentication | drop-down | `Authentication:` | last used for this server, else `SQL Server Authentication` (Linux adaptation; the reference default is Windows Authentication) | always | Values appear in the order below, omitting Microsoft Entra Integrated. Changing the method enables or disables the corresponding fields. |
+| User name / Login | editable combo | `Login:` for SQL authentication, `User assigned identity:` for managed identity, `User name:` otherwise | last login used for this server | per auth table | Drop-down lists logins previously used with this server. |
 | Password | password box | `Password:` | empty, or filled from the keyring if remembered | per auth table | Masked. Never shown in plain text anywhere. |
 | Remember password | check box | `Remember password` | off | Password enabled | When checked and the connection succeeds, the password is stored in the keyring keyed by server + auth + login. Unchecking and connecting deletes the stored secret. |
 | Encryption | drop-down | `Encryption:` | `Mandatory` | always | Values: `Mandatory`, `Optional`, `Strict (Minimum SQL 2022 or Azure SQL)` (order and text as captured in the modern dialog, D-CONNECT-ENCRYPT). |
@@ -112,15 +112,14 @@ Authentication values and field rules:
 | 1 | `Kerberos Authentication` (replaces "Windows Authentication") | read-only, shows current principal from the ticket cache, or `(no ticket)` | disabled | disabled | 1 (must) |
 | 2 | `SQL Server Authentication` | editable, required, label `Login:` | editable | enabled | 1 (must) |
 | 3 | `Microsoft Entra MFA` (interactive) | label `User name:`, optional sign-in hint | disabled | disabled | 1 (should) |
-| 4 | `Microsoft Entra Password` | editable, required | editable | enabled | 2 |
+| 4 | `Microsoft Entra Password` | editable, required | editable, required | enabled | 2 |
 | 5 | `Microsoft Entra Integrated` | — not offered on Linux — | | | — |
-| 6 | `Microsoft Entra Service Principal` | label `User name:` holds the client id | holds the secret | enabled | 2 |
+| 6 | `Microsoft Entra Service Principal` | label `User name:` requires the client ID | requires the client secret | enabled | 2 |
 | 7 | `Microsoft Entra Managed Identity` | label changes to `User assigned identity:`; optional | disabled | disabled | 2 |
 | 8 | `Microsoft Entra Default` | editable, optional | disabled | disabled | 2 |
 
 The reference lists eight methods in this order (1 = Windows Authentication). "Microsoft Entra"
 is kept because it is the identity provider's name that users must select, not app branding.
-Phase 2 methods are not listed in the drop-down until implemented.
 
 ### Connection Properties tab
 | Control | Type | Label | Default | Enabled when | Behavior |
@@ -258,7 +257,7 @@ Connection-level `SET` options are applied by QE-008, not here.
   says so. TSDM never runs `kinit` itself.
 - **Default method.** Because most Linux desktops are not domain-joined, the first-run default
   is SQL Server Authentication.
-- **Entra.** Phase 1 offers only the interactive method (`Microsoft Entra MFA`): TSDM opens the
+- **Entra MFA.** TSDM opens the
   system browser for sign-in (authorization code with PKCE on a loopback redirect) and falls
   back to device-code sign-in when no browser can be opened. The dialog shows the sign-in URL
   and code while waiting. Cancel stops the attempt and restores the form. With a user name, TSDM tries silent
@@ -268,8 +267,13 @@ Connection-level `SET` options are applied by QE-008, not here.
   To use another tenant, set both `TSDM_ENTRA_CLIENT_ID` and `TSDM_ENTRA_TENANT`.
   Register `http://127.0.0.1/callback` as a desktop redirect, enable public-client flows for device code,
   and grant delegated Azure SQL Database `user_impersonation`. Integrated (OS-brokered) sign-in does not
-  exist on Linux and is never listed. Password, Service Principal, Managed Identity and Default
-  are Phase 2.
+  exist on Linux and is never listed.
+- **Other Entra methods.** SqlClient handles Password, Service Principal, Managed Identity and Default.
+  Password uses the legacy password flow and requires a tenant and account that allow it.
+  Service Principal uses the application client ID and client secret. Managed Identity uses the
+  host's system-assigned identity when the field is empty, or the supplied user-assigned identity
+  client ID. Default uses the driver's Azure credential chain. Its optional user name configures
+  the managed or workload identity client ID in that chain.
 - **Remember password.** Uses the Secret Service API (libsecret). If no keyring service is
   running, the check box is disabled with tooltip "No keyring service available"; passwords are
   never written to disk in plain text.
@@ -294,7 +298,7 @@ Connection-level `SET` options are applied by QE-008, not here.
 - [ ] Choosing a custom color makes query editors opened from that connection use it in their status bar.
 - [ ] Reset All restores `<default>`, `<default>`, 4096, 30, 0 and unchecks the color.
 - [ ] Kerberos Authentication with no ticket shows the `kinit` guidance instead of a generic failure; after `kinit`, Refresh shows the principal and Connect succeeds.
-- [ ] The Authentication list contains exactly Kerberos Authentication, SQL Server Authentication and Microsoft Entra MFA in Phase 1.
+- [ ] The Authentication list contains Kerberos Authentication, SQL Server Authentication, Microsoft Entra MFA, Microsoft Entra Password, Microsoft Entra Service Principal, Microsoft Entra Managed Identity and Microsoft Entra Default in that order.
 - [ ] Microsoft Entra MFA opens the system browser for sign-in and connects after sign-in completes.
 - [ ] A connection error shows `Cannot connect to <server>.` with Additional information and the buttons Help, Copy message, Show details, OK.
 - [ ] The dialog shows "TSDM" in the banner and no vendor branding.

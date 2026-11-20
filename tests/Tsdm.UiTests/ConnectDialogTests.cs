@@ -146,11 +146,16 @@ public class ConnectDialogTests
     }
 
     [AvaloniaFact]
-    public void DLG001_17_AuthenticationOffersExactlyTheThreePhaseOneChoicesInOrder()
+    public void P62_AuthenticationOffersSupportedMethodsInClassicOrder()
     {
         var dialog = CreateDialog();
         var authentication = Find<ComboBox>(dialog, "Authentication");
-        Assert.Equal(new[] { "Kerberos Authentication", "SQL Server Authentication", "Microsoft Entra MFA" },
+        Assert.Equal(new[]
+        {
+            "Kerberos Authentication", "SQL Server Authentication", "Microsoft Entra MFA",
+            "Microsoft Entra Password", "Microsoft Entra Service Principal",
+            "Microsoft Entra Managed Identity", "Microsoft Entra Default"
+        },
             authentication.Items.Cast<ComboBoxItem>().Select(item => item.Content as string));
         Assert.Equal(1, authentication.SelectedIndex);
 
@@ -160,6 +165,67 @@ public class ConnectDialogTests
         authentication.SelectedIndex = 2;
         Assert.True(Find<TextBox>(dialog, "Login").IsEnabled);
         Assert.False(Find<TextBox>(dialog, "Password").IsEnabled);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(3, ConnectionAuthentication.EntraPassword, "User name:", "user@example.org", true)]
+    [InlineData(4, ConnectionAuthentication.EntraServicePrincipal, "User name:", "client-id", true)]
+    [InlineData(5, ConnectionAuthentication.EntraManagedIdentity, "User assigned identity:", "client-id", false)]
+    [InlineData(5, ConnectionAuthentication.EntraManagedIdentity, "User assigned identity:", "", false)]
+    [InlineData(6, ConnectionAuthentication.EntraDefault, "User name:", "client-id", false)]
+    [InlineData(6, ConnectionAuthentication.EntraDefault, "User name:", "", false)]
+    public async Task P62_EntraFieldsValidateAndSubmitOnlySelectedCredentials(int index, ConnectionAuthentication mode,
+        string loginLabel, string userName, bool usesPassword)
+    {
+        ConnectionProfile? submitted = null;
+        string? submittedPassword = null;
+        var dialog = CreateDialog((profile, password, _, _) =>
+        {
+            submitted = profile;
+            submittedPassword = password;
+            return Task.FromResult(true);
+        });
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            var authentication = Find<ComboBox>(dialog, "Authentication");
+            var login = Find<TextBox>(dialog, "Login");
+            var password = Find<TextBox>(dialog, "Password");
+            var connect = Find<Button>(dialog, "Connect");
+            Find<TextBox>(dialog, "ServerName").Text = "db.example";
+            login.Text = "sql-user";
+            password.Text = "sql-password";
+            authentication.SelectedIndex = index;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            Assert.True(login.IsEnabled);
+            Assert.Equal(loginLabel, AutomationProperties.GetName(login));
+            Assert.Equal(usesPassword, password.IsEnabled);
+            Assert.True(string.IsNullOrEmpty(login.Text));
+            Assert.True(string.IsNullOrEmpty(password.Text));
+            Assert.Equal(!usesPassword, connect.IsEnabled);
+            login.Text = $" {userName} ";
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.Equal(!usesPassword, connect.IsEnabled);
+            if (usesPassword)
+            {
+                Assert.NotEqual(default, password.PasswordChar);
+                password.Text = "test-secret";
+            }
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            Assert.True(connect.IsEnabled);
+            connect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await dismissed;
+            Assert.Equal(new ConnectionProfile("db.example", userName) { Authentication = mode }, submitted);
+            Assert.Equal(usesPassword ? "test-secret" : "", submittedPassword);
+        }
+        finally
+        {
+            owner.Close();
+        }
     }
 
     [AvaloniaFact]
