@@ -1,0 +1,393 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <data name="ProductName" xml:space="preserve">
+    <value>TSDM</value>
+    <comment>Product name and default window title. Preserve the product name.</comment>
+  </data>
+  <data name="AdministratorTitle" xml:space="preserve">
+    <value>TSDM (Administrator)</value>
+    <comment>Window title when running as root. Preserve the product name.</comment>
+  </data>
+  <data name="DocumentWorkspace" xml:space="preserve">
+    <value>Document workspace</value>
+    <comment>Accessible name for the central docking workspace.</comment>
+  </data>
+  <data name="ObjectExplorer" xml:space="preserve">
+    <value>Object Explorer</value>
+    <comment>Title and accessible name of the server navigation pane.</comment>
+  </data>
+  <data name="ToolsMenu" xml:space="preserve">
+    <value>_Tools</value>
+    <comment>Top-level Tools menu. Underscore introduces a keyboard mnemonic.</comment>
+  </data>
+  <data name="ThemeMenu" xml:space="preserve">
+    <value>_Theme</value>
+    <comment>Tools submenu for choosing a theme. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="SystemTheme" xml:space="preserve">
+    <value>Use system setting</value>
+    <comment>Theme menu item that follows the desktop appearance.</comment>
+  </data>
+  <data name="ThemeLight" xml:space="preserve">
+    <value>Light</value>
+    <comment>Name of the built-in light palette.</comment>
+  </data>
+  <data name="ThemeDark" xml:space="preserve">
+    <value>Dark</value>
+    <comment>Name of the built-in dark palette.</comment>
+  </data>
+  <data name="AutoHide" xml:space="preserve">
+    <value>Auto Hide</value>
+    <comment>Accessible name for the pane pin button.</comment>
+  </data>
+  <data name="WindowPosition" xml:space="preserve">
+    <value>Window Position</value>
+    <comment>Accessible name for the pane docking menu button.</comment>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>Close</value>
+    <comment>Accessible name for a close button.</comment>
+  </data>
+  <data name="DocumentWellMissing" xml:space="preserve">
+    <value>Missing document well.</value>
+    <comment>Diagnostic when the saved layout lacks the document area.</comment>
+  </data>
+  <data name="LayoutReadError" xml:space="preserve">
+    <value>Could not read TSDM layout: {0}</value>
+    <comment>Layout load error. {0} is the exception message.</comment>
+  </data>
+  <data name="LayoutSaveError" xml:space="preserve">
+    <value>Could not save TSDM layout: {0}</value>
+    <comment>Layout save error. {0} is the exception message.</comment>
+  </data>
+  <data name="ThemeSaveError" xml:space="preserve">
+    <value>Could not save TSDM theme: {0}</value>
+    <comment>Theme save error. {0} is the exception message.</comment>
+  </data>
+  <data name="LanguageSaveError" xml:space="preserve">
+    <value>Could not save TSDM language: {0}</value>
+    <comment>Language save error. {0} is the exception message.</comment>
+  </data>
+  <data name="LogInitializeError" xml:space="preserve">
+    <value>Could not initialize activity log: {0}</value>
+    <comment>Startup error. {0} is the exception message.</comment>
+  </data>
+  <data name="Starting" xml:space="preserve">
+    <value>{0:O} Starting TSDM</value>
+    <comment>Activity log entry. {0:O} is the timestamp.</comment>
+  </data>
+  <data name="SettingsReadError" xml:space="preserve">
+    <value>Could not read TSDM settings: {0}</value>
+    <comment>Settings load error. {0} is the exception message.</comment>
+  </data>
+  <data name="Exited" xml:space="preserve">
+    <value>{0:O} TSDM exited ({1})</value>
+    <comment>Activity log entry. {0:O} is the timestamp. {1} is the process exit code.</comment>
+  </data>
+  <data name="ThemeDuplicate" xml:space="preserve">
+    <value>Duplicate theme name '{0}'.</value>
+    <comment>Palette validation error. {0} is the palette name.</comment>
+  </data>
+  <data name="ThemeLoadError" xml:space="preserve">
+    <value>Could not load TSDM theme '{0}': {1}</value>
+    <comment>Palette load error. {0} is the file path. {1} is the exception message.</comment>
+  </data>
+  <data name="ThemeBaseInvalid" xml:space="preserve">
+    <value>Base must be Light or Dark.</value>
+    <comment>Palette validation error. Base, Light and Dark are JSON tokens.</comment>
+  </data>
+  <data name="ThemeNameInvalid" xml:space="preserve">
+    <value>Invalid theme name or base: '{0}'.</value>
+    <comment>Palette validation error. {0} is the palette name.</comment>
+  </data>
+  <data name="ThemeColorInvalid" xml:space="preserve">
+    <value>Invalid color for '{0}'.</value>
+    <comment>Palette validation error. {0} is a color role in the palette file.</comment>
+  </data>
+  <data name="ThemePropertyMissing" xml:space="preserve">
+    <value>Missing theme property '{0}'.</value>
+    <comment>Palette validation error. {0} is a JSON property name.</comment>
+  </data>
+  <data name="StringDatePickerDayText" xml:space="preserve">
+    <value>day</value>
+    <comment>Avalonia Fluent resource for DatePickerDayText.</comment>
+  </data>
+  <data name="StringDatePickerMonthText" xml:space="preserve">
+    <value>month</value>
+    <comment>Avalonia Fluent resource for DatePickerMonthText.</comment>
+  </data>
+  <data name="StringDatePickerYearText" xml:space="preserve">
+    <value>year</value>
+    <comment>Avalonia Fluent resource for DatePickerYearText.</comment>
+  </data>
+  <data name="StringTimePickerHourText" xml:space="preserve">
+    <value>hour</value>
+    <comment>Avalonia Fluent resource for TimePickerHourText.</comment>
+  </data>
+  <data name="StringTimePickerMinuteText" xml:space="preserve">
+    <value>minute</value>
+    <comment>Avalonia Fluent resource for TimePickerMinuteText.</comment>
+  </data>
+  <data name="StringTimePickerSecondText" xml:space="preserve">
+    <value>second</value>
+    <comment>Avalonia Fluent resource for TimePickerSecondText.</comment>
+  </data>
+  <data name="StringTextFlyoutCutText" xml:space="preserve">
+    <value>Cut</value>
+    <comment>Avalonia Fluent resource for TextFlyoutCutText.</comment>
+  </data>
+  <data name="StringTextFlyoutCopyText" xml:space="preserve">
+    <value>Copy</value>
+    <comment>Avalonia Fluent resource for TextFlyoutCopyText.</comment>
+  </data>
+  <data name="StringTextFlyoutPasteText" xml:space="preserve">
+    <value>Paste</value>
+    <comment>Avalonia Fluent resource for TextFlyoutPasteText.</comment>
+  </data>
+  <data name="StringManagedFileChooserFileNamePlaceholder" xml:space="preserve">
+    <value>File name</value>
+    <comment>Avalonia Fluent resource for ManagedFileChooserFileNamePlaceholder.</comment>
+  </data>
+  <data name="StringManagedFileChooserShowHiddenFilesText" xml:space="preserve">
+    <value>Show hidden files</value>
+    <comment>Avalonia Fluent resource for ManagedFileChooserShowHiddenFilesText.</comment>
+  </data>
+  <data name="StringManagedFileChooserOkText" xml:space="preserve">
+    <value>OK</value>
+    <comment>Avalonia Fluent resource for ManagedFileChooserOkText.</comment>
+  </data>
+  <data name="StringManagedFileChooserCancelText" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Avalonia Fluent resource for ManagedFileChooserCancelText.</comment>
+  </data>
+  <data name="StringManagedFileChooserNameColumn" xml:space="preserve">
+    <value>Name</value>
+    <comment>Avalonia Fluent resource for ManagedFileChooserNameColumn.</comment>
+  </data>
+  <data name="StringManagedFileChooserDateModifiedColumn" xml:space="preserve">
+    <value>Date Modified</value>
+    <comment>Avalonia Fluent resource for ManagedFileChooserDateModifiedColumn.</comment>
+  </data>
+  <data name="StringManagedFileChooserTypeColumn" xml:space="preserve">
+    <value>Type</value>
+    <comment>Avalonia Fluent resource for ManagedFileChooserTypeColumn.</comment>
+  </data>
+  <data name="StringManagedFileChooserSizeColumn" xml:space="preserve">
+    <value>Size</value>
+    <comment>Avalonia Fluent resource for ManagedFileChooserSizeColumn.</comment>
+  </data>
+  <data name="StringManagedFileChooserOverwritePromptFileAlreadyExistsText" xml:space="preserve">
+    <value>{0} already exists. Do you want to replace it?</value>
+    <comment>Avalonia Fluent resource for ManagedFileChooserOverwritePromptFileAlreadyExistsText. {0} is the existing file name.</comment>
+  </data>
+  <data name="StringManagedFileChooserOverwritePromptConfirmText" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Avalonia Fluent resource for ManagedFileChooserOverwritePromptConfirmText.</comment>
+  </data>
+  <data name="StringManagedFileChooserOverwritePromptCancelText" xml:space="preserve">
+    <value>No</value>
+    <comment>Avalonia Fluent resource for ManagedFileChooserOverwritePromptCancelText.</comment>
+  </data>
+  <data name="StringScrollBarScrollHere" xml:space="preserve">
+    <value>Scroll Here</value>
+    <comment>Avalonia Fluent resource for ScrollBarScrollHere.</comment>
+  </data>
+  <data name="StringScrollBarTop" xml:space="preserve">
+    <value>Top</value>
+    <comment>Avalonia Fluent resource for ScrollBarTop.</comment>
+  </data>
+  <data name="StringScrollBarBottom" xml:space="preserve">
+    <value>Bottom</value>
+    <comment>Avalonia Fluent resource for ScrollBarBottom.</comment>
+  </data>
+  <data name="StringScrollBarPageUp" xml:space="preserve">
+    <value>Page Up</value>
+    <comment>Avalonia Fluent resource for ScrollBarPageUp.</comment>
+  </data>
+  <data name="StringScrollBarPageDown" xml:space="preserve">
+    <value>Page Down</value>
+    <comment>Avalonia Fluent resource for ScrollBarPageDown.</comment>
+  </data>
+  <data name="StringScrollBarScrollUp" xml:space="preserve">
+    <value>Scroll Up</value>
+    <comment>Avalonia Fluent resource for ScrollBarScrollUp.</comment>
+  </data>
+  <data name="StringScrollBarScrollDown" xml:space="preserve">
+    <value>Scroll Down</value>
+    <comment>Avalonia Fluent resource for ScrollBarScrollDown.</comment>
+  </data>
+  <data name="StringScrollBarLeftEdge" xml:space="preserve">
+    <value>Left Edge</value>
+    <comment>Avalonia Fluent resource for ScrollBarLeftEdge.</comment>
+  </data>
+  <data name="StringScrollBarRightEdge" xml:space="preserve">
+    <value>Right Edge</value>
+    <comment>Avalonia Fluent resource for ScrollBarRightEdge.</comment>
+  </data>
+  <data name="StringScrollBarPageLeft" xml:space="preserve">
+    <value>Page Left</value>
+    <comment>Avalonia Fluent resource for ScrollBarPageLeft.</comment>
+  </data>
+  <data name="StringScrollBarPageRight" xml:space="preserve">
+    <value>Page Right</value>
+    <comment>Avalonia Fluent resource for ScrollBarPageRight.</comment>
+  </data>
+  <data name="StringScrollBarScrollLeft" xml:space="preserve">
+    <value>Scroll Left</value>
+    <comment>Avalonia Fluent resource for ScrollBarScrollLeft.</comment>
+  </data>
+  <data name="StringScrollBarScrollRight" xml:space="preserve">
+    <value>Scroll Right</value>
+    <comment>Avalonia Fluent resource for ScrollBarScrollRight.</comment>
+  </data>
+  <data name="DragPreviewControlDockString" xml:space="preserve">
+    <value>Dock</value>
+    <comment>Dock resource for Dock on DragPreviewControl.</comment>
+  </data>
+  <data name="DragPreviewControlFloatString" xml:space="preserve">
+    <value>Float</value>
+    <comment>Dock resource for Float on DragPreviewControl.</comment>
+  </data>
+  <data name="DragPreviewControlNoneString" xml:space="preserve">
+    <value>None</value>
+    <comment>Dock resource for None on DragPreviewControl.</comment>
+  </data>
+  <data name="DocumentTabStripItemFloatString" xml:space="preserve">
+    <value>_Float</value>
+    <comment>Dock resource for Float on DocumentTabStripItem. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="DocumentTabStripItemFloatAllString" xml:space="preserve">
+    <value>Float all</value>
+    <comment>Dock resource for FloatAll on DocumentTabStripItem.</comment>
+  </data>
+  <data name="DocumentTabStripItemCloseString" xml:space="preserve">
+    <value>_Close</value>
+    <comment>Dock resource for Close on DocumentTabStripItem. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="DocumentTabStripItemCloseOtherTabsString" xml:space="preserve">
+    <value>Close other tabs</value>
+    <comment>Dock resource for CloseOtherTabs on DocumentTabStripItem.</comment>
+  </data>
+  <data name="DocumentTabStripItemCloseAllTabsString" xml:space="preserve">
+    <value>Close all tabs</value>
+    <comment>Dock resource for CloseAllTabs on DocumentTabStripItem.</comment>
+  </data>
+  <data name="DocumentTabStripItemCloseTabsLeftString" xml:space="preserve">
+    <value>_Close tabs to the left</value>
+    <comment>Dock resource for CloseTabsLeft on DocumentTabStripItem. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="DocumentTabStripItemCloseTabsRightString" xml:space="preserve">
+    <value>_Close tabs to the right</value>
+    <comment>Dock resource for CloseTabsRight on DocumentTabStripItem. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="DocumentTabStripItemCloseTabsAboveString" xml:space="preserve">
+    <value>_Close all tabs above</value>
+    <comment>Dock resource for CloseTabsAbove on DocumentTabStripItem. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="DocumentTabStripItemCloseTabsBelowString" xml:space="preserve">
+    <value>_Close all tabs below</value>
+    <comment>Dock resource for CloseTabsBelow on DocumentTabStripItem. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="DocumentTabStripItemNewHorizontalDockString" xml:space="preserve">
+    <value>New Horizontal Document Dock</value>
+    <comment>Dock resource for NewHorizontalDock on DocumentTabStripItem.</comment>
+  </data>
+  <data name="DocumentTabStripItemNewVerticalDockString" xml:space="preserve">
+    <value>New Vertical Document Dock</value>
+    <comment>Dock resource for NewVerticalDock on DocumentTabStripItem.</comment>
+  </data>
+  <data name="DocumentTabStripItemTabLayoutString" xml:space="preserve">
+    <value>Tab Layout</value>
+    <comment>Dock resource for TabLayout on DocumentTabStripItem.</comment>
+  </data>
+  <data name="DocumentTabStripItemTabLayoutLeftString" xml:space="preserve">
+    <value>_Place Tabs on the Left</value>
+    <comment>Dock resource for TabLayoutLeft on DocumentTabStripItem. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="DocumentTabStripItemTabLayoutTopString" xml:space="preserve">
+    <value>_Place Tabs on the Top</value>
+    <comment>Dock resource for TabLayoutTop on DocumentTabStripItem. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="DocumentTabStripItemTabLayoutRightString" xml:space="preserve">
+    <value>_Place Tabs on the Right</value>
+    <comment>Dock resource for TabLayoutRight on DocumentTabStripItem. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="DocumentTabStripItemLayoutModeString" xml:space="preserve">
+    <value>Layout Mode</value>
+    <comment>Dock resource for LayoutMode on DocumentTabStripItem.</comment>
+  </data>
+  <data name="DocumentTabStripItemLayoutModeTabbedString" xml:space="preserve">
+    <value>Tabbed</value>
+    <comment>Dock resource for LayoutModeTabbed on DocumentTabStripItem.</comment>
+  </data>
+  <data name="DocumentTabStripItemLayoutModeMdiString" xml:space="preserve">
+    <value>MDI</value>
+    <comment>Dock resource for LayoutModeMdi on DocumentTabStripItem.</comment>
+  </data>
+  <data name="ToolPinItemControlFloatString" xml:space="preserve">
+    <value>_Float</value>
+    <comment>Dock resource for Float on ToolPinItemControl. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="ToolPinItemControlShowString" xml:space="preserve">
+    <value>_Show</value>
+    <comment>Dock resource for Show on ToolPinItemControl. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="ToolPinItemControlDockAsDocumentString" xml:space="preserve">
+    <value>Dock as Tabbed Document</value>
+    <comment>Dock resource for DockAsDocument on ToolPinItemControl.</comment>
+  </data>
+  <data name="ToolPinItemControlCloseString" xml:space="preserve">
+    <value>_Close</value>
+    <comment>Dock resource for Close on ToolPinItemControl. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="ToolChromeControlFloatString" xml:space="preserve">
+    <value>_Float</value>
+    <comment>Dock resource for Float on ToolChromeControl. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="ToolChromeControlDockString" xml:space="preserve">
+    <value>_Dock</value>
+    <comment>Dock resource for Dock on ToolChromeControl. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="ToolChromeControlAutoHideString" xml:space="preserve">
+    <value>_Auto Hide</value>
+    <comment>Dock resource for AutoHide on ToolChromeControl. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="ToolChromeControlDockAsDocumentString" xml:space="preserve">
+    <value>Dock as Tabbed Document</value>
+    <comment>Dock resource for DockAsDocument on ToolChromeControl.</comment>
+  </data>
+  <data name="ToolChromeControlCloseString" xml:space="preserve">
+    <value>_Close</value>
+    <comment>Dock resource for Close on ToolChromeControl. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="ToolTabStripItemFloatString" xml:space="preserve">
+    <value>_Float</value>
+    <comment>Dock resource for Float on ToolTabStripItem. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="ToolTabStripItemFloatAllString" xml:space="preserve">
+    <value>Float all</value>
+    <comment>Dock resource for FloatAll on ToolTabStripItem.</comment>
+  </data>
+  <data name="ToolTabStripItemDockString" xml:space="preserve">
+    <value>_Dock</value>
+    <comment>Dock resource for Dock on ToolTabStripItem. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="ToolTabStripItemAutoHideString" xml:space="preserve">
+    <value>_Auto Hide</value>
+    <comment>Dock resource for AutoHide on ToolTabStripItem. Underscore introduces a mnemonic.</comment>
+  </data>
+  <data name="ToolTabStripItemDockAsDocumentString" xml:space="preserve">
+    <value>Dock as Tabbed Document</value>
+    <comment>Dock resource for DockAsDocument on ToolTabStripItem.</comment>
+  </data>
+  <data name="ToolTabStripItemCloseString" xml:space="preserve">
+    <value>_Close</value>
+    <comment>Dock resource for Close on ToolTabStripItem. Underscore introduces a mnemonic.</comment>
+  </data>
+</root>

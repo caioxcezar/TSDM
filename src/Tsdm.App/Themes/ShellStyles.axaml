@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:dock="using:Dock.Avalonia.Controls">
+        xmlns:dock="using:Dock.Avalonia.Controls"
+        xmlns:app="using:Tsdm.App">
   <Style Selector=":is(Window)">
     <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
     <Setter Property="FontSize" Value="{DynamicResource UiFontSize}" />
@@ -12,6 +13,20 @@
     <Setter Property="MinWidth" Value="{DynamicResource ShellMinWidth}" />
     <Setter Property="MinHeight" Value="{DynamicResource ShellMinHeight}" />
     <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
+  </Style>
+
+  <Style Selector=":is(Control).sqlEditor, :is(Control).resultsGrid, :is(Control).messagesText">
+    <Setter Property="FlowDirection" Value="LeftToRight" />
+  </Style>
+
+  <Style Selector="Button#PART_PinButton">
+    <Setter Property="AutomationProperties.Name" Value="{app:Loc AutoHide}" />
+  </Style>
+  <Style Selector="Button#PART_MenuButton">
+    <Setter Property="AutomationProperties.Name" Value="{app:Loc WindowPosition}" />
+  </Style>
+  <Style Selector="Button#PART_CloseButton">
+    <Setter Property="AutomationProperties.Name" Value="{app:Loc Close}" />
   </Style>
 
   <Style Selector="Menu.shell">

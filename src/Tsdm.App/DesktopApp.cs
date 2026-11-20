@@ -1,8 +1,13 @@
+using Avalonia.Media;
+using System.Collections;
+using System.Globalization;
+using System.Resources;
+using Avalonia.Data;
+using Avalonia.Data.Converters;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Themes.Fluent;
 using Avalonia.Controls;
-using Avalonia.Automation;
 using Avalonia.Styling;
 using Avalonia.Markup.Xaml.Styling;
 using Dock.Avalonia.Themes;
@@ -14,17 +19,23 @@ namespace Tsdm.App;
 
 public sealed class DesktopApp : Application
 {
-    public DesktopApp() { }
+    internal static ResourceManager AppStrings { get; } = new("Tsdm.App.Strings", typeof(DesktopApp).Assembly);
+
+    public DesktopApp() : this(null, null, null) { }
 
     private readonly WindowLayoutStore? _layoutStore;
 
-    public DesktopApp(SettingsStore settings, WindowLayoutStore? layoutStore = null)
+    public DesktopApp(SettingsStore? settings, WindowLayoutStore? layoutStore = null, Localizer? language = null)
     {
         Settings = settings;
+        Language = language ?? new Localizer(CultureInfo.CurrentUICulture, Console.Error.WriteLine, AppStrings);
         _layoutStore = layoutStore;
     }
 
     public SettingsStore? Settings { get; }
+    public Localizer Language { get; }
+
+    private ResourceDictionary? _localizedControls;
 
     private IReadOnlyList<ShellPalette> _palettes = [];
     private ThemeVariant _selectedTheme = ThemeVariant.Default;
@@ -32,25 +43,70 @@ public sealed class DesktopApp : Application
 
     public override void Initialize()
     {
-        Name = "TSDM";
+        Language.SelectLanguage(Settings == null ? SettingsStore.Language.DefaultValue : Settings.Get(SettingsStore.Language));
+        Name = Language["ProductName"];
+        UpdateControlStrings();
+        Language.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == "Item[]")
+                UpdateControlStrings();
+        };
         DockSettings.UsePinnedDockWindow = false;
         DockSettings.UseFloatingDockAdorner = false;
         DockSettings.UseManagedWindows = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE"));
         Styles.Add(new FluentTheme { DensityStyle = DensityStyle.Compact });
         Styles.Add(new DockFluentTheme { DensityStyle = DockDensityStyle.Compact });
+        Styles.Add(new Style(selector => selector.OfType<Window>())
+        {
+            Setters = { new Setter(Visual.FlowDirectionProperty, BindFlowDirection(Language)) }
+        });
         var baseUri = new Uri("avares://Tsdm.App/Themes/");
         Resources.MergedDictionaries.Add(new ResourceInclude(baseUri) { Source = new Uri(baseUri, "ShellResources.axaml") });
         Styles.Add(new StyleInclude(baseUri) { Source = new Uri(baseUri, "ShellStyles.axaml") });
 
-        _palettes = ThemeCatalog.Load(Path.Combine(AppContext.BaseDirectory, "Themes", "Palettes"));
+        _palettes = ThemeCatalog.Load(Path.Combine(AppContext.BaseDirectory, "Themes", "Palettes"), Language);
         foreach (var palette in _palettes)
             Resources.ThemeDictionaries.Add(palette.Variant, palette.Resources);
         _selectedTheme = _palettes.FirstOrDefault(palette => palette.Name == Settings?.Get(ThemeSetting))?.Variant
             ?? ThemeVariant.Default;
         RequestedThemeVariant = _selectedTheme;
-        foreach (var (part, label) in new[] { ("PART_PinButton", "Auto Hide"), ("PART_MenuButton", "Window Position"), ("PART_CloseButton", "Close") })
-            Styles.Add(new Style(s => s.Is<Button>().Name(part)) { Setters = { new Setter(AutomationProperties.NameProperty, label) } });
     }
+
+    private void UpdateControlStrings()
+    {
+        var dictionary = new ResourceDictionary();
+        foreach (DictionaryEntry entry in AppStrings.GetResourceSet(CultureInfo.InvariantCulture, true, false)!)
+        {
+            var key = (string)entry.Key;
+            if (key.StartsWith("String", StringComparison.Ordinal) || key.EndsWith("String", StringComparison.Ordinal))
+                dictionary.Add(key, Language[key]);
+        }
+        if (_localizedControls != null)
+            Resources.MergedDictionaries.Remove(_localizedControls);
+        Resources.MergedDictionaries.Add(dictionary);
+        _localizedControls = dictionary;
+    }
+
+    public void SelectLanguage(string language)
+    {
+        try
+        {
+            Settings?.Set(SettingsStore.Language, language);
+            Language.SelectLanguage(language);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine(Language.Format("LanguageSaveError", ex.Message));
+        }
+    }
+
+    internal static Binding BindFlowDirection(Localizer language) =>
+        new(nameof(Localizer.IsRightToLeft))
+        {
+            Source = language,
+            Converter = new FuncValueConverter<bool, FlowDirection>(rtl =>
+                rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight)
+        };
 
     internal IReadOnlyList<ShellPalette> Palettes => _palettes;
     internal ThemeVariant SelectedTheme => _selectedTheme;
@@ -65,7 +121,7 @@ public sealed class DesktopApp : Application
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"Could not save TSDM theme: {ex.Message}");
+            Console.Error.WriteLine(Language.Format("ThemeSaveError", ex.Message));
         }
     }
 

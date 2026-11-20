@@ -6,6 +6,10 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="../../src/**/*.axaml;../../src/**/Strings*.resx"
+          Exclude="../../src/**/obj/**;../../src/**/bin/**"
+          CopyToOutputDirectory="PreserveNewest" TargetPath="LocalizationAudit/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="Fixtures/Strings.*.resx" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Avalonia.Headless.XUnit" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit.v3" />

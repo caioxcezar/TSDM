@@ -3,6 +3,7 @@
 Read the linked sections in the [spec index](docs/README.md) and the matching
 reference captures before changing behavior. Specs take precedence over intuition.
 Use TSDM branding in UI text and original icons throughout the product.
+Put user-visible text in ResX resources and follow [ADR-0002](docs/decisions/ADR-0002-localization.md).
 
 ## Stack and layout
 

@@ -37,7 +37,9 @@ internal static class SqlDisplayValue
             _ => reader.GetValue(ordinal) switch
             {
                 byte[] bytes => "0x" + Convert.ToHexString(bytes),
-                var value => Convert.ToString(value, regional)
+                double value => value.ToString("R", regional),
+                float value => value.ToString("R", regional),
+                var value => Convert.ToString(value, invariant)
             }
         };
     }

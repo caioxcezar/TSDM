@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <data name="ProductName" xml:space="preserve">
+    <value>TSDM Test Window</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="AdministratorTitle" xml:space="preserve">
+    <value>TSDM Test Window (Administrator)</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="ToolsMenu" xml:space="preserve">
+    <value>_Test Tools</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="ThemeMenu" xml:space="preserve">
+    <value>_Test Theme</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="ObjectExplorer" xml:space="preserve">
+    <value>Test Explorer</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="StringTextFlyoutCutText" xml:space="preserve">
+    <value>Test Cut</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="StringTextFlyoutCopyText" xml:space="preserve">
+    <value>Test Copy</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="StringTextFlyoutPasteText" xml:space="preserve">
+    <value>Test Paste</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="StringDatePickerDayText" xml:space="preserve">
+    <value>Test Day</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="StringManagedFileChooserOverwritePromptFileAlreadyExistsText" xml:space="preserve">
+    <value>Test replacement for {0}?</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="AutoHide" xml:space="preserve">
+    <value>Test Auto Hide</value>
+    <comment>Test fixture only.</comment>
+  </data>
+</root>

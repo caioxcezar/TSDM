@@ -1,3 +1,5 @@
+using System.Globalization;
+using Avalonia.Media;
 using Avalonia;
 using Tsdm.Core;
 
@@ -11,20 +13,22 @@ internal static class Program
         var paths = AppPaths.Resolve(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             Environment.GetEnvironmentVariable);
         StreamWriter? file;
+        TextWriter log = Console.Error;
+        var language = new Localizer(CultureInfo.CurrentUICulture, message => log.WriteLine(message), DesktopApp.AppStrings);
         try
         {
             file = ActivityLog.Open(args, paths);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Console.Error.WriteLine($"Could not initialize activity log: {ex.Message}");
+            Console.Error.WriteLine(language.Format("LogInitializeError", ex.Message));
             return 1;
         }
 
         using (file)
         {
-            var log = file ?? Console.Error;
-            log.WriteLine($"{DateTimeOffset.Now:O} Starting TSDM");
+            log = file ?? Console.Error;
+            log.WriteLine(language.Format("Starting", DateTimeOffset.Now));
             var settings = new SettingsStore(paths, log.WriteLine);
             try
             {
@@ -32,15 +36,19 @@ internal static class Program
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                log.WriteLine($"Could not read TSDM settings: {ex.Message}");
+                log.WriteLine(language.Format("SettingsReadError", ex.Message));
             }
-            var builder = AppBuilder.Configure(() => new DesktopApp(settings, new WindowLayoutStore(paths, log.WriteLine))).UsePlatformDetect()
-                .With(new X11PlatformOptions { WmClass = "TSDM" });
+            var builder = AppBuilder.Configure(() => new DesktopApp(settings, new WindowLayoutStore(paths, log.WriteLine), language)).UsePlatformDetect()
+                .With(new X11PlatformOptions { WmClass = "TSDM" })
+                .With(new FontManagerOptions
+                {
+                    FontFallbacks = [new FontFallback { FontFamily = FontFamily.Default }]
+                });
             if (Environment.GetEnvironmentVariable("TSDM_NATIVE_WAYLAND") == "1")
                 builder.UseWayland().With(new WaylandPlatformOptions { AppId = "org.tsdm.TSDM" });
 
             var result = builder.StartWithClassicDesktopLifetime(args);
-            log.WriteLine($"{DateTimeOffset.Now:O} TSDM exited ({result})");
+            log.WriteLine(language.Format("Exited", DateTimeOffset.Now, result));
             return result;
         }
     }

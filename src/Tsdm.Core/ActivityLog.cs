@@ -9,7 +9,7 @@ public static class ActivityLog
             return null;
 
         if (args.Length > index + 2 || (index + 1 < args.Length && args[index + 1].StartsWith('-')))
-            throw new ArgumentException("Use -log [filename] as the final option.");
+            throw new ArgumentException(Localizer.CoreText("LogArgument"));
 
         var file = index + 1 == args.Length
             ? Path.Combine(paths.State, "activity.log")

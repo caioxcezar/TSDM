@@ -1,3 +1,6 @@
+using Avalonia;
+using Dock.Model.Avalonia.Core;
+using Tsdm.Core;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Threading;
@@ -12,10 +15,12 @@ namespace Tsdm.App;
 internal sealed class ShellDockFactory : Factory
 {
     private const string ExplorerId = "Object Explorer";
+    private readonly Localizer _language;
     private readonly AvaloniaDockSerializer _serializer = new();
 
-    public ShellDockFactory()
+    public ShellDockFactory(Localizer language)
     {
+        _language = language;
         DockableUnpinned += (_, e) => Dispatcher.UIThread.Post(() => RestoreUnpinnedSize(e.Dockable));
     }
 
@@ -36,7 +41,7 @@ internal sealed class ShellDockFactory : Factory
 
     public override IRootDock CreateLayout()
     {
-        var explorer = new Tool { Id = ExplorerId, Title = ExplorerId };
+        var explorer = new Tool { Id = ExplorerId };
         var left = new ToolDock
         {
             Id = "explorer-dock",
@@ -62,7 +67,7 @@ internal sealed class ShellDockFactory : Factory
     {
         var root = _serializer.Deserialize<RootDock>(json);
         if (root?.VisibleDockables is not { Count: > 0 } || FindDockable(root, d => d.Id == "documents") is not DocumentDock)
-            throw new InvalidDataException("Missing document well.");
+            throw new InvalidDataException(_language["DocumentWellMissing"]);
         return root;
     }
 
@@ -75,7 +80,8 @@ internal sealed class ShellDockFactory : Factory
         if (explorer != null)
         {
             var tree = new TreeView();
-            AutomationProperties.SetName(tree, ExplorerId);
+            tree.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "ObjectExplorer"));
+            BindTitle(explorer, "ObjectExplorer");
             explorer.Content = tree;
         }
         if (FindDockable(root, d => d.Id == "documents") is DocumentDock documents)
@@ -85,6 +91,9 @@ internal sealed class ShellDockFactory : Factory
         while (FindDockable(root, d => d is IDocument and not ITool) is IDocument document)
             RemoveDockable(document, collapse: true);
     }
+
+    internal void BindTitle(DockableBase dockable, string key) =>
+        dockable.Bind(DockableBase.TitleProperty, LocExtension.Bind(_language, key));
 
     public string Serialize(IRootDock root) => _serializer.Serialize((RootDock)root);
 }
