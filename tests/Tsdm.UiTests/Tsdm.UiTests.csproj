@@ -12,5 +12,8 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <EmbeddedResource Include="../../docs/object-explorer/OE-003-icons.md" LogicalName="OE-003.md" />
     <ProjectReference Include="../../src/Tsdm.App/Tsdm.App.csproj" />
+    <EmbeddedResource Include="../../src/Tsdm.App/**/*.cs;../../src/Tsdm.App/**/*.axaml"
+                      Exclude="../../src/Tsdm.App/Themes/**;../../src/Tsdm.App/obj/**;../../src/Tsdm.App/bin/**"
+                      LogicalName="ThemeAudit.%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

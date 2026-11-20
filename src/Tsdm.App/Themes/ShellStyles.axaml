@@ -1,0 +1,73 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:dock="using:Dock.Avalonia.Controls">
+  <Style Selector=":is(Window)">
+    <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource UiFontSize}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector=":is(Window).mainShell">
+    <Setter Property="Width" Value="{DynamicResource ShellWidth}" />
+    <Setter Property="Height" Value="{DynamicResource ShellHeight}" />
+    <Setter Property="MinWidth" Value="{DynamicResource ShellMinWidth}" />
+    <Setter Property="MinHeight" Value="{DynamicResource ShellMinHeight}" />
+    <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
+  </Style>
+
+  <Style Selector="Menu.shell">
+    <Setter Property="MinHeight" Value="{DynamicResource MenuRowHeight}" />
+    <Setter Property="Padding" Value="{DynamicResource MenuPadding}" />
+    <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
+  </Style>
+  <Style Selector="Border.menuBar, Border.toolbar, Border.gridHeader">
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource BottomBorder}" />
+  </Style>
+  <Style Selector="MenuItem">
+    <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource UiFontSize}" />
+  </Style>
+  <Style Selector="Border.toolbar">
+    <Setter Property="MinHeight" Value="{DynamicResource ToolbarHeight}" />
+    <Setter Property="Padding" Value="{DynamicResource ToolbarPadding}" />
+    <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
+  </Style>
+  <Style Selector="Border.gridHeader">
+    <Setter Property="MinHeight" Value="{DynamicResource GridHeaderHeight}" />
+    <Setter Property="Padding" Value="{DynamicResource GridHeaderPadding}" />
+    <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
+  </Style>
+
+  <Style Selector="dock|DocumentControl /template/ Border#PART_Border">
+    <Setter Property="Background" Value="{DynamicResource DocumentWellBrush}" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl /template/ Grid#PART_Grip">
+    <Setter Property="MinHeight" Value="{DynamicResource DockHeaderHeight}" />
+    <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
+  </Style>
+  <Style Selector="dock|ToolChromeControl:active /template/ Grid#PART_Grip">
+    <Setter Property="Background" Value="{DynamicResource DockSurfaceHeaderActiveBrush}" />
+  </Style>
+  <Style Selector="TreeView">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="TreeViewItem">
+    <Setter Property="MinHeight" Value="{DynamicResource TreeRowHeight}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb#PART_Thumb">
+    <Setter Property="Background" Value="{DynamicResource ScrollThumbBrush}" />
+  </Style>
+  <Style Selector="Border.themeSwatch">
+    <Setter Property="Width" Value="{DynamicResource ThemeSwatchSize}" />
+    <Setter Property="Height" Value="{DynamicResource ThemeSwatchSize}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource ThemeSwatchBorder}" />
+  </Style>
+  <Style Selector="Border.themeSwatch.selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+  <Style Selector="Border.themeSwatchInset">
+    <Setter Property="Margin" Value="{DynamicResource ThemeSwatchInset}" />
+  </Style>
+</Styles>

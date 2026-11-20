@@ -1,0 +1,19 @@
+{
+  "Name": "Dark",
+  "Base": "Dark",
+  "Shell": "#1F1F23",
+  "Surface": "#262830",
+  "Well": "#191B24",
+  "Header": "#2D303B",
+  "Border": "#404455",
+  "Text": "#E3E7F2",
+  "Accent": "#8EA2FF",
+  "Selection": "#343E65",
+  "Hover": "#303649",
+  "ScrollThumb": "#737A91",
+  "Keyword": "#A6B4FF",
+  "String": "#F4A4AE",
+  "Comment": "#9BC49D",
+  "Function": "#D6AEF7",
+  "Operator": "#BBC3DA"
+}

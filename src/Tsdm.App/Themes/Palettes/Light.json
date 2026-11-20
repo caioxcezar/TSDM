@@ -1,0 +1,19 @@
+{
+  "Name": "Light",
+  "Base": "Light",
+  "Shell": "#F3F3F5",
+  "Surface": "#FCFCFD",
+  "Well": "#E4E7EF",
+  "Header": "#EAEDF4",
+  "Border": "#C5CAD6",
+  "Text": "#232737",
+  "Accent": "#3B5BDB",
+  "Selection": "#DEE5FF",
+  "Hover": "#ECEFFC",
+  "ScrollThumb": "#858C9F",
+  "Keyword": "#244CB9",
+  "String": "#A13043",
+  "Comment": "#366A4B",
+  "Function": "#73419A",
+  "Operator": "#4F566C"
+}

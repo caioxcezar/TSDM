@@ -1,0 +1,40 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <FontFamily x:Key="UiFont">avares://Tsdm.App/Assets/Fonts/Selawik#Selawik</FontFamily>
+  <StaticResource x:Key="ContentControlThemeFontFamily" ResourceKey="UiFont" />
+  <FontFamily x:Key="EditorFont">avares://Tsdm.App/Assets/Fonts/CascadiaMono#Cascadia Mono</FontFamily>
+  <x:Double x:Key="UiFontSize">12</x:Double>
+  <x:Double x:Key="EditorFontSize">13.333333</x:Double>
+  <StaticResource x:Key="DockFontSizeNormal" ResourceKey="UiFontSize" />
+  <x:Double x:Key="DockDialogTitleFontSize">14</x:Double>
+
+  <x:Double x:Key="ShellWidth">1280</x:Double>
+  <x:Double x:Key="ShellHeight">800</x:Double>
+  <x:Double x:Key="ShellMinWidth">800</x:Double>
+  <x:Double x:Key="ShellMinHeight">500</x:Double>
+
+  <x:Double x:Key="MenuRowHeight">24</x:Double>
+  <x:Double x:Key="ToolbarHeight">26</x:Double>
+  <x:Double x:Key="TreeRowHeight">20</x:Double>
+  <x:Double x:Key="GridHeaderHeight">19</x:Double>
+  <x:Double x:Key="ScrollBarSize">12</x:Double>
+  <x:Double x:Key="ThemeSwatchSize">14</x:Double>
+  <x:Double x:Key="DockHeaderHeight">25</x:Double>
+  <x:Double x:Key="DockDocumentTabItemMinHeight">25</x:Double>
+  <x:Double x:Key="DockDocumentTabItemMinWidth">60</x:Double>
+  <x:Double x:Key="DockToolTabItemMinHeight">22</x:Double>
+  <x:Double x:Key="DockToolChromeDividerThickness">1</x:Double>
+
+  <Thickness x:Key="BottomBorder">0,0,0,1</Thickness>
+  <Thickness x:Key="MenuPadding">5,0</Thickness>
+  <Thickness x:Key="MenuBarItemPadding">8,3</Thickness>
+  <Thickness x:Key="ToolbarPadding">4,2</Thickness>
+  <Thickness x:Key="GridHeaderPadding">5,0</Thickness>
+  <Thickness x:Key="DockDocumentTabItemPadding">8,0</Thickness>
+  <Thickness x:Key="DockDialogPadding">16</Thickness>
+  <Thickness x:Key="ThemeSwatchBorder">1</Thickness>
+  <Thickness x:Key="ThemeSwatchInset">4,4,1,1</Thickness>
+  <CornerRadius x:Key="ControlCornerRadius">3</CornerRadius>
+  <CornerRadius x:Key="DockDocumentTabItemCornerRadius">3,3,0,0</CornerRadius>
+  <CornerRadius x:Key="DockDialogCornerRadius">4</CornerRadius>
+</ResourceDictionary>

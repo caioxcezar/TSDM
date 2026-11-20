@@ -7,6 +7,9 @@
   </PropertyGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/ObjectExplorer/*.svg" />
+    <AvaloniaResource Include="Assets/Fonts/*/*" />
+    <Content Include="Themes/Palettes/*.json" CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <PackageReference Include="Dock.Avalonia" />
     <PackageReference Include="Dock.Model.Avalonia" />
     <PackageReference Include="Dock.Avalonia.Themes.Fluent" />
@@ -14,5 +17,6 @@
     <PackageReference Include="Avalonia.Wayland" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <ProjectReference Include="../Tsdm.Core/Tsdm.Core.csproj" />
+    <InternalsVisibleTo Include="Tsdm.UiTests" />
   </ItemGroup>
 </Project>
