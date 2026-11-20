@@ -47,6 +47,11 @@
     <Setter Property="Padding" Value="{DynamicResource ToolbarPadding}" />
     <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
   </Style>
+  <Style Selector="Border.appStatusBar">
+    <Setter Property="Height" Value="22" />
+    <Setter Property="Padding" Value="{DynamicResource ToolbarPadding}" />
+    <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
+  </Style>
   <Style Selector="Border.gridHeader">
     <Setter Property="MinHeight" Value="{DynamicResource GridHeaderHeight}" />
     <Setter Property="Padding" Value="{DynamicResource GridHeaderPadding}" />

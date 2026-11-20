@@ -5,6 +5,8 @@ using System.Data.Common;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Layout;
+using Dock.Model.Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
@@ -22,12 +24,15 @@ public sealed class MainWindow : Window
 
     public CommandRegistry Commands { get; } = new();
 
-    public MainWindow(WindowLayoutStore? store = null)
+    internal static readonly AttachedProperty<QueryWindowTitle?> QueryTitleProperty =
+        AvaloniaProperty.RegisterAttached<MainWindow, Document, QueryWindowTitle?>("QueryTitle");
+
+    public MainWindow(WindowLayoutStore? store = null, SettingsStore? settings = null)
     {
         var app = Application.Current as DesktopApp;
         var language = app?.Language ?? new Localizer(CultureInfo.CurrentUICulture, viewResources: DesktopApp.AppStrings);
         var title = OperatingSystem.IsLinux() && GetEffectiveUserId() == 0 ? "AdministratorTitle" : "ProductName";
-        this.Bind(TitleProperty, LocExtension.Bind(language, title));
+        Title = language[title];
         Classes.Add("mainShell");
 
         var factory = new ShellDockFactory(language);
@@ -50,8 +55,81 @@ public sealed class MainWindow : Window
             DockPanel.SetDock(menuBar, Avalonia.Controls.Dock.Top);
             shell.Children.Add(menuBar);
         }
+        var connect = new Button();
+        connect.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "ConnectAction"));
+        connect.Click += async (_, _) => await ShowConnectDialog();
+        var toolbar = new Border { Classes = { "toolbar" }, Child = connect };
+        toolbar.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "StandardToolbar"));
+        DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Top);
+        shell.Children.Add(toolbar);
+
+        if (settings?.Get(SettingsStore.ShowStatusBar) != false)
+        {
+            var ready = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+            ready.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ReadyStatus"));
+            var status = new Border { Classes = { "appStatusBar" }, Child = ready };
+            DockPanel.SetDock(status, Avalonia.Controls.Dock.Bottom);
+            shell.Children.Add(status);
+        }
         shell.Children.Add(host);
         Content = shell;
+
+        var documents = (DocumentDock?)factory.FindDockable(layout, dockable => dockable.Id == "documents");
+        AvaloniaObject? activeDocument = null;
+        if (documents != null)
+            documents.PropertyChanged += DocumentSelectionChanged;
+        language.PropertyChanged += LanguageChanged;
+        UpdateTitle();
+
+        Closed += (_, _) =>
+        {
+            language.PropertyChanged -= LanguageChanged;
+            if (documents != null)
+                documents.PropertyChanged -= DocumentSelectionChanged;
+            if (activeDocument != null)
+                activeDocument.PropertyChanged -= DocumentTitleChanged;
+        };
+
+        if (settings != null)
+            TrackPlacement(settings, language);
+
+        void DocumentSelectionChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+        {
+            if (args.Property == DocumentDock.ActiveDockableProperty)
+                UpdateTitle();
+        }
+
+        void DocumentTitleChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+        {
+            if (args.Property == QueryTitleProperty || args.Property == Dock.Model.Avalonia.Core.DockableBase.TitleProperty)
+                UpdateTitle();
+        }
+
+        void LanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == "Item[]")
+                UpdateTitle();
+        }
+
+        void UpdateTitle()
+        {
+            var selected = documents?.ActiveDockable as AvaloniaObject;
+            if (selected != activeDocument)
+            {
+                if (activeDocument != null)
+                    activeDocument.PropertyChanged -= DocumentTitleChanged;
+                activeDocument = selected;
+                if (activeDocument != null)
+                    activeDocument.PropertyChanged += DocumentTitleChanged;
+            }
+
+            var product = language[title];
+            var documentTitle = documents?.ActiveDockable?.Title;
+            Title = activeDocument is Document document && document.GetValue(QueryTitleProperty) is { } query
+                ? language.Format(query.Modified ? "ModifiedQueryWindowTitle" : "QueryWindowTitle",
+                    documentTitle!, query.Server, query.Database, product)
+                : string.IsNullOrEmpty(documentTitle) ? product : language.Format("DocumentWindowTitle", documentTitle, product);
+        }
 
         Control? documentFocus = null;
         host.GotFocus += (_, e) =>
@@ -120,6 +198,55 @@ public sealed class MainWindow : Window
                     return false;
                 }
             }
+        }
+    }
+
+    private void TrackPlacement(SettingsStore settings, Localizer language)
+    {
+        var saved = settings.Get(SettingsStore.MainWindowPlacement);
+        var position = saved == null ? default : new PixelPoint(saved.X, saved.Y);
+        if (saved is { Width: > 0, Height: > 0 })
+        {
+            Width = saved.Width;
+            Height = saved.Height;
+            if (Screens.All.Any(screen => screen.WorkingArea.Contains(position)))
+                Position = position;
+        }
+
+        WindowPlacement? normal = null;
+        var maximized = false;
+        Opened += (_, _) =>
+        {
+            RememberNormalBounds();
+            if (saved?.Maximized == true)
+                WindowState = WindowState.Maximized;
+        };
+        Resized += (_, _) => RememberNormalBounds();
+        PositionChanged += (_, _) => RememberNormalBounds();
+        PropertyChanged += (_, args) =>
+        {
+            if (args.Property == WindowStateProperty && WindowState is WindowState.Normal or WindowState.Maximized)
+                maximized = WindowState == WindowState.Maximized;
+        };
+        Closed += (_, _) =>
+        {
+            if (normal == null)
+                return;
+            try
+            {
+                settings.Set(SettingsStore.MainWindowPlacement, normal with { Maximized = maximized });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine(language.Format("PlacementSaveError", ex.Message));
+            }
+        };
+
+        void RememberNormalBounds()
+        {
+            var size = ClientSize;
+            if (WindowState == WindowState.Normal && size.Width >= MinWidth && size.Height >= MinHeight)
+                normal = new WindowPlacement(size.Width, size.Height, Position.X, Position.Y, false);
         }
     }
 }
