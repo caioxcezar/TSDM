@@ -25,6 +25,10 @@ public sealed class SettingsStore
 
     public static readonly Setting<WindowPlacement?> MainWindowPlacement = new("environment.mainWindowPlacement", null);
 
+    public static readonly Setting<bool> ShowStandardToolbar = new("environment.showStandardToolbar", true);
+
+    public static readonly Setting<ToolbarPlacement?> StandardToolbarPlacement = new("environment.standardToolbarPlacement", null);
+
     public static readonly Setting<string> Language = new("environment.language", "system");
 
     public static readonly Setting<bool> PropertyGridDescription = new("propertyGrid.showDescription", true);

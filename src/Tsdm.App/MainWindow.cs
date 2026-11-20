@@ -90,14 +90,11 @@ public sealed class MainWindow : Window
             Gesture = new KeyGesture(Key.F1, KeyModifiers.Control),
             Command = Commands["ViewHelp"]
         });
-        var menuBar = new ShellMenu(language, app, Commands);
+        var toolbar = new ShellToolbar(language, Commands, settings);
+        var menuBar = new ShellMenu(language, app, Commands, toolbar);
         DockPanel.SetDock(menuBar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(menuBar);
         RecentFiles.CollectionChanged += (_, _) => menuBar.SetRecentFiles(RecentFiles);
-        var connect = new Button { Command = Commands["ConnectObjectExplorer"] };
-        connect.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "ConnectAction"));
-        var toolbar = new Border { Classes = { "toolbar" }, Child = connect };
-        toolbar.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "StandardToolbar"));
         DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(toolbar);
 

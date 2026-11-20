@@ -20,7 +20,7 @@ internal sealed partial class ShellMenu : Border
     private readonly Separator _recentSeparator;
     private readonly CommandRegistry _commands;
 
-    internal ShellMenu(Localizer language, DesktopApp? app, CommandRegistry commands)
+    internal ShellMenu(Localizer language, DesktopApp? app, CommandRegistry commands, ShellToolbar toolbar)
     {
         _language = language;
         _commands = commands;
@@ -177,11 +177,7 @@ internal sealed partial class ShellMenu : Border
                 Action("PresenterMode", "Ctrl+Shift+F5"),
                 Action("PresenterSettings"),
                 Action("ResetPresenterFonts")),
-            Branch("ToolbarsMenu",
-                Action("SqlEditorToolbar"),
-                Action("StandardToolbarVisibility"),
-                Action("TableDesignerToolbar"),
-                Action("TextEditorToolbar")),
+            Branch("ToolbarsMenu", toolbar.CreateVisibilityItems()),
             Action("FullScreen", "Shift+Alt+Enter"),
             new Separator(),
             Action("NavigateBackward", "Ctrl+OemMinus"),
