@@ -29,11 +29,14 @@ jobs:
           echo "MSSQL_SA_PASSWORD=$password" >> "$GITHUB_ENV"
           export MSSQL_SA_PASSWORD="$password"
           docker compose -f spikes/f01/compose.yaml up -d sql2017 sql2022 sql2025
+          bundle=$(spikes/f01/tls/certs.sh | sed -n 's/^SSL_CERT_FILE=//p')
+          echo "TSDM_TLS_BUNDLE=$bundle" >> "$GITHUB_ENV"
+          docker compose -f spikes/f01/compose.yaml --profile tls up -d sql2022-tls sql2025-tls sql2025-untrusted
       - name: Wait for authenticated SQL queries
         run: |
-          for server in sql2017 sql2022 sql2025; do
+          for server in sql2017 sql2022 sql2025 sql2022-tls sql2025-tls sql2025-untrusted; do
             deadline=$((SECONDS + 120))
-            until timeout 5 docker compose -f spikes/f01/compose.yaml exec -T "$server" sh -ec '
+            until timeout 5 docker compose -f spikes/f01/compose.yaml --profile tls exec -T "$server" sh -ec '
               sqlcmd=/opt/mssql-tools18/bin/sqlcmd
               if [ ! -x "$sqlcmd" ]; then
                 sqlcmd=/opt/mssql-tools/bin/sqlcmd
@@ -48,7 +51,7 @@ jobs:
             done
           done
       - name: Run unit, Avalonia.Headless and SQL integration tests
-        run: dotnet test --no-build
+        run: SSL_CERT_FILE="$TSDM_TLS_BUNDLE" TSDM_STRICT_TLS_FIXTURE=1 dotnet test --no-build
       - name: Install X11 smoke test dependencies
         run: |
           sudo apt-get update
@@ -79,7 +82,7 @@ jobs:
           if-no-files-found: error
       - name: Collect SQL fixture logs on failure
         if: failure() && env.MSSQL_SA_PASSWORD != ''
-        run: docker compose -f spikes/f01/compose.yaml logs --no-color
+        run: docker compose -f spikes/f01/compose.yaml --profile tls logs --no-color
       - name: Remove SQL fixtures
         if: always() && env.MSSQL_SA_PASSWORD != ''
-        run: docker compose -f spikes/f01/compose.yaml down --volumes
+        run: docker compose -f spikes/f01/compose.yaml --profile tls down --volumes
