@@ -21,3 +21,24 @@ services:
     <<: *server
     image: mcr.microsoft.com/mssql/server:2025-latest
     ports: ["127.0.0.1:15425:1433"]
+  # Opt-in Strict TLS fixtures (F-21). Run tls/certs.sh first, then
+  # `docker compose --profile tls up -d sql2022-tls sql2025-tls sql2025-untrusted`.
+  sql2022-tls: &tls
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    profiles: [tls]
+    environment: *env
+    ports: ["127.0.0.1:15432:1433"]
+    volumes:
+      - ./tls/pki/trusted:/fixture-tls:ro
+      - ./tls/pki/trusted/mssql.conf:/var/opt/mssql/mssql.conf:ro
+  sql2025-tls:
+    <<: *tls
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    ports: ["127.0.0.1:15435:1433"]
+  sql2025-untrusted:
+    <<: *tls
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    ports: ["127.0.0.1:15436:1433"]
+    volumes:
+      - ./tls/pki/untrusted:/fixture-tls:ro
+      - ./tls/pki/untrusted/mssql.conf:/var/opt/mssql/mssql.conf:ro
