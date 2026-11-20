@@ -9,6 +9,8 @@ using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia.Controls;
 using Dock.Model.Controls;
+using Dock.Model.Core;
+using Dock.Settings;
 using Tsdm.App;
 using Tsdm.Core;
 using Xunit;
@@ -31,8 +33,108 @@ public class DockLayoutTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void F13_AutoHiddenExplorerSurvivesRestartAndUnpinsWithLiveContent()
+    public void F17_FloatingExplorerAppearsInManagedWindowLayer()
     {
+        var previous = DockSettings.UseManagedWindows;
+        DockSettings.UseManagedWindows = true;
+        try
+        {
+            var window = OpenWindow();
+            try
+            {
+                var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+                var root = Assert.IsType<RootDock>(host.Layout);
+                var explorer = Assert.IsType<Tool>(host.Factory!.FindDockable(root, d => d.Id == "Object Explorer"));
+
+                host.Factory.FloatDockable(explorer);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                Assert.IsType<ManagedHostWindow>(Assert.Single(root.Windows!).Host);
+                var tree = Assert.Single(window.GetVisualDescendants().OfType<TreeView>());
+                Assert.NotNull(tree.FindAncestorOfType<ManagedWindowLayer>());
+            }
+            finally { window.Close(); }
+        }
+        finally { DockSettings.UseManagedWindows = previous; }
+    }
+
+    [AvaloniaFact]
+    public void F17_HoveringEdgeTabPreviewsExplorerUntilPointerLeaves()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var root = Assert.IsType<RootDock>(host.Layout);
+            var explorer = Assert.IsType<Tool>(host.Factory!.FindDockable(root, d => d.Id == "Object Explorer"));
+            host.Factory.PinDockable(explorer);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var tab = Assert.Single(host.GetVisualDescendants().OfType<ToolPinItemControl>());
+            var center = tab.TranslatePoint(new Point(tab.Bounds.Width / 2, tab.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(center);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.Same(explorer, root.PinnedDock?.ActiveDockable);
+            var tree = Assert.Single(host.GetVisualDescendants().OfType<TreeView>());
+            tree.Focusable = true;
+            Assert.True(tree.Focus());
+
+            window.MouseMove(new Point(window.Bounds.Width - 50, window.Bounds.Height / 2));
+            Assert.Same(explorer, root.PinnedDock?.ActiveDockable);
+            Assert.True(host.Focus());
+            Assert.Null(root.PinnedDock);
+            Assert.Same(explorer, Assert.Single(root.LeftPinnedDockables!));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void F17_RightEdgeDropSurvivesRestart()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var chrome = Assert.Single(host.GetVisualDescendants().OfType<ToolChromeControl>());
+            var start = chrome.TranslatePoint(new Point(50, 10), window)!.Value;
+            var workspace = host.TranslatePoint(new Point(host.Bounds.Width * 0.65, host.Bounds.Height * 0.25), window)!.Value;
+            window.MouseMove(start);
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(workspace, RawInputModifiers.LeftMouseButton);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.True(host.IsDraggingDock);
+            var selector = Assert.Single(window.GetVisualDescendants().OfType<DockTargetBase>()
+                .Select(target => target.GetSelector(DockOperation.Right))
+                .OfType<Control>(), control => control.IsEffectivelyVisible &&
+                    control.TranslatePoint(new Point(), host)?.X > host.Bounds.Width * 0.9);
+            var drop = selector.TranslatePoint(new Point(selector.Bounds.Width / 2, selector.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(drop, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(drop, MouseButton.Left);
+            AssertExplorerOnRight(host);
+        }
+        finally { window.Close(); }
+
+        window = OpenWindow();
+        try { AssertExplorerOnRight(Assert.Single(window.GetVisualDescendants().OfType<DockControl>())); }
+        finally { window.Close(); }
+
+        static void AssertExplorerOnRight(DockControl host)
+        {
+            var explorer = Assert.IsType<Tool>(host.Factory!.FindDockable(host.Layout!, d => d.Id == "Object Explorer"));
+            Assert.Equal(Alignment.Right, Assert.IsType<ToolDock>(explorer.Owner).Alignment);
+            Assert.Single(host.GetVisualDescendants().OfType<TreeView>());
+        }
+    }
+
+    [AvaloniaFact]
+    public void F17_LeftEdgeTabUpdatesImmediatelyAfterRestoringLayouts()
+    {
+        OpenWindow().Close();
         var window = OpenWindow();
         var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
         var root = Assert.IsType<RootDock>(host.Layout);
@@ -45,6 +147,7 @@ public class DockLayoutTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         Assert.True(host.IsFocused);
         Assert.Same(explorer, Assert.Single(root.LeftPinnedDockables!));
+        Assert.Single(host.GetVisualDescendants().OfType<ToolPinItemControl>(), tab => tab.IsEffectivelyVisible);
         window.Close();
 
         window = OpenWindow();
@@ -62,6 +165,7 @@ public class DockLayoutTests : IDisposable
             var restoredTree = Assert.Single(host.GetVisualDescendants().OfType<TreeView>());
             Assert.InRange(restoredTree.Bounds.Width, 250, 350);
             Assert.Empty(root.LeftPinnedDockables!);
+            Assert.DoesNotContain(host.GetVisualDescendants().OfType<ToolPinnedControl>(), strip => strip.IsEffectivelyVisible);
             Assert.Contains(explorer, Assert.IsType<ToolDock>(explorer.Owner).VisibleDockables!);
         }
         finally { window.Close(); }

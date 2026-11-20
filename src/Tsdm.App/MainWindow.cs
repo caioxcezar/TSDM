@@ -5,11 +5,13 @@ using System.Data.Common;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Dock.Model.Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
+using Dock.Model.Core;
 using Tsdm.Core;
 using Tsdm.Data;
 
@@ -57,7 +59,7 @@ public sealed class MainWindow : Window
             Console.Error.WriteLine(language.Format("LayoutReadError", ex.Message));
         }
         factory.BindContent(layout);
-        var host = new DockControl { Factory = factory, Layout = layout, Focusable = true };
+        var host = new DockControl { Factory = factory, Layout = layout, InitializeFactory = true, Focusable = true };
         host.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "DocumentWorkspace"));
         var shell = new DockPanel();
         Commands.Global.Register("ConnectObjectExplorer", OpenConnectMenu);
@@ -221,6 +223,38 @@ public sealed class MainWindow : Window
                 host.Focus();
         }
         factory.DockablePinned += (_, _) => Dispatcher.UIThread.Post(FocusDocument, DispatcherPriority.Input);
+        IDockable? hoveredTool = null;
+        var pointerOverAutoHide = false;
+        AddHandler(PointerMovedEvent, (_, e) =>
+        {
+            if (e.Pointer.Type != PointerType.Mouse || e.GetCurrentPoint(host).Properties.IsLeftButtonPressed)
+                return;
+            var source = e.Source as Visual;
+            var edgeTab = source?.FindAncestorOfType<ToolPinItemControl>(includeSelf: true);
+            var tool = edgeTab?.DataContext as IDockable;
+            pointerOverAutoHide = edgeTab != null ||
+                source?.FindAncestorOfType<PinnedDockControl>(includeSelf: true) != null;
+            if (tool != hoveredTool && tool?.Owner?.Factory is { } ownerFactory)
+                ownerFactory.PreviewPinnedDockable(tool);
+            hoveredTool = tool;
+            HideUnfocusedPreview();
+        }, RoutingStrategies.Tunnel);
+        PointerExited += (_, _) =>
+        {
+            hoveredTool = null;
+            pointerOverAutoHide = false;
+            HideUnfocusedPreview();
+        };
+        AddHandler(GotFocusEvent, (_, _) => HideUnfocusedPreview());
+
+        void HideUnfocusedPreview()
+        {
+            if (!pointerOverAutoHide && layout.PinnedDock != null &&
+                (FocusManager?.GetFocusedElement() is not Visual focused ||
+                focused.FindAncestorOfType<PinnedDockControl>(includeSelf: true) == null))
+                factory.HidePreviewingDockables(layout);
+        }
+
         host.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
