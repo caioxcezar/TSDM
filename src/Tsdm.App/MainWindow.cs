@@ -78,6 +78,17 @@ public sealed class MainWindow : Window
             }
         });
         Commands.Global.Register("CloseIdleConnections", SqlConnections.ClearIdlePools);
+        Commands.Global.Register("About", async () => await new AboutDialog(language).ShowDialog(this));
+        const string project = "https://github.com/caioxcezar/TSDM";
+        RegisterHelpLink("ViewHelp", project + "/blob/main/docs/README.md");
+        RegisterHelpLink("GettingStarted", project + "/blob/main/docs/README.md#getting-started");
+        RegisterHelpLink("TipsAndTricks", project + "/blob/main/docs/README.md#tips-and-tricks");
+        RegisterHelpLink("ReleaseNotes", project + "/releases");
+        KeyBindings.Add(new KeyBinding
+        {
+            Gesture = new KeyGesture(Key.F1, KeyModifiers.Control),
+            Command = Commands["ViewHelp"]
+        });
         var menuBar = new ShellMenu(language, app, Commands);
         DockPanel.SetDock(menuBar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(menuBar);
@@ -115,6 +126,17 @@ public sealed class MainWindow : Window
                 };
                 query.Bind(Dock.Model.Avalonia.Core.DockableBase.TitleProperty,
                     LocExtension.Bind(language, "SqlEditorTab"));
+                editor.KeyDown += async (_, args) =>
+                {
+                    if (args.Key != Key.F1 || args.KeyModifiers != KeyModifiers.None
+                        || editor.SelectedText.Trim() is not { Length: > 0 and <= 128 } keyword
+                        || keyword.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_'))
+                        return;
+
+                    args.Handled = true;
+                    var search = Uri.EscapeDataString($"Transact-SQL {keyword}");
+                    await Launcher.LaunchUriAsync(new Uri($"https://learn.microsoft.com/search/?terms={search}"));
+                };
                 editor.Loaded += FocusEditor;
                 factory.AddDockable(documents, query);
                 factory.SetActiveDockable(query);
@@ -280,6 +302,12 @@ public sealed class MainWindow : Window
                 Console.Error.WriteLine(language.Format("LayoutSaveError", ex.Message));
             }
         };
+
+        void RegisterHelpLink(string command, string address)
+        {
+            var uri = new Uri(address);
+            Commands.Global.Register(command, async () => await Launcher.LaunchUriAsync(uri));
+        }
 
         async void OpenConnectMenu() => await ShowConnectDialog();
 

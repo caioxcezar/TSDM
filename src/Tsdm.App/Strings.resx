@@ -1362,6 +1362,34 @@
     <value>About TSDM...</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="AboutTitle" xml:space="preserve">
+    <value>About TSDM</value>
+    <comment>About dialog window title.</comment>
+  </data>
+  <data name="AboutCore" xml:space="preserve">
+    <value>TSDM Core</value>
+    <comment>Name of the TSDM core component.</comment>
+  </data>
+  <data name="AboutData" xml:space="preserve">
+    <value>TSDM Data</value>
+    <comment>Name of the TSDM data component.</comment>
+  </data>
+  <data name="AboutComponentName" xml:space="preserve">
+    <value>Component Name</value>
+    <comment>About dialog column heading.</comment>
+  </data>
+  <data name="AboutVersion" xml:space="preserve">
+    <value>Version</value>
+    <comment>About dialog column heading.</comment>
+  </data>
+  <data name="AboutCopyCaption" xml:space="preserve">
+    <value>To copy component name and version information, click Copy Info.</value>
+    <comment>About dialog clipboard instructions.</comment>
+  </data>
+  <data name="AboutCopyInfo" xml:space="preserve">
+    <value>Copy Info</value>
+    <comment>Button that copies TSDM component names and versions.</comment>
+  </data>
   <data name="SaveDocumentNamed" xml:space="preserve">
     <value>Save {0}</value>
     <comment>Main menu label. {0} is the active document name.</comment>

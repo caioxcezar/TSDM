@@ -5,6 +5,18 @@ querying SQL Server–compatible database engines. These documents specify its u
 behavior. They are modeled on the documented behavior of an existing Windows administration tool,
 called **the reference app** throughout (current major version: 22).
 
+## Getting Started
+
+Launch TSDM and choose **File → Connect Object Explorer**. Enter the server address,
+choose an authentication method, and connect. See [Connect to Server](dialogs/DLG-001-connect-to-server.md)
+for connection settings and authentication requirements.
+
+## Tips and Tricks
+
+- Press **Ctrl+N** to open a SQL editor.
+- Select a T-SQL keyword in the editor and press **F1** to search the online T-SQL reference.
+- Open **Help → About TSDM → Copy Info** to copy component versions for a bug report.
+
 ## Implementation issues
 
 Use the [issue map](issue-map.md) to find the GitHub issue and milestone for each backlog key.
