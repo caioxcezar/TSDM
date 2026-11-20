@@ -2,6 +2,7 @@
   <Project Path="src/Tsdm.App/Tsdm.App.csproj" />
   <Project Path="src/Tsdm.Core/Tsdm.Core.csproj" />
   <Project Path="src/Tsdm.Data/Tsdm.Data.csproj" />
+  <Project Path="src/Tsdm.Scripting/Tsdm.Scripting.csproj" />
   <Project Path="tests/Tsdm.Data.Tests/Tsdm.Data.Tests.csproj" />
   <Project Path="tests/Tsdm.IntegrationTests/Tsdm.IntegrationTests.csproj" />
   <Project Path="tests/Tsdm.UiTests/Tsdm.UiTests.csproj" />
