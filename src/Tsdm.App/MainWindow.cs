@@ -23,6 +23,7 @@ public sealed class MainWindow : Window
     private static extern uint GetEffectiveUserId();
 
     private DbConnection? _connection;
+    private readonly HashSet<string> _connectedServers = new(StringComparer.OrdinalIgnoreCase);
 
     public CommandRegistry Commands { get; } = new();
 
@@ -371,48 +372,24 @@ public sealed class MainWindow : Window
             }
         }
 
-        Task ShowConnectDialog()
-        {
-            ConnectDialog? dialog = null;
-            dialog = new ConnectDialog(language, OpenConnection);
-            return dialog.ShowDialog(this);
+        Task ShowConnectDialog() =>
+            new ConnectDialog(language, OpenConnection, _connectedServers.Contains).ShowDialog(this);
 
-            async Task<bool> OpenConnection(ConnectionProfile profile, string password,
-                Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken)
+        async Task<bool> OpenConnection(ConnectionProfile profile, string password,
+            Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken)
+        {
+            var connection = profile.Authentication == ConnectionAuthentication.EntraMfa
+                ? await SqlConnections.OpenEntraAsync(profile, entra, showDeviceCode, cancellationToken)
+                : await SqlConnections.OpenAsync(profile, password, cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
             {
-                try
-                {
-                    var connection = profile.Authentication == ConnectionAuthentication.EntraMfa
-                        ? await SqlConnections.OpenEntraAsync(profile, entra, showDeviceCode, cancellationToken)
-                        : await SqlConnections.OpenAsync(profile, password, cancellationToken);
-                    if (cancellationToken.IsCancellationRequested)
-                    {
-                        await connection.DisposeAsync();
-                        return false;
-                    }
-                    _connection?.Dispose();
-                    _connection = connection;
-                    return true;
-                }
-                catch (Exception error) when (error is DbException or CertificateValidationException or ArgumentException or EntraSignInException)
-                {
-                    if (!cancellationToken.IsCancellationRequested)
-                    {
-                        var message = error is EntraSignInException entraError
-                            ? language[entraError.Failure switch
-                            {
-                                EntraSignInFailure.Configuration => "ConnectionEntraConfiguration",
-                                EntraSignInFailure.AccountMismatch => "ConnectionEntraAccountMismatch",
-                                _ => "ConnectionEntraSignInError"
-                            }]
-                            : language.Format("ConnectionFailed", profile.Server);
-                        var failure = new ErrorDialog(language["ConnectDialogTitle"],
-                            message, OperationErrors.Capture(error));
-                        await failure.ShowDialog(dialog!);
-                    }
-                    return false;
-                }
+                await connection.DisposeAsync();
+                return false;
             }
+            _connection?.Dispose();
+            _connection = connection;
+            _connectedServers.Add(profile.Server);
+            return true;
         }
     }
 

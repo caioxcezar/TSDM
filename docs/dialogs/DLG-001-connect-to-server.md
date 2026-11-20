@@ -169,7 +169,7 @@ the Login tab in version 20 and are not duplicated here.)
 ### Connecting
 1. Validate: Server name required; Login required for methods that need it. Invalid → inline
    message under the field and focus moves there; no server call.
-2. All inputs are disabled, a spinner and the label `Connecting...` appear at the bottom left,
+2. All inputs are disabled, an indeterminate progress indicator and the label `Connecting...` appear at the bottom left,
    Connect is disabled and Cancel stays enabled (captured in the modern dialog,
    D-CONNECT-CONNECTING; the classic dialog was not observed while connecting).
 3. Build connection properties from the tabs, then apply Additional Connection Parameters.
@@ -191,7 +191,8 @@ the Login tab in version 20 and are not duplicated here.)
    self-signed certificate offers only limited protection, `Copy message`, `Yes`, `No`. TSDM has
    no imports, so it shows this prompt (without the check box) after the first certificate
    failure of a server that is not yet in the MRU list; `Yes` sets **Trust server certificate**
-   and retries once.
+   and retries once. Until C-04 adds the MRU, the prompt uses the server names successfully
+   connected to during the current TSDM session.
 7. **Password expired / must change** (errors 18487, 18488): show a Change Password dialog (new
    password, confirm) and retry with the new password †.
 8. Timeout: after Connection time-out seconds the attempt fails like any other error.

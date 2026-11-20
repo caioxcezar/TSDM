@@ -558,6 +558,30 @@
     <value>Options &gt;&gt;</value>
     <comment>Button label in collapsed state. Preserve the two chevrons.</comment>
   </data>
+  <data name="ConnectionLoginRequired" xml:space="preserve">
+    <value>Enter a login.</value>
+    <comment>Inline validation for an empty SQL Server login.</comment>
+  </data>
+  <data name="ConnectionConnecting" xml:space="preserve">
+    <value>Connecting...</value>
+    <comment>Status shown while opening a server connection.</comment>
+  </data>
+  <data name="ConnectionTrustPrompt" xml:space="preserve">
+    <value>Connection to {0} failed with error: '{1}'. Should TSDM add the 'Trust Server Certificate' setting and retry?</value>
+    <comment>{0} is the server name and {1} is the provider error message.</comment>
+  </data>
+  <data name="ConnectionTrustNote" xml:space="preserve">
+    <value>A self-signed certificate offers only limited protection. Trusting the server certificate skips certificate validation.</value>
+    <comment>Explanation shown before accepting a certificate trust retry.</comment>
+  </data>
+  <data name="ConnectionTrustYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Accept the certificate trust retry.</comment>
+  </data>
+  <data name="ConnectionTrustNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Decline the certificate trust retry.</comment>
+  </data>
   <data name="ConnectionFailed" xml:space="preserve">
     <value>Cannot connect to {0}.</value>
     <comment>Connection error heading. {0} is the server address.</comment>
