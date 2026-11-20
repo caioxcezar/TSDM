@@ -1,5 +1,6 @@
 using Avalonia;
 using System.Runtime.InteropServices;
+using System.Globalization;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -19,10 +20,13 @@ public sealed class MainWindow : Window
 
     public MainWindow(WindowLayoutStore? store = null)
     {
-        Title = OperatingSystem.IsLinux() && GetEffectiveUserId() == 0 ? "TSDM (Administrator)" : "TSDM";
+        var app = Application.Current as DesktopApp;
+        var language = app?.Language ?? new Localizer(CultureInfo.CurrentUICulture, viewResources: DesktopApp.AppStrings);
+        var title = OperatingSystem.IsLinux() && GetEffectiveUserId() == 0 ? "AdministratorTitle" : "ProductName";
+        this.Bind(TitleProperty, LocExtension.Bind(language, title));
         Classes.Add("mainShell");
 
-        var factory = new ShellDockFactory();
+        var factory = new ShellDockFactory(language);
         var layout = factory.CreateLayout();
         try
         {
@@ -30,13 +34,13 @@ public sealed class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"Could not read TSDM layout: {ex.Message}");
+            Console.Error.WriteLine(language.Format("LayoutReadError", ex.Message));
         }
         factory.BindContent(layout);
         var host = new DockControl { Factory = factory, Layout = layout, Focusable = true };
-        AutomationProperties.SetName(host, "Document workspace");
+        host.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "DocumentWorkspace"));
         var shell = new DockPanel();
-        if (Application.Current is DesktopApp app)
+        if (app != null)
         {
             var menuBar = new ThemeMenu(app);
             DockPanel.SetDock(menuBar, Avalonia.Controls.Dock.Top);
@@ -76,7 +80,7 @@ public sealed class MainWindow : Window
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Console.Error.WriteLine($"Could not save TSDM layout: {ex.Message}");
+                Console.Error.WriteLine(language.Format("LayoutSaveError", ex.Message));
             }
         };
     }

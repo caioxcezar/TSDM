@@ -197,6 +197,7 @@ public class BatchTests
     {
         using var connection = await OpenFixture(port);
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("pt-BR");
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar-SA");
         List<BatchEvent> events = [];
         await SqlBatchExecutor.ExecuteAsync(connection, Fixture("DisplayTypes"), events.Add, TestContext.Current.CancellationToken);
         Assert.Equal(new BatchEnd(true), events[^1]);

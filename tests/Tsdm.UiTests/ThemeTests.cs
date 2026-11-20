@@ -79,7 +79,7 @@ public class ThemeTests
         File.Copy(Path.Combine(shipped, "Light.json"), Path.Combine(folder.Path, "Light.json"));
         var dark = File.ReadAllText(Path.Combine(shipped, "Dark.json"));
         File.WriteAllText(Path.Combine(folder.Path, "Dark.json"), dark);
-        File.WriteAllText(Path.Combine(folder.Path, "New.json"), dark.Replace("\"Name\": \"Dark\"", "\"Name\": \"Example\""));
+        File.WriteAllText(Path.Combine(folder.Path, "New.json"), dark.Replace("\"Name\": \"Dark\"", "\"Name\": \"Example\"", StringComparison.Ordinal));
         File.WriteAllText(Path.Combine(folder.Path, "Malformed.json"), "{}");
 
         var themes = ThemeCatalog.Load(folder.Path);
@@ -116,7 +116,7 @@ public class ThemeTests
         using var font = AssetLoader.Open(new Uri(location, fontName));
         Assert.True(font.Length > 0);
         using var notice = new StreamReader(AssetLoader.Open(new Uri(location, "OFL.txt")));
-        Assert.Contains("SIL Open Font License, Version 1.1", notice.ReadToEnd());
+        Assert.Contains("SIL Open Font License, Version 1.1", notice.ReadToEnd(), StringComparison.Ordinal);
     }
 
     private sealed class TemporaryThemeFolder : IDisposable

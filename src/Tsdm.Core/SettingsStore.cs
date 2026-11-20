@@ -9,6 +9,8 @@ public sealed class SettingsStore(AppPaths paths, Action<string> reportRecovery)
 {
     public static readonly Setting<bool> ShowStatusBar = new("environment.showStatusBar", true);
 
+    public static readonly Setting<string> Language = new("environment.language", "system");
+
     private static readonly JsonSerializerOptions Format = new() { WriteIndented = true };
     private readonly string _file = Path.Combine(paths.Config, "settings.json");
     private JsonObject _values = new();
@@ -73,7 +75,7 @@ public sealed class SettingsStore(AppPaths paths, Action<string> reportRecovery)
         {
             using var input = File.OpenRead(_file);
             return JsonNode.Parse(input, documentOptions: new() { AllowDuplicateProperties = false }) as JsonObject
-                ?? throw new JsonException("Expected a settings object.");
+                ?? throw new JsonException(Localizer.CoreText("SettingsObject"));
         }
         catch (FileNotFoundException)
         {
@@ -85,7 +87,7 @@ public sealed class SettingsStore(AppPaths paths, Action<string> reportRecovery)
             if (File.Exists(backup))
                 backup = _file + "." + Guid.NewGuid().ToString("N") + ".bad";
             File.Move(_file, backup);
-            reportRecovery($"TSDM recovered its default settings. The unreadable settings file was saved to {backup}.");
+            reportRecovery(Localizer.CoreText("SettingsRecovery", backup));
             return new JsonObject();
         }
     }

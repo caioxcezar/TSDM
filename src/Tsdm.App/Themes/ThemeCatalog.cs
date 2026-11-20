@@ -1,3 +1,5 @@
+using System.Globalization;
+using Tsdm.Core;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -39,8 +41,9 @@ internal static class ThemeCatalog
         ("Operator", ["SqlOperatorBrush"])
     ];
 
-    internal static IReadOnlyList<ShellPalette> Load(string folder)
+    internal static IReadOnlyList<ShellPalette> Load(string folder, Localizer? language = null)
     {
+        language ??= new Localizer(CultureInfo.CurrentUICulture, viewResources: DesktopApp.AppStrings);
         var themes = new Dictionary<string, ShellPalette>(StringComparer.OrdinalIgnoreCase);
         if (!Directory.Exists(folder))
             return [];
@@ -48,13 +51,13 @@ internal static class ThemeCatalog
         {
             try
             {
-                var palette = Read(path);
+                var palette = Read(path, language);
                 if (!themes.TryAdd(palette.Name, palette))
-                    throw new FormatException($"Duplicate theme name '{palette.Name}'.");
+                    throw new FormatException(language.Format("ThemeDuplicate", palette.Name));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException)
             {
-                Console.Error.WriteLine($"Could not load TSDM theme '{path}': {ex.Message}");
+                Console.Error.WriteLine(language.Format("ThemeLoadError", path, ex.Message));
             }
         }
 
@@ -62,30 +65,30 @@ internal static class ThemeCatalog
             .ThenBy(theme => theme.Name, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
-    private static ShellPalette Read(string path)
+    private static ShellPalette Read(string path, Localizer language)
     {
         using var input = File.OpenRead(path);
         var values = JsonSerializer.Deserialize<Dictionary<string, string>>(input);
-        var name = Required(values, "Name").Trim();
-        var baseVariant = Required(values, "Base") switch
+        var name = Required(values, "Name", language).Trim();
+        var baseVariant = Required(values, "Base", language) switch
         {
             "Light" => ThemeVariant.Light,
             "Dark" => ThemeVariant.Dark,
-            _ => throw new FormatException("Base must be Light or Dark.")
+            _ => throw new FormatException(language["ThemeBaseInvalid"])
         };
 
-        if (name.Length == 0 || name.Equals("Use system setting", StringComparison.OrdinalIgnoreCase) ||
+        if (name.Length == 0 || name.Equals(DesktopApp.AppStrings.GetString("SystemTheme", CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase) ||
             name.Equals(ThemeVariant.Default.Key.ToString(), StringComparison.OrdinalIgnoreCase) ||
             (name.Equals("Light", StringComparison.OrdinalIgnoreCase) && (name != "Light" || baseVariant != ThemeVariant.Light)) ||
             (name.Equals("Dark", StringComparison.OrdinalIgnoreCase) && (name != "Dark" || baseVariant != ThemeVariant.Dark)))
-            throw new FormatException($"Invalid theme name or base: '{name}'.");
+            throw new FormatException(language.Format("ThemeNameInvalid", name));
 
         var variant = name == baseVariant.Key.ToString() ? baseVariant : new ThemeVariant(name, baseVariant);
         var resources = new ResourceDictionary();
         foreach (var (role, keys) in BrushKeys)
         {
-            if (!Color.TryParse(Required(values, role), out var color))
-                throw new FormatException($"Invalid color for '{role}'.");
+            if (!Color.TryParse(Required(values, role, language), out var color))
+                throw new FormatException(language.Format("ThemeColorInvalid", role));
             var brush = new SolidColorBrush(color).ToImmutable();
             foreach (var key in keys)
                 resources.Add(key, brush);
@@ -95,7 +98,7 @@ internal static class ThemeCatalog
         return new ShellPalette(name, variant, resources);
     }
 
-    private static string Required(Dictionary<string, string>? values, string key) =>
+    private static string Required(Dictionary<string, string>? values, string key, Localizer language) =>
         values != null && values.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value)
-            ? value : throw new FormatException($"Missing theme property '{key}'.");
+            ? value : throw new FormatException(language.Format("ThemePropertyMissing", key));
 }

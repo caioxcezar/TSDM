@@ -16,20 +16,20 @@ public sealed class WindowLayoutStore(AppPaths paths, Action<string> report)
             using var json = JsonDocument.Parse(file);
             var root = json.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
-                throw new JsonException("Expected a layout object.");
+                throw new JsonException(Localizer.CoreText("LayoutObject"));
             // Version zero stored the Dock serializer's root directly.
             if (root.TryGetProperty("version", out var version))
             {
                 if (!version.TryGetInt32(out var number))
-                    throw new JsonException("Invalid layout version.");
+                    throw new JsonException(Localizer.CoreText("LayoutVersionInvalid"));
                 if (number != Version)
                 {
                     _preserveFile = true;
-                    report($"TSDM opened its default layout. Layout version {number} is unsupported.");
+                    report(Localizer.CoreText("LayoutVersionUnsupported", number));
                     return null;
                 }
                 if (!root.TryGetProperty("dock", out root))
-                    throw new JsonException("Missing dock tree.");
+                    throw new JsonException(Localizer.CoreText("LayoutDockMissing"));
             }
             return restore(root.GetRawText());
         }
@@ -40,7 +40,7 @@ public sealed class WindowLayoutStore(AppPaths paths, Action<string> report)
         catch (Exception ex) when (ex is JsonException or InvalidDataException or InvalidOperationException)
         {
             File.Move(_file, _file + ".bad", overwrite: true);
-            report($"TSDM recovered its default layout. Saved {_file}.bad. {ex.Message}");
+            report(Localizer.CoreText("LayoutRecovery", _file, ex.Message));
             return null;
         }
     }

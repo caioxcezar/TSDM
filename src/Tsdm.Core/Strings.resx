@@ -1,0 +1,45 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <data name="UnknownLanguage" xml:space="preserve">
+    <value>Unknown TSDM UI language '{0}'. Using English.</value>
+    <comment>Activity log. {0} is the requested language code.</comment>
+  </data>
+  <data name="LogArgument" xml:space="preserve">
+    <value>Use -log [filename] as the final option.</value>
+    <comment>Command-line usage error. Keep -log unchanged.</comment>
+  </data>
+  <data name="SettingsObject" xml:space="preserve">
+    <value>Expected a settings object.</value>
+    <comment>Diagnostic for an invalid settings JSON root.</comment>
+  </data>
+  <data name="SettingsRecovery" xml:space="preserve">
+    <value>TSDM recovered its default settings. The unreadable settings file was saved to {0}.</value>
+    <comment>Settings recovery notice. {0} is the backup path.</comment>
+  </data>
+  <data name="LayoutObject" xml:space="preserve">
+    <value>Expected a layout object.</value>
+    <comment>Diagnostic for an invalid window layout JSON root.</comment>
+  </data>
+  <data name="LayoutVersionInvalid" xml:space="preserve">
+    <value>Invalid layout version.</value>
+    <comment>Diagnostic for a malformed window layout version.</comment>
+  </data>
+  <data name="LayoutVersionUnsupported" xml:space="preserve">
+    <value>TSDM opened its default layout. Layout version {0} is unsupported.</value>
+    <comment>Layout recovery notice. {0} is the stored version number.</comment>
+  </data>
+  <data name="LayoutDockMissing" xml:space="preserve">
+    <value>Missing dock tree.</value>
+    <comment>Diagnostic when the saved layout has no dock tree.</comment>
+  </data>
+  <data name="LayoutRecovery" xml:space="preserve">
+    <value>TSDM recovered its default layout. Saved {0}.bad. {1}</value>
+    <comment>Layout recovery notice. {0}.bad is the backup path and {1} is the exception message.</comment>
+  </data>
+</root>

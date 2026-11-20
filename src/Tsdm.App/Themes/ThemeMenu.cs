@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -9,7 +10,8 @@ internal sealed class ThemeMenu : Border
     public ThemeMenu(DesktopApp app)
     {
         Classes.Add("menuBar");
-        var theme = new MenuItem { Header = "_Theme" };
+        var theme = new MenuItem();
+        theme.Bind(MenuItem.HeaderProperty, LocExtension.Bind(app.Language, "ThemeMenu"));
         foreach (var palette in app.Palettes)
         {
             var swatch = new Border
@@ -23,9 +25,17 @@ internal sealed class ThemeMenu : Border
                 }
             };
             swatch.Classes.Set("selected", palette.Variant == app.SelectedTheme);
-            theme.Items.Add(CreateItem(palette.Name, palette.Variant, swatch));
+            var item = CreateItem(palette.Variant, swatch);
+            var key = "Theme" + palette.Name;
+            if (DesktopApp.AppStrings.GetString(key, System.Globalization.CultureInfo.InvariantCulture) != null)
+                item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(app.Language, key));
+            else
+                item.Header = palette.Name;
+            theme.Items.Add(item);
         }
-        theme.Items.Add(CreateItem("Use system setting", ThemeVariant.Default, null));
+        var system = CreateItem(ThemeVariant.Default, null);
+        system.Bind(MenuItem.HeaderProperty, LocExtension.Bind(app.Language, "SystemTheme"));
+        theme.Items.Add(system);
         theme.SubmenuOpened += (_, _) =>
         {
             foreach (var item in theme.Items.OfType<MenuItem>())
@@ -37,14 +47,15 @@ internal sealed class ThemeMenu : Border
         };
 
         var menu = new Menu { Classes = { "shell" } };
-        menu.Items.Add(new MenuItem { Header = "_Tools", Items = { theme } });
+        var tools = new MenuItem { Items = { theme } };
+        tools.Bind(MenuItem.HeaderProperty, LocExtension.Bind(app.Language, "ToolsMenu"));
+        menu.Items.Add(tools);
         Child = menu;
 
-        MenuItem CreateItem(string name, ThemeVariant variant, Border? icon)
+        MenuItem CreateItem(ThemeVariant variant, Border? icon)
         {
             var item = new MenuItem
             {
-                Header = name,
                 Icon = icon,
                 Tag = variant,
                 ToggleType = MenuItemToggleType.Radio,

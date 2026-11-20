@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Xunit;
 
@@ -40,6 +41,34 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(unknown), JsonNode.Parse(File.ReadAllText(SettingsFile))));
     }
 
+    [Fact]
+    public void F25_LanguageAndNumbersRoundTripWithoutRegionalFormatting()
+    {
+        var regional = CultureInfo.CurrentCulture;
+        var ui = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("pt-BR");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar-SA");
+            var store = Start();
+            var number = new Setting<double>("example.number", 0);
+            Assert.Equal("system", store.Get(SettingsStore.Language));
+            store.Set(SettingsStore.Language, "ar-SA");
+            store.Set(number, 12.5);
+            Assert.Contains("12.5", File.ReadAllText(SettingsFile), StringComparison.Ordinal);
+            Assert.Equal("ar-SA", Start().Get(SettingsStore.Language));
+            Assert.Equal(12.5, Start().Get(number));
+            store.Set(SettingsStore.Language, "system");
+            Assert.False(JsonNode.Parse(File.ReadAllText(SettingsFile))!.AsObject()
+                .ContainsKey(SettingsStore.Language.Key));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = regional;
+            CultureInfo.CurrentUICulture = ui;
+        }
+    }
+
     [Theory]
     [InlineData("{")]
     [InlineData("[]")]
@@ -54,7 +83,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(store.Get(SettingsStore.ShowStatusBar));
         Start().Set(SettingsStore.ShowStatusBar, false);
         Assert.False(Start().Get(SettingsStore.ShowStatusBar));
-        Assert.Contains(SettingsFile + ".bad", Assert.Single(_notices));
+        Assert.Contains(SettingsFile + ".bad", Assert.Single(_notices), StringComparison.Ordinal);
     }
 
     public void Dispose() => _home.Delete(true);
