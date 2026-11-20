@@ -101,6 +101,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | C-12 | Always Encrypted tab | DLG-001 | 1 | could | C-06 | M |
 | C-13 | Entra interactive (MFA) sign-in: browser and device code, token cache | DLG-001 | 1 | should | C-01 | L |
 | C-15 | Untrusted-certificate prompt with Trust and retry | DLG-001 | 1 | should | C-03 | S |
+| C-16 | Explain a Strict (TDS 8.0) refusal by the server in the connection error | DLG-001 | 1 | should | C-03, F-21 | S |
 
 ## Epic 3: Object Explorer
 
