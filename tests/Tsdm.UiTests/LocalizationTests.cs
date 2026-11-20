@@ -65,7 +65,7 @@ public class LocalizationTests
             var regional = CultureInfo.CurrentCulture;
             app.SelectLanguage("pt-BR");
             Dispatcher.UIThread.RunJobs();
-            Assert.StartsWith("TSDM Test Window", window.Title, StringComparison.Ordinal);
+            Assert.StartsWith("Test Explorer - TSDM Test Window", window.Title, StringComparison.Ordinal);
             Assert.Equal("_Test Tools", tools.Header);
             Assert.Equal("_Test Theme", theme.Header);
             Assert.Equal("Test Explorer", explorer.Title);

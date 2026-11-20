@@ -9,6 +9,8 @@ public sealed class SettingsStore(AppPaths paths, Action<string> reportRecovery)
 {
     public static readonly Setting<bool> ShowStatusBar = new("environment.showStatusBar", true);
 
+    public static readonly Setting<WindowPlacement?> MainWindowPlacement = new("environment.mainWindowPlacement", null);
+
     public static readonly Setting<string> Language = new("environment.language", "system");
 
     private static readonly JsonSerializerOptions Format = new() { WriteIndented = true };

@@ -530,4 +530,32 @@
     <value>Cannot connect to {0}.</value>
     <comment>Connection error heading. {0} is the server address.</comment>
   </data>
+  <data name="ConnectAction" xml:space="preserve">
+    <value>Connect…</value>
+    <comment>Button on the Standard toolbar that opens the connection dialog.</comment>
+  </data>
+  <data name="StandardToolbar" xml:space="preserve">
+    <value>Standard toolbar</value>
+    <comment>Accessible name of the main window toolbar.</comment>
+  </data>
+  <data name="ReadyStatus" xml:space="preserve">
+    <value>Ready</value>
+    <comment>Application status when the main window opens.</comment>
+  </data>
+  <data name="QueryWindowTitle" xml:space="preserve">
+    <value>{0} - {1}.{2} - {3}</value>
+    <comment>Window title for a saved query. Arguments: document name, server, database, product.</comment>
+  </data>
+  <data name="ModifiedQueryWindowTitle" xml:space="preserve">
+    <value>{0} - {1}.{2}* - {3}</value>
+    <comment>Window title for a modified query. Arguments: document name, server, database, product.</comment>
+  </data>
+  <data name="DocumentWindowTitle" xml:space="preserve">
+    <value>{0} - {1}</value>
+    <comment>Window title with an active document. Arguments: document title, product.</comment>
+  </data>
+  <data name="PlacementSaveError" xml:space="preserve">
+    <value>Could not save main window placement: {0}</value>
+    <comment>Diagnostic when saving window placement fails. Argument: error details.</comment>
+  </data>
 </root>
