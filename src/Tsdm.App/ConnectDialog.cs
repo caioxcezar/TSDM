@@ -29,7 +29,7 @@ internal sealed class ConnectDialog : Window
 
         var product = new TextBlock { Name = "ConnectionBrand", FontWeight = FontWeight.Bold };
         product.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ProductName"));
-        product.Bind(TextBlock.FontSizeProperty, new DynamicResourceExtension("ConnectionBannerFontSize"));
+        product.Bind(TextBlock.FontSizeProperty, new DynamicResourceExtension("ProductBannerFontSize"));
         var engine = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         engine.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ConnectionDatabaseEngine"));
         var banner = new StackPanel

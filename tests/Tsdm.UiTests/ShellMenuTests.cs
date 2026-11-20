@@ -1,6 +1,10 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia.Controls;
@@ -124,6 +128,85 @@ public class ShellMenuTests
                 Assert.False(item.Command!.CanExecute(null), key);
             }
         });
+    }
+
+    [AvaloniaFact]
+    public void SH002_HelpShowsEnabledCommandsInSpecifiedOrder()
+    {
+        WithWindow((_, menu) =>
+        {
+            var help = Find(menu, "HelpMenu");
+            Assert.Equal(["View Help", "Getting Started", "Tips and Tricks", "---", "Release Notes",
+                "---", "Close Idle SQL Connections", "Clear Entra ID Token Cache", "---", "About TSDM..."],
+                VisibleMenuNames(help));
+            Assert.All(help.Items.OfType<MenuItem>(), item => Assert.True(item.Command!.CanExecute(null)));
+            Assert.Equal(new KeyGesture(Key.F1, KeyModifiers.Control), Find(help, "ViewHelp").InputGesture);
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task SH002_AboutDisplaysAndCopiesProductAndEnvironmentDetails()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
+            Find(menu, "About").Command!.Execute(null);
+            var dialog = Assert.Single(window.OwnedWindows.OfType<AboutDialog>());
+            try
+            {
+                Assert.Equal("About TSDM", dialog.Title);
+                string[] text = dialog.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text!).ToArray();
+                Assert.Contains("TSDM", text);
+                Assert.Contains("Component Name", text);
+                Assert.Contains("Version", text);
+                var copy = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), button => button.Name == "CopyInfo");
+                Assert.Equal("Copy Info", copy.Content);
+                copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                var copied = await dialog.Clipboard!.TryGetTextAsync();
+                Assert.NotNull(copied);
+                var rows = copied.Split(Environment.NewLine);
+                Assert.Equal(["TSDM", "TSDM Core", "TSDM Data", "SQL client driver", ".NET runtime", "Operating System", "Kernel"],
+                    rows.Select(row => row.Split('\t')[0]));
+                foreach (var row in rows.Take(3))
+                    Assert.True(Version.TryParse(row.Split('\t')[1], out _));
+
+                var driver = typeof(Microsoft.Data.SqlClient.SqlConnection).Assembly;
+                var driverVersion = driver.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
+                Assert.Equal($"SQL client driver\t{driverVersion}", rows[3]);
+                Assert.Equal($".NET runtime\t{RuntimeInformation.FrameworkDescription}", rows[4]);
+                Assert.Equal($"Operating System\t{RuntimeInformation.OSDescription}", rows[5]);
+                var kernel = OperatingSystem.IsLinux() && File.Exists("/proc/sys/kernel/osrelease")
+                    ? File.ReadAllText("/proc/sys/kernel/osrelease").Trim()
+                    : Environment.OSVersion.Version.ToString();
+                Assert.Equal($"Kernel\t{kernel}", rows[6]);
+                foreach (var row in rows)
+                {
+                    var cells = row.Split('\t');
+                    Assert.Equal(2, cells.Length);
+                    Assert.Contains(cells[0], text);
+                    Assert.Contains(cells[1], text);
+                }
+                Assert.All(text, label => Assert.True(label is null or "Component Name" or "Version"
+                    or "To copy component name and version information, click Copy Info." or "Copy Info" or "OK"
+                    || rows.Any(row => row.Split('\t').Contains(label, StringComparer.Ordinal)), label));
+
+                var ok = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), button => button.Name == "AboutOk");
+                ok.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.False(dialog.IsVisible);
+            }
+            finally
+            {
+                if (dialog.IsVisible)
+                    dialog.Close();
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     private static void WithWindow(Action<MainWindow, Menu> test)

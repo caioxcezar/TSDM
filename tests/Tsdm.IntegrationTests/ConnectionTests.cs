@@ -29,6 +29,52 @@ public class ConnectionTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task SH002_CloseIdleConnections_RemovesIdlePoolAndPreservesOpenSessions(int port)
+    {
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the Compose SQL fixtures and export MSSQL_SA_PASSWORD.");
+        var cancellation = TestContext.Current.CancellationToken;
+        var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), "sa")
+        {
+            TrustServerCertificate = true
+        };
+        await using var first = await SqlConnections.OpenAsync(profile, password!, cancellation);
+        await using var second = await SqlConnections.OpenAsync(profile, password!, cancellation);
+        var firstId = first.ClientConnectionId;
+        var secondId = second.ClientConnectionId;
+
+        var options = new SqlConnectionStringBuilder(first.ConnectionString)
+        {
+            ApplicationName = $"TSDM pool test {Guid.NewGuid():N}",
+            Password = password!,
+            Pooling = true
+        };
+        await using var pooled = new SqlConnection(options.ConnectionString);
+        await pooled.OpenAsync(cancellation);
+        var idleId = pooled.ClientConnectionId;
+        await pooled.CloseAsync();
+        await pooled.OpenAsync(cancellation);
+        Assert.Equal(idleId, pooled.ClientConnectionId);
+        await pooled.CloseAsync();
+
+        SqlConnections.ClearIdlePools();
+
+        await pooled.OpenAsync(cancellation);
+        Assert.NotEqual(idleId, pooled.ClientConnectionId);
+        await pooled.CloseAsync();
+        foreach (var (session, id) in new[] { (first, firstId), (second, secondId) })
+        {
+            await using var command = session.CreateCommand();
+            command.CommandText = "SELECT 1";
+            Assert.Equal(1, await command.ExecuteScalarAsync(cancellation));
+            Assert.Equal(id, session.ClientConnectionId);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task SqlLogin_RequiresExplicitTrustForFixtureCertificate_AndDisposesSession(int port)
     {
         string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
