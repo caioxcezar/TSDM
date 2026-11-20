@@ -23,7 +23,6 @@ public sealed class MainWindow : Window
     private static extern uint GetEffectiveUserId();
 
     private DbConnection? _connection;
-    private readonly HashSet<string> _connectedServers = new(StringComparer.OrdinalIgnoreCase);
 
     public CommandRegistry Commands { get; } = new();
 
@@ -41,7 +40,8 @@ public sealed class MainWindow : Window
 
     internal System.Collections.ObjectModel.ObservableCollection<string> RecentFiles { get; } = [];
 
-    public MainWindow(WindowLayoutStore? store = null, SettingsStore? settings = null)
+    public MainWindow(WindowLayoutStore? store = null, SettingsStore? settings = null,
+        ConnectionHistory? history = null)
     {
         var app = Application.Current as DesktopApp;
         var language = app?.Language ?? new Localizer(CultureInfo.CurrentUICulture, viewResources: DesktopApp.AppStrings);
@@ -373,7 +373,7 @@ public sealed class MainWindow : Window
         }
 
         Task ShowConnectDialog() =>
-            new ConnectDialog(language, OpenConnection, _connectedServers.Contains).ShowDialog(this);
+            new ConnectDialog(language, OpenConnection, history: history).ShowDialog(this);
 
         async Task<bool> OpenConnection(ConnectionProfile profile, string password,
             Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken)
@@ -388,7 +388,6 @@ public sealed class MainWindow : Window
             }
             _connection?.Dispose();
             _connection = connection;
-            _connectedServers.Add(profile.Server);
             return true;
         }
     }

@@ -2,6 +2,9 @@ using System.Data.Common;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
@@ -19,7 +22,7 @@ internal sealed class ConnectDialog : Window
 
     public ConnectDialog(Localizer language,
         Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>> openConnection,
-        Func<string, bool>? isKnownServer = null)
+        ConnectionHistory? history = null)
     {
         Bind(TitleProperty, LocExtension.Bind(language, "ConnectDialogTitle"));
         Width = 520;
@@ -46,6 +49,23 @@ internal sealed class ConnectDialog : Window
         AddChoice(serverType, "ConnectionDatabaseEngine");
         serverType.SelectedIndex = 0;
         var server = new TextBox { Name = "ServerName" };
+        var recentServers = new ListBox { Name = "RecentServers", MaxHeight = 260 };
+        recentServers.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionServerHistory"));
+        var serverDropDown = new Popup
+        {
+            PlacementTarget = server,
+            IsLightDismissEnabled = true,
+            ShouldUseOverlayLayer = true,
+            Child = recentServers
+        };
+        var historyButton = new Button
+        {
+            Name = "ShowRecentServers",
+            Content = new PathIcon { Data = Geometry.Parse("M 0,0 L 4,4 L 8,0"), Width = 10, Height = 6 },
+            IsVisible = history != null
+        };
+        historyButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionServerHistory"));
+        server.InnerRightContent = new Panel { Children = { historyButton, serverDropDown } };
         var authentication = new ComboBox { Name = "Authentication" };
         AddChoice(authentication, "ConnectionKerberos");
         var sqlChoice = AddChoice(authentication, "ConnectionSqlAuthentication");
@@ -219,7 +239,118 @@ internal sealed class ConnectDialog : Window
             UpdateConnect();
         };
         password.TextChanged += (_, _) => UpdateConnect();
-        Opened += (_, _) => server.Focus();
+        ConnectionProfile? recalled = null;
+        history?.Reload();
+        if (history?.Entries.FirstOrDefault() is { } latest)
+            Recall(latest);
+
+        Opened += (_, _) =>
+        {
+            if (recalled != null && password.IsEnabled && string.IsNullOrEmpty(password.Text))
+                password.Focus();
+            else
+            {
+                server.Focus();
+                server.SelectAll();
+            }
+        };
+
+        historyButton.Click += (_, _) => ShowServerHistory();
+        serverDropDown.Opened += (_, _) => Dispatcher.UIThread.Post(FocusHistorySelection, DispatcherPriority.Loaded);
+        server.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.F4 || (e.Key == Key.Down && e.KeyModifiers == KeyModifiers.Alt))
+            {
+                ShowServerHistory();
+                e.Handled = true;
+            }
+        }, RoutingStrategies.Tunnel);
+        recentServers.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            switch (e.Key)
+            {
+                case Key.Delete when (recentServers.Items.OfType<ListBoxItem>().FirstOrDefault(item => item.IsPointerOver)
+                    ?? recentServers.SelectedItem) is ListBoxItem { Tag: ConnectionProfile entry }:
+                    var index = recentServers.SelectedIndex;
+                    history!.Remove(entry.Server);
+                    RefreshHistory(index);
+                    if (recentServers.Items.Count == 0)
+                        CloseServerHistory();
+                    break;
+                case Key.Enter when recentServers.SelectedItem is ListBoxItem { Tag: ConnectionProfile entry }:
+                    Recall(entry);
+                    CloseServerHistory();
+                    break;
+                case Key.Escape:
+                case Key.F4:
+                    CloseServerHistory();
+                    break;
+                default:
+                    return;
+            }
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+
+        void ShowServerHistory()
+        {
+            if (serverDropDown.IsOpen)
+            {
+                CloseServerHistory();
+                return;
+            }
+
+            RefreshHistory(0);
+            if (recentServers.Items.Count == 0)
+                return;
+            serverDropDown.Width = server.Bounds.Width;
+            serverDropDown.IsOpen = true;
+        }
+
+        void RefreshHistory(int index)
+        {
+            recentServers.Items.Clear();
+            foreach (var profile in history?.Entries ?? [])
+            {
+                var item = new ListBoxItem { Content = profile.Server, Tag = profile };
+                item.Tapped += (_, _) =>
+                {
+                    Recall(profile);
+                    CloseServerHistory();
+                };
+                recentServers.Items.Add(item);
+            }
+            recentServers.SelectedIndex = Math.Min(index, recentServers.Items.Count - 1);
+            FocusHistorySelection();
+        }
+
+        void FocusHistorySelection()
+        {
+            if (serverDropDown.IsOpen && recentServers.SelectedItem is ListBoxItem selected)
+                selected.Focus();
+        }
+
+        void CloseServerHistory()
+        {
+            serverDropDown.IsOpen = false;
+            server.Focus();
+        }
+
+        void Recall(ConnectionProfile profile)
+        {
+            recalled = profile;
+            server.Text = profile.Server;
+            authentication.SelectedItem = authentication.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item => Equals(item.Tag, profile.Authentication)) ?? sqlChoice;
+            loginInputs.Clear();
+            passwordInputs.Clear();
+            login.Text = profile.Login;
+            password.Text = null;
+            encryption.SelectedItem = encryption.Items.OfType<ComboBoxItem>()
+                .First(item => Equals(item.Tag, profile.Encryption));
+            trust.IsChecked = profile.Encryption != ConnectionEncryption.Strict && profile.TrustServerCertificate;
+            host.Text = profile.HostNameInCertificate;
+            UpdateConnect();
+        }
 
         connect.Click += async (_, _) =>
         {
@@ -234,8 +365,13 @@ internal sealed class ConnectDialog : Window
             }
 
             var userName = mode == ConnectionAuthentication.SqlLogin ? login.Text : login.Text?.Trim();
-            var profile = new ConnectionProfile(server.Text!.Trim(), userName ?? "")
+            var serverName = server.Text!.Trim();
+            var defaults = recalled != null && string.Equals(recalled.Server, serverName, StringComparison.OrdinalIgnoreCase)
+                ? recalled : new ConnectionProfile(serverName, "");
+            var profile = defaults with
             {
+                Server = serverName,
+                Login = userName ?? "",
                 Authentication = mode,
                 Encryption = SelectedEncryption(),
                 TrustServerCertificate = trust.IsChecked == true,
@@ -288,7 +424,10 @@ internal sealed class ConnectDialog : Window
                 {
                     var opened = await openConnection(candidate, AcceptsPassword(mode) ? password.Text ?? "" : "",
                         ShowDeviceCode, cancellation.Token);
-                    return opened && !cancellation.IsCancellationRequested && IsVisible;
+                    if (!opened || cancellation.IsCancellationRequested || !IsVisible)
+                        return false;
+                    history?.Record(candidate);
+                    return true;
                 }
                 catch (Exception error) when (error is DbException or CertificateValidationException
                     or ArgumentException or EntraSignInException)
@@ -313,7 +452,7 @@ internal sealed class ConnectDialog : Window
 
                     if (allowTrustPrompt && IsVisible && !cancellation.IsCancellationRequested &&
                         error is CertificateValidationException && candidate.Encryption == ConnectionEncryption.Mandatory &&
-                        !candidate.TrustServerCertificate && isKnownServer?.Invoke(candidate.Server) != true &&
+                        !candidate.TrustServerCertificate && history?.Contains(candidate.Server) != true &&
                         await ConfirmCertificateTrust(candidate.Server, error.Message))
                     {
                         if (!IsVisible || cancellation.IsCancellationRequested)

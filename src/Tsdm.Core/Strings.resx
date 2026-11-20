@@ -46,4 +46,8 @@
     <value>Return to TSDM to complete the connection.</value>
     <comment>Browser message after receiving the Microsoft Entra sign-in response.</comment>
   </data>
+  <data name="ConnectionHistoryStorageError" xml:space="preserve">
+    <value>Could not access connection history: {0}</value>
+    <comment>Diagnostic when reading or writing saved connections fails. {0} is the system error.</comment>
+  </data>
 </root>

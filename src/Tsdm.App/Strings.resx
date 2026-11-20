@@ -1498,4 +1498,8 @@
     <value>TSDM could not clear the Microsoft Entra token cache.</value>
     <comment>Shown when clearing the local token cache fails.</comment>
   </data>
+  <data name="ConnectionServerHistory" xml:space="preserve">
+    <value>Recent servers</value>
+    <comment>Accessible name for the recent server dropdown button and list.</comment>
+  </data>
 </root>
