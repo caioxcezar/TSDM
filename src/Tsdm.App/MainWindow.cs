@@ -67,6 +67,10 @@ public sealed class MainWindow : Window
         Commands.Global.Register("ConnectObjectExplorer", OpenConnectMenu);
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", Close);
+        Commands.Global.Register("ObjectExplorer", () => factory.ShowObjectExplorer(layout));
+        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F8), Command = Commands["ObjectExplorer"] });
+        AddHandler(KeyDownEvent, (_, e) => e.Handled = ToolPositionMenu.HandleShortcut(e),
+            RoutingStrategies.Tunnel);
         var previousWindowState = WindowState.Normal;
         Commands.Global.Register("FullScreen", () =>
         {

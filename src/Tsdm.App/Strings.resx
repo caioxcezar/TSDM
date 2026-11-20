@@ -351,11 +351,11 @@
     <comment>Initial compositor title. Keep the TSDM Tool prefix stable for window rules.</comment>
   </data>
   <data name="ToolChromeControlFloatString" xml:space="preserve">
-    <value>_Float</value>
+    <value>Move To _New Window</value>
     <comment>Dock resource for Float on ToolChromeControl. Underscore introduces a mnemonic.</comment>
   </data>
   <data name="ToolChromeControlDockString" xml:space="preserve">
-    <value>_Dock</value>
+    <value>Doc_k</value>
     <comment>Dock resource for Dock on ToolChromeControl. Underscore introduces a mnemonic.</comment>
   </data>
   <data name="ToolChromeControlAutoHideString" xml:space="preserve">
@@ -363,7 +363,7 @@
     <comment>Dock resource for AutoHide on ToolChromeControl. Underscore introduces a mnemonic.</comment>
   </data>
   <data name="ToolChromeControlDockAsDocumentString" xml:space="preserve">
-    <value>Dock as Tabbed Document</value>
+    <value>Dock in _Tab Group</value>
     <comment>Dock resource for DockAsDocument on ToolChromeControl.</comment>
   </data>
   <data name="ToolChromeControlCloseString" xml:space="preserve">

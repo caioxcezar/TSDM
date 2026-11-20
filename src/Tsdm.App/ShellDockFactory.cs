@@ -1,24 +1,33 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Avalonia;
-using Dock.Avalonia.Controls;
-using Dock.Model.Avalonia.Core;
-using Tsdm.Core;
 using Avalonia.Automation;
 using Avalonia.Collections;
 using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia;
 using Dock.Model.Avalonia.Controls;
+using Dock.Model.Avalonia.Core;
 using Dock.Model.Avalonia.Json;
 using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Settings;
+using Tsdm.Core;
 
 namespace Tsdm.App;
 
-internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory
+internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockWindowClosePolicy
 {
     internal const string NativeToolWindowId = "TsdmToolWindow";
     private IDockable? _explicitlyFloatingTool;
+    private IRootDock? _main;
+    private readonly Dictionary<IDockable, (string Id, Alignment Edge, double Proportion)> _toolLocations = [];
+    private readonly HashSet<IDockable> _hiddenAutoHide = [];
+    private const string HiddenToolsKey = "tsdmHiddenTools";
 
     private const string ExplorerId = "Object Explorer";
     private readonly Localizer _language;
@@ -27,6 +36,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory
     public ShellDockFactory(Localizer language)
     {
         _language = language;
+        HideToolsOnClose = true;
         DockableUnpinned += (_, e) => Dispatcher.UIThread.Post(() => RestoreUnpinnedSize(e.Dockable));
     }
 
@@ -61,6 +71,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory
 
     public IHostWindow? CreateHostWindow(IDockWindow window)
     {
+        if (PreserveLayoutOnHostClose(window))
+            return null;
         if (window.Id != NativeToolWindowId)
             return GetHostWindow(window.Id);
 
@@ -70,51 +82,178 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory
         return new FloatingToolWindow();
     }
 
+    public bool PreserveLayoutOnHostClose(IDockWindow window) =>
+        window.Layout is { IsEmpty: true, HiddenDockables.Count: > 0 };
+
+    public override bool OnWindowClosing(IDockWindow? window)
+    {
+        if (!base.OnWindowClosing(window))
+            return false;
+        // Programmatic layout teardown untracks the host before requesting close.
+        if (window is { Host.IsTracked: true, Layout: { ActiveDockable: IDock { ActiveDockable: ITool tool } } layout })
+        {
+            HideTool(tool, closeHost: false);
+            return layout.IsEmpty;
+        }
+        return true;
+    }
+
     internal event Action? ToolReturned;
+
+    internal Binding Localize(string key) => LocExtension.Bind(_language, key);
 
     public void DockToolInMainWindow(IDockable tool)
     {
-        if (tool is not ITool || tool.Owner is not IToolDock source ||
-            FindRoot(tool)?.Window is not { Id: NativeToolWindowId, Owner: IRootDock main } window ||
+        if (IsDockablePinned(tool))
+        {
+            UnpinDockable(tool);
+            return;
+        }
+
+        if (_main is not { } main || tool.Owner is not IDock source ||
             FindDockable(main, d => d.Id == "documents") is not IDocumentDock documents)
             return;
 
-        var destination = FindDockable(main, d => d is IToolDock && d.Id == source.Id &&
-            FindRoot(d) == main) as IToolDock;
-        if (destination != null)
+        var window = FindRoot(tool)?.Window;
+        var location = source is IToolDock toolDock
+            ? (toolDock.Id, toolDock.Alignment, toolDock.Proportion)
+            : _toolLocations.GetValueOrDefault(tool, ("explorer-dock", Alignment.Left, 300d / 1280));
+        var (id, alignment, proportion) = location;
+        var pane = FindDockable(main, d => d is IToolDock && d.Id == id && FindRoot(d) == main) as IToolDock;
+        if (pane == null)
         {
-            MoveDockable(source, destination, tool, targetDockable: null);
-            RestoreFocusIfHostRemains();
+            pane = CreateToolDock();
+            pane.Id = id;
+            pane.Alignment = alignment;
+            var edge = alignment switch
+            {
+                Alignment.Right => DockOperation.Right,
+                Alignment.Top => DockOperation.Top,
+                Alignment.Bottom => DockOperation.Bottom,
+                _ => DockOperation.Left
+            };
+            SplitToDock(documents, pane, edge);
+            MoveDockable(source, pane, tool, targetDockable: null);
+            var available = pane.Proportion + documents.Proportion;
+            if (proportion > 0 && proportion < available)
+            {
+                pane.Proportion = proportion;
+                documents.Proportion = available - proportion;
+            }
+        }
+        else if (source != pane)
+        {
+            MoveDockable(source, pane, tool, targetDockable: null);
+        }
+
+        // Removing the last tool closes the host and raises WindowRemoved.
+        if (window?.Host != null && FindRoot(tool) == main)
+            ToolReturned?.Invoke();
+    }
+
+    internal void TabTool(IDockable tool)
+    {
+        if (IsDockablePinned(tool))
+            UnpinDockable(tool);
+        if (_main == null || FindDockable(_main, d => d.Id == "documents") is not IDocumentDock documents ||
+            tool.Owner is not IDock source || source == documents)
+            return;
+
+        if (source is IToolDock pane)
+            _toolLocations[tool] = (pane.Id, pane.Alignment, pane.Proportion);
+        MoveDockable(source, documents, tool, documents.VisibleDockables?.LastOrDefault());
+    }
+
+    internal void AutoHideTool(IDockable tool)
+    {
+        DockToolInMainWindow(tool);
+        PinDockable(tool);
+    }
+
+    public override void HideDockable(IDockable tool) => HideTool(tool, closeHost: true);
+
+    private void HideTool(IDockable tool, bool closeHost)
+    {
+        if (tool is not ITool)
+        {
+            base.HideDockable(tool);
             return;
         }
 
-        var pane = CreateToolDock();
-        pane.Id = source.Id;
-        pane.Alignment = source.Alignment;
-        var edge = source.Alignment switch
+        if (IsDockablePinned(tool))
         {
-            Alignment.Right => DockOperation.Right,
-            Alignment.Top => DockOperation.Top,
-            Alignment.Bottom => DockOperation.Bottom,
-            _ => DockOperation.Left
-        };
-        SplitToDock(documents, pane, edge);
-        var proportion = source.Proportion;
-        MoveDockable(source, pane, tool, targetDockable: null);
-        var available = pane.Proportion + documents.Proportion;
-        if (proportion > 0 && proportion < available)
-        {
-            pane.Proportion = proportion;
-            documents.Proportion = available - proportion;
+            _hiddenAutoHide.Add(tool);
+            UnpinDockable(tool);
         }
-        RestoreFocusIfHostRemains();
 
-        void RestoreFocusIfHostRemains()
+        var root = FindRoot(tool);
+        var owner = tool.Owner as IDock;
+        base.HideDockable(tool);
+        if (owner?.ActiveDockable == tool)
+            owner.ActiveDockable = owner.VisibleDockables?.FirstOrDefault();
+        if (root is { Window: { } window, IsEmpty: true })
         {
-            // Removing the last tool closes the host and raises WindowRemoved.
-            if (window.Host != null && FindRoot(tool) == main)
-                ToolReturned?.Invoke();
+            if (closeHost)
+                window.Exit();
+            ToolReturned?.Invoke();
         }
+    }
+
+    internal void ShowObjectExplorer(IRootDock root)
+    {
+        var tool = FindTool(root, ExplorerId);
+        if (tool == null)
+        {
+            // Layouts saved before tools hid on close can have no Explorer entry.
+            if (FindDockable(root, d => d.Id == "documents") is not IDocumentDock documents)
+                return;
+            var pane = CreateToolDock();
+            pane.Id = "explorer-dock";
+            pane.Alignment = Alignment.Left;
+            SplitToDock(documents, pane, DockOperation.Left);
+            pane.Proportion = 300d / 1280;
+            documents.Proportion = 1 - pane.Proportion;
+            tool = new Tool { Id = ExplorerId };
+            BindExplorer(tool);
+            AddDockable(pane, tool);
+        }
+        if (tool.DockingState.HasFlag(DockingWindowState.Hidden))
+        {
+            RestoreDockable(tool);
+            if (_hiddenAutoHide.Remove(tool))
+                PinDockable(tool);
+        }
+        if (IsDockablePinned(tool))
+            PreviewPinnedDockable(tool);
+        SetActiveDockable(tool);
+        if (FindRoot(tool)?.Window is { Host: null } window)
+            window.Present(window.IsModal);
+        ActivateWindow(tool);
+        if (tool.Content is Control content)
+        {
+            if (content.IsAttachedToVisualTree())
+                Dispatcher.UIThread.Post(() => content.Focus(), DispatcherPriority.Input);
+            else
+                content.Loaded += FocusWhenLoaded;
+        }
+
+        void FocusWhenLoaded(object? sender, RoutedEventArgs e)
+        {
+            var content = (Control)sender!;
+            content.Loaded -= FocusWhenLoaded;
+            content.Focus();
+        }
+    }
+
+    private Tool? FindTool(IRootDock root, string id)
+    {
+        if (FindDockable(root, d => d is ITool && d.Id == id) is Tool visible)
+            return visible;
+        var lists = new[] { root.LeftPinnedDockables, root.RightPinnedDockables,
+            root.TopPinnedDockables, root.BottomPinnedDockables, root.HiddenDockables };
+        return lists.OfType<IList<IDockable>>().SelectMany(list => list).OfType<Tool>().FirstOrDefault(d => d.Id == id)
+            ?? root.Windows?.Select(w => w.Layout).OfType<IRootDock>()
+                .Select(layout => FindTool(layout, id)).FirstOrDefault(tool => tool != null);
     }
 
     private static void RestoreUnpinnedSize(IDockable? tool)
@@ -167,22 +306,24 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory
         root.RightPinnedDockables = new AvaloniaList<IDockable>(root.RightPinnedDockables ?? []);
         root.TopPinnedDockables = new AvaloniaList<IDockable>(root.TopPinnedDockables ?? []);
         root.BottomPinnedDockables = new AvaloniaList<IDockable>(root.BottomPinnedDockables ?? []);
+        var saved = JsonNode.Parse(json)?[HiddenToolsKey]?.Deserialize<HiddenTool[]>() ?? [];
+        foreach (var placement in saved)
+        {
+            if (FindTool(root, placement.ToolId) is not { } tool ||
+                FindDockable(root, d => d is IDock && d.Id == placement.OwnerId) is not IDock owner)
+                continue;
+            tool.OriginalOwner = owner;
+            if (placement.AutoHide)
+                _hiddenAutoHide.Add(tool);
+        }
         return root;
     }
 
     public void BindContent(IRootDock root)
     {
-        var pinnedOrHidden = new[] { root.LeftPinnedDockables, root.RightPinnedDockables,
-            root.TopPinnedDockables, root.BottomPinnedDockables, root.HiddenDockables };
-        var explorer = (FindDockable(root, d => d.Id == ExplorerId)
-            ?? pinnedOrHidden.OfType<IList<IDockable>>().SelectMany(list => list).FirstOrDefault(d => d.Id == ExplorerId)) as Tool;
-        if (explorer != null)
-        {
-            var tree = new TreeView();
-            tree.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "ObjectExplorer"));
-            BindTitle(explorer, "ObjectExplorer");
-            explorer.Content = tree;
-        }
+        _main = root;
+        if (FindTool(root, ExplorerId) is Tool explorer)
+            BindExplorer(explorer);
         if (FindDockable(root, d => d.Id == "documents") is DocumentDock documents)
             documents.EmptyContent = string.Empty;
         InitLayout(root);
@@ -191,8 +332,39 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory
             RemoveDockable(document, collapse: true);
     }
 
+    private void BindExplorer(Tool explorer)
+    {
+        var tree = new TreeView { Focusable = true };
+        tree.Bind(AutomationProperties.NameProperty, Localize("ObjectExplorer"));
+        BindTitle(explorer, "ObjectExplorer");
+        explorer.Content = tree;
+    }
+
     internal void BindTitle(DockableBase dockable, string key) =>
         dockable.Bind(DockableBase.TitleProperty, LocExtension.Bind(_language, key));
 
-    public string Serialize(IRootDock root) => _serializer.Serialize((RootDock)root);
+    public string Serialize(IRootDock root)
+    {
+        var hidden = new List<HiddenTool>();
+        foreach (var layout in new[] { root }.Concat(root.Windows?.Select(w => w.Layout).OfType<IRootDock>() ?? []))
+        {
+            foreach (var tool in layout.HiddenDockables?.OfType<ITool>() ?? [])
+            {
+                if (tool.OriginalOwner is not IDock owner)
+                    continue;
+                if (string.IsNullOrEmpty(owner.Id) || FindDockable(root, d => d.Id == owner.Id) != owner)
+                    owner.Id = Guid.NewGuid().ToString("N");
+                hidden.Add(new HiddenTool(tool.Id, owner.Id, _hiddenAutoHide.Contains(tool)));
+            }
+        }
+        var json = _serializer.Serialize((RootDock)root);
+        if (hidden.Count == 0)
+            return json;
+        // Dock persists hidden tools but omits their runtime OriginalOwner links.
+        var dock = JsonNode.Parse(json)!.AsObject();
+        dock[HiddenToolsKey] = JsonSerializer.SerializeToNode(hidden);
+        return dock.ToJsonString();
+    }
+
+    private sealed record HiddenTool(string ToolId, string OwnerId, bool AutoHide);
 }

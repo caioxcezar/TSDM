@@ -1,4 +1,6 @@
 using Avalonia;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Dock.Avalonia.Controls;
 using Dock.Model.Core;
 
@@ -6,7 +8,12 @@ namespace Tsdm.App;
 
 internal sealed class FloatingToolWindow : HostWindow, IHostWindow
 {
-    public FloatingToolWindow() => Classes.Add("detachedTool");
+    public FloatingToolWindow()
+    {
+        Classes.Add("detachedTool");
+        AddHandler(KeyDownEvent, (_, e) => e.Handled = ToolPositionMenu.HandleShortcut(e),
+            RoutingStrategies.Tunnel);
+    }
 
     void IHostWindow.SetPosition(double x, double y)
     {
