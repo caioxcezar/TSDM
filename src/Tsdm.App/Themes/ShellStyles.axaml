@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:dock="using:Dock.Avalonia.Controls"
+        xmlns:edit="using:AvaloniaEdit"
         xmlns:app="using:Tsdm.App">
   <Style Selector=":is(Window)">
     <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
@@ -13,6 +14,13 @@
     <Setter Property="MinWidth" Value="{DynamicResource ShellMinWidth}" />
     <Setter Property="MinHeight" Value="{DynamicResource ShellMinHeight}" />
     <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
+  </Style>
+
+  <Style Selector=":is(edit|TextEditor).sqlEditor">
+    <Setter Property="FontFamily" Value="{DynamicResource EditorFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource EditorFontSize}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
 
   <Style Selector=":is(Control).sqlEditor, :is(Control).resultsGrid, :is(Control).messagesText">

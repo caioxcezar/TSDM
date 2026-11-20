@@ -15,5 +15,7 @@
   "String": "#F4A4AE",
   "Comment": "#9BC49D",
   "Function": "#D6AEF7",
-  "Operator": "#BBC3DA"
+  "Operator": "#BBC3DA",
+  "SystemObject": "#7DD9AD",
+  "StoredProcedure": "#F3AA9F"
 }

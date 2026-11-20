@@ -58,6 +58,20 @@ F-22 compares ScriptDom (MIT, .NET 8 and .NET Standard 2.0) and SqlParser (Micro
 
 F-23 adopts SMO for supported scripting paths. O-26–O-33 and D-34–D-38 cover option mapping, UI, output targets and catalog replay. The original replay covered a table, descending index and constraints. Each additional family needs its own replay case. [OE-006](../object-explorer/OE-006-script-as.md)
 
+## F-12 product editor validation
+
+The disconnected editor uses AvaloniaEdit with a starter T-SQL highlighting definition.
+Q-03 owns the versioned tokenizer specified in QE-002. The headless caret check clicks a
+character on a wrapped line after scrolling and verifies the resulting document offset.
+
+The Release headless test measured **2.133 ms p95** at 10,000 SQL lines and **4.962 ms p95**
+at 100,000 SQL lines. Each corpus repeats `SELECT 1;` with a newline. The test warms up with
+10 insertions, then times 50 insertions at offset zero through visible-line regeneration and
+window layout. The threshold is 16 ms p95. This measures CPU work through layout. Display
+presentation latency is outside the measurement.
+
+Reproduce with `dotnet test -c Release tests/Tsdm.UiTests --filter FullyQualifiedName~SqlEditorTests --logger "console;verbosity=detailed"`.
+
 ## Round-two measurements (historical)
 
 Read round-one verdicts under their original criteria. In particular, its D7 checked

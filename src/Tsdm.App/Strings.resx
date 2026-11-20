@@ -1374,4 +1374,12 @@
     <value>Go To Line...</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="SqlEditorName" xml:space="preserve">
+    <value>SQL editor</value>
+    <comment>Accessible name of the SQL text editor.</comment>
+  </data>
+  <data name="SqlEditorTab" xml:space="preserve">
+    <value>SQL Query</value>
+    <comment>Title of the disconnected SQL editor tab.</comment>
+  </data>
 </root>

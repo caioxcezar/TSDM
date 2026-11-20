@@ -97,6 +97,33 @@ public sealed class MainWindow : Window
         Content = shell;
 
         var documents = (DocumentDock?)factory.FindDockable(layout, dockable => dockable.Id == "documents");
+        var queryNumber = 0;
+        if (documents != null)
+        {
+            Commands.Global.Register("NewQuery", () =>
+            {
+                var number = ++queryNumber;
+                var editor = new SqlEditor(language);
+                var query = new Document
+                {
+                    Id = FormattableString.Invariant($"query-{number}"),
+                    Content = editor
+                };
+                query.Bind(Dock.Model.Avalonia.Core.DockableBase.TitleProperty,
+                    LocExtension.Bind(language, "SqlEditorTab"));
+                editor.Loaded += FocusEditor;
+                factory.AddDockable(documents, query);
+                factory.SetActiveDockable(query);
+
+                void FocusEditor(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+                {
+                    editor.Loaded -= FocusEditor;
+                    editor.TextArea.Focus();
+                }
+            });
+            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.N, KeyModifiers.Control), Command = Commands["NewQuery"] });
+        }
+
         AvaloniaObject? activeDocument = null;
         Control? focusedControl = null;
         AddHandler(GotFocusEvent, (_, args) =>

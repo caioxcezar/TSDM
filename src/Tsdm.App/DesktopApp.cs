@@ -55,6 +55,10 @@ public sealed class DesktopApp : Application
         DockSettings.UseFloatingDockAdorner = false;
         DockSettings.UseManagedWindows = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE"));
         Styles.Add(new FluentTheme { DensityStyle = DensityStyle.Compact });
+        Styles.Add(new StyleInclude(new Uri("avares://Tsdm.App/"))
+        {
+            Source = new Uri("avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml")
+        });
         Styles.Add(new DockFluentTheme { DensityStyle = DockDensityStyle.Compact });
         Styles.Add(new Style(selector => selector.OfType<Window>())
         {
