@@ -56,7 +56,9 @@ follow the [Microsoft container tutorial](https://learn.microsoft.com/en-us/sql/
 D11 runs only with TSDM_ENTRA_SERVER, TSDM_ENTRA_DATABASE, TSDM_ENTRA_TENANT and
 TSDM_ENTRA_CLIENT_ID set. Use the project's own public-client registration. Run
 `python3 shared/entra.py` to reuse the round-one browser/PKCE helper and pass its token
-to each probe through stdin. With the four settings absent it prints SKIPPED.
+to each probe through stdin. With the four settings absent it prints SKIPPED. Add `--sqlclient`
+to run the host Microsoft.Data.SqlClient probe (`dotnet build -c Release` in csharp) with
+cases/D11.sql instead. TSDM_ENTRA_LOGIN_HINT preselects the test account.
 
 ## Event and timing definitions
 

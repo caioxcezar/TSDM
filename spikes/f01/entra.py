@@ -31,8 +31,11 @@ def login(authority, client, browser=webbrowser.open):
     with HTTPServer(('127.0.0.1', 0), Callback) as server:
         redirect = f'http://127.0.0.1:{server.server_port}/callback'
         common = dict(client_id=client, redirect_uri=redirect, scope='https://database.windows.net/.default')
-        browser(authority + '/authorize?' + urlencode(dict(common, response_type='code', state=state,
-                code_challenge_method='S256', code_challenge=challenge)))
+        query = dict(common, response_type='code', state=state, code_challenge_method='S256',
+                     code_challenge=challenge, prompt='select_account')
+        if os.environ.get('TSDM_ENTRA_LOGIN_HINT'):
+            query['login_hint'] = os.environ['TSDM_ENTRA_LOGIN_HINT']
+        browser(authority + '/authorize?' + urlencode(query))
         deadline = time.monotonic() + 180
         while not received and time.monotonic() < deadline:
             server.timeout = 1
