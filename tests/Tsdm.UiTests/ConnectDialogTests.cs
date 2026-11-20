@@ -60,6 +60,91 @@ public class ConnectDialogTests
     }
 
     [AvaloniaFact]
+    public void DLG001_03_EncryptionDefaultsToMandatoryAndOffersExactlyThreeChoices()
+    {
+        var dialog = CreateDialog();
+        var encryption = Find<ComboBox>(dialog, "Encryption");
+
+        Assert.True(encryption.IsEnabled);
+        Assert.Equal(new[] { "Mandatory", "Optional", "Strict (Minimum SQL 2022 or Azure SQL)" },
+            encryption.Items.Cast<ComboBoxItem>().Select(item => item.Content as string));
+        Assert.Equal("Mandatory", Assert.IsType<ComboBoxItem>(encryption.SelectedItem).Content);
+    }
+
+    [AvaloniaFact]
+    public void DLG001_04_StrictClearsAndDisablesCertificateTrust()
+    {
+        var dialog = CreateDialog();
+        var encryption = Find<ComboBox>(dialog, "Encryption");
+        var trust = Find<CheckBox>(dialog, "TrustServerCertificate");
+        var host = Find<TextBox>(dialog, "HostNameInCertificate");
+
+        Assert.True(trust.IsEnabled);
+        Assert.False(trust.IsChecked);
+        Assert.True(host.IsEnabled);
+
+        trust.IsChecked = true;
+        Assert.False(host.IsEnabled);
+
+        encryption.SelectedIndex = 2;
+        Assert.False(trust.IsEnabled);
+        Assert.False(trust.IsChecked);
+        Assert.True(host.IsEnabled);
+
+        encryption.SelectedIndex = 1;
+        Assert.True(trust.IsEnabled);
+        Assert.False(trust.IsChecked);
+        Assert.False(host.IsEnabled);
+
+        encryption.SelectedIndex = 0;
+        Assert.True(host.IsEnabled);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0, false, ConnectionEncryption.Mandatory, false, "certificate.example")]
+    [InlineData(0, true, ConnectionEncryption.Mandatory, true, "")]
+    [InlineData(1, true, ConnectionEncryption.Optional, true, "")]
+    [InlineData(2, true, ConnectionEncryption.Strict, false, "certificate.example")]
+    public async Task C02_ConnectSubmitsApplicableSecuritySettings(int choice, bool checkTrust,
+        ConnectionEncryption expectedMode, bool expectedTrust, string expectedHost)
+    {
+        ConnectionProfile? submitted = null;
+        var dialog = CreateDialog((profile, _, _) =>
+        {
+            submitted = profile;
+            return Task.FromResult(true);
+        });
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            Find<TextBox>(dialog, "ServerName").Text = "db.example";
+            Find<TextBox>(dialog, "Login").Text = "sql-login";
+            Find<TextBox>(dialog, "HostNameInCertificate").Text = " certificate.example ";
+            Find<CheckBox>(dialog, "TrustServerCertificate").IsChecked = checkTrust;
+            Find<ComboBox>(dialog, "Encryption").SelectedIndex = choice;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            var connect = Find<Button>(dialog, "Connect");
+            Assert.True(connect.IsEnabled);
+            connect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            await dismissed;
+            Assert.Equal(new ConnectionProfile("db.example", "sql-login")
+            {
+                Encryption = expectedMode,
+                TrustServerCertificate = expectedTrust,
+                HostNameInCertificate = expectedHost
+            }, submitted);
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void DLG001_17_AuthenticationOffersExactlyTheThreePhaseOneChoicesInOrder()
     {
         var dialog = CreateDialog();

@@ -502,6 +502,14 @@
     <value>Mandatory</value>
     <comment>Encryption mode that requires TLS.</comment>
   </data>
+  <data name="ConnectionOptional" xml:space="preserve">
+    <value>Optional</value>
+    <comment>Encryption mode that lets the server decide whether to require TLS.</comment>
+  </data>
+  <data name="ConnectionStrict" xml:space="preserve">
+    <value>Strict (Minimum SQL 2022 or Azure SQL)</value>
+    <comment>Encryption mode that requires TDS 8.0 and validates the server certificate.</comment>
+  </data>
   <data name="ConnectionTrustCertificate" xml:space="preserve">
     <value>Trust server certificate</value>
     <comment>Label for the checkbox that bypasses certificate validation.</comment>

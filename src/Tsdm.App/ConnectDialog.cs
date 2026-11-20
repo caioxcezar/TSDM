@@ -53,12 +53,31 @@ internal sealed class ConnectDialog : Window
         var remember = new CheckBox { Name = "RememberPassword", IsEnabled = false };
         remember.Bind(ContentProperty, LocExtension.Bind(language, "ConnectionRememberPassword"));
 
-        var encryption = new ComboBox { Name = "Encryption", IsEnabled = false };
-        AddChoice(encryption, "ConnectionMandatory");
+        var encryption = new ComboBox { Name = "Encryption" };
+        AddChoice(encryption, "ConnectionMandatory").Tag = ConnectionEncryption.Mandatory;
+        AddChoice(encryption, "ConnectionOptional").Tag = ConnectionEncryption.Optional;
+        AddChoice(encryption, "ConnectionStrict").Tag = ConnectionEncryption.Strict;
         encryption.SelectedIndex = 0;
-        var trust = new CheckBox { Name = "TrustServerCertificate", IsEnabled = false };
+        var trust = new CheckBox { Name = "TrustServerCertificate" };
         trust.Bind(ContentProperty, LocExtension.Bind(language, "ConnectionTrustCertificate"));
-        var host = new TextBox { Name = "HostNameInCertificate", IsEnabled = false };
+        var host = new TextBox { Name = "HostNameInCertificate" };
+
+        ConnectionEncryption SelectedEncryption() =>
+            encryption.SelectedItem is ComboBoxItem { Tag: ConnectionEncryption mode }
+                ? mode : ConnectionEncryption.Mandatory;
+
+        void UpdateCertificateControls()
+        {
+            var mode = SelectedEncryption();
+            trust.IsEnabled = mode != ConnectionEncryption.Strict;
+            if (!trust.IsEnabled)
+                trust.IsChecked = false;
+            host.IsEnabled = mode != ConnectionEncryption.Optional && trust.IsChecked != true;
+        }
+
+        encryption.SelectionChanged += (_, _) => UpdateCertificateControls();
+        trust.IsCheckedChanged += (_, _) => UpdateCertificateControls();
+        UpdateCertificateControls();
 
         var form = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
         AddRow(serverType, "ConnectionServerType");
@@ -140,6 +159,12 @@ internal sealed class ConnectDialog : Window
             if (!form.IsEnabled || !connect.IsEnabled)
                 return;
 
+            var profile = new ConnectionProfile(server.Text!.Trim(), login.Text!)
+            {
+                Encryption = SelectedEncryption(),
+                TrustServerCertificate = trust.IsChecked == true,
+                HostNameInCertificate = host.IsEnabled ? host.Text?.Trim() ?? "" : ""
+            };
             using var cancellation = new CancellationTokenSource();
             void CancelRequest(object? sender, EventArgs args) => cancellation.Cancel();
             Closed += CancelRequest;
@@ -147,8 +172,7 @@ internal sealed class ConnectDialog : Window
             connect.IsEnabled = false;
             try
             {
-                var opened = await openConnection(new ConnectionProfile(server.Text!.Trim(), login.Text!),
-                    password.Text ?? "", cancellation.Token);
+                var opened = await openConnection(profile, password.Text ?? "", cancellation.Token);
                 if (opened && IsVisible)
                     Close();
             }
@@ -187,11 +211,12 @@ internal sealed class ConnectDialog : Window
             return label;
         }
 
-        void AddChoice(ComboBox box, string key)
+        ComboBoxItem AddChoice(ComboBox box, string key)
         {
             var item = new ComboBoxItem();
             item.Bind(ContentProperty, LocExtension.Bind(language, key));
             box.Items.Add(item);
+            return item;
         }
 
         Button CreateButton(string name, string key)
