@@ -168,7 +168,7 @@ public class ShellMenuTests
                 var copied = await dialog.Clipboard!.TryGetTextAsync();
                 Assert.NotNull(copied);
                 var rows = copied.Split(Environment.NewLine);
-                Assert.Equal(["TSDM", "TSDM Core", "TSDM Data", "SQL client driver", ".NET runtime", "Operating System"],
+                Assert.Equal(["TSDM", "TSDM Core", "TSDM Data", "SQL client driver", ".NET runtime", "Operating System", "Kernel"],
                     rows.Select(row => row.Split('\t')[0]));
                 foreach (var row in rows.Take(3))
                     Assert.True(Version.TryParse(row.Split('\t')[1], out _));
@@ -178,6 +178,10 @@ public class ShellMenuTests
                 Assert.Equal($"SQL client driver\t{driverVersion}", rows[3]);
                 Assert.Equal($".NET runtime\t{RuntimeInformation.FrameworkDescription}", rows[4]);
                 Assert.Equal($"Operating System\t{RuntimeInformation.OSDescription}", rows[5]);
+                var kernel = OperatingSystem.IsLinux() && File.Exists("/proc/sys/kernel/osrelease")
+                    ? File.ReadAllText("/proc/sys/kernel/osrelease").Trim()
+                    : Environment.OSVersion.Version.ToString();
+                Assert.Equal($"Kernel\t{kernel}", rows[6]);
                 foreach (var row in rows)
                 {
                     var cells = row.Split('\t');

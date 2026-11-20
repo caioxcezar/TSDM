@@ -31,7 +31,8 @@ internal sealed class AboutDialog : Window
             (language["AboutData"], VersionOf(typeof(SqlConnections).Assembly)),
             (language["AboutSqlClient"], PackageVersionOf(typeof(SqlConnection).Assembly)),
             (language["AboutDotNet"], RuntimeInformation.FrameworkDescription),
-            (language["AboutOperatingSystem"], RuntimeInformation.OSDescription)
+            (language["AboutOperatingSystem"], RuntimeInformation.OSDescription),
+            (language["AboutKernel"], KernelRelease())
         };
 
         var grid = new Grid
@@ -101,6 +102,25 @@ internal sealed class AboutDialog : Window
             Grid.SetColumn(cell, column);
             grid.Children.Add(cell);
         }
+    }
+
+    private static string KernelRelease()
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            try
+            {
+                var release = File.ReadAllText("/proc/sys/kernel/osrelease").Trim();
+                if (release.Length > 0)
+                    return release;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // The proc filesystem may be unavailable in a restricted environment.
+            }
+        }
+
+        return Environment.OSVersion.Version.ToString();
     }
 
     private static string PackageVersionOf(Assembly assembly) =>
