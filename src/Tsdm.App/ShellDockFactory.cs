@@ -153,6 +153,13 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         return false;
     }
 
+    public override void OnDockableClosed(IDockable? dockable)
+    {
+        base.OnDockableClosed(dockable);
+        if (dockable is Document document && document.GetValue(QueryDocument.StateProperty) is { } query)
+            _ = query.CloseAsync();
+    }
+
     internal event Action? ToolReturned;
 
     internal Binding Localize(string key) => LocExtension.Bind(_language, key);

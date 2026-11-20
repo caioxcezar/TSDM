@@ -24,6 +24,10 @@ public sealed class MainWindow : Window
 
     private DbConnection? _connection;
 
+    /// <summary>Opens a query session on the server connected through File ▸ Connect Object
+    /// Explorer, or null when none is connected.</summary>
+    internal Func<CancellationToken, Task<IQuerySession>>? ServerConnection { get; set; }
+
     public CommandRegistry Commands { get; } = new();
 
     internal static readonly AttachedProperty<QueryWindowTitle?> QueryTitleProperty =
@@ -117,47 +121,32 @@ public sealed class MainWindow : Window
         var queryNumber = 0;
         if (documents != null)
         {
-            Commands.Global.Register("NewQuery", () =>
+            Commands.Global.Register("NewQuery", async () =>
             {
-                var number = ++queryNumber;
-                var editor = new SqlEditor(language);
-                var query = new Document
+                // SH-003 control 6: the active editor's connection, then the shell's server.
+                var source = (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Session;
+                IQuerySession? session;
+                try
                 {
-                    Id = FormattableString.Invariant($"query-{number}"),
-                    Content = editor
-                };
-                var commands = new CommandScope();
-                query.SetValue(CommandScopeProperty, commands);
-                new QueryDocument(this, language, query, editor).Initialize(number, commands);
-                editor.KeyDown += async (_, args) =>
-                {
-                    if (args.Key != Key.F1 || args.KeyModifiers != KeyModifiers.None
-                        || editor.SelectedText.Trim() is not { Length: > 0 and <= 128 } keyword
-                        || keyword.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_'))
-                        return;
-
-                    args.Handled = true;
-                    var search = Uri.EscapeDataString($"Transact-SQL {keyword}");
-                    await Launcher.LaunchUriAsync(new Uri($"https://learn.microsoft.com/search/?terms={search}"));
-                };
-                editor.Loaded += FocusEditor;
-                if (factory.InsertNewTabsToRight)
-                    factory.AddDockable(documents, query);
-                else
-                    factory.InsertDockable(documents, query, 0);
-                factory.SetActiveDockable(query);
-
-                void FocusEditor(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
-                {
-                    editor.Loaded -= FocusEditor;
-                    editor.TextArea.Focus();
+                    session = source != null ? await source.OpenSiblingAsync()
+                        : ServerConnection != null ? await ServerConnection(CancellationToken.None) : null;
                 }
+                catch (Exception error) when (error is DbException or CertificateValidationException
+                    or EntraSignInException or InvalidOperationException or IOException)
+                {
+                    await new ErrorDialog(language["NewQuery"], language["NewQueryConnectError"],
+                        OperationErrors.Capture(error)).ShowDialog(this);
+                    return;
+                }
+                OpenQuery(session);
             });
             KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.N, KeyModifiers.Control), Command = Commands["NewQuery"] });
             Commands.Global.Register("CloseDocument", () => factory.CloseDockable(documents.ActiveDockable!),
                 () => documents.ActiveDockable is Document);
             KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F4, KeyModifiers.Control), Command = Commands["CloseDocument"] });
             KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.S, KeyModifiers.Control), Command = Commands["SaveDocument"] });
+            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F5), Command = Commands["ExecuteQuery"] });
+            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.R, KeyModifiers.Control), Command = Commands["ShowResultsPane"] });
             host.AddHandler(PointerPressedEvent, (_, args) =>
             {
                 if (args.GetCurrentPoint(host).Properties.PointerUpdateKind == PointerUpdateKind.MiddleButtonPressed &&
@@ -168,6 +157,44 @@ public sealed class MainWindow : Window
                     factory.CloseDockable(tab);
                 }
             }, RoutingStrategies.Tunnel);
+        }
+
+        void OpenQuery(IQuerySession? session)
+        {
+            var number = ++queryNumber;
+            var view = new QueryDocumentView(language);
+            var editor = view.Editor;
+            var query = new Document
+            {
+                Id = FormattableString.Invariant($"query-{number}"),
+                Content = view
+            };
+            var commands = new CommandScope();
+            query.SetValue(CommandScopeProperty, commands);
+            new QueryDocument(this, language, query, view, session).Initialize(number, commands, Commands.Refresh);
+            editor.KeyDown += async (_, args) =>
+            {
+                if (args.Key != Key.F1 || args.KeyModifiers != KeyModifiers.None
+                    || editor.SelectedText.Trim() is not { Length: > 0 and <= 128 } keyword
+                    || keyword.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_'))
+                    return;
+
+                args.Handled = true;
+                var search = Uri.EscapeDataString($"Transact-SQL {keyword}");
+                await Launcher.LaunchUriAsync(new Uri($"https://learn.microsoft.com/search/?terms={search}"));
+            };
+            editor.Loaded += FocusEditor;
+            if (factory.InsertNewTabsToRight)
+                factory.AddDockable(documents!, query);
+            else
+                factory.InsertDockable(documents!, query, 0);
+            factory.SetActiveDockable(query);
+
+            void FocusEditor(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+            {
+                editor.Loaded -= FocusEditor;
+                editor.TextArea.Focus();
+            }
         }
 
         AvaloniaObject? activeDocument = null;
@@ -235,7 +262,7 @@ public sealed class MainWindow : Window
             var documentTitle = documents?.ActiveDockable?.Title;
             Title = activeDocument is Document document && document.GetValue(QueryTitleProperty) is { } query
                 ? language.Format(query.Modified || document.IsModified ? "ModifiedQueryWindowTitle" : "QueryWindowTitle",
-                    documentTitle!, query.Server, query.Database, product)
+                    query.FileName ?? documentTitle!, query.Server, query.Database, product)
                 : string.IsNullOrEmpty(documentTitle) ? product : language.Format("DocumentWindowTitle",
                     activeDocument is Document { IsModified: true }
                         ? language.Format("ModifiedDocumentName", documentTitle) : documentTitle, product);
@@ -255,7 +282,8 @@ public sealed class MainWindow : Window
             var focusScope = focusPath.Select(control => control.GetValue(CommandScopeProperty))
                 .FirstOrDefault(scope => scope != null);
             Commands.SetContext(focusScope, document?.GetValue(CommandScopeProperty));
-            menuBar.UpdateContext(document?.Title, query, designer, editorActive, editorFocused);
+            menuBar.UpdateContext(document?.GetValue(QueryDocument.StateProperty)?.FileName ?? document?.Title,
+                query, designer, editorActive, editorFocused);
         }
 
         Control? documentFocus = null;
@@ -268,7 +296,7 @@ public sealed class MainWindow : Window
         {
             if (documentFocus?.Focus() == true)
                 return;
-            if (documents?.ActiveDockable is Document { Content: SqlEditor editor } &&
+            if (documents?.ActiveDockable is Document { Content: QueryDocumentView { Editor: var editor } } &&
                 editor.TextArea.Focus())
                 return;
             host.Focus();
@@ -351,6 +379,8 @@ public sealed class MainWindow : Window
         Closed += (_, _) =>
         {
             layout.ExitWindows.Execute(null);
+            foreach (var document in documents?.VisibleDockables?.OfType<Document>() ?? [])
+                _ = document.GetValue(QueryDocument.StateProperty)?.CloseAsync();
             _connection?.Dispose();
         };
         Closing += (_, e) =>
@@ -400,9 +430,11 @@ public sealed class MainWindow : Window
         async Task<bool> OpenConnection(ConnectionProfile profile, string password,
             Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken)
         {
-            var connection = profile.Authentication == ConnectionAuthentication.EntraMfa
-                ? await SqlConnections.OpenEntraAsync(profile, entra, showDeviceCode, cancellationToken)
-                : await SqlConnections.OpenAsync(profile, password, cancellationToken);
+            Func<CancellationToken, Task<Microsoft.Data.SqlClient.SqlConnection>> open = token =>
+                profile.Authentication == ConnectionAuthentication.EntraMfa
+                    ? SqlConnections.OpenEntraAsync(profile, entra, showDeviceCode, token)
+                    : SqlConnections.OpenAsync(profile, password, token);
+            var connection = await open(cancellationToken);
             if (cancellationToken.IsCancellationRequested)
             {
                 await connection.DisposeAsync();
@@ -410,6 +442,7 @@ public sealed class MainWindow : Window
             }
             _connection?.Dispose();
             _connection = connection;
+            ServerConnection = async token => await QuerySession.OpenAsync(profile.Server, open, token);
             return true;
         }
     }
