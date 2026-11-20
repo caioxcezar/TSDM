@@ -1374,6 +1374,18 @@
     <value>TSDM Data</value>
     <comment>Name of the TSDM data component.</comment>
   </data>
+  <data name="AboutSqlClient" xml:space="preserve">
+    <value>SQL client driver</value>
+    <comment>Label for the installed SQL client driver version.</comment>
+  </data>
+  <data name="AboutDotNet" xml:space="preserve">
+    <value>.NET runtime</value>
+    <comment>Label for the active .NET runtime version.</comment>
+  </data>
+  <data name="AboutOperatingSystem" xml:space="preserve">
+    <value>Operating System</value>
+    <comment>Label for the current operating system.</comment>
+  </data>
   <data name="AboutComponentName" xml:space="preserve">
     <value>Component Name</value>
     <comment>About dialog column heading.</comment>

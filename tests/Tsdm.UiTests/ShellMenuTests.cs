@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -143,7 +145,7 @@ public class ShellMenuTests
     }
 
     [AvaloniaFact]
-    public async Task SH002_AboutDisplaysAndCopiesOnlyTsdmComponentVersions()
+    public async Task SH002_AboutDisplaysAndCopiesProductAndEnvironmentDetails()
     {
         var window = new MainWindow();
         window.Show();
@@ -166,12 +168,20 @@ public class ShellMenuTests
                 var copied = await dialog.Clipboard!.TryGetTextAsync();
                 Assert.NotNull(copied);
                 var rows = copied.Split(Environment.NewLine);
-                Assert.Equal(["TSDM", "TSDM Core", "TSDM Data"], rows.Select(row => row.Split('\t')[0]));
+                Assert.Equal(["TSDM", "TSDM Core", "TSDM Data", "SQL client driver", ".NET runtime", "Operating System"],
+                    rows.Select(row => row.Split('\t')[0]));
+                foreach (var row in rows.Take(3))
+                    Assert.True(Version.TryParse(row.Split('\t')[1], out _));
+
+                var driver = typeof(Microsoft.Data.SqlClient.SqlConnection).Assembly;
+                var driverVersion = driver.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
+                Assert.Equal($"SQL client driver\t{driverVersion}", rows[3]);
+                Assert.Equal($".NET runtime\t{RuntimeInformation.FrameworkDescription}", rows[4]);
+                Assert.Equal($"Operating System\t{RuntimeInformation.OSDescription}", rows[5]);
                 foreach (var row in rows)
                 {
                     var cells = row.Split('\t');
                     Assert.Equal(2, cells.Length);
-                    Assert.True(Version.TryParse(cells[1], out _));
                     Assert.Contains(cells[0], text);
                     Assert.Contains(cells[1], text);
                 }

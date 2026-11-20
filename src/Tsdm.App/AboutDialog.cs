@@ -1,9 +1,11 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Microsoft.Data.SqlClient;
 using Tsdm.Core;
 using Tsdm.Data;
 
@@ -26,16 +28,21 @@ internal sealed class AboutDialog : Window
         {
             (language["ProductName"], VersionOf(typeof(AboutDialog).Assembly)),
             (language["AboutCore"], VersionOf(typeof(ConnectionProfile).Assembly)),
-            (language["AboutData"], VersionOf(typeof(SqlConnections).Assembly))
+            (language["AboutData"], VersionOf(typeof(SqlConnections).Assembly)),
+            (language["AboutSqlClient"], PackageVersionOf(typeof(SqlConnection).Assembly)),
+            (language["AboutDotNet"], RuntimeInformation.FrameworkDescription),
+            (language["AboutOperatingSystem"], RuntimeInformation.OSDescription)
         };
 
         var grid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto"),
+            ColumnDefinitions = new ColumnDefinitions("2*,3*"),
             ColumnSpacing = 16,
             RowSpacing = 6
         };
+        for (int row = 0; row <= components.Length; row++)
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+
         var componentHeading = new TextBlock();
         componentHeading.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "AboutComponentName"));
         var versionHeading = new TextBlock();
@@ -45,14 +52,14 @@ internal sealed class AboutDialog : Window
         for (int index = 0; index < components.Length; index++)
         {
             var (name, version) = components[index];
-            AddCell(new TextBlock { Text = name }, index + 1, 0);
-            AddCell(new TextBlock { Text = version }, index + 1, 1);
+            AddCell(new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap }, index + 1, 0);
+            AddCell(new TextBlock { Text = version, TextWrapping = TextWrapping.Wrap }, index + 1, 1);
         }
 
         var product = new TextBlock { FontWeight = FontWeight.Bold };
         product.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ProductName"));
         product.Bind(TextBlock.FontSizeProperty, new DynamicResourceExtension("ProductBannerFontSize"));
-        var caption = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        var caption = new TextBlock { TextWrapping = TextWrapping.Wrap };
         caption.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "AboutCopyCaption"));
         var copy = new Button { Name = "CopyInfo" };
         copy.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "AboutCopyInfo"));
@@ -95,6 +102,10 @@ internal sealed class AboutDialog : Window
             grid.Children.Add(cell);
         }
     }
+
+    private static string PackageVersionOf(Assembly assembly) =>
+        assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
+        ?? VersionOf(assembly);
 
     private static string VersionOf(Assembly assembly) =>
         assembly.GetName().Version?.ToString(3) ?? "";
