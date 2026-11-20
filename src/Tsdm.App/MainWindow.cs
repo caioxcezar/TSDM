@@ -27,6 +27,17 @@ public sealed class MainWindow : Window
     internal static readonly AttachedProperty<QueryWindowTitle?> QueryTitleProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, Document, QueryWindowTitle?>("QueryTitle");
 
+    internal static readonly AttachedProperty<bool> IsTableDesignerProperty =
+        AvaloniaProperty.RegisterAttached<MainWindow, Document, bool>("IsTableDesigner");
+
+    internal static readonly AttachedProperty<bool> IsTextEditorProperty =
+        AvaloniaProperty.RegisterAttached<MainWindow, Control, bool>("IsTextEditor");
+
+    internal static readonly AttachedProperty<CommandScope?> CommandScopeProperty =
+        AvaloniaProperty.RegisterAttached<MainWindow, AvaloniaObject, CommandScope?>("CommandScope");
+
+    internal System.Collections.ObjectModel.ObservableCollection<string> RecentFiles { get; } = [];
+
     public MainWindow(WindowLayoutStore? store = null, SettingsStore? settings = null)
     {
         var app = Application.Current as DesktopApp;
@@ -49,15 +60,26 @@ public sealed class MainWindow : Window
         var host = new DockControl { Factory = factory, Layout = layout, Focusable = true };
         host.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "DocumentWorkspace"));
         var shell = new DockPanel();
-        if (app != null)
+        Commands.Global.Register("ConnectObjectExplorer", OpenConnectMenu);
+        Commands.Global.Register("Exit", Close);
+        var previousWindowState = WindowState.Normal;
+        Commands.Global.Register("FullScreen", () =>
         {
-            var menuBar = new ThemeMenu(app, ShowConnectDialog);
-            DockPanel.SetDock(menuBar, Avalonia.Controls.Dock.Top);
-            shell.Children.Add(menuBar);
-        }
-        var connect = new Button();
+            if (WindowState == WindowState.FullScreen)
+                WindowState = previousWindowState;
+            else
+            {
+                previousWindowState = WindowState;
+                WindowState = WindowState.FullScreen;
+            }
+        });
+        Commands.Global.Register("CloseIdleConnections", SqlConnections.ClearIdlePools);
+        var menuBar = new ShellMenu(language, app, Commands);
+        DockPanel.SetDock(menuBar, Avalonia.Controls.Dock.Top);
+        shell.Children.Add(menuBar);
+        RecentFiles.CollectionChanged += (_, _) => menuBar.SetRecentFiles(RecentFiles);
+        var connect = new Button { Command = Commands["ConnectObjectExplorer"] };
         connect.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "ConnectAction"));
-        connect.Click += async (_, _) => await ShowConnectDialog();
         var toolbar = new Border { Classes = { "toolbar" }, Child = connect };
         toolbar.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "StandardToolbar"));
         DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Top);
@@ -76,6 +98,16 @@ public sealed class MainWindow : Window
 
         var documents = (DocumentDock?)factory.FindDockable(layout, dockable => dockable.Id == "documents");
         AvaloniaObject? activeDocument = null;
+        Control? focusedControl = null;
+        AddHandler(GotFocusEvent, (_, args) =>
+        {
+            if (args.Source is Control control && control is not MenuItem and not Menu
+                && control.FindAncestorOfType<MenuItem>() == null)
+            {
+                focusedControl = control;
+                UpdateMenu();
+            }
+        }, handledEventsToo: true);
         if (documents != null)
             documents.PropertyChanged += DocumentSelectionChanged;
         language.PropertyChanged += LanguageChanged;
@@ -101,7 +133,8 @@ public sealed class MainWindow : Window
 
         void DocumentTitleChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
         {
-            if (args.Property == QueryTitleProperty || args.Property == Dock.Model.Avalonia.Core.DockableBase.TitleProperty)
+            if (args.Property == QueryTitleProperty || args.Property == IsTableDesignerProperty
+                || args.Property == CommandScopeProperty || args.Property == Dock.Model.Avalonia.Core.DockableBase.TitleProperty)
                 UpdateTitle();
         }
 
@@ -123,12 +156,30 @@ public sealed class MainWindow : Window
                     activeDocument.PropertyChanged += DocumentTitleChanged;
             }
 
+            UpdateMenu();
             var product = language[title];
             var documentTitle = documents?.ActiveDockable?.Title;
             Title = activeDocument is Document document && document.GetValue(QueryTitleProperty) is { } query
                 ? language.Format(query.Modified ? "ModifiedQueryWindowTitle" : "QueryWindowTitle",
                     documentTitle!, query.Server, query.Database, product)
                 : string.IsNullOrEmpty(documentTitle) ? product : language.Format("DocumentWindowTitle", documentTitle, product);
+        }
+
+        void UpdateMenu()
+        {
+            var document = activeDocument as Document;
+            var designer = document?.GetValue(IsTableDesignerProperty) == true;
+            var query = !designer && document?.GetValue(QueryTitleProperty) != null;
+            var focusPath = TopLevel.GetTopLevel(focusedControl) == this
+                ? focusedControl!.GetSelfAndVisualAncestors().OfType<Control>().ToArray()
+                : [];
+            var editorFocused = focusPath.Any(control => control is TextBox || control.GetValue(IsTextEditorProperty));
+            var editorActive = query || editorFocused ||
+                document?.Content is Control editor && (editor is TextBox || editor.GetValue(IsTextEditorProperty));
+            var focusScope = focusPath.Select(control => control.GetValue(CommandScopeProperty))
+                .FirstOrDefault(scope => scope != null);
+            Commands.SetContext(focusScope, document?.GetValue(CommandScopeProperty));
+            menuBar.UpdateContext(document?.Title, query, designer, editorActive, editorFocused);
         }
 
         Control? documentFocus = null;
@@ -166,6 +217,8 @@ public sealed class MainWindow : Window
                 Console.Error.WriteLine(language.Format("LayoutSaveError", ex.Message));
             }
         };
+
+        async void OpenConnectMenu() => await ShowConnectDialog();
 
         Task ShowConnectDialog()
         {

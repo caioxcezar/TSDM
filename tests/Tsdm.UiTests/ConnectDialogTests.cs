@@ -20,7 +20,7 @@ public class ConnectDialogTests
         owner.Show();
         try
         {
-            Find<MenuItem>(owner, "ConnectObjectExplorer").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Find<MenuItem>(owner, "ConnectObjectExplorer").Command!.Execute(null);
             var dialog = Assert.IsType<ConnectDialog>(Assert.Single(owner.OwnedWindows));
             var serverType = Find<ComboBox>(dialog, "ServerType");
             Assert.False(serverType.IsEnabled);

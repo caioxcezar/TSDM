@@ -2,16 +2,18 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Tsdm.Core;
 
 namespace Tsdm.App;
 
-internal sealed class ThemeMenu : Border
+internal sealed partial class ShellMenu
 {
-    public ThemeMenu(DesktopApp app, Func<Task> showConnectDialog)
+    private MenuItem CreateThemeMenu(DesktopApp? app, CommandRegistry commands)
     {
-        Classes.Add("menuBar");
-        var theme = new MenuItem();
-        theme.Bind(MenuItem.HeaderProperty, LocExtension.Bind(app.Language, "ThemeMenu"));
+        var theme = new MenuItem { Name = "ThemeMenu" };
+        theme.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "ThemeMenu"));
+        if (app == null)
+            return theme;
         foreach (var palette in app.Palettes)
         {
             var swatch = new Border
@@ -46,17 +48,7 @@ internal sealed class ThemeMenu : Border
             }
         };
 
-        var menu = new Menu { Classes = { "shell" } };
-        var tools = new MenuItem { Name = "ToolsMenu", Items = { theme } };
-        tools.Bind(MenuItem.HeaderProperty, LocExtension.Bind(app.Language, "ToolsMenu"));
-        var connect = new MenuItem { Name = "ConnectObjectExplorer" };
-        connect.Bind(MenuItem.HeaderProperty, LocExtension.Bind(app.Language, "ConnectObjectExplorer"));
-        connect.Click += async (_, _) => await showConnectDialog();
-        var file = new MenuItem { Items = { connect } };
-        file.Bind(MenuItem.HeaderProperty, LocExtension.Bind(app.Language, "FileMenu"));
-        menu.Items.Add(file);
-        menu.Items.Add(tools);
-        Child = menu;
+        return theme;
 
         MenuItem CreateItem(ThemeVariant variant, Border? icon)
         {
@@ -68,7 +60,9 @@ internal sealed class ThemeMenu : Border
                 GroupName = "ShellTheme",
                 IsChecked = variant == app.SelectedTheme
             };
-            item.Click += (_, _) => app.SelectTheme(variant);
+            var command = "Theme." + variant.Key;
+            commands.Global.Register(command, () => app.SelectTheme(variant));
+            item.Command = commands[command];
             return item;
         }
     }

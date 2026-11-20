@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
-using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Styling;
@@ -27,7 +26,7 @@ public class ThemeTests
         {
             var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
             var tools = Assert.Single(menu.Items.Cast<MenuItem>(), item => item.Name == "ToolsMenu");
-            var theme = Assert.IsType<MenuItem>(Assert.Single(tools.Items));
+            var theme = Assert.Single(tools.Items.OfType<MenuItem>(), item => item.Name == "ThemeMenu");
             var items = theme.Items.Cast<MenuItem>().ToArray();
             Assert.Equal("Light", items[0].Header);
             Assert.Equal("Dark", items[1].Header);
@@ -36,7 +35,7 @@ public class ThemeTests
             Window? dialog = null;
             try
             {
-                items[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                items[0].Command!.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var documents = Assert.Single(window.GetVisualDescendants().OfType<DocumentControl>());
@@ -50,13 +49,13 @@ public class ThemeTests
                 var lightWell = Assert.IsAssignableFrom<ISolidColorBrush>(well.Background).Color;
                 var lightTree = Assert.IsAssignableFrom<ISolidColorBrush>(tree.Background).Color;
 
-                items[1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                items[1].Command!.Execute(null);
                 Assert.Equal(ThemeVariant.Dark, window.ActualThemeVariant);
                 Assert.Equal(ThemeVariant.Dark, dialog.ActualThemeVariant);
                 Assert.NotEqual(lightWell, Assert.IsAssignableFrom<ISolidColorBrush>(well.Background).Color);
                 Assert.NotEqual(lightTree, Assert.IsAssignableFrom<ISolidColorBrush>(tree.Background).Color);
 
-                items[^1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                items[^1].Command!.Execute(null);
                 Assert.Equal(ThemeVariant.Default, app.RequestedThemeVariant);
             }
             finally

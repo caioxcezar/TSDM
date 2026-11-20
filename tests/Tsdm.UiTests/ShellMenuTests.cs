@@ -1,0 +1,171 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+using Dock.Avalonia.Controls;
+using Dock.Model.Avalonia.Controls;
+using Tsdm.App;
+using Tsdm.Core;
+using Xunit;
+
+namespace Tsdm.UiTests;
+
+public class ShellMenuTests
+{
+    [AvaloniaFact]
+    public void SH002_ActiveDocumentSelectsTheContextMenu()
+    {
+        WithWindow((window, menu) =>
+        {
+            Assert.Equal(["File", "Edit", "View", "Tools", "Window", "Help"], VisibleMenuNames(menu));
+            var query = new Document { Id = "query", Title = "SQLQuery1.sql" };
+            query.SetValue(MainWindow.QueryTitleProperty, new QueryWindowTitle("server", "database", false));
+            Activate(window, query);
+            Assert.Equal(["File", "Edit", "View", "Query", "Tools", "Window", "Help"], VisibleMenuNames(menu));
+
+            var designer = new Document { Id = "designer", Title = "Customers" };
+            designer.SetValue(MainWindow.IsTableDesignerProperty, true);
+            Activate(window, designer);
+            Assert.Equal(["File", "Edit", "View", "Table Designer", "Tools", "Window", "Help"], VisibleMenuNames(menu));
+        });
+    }
+
+    [AvaloniaFact]
+    public void SH002_FileMenuOrderAndRecentFilesFollowTheCurrentList()
+    {
+        WithWindow((window, menu) =>
+        {
+            var file = Find(menu, "FileMenu");
+            string[] expected = ["Connect Object Explorer...", "Disconnect Object Explorer", "---",
+                "New", "Open", "---", "Close", "Close Solution", "---", "Save", "Save As...", "Save All",
+                "---", "Page Setup...", "Print...", "---", "Exit"];
+            Assert.Equal(expected, VisibleMenuNames(file));
+
+            const string path = "/tmp/my_query.sql";
+            object? opened = null;
+            window.Commands.Global.RegisterParameterized("OpenRecentFile", value => opened = value);
+            window.RecentFiles.Add(path);
+            Assert.Equal([.. expected[..^1], "Recent Files", "---", "Exit"], VisibleMenuNames(file));
+            var recent = Assert.IsType<MenuItem>(Assert.Single(Find(file, "RecentFiles").Items));
+            Assert.True(recent.Command!.CanExecute(recent.CommandParameter));
+            recent.Command.Execute(recent.CommandParameter);
+            Assert.Equal(path, opened);
+
+            window.RecentFiles.Clear();
+            Assert.Equal(expected, VisibleMenuNames(file));
+        });
+    }
+
+    [AvaloniaFact]
+    public void SH002_RefreshIsHiddenWhileTextEditorHasFocus()
+    {
+        WithWindow((window, menu) =>
+        {
+            var refresh = Find(Find(menu, "ViewMenu"), "Refresh");
+            Assert.True(refresh.IsVisible);
+            Assert.Equal(Key.F5, refresh.InputGesture?.Key);
+            var editor = new TextBox();
+            var button = new Button();
+            Assert.IsType<DockPanel>(window.Content).Children.Insert(1,
+                new StackPanel { Children = { editor, button } });
+            window.UpdateLayout();
+            Assert.True(editor.Focus());
+            Assert.False(refresh.IsVisible);
+            Assert.True(button.Focus());
+            Assert.True(refresh.IsVisible);
+        });
+    }
+
+    [AvaloniaFact]
+    public void SH002_SaveTracksTheActiveDocumentAndUsesItsCommandScope()
+    {
+        WithWindow((window, menu) =>
+        {
+            var save = Find(Find(menu, "FileMenu"), "SaveDocument");
+            Assert.Equal("Save", save.Header);
+            Assert.False(save.Command!.CanExecute(null));
+
+            var scope = new CommandScope();
+            var saved = false;
+            scope.Register("SaveDocument", () => saved = true);
+            var query = new Document { Id = "query", Title = "SQLQuery1.sql" };
+            query.SetValue(MainWindow.CommandScopeProperty, scope);
+            Activate(window, query);
+            Assert.Equal("Save SQLQuery1.sql", save.Header);
+            Assert.True(save.Command.CanExecute(null));
+            save.Command.Execute(null);
+            Assert.True(saved);
+
+            query.Title = "Renamed.sql";
+            Assert.Equal("Save Renamed.sql", save.Header);
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            host.Factory!.RemoveDockable(query, collapse: true);
+            Assert.Equal("Save", save.Header);
+            Assert.False(save.Command.CanExecute(null));
+        });
+    }
+
+    [AvaloniaFact]
+    public void SH002_PhaseTwoActionsRemainVisibleAndDisabled()
+    {
+        WithWindow((window, menu) =>
+        {
+            var query = new Document { Id = "query", Title = "SQLQuery1.sql" };
+            query.SetValue(MainWindow.QueryTitleProperty, new QueryWindowTitle("server", "database", false));
+            Activate(window, query);
+            string[] keys = ["CloseSolution", "NewProject", "OpenProject", "MergeExtendedEvents",
+                "FindInFiles", "ReplaceInFiles", "FormatSql", "SurroundWith", "InsertSnippet",
+                "RegisteredServers", "TemplateExplorer", "SolutionExplorer", "TemplateParameters",
+                "EstimatedPlan", "ActualPlan", "LiveStatistics", "SqlCmdMode", "SnippetsManager"];
+            foreach (var key in keys)
+            {
+                var item = Find(menu, key);
+                Assert.True(item.IsVisible, key);
+                Assert.False(item.Command!.CanExecute(null), key);
+            }
+        });
+    }
+
+    private static void WithWindow(Action<MainWindow, Menu> test)
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            test(window, Assert.Single(window.GetVisualDescendants().OfType<Menu>()));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void Activate(MainWindow window, Document document)
+    {
+        var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+        var factory = host.Factory!;
+        var dock = Assert.IsType<DocumentDock>(factory.FindDockable(host.Layout!, item => item.Id == "documents"));
+        factory.AddDockable(dock, document);
+        factory.SetActiveDockable(document);
+    }
+
+    private static MenuItem Find(ItemsControl menu, string name) =>
+        Assert.Single(Items(menu), item => item.Name == name);
+
+    private static IEnumerable<MenuItem> Items(ItemsControl menu)
+    {
+        foreach (var item in menu.Items.OfType<MenuItem>())
+        {
+            yield return item;
+            foreach (var child in Items(item))
+                yield return child;
+        }
+    }
+
+    private static string[] VisibleMenuNames(ItemsControl menu) => menu.Items.OfType<Control>()
+        .Where(item => item.IsVisible)
+        .Select(item => item is MenuItem action
+            ? ((string)action.Header!).Replace("_", "", StringComparison.Ordinal)
+            : "---")
+        .ToArray();
+}
