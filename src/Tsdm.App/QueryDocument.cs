@@ -52,6 +52,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         language.PropertyChanged += LanguageChanged;
         UpdateTitle();
         editor.TextChanged += (_, _) => UpdateModified();
+        editor.RegisterCommands(new CommandScope(), commands, refreshCommands);
         commands.Register("SaveDocument", async () => await SaveAsync());
         commands.Register("SaveDocumentAs", async () => await SaveAsync(saveAs: true));
         commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => Session != null && !IsExecuting);
@@ -59,7 +60,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     }
 
     /// <summary>Runs the editor text as one batch. Batch splitting and selection handling
-    /// belong to the execute flow (QE-003).</summary>
+    /// belong to the execute flow (QE-003). The editor stays editable while the batch runs;
+    /// the batch keeps the text captured here (QE-002 §7).</summary>
     internal Task ExecuteAsync()
     {
         if (Session is not { } current || IsExecuting || IsClosed)
@@ -225,6 +227,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
             _file = file;
             _savedText = text;
+            editor.ChangeBar.MarkSaved();
             UpdateTitle();
             UpdateModified();
             return !tab.IsModified;

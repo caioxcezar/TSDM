@@ -170,6 +170,41 @@ public class QueryDocumentTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public async Task QE002_TextCanBeEditedWhileQueryIsExecuting()
+    {
+        var release = new TaskCompletionSource();
+        var session = new FakeQuerySession { OnExecute = _ => release.Task };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            var editor = Assert.IsType<QueryDocumentView>(tab.Content).Editor;
+            editor.Text = "SELECT 1;";
+            editor.CaretOffset = editor.Text.Length;
+            var running = State(tab).ExecuteAsync();
+            Update(window);
+            Assert.True(State(tab).IsExecuting);
+            Assert.False(editor.IsReadOnly);
+
+            editor.TextArea.Focus();
+            foreach (var character in "\nSELECT 2;")
+                window.KeyTextInput(character.ToString());
+            Update(window);
+            Assert.Equal("SELECT 1;\nSELECT 2;", editor.Text.ReplaceLineEndings("\n"));
+            Assert.True(editor.CanUndo);
+
+            release.SetResult();
+            await running;
+            Update(window);
+            Assert.Equal("SELECT 1;", session.LastSql);
+            Assert.Equal("SELECT 1;\nSELECT 2;", editor.Text.ReplaceLineEndings("\n"));
+            Assert.False(State(tab).IsExecuting);
+        }
+        finally { window.Close(); }
+    }
+
     private static QueryDocument State(Document tab) => tab.GetValue(QueryDocument.StateProperty)!;
 
     private static void PressNewQuery(MainWindow window) =>

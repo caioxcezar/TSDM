@@ -32,7 +32,7 @@ internal static class ThemeCatalog
             "DockSurfaceHeaderActiveBrush", "TreeViewItemBackgroundSelected", "TreeViewItemBackgroundSelectedPointerOver",
             "MenuFlyoutItemBackgroundPressed"]),
         ("Hover", ["HoverBrush", "DockTabHoverBackgroundBrush", "DockChromeButtonHoverBackgroundBrush",
-            "MenuFlyoutItemBackgroundPointerOver", "TreeViewItemBackgroundPointerOver"]),
+            "MenuFlyoutItemBackgroundPointerOver", "TreeViewItemBackgroundPointerOver", "EditorCurrentLineBrush"]),
         ("ScrollThumb", ["ScrollThumbBrush"]),
         ("Keyword", ["SqlKeywordBrush"]),
         ("String", ["SqlStringBrush"]),
