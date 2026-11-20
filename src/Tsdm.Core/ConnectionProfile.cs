@@ -1,6 +1,14 @@
 namespace Tsdm.Core;
 
-public enum ConnectionAuthentication { SqlLogin, EntraMfa }
+public enum ConnectionAuthentication
+{
+    SqlLogin,
+    EntraMfa,
+    EntraPassword,
+    EntraServicePrincipal,
+    EntraManagedIdentity,
+    EntraDefault
+}
 
 public enum ConnectionEncryption { Mandatory, Optional, Strict }
 

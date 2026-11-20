@@ -45,10 +45,13 @@ internal sealed class ConnectDialog : Window
         var server = new TextBox { Name = "ServerName" };
         var authentication = new ComboBox { Name = "Authentication" };
         AddChoice(authentication, "ConnectionKerberos");
-        AddChoice(authentication, "ConnectionSqlAuthentication");
-        AddChoice(authentication, "ConnectionEntraMfa");
-        var sqlChoice = authentication.Items[1];
-        var entraChoice = authentication.Items[2];
+        var sqlChoice = AddChoice(authentication, "ConnectionSqlAuthentication");
+        sqlChoice.Tag = ConnectionAuthentication.SqlLogin;
+        AddChoice(authentication, "ConnectionEntraMfa").Tag = ConnectionAuthentication.EntraMfa;
+        AddChoice(authentication, "ConnectionEntraPassword").Tag = ConnectionAuthentication.EntraPassword;
+        AddChoice(authentication, "ConnectionEntraServicePrincipal").Tag = ConnectionAuthentication.EntraServicePrincipal;
+        AddChoice(authentication, "ConnectionEntraManagedIdentity").Tag = ConnectionAuthentication.EntraManagedIdentity;
+        AddChoice(authentication, "ConnectionEntraDefault").Tag = ConnectionAuthentication.EntraDefault;
         var login = new TextBox { Name = "Login" };
         var password = new TextBox { Name = "Password", PasswordChar = '●' };
         password.CopyingToClipboard += (_, e) => e.Handled = true;
@@ -141,50 +144,71 @@ internal sealed class ConnectDialog : Window
         };
         Content = body;
 
-        bool UsesSqlLogin() => ReferenceEquals(authentication.SelectedItem, sqlChoice);
-        bool UsesEntra() => ReferenceEquals(authentication.SelectedItem, entraChoice);
-        void UpdateConnect() => connect.IsEnabled = !string.IsNullOrWhiteSpace(server.Text) &&
-            (UsesEntra() || (UsesSqlLogin() && !string.IsNullOrWhiteSpace(login.Text)));
+        ConnectionAuthentication? SelectedAuthentication() =>
+            (authentication.SelectedItem as ComboBoxItem)?.Tag as ConnectionAuthentication?;
 
-        string? sqlLogin = null;
-        string? entraHint = null;
-        var previousChoice = sqlChoice;
+        static bool AcceptsPassword(ConnectionAuthentication? mode) =>
+            mode is ConnectionAuthentication.SqlLogin or ConnectionAuthentication.EntraPassword
+                or ConnectionAuthentication.EntraServicePrincipal;
+
+        void UpdateConnect()
+        {
+            var mode = SelectedAuthentication();
+            connect.IsEnabled = mode.HasValue && !string.IsNullOrWhiteSpace(server.Text) &&
+                (!AcceptsPassword(mode) || !string.IsNullOrWhiteSpace(login.Text)) &&
+                (mode is not (ConnectionAuthentication.EntraPassword or ConnectionAuthentication.EntraServicePrincipal)
+                    || !string.IsNullOrEmpty(password.Text));
+        }
+
+        var loginInputs = new Dictionary<ConnectionAuthentication, string?>();
+        var passwordInputs = new Dictionary<ConnectionAuthentication, string?>();
+        ConnectionAuthentication? previousMode = null;
         authentication.SelectionChanged += (_, _) =>
         {
-            if (ReferenceEquals(previousChoice, sqlChoice))
-                sqlLogin = login.Text;
-            else if (ReferenceEquals(previousChoice, entraChoice))
-                entraHint = login.Text;
+            if (previousMode is { } previous)
+            {
+                loginInputs[previous] = login.Text;
+                if (AcceptsPassword(previous))
+                    passwordInputs[previous] = password.Text;
+            }
 
-            var usesSqlLogin = UsesSqlLogin();
-            previousChoice = authentication.SelectedItem;
-            login.Text = usesSqlLogin ? sqlLogin : ReferenceEquals(previousChoice, entraChoice) ? entraHint : null;
-            var loginKey = usesSqlLogin ? "ConnectionLogin" : "ConnectionUserName";
+            var mode = SelectedAuthentication();
+            previousMode = mode;
+            login.Text = mode.HasValue ? loginInputs.GetValueOrDefault(mode.Value) : null;
+            password.Text = mode.HasValue ? passwordInputs.GetValueOrDefault(mode.Value) : null;
+            var loginKey = mode switch
+            {
+                ConnectionAuthentication.SqlLogin => "ConnectionLogin",
+                ConnectionAuthentication.EntraManagedIdentity => "ConnectionUserAssignedIdentity",
+                _ => "ConnectionUserName"
+            };
             loginLabel!.Bind(TextBlock.TextProperty, LocExtension.Bind(language, loginKey));
             login.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, loginKey));
-            login.IsEnabled = !ReferenceEquals(authentication.SelectedItem, authentication.Items[0]);
-            password.IsEnabled = usesSqlLogin;
+            login.IsEnabled = mode.HasValue;
+            password.IsEnabled = AcceptsPassword(mode);
             UpdateConnect();
         };
         authentication.SelectedItem = sqlChoice;
         server.TextChanged += (_, _) => UpdateConnect();
         login.TextChanged += (_, _) => UpdateConnect();
+        password.TextChanged += (_, _) => UpdateConnect();
         Opened += (_, _) => server.Focus();
 
         connect.Click += async (_, _) =>
         {
-            if (!form.IsEnabled || !connect.IsEnabled)
+            if (!form.IsEnabled || !connect.IsEnabled || SelectedAuthentication() is not { } mode)
                 return;
 
-            var profile = new ConnectionProfile(server.Text!.Trim(), (UsesEntra() ? login.Text?.Trim() : login.Text) ?? "")
+            var userName = mode == ConnectionAuthentication.SqlLogin ? login.Text : login.Text?.Trim();
+            var profile = new ConnectionProfile(server.Text!.Trim(), userName ?? "")
             {
-                Authentication = UsesEntra() ? ConnectionAuthentication.EntraMfa : ConnectionAuthentication.SqlLogin,
+                Authentication = mode,
                 Encryption = SelectedEncryption(),
                 TrustServerCertificate = trust.IsChecked == true,
                 HostNameInCertificate = host.IsEnabled ? host.Text?.Trim() ?? "" : ""
             };
             using var cancellation = new CancellationTokenSource();
-            if (UsesEntra())
+            if (mode != ConnectionAuthentication.SqlLogin)
                 entraAttempt = cancellation;
             void CancelRequest(object? sender, EventArgs args) => cancellation.Cancel();
             Closed += CancelRequest;
@@ -192,7 +216,7 @@ internal sealed class ConnectDialog : Window
             connect.IsEnabled = false;
             try
             {
-                var opened = await openConnection(profile, UsesSqlLogin() ? password.Text ?? "" : "",
+                var opened = await openConnection(profile, AcceptsPassword(mode) ? password.Text ?? "" : "",
                     ShowDeviceCode, cancellation.Token);
                 if (opened && IsVisible)
                     Close();
