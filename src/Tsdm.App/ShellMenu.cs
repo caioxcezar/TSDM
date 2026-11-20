@@ -1,0 +1,351 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Tsdm.Core;
+
+namespace Tsdm.App;
+
+internal sealed partial class ShellMenu : Border
+{
+    private readonly Localizer _language;
+    private readonly MenuItem _query;
+    private readonly MenuItem _designer;
+    private readonly MenuItem _save;
+    private readonly MenuItem _saveAs;
+    private readonly MenuItem _goToLine;
+    private readonly MenuItem _insertFileAsText;
+    private readonly MenuItem _refresh;
+    private readonly Separator _refreshSeparator;
+    private readonly MenuItem _recent;
+    private readonly Separator _recentSeparator;
+    private readonly CommandRegistry _commands;
+
+    internal ShellMenu(Localizer language, DesktopApp? app, CommandRegistry commands)
+    {
+        _language = language;
+        _commands = commands;
+        Classes.Add("menuBar");
+        var save = Action("SaveDocument", "Ctrl+S");
+        var saveAs = Action("SaveDocumentAs");
+        var goToLine = Action("GoToLine", "Ctrl+G");
+        var insertFileAsText = Action("InsertFileAsText");
+        var refresh = Action("Refresh", "F5");
+        var refreshSeparator = new Separator();
+        var recent = Branch("RecentFiles");
+        var recentSeparator = new Separator();
+        var fileMenu = Branch("FileMenu",
+            Action("ConnectObjectExplorer"),
+            Action("DisconnectObjectExplorer"),
+            new Separator(),
+            Branch("NewMenu",
+                Action("NewProject", "Ctrl+Shift+N"),
+                new Separator(),
+                Action("NewFile", "Ctrl+Alt+N"),
+                new Separator(),
+                Action("NewQuery", "Ctrl+N"),
+                Action("DatabaseEngineQuery")),
+            Branch("OpenMenu",
+                Action("OpenProject", "Ctrl+Shift+O"),
+                Action("MergeExtendedEvents"),
+                new Separator(),
+                Action("OpenFile", "Ctrl+O"),
+                new Separator(),
+                Action("OpenFileNewConnection"),
+                Action("OpenFileDisconnected")),
+            new Separator(),
+            Action("CloseDocument"),
+            Action("CloseSolution"),
+            new Separator(),
+            save,
+            saveAs,
+            Action("SaveAll", "Ctrl+Shift+S"),
+            new Separator(),
+            Action("PageSetup"),
+            Action("Print"),
+            new Separator(),
+            recent,
+            recentSeparator,
+            Action("Exit", "Alt+F4"));
+        var editMenu = Branch("EditMenu",
+            Branch("GoToMenu",
+                goToLine,
+                Action("NextIssue", "Alt+PageDown"),
+                Action("PreviousIssue", "Alt+PageUp"),
+                new Separator(),
+                Action("LastEdit", "Ctrl+Shift+Back")),
+            Branch("FindMenu",
+                Action("QuickFind", "Ctrl+F"),
+                Action("QuickReplace", "Ctrl+H"),
+                Action("FindInFiles"),
+                Action("ReplaceInFiles", "Ctrl+Shift+H")),
+            new Separator(),
+            Action("Undo", "Ctrl+Z"),
+            Action("Redo", "Ctrl+Y"),
+            new Separator(),
+            Action("Cut", "Ctrl+X"),
+            Action("Copy", "Ctrl+C"),
+            Action("Paste", "Ctrl+V"),
+            Action("Duplicate"),
+            Action("Delete", "Delete"),
+            new Separator(),
+            Action("SelectAll", "Ctrl+A"),
+            new Separator(),
+            insertFileAsText,
+            Branch("AdvancedMenu",
+                Action("FormatSql"),
+                Action("Tabify"),
+                Action("Untabify"),
+                Action("Uppercase", "Ctrl+Shift+U"),
+                Action("Lowercase", "Ctrl+Shift+L"),
+                Action("MoveLinesUp", "Alt+Up"),
+                Action("MoveLinesDown", "Alt+Down"),
+                Action("DeleteWhitespace"),
+                Action("ExpandSelection"),
+                Action("ViewWhitespace"),
+                Action("WordWrap"),
+                Action("IncrementalSearch", "Ctrl+I"),
+                Action("ToggleLineComment", "Ctrl+OemQuestion"),
+                Action("ToggleBlockComment", "Ctrl+Shift+OemQuestion"),
+                Action("SortLines"),
+                Action("JoinLines"),
+                Action("NextSubword", "Ctrl+Alt+Right"),
+                Action("PreviousSubword", "Ctrl+Alt+Left"),
+                Action("ExpandToLine", "Shift+Alt+E"),
+                Action("CommentSelection"),
+                Action("UncommentSelection"),
+                Action("IncreaseIndent"),
+                Action("DecreaseIndent"),
+                Branch("EndOfLineMenu",
+                    Action("CrLf"),
+                    Action("Lf")),
+                Branch("IndentationMenu",
+                    Action("Tabs"),
+                    Action("Spaces")),
+                Branch("EncodingMenu",
+                    Action("Utf8Bom"),
+                    Action("Utf8"),
+                    Action("Utf16Le"),
+                    Action("Utf16Be"),
+                    Action("Windows1252"))),
+            Branch("BookmarksMenu",
+                Action("ToggleBookmark"),
+                Action("EnableAllBookmarks"),
+                Action("EnableBookmark"),
+                Action("PreviousBookmark"),
+                Action("NextBookmark"),
+                Action("ClearBookmarks"),
+                new Separator(),
+                Action("PreviousDocumentBookmark"),
+                Action("NextDocumentBookmark"),
+                Action("ClearDocumentBookmarks")),
+            Branch("OutliningMenu",
+                Action("ToggleOutlining"),
+                Action("ToggleAllOutlining"),
+                Action("StopOutlining"),
+                Action("StopHiding")),
+            Branch("IntelliSenseMenu",
+                Action("ListMembers", "Ctrl+J"),
+                Action("ParameterInfo", "Ctrl+Shift+Space"),
+                Action("QuickInfo"),
+                Action("CompleteWord", "Ctrl+Space"),
+                Action("SwitchCompletion", "Ctrl+Alt+Space"),
+                Action("RefreshCache", "Ctrl+Shift+R"),
+                new Separator(),
+                Action("SurroundWith"),
+                Action("InsertSnippet")),
+            Branch("MultipleCaretsMenu",
+                Action("NextCaret"),
+                Action("AllCarets"),
+                Action("RemoveCaret"),
+                Action("MoveCaret"),
+                Action("RotateCaretDown"),
+                Action("RotateCaretUp")));
+        var viewMenu = Branch("ViewMenu",
+            Action("ObjectExplorer", "F8"),
+            Action("ObjectExplorerDetails", "F7"),
+            Action("RegisteredServers", "Ctrl+Alt+G"),
+            Action("TemplateExplorer", "Ctrl+Alt+T"),
+            new Separator(),
+            Action("SolutionExplorer", "Ctrl+Alt+L"),
+            new Separator(),
+            Action("BookmarksWindow"),
+            new Separator(),
+            Action("ErrorList"),
+            Action("Output", "Ctrl+Alt+O"),
+            new Separator(),
+            Branch("PresenterMenu",
+                Action("PresenterMode", "Ctrl+Shift+F5"),
+                Action("PresenterSettings"),
+                Action("ResetPresenterFonts")),
+            Branch("ToolbarsMenu",
+                Action("SqlEditorToolbar"),
+                Action("StandardToolbarVisibility"),
+                Action("TableDesignerToolbar"),
+                Action("TextEditorToolbar")),
+            Action("FullScreen", "Shift+Alt+Enter"),
+            new Separator(),
+            Action("NavigateBackward", "Ctrl+OemMinus"),
+            Action("NavigateForward", "Ctrl+Shift+OemMinus"),
+            new Separator(),
+            Action("PropertiesWindow", "F4"),
+            refreshSeparator,
+            refresh);
+        var queryMenu = Branch("QueryMenu",
+            Branch("QueryConnectionMenu",
+                Action("ConnectQuery"),
+                Action("DisconnectQuery"),
+                Action("DisconnectAllQueries"),
+                Action("ChangeConnection")),
+            new Separator(),
+            Action("OpenServerInExplorer", "Alt+F8"),
+            Action("TemplateParameters", "Ctrl+Shift+M"),
+            new Separator(),
+            Action("ExecuteQuery", "F5"),
+            Action("CancelQuery", "Alt+Pause"),
+            Action("ParseQuery", "Ctrl+F5"),
+            Action("EstimatedPlan", "Ctrl+L"),
+            Action("IntelliSenseEnabled"),
+            new Separator(),
+            Action("ActualPlan", "Ctrl+M"),
+            Action("LiveStatistics"),
+            Action("ClientStatistics", "Shift+Alt+S"),
+            Action("ResetClientStatistics"),
+            new Separator(),
+            Action("SqlCmdMode"),
+            new Separator(),
+            Branch("ResultsToMenu",
+                Action("ResultsText", "Ctrl+T"),
+                Action("ResultsGrid", "Ctrl+D"),
+                Action("ResultsFile", "Ctrl+Shift+F")),
+            new Separator(),
+            Action("QueryOptions"));
+        var tableDesignerMenu = Branch("TableDesignerMenu",
+            Action("PrimaryKey"),
+            Action("InsertColumn"),
+            Action("DeleteColumn"),
+            new Separator(),
+            Action("Relationships"),
+            Action("IndexesKeys"),
+            Action("FulltextIndex"),
+            Action("XmlIndexes"),
+            Action("CheckConstraints"),
+            Action("SpatialIndexes"),
+            new Separator(),
+            Action("GenerateChangeScript"));
+        var toolsMenu = Branch("ToolsMenu",
+            Action("SnippetsManager"),
+            new Separator(),
+            CreateThemeMenu(app, commands),
+            Branch("EditorAppearanceMenu",
+                Action("MatchTheme"),
+                Action("EditorLight"),
+                Action("EditorDark"),
+                Action("EditorLightContrast"),
+                Action("EditorDarkContrast")),
+            Action("Options"));
+        var windowMenu = Branch("WindowMenu",
+            Action("NextPane", "F6"),
+            Action("PreviousPane", "Shift+F6"),
+            Action("ShowResultsPane", "Ctrl+R"),
+            new Separator(),
+            Action("SplitTab"),
+            new Separator(),
+            Action("Dock"),
+            Action("DockInTabGroup"),
+            Action("AutoHide"),
+            Action("MoveToNewWindow"),
+            new Separator(),
+            Action("PinTab"),
+            new Separator(),
+            Action("SaveWindowLayout"),
+            Branch("ApplyWindowLayoutMenu",
+                Action("NoSavedLayouts")),
+            Action("ManageWindowLayouts"),
+            Action("ResetWindowLayout"),
+            new Separator(),
+            Action("AutoHideAll"),
+            Action("CloseAllTabs"),
+            Action("RestoreClosedTab"),
+            new Separator(),
+            Action("ResetExplorerDetails"),
+            new Separator(),
+            Action("Windows"));
+        var helpMenu = Branch("HelpMenu",
+            Action("ViewHelp", "Ctrl+F1"),
+            Action("GettingStarted"),
+            Action("TipsAndTricks"),
+            new Separator(),
+            Action("ReleaseNotes"),
+            new Separator(),
+            Action("CloseIdleConnections"),
+            Action("ClearEntraCache"),
+            new Separator(),
+            Action("About"));
+
+        _query = queryMenu;
+        _designer = tableDesignerMenu;
+        _save = save;
+        _saveAs = saveAs;
+        _goToLine = goToLine;
+        _insertFileAsText = insertFileAsText;
+        _refresh = refresh;
+        _refreshSeparator = refreshSeparator;
+        _recent = recent;
+        _recentSeparator = recentSeparator;
+        Child = new Menu
+        {
+            Classes = { "shell" },
+            Items = { fileMenu, editMenu, viewMenu, queryMenu, tableDesignerMenu, toolsMenu, windowMenu, helpMenu }
+        };
+        SetRecentFiles([]);
+
+        MenuItem Branch(string key, params Control[] children)
+        {
+            var item = new MenuItem { Name = key };
+            item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(language, key));
+            foreach (var child in children)
+                item.Items.Add(child);
+            return item;
+        }
+
+        MenuItem Action(string key, string? gesture = null)
+        {
+            var item = new MenuItem { Name = key, Command = commands[key] };
+            if (key is not ("SaveDocument" or "SaveDocumentAs" or "GoToLine"))
+                item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(language, key));
+            item.InputGesture = gesture == null ? null : KeyGesture.Parse(gesture);
+            return item;
+        }
+    }
+
+    internal void UpdateContext(string? documentName, bool query, bool designer, bool editorActive, bool editorFocused)
+    {
+        _query.IsVisible = query;
+        _designer.IsVisible = designer;
+        _refresh.IsVisible = _refreshSeparator.IsVisible = !editorFocused;
+        _insertFileAsText.IsVisible = editorActive;
+        _goToLine.Header = _language[editorFocused ? "GoToLineWithEditor" : "GoToLine"];
+        _save.Header = string.IsNullOrEmpty(documentName)
+            ? _language["SaveDocument"] : _language.Format("SaveDocumentNamed", EscapeAccessKey(documentName));
+        _saveAs.Header = string.IsNullOrEmpty(documentName)
+            ? _language["SaveDocumentAs"] : _language.Format("SaveDocumentAsNamed", EscapeAccessKey(documentName));
+    }
+
+    internal void SetRecentFiles(IEnumerable<string> paths)
+    {
+        _recent.Items.Clear();
+        foreach (var path in paths.Take(10))
+        {
+            _recent.Items.Add(new MenuItem
+            {
+                Header = EscapeAccessKey(path),
+                Command = _commands["OpenRecentFile"],
+                CommandParameter = path
+            });
+        }
+
+        _recent.IsVisible = _recentSeparator.IsVisible = _recent.Items.Count != 0;
+    }
+
+    private static string EscapeAccessKey(string text) => text.Replace("_", "__", StringComparison.Ordinal);
+}

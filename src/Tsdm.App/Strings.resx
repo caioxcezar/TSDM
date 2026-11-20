@@ -439,11 +439,11 @@
     <comment>Accessible name of the expanded diagnostic text.</comment>
   </data>
   <data name="FileMenu" xml:space="preserve">
-    <value>File</value>
+    <value>_File</value>
     <comment>Top-level menu for file and connection actions.</comment>
   </data>
   <data name="ConnectObjectExplorer" xml:space="preserve">
-    <value>Connect Object Explorer</value>
+    <value>Connect Object Explorer...</value>
     <comment>File menu action that opens the connection dialog.</comment>
   </data>
   <data name="ConnectDialogTitle" xml:space="preserve">
@@ -557,5 +557,813 @@
   <data name="PlacementSaveError" xml:space="preserve">
     <value>Could not save main window placement: {0}</value>
     <comment>Diagnostic when saving window placement fails. Argument: error details.</comment>
+  </data>
+  <data name="DisconnectObjectExplorer" xml:space="preserve">
+    <value>Disconnect Object Explorer</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="NewMenu" xml:space="preserve">
+    <value>New</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="NewProject" xml:space="preserve">
+    <value>Project/Solution...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="NewFile" xml:space="preserve">
+    <value>File...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="NewQuery" xml:space="preserve">
+    <value>Query with Current Connection</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="DatabaseEngineQuery" xml:space="preserve">
+    <value>Database Engine Query</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="OpenMenu" xml:space="preserve">
+    <value>Open</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="OpenProject" xml:space="preserve">
+    <value>Project/Solution...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="MergeExtendedEvents" xml:space="preserve">
+    <value>Merge Extended Event Files...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="OpenFile" xml:space="preserve">
+    <value>File...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="OpenFileNewConnection" xml:space="preserve">
+    <value>File with New Connection...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="OpenFileDisconnected" xml:space="preserve">
+    <value>File Disconnected...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="CloseDocument" xml:space="preserve">
+    <value>Close</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="CloseSolution" xml:space="preserve">
+    <value>Close Solution</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SaveDocument" xml:space="preserve">
+    <value>Save</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SaveDocumentAs" xml:space="preserve">
+    <value>Save As...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SaveAll" xml:space="preserve">
+    <value>Save All</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="PageSetup" xml:space="preserve">
+    <value>Page Setup...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Print" xml:space="preserve">
+    <value>Print...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="RecentFiles" xml:space="preserve">
+    <value>Recent Files</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Exit" xml:space="preserve">
+    <value>Exit</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="EditMenu" xml:space="preserve">
+    <value>_Edit</value>
+    <comment>Main menu label. Underscore introduces a keyboard mnemonic.</comment>
+  </data>
+  <data name="GoToMenu" xml:space="preserve">
+    <value>Go To</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="GoToLine" xml:space="preserve">
+    <value>Go To...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="NextIssue" xml:space="preserve">
+    <value>Go To Next Issue in File</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="PreviousIssue" xml:space="preserve">
+    <value>Go To Previous Issue in File</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="LastEdit" xml:space="preserve">
+    <value>Go To Last Edit Location</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="FindMenu" xml:space="preserve">
+    <value>Find and Replace</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="QuickFind" xml:space="preserve">
+    <value>Quick Find</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="QuickReplace" xml:space="preserve">
+    <value>Quick Replace</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="FindInFiles" xml:space="preserve">
+    <value>Find in Files</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ReplaceInFiles" xml:space="preserve">
+    <value>Replace in Files</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Undo" xml:space="preserve">
+    <value>Undo</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Redo" xml:space="preserve">
+    <value>Redo</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Cut" xml:space="preserve">
+    <value>Cut</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Copy" xml:space="preserve">
+    <value>Copy</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Paste" xml:space="preserve">
+    <value>Paste</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Duplicate" xml:space="preserve">
+    <value>Duplicate</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SelectAll" xml:space="preserve">
+    <value>Select All</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="InsertFileAsText" xml:space="preserve">
+    <value>Insert File As Text...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="AdvancedMenu" xml:space="preserve">
+    <value>Advanced</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="FormatSql" xml:space="preserve">
+    <value>Format SQL</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Tabify" xml:space="preserve">
+    <value>Tabify Selected Lines</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Untabify" xml:space="preserve">
+    <value>Untabify Selected Lines</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Uppercase" xml:space="preserve">
+    <value>Make Uppercase</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Lowercase" xml:space="preserve">
+    <value>Make Lowercase</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="MoveLinesUp" xml:space="preserve">
+    <value>Move Selected Lines Up</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="MoveLinesDown" xml:space="preserve">
+    <value>Move Selected Lines Down</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="DeleteWhitespace" xml:space="preserve">
+    <value>Delete Horizontal White Space</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ExpandSelection" xml:space="preserve">
+    <value>Expand Selection</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ViewWhitespace" xml:space="preserve">
+    <value>View White Space</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="WordWrap" xml:space="preserve">
+    <value>Word Wrap</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="IncrementalSearch" xml:space="preserve">
+    <value>Incremental Search</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ToggleLineComment" xml:space="preserve">
+    <value>Toggle Line Comment</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ToggleBlockComment" xml:space="preserve">
+    <value>Toggle Block Comment</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SortLines" xml:space="preserve">
+    <value>Sort Lines</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="JoinLines" xml:space="preserve">
+    <value>Join Lines</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="NextSubword" xml:space="preserve">
+    <value>Next subword</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="PreviousSubword" xml:space="preserve">
+    <value>Previous subword</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ExpandToLine" xml:space="preserve">
+    <value>Expand Selection to Line</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="CommentSelection" xml:space="preserve">
+    <value>Comment Selection</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="UncommentSelection" xml:space="preserve">
+    <value>Uncomment Selection</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="IncreaseIndent" xml:space="preserve">
+    <value>Increase Line Indent</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="DecreaseIndent" xml:space="preserve">
+    <value>Decrease Line Indent</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="EndOfLineMenu" xml:space="preserve">
+    <value>Set End of Line Sequence</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="CrLf" xml:space="preserve">
+    <value>CRLF</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Lf" xml:space="preserve">
+    <value>LF</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="IndentationMenu" xml:space="preserve">
+    <value>Set Indentation</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Tabs" xml:space="preserve">
+    <value>Tabs</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Spaces" xml:space="preserve">
+    <value>Spaces</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="EncodingMenu" xml:space="preserve">
+    <value>Set Encoding</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Utf8Bom" xml:space="preserve">
+    <value>UTF-8 with signature</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Utf8" xml:space="preserve">
+    <value>UTF-8 without signature</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Utf16Le" xml:space="preserve">
+    <value>UTF-16 LE</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Utf16Be" xml:space="preserve">
+    <value>UTF-16 BE</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Windows1252" xml:space="preserve">
+    <value>Western European (Windows 1252)</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="BookmarksMenu" xml:space="preserve">
+    <value>Bookmarks</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ToggleBookmark" xml:space="preserve">
+    <value>Toggle Bookmark</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="EnableAllBookmarks" xml:space="preserve">
+    <value>Enable All Bookmarks</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="EnableBookmark" xml:space="preserve">
+    <value>Enable Bookmark</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="PreviousBookmark" xml:space="preserve">
+    <value>Previous Bookmark</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="NextBookmark" xml:space="preserve">
+    <value>Next Bookmark</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ClearBookmarks" xml:space="preserve">
+    <value>Clear Bookmarks</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="PreviousDocumentBookmark" xml:space="preserve">
+    <value>Previous Bookmark In Document</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="NextDocumentBookmark" xml:space="preserve">
+    <value>Next Bookmark In Document</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ClearDocumentBookmarks" xml:space="preserve">
+    <value>Clear All Bookmarks In Document</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="OutliningMenu" xml:space="preserve">
+    <value>Outlining</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ToggleOutlining" xml:space="preserve">
+    <value>Toggle Outlining Expansion</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ToggleAllOutlining" xml:space="preserve">
+    <value>Toggle All Outlining</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="StopOutlining" xml:space="preserve">
+    <value>Stop Outlining</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="StopHiding" xml:space="preserve">
+    <value>Stop Hiding Current</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="IntelliSenseMenu" xml:space="preserve">
+    <value>IntelliSense</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ListMembers" xml:space="preserve">
+    <value>List Members</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ParameterInfo" xml:space="preserve">
+    <value>Parameter Info</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="QuickInfo" xml:space="preserve">
+    <value>Quick Info</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="CompleteWord" xml:space="preserve">
+    <value>Complete Word</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SwitchCompletion" xml:space="preserve">
+    <value>Switch between automatic and tab-only IntelliSense completion</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="RefreshCache" xml:space="preserve">
+    <value>Refresh Local Cache</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SurroundWith" xml:space="preserve">
+    <value>Surround With...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="InsertSnippet" xml:space="preserve">
+    <value>Insert Snippet...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="MultipleCaretsMenu" xml:space="preserve">
+    <value>Multiple Carets</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="NextCaret" xml:space="preserve">
+    <value>Insert Next Matching Caret</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="AllCarets" xml:space="preserve">
+    <value>Insert Carets at All Matching</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="RemoveCaret" xml:space="preserve">
+    <value>Remove Last Caret</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="MoveCaret" xml:space="preserve">
+    <value>Move Last Caret Down</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="RotateCaretDown" xml:space="preserve">
+    <value>Rotate Primary Caret Down</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="RotateCaretUp" xml:space="preserve">
+    <value>Rotate Primary Caret Up</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ViewMenu" xml:space="preserve">
+    <value>_View</value>
+    <comment>Main menu label. Underscore introduces a keyboard mnemonic.</comment>
+  </data>
+  <data name="ObjectExplorerDetails" xml:space="preserve">
+    <value>Object Explorer Details</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="RegisteredServers" xml:space="preserve">
+    <value>Registered Servers</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="TemplateExplorer" xml:space="preserve">
+    <value>Template Explorer</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SolutionExplorer" xml:space="preserve">
+    <value>Solution Explorer</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="BookmarksWindow" xml:space="preserve">
+    <value>Bookmarks</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ErrorList" xml:space="preserve">
+    <value>Error List</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Output" xml:space="preserve">
+    <value>Output</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="PresenterMenu" xml:space="preserve">
+    <value>Presenter Mode</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="PresenterMode" xml:space="preserve">
+    <value>Toggle Presenter Mode</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="PresenterSettings" xml:space="preserve">
+    <value>Edit Presenter Mode Settings</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ResetPresenterFonts" xml:space="preserve">
+    <value>Restore Default Font Settings</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ToolbarsMenu" xml:space="preserve">
+    <value>Toolbars</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SqlEditorToolbar" xml:space="preserve">
+    <value>SQL Editor</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="StandardToolbarVisibility" xml:space="preserve">
+    <value>Standard</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="TableDesignerToolbar" xml:space="preserve">
+    <value>Table Designer</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="TextEditorToolbar" xml:space="preserve">
+    <value>Text Editor</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="FullScreen" xml:space="preserve">
+    <value>Full Screen</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="NavigateBackward" xml:space="preserve">
+    <value>Navigate Backward</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="NavigateForward" xml:space="preserve">
+    <value>Navigate Forward</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="PropertiesWindow" xml:space="preserve">
+    <value>Properties Window</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Refresh" xml:space="preserve">
+    <value>Refresh</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="QueryMenu" xml:space="preserve">
+    <value>_Query</value>
+    <comment>Main menu label. Underscore introduces a keyboard mnemonic.</comment>
+  </data>
+  <data name="QueryConnectionMenu" xml:space="preserve">
+    <value>Connection</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ConnectQuery" xml:space="preserve">
+    <value>Connect...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="DisconnectQuery" xml:space="preserve">
+    <value>Disconnect</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="DisconnectAllQueries" xml:space="preserve">
+    <value>Disconnect All Queries</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ChangeConnection" xml:space="preserve">
+    <value>Change Connection...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="OpenServerInExplorer" xml:space="preserve">
+    <value>Open Server in Object Explorer</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="TemplateParameters" xml:space="preserve">
+    <value>Specify Values for Template Parameters...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ExecuteQuery" xml:space="preserve">
+    <value>Execute</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="CancelQuery" xml:space="preserve">
+    <value>Cancel Executing Query</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ParseQuery" xml:space="preserve">
+    <value>Parse</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="EstimatedPlan" xml:space="preserve">
+    <value>Display Estimated Execution Plan</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="IntelliSenseEnabled" xml:space="preserve">
+    <value>IntelliSense Enabled</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ActualPlan" xml:space="preserve">
+    <value>Include Actual Execution Plan</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="LiveStatistics" xml:space="preserve">
+    <value>Include Live Query Statistics</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ClientStatistics" xml:space="preserve">
+    <value>Include Client Statistics</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ResetClientStatistics" xml:space="preserve">
+    <value>Reset Client Statistics</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SqlCmdMode" xml:space="preserve">
+    <value>SQLCMD Mode</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ResultsToMenu" xml:space="preserve">
+    <value>Results To</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ResultsText" xml:space="preserve">
+    <value>Results to Text</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ResultsGrid" xml:space="preserve">
+    <value>Results to Grid</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ResultsFile" xml:space="preserve">
+    <value>Results to File</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="QueryOptions" xml:space="preserve">
+    <value>Query Options...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="TableDesignerMenu" xml:space="preserve">
+    <value>Table _Designer</value>
+    <comment>Main menu label. Underscore introduces a keyboard mnemonic.</comment>
+  </data>
+  <data name="PrimaryKey" xml:space="preserve">
+    <value>Set Primary Key</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="InsertColumn" xml:space="preserve">
+    <value>Insert Column</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="DeleteColumn" xml:space="preserve">
+    <value>Delete Column</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Relationships" xml:space="preserve">
+    <value>Relationships...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="IndexesKeys" xml:space="preserve">
+    <value>Indexes/Keys...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="FulltextIndex" xml:space="preserve">
+    <value>Fulltext Index...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="XmlIndexes" xml:space="preserve">
+    <value>XML Indexes...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="CheckConstraints" xml:space="preserve">
+    <value>Check Constraints...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SpatialIndexes" xml:space="preserve">
+    <value>Spatial Indexes...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="GenerateChangeScript" xml:space="preserve">
+    <value>Generate Change Script...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SnippetsManager" xml:space="preserve">
+    <value>Code Snippets Manager...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="EditorAppearanceMenu" xml:space="preserve">
+    <value>Editor Appearance</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="MatchTheme" xml:space="preserve">
+    <value>Match Theme</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="EditorLight" xml:space="preserve">
+    <value>Light</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="EditorDark" xml:space="preserve">
+    <value>Dark</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="EditorLightContrast" xml:space="preserve">
+    <value>Light Extra Contrast</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="EditorDarkContrast" xml:space="preserve">
+    <value>Dark Extra Contrast</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Options" xml:space="preserve">
+    <value>Options...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="WindowMenu" xml:space="preserve">
+    <value>_Window</value>
+    <comment>Main menu label. Underscore introduces a keyboard mnemonic.</comment>
+  </data>
+  <data name="NextPane" xml:space="preserve">
+    <value>Next Pane</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="PreviousPane" xml:space="preserve">
+    <value>Previous Pane</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ShowResultsPane" xml:space="preserve">
+    <value>Show Results Pane</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SplitTab" xml:space="preserve">
+    <value>Split Tab</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Dock" xml:space="preserve">
+    <value>Dock</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="DockInTabGroup" xml:space="preserve">
+    <value>Dock in Tab Group</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="MoveToNewWindow" xml:space="preserve">
+    <value>Move To New Window</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="PinTab" xml:space="preserve">
+    <value>Pin Tab</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SaveWindowLayout" xml:space="preserve">
+    <value>Save Window Layout</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ApplyWindowLayoutMenu" xml:space="preserve">
+    <value>Apply Window Layout</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="NoSavedLayouts" xml:space="preserve">
+    <value>No Saved Layouts</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ManageWindowLayouts" xml:space="preserve">
+    <value>Manage Window Layouts</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ResetWindowLayout" xml:space="preserve">
+    <value>Reset Window Layout</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="AutoHideAll" xml:space="preserve">
+    <value>Auto Hide All</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="CloseAllTabs" xml:space="preserve">
+    <value>Close All Tabs</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="RestoreClosedTab" xml:space="preserve">
+    <value>Restore Closed Tab</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ResetExplorerDetails" xml:space="preserve">
+    <value>Reset Current Object Explorer Details View</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="Windows" xml:space="preserve">
+    <value>Windows...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="HelpMenu" xml:space="preserve">
+    <value>_Help</value>
+    <comment>Main menu label. Underscore introduces a keyboard mnemonic.</comment>
+  </data>
+  <data name="ViewHelp" xml:space="preserve">
+    <value>View Help</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="GettingStarted" xml:space="preserve">
+    <value>Getting Started</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="TipsAndTricks" xml:space="preserve">
+    <value>Tips and Tricks</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ReleaseNotes" xml:space="preserve">
+    <value>Release Notes</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="CloseIdleConnections" xml:space="preserve">
+    <value>Close Idle SQL Connections</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="ClearEntraCache" xml:space="preserve">
+    <value>Clear Entra ID Token Cache</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="About" xml:space="preserve">
+    <value>About TSDM...</value>
+    <comment>Main menu label.</comment>
+  </data>
+  <data name="SaveDocumentNamed" xml:space="preserve">
+    <value>Save {0}</value>
+    <comment>Main menu label. {0} is the active document name.</comment>
+  </data>
+  <data name="SaveDocumentAsNamed" xml:space="preserve">
+    <value>Save {0} As...</value>
+    <comment>Main menu label. {0} is the active document name.</comment>
+  </data>
+  <data name="GoToLineWithEditor" xml:space="preserve">
+    <value>Go To Line...</value>
+    <comment>Main menu label.</comment>
   </data>
 </root>

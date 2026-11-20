@@ -28,11 +28,14 @@ public class CommandBindingTests
             var editor = new CommandScope();
             int calls = 0;
             bool ready = true;
-            window.Commands.SetContext(editor, null);
             editor.Register("Query.Execute", () => calls++, () => ready);
+            var focusTarget = new TextBox();
+            focusTarget.SetValue(MainWindow.CommandScopeProperty, editor);
+            Assert.IsType<StackPanel>(window.Content).Children.Add(focusTarget);
+            window.UpdateLayout();
+            Assert.True(focusTarget.Focus());
             Assert.True(button.IsEffectivelyEnabled);
             Assert.True(item.IsEffectivelyEnabled);
-            button.Focus();
             window.KeyPress(Key.F5, RawInputModifiers.None, PhysicalKey.F5, null);
             Assert.Equal(1, calls);
 

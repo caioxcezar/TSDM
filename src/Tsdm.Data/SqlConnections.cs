@@ -9,6 +9,8 @@ public sealed class CertificateValidationException(SqlException providerError)
 
 public static class SqlConnections
 {
+    public static void ClearIdlePools() => SqlConnection.ClearAllPools();
+
     /// <summary>Opens a SQL login session. The caller owns the returned connection.</summary>
     public static async Task<SqlConnection> OpenAsync(ConnectionProfile profile, string password,
         CancellationToken cancellationToken = default)

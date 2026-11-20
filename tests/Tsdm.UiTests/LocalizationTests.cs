@@ -32,7 +32,7 @@ public class LocalizationTests
         {
             var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
             var tools = Assert.Single(menu.Items.Cast<MenuItem>(), item => item.Name == "ToolsMenu");
-            var theme = Assert.IsType<MenuItem>(tools.Items[0]);
+            var theme = Assert.Single(tools.Items.OfType<MenuItem>(), item => item.Name == "ThemeMenu");
             var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
             var factory = Assert.IsType<ShellDockFactory>(host.Factory);
             var explorer = Assert.IsType<Tool>(factory.FindDockable(host.Layout!, d => d.Id == "Object Explorer"));

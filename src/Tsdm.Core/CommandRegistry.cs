@@ -5,15 +5,21 @@ namespace Tsdm.Core;
 /// <summary>Handlers owned by one focus target, document, or shell.</summary>
 public sealed class CommandScope
 {
-    internal sealed record Handler(Action Execute, Func<bool>? CanExecute)
+    internal sealed record Handler(Action<object?> Execute, Predicate<object?>? CanExecute)
     {
-        public bool IsEnabled => CanExecute?.Invoke() ?? true;
+        public bool IsEnabled(object? parameter) => CanExecute?.Invoke(parameter) ?? true;
     }
 
     private readonly Dictionary<string, Handler> _handlers = new(StringComparer.Ordinal);
     internal event Action? Changed;
 
     public void Register(string name, Action execute, Func<bool>? canExecute = null)
+    {
+        ArgumentNullException.ThrowIfNull(execute);
+        RegisterParameterized(name, _ => execute(), canExecute == null ? null : _ => canExecute());
+    }
+
+    public void RegisterParameterized(string name, Action<object?> execute, Predicate<object?>? canExecute = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(execute);
@@ -86,12 +92,12 @@ public sealed class CommandRegistry
         public event EventHandler? CanExecuteChanged;
 
         public bool CanExecute(object? parameter) =>
-            registry.Resolve(name)?.IsEnabled == true;
+            registry.Resolve(name)?.IsEnabled(parameter) == true;
 
         public void Execute(object? parameter)
         {
-            if (registry.Resolve(name) is { IsEnabled: true } handler)
-                handler.Execute();
+            if (registry.Resolve(name) is { } handler && handler.IsEnabled(parameter))
+                handler.Execute(parameter);
         }
 
         internal void NotifyChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
