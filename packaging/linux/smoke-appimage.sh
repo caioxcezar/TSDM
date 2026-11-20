@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+image=$(realpath "${1:?Pass the built AppImage path}")
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+profile=$(mktemp -d)
+launcher=
+clipboard_pid=
+cleanup() {
+    if [[ -n "$clipboard_pid" ]]; then kill "$clipboard_pid" 2>/dev/null || true; fi
+    if [[ -n "$launcher" ]]; then
+        kill "$launcher" 2>/dev/null || true
+        wait "$launcher" 2>/dev/null || true
+    fi
+    rm -rf -- "$profile"
+}
+trap cleanup EXIT
+trap 'if [[ -f "$profile/app.log" ]]; then cat "$profile/app.log" >&2; fi' ERR
+
+export ATSPI_DBUS_IMPLEMENTATION=dbus-daemon
+dbus-update-activation-environment ATSPI_DBUS_IMPLEMENTATION
+export LANG=C.UTF-8 LC_ALL=C.UTF-8 TSDM_NATIVE_WAYLAND=0
+export XDG_CONFIG_HOME="$profile/config" XDG_STATE_HOME="$profile/state"
+export XDG_DATA_HOME="$profile/data" XDG_CACHE_HOME="$profile/cache"
+gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
+    --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled '<true>' >/dev/null
+
+cd "$profile"
+"$image" --appimage-extract >/dev/null
+
+expected="SELECT N'Olá 日本語';"
+printf '%s' "$expected" > expected.txt
+
+launch() {
+    AVALONIA_GLOBAL_SCALE_FACTOR="$1" ./squashfs-root/AppRun >app.log 2>&1 &
+    launcher=$!
+    window=$(timeout 30 xdotool search --sync --onlyvisible --all --pid "$launcher" --name '^TSDM$')
+    width=$(xdotool getwindowgeometry --shell "$window" | awk -F= '$1 == "WIDTH" { print $2 }')
+}
+
+launch 1
+width_at_100=$width
+grep -E '/squashfs-root/usr/lib/tsdm/libcoreclr\.so$' "/proc/$launcher/maps" >/dev/null
+for library in icuuc icui18n icudata; do
+    grep -F "/squashfs-root/usr/lib/tsdm/lib${library}.so." "/proc/$launcher/maps" >/dev/null
+done
+/usr/bin/python3 "$script_dir/check-atspi.py" "$launcher"
+
+xdotool windowfocus --sync "$window" key ctrl+n
+sleep 0.5
+xclip -quiet -selection clipboard -in < expected.txt >clipboard.log 2>&1 &
+clipboard_pid=$!
+for attempt in {1..20}; do
+    if timeout 2 xclip -selection clipboard -target UTF8_STRING -out 2>/dev/null | cmp -s expected.txt; then break; fi
+    sleep 0.1
+done
+timeout 2 xclip -selection clipboard -target UTF8_STRING -out | cmp expected.txt
+xdotool key ctrl+v
+# The paste is asynchronous. Keep its owner alive while the editor requests UTF-8.
+sleep 0.5
+kill "$clipboard_pid"
+wait "$clipboard_pid" 2>/dev/null || true
+clipboard_pid=
+xdotool key ctrl+a ctrl+c
+for attempt in {1..20}; do
+    if timeout 2 xclip -selection clipboard -target UTF8_STRING -out 2>/dev/null | cmp -s expected.txt; then break; fi
+    sleep 0.1
+done
+timeout 2 xclip -selection clipboard -target UTF8_STRING -out | cmp expected.txt
+kill "$launcher"
+wait "$launcher" 2>/dev/null || true
+launcher=
+
+for scale in 1.5 2; do
+    launch "$scale"
+    width_at_scale=$width
+    awk -v initial="$width_at_100" -v scaled="$width_at_scale" -v factor="$scale" \
+        'BEGIN { difference = scaled - initial * factor; exit (difference < -2 || difference > 2) }'
+    printf 'X11 scale %s: %s px (100%%: %s px)\n' "$scale" "$width_at_scale" "$width_at_100"
+    kill "$launcher"
+    wait "$launcher" 2>/dev/null || true
+    launcher=
+done
+printf 'Packaged .NET and ICU loaded; Unicode clipboard round trip passed.\n'

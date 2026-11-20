@@ -7,6 +7,12 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
+  <ItemGroup Condition="'$(TsdmAppImage)' == 'true'">
+    <PackageReference Include="Microsoft.ICU.ICU4C.Runtime" GeneratePathProperty="true" />
+    <RuntimeHostConfigurationOption Include="System.Globalization.AppLocalIcu" Value="72.1.0.3" />
+    <None Include="$(PkgMicrosoft_ICU_ICU4C_Runtime)/LICENSE"
+          Link="licenses/ICU-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/Editor/*.xshd" />
     <PackageReference Include="Avalonia.AvaloniaEdit" />

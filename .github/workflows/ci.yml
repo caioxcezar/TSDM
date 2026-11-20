@@ -52,7 +52,7 @@ jobs:
       - name: Install X11 smoke test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth xdotool
+          sudo apt-get install -y xvfb xauth xdotool xclip dbus-x11 at-spi2-core gir1.2-atspi-2.0 python3-gi
       - name: Launch TSDM on X11
         run: |
           xvfb-run -a bash -e -c '
@@ -62,6 +62,21 @@ jobs:
             timeout 30 xdotool search --sync --onlyvisible --all --pid "$app_pid" --name "^TSDM$"
             kill -0 "$app_pid"
           '
+      - name: Build and test the Linux AppImage
+        run: |
+          tool="$RUNNER_TEMP/appimagetool"
+          image="$RUNNER_TEMP/TSDM-x86_64.AppImage"
+          curl -fsSL https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage -o "$tool"
+          printf '%s  %s\n' ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 "$tool" | sha256sum --check
+          chmod +x "$tool"
+          packaging/linux/build-appimage.sh "$tool" "$image"
+          xvfb-run -a -s '-screen 0 3200x2200x24' dbus-run-session -- packaging/linux/smoke-appimage.sh "$image"
+      - name: Upload the Linux AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: TSDM-x86_64-AppImage
+          path: ${{ runner.temp }}/TSDM-x86_64.AppImage
+          if-no-files-found: error
       - name: Collect SQL fixture logs on failure
         if: failure() && env.MSSQL_SA_PASSWORD != ''
         run: docker compose -f spikes/f01/compose.yaml logs --no-color
