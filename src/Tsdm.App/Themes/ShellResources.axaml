@@ -3,6 +3,14 @@
   <FontFamily x:Key="UiFont">avares://Tsdm.App/Assets/Fonts/Selawik#Selawik</FontFamily>
   <StaticResource x:Key="ContentControlThemeFontFamily" ResourceKey="UiFont" />
   <FontFamily x:Key="EditorFont">avares://Tsdm.App/Assets/Fonts/CascadiaMono#Cascadia Mono</FontFamily>
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="ErrorIconBrush" Color="#B42338" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="ErrorIconBrush" Color="#FF8295" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
   <x:Double x:Key="UiFontSize">12</x:Double>
   <x:Double x:Key="EditorFontSize">13.333333</x:Double>
   <StaticResource x:Key="DockFontSizeNormal" ResourceKey="UiFontSize" />

@@ -181,6 +181,27 @@ public class BatchTests
         Assert.Equal(new BatchEnd(false), events[^1]);
     }
 
+    [Fact]
+    public async Task DLG002_SqlFailurePreservesServerDiagnostics()
+    {
+        await using var connection = await OpenFixture(15417);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "THROW 50001, 'TSDM diagnostic fixture', 7;";
+        var error = await Assert.ThrowsAsync<SqlException>(() =>
+            command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
+
+        var entries = OperationErrors.Capture(new InvalidOperationException("Save failed.", error));
+        Assert.Collection(entries,
+            outer => Assert.Equal("Save failed.", outer.Message),
+            diagnostic =>
+            {
+                Assert.Equal("TSDM diagnostic fixture", diagnostic.Message);
+                Assert.Equal(new ServerError(50001, 16, 7, "", 1), diagnostic.Server);
+                Assert.Equal(1, diagnostic.Depth);
+                Assert.False(string.IsNullOrWhiteSpace(diagnostic.StackTrace));
+            });
+    }
+
     private static async Task VerifyNextBatch(SqlConnection connection)
     {
         List<BatchEvent> next = [];
