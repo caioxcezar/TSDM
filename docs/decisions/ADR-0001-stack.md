@@ -97,7 +97,6 @@ proposes inline preedit for TextArea. Q-44 adopts it and reruns the two-backend 
 - Expose the native Wayland accessibility tree and confirm speech with Orca. [F-16](../backlog.md#f-16)
 - Verify independent floating tool windows and multi-monitor return. [F-19](../backlog.md#f-19)
 - Render IME preedit inline at the caret once AvaloniaEdit supports it. [Q-44](../backlog.md#q-44)
-- Prove Kerberos integrated login against a properly joined server. [F-11](../backlog.md#f-11)
 - Fix Strict TLS on the SQL Server 2022 test fixture. [F-21](../backlog.md#f-21)
 
 ## Consequences
@@ -117,6 +116,14 @@ with the four TSDM_ENTRA_ settings and optional TSDM_ENTRA_LOGIN_HINT.
 
 F-22 selects ScriptDom for editor syntax analysis and records the separate batch-splitting
 and formatter requirements in [ADR-0003](ADR-0003-sql-parser.md).
+
+F-11 verified Linux Microsoft.Data.SqlClient 7.1.2 against SQL Server 2022 CU28
+(16.0.4325.4) configured for the Samba AD 4.24.7 test domain. The client started with a
+ticket-granting ticket in an isolated cache. SqlClient acquired the SQL service ticket, and
+SQL Server reported `F01\probe` as the original login and `KERBEROS` as the authentication
+scheme. The fixture used Mandatory encryption with explicit trust of its self-signed certificate.
+Direct AD DNS and a reverse record for the domain controller resolved the earlier domain lookup
+failure. See the [fixture and integration test steps](../../spikes/f01-r2/README.md#f-11-kerberos-verification).
 
 F-23 pins SMO 181.38.1 and adds a batch scripting entry point in `Tsdm.Scripting`.
 Linux integration tests replay scripts into empty databases on SQL Server 2017, 2022 and 2025.

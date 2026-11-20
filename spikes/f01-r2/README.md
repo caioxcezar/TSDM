@@ -46,12 +46,10 @@ shared/kerberos.sh
 docker exec tsdm-r2-adsql sh -ec 'export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; /opt/mssql-tools18/bin/sqlcmd -b -S localhost -C -U sa -Q "CREATE LOGIN [F01\probe] FROM WINDOWS"'
 ```
 
-For a positive mapping, copy the realm config into the client with a reachable DC address,
-acquire the probe ticket with kinit, and run each binary with `sql2022.f01.test /work/cases/D10.sql`
-and TRUST=1 for this separate Kerberos fixture. In this run a probe TGT and service ticket
-were issued, but both the NetBIOS and FQDN forms of CREATE LOGIN returned 15401. The C
-integrated connection timed out after authentication. D10 is UNTESTED for both. The steps
-follow the [Microsoft container tutorial](https://learn.microsoft.com/en-us/sql/linux/containers/tutorial-adutil).
+The round-two S2 run issued both tickets. SQL Server returned 15401 for CREATE LOGIN, and
+the SqlClient connection timed out after authentication. F-11 corrected the fixture and
+verified SqlClient using the steps below. The SQL configuration follows the
+[Microsoft container tutorial](https://learn.microsoft.com/en-us/sql/linux/sql-server-linux-containers-ad-auth-adutil-tutorial).
 
 D11 runs only with TSDM_ENTRA_SERVER, TSDM_ENTRA_DATABASE, TSDM_ENTRA_TENANT and
 TSDM_ENTRA_CLIENT_ID set. Use the project's own public-client registration. Run
@@ -59,6 +57,55 @@ TSDM_ENTRA_CLIENT_ID set. Use the project's own public-client registration. Run
 to each probe through stdin. With the four settings absent it prints SKIPPED. Add `--sqlclient`
 to run the host Microsoft.Data.SqlClient probe (`dotnet build -c Release` in csharp) with
 cases/D11.sql instead. TSDM_ENTRA_LOGIN_HINT preselects the test account.
+
+## F-11 Kerberos verification
+
+Start the ordinary `sql2022` Compose fixture, then run the S2 commands above from
+`spikes/f01-r2/`. Wait for SQL Server to accept connections before running `CREATE LOGIN`.
+The revised script sends DNS directly to Samba and registers a PTR for the controller.
+SQL Server resolves `F01` via the `test` search suffix and gets `dc1.f01.test` from the
+reverse lookup when discovering the LDAP domain. Rerun `shared/kerberos.sh` if the SQL
+container is restarted outside the script, since Docker regenerates its resolver file.
+
+From the repository root, build the integration tests and run the following Bash block on the
+Linux Docker host with `kinit` and `unshare`. It keeps the credential cache on the host and
+uses a private mount namespace for the fixture hostname.
+
+```bash
+dotnet build tests/Tsdm.IntegrationTests
+(
+  set -eu
+  fixture_dir=$(mktemp -d)
+  trap 'rm -rf -- "$fixture_dir"' EXIT
+  dc_ip=$(docker inspect tsdm-f01-dc --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
+  sql_ip=$(docker inspect tsdm-r2-adsql --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
+  sed "s/dc1.f01.test/$dc_ip/g" spikes/f01-r2/shared/krb5.conf >"$fixture_dir/krb5.conf"
+  cp /etc/hosts "$fixture_dir/hosts"
+  printf '\n%s sql2022.f01.test\n' "$sql_ip" >>"$fixture_dir/hosts"
+  sed 's/^hosts:.*/hosts: files dns/' /etc/nsswitch.conf >"$fixture_dir/nsswitch.conf"
+
+  docker exec tsdm-f01-dc samba-tool domain exportkeytab /tmp/f11-probe.keytab --principal=probe
+  docker cp tsdm-f01-dc:/tmp/f11-probe.keytab "$fixture_dir/probe.keytab"
+  docker exec tsdm-f01-dc rm -f /tmp/f11-probe.keytab
+  chmod 600 "$fixture_dir/probe.keytab"
+  export KRB5_CONFIG="$fixture_dir/krb5.conf" KRB5CCNAME="FILE:$fixture_dir/ccache"
+  kinit -kt "$fixture_dir/probe.keytab" probe@F01.TEST
+  rm "$fixture_dir/probe.keytab"
+
+  export TSDM_KERBEROS_SERVER=tcp:sql2022.f01.test,1433
+  export TSDM_KERBEROS_LOGIN='F01\probe' TSDM_KERBEROS_TRUST_FIXTURE_CERTIFICATE=1
+  unshare --user --map-root-user --mount --propagation private bash -ec '
+    mount --bind "$1/hosts" /etc/hosts
+    mount --bind "$1/nsswitch.conf" /etc/nsswitch.conf
+    dotnet test --no-build tests/Tsdm.IntegrationTests --filter FullyQualifiedName~F11_ExistingLinuxKerberosTicket
+  ' bash "$fixture_dir"
+)
+```
+
+The test also runs against an existing domain-enabled server. Obtain a ticket first, set
+`TSDM_KERBEROS_SERVER` to the host and port that match its SQL service principal, and set
+`TSDM_KERBEROS_LOGIN` to the expected `DOMAIN\user`. The test validates the server certificate
+by default. The trust override above is for the self-signed disposable fixture.
 
 ## Event and timing definitions
 
