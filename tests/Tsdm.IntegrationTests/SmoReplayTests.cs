@@ -77,7 +77,9 @@ public class SmoReplayTests
 
             var withoutExtras = new ScriptingOptions(options)
             {
-                WithDependencies = false, Indexes = false, ExtendedProperties = false
+                WithDependencies = false,
+                Indexes = false,
+                ExtendedProperties = false
             };
             string[] minimal = SmoScripter.ScriptBatches(server, [child], withoutExtras).ToArray();
             Assert.DoesNotContain(minimal, batch => batch.Contains("IX_Child", StringComparison.Ordinal));
