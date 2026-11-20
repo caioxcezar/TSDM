@@ -6,9 +6,11 @@
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
       <SolidColorBrush x:Key="ErrorIconBrush" Color="#B42338" />
+      <SolidColorBrush x:Key="PropertyGridReadOnlyBrush" Color="#595959" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="ErrorIconBrush" Color="#FF8295" />
+      <SolidColorBrush x:Key="PropertyGridReadOnlyBrush" Color="#B1B1B1" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
   <x:Double x:Key="UiFontSize">12</x:Double>

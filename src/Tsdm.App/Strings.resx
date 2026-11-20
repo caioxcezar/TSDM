@@ -1502,4 +1502,44 @@
     <value>Recent servers</value>
     <comment>Accessible name for the recent server dropdown button and list.</comment>
   </data>
+  <data name="PropertyGridCategorized" xml:space="preserve">
+    <value>Categorized</value>
+    <comment>Sort properties by category.</comment>
+  </data>
+  <data name="PropertyGridAlphabetical" xml:space="preserve">
+    <value>Alphabetical</value>
+    <comment>Sort properties by name.</comment>
+  </data>
+  <data name="PropertyGridDescription" xml:space="preserve">
+    <value>Description</value>
+    <comment>Menu item toggling the property description.</comment>
+  </data>
+  <data name="PropertyGridReset" xml:space="preserve">
+    <value>Reset</value>
+    <comment>Restore the selected property to its default.</comment>
+  </data>
+  <data name="PropertyGridTrue" xml:space="preserve">
+    <value>True</value>
+    <comment>Boolean property value.</comment>
+  </data>
+  <data name="PropertyGridFalse" xml:space="preserve">
+    <value>False</value>
+    <comment>Boolean property value.</comment>
+  </data>
+  <data name="PropertyGridColumns" xml:space="preserve">
+    <value>Resize property columns</value>
+    <comment>Accessible name of the property grid column splitter.</comment>
+  </data>
+  <data name="PropertyGridDialogHelp" xml:space="preserve">
+    <value>Opens the property editor</value>
+    <comment>Accessible help for a button that opens the property editor dialog.</comment>
+  </data>
+  <data name="PropertyGridExpanded" xml:space="preserve">
+    <value>Expanded</value>
+    <comment>Accessible status of a expanded property category.</comment>
+  </data>
+  <data name="PropertyGridCollapsed" xml:space="preserve">
+    <value>Collapsed</value>
+    <comment>Accessible status of a collapsed property category.</comment>
+  </data>
 </root>
