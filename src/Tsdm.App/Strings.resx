@@ -346,6 +346,10 @@
     <value>_Close</value>
     <comment>Dock resource for Close on ToolPinItemControl. Underscore introduces a mnemonic.</comment>
   </data>
+  <data name="ToolWindowTitle" xml:space="preserve">
+    <value>TSDM Tool - {0}</value>
+    <comment>Initial compositor title. Keep the TSDM Tool prefix stable for window rules.</comment>
+  </data>
   <data name="ToolChromeControlFloatString" xml:space="preserve">
     <value>_Float</value>
     <comment>Dock resource for Float on ToolChromeControl. Underscore introduces a mnemonic.</comment>

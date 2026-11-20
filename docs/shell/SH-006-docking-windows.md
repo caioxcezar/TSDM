@@ -113,6 +113,8 @@ menu when the well has at least two tabs (`could`), as in earlier versions.
    tab of the pane auto-hides.
 6. Window ▸ Auto Hide All collapses every docked tool window.
 7. Floating windows can be moved to other monitors and can host docked groups of their own.
+   The tool menu's Float command opens a separate window. Its Dock command returns the tool to
+   the main shell and restores keyboard focus to the active document when one is open.
 
 ### Documents
 1. New documents open in the tab group that has focus.
@@ -160,7 +162,9 @@ None.
 ## 10. Linux adaptation
 - On Wayland an application cannot position its own top-level windows. Floating windows are
   therefore created at compositor-chosen positions and their positions are not restored; size is.
-  Dock previews are drawn inside the main window only.
+  Dock previews are drawn inside the main window only. On Hyprland, dragging away from the dock
+  guides opens an in-window floating host. Use Float in the tool menu to move a tool between
+  monitors with the compositor.
 - Ctrl+Alt+Down and Alt+F7 are often taken by desktop environments (workspace switching, window
   move). TSDM keeps the bindings but they are rebindable (DLG-010 Keyboard) and the navigator is
   also reachable with Ctrl+Tab.

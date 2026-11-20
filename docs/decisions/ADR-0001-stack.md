@@ -48,7 +48,21 @@ factory so a drop away from the guides presents the managed floating pane.
 Restored layouts use observable edge collections so auto-hide and repin update the edge strip
 immediately, including when the saved layout starts with the default left dock.
 
-Use managed overlays for in-window docking on tiling desktops. For detachable tools, register native hosts with stable initial titles such as `TSDM Tool - Properties`. Hyprland reported native app ID `org.tsdm.TSDM` and main title `TSDM`. An optional user rule could float windows matching that exact class and the initial-title pattern `^TSDM Tool - .+$`. The existing XWayland class is `TSDM`. Rules apply only once a host maps a window. This proposed workaround requires testing with F-19. [Hyprland window rules](https://wiki.hypr.land/Configuring/Window-Rules/)
+F-19 registered separate tool windows for the Float command and kept managed overlays for
+in-window dragging on Hyprland. Hyprland 0.57.2 reported the initial title
+`TSDM Tool - Object Explorer` on XWayland (class `TSDM`) and native Wayland (app ID `org.tsdm.TSDM`).
+On two 100% displays, the compositor moved the tool from eDP-1 to HDMI-A-1 and back on both
+backends. The tool's Dock command returned it to the main shell, and the active query accepted
+typing without another click on both backends. Users can match the class and initial-title pattern
+`^TSDM Tool - .+$` in a Hyprland rule to make those windows float on map. The monitor test used
+compositor move commands. [Hyprland window rules](https://wiki.hypr.land/Configuring/Window-Rules/)
+
+A follow-up XWayland test on Hyprland 0.57.2 reproduced a separate-window caption drag that
+left the tool in place even after the compositor made it floating. Hyprland advertises
+`_NET_WM_MOVERESIZE` but its XWayland client-message handler lacks an implementation for it.
+Use the compositor's move binding for the separate window. Dragging the docked caption to an
+in-window guide worked on the same backend. [Hyprland 0.57.2 handler](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/xwayland/XWM.cpp#L359)
+· [Upstream report](https://github.com/hyprwm/Hyprland/discussions/16982)
 
 ## Auto-hide edge refresh
 

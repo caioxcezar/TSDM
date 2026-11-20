@@ -2,6 +2,18 @@
         xmlns:dock="using:Dock.Avalonia.Controls"
         xmlns:edit="using:AvaloniaEdit"
         xmlns:app="using:Tsdm.App">
+  <Style Selector="dock|HostWindow.detachedTool dock|ToolChromeControl">
+    <Setter Property="ToolFlyout">
+      <MenuFlyout>
+        <MenuItem Header="{DynamicResource ToolChromeControlDockString}"
+                  Command="{ReflectionBinding Owner.Factory.DockToolInMainWindow}"
+                  CommandParameter="{ReflectionBinding ActiveDockable}" />
+        <MenuItem Header="{DynamicResource ToolChromeControlCloseString}"
+                  Command="{ReflectionBinding Owner.Factory.CloseDockable}"
+                  CommandParameter="{ReflectionBinding ActiveDockable}" />
+      </MenuFlyout>
+    </Setter>
+  </Style>
   <Style Selector=":is(Window)">
     <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
     <Setter Property="FontSize" Value="{DynamicResource UiFontSize}" />

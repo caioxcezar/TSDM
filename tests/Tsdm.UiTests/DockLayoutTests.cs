@@ -1,4 +1,5 @@
 using System.Text.Json;
+using IToolDock = Dock.Model.Controls.IToolDock;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -46,7 +47,7 @@ public class DockLayoutTests : IDisposable
                 var root = Assert.IsType<RootDock>(host.Layout);
                 var explorer = Assert.IsType<Tool>(host.Factory!.FindDockable(root, d => d.Id == "Object Explorer"));
 
-                host.Factory.FloatDockable(explorer);
+                host.Factory.SplitToWindow((ToolDock)explorer.Owner!, explorer, 100, 100, 300, 400);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
 
@@ -57,6 +58,87 @@ public class DockLayoutTests : IDisposable
             finally { window.Close(); }
         }
         finally { DockSettings.UseManagedWindows = previous; }
+    }
+
+    [AvaloniaFact]
+    public void F19_NativeToolHostRedocksAndRestoresEditorFocus()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var root = Assert.IsType<RootDock>(host.Layout);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(root, d => d.Id == "Object Explorer"));
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var editor = Assert.Single(host.GetVisualDescendants().OfType<SqlEditor>());
+            Assert.True(editor.TextArea.Focus());
+
+            for (var trip = 0; trip < 2; trip++)
+            {
+                factory.FloatDockable(explorer);
+                Dispatcher.UIThread.RunJobs();
+                var floating = Assert.IsType<FloatingToolWindow>(Assert.Single(root.Windows!).Host);
+                Assert.Equal("TSDM Tool - Object Explorer", floating.Title);
+                Assert.True(floating.IsVisible);
+                floating.UpdateLayout();
+                var tree = Assert.Single(floating.GetVisualDescendants().OfType<TreeView>());
+                tree.Focusable = true;
+                Assert.True(tree.Focus());
+                var chrome = Assert.Single(floating.GetVisualDescendants().OfType<ToolChromeControl>());
+                var menu = Assert.IsType<MenuFlyout>(chrome.ToolFlyout);
+                menu.ShowAt(chrome);
+                Dispatcher.UIThread.RunJobs();
+                var dock = Assert.IsType<MenuItem>(menu.Items[0]);
+                Assert.Equal("_Dock", dock.Header);
+                Assert.True(dock.Command!.CanExecute(dock.CommandParameter));
+                dock.Command.Execute(dock.CommandParameter);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                Assert.False(floating.IsVisible);
+                Assert.Empty(root.Windows!);
+                var pane = Assert.IsAssignableFrom<IToolDock>(explorer.Owner);
+                Assert.Equal(Alignment.Left, pane.Alignment);
+                Assert.Equal(300d / 1280, pane.Proportion, precision: 4);
+                Assert.Same(explorer.Content, Assert.Single(host.GetVisualDescendants().OfType<TreeView>()));
+                Assert.True(editor.TextArea.IsFocused);
+                window.KeyTextInput(trip.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                Assert.Equal(trip == 0 ? "0" : "01", editor.Text);
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void F19_ClosingShellSavesAndRestoresFloatingToolHost()
+    {
+        var window = OpenWindow();
+        var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+        var root = Assert.IsType<RootDock>(host.Layout);
+        var explorer = Assert.IsType<Tool>(host.Factory!.FindDockable(root, d => d.Id == "Object Explorer"));
+        host.Factory.FloatDockable(explorer);
+        var original = Assert.IsType<FloatingToolWindow>(Assert.Single(root.Windows!).Host);
+        original.Width = 350;
+        original.Height = 420;
+        window.Close();
+        Assert.False(original.IsVisible);
+
+        window = OpenWindow();
+        try
+        {
+            host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            root = Assert.IsType<RootDock>(host.Layout);
+            var restored = Assert.IsType<FloatingToolWindow>(Assert.Single(root.Windows!).Host);
+            Assert.True(restored.IsVisible);
+            Assert.Equal("TSDM Tool - Object Explorer", restored.Title);
+            Assert.Equal(350, restored.Width);
+            Assert.Equal(420, restored.Height);
+            Assert.Single(restored.GetVisualDescendants().OfType<TreeView>());
+        }
+        finally { window.Close(); }
     }
 
     [AvaloniaFact]
