@@ -97,6 +97,7 @@ public class SqlEditorTests(ITestOutputHelper output)
     }
 
     // Shared CI runners are noisy, so CI allows 24 ms; local runs keep the 16 ms ADR-0001 budget.
+    // CI runs this test in its own step so parallel suites and SQL work don't skew the timing (F-26).
     private static readonly double LayoutBudgetMs =
         string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase) ? 24 : 16;
 

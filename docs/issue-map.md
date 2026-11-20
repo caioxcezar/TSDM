@@ -295,6 +295,7 @@
 | D-33 | [#294](https://github.com/caioxcezar/TSDM/issues/294) | Table Designer: Indexes/Keys and Check Constraints dialogs | M4 · Phase 1 should/could |
 | F-24 | [#304](https://github.com/caioxcezar/TSDM/issues/304) | Visual theme foundation: modern VS-style shell theme (Fluent base, shared light/dark resources, typography, control styles) | M1 · App connects |
 | F-25 | [#308](https://github.com/caioxcezar/TSDM/issues/308) | Localization foundation: resx string resources, runtime UI-language switching, culture-aware formatting and RTL | M1 · App connects |
+| F-26 | [#336](https://github.com/caioxcezar/TSDM/issues/336) | Run the editor latency check in an isolated CI step | M3 · Phase 1 must |
 | S-36 | [#305](https://github.com/caioxcezar/TSDM/issues/305) | Additional color themes from the Theme menu | M4 · Phase 1 should/could |
 | Q-44 | [#328](https://github.com/caioxcezar/TSDM/issues/328) | Render IME preedit inline at the caret once AvaloniaEdit supports it, then rerun the two-backend composition check | M4 · Phase 1 should/could |
 | C-16 | [#335](https://github.com/caioxcezar/TSDM/issues/335) | Explain a Strict (TDS 8.0) refusal by the server in the connection error | M4 · Phase 1 should/could |

@@ -160,7 +160,9 @@ The Release headless test measured **2.133 ms p95** at 10,000 SQL lines and **4.
 at 100,000 SQL lines. Each corpus repeats `SELECT 1;` with a newline. The test warms up with
 10 insertions, then times 50 insertions at offset zero through visible-line regeneration and
 window layout. The threshold is 16 ms p95 (24 ms when `CI=true`, to absorb shared-runner noise). This measures CPU work through layout. Display
-presentation latency is outside the measurement.
+presentation latency is outside the measurement. CI runs this check in its own step after the
+other suites. Sharing the runner with the SQL integration tests produced p95 values up to 39 ms
+that did not track document size. [F-26](../backlog.md#f-26)
 
 Reproduce with `dotnet test -c Release tests/Tsdm.UiTests --filter FullyQualifiedName~SqlEditorTests --logger "console;verbosity=detailed"`.
 
