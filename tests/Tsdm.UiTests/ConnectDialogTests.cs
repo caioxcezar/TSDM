@@ -1,7 +1,11 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
+using Avalonia.VisualTree;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
@@ -575,6 +579,117 @@ public class ConnectDialogTests
         {
             owner.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG001_06_SuccessPromotesServerAndReopeningRestoresItsProfile()
+    {
+        using var config = new TemporaryHistory();
+        var history = config.Open();
+        history.Record(new ConnectionProfile("first", "first-user")
+        {
+            Authentication = ConnectionAuthentication.EntraMfa,
+            Encryption = ConnectionEncryption.Strict,
+            HostNameInCertificate = "cert.example",
+            Database = "inventory",
+            PacketSize = 8192
+        });
+        history.Record(new ConnectionProfile("second", "second-user"));
+
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language, (profile, password, _, _) =>
+            {
+                Assert.Equal("first", profile.Server);
+                Assert.Equal("inventory", profile.Database);
+                Assert.Equal(8192, profile.PacketSize);
+                Assert.Empty(password);
+                return Task.FromResult(true);
+            }, history: config.Open());
+            var dismissed = dialog.ShowDialog(owner);
+            Assert.Equal("second", Find<TextBox>(dialog, "ServerName").Text);
+            Assert.True(Find<TextBox>(dialog, "Password").IsFocused);
+
+            var recent = await OpenRecentServers(dialog);
+            Assert.Equal(new[] { "second", "first" }, ServerNames(recent));
+            dialog.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Assert.Equal(1, recent.SelectedIndex);
+            dialog.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Assert.Equal("first", Find<TextBox>(dialog, "ServerName").Text);
+            Assert.Equal("first-user", Find<TextBox>(dialog, "Login").Text);
+            Assert.Equal("cert.example", Find<TextBox>(dialog, "HostNameInCertificate").Text);
+            Assert.Equal(ConnectionAuthentication.EntraMfa,
+                Assert.IsType<ComboBoxItem>(Find<ComboBox>(dialog, "Authentication").SelectedItem).Tag);
+            Click(Find<Button>(dialog, "Connect"));
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(5));
+
+            var reopened = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+                (_, _, _, _) => Task.FromResult(false), history: config.Open());
+            dismissed = reopened.ShowDialog(owner);
+            Assert.Equal("first", Find<TextBox>(reopened, "ServerName").Text);
+            Assert.Equal("first-user", Find<TextBox>(reopened, "Login").Text);
+            Assert.Equal(new[] { "first", "second" }, ServerNames(await OpenRecentServers(reopened)));
+            reopened.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG001_07_DeleteRemovesHighlightedEntryFromPersistedHistory()
+    {
+        using var config = new TemporaryHistory();
+        var history = config.Open();
+        history.Record(new ConnectionProfile("keep", "user"));
+        history.Record(new ConnectionProfile("remove", "user"));
+
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+                (_, _, _, _) => Task.FromResult(false), history: config.Open());
+            var dismissed = dialog.ShowDialog(owner);
+            var recent = await OpenRecentServers(dialog);
+            Assert.Equal("remove", Assert.IsType<ListBoxItem>(recent.SelectedItem).Content);
+            dialog.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
+            Assert.Equal(new[] { "keep" }, ServerNames(recent));
+            dialog.Close();
+            await dismissed;
+
+            var reopened = config.Open();
+            reopened.Reload();
+            Assert.Equal("keep", Assert.Single(reopened.Entries).Server);
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    private static async Task<ListBox> OpenRecentServers(ConnectDialog dialog)
+    {
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        Click(Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), button => button.Name == "ShowRecentServers"));
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        return Assert.Single(dialog.GetVisualDescendants().OfType<ListBox>(), list => list.Name == "RecentServers");
+    }
+
+    private static IEnumerable<string> ServerNames(ListBox list) =>
+        list.Items.OfType<ListBoxItem>().Select(item => Assert.IsType<string>(item.Content));
+
+    private sealed class TemporaryHistory : IDisposable
+    {
+        private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory();
+
+        public ConnectionHistory Open() => new(new AppPaths(_directory.FullName, "", "", ""), _ => { });
+
+        public void Dispose() => _directory.Delete(recursive: true);
     }
 
     private static async Task<T> WaitForWindow<T>(Window owner) where T : Window

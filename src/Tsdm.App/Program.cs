@@ -38,7 +38,8 @@ internal static class Program
             {
                 log.WriteLine(language.Format("SettingsReadError", ex.Message));
             }
-            var builder = AppBuilder.Configure(() => new DesktopApp(settings, new WindowLayoutStore(paths, log.WriteLine), language)).UsePlatformDetect()
+            var history = new ConnectionHistory(paths, log.WriteLine);
+            var builder = AppBuilder.Configure(() => new DesktopApp(settings, new WindowLayoutStore(paths, log.WriteLine), language, history)).UsePlatformDetect()
                 .With(new X11PlatformOptions { WmClass = "TSDM" })
                 .With(new FontManagerOptions
                 {

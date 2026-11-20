@@ -5,8 +5,22 @@ namespace Tsdm.Core;
 
 public sealed record Setting<T>(string Key, T DefaultValue);
 
-public sealed class SettingsStore(AppPaths paths, Action<string> reportRecovery)
+public sealed class SettingsStore
 {
+    private readonly AppPaths _paths;
+    private readonly Action<string> _reportRecovery;
+    private readonly string _file;
+
+    public SettingsStore(AppPaths paths, Action<string> reportRecovery)
+        : this(paths, reportRecovery, "settings.json") { }
+
+    internal SettingsStore(AppPaths paths, Action<string> reportRecovery, string fileName)
+    {
+        _paths = paths;
+        _reportRecovery = reportRecovery;
+        _file = Path.Combine(paths.Config, fileName);
+    }
+
     public static readonly Setting<bool> ShowStatusBar = new("environment.showStatusBar", true);
 
     public static readonly Setting<WindowPlacement?> MainWindowPlacement = new("environment.mainWindowPlacement", null);
@@ -14,7 +28,6 @@ public sealed class SettingsStore(AppPaths paths, Action<string> reportRecovery)
     public static readonly Setting<string> Language = new("environment.language", "system");
 
     private static readonly JsonSerializerOptions Format = new() { WriteIndented = true };
-    private readonly string _file = Path.Combine(paths.Config, "settings.json");
     private JsonObject _values = new();
 
     public void Reload()
@@ -23,9 +36,11 @@ public sealed class SettingsStore(AppPaths paths, Action<string> reportRecovery)
         _values = ReadOverrides();
     }
 
-    public T Get<T>(Setting<T> setting)
+    public T Get<T>(Setting<T> setting) => Get(_values, setting);
+
+    private static T Get<T>(JsonObject values, Setting<T> setting)
     {
-        if (!_values.TryGetPropertyValue(setting.Key, out var value))
+        if (!values.TryGetPropertyValue(setting.Key, out var value))
             return setting.DefaultValue;
 
         if (value is null)
@@ -41,11 +56,13 @@ public sealed class SettingsStore(AppPaths paths, Action<string> reportRecovery)
         }
     }
 
-    public void Set<T>(Setting<T> setting, T value)
+    public void Set<T>(Setting<T> setting, T value) => Update(setting, _ => value);
+
+    internal void Update<T>(Setting<T> setting, Func<T, T> update)
     {
         using var lease = OpenLock();
         var overrides = ReadOverrides();
-        var node = JsonSerializer.SerializeToNode(value);
+        var node = JsonSerializer.SerializeToNode(update(Get(overrides, setting)));
         if (JsonNode.DeepEquals(node, JsonSerializer.SerializeToNode(setting.DefaultValue)))
             overrides.Remove(setting.Key);
         else
@@ -67,7 +84,7 @@ public sealed class SettingsStore(AppPaths paths, Action<string> reportRecovery)
 
     private FileStream OpenLock()
     {
-        Directory.CreateDirectory(paths.Config);
+        Directory.CreateDirectory(_paths.Config);
         return new FileStream(_file + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
     }
 
@@ -89,7 +106,7 @@ public sealed class SettingsStore(AppPaths paths, Action<string> reportRecovery)
             if (File.Exists(backup))
                 backup = _file + "." + Guid.NewGuid().ToString("N") + ".bad";
             File.Move(_file, backup);
-            reportRecovery(Localizer.CoreText("SettingsRecovery", backup));
+            _reportRecovery(Localizer.CoreText("SettingsRecovery", backup));
             return new JsonObject();
         }
     }
