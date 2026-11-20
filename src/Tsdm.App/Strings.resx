@@ -594,6 +594,22 @@
     <value>Standard toolbar</value>
     <comment>Accessible name of the main window toolbar.</comment>
   </data>
+  <data name="ToolbarNewQuery" xml:space="preserve">
+    <value>New Query</value>
+    <comment>Standard toolbar button that opens a new query editor.</comment>
+  </data>
+  <data name="ToolbarGrip" xml:space="preserve">
+    <value>Move Standard toolbar</value>
+    <comment>Accessible name and tooltip for the toolbar drag handle.</comment>
+  </data>
+  <data name="ToolbarOverflow" xml:space="preserve">
+    <value>More toolbar commands</value>
+    <comment>Accessible name and tooltip for the toolbar overflow button.</comment>
+  </data>
+  <data name="ToolbarSettingsWriteError" xml:space="preserve">
+    <value>Could not save toolbar settings: {0}</value>
+    <comment>Diagnostic. {0} is the underlying error.</comment>
+  </data>
   <data name="ReadyStatus" xml:space="preserve">
     <value>Ready</value>
     <comment>Application status when the main window opens.</comment>
