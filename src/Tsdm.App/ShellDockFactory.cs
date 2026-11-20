@@ -1,4 +1,5 @@
 using Avalonia;
+using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia.Core;
 using Tsdm.Core;
 using Avalonia.Automation;
@@ -10,11 +11,15 @@ using Dock.Model.Avalonia.Controls;
 using Dock.Model.Avalonia.Json;
 using Dock.Model.Controls;
 using Dock.Model.Core;
+using Dock.Settings;
 
 namespace Tsdm.App;
 
-internal sealed class ShellDockFactory : Factory
+internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory
 {
+    internal const string NativeToolWindowId = "TsdmToolWindow";
+    private IDockable? _explicitlyFloatingTool;
+
     private const string ExplorerId = "Object Explorer";
     private readonly Localizer _language;
     private readonly AvaloniaDockSerializer _serializer = new();
@@ -23,6 +28,93 @@ internal sealed class ShellDockFactory : Factory
     {
         _language = language;
         DockableUnpinned += (_, e) => Dispatcher.UIThread.Post(() => RestoreUnpinnedSize(e.Dockable));
+    }
+
+    public override void FloatDockable(IDockable dockable, DockWindowOptions? options)
+    {
+        var previous = _explicitlyFloatingTool;
+        _explicitlyFloatingTool = dockable is ITool ? dockable : null;
+        try
+        {
+            base.FloatDockable(dockable, options);
+        }
+        finally
+        {
+            _explicitlyFloatingTool = previous;
+        }
+    }
+
+    public override IDockWindow? CreateWindowFrom(IDockable dockable)
+    {
+        var source = dockable.Owner as IToolDock;
+        var window = base.CreateWindowFrom(dockable);
+        if (window != null && window.Layout?.ActiveDockable is IToolDock pane &&
+            (ReferenceEquals(_explicitlyFloatingTool, dockable) ||
+             DockSettings.ResolveFloatingWindowHostMode(FindRoot(dockable)) != DockFloatingWindowHostMode.Managed))
+        {
+            window.Id = NativeToolWindowId;
+            if (source != null && !ReferenceEquals(source, pane))
+                pane.Proportion = source.Proportion;
+        }
+        return window;
+    }
+
+    public IHostWindow? CreateHostWindow(IDockWindow window)
+    {
+        if (window.Id != NativeToolWindowId)
+            return GetHostWindow(window.Id);
+
+        window.OwnerMode = DockWindowOwnerMode.None;
+        var title = (window.Layout?.ActiveDockable as IDock)?.ActiveDockable?.Title;
+        window.Title = _language.Format("ToolWindowTitle", title ?? _language["ProductName"]);
+        return new FloatingToolWindow();
+    }
+
+    internal event Action? ToolReturned;
+
+    public void DockToolInMainWindow(IDockable tool)
+    {
+        if (tool is not ITool || tool.Owner is not IToolDock source ||
+            FindRoot(tool)?.Window is not { Id: NativeToolWindowId, Owner: IRootDock main } window ||
+            FindDockable(main, d => d.Id == "documents") is not IDocumentDock documents)
+            return;
+
+        var destination = FindDockable(main, d => d is IToolDock && d.Id == source.Id &&
+            FindRoot(d) == main) as IToolDock;
+        if (destination != null)
+        {
+            MoveDockable(source, destination, tool, targetDockable: null);
+            RestoreFocusIfHostRemains();
+            return;
+        }
+
+        var pane = CreateToolDock();
+        pane.Id = source.Id;
+        pane.Alignment = source.Alignment;
+        var edge = source.Alignment switch
+        {
+            Alignment.Right => DockOperation.Right,
+            Alignment.Top => DockOperation.Top,
+            Alignment.Bottom => DockOperation.Bottom,
+            _ => DockOperation.Left
+        };
+        SplitToDock(documents, pane, edge);
+        var proportion = source.Proportion;
+        MoveDockable(source, pane, tool, targetDockable: null);
+        var available = pane.Proportion + documents.Proportion;
+        if (proportion > 0 && proportion < available)
+        {
+            pane.Proportion = proportion;
+            documents.Proportion = available - proportion;
+        }
+        RestoreFocusIfHostRemains();
+
+        void RestoreFocusIfHostRemains()
+        {
+            // Removing the last tool closes the host and raises WindowRemoved.
+            if (window.Host != null && FindRoot(tool) == main)
+                ToolReturned?.Invoke();
+        }
     }
 
     private static void RestoreUnpinnedSize(IDockable? tool)

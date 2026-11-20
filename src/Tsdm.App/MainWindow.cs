@@ -236,16 +236,53 @@ public sealed class MainWindow : Window
         }
 
         Control? documentFocus = null;
-        host.GotFocus += (_, e) =>
+        host.AddHandler(GotFocusEvent, (_, e) =>
         {
             if (e.Source is Control control && control.FindAncestorOfType<DocumentDockControl>() != null)
                 documentFocus = control;
-        };
+        }, handledEventsToo: true);
         void FocusDocument()
         {
-            if (documentFocus?.Focus() != true)
-                host.Focus();
+            if (documentFocus?.Focus() == true)
+                return;
+            if (documents?.ActiveDockable is Document { Content: SqlEditor editor } &&
+                editor.TextArea.Focus())
+                return;
+            host.Focus();
         }
+
+        var restoreFocusAfterTool = false;
+        void RestoreToolReturnFocus()
+        {
+            if (restoreFocusAfterTool && IsVisible && IsActive)
+            {
+                restoreFocusAfterTool = false;
+                FocusDocument();
+            }
+        }
+
+        void RequestToolReturnFocus()
+        {
+            if (restoreFocusAfterTool)
+                return;
+            restoreFocusAfterTool = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (IsVisible)
+                {
+                    Activate();
+                    RestoreToolReturnFocus();
+                }
+            }, DispatcherPriority.Input);
+        }
+
+        Activated += (_, _) => Dispatcher.UIThread.Post(RestoreToolReturnFocus, DispatcherPriority.Input);
+        factory.ToolReturned += RequestToolReturnFocus;
+        factory.WindowRemoved += (_, e) =>
+        {
+            if (e.Window?.Id == ShellDockFactory.NativeToolWindowId)
+                RequestToolReturnFocus();
+        };
         factory.DockablePinned += (_, _) => Dispatcher.UIThread.Post(FocusDocument, DispatcherPriority.Input);
         IDockable? hoveredTool = null;
         var pointerOverAutoHide = false;
@@ -288,13 +325,22 @@ public sealed class MainWindow : Window
                 e.Handled = true;
             }
         };
-        Closed += (_, _) => _connection?.Dispose();
+        Closed += (_, _) =>
+        {
+            layout.ExitWindows.Execute(null);
+            _connection?.Dispose();
+        };
         Closing += (_, e) =>
         {
             if (e.Cancel || store == null)
                 return;
             try
             {
+                if (layout.Windows != null)
+                {
+                    foreach (var floating in layout.Windows)
+                        floating.Save();
+                }
                 store.Save(factory.Serialize(layout));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
