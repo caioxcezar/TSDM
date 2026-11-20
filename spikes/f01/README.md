@@ -37,6 +37,24 @@ with TSDM_ENTRA_SERVER (hostname), DATABASE, TENANT and CLIENT_ID (all with the 
 prefix). Register a public client with an HTTP loopback redirect. The mock exercises an
 invalid state, the real callback socket and the token exchange challenge/verifier binding.
 
+## Strict TLS fixtures
+
+The opt-in `tls` profile runs three engines with certificates for `localhost` and `127.0.0.1`.
+Ports 15432 (2022) and 15435 (2025) use a certificate from the fixture CA. Port 15436 (2025)
+uses a certificate from a second CA that the client never trusts. `tls/certs.sh` writes the keys
+to the git-ignored `tls/pki` directory and prints a CA bundle with the system roots plus the
+fixture CA.
+
+```sh
+export SSL_CERT_FILE="$(tls/certs.sh | sed -n 's/^SSL_CERT_FILE=//p')"
+docker compose --profile tls up -d sql2022-tls sql2025-tls sql2025-untrusted
+# From the repository root, once the engines accept logins
+TSDM_STRICT_TLS_FIXTURE=1 dotnet test tests/Tsdm.IntegrationTests
+```
+
+SQL Server 2022 on Linux refuses Strict (TDS 8) connections with error 17821, so
+`StrictTlsTests` pins that refusal instead of testing 2022 Strict validation (ADR-0001, F-21).
+
 ## Desktop
 
 ```sh

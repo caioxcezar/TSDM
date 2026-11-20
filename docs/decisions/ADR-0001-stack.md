@@ -97,7 +97,6 @@ proposes inline preedit for TextArea. Q-44 adopts it and reruns the two-backend 
 - Expose the native Wayland accessibility tree and confirm speech with Orca. [F-16](../backlog.md#f-16)
 - Verify independent floating tool windows and multi-monitor return. [F-19](../backlog.md#f-19)
 - Render IME preedit inline at the caret once AvaloniaEdit supports it. [Q-44](../backlog.md#q-44)
-- Fix Strict TLS on the SQL Server 2022 test fixture. [F-21](../backlog.md#f-21)
 
 ## Consequences
 F-15 builds the x86-64 AppImage with app-local ICU. See the [build and desktop verification steps](../../packaging/linux/README.md).
@@ -124,6 +123,20 @@ SQL Server reported `F01\probe` as the original login and `KERBEROS` as the auth
 scheme. The fixture used Mandatory encryption with explicit trust of its self-signed certificate.
 Direct AD DNS and a reverse record for the domain controller resolved the earlier domain lookup
 failure. See the [fixture and integration test steps](../../spikes/f01-r2/README.md#f-11-kerberos-verification).
+
+F-21 tested Strict encryption with Microsoft.Data.SqlClient 7.1.2 through `SqlConnections`,
+using the opt-in `tls` Compose services. On SQL Server 2025 (17.0.5065.9), Strict with a
+certificate from a trusted test CA opened an encrypted session. A certificate from an untrusted
+CA failed with `CertificateValidationException`, including when Trust server certificate was
+requested, because Strict forces it off. SQL Server 2022 CU28 (16.0.4325.4) on Linux accepted the
+same trusted certificate under Mandatory but closed every Strict (TDS 8) connection before
+certificate validation and logged error 17821. A full chain, an RSA key, `network.forcestrict`
+and a trusted self-signed leaf all gave the same result.
+[mssql-docker#878](https://github.com/microsoft/mssql-docker/issues/878) was closed when 2025
+added TDS 8, with no fix for 2022. This is an engine limitation, not a TSDM limitation: DLG-001
+keeps the reference label because SQL Server 2022 on Windows supports Strict. An integration
+test pins the 2022 refusal and starts failing if a later 2022 update accepts TDS 8. See the
+[fixture steps](../../spikes/f01/README.md#strict-tls-fixtures).
 
 F-23 pins SMO 181.38.1 and adds a batch scripting entry point in `Tsdm.Scripting`.
 Linux integration tests replay scripts into empty databases on SQL Server 2017, 2022 and 2025.

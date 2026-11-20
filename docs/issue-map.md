@@ -31,7 +31,7 @@
 | F-06 | [#30](https://github.com/caioxcezar/TSDM/issues/30) | Cancel SqlCommand, enforce timeout, detect connection loss and verify session health before reuse | M1 · App connects |
 | F-23 | [#31](https://github.com/caioxcezar/TSDM/issues/31) | Adopt SMO for scripting and replay representative object families and option combinations on Linux | M3 · Phase 1 must |
 | F-11 | [#32](https://github.com/caioxcezar/TSDM/issues/32) | Prove SqlClient integrated login from an existing Kerberos ticket on a properly joined server | M3 · Phase 1 must |
-| F-21 | [#33](https://github.com/caioxcezar/TSDM/issues/33) | Repair SQL Server 2022 Strict TLS fixture and test trusted and rejected chains against the 2025 control | M3 · Phase 1 must |
+| F-21 | [#33](https://github.com/caioxcezar/TSDM/issues/33) | Test Strict TLS trusted and rejected chains on SQL Server 2025 and pin the SQL Server 2022 Linux limitation | M3 · Phase 1 must |
 | P-25 | [#34](https://github.com/caioxcezar/TSDM/issues/34) | Import Flat File: format and type detection | M5 · Phase 2 |
 | S-24 | [#35](https://github.com/caioxcezar/TSDM/issues/35) | Property grid control (categorized/alphabetical, description pane, editors) | M3 · Phase 1 must |
 | D-03 | [#36](https://github.com/caioxcezar/TSDM/issues/36) | Standard error box with nested details and copy | M1 · App connects |
@@ -297,3 +297,4 @@
 | F-25 | [#308](https://github.com/caioxcezar/TSDM/issues/308) | Localization foundation: resx string resources, runtime UI-language switching, culture-aware formatting and RTL | M1 · App connects |
 | S-36 | [#305](https://github.com/caioxcezar/TSDM/issues/305) | Additional color themes from the Theme menu | M4 · Phase 1 should/could |
 | Q-44 | [#328](https://github.com/caioxcezar/TSDM/issues/328) | Render IME preedit inline at the caret once AvaloniaEdit supports it, then rerun the two-backend composition check | M4 · Phase 1 should/could |
+| C-16 | [#335](https://github.com/caioxcezar/TSDM/issues/335) | Explain a Strict (TDS 8.0) refusal by the server in the connection error | M4 · Phase 1 should/could |

@@ -36,7 +36,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | F-18 | <a id="f-18"></a>Fix native-Wayland unpin refresh and report upstream with a minimal repro | SH-006 | 1 | must | F-13 | M |
 | F-19 | <a id="f-19"></a>Register and test floating tool hosts across monitors, re-dock and restore focus on both backends | SH-006 | 1 | must | F-13 | M |
 | F-20 | <a id="f-20"></a>Verify IME preedit, commit and cancel on both backends and dead keys on XWayland | QE-002 | 1 | must | F-12 | M |
-| F-21 | <a id="f-21"></a>Repair SQL Server 2022 Strict TLS fixture and test trusted and rejected chains against the 2025 control | DLG-001 | 1 | must | F-09 | M |
+| F-21 | <a id="f-21"></a>Test Strict TLS trusted and rejected chains on SQL Server 2025 and pin the SQL Server 2022 Linux limitation | DLG-001 | 1 | must | F-09 | M |
 | F-22 | <a id="f-22"></a>Evaluate ScriptDom and Microsoft.SqlServer.Management.SqlParser for IntelliSense, Q-09 GO handling and formatter coverage, with redistribution licenses and Linux runtime tests | QE-003, QE-004, P2-018 | 1 | must | F-01 | M |
 | F-23 | <a id="f-23"></a>Adopt SMO for scripting and replay representative object families and option combinations on Linux | OE-006, DLG-009 | 1 | must | F-05 | M |
 | F-24 | <a id="f-24"></a>Visual theme foundation: modern VS-style shell theme (Fluent base, shared light/dark resources, typography, control styles) | SH-001, SH-006, QE-002, RS-001 | 1 | must | F-02 | L |
@@ -101,6 +101,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | C-12 | Always Encrypted tab | DLG-001 | 1 | could | C-06 | M |
 | C-13 | Entra interactive (MFA) sign-in: browser and device code, token cache | DLG-001 | 1 | should | C-01 | L |
 | C-15 | Untrusted-certificate prompt with Trust and retry | DLG-001 | 1 | should | C-03 | S |
+| C-16 | Explain a Strict (TDS 8.0) refusal by the server in the connection error | DLG-001 | 1 | should | C-03, F-21 | S |
 
 ## Epic 3: Object Explorer
 

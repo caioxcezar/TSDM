@@ -35,6 +35,9 @@ password, then run:
 
     docker compose -f spikes/f01/compose.yaml up -d sql2017 sql2022 sql2025
 
+For the Strict TLS tests, also follow
+[Strict TLS fixtures](spikes/f01/README.md#strict-tls-fixtures).
+
 ## Contributions
 
 Follow the [issue workflow](docs/agent-workflow.md). Claim one eligible issue,
