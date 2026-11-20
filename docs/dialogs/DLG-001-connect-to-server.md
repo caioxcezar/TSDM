@@ -17,11 +17,10 @@ Encrypted tab. The other Entra methods are Phase 2 (decision of 16 Nov 2026).
 ## 4. Layout
 Modal dialog, not resizable, close button only (title `Connect to Server` with a small
 connection icon). Captured reference size: ≈ 476×510 expanded, ≈ 476×343 collapsed
-(D-CONNECT-CLASSIC, D-CONNECT-CLASSIC-COLLAPSED); TSDM uses 480×520 and 480×330. Collapsed: no
-tab strip and no Connection Security group, only Server type, Server name, Authentication, User
-name, Password, Remember password, a rule and the buttons. The banner shows the product name
-centered in large type over a thin accent-colored line (the reference shows `SQL Server` with an
-orange gradient line); TSDM shows **TSDM** and the subtitle "Database Engine".
+(D-CONNECT-CLASSIC, D-CONNECT-CLASSIC-COLLAPSED). TSDM uses 480×520 for the expanded dialog.
+The collapsed form is 520 DIP wide and sizes its height to its content. It shows the server,
+authentication, credential and connection security fields on one page without a tab strip, followed
+by the dialog actions. The banner places **TSDM** and the subtitle "Database Engine" side by side.
 
 Version 22 of the reference app ships two dialogs, selectable in its settings (Environment ▸
 Connection Dialog): the modern dialog, which is its default, and the classic dialog specified

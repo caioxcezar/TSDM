@@ -7,7 +7,7 @@ namespace Tsdm.App;
 
 internal sealed class ThemeMenu : Border
 {
-    public ThemeMenu(DesktopApp app)
+    public ThemeMenu(DesktopApp app, Func<Task> showConnectDialog)
     {
         Classes.Add("menuBar");
         var theme = new MenuItem();
@@ -47,8 +47,14 @@ internal sealed class ThemeMenu : Border
         };
 
         var menu = new Menu { Classes = { "shell" } };
-        var tools = new MenuItem { Items = { theme } };
+        var tools = new MenuItem { Name = "ToolsMenu", Items = { theme } };
         tools.Bind(MenuItem.HeaderProperty, LocExtension.Bind(app.Language, "ToolsMenu"));
+        var connect = new MenuItem { Name = "ConnectObjectExplorer" };
+        connect.Bind(MenuItem.HeaderProperty, LocExtension.Bind(app.Language, "ConnectObjectExplorer"));
+        connect.Click += async (_, _) => await showConnectDialog();
+        var file = new MenuItem { Items = { connect } };
+        file.Bind(MenuItem.HeaderProperty, LocExtension.Bind(app.Language, "FileMenu"));
+        menu.Items.Add(file);
         menu.Items.Add(tools);
         Child = menu;
 

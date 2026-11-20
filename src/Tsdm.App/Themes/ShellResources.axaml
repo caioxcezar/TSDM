@@ -12,6 +12,7 @@
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
   <x:Double x:Key="UiFontSize">12</x:Double>
+  <x:Double x:Key="ConnectionBannerFontSize">28</x:Double>
   <x:Double x:Key="EditorFontSize">13.333333</x:Double>
   <StaticResource x:Key="DockFontSizeNormal" ResourceKey="UiFontSize" />
   <x:Double x:Key="DockDialogTitleFontSize">14</x:Double>

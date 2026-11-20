@@ -1,6 +1,7 @@
 using Avalonia;
 using System.Runtime.InteropServices;
 using System.Globalization;
+using System.Data.Common;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -8,6 +9,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Tsdm.Core;
+using Tsdm.Data;
 
 namespace Tsdm.App;
 
@@ -15,6 +17,8 @@ public sealed class MainWindow : Window
 {
     [DllImport("libc", EntryPoint = "geteuid")]
     private static extern uint GetEffectiveUserId();
+
+    private DbConnection? _connection;
 
     public CommandRegistry Commands { get; } = new();
 
@@ -42,7 +46,7 @@ public sealed class MainWindow : Window
         var shell = new DockPanel();
         if (app != null)
         {
-            var menuBar = new ThemeMenu(app);
+            var menuBar = new ThemeMenu(app, ShowConnectDialog);
             DockPanel.SetDock(menuBar, Avalonia.Controls.Dock.Top);
             shell.Children.Add(menuBar);
         }
@@ -70,6 +74,7 @@ public sealed class MainWindow : Window
                 e.Handled = true;
             }
         };
+        Closed += (_, _) => _connection?.Dispose();
         Closing += (_, e) =>
         {
             if (e.Cancel || store == null)
@@ -83,5 +88,38 @@ public sealed class MainWindow : Window
                 Console.Error.WriteLine(language.Format("LayoutSaveError", ex.Message));
             }
         };
+
+        Task ShowConnectDialog()
+        {
+            ConnectDialog? dialog = null;
+            dialog = new ConnectDialog(language, OpenConnection);
+            return dialog.ShowDialog(this);
+
+            async Task<bool> OpenConnection(ConnectionProfile profile, string password, CancellationToken cancellationToken)
+            {
+                try
+                {
+                    var connection = await SqlConnections.OpenAsync(profile, password, cancellationToken);
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        await connection.DisposeAsync();
+                        return false;
+                    }
+                    _connection?.Dispose();
+                    _connection = connection;
+                    return true;
+                }
+                catch (Exception error) when (error is DbException or CertificateValidationException or ArgumentException)
+                {
+                    if (!cancellationToken.IsCancellationRequested)
+                    {
+                        var failure = new ErrorDialog(language["ConnectDialogTitle"],
+                            language.Format("ConnectionFailed", profile.Server), OperationErrors.Capture(error));
+                        await failure.ShowDialog(dialog!);
+                    }
+                    return false;
+                }
+            }
+        }
     }
 }
