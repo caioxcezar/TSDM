@@ -132,8 +132,9 @@ public class DockLayoutTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void F13_AutoHiddenExplorerSurvivesRestartAndUnpinsWithLiveContent()
+    public void F17_LeftEdgeTabUpdatesImmediatelyAfterRestoringLayouts()
     {
+        OpenWindow().Close();
         var window = OpenWindow();
         var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
         var root = Assert.IsType<RootDock>(host.Layout);
@@ -146,6 +147,7 @@ public class DockLayoutTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         Assert.True(host.IsFocused);
         Assert.Same(explorer, Assert.Single(root.LeftPinnedDockables!));
+        Assert.Single(host.GetVisualDescendants().OfType<ToolPinItemControl>(), tab => tab.IsEffectivelyVisible);
         window.Close();
 
         window = OpenWindow();
@@ -163,6 +165,7 @@ public class DockLayoutTests : IDisposable
             var restoredTree = Assert.Single(host.GetVisualDescendants().OfType<TreeView>());
             Assert.InRange(restoredTree.Bounds.Width, 250, 350);
             Assert.Empty(root.LeftPinnedDockables!);
+            Assert.DoesNotContain(host.GetVisualDescendants().OfType<ToolPinnedControl>(), strip => strip.IsEffectivelyVisible);
             Assert.Contains(explorer, Assert.IsType<ToolDock>(explorer.Owner).VisibleDockables!);
         }
         finally { window.Close(); }

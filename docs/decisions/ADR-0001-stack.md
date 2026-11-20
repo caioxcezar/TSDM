@@ -45,6 +45,8 @@ The right auto-hide tab appeared immediately, expanded on hover and collapsed wh
 left the overlay with focus outside. After redocking to the bottom, a normal close and relaunch
 with the same profile restored the tool at the bottom. The shell initializes Dock's host
 factory so a drop away from the guides presents the managed floating pane.
+Restored layouts use observable edge collections so auto-hide and repin update the edge strip
+immediately, including when the saved layout starts with the default left dock.
 
 Use managed overlays for in-window docking on tiling desktops. For detachable tools, register native hosts with stable initial titles such as `TSDM Tool - Properties`. Hyprland reported native app ID `org.tsdm.TSDM` and main title `TSDM`. An optional user rule could float windows matching that exact class and the initial-title pattern `^TSDM Tool - .+$`. The existing XWayland class is `TSDM`. Rules apply only once a host maps a window. This proposed workaround requires testing with F-19. [Hyprland window rules](https://wiki.hypr.land/Configuring/Window-Rules/)
 

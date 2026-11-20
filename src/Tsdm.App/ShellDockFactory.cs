@@ -2,6 +2,7 @@ using Avalonia;
 using Dock.Model.Avalonia.Core;
 using Tsdm.Core;
 using Avalonia.Automation;
+using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Dock.Model.Avalonia;
@@ -68,6 +69,12 @@ internal sealed class ShellDockFactory : Factory
         var root = _serializer.Deserialize<RootDock>(json);
         if (root?.VisibleDockables is not { Count: > 0 } || FindDockable(root, d => d.Id == "documents") is not DocumentDock)
             throw new InvalidDataException(_language["DocumentWellMissing"]);
+
+        // The edge strips bind to Count, which must notify when a tool is pinned or unpinned.
+        root.LeftPinnedDockables = new AvaloniaList<IDockable>(root.LeftPinnedDockables ?? []);
+        root.RightPinnedDockables = new AvaloniaList<IDockable>(root.RightPinnedDockables ?? []);
+        root.TopPinnedDockables = new AvaloniaList<IDockable>(root.TopPinnedDockables ?? []);
+        root.BottomPinnedDockables = new AvaloniaList<IDockable>(root.BottomPinnedDockables ?? []);
         return root;
     }
 
