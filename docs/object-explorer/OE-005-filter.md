@@ -40,9 +40,8 @@ The reference screenshot of this dialog (tutorial, Tables folder) shows exactly 
 Server and Database labels, a three-column grid with the rows Name, Schema, Owner, Durability
 Type, Is Memory Optimized, Creation Date, default operators `Contains` for Name and Schema and
 `Equals` for the others, a pale description pane under the grid, and the buttons Clear Filter,
-OK, Cancel, Help. The folder then reads `Tables (filtered)`. The operator lists per property
-are not shown; they are `UNSPECIFIED (OQ-013)` best guess, based on the source's statement that
-operators include "Starts with, Contains, and Between".
+OK, Cancel, Help. The folder then reads `Tables (filtered)`. The operator and value lists were
+captured on 2026-11-19 (D-FILTER-TABLES).
 
 ## 5. Controls
 
@@ -52,8 +51,8 @@ operators include "Starts with, Contains, and Between".
 | Database | read-only label | `Database:` | node's database, blank for server-level folders | — | |
 | Criteria grid | 3-column grid (`Property`, `Operator`, `Value`), one row per property | `Filter Criteria:` | all values empty | — | Rows depend on folder type (table below). |
 | Description pane | read-only text, 2 lines | — | text for the selected row | — | One sentence explaining the selected property, in TSDM's own wording. |
-| Operator cell | drop-down | — | per row | always | Text properties: `Equals`, `Contains`, `Does not contain`, `Starts with` †. Date: `Equals`, `Less than`, `Less than or equal`, `Greater than`, `Greater than or equal`, `Between`, `Not between`. Boolean: `Equals`. |
-| Value cell | text box / date picker / True-False list | — | empty | always | `Between` and `Not between` show two date editors separated by "and". Empty value = criterion ignored. |
+| Operator cell | drop-down | — | per row | always | Name, Schema: `Equals`, `Contains`, `Does not contain`. Owner, Durability Type: `Equals`, `Does not equal`. Boolean (Is Memory Optimized): `Equals` only. Date: `Equals`, `Less than`, `Less than or equal`, `Greater than`, `Greater than or equal`, `Between`, `Not between`. |
+| Value cell | text box / date picker / list | — | empty | always | Durability Type list: blank, `SchemaOnly`, `SchemaAndData`. Boolean list: blank, `False`, `True`. `Between` and `Not between` show two date editors separated by "and". Empty value = criterion ignored. |
 | Clear Filter | button | `Clear Filter` | — | any value set | Empties every value and resets operators. |
 | OK | default button | `OK` | — | always | Applies and closes. |
 | Cancel | button | `Cancel` | — | always | |
@@ -89,7 +88,9 @@ Filter button with the same dialog (OE-008).
 6. Text comparison is case-insensitive † and literal: `%`, `_` and `[` typed by the user are
    escaped, not treated as wildcards †.
 7. Filters are per folder node instance and live for the session; they are not saved to disk
-   and are lost on disconnect †.
+   and are lost on disconnect (observed: after reconnecting, the node read `Tables` again).
+   While the filtered folder loads, the node reads `<name> (filtered) (expanding...)`. Fixed
+   subfolders (System Tables, FileTables, …) stay visible under a filtered folder.
 8. A filter on a parent does not cascade to children.
 9. If the folder load had been stopped (OE-001), applying a filter triggers a full reload.
 10. Zero matches: the folder expands to nothing; text still shows `(filtered)` so the user knows
@@ -135,6 +136,7 @@ None.
 OE-001, OE-002, OE-004.
 
 ## 13. Sources
+- Reference capture (version 22.12, 2026-11-19): `docs/reference-captures/dialogs.md` D-FILTER-TABLES.
 - https://learn.microsoft.com/ssms/object/manage-objects-by-using-object-explorer (filtering section)
 - https://learn.microsoft.com/ssms/tutorials/ssms-tricks (Filter ▸ Filter Settings / Remove Filter; screenshots `filter-settings.png`, `filter-by-name.png`, `filter-by-schema.png`, `remove-filter.png`)
 - https://learn.microsoft.com/ssms/object/object-explorer-details-pane (Filter button in details)

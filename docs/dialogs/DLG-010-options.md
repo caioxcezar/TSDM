@@ -53,11 +53,13 @@ shown in the screenshots `research/screenshots/unified-settings.gif` and
 - Selecting a node shows a breadcrumb heading (`All Settings > Environment > General`) and, for a
   parent node, all of its child pages one after another. Bottom left: `Do you like this
   experience?` with thumbs up/down (dropped in TSDM).
-- A gear icon appears to the left of a setting on hover (O-FRAME); its menu items
-  (`Reset to default`, `Copy setting ID`) are †.
+- A gear icon appears to the left of a setting on hover (O-FRAME). Its menu (C-OPTIONS-GEAR,
+  2026-11-19): `Reset property to default value` (disabled while the value is the default) and
+  `Send feedback`. TSDM keeps only `Reset property to default value`.
 - There are no OK/Cancel buttons. Pages not yet migrated show `These settings haven't been
   migrated yet. Links will open in the legacy Options dialog.` and a link (Keyboard, File
-  Extension, Import and Export Settings); TSDM presents every page in the unified layout.
+  Extension, Editor Tab and Status Bar, Import and Export Settings; D-OPTIONS-LEGACY); TSDM
+  presents every page in the unified layout.
 - The reference tree has more nodes (Projects and Solutions, Languages, Preview Features, Azure
   Services, GitHub, Source Control, Always On, Windows Forms Designer); those are out of scope.
   The reference names the Object Explorer node "SQL Server Object Explorer".
@@ -67,8 +69,9 @@ Query Shortcuts); every page the reference still shows as a classic dialog is pr
 in the same unified layout.
 
 Every page below was captured from version 22.12 (`docs/reference-captures/options.md`).
-Labels and defaults are the captured ones unless a row says "TSDM". Settings still marked † were
-not visible in the captures, `UNSPECIFIED (OQ-020)`.
+Labels and defaults are the captured ones unless a row says "TSDM". The legacy pages and the gear
+menu were captured on 2026-11-19 (D-OPTIONS-LEGACY, C-OPTIONS-GEAR). Settings still marked † were
+not visible in the captures and belong to OQ-048.
 
 ## 5. Controls
 
@@ -145,15 +148,18 @@ information lifetime (days)` 7.
 The source says color changes need a new session; TSDM applies them to open windows immediately.
 
 ### Environment ▸ Keyboard
-The key-binding part is not migrated in version 22 (link `Keyboard` to the legacy dialog, not
-opened during capture); its controls stay as documented:
+The key-binding part is not migrated in version 22: the link `Keyboard` opens the legacy dialog
+(D-OPTIONS-LEGACY). TSDM shows the same controls in the unified layout, top to bottom:
 
 | Control | Behavior |
 | --- | --- |
-| Keyboard scheme | drop-down, one value `Default`; `Reset` button. |
-| Show commands containing | filter box over the command list †. |
-| Command list; Shortcuts for selected command; Remove | † |
-| Press shortcut keys; Use new shortcut in (Global / Text Editor / Results Grid / Object Explorer); Assign; "Shortcut currently used by" | † |
+| `Apply the following additional keyboard mapping scheme:` | drop-down, one value `(Default)`; `Reset` button beside it restores every binding. |
+| `Show commands containing:` | text box filtering the command list below as you type. |
+| Command list | TSDM command IDs (F-07), sorted A–Z. |
+| `Shortcuts for selected command:` | drop-down of the selected command's bindings (disabled when it has none); `Remove` deletes the chosen one. |
+| `Use new shortcut in:` | scope drop-down, default `Global`; TSDM values Global / Text Editor / Results Grid / Object Explorer †. |
+| `Press shortcut keys:` | captures a key chord; `Assign` binds it in the chosen scope. |
+| `Shortcut currently used by:` | read-only drop-down listing commands that already use the typed chord. |
 
 **Query Shortcuts** (captured): grid `Query shortcuts` with columns `Shortcut` and `Stored
 Procedure`, rows Alt+F1 `sp_help`, Ctrl+F1 (empty), Ctrl+1 `sp_who`, Ctrl+2 `sp_lock`, Ctrl+3 …
@@ -232,11 +238,27 @@ error squiggles (on), Show selection matches (on), Line spacing `1.0`, Show edit
 the editor (on) with its nine cells Zoom Control, File health indicator, Line/Col, Selection,
 Selection State, Insert/Overwrite, Tab/Space, Line endings, Encoding (all on).
 
-### Text Editor ▸ Editor Tab and Status Bar † (not found in the version 22.12 tree)
-Status bar content: Display server name / database name / login name / row count / execution
-time (Elapsed | End) — all on, Elapsed. Status bar layout: location Bottom | Top; colors for
-single and group connections. Tab text: include database name, file name, login name, server
-name (all on). See QE-001, QE-007.
+### Text Editor ▸ Editor Tab and Status Bar
+Legacy page in version 22.12, reached through a link (D-OPTIONS-LEGACY); a property grid. TSDM
+shows the same settings in the unified layout:
+
+| Group | Setting | Default |
+| --- | --- | --- |
+| Status Bar Content | Display execution time | Elapsed (Elapsed / End †) |
+| Status Bar Content | Include database name | True |
+| Status Bar Content | Include login name | True |
+| Status Bar Content | Include row count | True |
+| Status Bar Content | Include selected row and column | True |
+| Status Bar Content | Include server name | True |
+| Status Bar Layout and Colors | Group connections | Pink |
+| Status Bar Layout and Colors | Single server connections | Khaki |
+| Status Bar Layout and Colors | Status bar location | Bottom (Bottom / Top) |
+| Tab Text | Include database name | True |
+| Tab Text | Include file name | True |
+| Tab Text | Include login name | True |
+| Tab Text | Include server name | True |
+
+The reference's `Misc ▸ IntellisensePreviewModeEnabled` is dropped. See QE-001, QE-007.
 
 ### Text Editor ▸ File defaults † (Linux addition)
 Default encoding for new files (UTF-8 with signature); Default line endings for new files
@@ -382,7 +404,7 @@ None.
    written. Editing the file through **Edit user settings as JSON** and saving it reloads the
    settings. Unknown keys are preserved. Corrupt file → renamed `.bad`, defaults used, one-time
    notice.
-5. `Reset to default` on a setting's gear menu restores that setting. `Reset All Settings` † at
+5. `Reset property to default value` on a setting's gear menu restores that setting. `Reset All Settings` † at
    the bottom of Environment ▸ General asks for confirmation and deletes `settings.json`.
 6. No import/export of the reference app's settings files (out of scope).
 

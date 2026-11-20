@@ -33,21 +33,53 @@ Tool window, default docked right, 300 px wide, hidden until F4.
 | ⊟ Connection                         |
 |   Connection name      | srv01 (sa)  |
 | ⊟ Connection Details                 |
+|   Connection elapsed time |          |
+|   Connection encryption | Encrypted  |
+|   Connection finish time |           |
+|   Connection rows returned | 0       |
+|   Connection start time |            |
+|   Connection state     | Open        |
 |   Display name         | srv01       |
 |   Login name           | sa          |
 |   Server name          | srv01       |
 |   Server version       | 16.0.4135   |
 |   Session Tracing ID   |             |
 |   SPID                 | 57          |
+|   TDS protocol version | 0x74000004  |
 +--------------------------------------+
 | Name                                 |   description pane: property name in bold,
 | The name of the connection.          |   one-line description below
 +--------------------------------------+
 ```
 
-The category and property names for a query connection are `UNSPECIFIED (OQ-043)` best guesses;
-the source says only that the window shows items such as server name, start time of the last
-query and rows returned.
+Categories and rows for a query connection, observed on the reference (version 22.12,
+2026-11-19). The object-name drop-down was not shown with a single query connection; TSDM shows
+it only when the active document has more than one selectable object. Descriptions are TSDM's
+own wording of the same meaning:
+
+| Category | Property | Meaning (TSDM description) |
+| --- | --- | --- |
+| Aggregate Status | Connection failures | Servers that could not be connected. |
+| Aggregate Status | Elapsed time | Time taken to run the command and process results from all servers. |
+| Aggregate Status | Finish time | Date and time the last result was returned. |
+| Aggregate Status | Name | Name of the connection. |
+| Aggregate Status | Rows returned | Total rows returned from all servers. |
+| Aggregate Status | Start time | Date and time the command started. |
+| Aggregate Status | State | State of the connection. |
+| Connection | Connection name | List of server connections; select one to see its details. |
+| Connection Details | Connection elapsed time | Time taken to run the command and process results for the selected connection. |
+| Connection Details | Connection encryption | Encryption status of the selected connection (observed value `Encrypted`). |
+| Connection Details | Connection finish time | Date and time results were returned for the selected connection. |
+| Connection Details | Connection rows returned | Rows returned by the selected connection. |
+| Connection Details | Connection start time | Date and time the command started for the selected connection. |
+| Connection Details | Connection state | State of the selected connection. |
+| Connection Details | Display name | Display name of the selected connection. |
+| Connection Details | Login name | Login of the selected connection. |
+| Connection Details | Server name | Server of the selected connection. |
+| Connection Details | Server version | Engine version of the selected connection. |
+| Connection Details | Session Tracing ID | Tracing ID of the current session (Azure SQL Database only). |
+| Connection Details | SPID | Server process ID of the selected connection. |
+| Connection Details | TDS protocol version | TDS protocol version, in hexadecimal. |
 
 ## 5. Controls
 
@@ -63,12 +95,12 @@ Editable value editors, when a property is writable: text box, drop-down list, c
 `True`/`False` drop-down, ellipsis button `...` opening a sub-dialog.
 
 ## 6. Menus & context menus
-Right-click in the grid:
-1. Reset † (enabled only for writable properties with a default)
-2. ---
-3. Description (check item; toggles the description pane; documented)
-4. ---
-5. Copy † (copies the value of the selected row)
+Right-click in the grid (observed 2026-11-19):
+1. Reset (disabled unless the property is writable and has a default)
+2. Commands (check item, off). TSDM omits it: no TSDM object offers commands in this window.
+3. Description (check item, on; toggles the description pane)
+
+There is no Copy item. TSDM keeps Ctrl+C on the selected row's value as a keyboard-only action.
 
 ## 7. Behavior
 1. F4 or View ▸ Properties Window shows and focuses the window.
@@ -98,11 +130,11 @@ None.
 
 ## 11. Acceptance criteria
 - [ ] F4 opens the Properties window docked right.
-- [ ] With a connected query editor active, the grid shows server name, login name, SPID and server version.
+- [ ] With a connected query editor active, the grid shows the three categories and 18 rows of the §4 table in that order.
 - [ ] After executing a query returning 4 rows, `Rows returned` shows 4 and `Elapsed time` is non-empty.
 - [ ] Switching between Categorized and Alphabetical re-sorts without losing the selected property.
 - [ ] Unchecking Description hides the description pane; the setting persists.
-- [ ] Read-only values are gray and cannot be edited but can be copied.
+- [ ] Read-only values are gray and cannot be edited; Ctrl+C copies the selected value.
 - [ ] Activating a document with no properties shows an empty grid, not stale values.
 
 ## 12. Dependencies
