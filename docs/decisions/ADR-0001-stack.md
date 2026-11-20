@@ -57,6 +57,13 @@ typing without another click on both backends. Users can match the class and ini
 `^TSDM Tool - .+$` in a Hyprland rule to make those windows float on map. The monitor test used
 compositor move commands. [Hyprland window rules](https://wiki.hypr.land/Configuring/Window-Rules/)
 
+A follow-up XWayland test on Hyprland 0.57.2 reproduced a separate-window caption drag that
+left the tool in place even after the compositor made it floating. Hyprland advertises
+`_NET_WM_MOVERESIZE` but its XWayland client-message handler lacks an implementation for it.
+Use the compositor's move binding for the separate window. Dragging the docked caption to an
+in-window guide worked on the same backend. [Hyprland 0.57.2 handler](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/xwayland/XWM.cpp#L359)
+· [Upstream report](https://github.com/hyprwm/Hyprland/discussions/16982)
+
 ## Auto-hide edge refresh
 
 F-18 isolated the missing edge tab to the Dock 12.1.5 JSON round trip. The restored
