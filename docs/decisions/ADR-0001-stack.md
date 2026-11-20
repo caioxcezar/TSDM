@@ -36,14 +36,21 @@ frame 'TSDM'
 
 ## Hyprland docking experiment
 
-Dock 12.1.5 already draws drop targets inside the window by default. Native floating hosts and drag previews can still create top-level surfaces. A tiling compositor controls placement of those surfaces. Misplaced indicators alone therefore do not establish the cause of the failed drag. The probe now selects managed floating hosts on Hyprland, keeps drop adorners in the window and uses the slide-out panel for auto-hide. An instrumented native launch invoked the Properties pin command. The right pinned collection gained one entry and a visible 32 × 85 edge tab appeared without a restart. This exercises the model and live layout. The physical drag, edge-tab interaction, restore and multi-monitor cases remain open. Managed hosts are confined to their main window. [Dock settings](https://wieslawsoltes.github.io/Dock/articles/dock-settings.html) · [Managed windows](https://wieslawsoltes.github.io/Dock/articles/dock-managed-windows-guide.html) · [Dock package](https://www.nuget.org/packages/Dock.Avalonia/12.1.5)
+Dock 12.1.5 already draws drop targets inside the window by default. Native floating hosts and drag previews can still create top-level surfaces. A tiling compositor controls placement of those surfaces. Misplaced indicators alone therefore do not establish the cause of the failed drag. The probe selected managed floating hosts on Hyprland, kept drop adorners in the window and used the slide-out panel for auto-hide. An instrumented native launch invoked the Properties pin command and produced a visible 32 × 85 edge tab without a restart. Managed hosts are confined to their main window. [Dock settings](https://wieslawsoltes.github.io/Dock/articles/dock-settings.html) · [Managed windows](https://wieslawsoltes.github.io/Dock/articles/dock-managed-windows-guide.html) · [Dock package](https://www.nuget.org/packages/Dock.Avalonia/12.1.5)
+
+F-17 verified the product on Hyprland 0.57.2 at 100% scale using the default XWayland backend
+and the opt-in native Wayland backend. Pointer events exercised Object Explorer floating inside
+the shell, redocking via its grip, and the left, right and bottom guides with live previews.
+The right auto-hide tab appeared immediately, expanded on hover and collapsed when the pointer
+left the overlay with focus outside. After redocking to the bottom, a normal close and relaunch
+with the same profile restored the tool at the bottom. The shell initializes Dock's host
+factory so a drop away from the guides presents the managed floating pane.
 
 Use managed overlays for in-window docking on tiling desktops. For detachable tools, register native hosts with stable initial titles such as `TSDM Tool - Properties`. Hyprland reported native app ID `org.tsdm.TSDM` and main title `TSDM`. An optional user rule could float windows matching that exact class and the initial-title pattern `^TSDM Tool - .+$`. The existing XWayland class is `TSDM`. Rules apply only once a host maps a window. This proposed workaround requires testing with F-19. [Hyprland window rules](https://wiki.hypr.land/Configuring/Window-Rules/)
 
 ## Conditions
 
 - Expose the native Wayland accessibility tree and confirm speech with Orca. [F-16](../backlog.md#f-16)
-- Verify drag, edge tabs and redocking on Hyprland. [F-17](../backlog.md#f-17)
 - Refresh native-Wayland unpin immediately and report a minimal reproduction upstream. [F-18](../backlog.md#f-18)
 - Verify independent floating tool windows and multi-monitor return. [F-19](../backlog.md#f-19)
 - Verify real IME preedit, commit and cancel, and XWayland dead keys. [F-20](../backlog.md#f-20)
