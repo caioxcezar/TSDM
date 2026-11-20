@@ -77,6 +77,7 @@ version 21. Evidence used, in that order:
 **Other decisions**
 
 - [ADR-0001](decisions/ADR-0001-stack.md) accepts C# on .NET 10, Avalonia and SqlClient with conditions (19 Nov 2026).
+- [ADR-0003](decisions/ADR-0003-sql-parser.md) records the T-SQL parser evaluation and choice.
 - Phase 1 uses the classic Connect dialog (DLG-001); the modern dialog is P2-017.
 - Minimum supported engine: SQL Server 2017 (14.x).
 - Integrated authentication = Kerberos through the user's `kinit` ticket; Phase 1 Entra support
