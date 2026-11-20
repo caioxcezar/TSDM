@@ -11,7 +11,7 @@ TSDM will use C# on .NET 10 LTS, Avalonia 12 for the Linux shell, Dock.Avalonia 
 | Overall | 2.90/5 | 3.65/5 | Owner accepted C#. Scores are the original round-two weights. |
 | Driver and scripting | Recovered sessions after cancel, 30/32 display types | Recovered sessions, 32/32 display types, SMO catalog replay passed | Both failed Strict on the 2022 fixture. Kerberos still needs a joined server. |
 | Shell | Menus, toolbar and themes worked. Pin unavailable | Menus, toolbar and themes worked. KDE drag worked on both backends | C# Float lost the pane on both backends. Native-Wayland unpin needed a restart. Hyprland drag failed and the edge tab was absent. See docking experiment below. |
-| Editor and input | Editor basics passed, rectangular selection absent | Highlighting, editing, history and completion passed. Rectangular selection worked but copy failed | Both composed á, ã and ç on native Wayland. C# XWayland dead keys and real IME preedit remain unverified. |
+| Editor and input | Editor basics passed, rectangular selection absent | Highlighting, editing, history and completion passed. Rectangular selection worked but copy failed | Both composed á, ã and ç on native Wayland. F-20 verified XWayland dead keys and IME commit and cancel on both backends. Inline preedit at the caret is absent. See IME verification below. |
 | Execution and explorer | Late output after Stop or tab close | Same defect. First expansion lost the arrow and columns never loaded | Both missed GO splitting and Ctrl+K, Ctrl+C in desktop use. |
 | Grid | Software p95 54.16 ms. Column resize failed | Software p95 67.32 ms. Real-GPU million-row rerun passed | C# copied results but lacked selection highlighting and individual set resizing. No corresponding real-GPU Rust rerun. |
 | Display | Native Wayland passed at 100% and 120% | Same | XWayland at 120% blurred on Hyprland and was sharp on KDE. 150% and 200% await inspection. |
@@ -50,12 +50,29 @@ immediately, including when the saved layout starts with the default left dock.
 
 Use managed overlays for in-window docking on tiling desktops. For detachable tools, register native hosts with stable initial titles such as `TSDM Tool - Properties`. Hyprland reported native app ID `org.tsdm.TSDM` and main title `TSDM`. An optional user rule could float windows matching that exact class and the initial-title pattern `^TSDM Tool - .+$`. The existing XWayland class is `TSDM`. Rules apply only once a host maps a window. This proposed workaround requires testing with F-19. [Hyprland window rules](https://wiki.hypr.land/Configuring/Window-Rules/)
 
+## IME verification
+
+F-20 verified the product query editor on Hyprland 0.57.2 with Avalonia 12.1.6, AvaloniaEdit
+12.0.0 and Fcitx5 5.1.23 with Mozc 3.35.6354.2, on the default XWayland backend and the opt-in
+native Wayland backend. On both, typing `kana` in Hiragana showed かな in the input method's
+candidate window, Enter inserted かな once, and Escape discarded a second composition while
+keeping the first. With the input method disabled and the Brazilian layout, dead acute + a,
+Space, dead tilde + a produced exactly `á ã` under XWayland. Headless tests cover the editor
+side: a commit inserts at the caret as one undo step, a cancelled composition leaves the
+document unchanged, and the pinned editor still reports no preedit support.
+
+**Limitation:** no inline preedit appears at the caret on either backend, so preedit caret
+movement cannot be checked. AvaloniaEdit 12.0.0 does not render preedit text; the input
+method's own window shows the composition instead. Composition remains usable, which meets
+QE-002 §10. [AvaloniaEdit PR #592](https://github.com/AvaloniaUI/AvaloniaEdit/pull/592)
+proposes inline preedit for TextArea. Q-44 adopts it and reruns the two-backend check.
+
 ## Conditions
 
 - Expose the native Wayland accessibility tree and confirm speech with Orca. [F-16](../backlog.md#f-16)
 - Refresh native-Wayland unpin immediately and report a minimal reproduction upstream. [F-18](../backlog.md#f-18)
 - Verify independent floating tool windows and multi-monitor return. [F-19](../backlog.md#f-19)
-- Verify real IME preedit, commit and cancel, and XWayland dead keys. [F-20](../backlog.md#f-20)
+- Render IME preedit inline at the caret once AvaloniaEdit supports it. [Q-44](../backlog.md#q-44)
 - Prove Kerberos integrated login against a properly joined server. [F-11](../backlog.md#f-11)
 - Fix Strict TLS on the SQL Server 2022 test fixture. [F-21](../backlog.md#f-21)
 

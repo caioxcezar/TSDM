@@ -201,6 +201,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | Q-41 | Edit ▸ Advanced line commands: move lines, toggle line/block comment, sort and join lines, expand selection, word wrap toggle | QE-002, SH-002 | 1 | should | Q-07 | M |
 | Q-42 | Edit ▸ Advanced ▸ Set End of Line Sequence, Set Indentation, Set Encoding | QE-001, QE-002, SH-002 | 1 | should | Q-40 | S |
 | Q-43 | Multiple carets (Edit ▸ Multiple Carets) | QE-002, SH-002 | 1 | could | Q-25 | M |
+| Q-44 | <a id="q-44"></a>Render IME preedit inline at the caret once AvaloniaEdit supports it, then rerun the two-backend composition check | QE-002 | 1 | should | F-20 | S |
 
 ## Epic 5: Results
 

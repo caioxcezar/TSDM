@@ -209,7 +209,11 @@ None.
   page marks fixed-width fonts in bold as the reference does.
 - **Primary selection.** Selecting text also sets the X11/Wayland primary selection and
   middle-click pastes it, as Linux users expect. This is additional to Ctrl+C/Ctrl+V.
-- **Input methods.** IBus/Fcitx composition is supported in the editor.
+- **Input methods.** IBus/Fcitx composition is supported in the editor: committed text is
+  inserted at the caret as one undo step, and cancelling a composition leaves the text
+  unchanged. Dead keys compose on both backends. Until AvaloniaEdit renders preedit text, the
+  composition shows in the input method's candidate window rather than inline at the caret
+  (ADR-0001, IME verification; Q-44).
 
 ## 11. Acceptance criteria
 - [ ] In `SELECT name FROM sys.objects WHERE name = 'x' -- c`, SELECT/FROM/WHERE are blue, `sys.objects` green, `'x'` red, `-- c` dark green, `=` dark gray.
