@@ -33,6 +33,176 @@ public class DockLayoutTests : IDisposable
         return window;
     }
 
+    [AvaloniaTheory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void SH006_2_ToolPositionMenuShowsOrderedActionsAndDisablesCurrentState(int state)
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(host.Layout!, d => d.Id == "Object Explorer"));
+            switch (state)
+            {
+                case 1:
+                    factory.TabTool(explorer);
+                    break;
+                case 2:
+                    factory.AutoHideTool(explorer);
+                    Dispatcher.UIThread.RunJobs();
+                    factory.PreviewPinnedDockable(explorer);
+                    break;
+                case 3:
+                    factory.FloatDockable(explorer);
+                    break;
+            }
+
+            var topLevel = factory.FindRoot(explorer)?.Window?.Host as Window ?? window;
+            Dispatcher.UIThread.RunJobs();
+            topLevel.UpdateLayout();
+            var chrome = topLevel.GetVisualDescendants().OfType<ToolChromeControl>().FirstOrDefault(control => control.IsEffectivelyVisible);
+            MenuItem[] items;
+            if (chrome?.ToolFlyout is ToolPositionMenu menu)
+            {
+                var button = Assert.Single(chrome.GetVisualDescendants().OfType<Button>(),
+                    button => button.Name == "PART_MenuButton");
+                var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), topLevel)!.Value;
+                topLevel.MouseMove(center);
+                topLevel.MouseDown(center, MouseButton.Left);
+                topLevel.MouseUp(center, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(menu.IsOpen);
+                var presenter = Assert.IsType<MenuFlyoutPresenter>(menu.Popup.Child);
+                presenter.UpdateLayout();
+                items = presenter.GetVisualDescendants().OfType<MenuItem>().ToArray();
+            }
+            else
+            {
+                Assert.Equal(1, state);
+                var tab = Assert.Single(host.GetVisualDescendants().OfType<DocumentTabStripItem>());
+                var context = Assert.IsType<ContextMenu>(tab.DocumentContextMenu);
+                context.Open();
+                Dispatcher.UIThread.RunJobs();
+                items = Assert.IsType<MenuItem[]>(context.ItemsSource);
+            }
+
+            Assert.Equal(["Doc_k", "Dock in _Tab Group", "_Auto Hide", "Move To _New Window", "-", "_Close"],
+                items.Select(item => item.Header));
+            Assert.Equal(new KeyGesture(Key.Escape, KeyModifiers.Shift), items[5].InputGesture);
+            for (var index = 0; index < 4; index++)
+                Assert.Equal(index != state, items[index].Command!.CanExecute(null));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SH006_6_ViewReopensTheSameExplorerAtItsPreviousDock()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(host.Layout!, d => d.Id == "Object Explorer"));
+            var original = Assert.IsType<ToolDock>(explorer.Owner);
+            var documents = Assert.IsType<DocumentDock>(factory.FindDockable(host.Layout!, d => d.Id == "documents"));
+            var right = new ToolDock { Id = "test-right", Alignment = Alignment.Right };
+            factory.SplitToDock(documents, right, DockOperation.Right);
+            factory.MoveDockable(original, right, explorer, null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var tree = Assert.IsType<TreeView>(explorer.Content);
+            Assert.True(tree.Focus());
+            window.KeyPress(Key.Escape, RawInputModifiers.Shift, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.DoesNotContain(tree, host.GetVisualDescendants());
+
+            var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
+            var view = Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == "ViewMenu");
+            var show = Assert.Single(view.Items.OfType<MenuItem>(), item => item.Name == "ObjectExplorer");
+            Assert.True(show.Command!.CanExecute(null));
+            show.Command.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.Same(right, explorer.Owner);
+            Assert.Same(tree, Assert.Single(host.GetVisualDescendants().OfType<TreeView>()));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(tree.IsFocused);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SH006_6_HiddenExplorerRestoresItsSavedDockAfterRestart()
+    {
+        var window = OpenWindow();
+        var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+        var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+        var explorer = Assert.IsType<Tool>(factory.FindDockable(host.Layout!, d => d.Id == "Object Explorer"));
+        factory.CloseDockable(explorer);
+        window.Close();
+
+        window = OpenWindow();
+        try
+        {
+            host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            Assert.Empty(host.GetVisualDescendants().OfType<TreeView>());
+            window.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.Single(host.GetVisualDescendants().OfType<TreeView>());
+            explorer = Assert.IsType<Tool>(host.Factory!.FindDockable(host.Layout!, d => d.Id == "Object Explorer"));
+            Assert.Equal("explorer-dock", explorer.Owner!.Id);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SH006_6_ViewReopensAClosedFloatingExplorer(bool managed)
+    {
+        var prior = DockSettings.UseManagedWindows;
+        DockSettings.UseManagedWindows = managed;
+        try
+        {
+            var window = OpenWindow();
+            try
+            {
+                var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+                var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+                var root = Assert.IsType<RootDock>(host.Layout);
+                var explorer = Assert.IsType<Tool>(factory.FindDockable(root, d => d.Id == "Object Explorer"));
+                if (managed)
+                    factory.SplitToWindow((ToolDock)explorer.Owner!, explorer, 100, 100, 300, 400);
+                else
+                    factory.FloatDockable(explorer);
+
+                var floating = Assert.Single(root.Windows!);
+                var originalHost = Assert.IsAssignableFrom<IHostWindow>(floating.Host);
+                factory.CloseDockable(explorer);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Null(floating.Host);
+                Assert.Contains(explorer, floating.Layout!.HiddenDockables!);
+
+                window.Commands["ObjectExplorer"].Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.NotNull(floating.Host);
+                Assert.NotSame(originalHost, floating.Host);
+                Assert.Same(floating, factory.FindRoot(explorer)!.Window);
+                Assert.Empty(floating.Layout.HiddenDockables!);
+            }
+            finally { window.Close(); }
+        }
+        finally { DockSettings.UseManagedWindows = prior; }
+    }
+
     [AvaloniaFact]
     public void F17_FloatingExplorerAppearsInManagedWindowLayer()
     {
@@ -88,11 +258,11 @@ public class DockLayoutTests : IDisposable
                 tree.Focusable = true;
                 Assert.True(tree.Focus());
                 var chrome = Assert.Single(floating.GetVisualDescendants().OfType<ToolChromeControl>());
-                var menu = Assert.IsType<MenuFlyout>(chrome.ToolFlyout);
+                var menu = Assert.IsType<ToolPositionMenu>(chrome.ToolFlyout);
                 menu.ShowAt(chrome);
                 Dispatcher.UIThread.RunJobs();
-                var dock = Assert.IsType<MenuItem>(menu.Items[0]);
-                Assert.Equal("_Dock", dock.Header);
+                var dock = Assert.IsType<MenuItem>(Assert.IsType<MenuFlyoutPresenter>(menu.Popup.Child).Items[0]);
+                Assert.Equal("Doc_k", dock.Header);
                 Assert.True(dock.Command!.CanExecute(dock.CommandParameter));
                 dock.Command.Execute(dock.CommandParameter);
                 Dispatcher.UIThread.RunJobs();
