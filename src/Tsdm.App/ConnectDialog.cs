@@ -1,6 +1,8 @@
+using System.Data.Common;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
@@ -16,7 +18,8 @@ internal sealed class ConnectDialog : Window
         "https://learn.microsoft.com/ssms/f1-help/connect-to-server-login-page-database-engine");
 
     public ConnectDialog(Localizer language,
-        Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>> openConnection)
+        Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>> openConnection,
+        Func<string, bool>? isKnownServer = null)
     {
         Bind(TitleProperty, LocExtension.Bind(language, "ConnectDialogTitle"));
         Width = 520;
@@ -90,6 +93,9 @@ internal sealed class ConnectDialog : Window
         AddRow(server, "ConnectionServerName");
         AddRow(authentication, "ConnectionAuthentication");
         var loginLabel = AddRow(login, "ConnectionLogin");
+        var loginError = new TextBlock { Name = "LoginRequired", IsVisible = false };
+        loginError.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ConnectionLoginRequired"));
+        AddRow(loginError);
         AddRow(password, "ConnectionPassword");
         AddRow(remember);
         AddRow(encryption, "ConnectionEncryption");
@@ -99,13 +105,13 @@ internal sealed class ConnectDialog : Window
         var connect = CreateButton("Connect", "ConnectionConnect");
         connect.IsDefault = true;
         connect.Classes.Add("accent");
-        CancellationTokenSource? entraAttempt = null;
+        CancellationTokenSource? attempt = null;
         var cancel = CreateButton("Cancel", "ConnectionCancel");
         cancel.IsCancel = true;
         cancel.Click += (_, _) =>
         {
-            if (entraAttempt != null)
-                entraAttempt.Cancel();
+            if (attempt != null)
+                attempt.Cancel();
             else
                 Close();
         };
@@ -114,12 +120,26 @@ internal sealed class ConnectDialog : Window
         var options = CreateButton("Options", "ConnectionOptions");
         options.IsEnabled = false;
         var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        footer.Children.Add(new StackPanel
+        var secondaryActions = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 8,
             Children = { help, options }
-        });
+        };
+        footer.Children.Add(secondaryActions);
+        var connectingLabel = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        connectingLabel.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ConnectionConnecting"));
+        var indicator = new ProgressBar { IsIndeterminate = true, Width = 32 };
+        indicator.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionConnecting"));
+        var progress = new StackPanel
+        {
+            Name = "ConnectionProgress",
+            IsVisible = false,
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Children = { indicator, connectingLabel }
+        };
+        footer.Children.Add(progress);
         var primaryActions = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -155,7 +175,8 @@ internal sealed class ConnectDialog : Window
         {
             var mode = SelectedAuthentication();
             connect.IsEnabled = mode.HasValue && !string.IsNullOrWhiteSpace(server.Text) &&
-                (!AcceptsPassword(mode) || !string.IsNullOrWhiteSpace(login.Text)) &&
+                (mode is not (ConnectionAuthentication.EntraPassword or ConnectionAuthentication.EntraServicePrincipal)
+                    || !string.IsNullOrWhiteSpace(login.Text)) &&
                 (mode is not (ConnectionAuthentication.EntraPassword or ConnectionAuthentication.EntraServicePrincipal)
                     || !string.IsNullOrEmpty(password.Text));
         }
@@ -172,6 +193,7 @@ internal sealed class ConnectDialog : Window
                     passwordInputs[previous] = password.Text;
             }
 
+            loginError.IsVisible = false;
             var mode = SelectedAuthentication();
             previousMode = mode;
             login.Text = mode.HasValue ? loginInputs.GetValueOrDefault(mode.Value) : null;
@@ -190,14 +212,26 @@ internal sealed class ConnectDialog : Window
         };
         authentication.SelectedItem = sqlChoice;
         server.TextChanged += (_, _) => UpdateConnect();
-        login.TextChanged += (_, _) => UpdateConnect();
+        login.TextChanged += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(login.Text))
+                loginError.IsVisible = false;
+            UpdateConnect();
+        };
         password.TextChanged += (_, _) => UpdateConnect();
         Opened += (_, _) => server.Focus();
 
         connect.Click += async (_, _) =>
         {
-            if (!form.IsEnabled || !connect.IsEnabled || SelectedAuthentication() is not { } mode)
+            if (attempt != null || !connect.IsEnabled || SelectedAuthentication() is not { } mode)
                 return;
+
+            if (mode == ConnectionAuthentication.SqlLogin && string.IsNullOrWhiteSpace(login.Text))
+            {
+                loginError.IsVisible = true;
+                login.Focus();
+                return;
+            }
 
             var userName = mode == ConnectionAuthentication.SqlLogin ? login.Text : login.Text?.Trim();
             var profile = new ConnectionProfile(server.Text!.Trim(), userName ?? "")
@@ -208,31 +242,91 @@ internal sealed class ConnectDialog : Window
                 HostNameInCertificate = host.IsEnabled ? host.Text?.Trim() ?? "" : ""
             };
             using var cancellation = new CancellationTokenSource();
-            if (mode != ConnectionAuthentication.SqlLogin)
-                entraAttempt = cancellation;
-            void CancelRequest(object? sender, EventArgs args) => cancellation.Cancel();
+            attempt = cancellation;
             Closed += CancelRequest;
-            form.IsEnabled = false;
-            connect.IsEnabled = false;
+            TextBox? focusAfterAttempt = null;
             try
             {
-                var opened = await openConnection(profile, AcceptsPassword(mode) ? password.Text ?? "" : "",
-                    ShowDeviceCode, cancellation.Token);
-                if (opened && IsVisible)
+                SetBusy(true);
+                if (await TryOpen(profile, allowTrustPrompt: true))
                     Close();
+
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
+                focusAfterAttempt = server;
             }
             finally
             {
                 Closed -= CancelRequest;
-                entraAttempt = null;
+                attempt = null;
+                SetBusy(false);
+                if (IsVisible)
+                    focusAfterAttempt?.Focus();
+            }
+
+            void CancelRequest(object? sender, EventArgs args) => cancellation.Cancel();
+
+            void SetBusy(bool busy)
+            {
+                form.IsEnabled = !busy;
+                secondaryActions.IsVisible = !busy;
+                progress.IsVisible = busy;
+                if (busy)
+                {
+                    connect.IsEnabled = false;
+                    return;
+                }
                 deviceCode.IsVisible = false;
                 deviceCode.Text = null;
-                form.IsEnabled = true;
                 UpdateConnect();
             }
+
+            async Task<bool> TryOpen(ConnectionProfile candidate, bool allowTrustPrompt)
+            {
+                try
+                {
+                    var opened = await openConnection(candidate, AcceptsPassword(mode) ? password.Text ?? "" : "",
+                        ShowDeviceCode, cancellation.Token);
+                    return opened && !cancellation.IsCancellationRequested && IsVisible;
+                }
+                catch (Exception error) when (error is DbException or CertificateValidationException
+                    or ArgumentException or EntraSignInException)
+                {
+                    if (cancellation.IsCancellationRequested || !IsVisible)
+                        return false;
+
+                    var heading = error is EntraSignInException entraError
+                        ? language[entraError.Failure switch
+                        {
+                            EntraSignInFailure.Configuration => "ConnectionEntraConfiguration",
+                            EntraSignInFailure.AccountMismatch => "ConnectionEntraAccountMismatch",
+                            _ => "ConnectionEntraSignInError"
+                        }]
+                        : language.Format("ConnectionFailed", candidate.Server);
+                    var errors = OperationErrors.Capture(error is CertificateValidationException { InnerException: { } provider }
+                        ? provider : error);
+                    focusAfterAttempt = errors.Any(entry => entry.Server?.Number == 18456) ? password : server;
+                    SetBusy(false);
+                    var failure = new ErrorDialog(language["ConnectDialogTitle"], heading, errors);
+                    await failure.ShowDialog(this);
+
+                    if (allowTrustPrompt && IsVisible && !cancellation.IsCancellationRequested &&
+                        error is CertificateValidationException && candidate.Encryption == ConnectionEncryption.Mandatory &&
+                        !candidate.TrustServerCertificate && isKnownServer?.Invoke(candidate.Server) != true &&
+                        await ConfirmCertificateTrust(candidate.Server, error.Message))
+                    {
+                        if (!IsVisible || cancellation.IsCancellationRequested)
+                            return false;
+                        trust.IsChecked = true;
+                        SetBusy(true);
+                        return await TryOpen(candidate with { TrustServerCertificate = true, HostNameInCertificate = "" },
+                            allowTrustPrompt: false);
+                    }
+                    return false;
+                }
+            }
+
             async Task ShowDeviceCode(EntraDeviceCode code) =>
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
@@ -243,6 +337,52 @@ internal sealed class ConnectDialog : Window
                     }
                 });
         };
+
+        Task<bool> ConfirmCertificateTrust(string serverName, string providerMessage)
+        {
+            var message = language.Format("ConnectionTrustPrompt", serverName, providerMessage);
+            var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            note.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ConnectionTrustNote"));
+            var copy = CreateButton("CopyMessage", "ErrorCopy");
+            var yes = CreateButton("Yes", "ConnectionTrustYes");
+            var no = CreateButton("No", "ConnectionTrustNo");
+            no.IsDefault = true;
+            no.IsCancel = true;
+            var prompt = new Window
+            {
+                Width = 520,
+                SizeToContent = SizeToContent.Height,
+                CanResize = false,
+                ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Content = new StackPanel
+                {
+                    Margin = new Thickness(24),
+                    Spacing = 12,
+                    Children =
+                    {
+                        new SelectableTextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxHeight = 200 },
+                        note,
+                        new StackPanel
+                        {
+                            Orientation = Orientation.Horizontal,
+                            HorizontalAlignment = HorizontalAlignment.Right,
+                            Spacing = 8,
+                            Children = { copy, yes, no }
+                        }
+                    }
+                }
+            };
+            prompt.Bind(TitleProperty, LocExtension.Bind(language, "ConnectDialogTitle"));
+            copy.Click += async (_, _) =>
+            {
+                if (prompt.Clipboard is { } clipboard)
+                    await clipboard.SetTextAsync(message);
+            };
+            yes.Click += (_, _) => prompt.Close(true);
+            no.Click += (_, _) => prompt.Close(false);
+            return prompt.ShowDialog<bool>(this);
+        }
 
         TextBlock? AddRow(Control input, string? labelKey = null)
         {

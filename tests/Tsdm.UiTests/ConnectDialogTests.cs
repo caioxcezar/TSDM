@@ -368,6 +368,236 @@ public class ConnectDialogTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task DLG001_05_EmptySqlLoginShowsInlineMessageAndNeverOpensConnection()
+    {
+        var dialog = CreateDialog((_, _, _, _) => throw new InvalidOperationException());
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            Find<TextBox>(dialog, "ServerName").Text = "db.example";
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            var connect = Find<Button>(dialog, "Connect");
+            Assert.True(connect.IsEnabled);
+            Click(connect);
+            var error = Find<TextBlock>(dialog, "LoginRequired");
+            var login = Find<TextBox>(dialog, "Login");
+            Assert.True(error.IsVisible);
+            Assert.Equal("Enter a login.", error.Text);
+            Assert.True(login.IsFocused);
+
+            login.Text = "sql-user";
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.False(error.IsVisible);
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG001_11_CancelDuringSqlConnectRestoresFormWithinOneSecond()
+    {
+        var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var profile = new ConnectionProfile("db.example", "sql-user");
+        var dialog = CreateDialog(async (_, _, _, token) =>
+        {
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                return true;
+            }
+            finally
+            {
+                canceled.TrySetResult();
+            }
+        });
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, profile.Server, profile.Login, "secret");
+            var connect = Find<Button>(dialog, "Connect");
+            var cancel = Find<Button>(dialog, "Cancel");
+            var progress = Find<StackPanel>(dialog, "ConnectionProgress");
+            var server = Find<TextBox>(dialog, "ServerName");
+            Click(connect);
+            Assert.True(progress.IsVisible);
+            Assert.False(server.IsEffectivelyEnabled);
+            Assert.False(connect.IsEnabled);
+            Assert.True(cancel.IsEnabled);
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            Click(cancel);
+            await canceled.Task.WaitAsync(TimeSpan.FromSeconds(1));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.True(timer.Elapsed < TimeSpan.FromSeconds(1));
+            Assert.False(progress.IsVisible);
+            Assert.True(server.IsEffectivelyEnabled);
+            Assert.True(connect.IsEnabled);
+            Assert.True(dialog.IsVisible);
+            Click(cancel);
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG001_19_ConnectionFailureUsesStandardErrorDialog()
+    {
+        var dialog = CreateDialog((_, _, _, _) =>
+            Task.FromException<bool>(new ArgumentException("Provider connection message.")));
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "db.example", "sql-user", "secret");
+            Click(Find<Button>(dialog, "Connect"));
+            var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+            Assert.Equal("Connect to Server", error.Title);
+            var messages = error.GetLogicalDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            Assert.Contains("Cannot connect to db.example.", messages);
+            Assert.Contains("Additional information:", messages);
+            Assert.Contains(messages, text => text?.Contains("Provider connection message.", StringComparison.Ordinal) == true);
+            Assert.Equal("Help", Find<DropDownButton>(error, "Help").Content);
+            Assert.Equal("Copy message", Find<Button>(error, "CopyMessage").Content);
+            Assert.Equal("Show details", Find<Button>(error, "ToggleDetails").Content);
+            Assert.Equal("OK", Find<Button>(error, "ErrorOk").Content);
+
+            Click(Find<Button>(error, "ErrorOk"));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.True(Find<TextBox>(dialog, "ServerName").IsFocused);
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG001_10_WrongPasswordPreservesInputsAndFocusesPassword()
+    {
+        Assert.SkipWhen(string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD")),
+            "Start the SQL Server 2017 fixture and export MSSQL_SA_PASSWORD.");
+        var dialog = CreateDialog(async (profile, password, _, token) =>
+        {
+            await using var session = await SqlConnections.OpenAsync(profile, password, token);
+            return true;
+        });
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "127.0.0.1,15417", "sa", "incorrect-password");
+            var connect = Find<Button>(dialog, "Connect");
+            var trust = Find<CheckBox>(dialog, "TrustServerCertificate");
+            trust.IsChecked = true;
+            Click(connect);
+            var error = await WaitForWindow<ErrorDialog>(dialog);
+            var messages = error.GetLogicalDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            Assert.Contains("Cannot connect to 127.0.0.1,15417.", messages);
+            Assert.Contains(messages, text => text?.Contains("Login failed for user", StringComparison.Ordinal) == true);
+            Click(Find<Button>(error, "ErrorOk"));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            Assert.Equal("127.0.0.1,15417", Find<TextBox>(dialog, "ServerName").Text);
+            Assert.Equal("sa", Find<TextBox>(dialog, "Login").Text);
+            var password = Find<TextBox>(dialog, "Password");
+            Assert.Equal("incorrect-password", password.Text);
+            Assert.True(password.IsFocused);
+            Assert.True(trust.IsChecked);
+            Assert.True(connect.IsEnabled);
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task C03_CertificatePromptRetriesOnlyWhenAccepted(bool accept)
+    {
+        var secret = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(secret), "Start the SQL Server 2017 fixture and export MSSQL_SA_PASSWORD.");
+        var attempts = new List<ConnectionProfile>();
+        var dialog = CreateDialog(async (profile, password, _, token) =>
+        {
+            attempts.Add(profile);
+            await using var session = await SqlConnections.OpenAsync(profile, password, token);
+            return true;
+        });
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "127.0.0.1,15417", "sa", secret!);
+            Click(Find<Button>(dialog, "Connect"));
+            var error = await WaitForWindow<ErrorDialog>(dialog);
+            Click(Find<Button>(error, "ErrorOk"));
+            var prompt = await WaitForWindow<Window>(dialog);
+            Assert.IsNotType<ErrorDialog>(prompt);
+            Click(Find<Button>(prompt, accept ? "Yes" : "No"));
+
+            if (accept)
+            {
+                await dismissed.WaitAsync(TimeSpan.FromSeconds(10));
+                Assert.Equal(new[] { false, true }, attempts.Select(profile => profile.TrustServerCertificate));
+            }
+            else
+            {
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                Assert.Single(attempts);
+                Assert.False(Find<CheckBox>(dialog, "TrustServerCertificate").IsChecked);
+                Assert.True(Find<Button>(dialog, "Connect").IsEnabled);
+                dialog.Close();
+                await dismissed;
+            }
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    private static async Task<T> WaitForWindow<T>(Window owner) where T : Window
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (true)
+        {
+            if (owner.OwnedWindows.OfType<T>().SingleOrDefault() is { } window)
+                return window;
+            await Task.Delay(10, timeout.Token);
+        }
+    }
+
+    private static async Task FillSqlLogin(ConnectDialog dialog, string server, string login, string password)
+    {
+        Find<TextBox>(dialog, "ServerName").Text = server;
+        Find<TextBox>(dialog, "Login").Text = login;
+        Find<TextBox>(dialog, "Password").Text = password;
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
     private static ConnectDialog CreateDialog(Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>>? open = null) =>
         new(((DesktopApp)Application.Current!).Language, open ?? ((_, _, _, _) => Task.FromResult(false)));
 

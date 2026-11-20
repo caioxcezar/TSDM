@@ -25,6 +25,26 @@ public class ConnectionTests
         Assert.InRange(timer.Elapsed.TotalSeconds, 4, 8);
     }
 
+    [Fact]
+    public async Task DLG001_11_CancelAbortsStalledSqlHandshakeWithinOneSecond()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var endpoint = (IPEndPoint)listener.LocalEndpoint;
+        var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{endpoint.Port}"), "test");
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cancellation.CancelAfter(TimeSpan.FromSeconds(10));
+        var opening = SqlConnections.OpenAsync(profile, "test", cancellation.Token);
+        using var client = await listener.AcceptTcpClientAsync(cancellation.Token);
+        await VerifyCancellation().WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+
+        async Task VerifyCancellation()
+        {
+            await cancellation.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening);
+        }
+    }
+
     [Theory]
     [InlineData(15417)]
     [InlineData(15422)]
