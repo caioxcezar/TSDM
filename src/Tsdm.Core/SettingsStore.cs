@@ -27,6 +27,13 @@ public sealed class SettingsStore
 
     public static readonly Setting<string> Language = new("environment.language", "system");
 
+    public static readonly Setting<bool> PropertyGridDescription = new("propertyGrid.showDescription", true);
+
+    public static readonly Setting<bool> PropertyGridCategorized = new("propertyGrid.categorized", true);
+
+    public static Setting<string[]> CollapsedPropertyCategories(string scope) =>
+        new("propertyGrid." + scope + ".collapsedCategories", []);
+
     private static readonly JsonSerializerOptions Format = new() { WriteIndented = true };
     private JsonObject _values = new();
 
