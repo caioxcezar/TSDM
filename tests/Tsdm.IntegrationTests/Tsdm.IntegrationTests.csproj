@@ -13,4 +13,7 @@
     <None Update="Fixtures/*.sql" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Tsdm.Data/Tsdm.Data.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Tsdm.Scripting\Tsdm.Scripting.csproj" />
+  </ItemGroup>
 </Project>

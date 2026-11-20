@@ -118,7 +118,17 @@ with the four TSDM_ENTRA_ settings and optional TSDM_ENTRA_LOGIN_HINT.
 F-22 selects ScriptDom for editor syntax analysis and records the separate batch-splitting
 and formatter requirements in [ADR-0003](ADR-0003-sql-parser.md).
 
-F-23 adopts SMO for supported scripting paths. O-26–O-33 and D-34–D-38 cover option mapping, UI, output targets and catalog replay. The original replay covered a table, descending index and constraints. Each additional family needs its own replay case. [OE-006](../object-explorer/OE-006-script-as.md)
+F-23 pins SMO 181.38.1 and adds a batch scripting entry point in `Tsdm.Scripting`.
+Linux integration tests replay scripts into empty databases on SQL Server 2017, 2022 and 2025.
+They compare columns, identity, defaults, keys, a descending index with an included column,
+module settings, permissions and extended properties. They also verify database context,
+dependency ordering, schema-only and data-only output, and a guarded drop.
+
+SMO dependency discovery rejects schema and role roots. The replay scripts those prerequisites in
+a separate call before scripting dependent objects. For data reads, give SMO a dedicated source
+connection before the first open so its cloned connection can authenticate. O-26–O-33 and
+D-34–D-38 cover product option mapping, UI, output targets and further catalog replay.
+See [OE-006](../object-explorer/OE-006-script-as.md).
 
 ## F-12 product editor validation
 
