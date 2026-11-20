@@ -40,6 +40,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | F-22 | <a id="f-22"></a>Evaluate ScriptDom and Microsoft.SqlServer.Management.SqlParser for IntelliSense, Q-09 GO handling and formatter coverage, with redistribution licenses and Linux runtime tests | QE-003, QE-004, P2-018 | 1 | must | F-01 | M |
 | F-23 | <a id="f-23"></a>Adopt SMO for scripting and replay representative object families and option combinations on Linux | OE-006, DLG-009 | 1 | must | F-05 | M |
 | F-24 | <a id="f-24"></a>Visual theme foundation: modern VS-style shell theme (Fluent base, shared light/dark resources, typography, control styles) | SH-001, SH-006, QE-002, RS-001 | 1 | must | F-02 | L |
+| F-25 | <a id="f-25"></a>Localization foundation: resx string resources, runtime UI-language switching, culture-aware formatting and RTL | SH-001, DLG-010, RS-001 | 1 | must | F-02, F-03, F-07 | L |
 
 ## Epic 1: Shell
 
