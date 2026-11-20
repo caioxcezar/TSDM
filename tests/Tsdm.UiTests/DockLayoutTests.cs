@@ -132,7 +132,7 @@ public class DockLayoutTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void F17_LeftEdgeTabUpdatesImmediatelyAfterRestoringLayouts()
+    public void F18_AutoHideAndRepinRefreshImmediatelyAfterLayoutRestore()
     {
         OpenWindow().Close();
         var window = OpenWindow();
@@ -147,7 +147,7 @@ public class DockLayoutTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         Assert.True(host.IsFocused);
         Assert.Same(explorer, Assert.Single(root.LeftPinnedDockables!));
-        Assert.Single(host.GetVisualDescendants().OfType<ToolPinItemControl>(), tab => tab.IsEffectivelyVisible);
+        AssertVisibleEdgeTab(window, host);
         window.Close();
 
         window = OpenWindow();
@@ -167,8 +167,21 @@ public class DockLayoutTests : IDisposable
             Assert.Empty(root.LeftPinnedDockables!);
             Assert.DoesNotContain(host.GetVisualDescendants().OfType<ToolPinnedControl>(), strip => strip.IsEffectivelyVisible);
             Assert.Contains(explorer, Assert.IsType<ToolDock>(explorer.Owner).VisibleDockables!);
+
+            host.Factory.PinDockable(explorer);
+            Assert.Same(explorer, Assert.Single(root.LeftPinnedDockables!));
+            AssertVisibleEdgeTab(window, host);
         }
         finally { window.Close(); }
+
+        static void AssertVisibleEdgeTab(MainWindow window, DockControl host)
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var tab = Assert.Single(host.GetVisualDescendants().OfType<ToolPinItemControl>(),
+                tab => tab.IsEffectivelyVisible);
+            Assert.True(tab.Bounds.Width > 0 && tab.Bounds.Height > 0);
+        }
     }
 
     [AvaloniaFact]

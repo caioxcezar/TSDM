@@ -50,6 +50,17 @@ immediately, including when the saved layout starts with the default left dock.
 
 Use managed overlays for in-window docking on tiling desktops. For detachable tools, register native hosts with stable initial titles such as `TSDM Tool - Properties`. Hyprland reported native app ID `org.tsdm.TSDM` and main title `TSDM`. An optional user rule could float windows matching that exact class and the initial-title pattern `^TSDM Tool - .+$`. The existing XWayland class is `TSDM`. Rules apply only once a host maps a window. This proposed workaround requires testing with F-19. [Hyprland window rules](https://wiki.hypr.land/Configuring/Window-Rules/)
 
+## Auto-hide edge refresh
+
+F-18 isolated the missing edge tab to the Dock 12.1.5 JSON round trip. The restored
+pinned lists accept tools but do not notify the Fluent edge strip's Count binding.
+A fresh layout and a restored layout with observable pinned lists both refresh
+immediately on native Wayland and XWayland on Hyprland 0.57.2. TSDM already converts
+all four restored edge lists to observable collections in its shell dock factory.
+Keep that conversion until a Dock upgrade passes the reproduction and the shell
+regression test. [Standalone reproduction](../../spikes/f18/README.md) ·
+[Dock issue #1209](https://github.com/wieslawsoltes/Dock/issues/1209)
+
 ## IME verification
 
 F-20 verified the product query editor on Hyprland 0.57.2 with Avalonia 12.1.6, AvaloniaEdit
@@ -70,7 +81,6 @@ proposes inline preedit for TextArea. Q-44 adopts it and reruns the two-backend 
 ## Conditions
 
 - Expose the native Wayland accessibility tree and confirm speech with Orca. [F-16](../backlog.md#f-16)
-- Refresh native-Wayland unpin immediately and report a minimal reproduction upstream. [F-18](../backlog.md#f-18)
 - Verify independent floating tool windows and multi-monitor return. [F-19](../backlog.md#f-19)
 - Render IME preedit inline at the caret once AvaloniaEdit supports it. [Q-44](../backlog.md#q-44)
 - Prove Kerberos integrated login against a properly joined server. [F-11](../backlog.md#f-11)
