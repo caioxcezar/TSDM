@@ -51,7 +51,12 @@ jobs:
             done
           done
       - name: Run unit, Avalonia.Headless and SQL integration tests
-        run: SSL_CERT_FILE="$TSDM_TLS_BUNDLE" TSDM_STRICT_TLS_FIXTURE=1 dotnet test --no-build
+        run: >-
+          SSL_CERT_FILE="$TSDM_TLS_BUNDLE" TSDM_STRICT_TLS_FIXTURE=1
+          dotnet test --no-build --filter "FullyQualifiedName!~SqlEditorTests.F12_LargeDocumentEditsStayWithinLayoutBudget"
+      # The editor latency check measures wall-clock time, so it runs alone after the other suites (F-26).
+      - name: Run editor latency check in isolation
+        run: dotnet test --no-build tests/Tsdm.UiTests --filter "FullyQualifiedName~SqlEditorTests.F12_LargeDocumentEditsStayWithinLayoutBudget"
       - name: Install X11 smoke test dependencies
         run: |
           sudo apt-get update
