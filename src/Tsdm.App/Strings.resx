@@ -1487,8 +1487,8 @@
     <comment>Accessible name of the SQL text editor.</comment>
   </data>
   <data name="SqlEditorTab" xml:space="preserve">
-    <value>SQL Query</value>
-    <comment>Title of the disconnected SQL editor tab.</comment>
+    <value>SQLQuery{0}.sql</value>
+    <comment>Default SQL document name. {0} is the query number.</comment>
   </data>
   <data name="ConnectionEntraDeviceCode" xml:space="preserve">
     <value>Device sign-in instructions</value>
@@ -1557,5 +1557,53 @@
   <data name="PropertyGridCollapsed" xml:space="preserve">
     <value>Collapsed</value>
     <comment>Accessible status of a collapsed property category.</comment>
+  </data>
+  <data name="SaveQueryAs" xml:space="preserve">
+    <value>Save File As</value>
+    <comment>SQL document file picker title.</comment>
+  </data>
+  <data name="SqlFiles" xml:space="preserve">
+    <value>SQL Files (*.sql)</value>
+    <comment>SQL file filter label.</comment>
+  </data>
+  <data name="AllFiles" xml:space="preserve">
+    <value>All Files (*)</value>
+    <comment>Unrestricted file filter label.</comment>
+  </data>
+  <data name="SaveQueryFailed" xml:space="preserve">
+    <value>Could not save the SQL document.</value>
+    <comment>Heading of the file save error dialog.</comment>
+  </data>
+  <data name="SaveChangesPrompt" xml:space="preserve">
+    <value>Save changes to the following items?</value>
+    <comment>Heading in the modified document close dialog.</comment>
+  </data>
+  <data name="ModifiedDocumentName" xml:space="preserve">
+    <value>{0}*</value>
+    <comment>Modified document marker. {0} is the document name.</comment>
+  </data>
+  <data name="DontSave" xml:space="preserve">
+    <value>Don’t Save</value>
+    <comment>Discards changes when closing a document.</comment>
+  </data>
+  <data name="ActiveFiles" xml:space="preserve">
+    <value>Active Files</value>
+    <comment>Accessible name of the list of open documents.</comment>
+  </data>
+  <data name="TabLayoutSettings" xml:space="preserve">
+    <value>Tab Layout Settings</value>
+    <comment>Accessible name of the document tab settings menu.</comment>
+  </data>
+  <data name="InsertNewTabsToRight" xml:space="preserve">
+    <value>Insert new tabs to the right of existing tabs</value>
+    <comment>Document insertion setting.</comment>
+  </data>
+  <data name="DocumentModifiedMarker" xml:space="preserve">
+    <value>*</value>
+    <comment>Symbol shown after a modified document title.</comment>
+  </data>
+  <data name="TabSettingsWriteError" xml:space="preserve">
+    <value>Could not save tab settings: {0}</value>
+    <comment>Diagnostic for a tab preference write failure. {0} is the operating system error.</comment>
   </data>
 </root>

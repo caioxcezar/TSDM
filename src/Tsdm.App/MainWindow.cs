@@ -49,7 +49,7 @@ public sealed class MainWindow : Window
         Title = language[title];
         Classes.Add("mainShell");
 
-        var factory = new ShellDockFactory(language);
+        var factory = new ShellDockFactory(language) { Settings = settings };
         var layout = factory.CreateLayout();
         try
         {
@@ -126,8 +126,9 @@ public sealed class MainWindow : Window
                     Id = FormattableString.Invariant($"query-{number}"),
                     Content = editor
                 };
-                query.Bind(Dock.Model.Avalonia.Core.DockableBase.TitleProperty,
-                    LocExtension.Bind(language, "SqlEditorTab"));
+                var commands = new CommandScope();
+                query.SetValue(CommandScopeProperty, commands);
+                new QueryDocument(this, language, query, editor).Initialize(number, commands);
                 editor.KeyDown += async (_, args) =>
                 {
                     if (args.Key != Key.F1 || args.KeyModifiers != KeyModifiers.None
@@ -140,7 +141,10 @@ public sealed class MainWindow : Window
                     await Launcher.LaunchUriAsync(new Uri($"https://learn.microsoft.com/search/?terms={search}"));
                 };
                 editor.Loaded += FocusEditor;
-                factory.AddDockable(documents, query);
+                if (factory.InsertNewTabsToRight)
+                    factory.AddDockable(documents, query);
+                else
+                    factory.InsertDockable(documents, query, 0);
                 factory.SetActiveDockable(query);
 
                 void FocusEditor(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
@@ -150,6 +154,20 @@ public sealed class MainWindow : Window
                 }
             });
             KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.N, KeyModifiers.Control), Command = Commands["NewQuery"] });
+            Commands.Global.Register("CloseDocument", () => factory.CloseDockable(documents.ActiveDockable!),
+                () => documents.ActiveDockable is Document);
+            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F4, KeyModifiers.Control), Command = Commands["CloseDocument"] });
+            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.S, KeyModifiers.Control), Command = Commands["SaveDocument"] });
+            host.AddHandler(PointerPressedEvent, (_, args) =>
+            {
+                if (args.GetCurrentPoint(host).Properties.PointerUpdateKind == PointerUpdateKind.MiddleButtonPressed &&
+                    args.Source is Control source &&
+                    source.FindAncestorOfType<DocumentTabStripItem>(includeSelf: true)?.DataContext is Document tab)
+                {
+                    args.Handled = true;
+                    factory.CloseDockable(tab);
+                }
+            }, RoutingStrategies.Tunnel);
         }
 
         AvaloniaObject? activeDocument = null;
@@ -189,7 +207,8 @@ public sealed class MainWindow : Window
         void DocumentTitleChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
         {
             if (args.Property == QueryTitleProperty || args.Property == IsTableDesignerProperty
-                || args.Property == CommandScopeProperty || args.Property == Dock.Model.Avalonia.Core.DockableBase.TitleProperty)
+                || args.Property == CommandScopeProperty || args.Property == Document.TitleProperty
+                || args.Property == Document.IsModifiedProperty)
                 UpdateTitle();
         }
 
@@ -215,9 +234,11 @@ public sealed class MainWindow : Window
             var product = language[title];
             var documentTitle = documents?.ActiveDockable?.Title;
             Title = activeDocument is Document document && document.GetValue(QueryTitleProperty) is { } query
-                ? language.Format(query.Modified ? "ModifiedQueryWindowTitle" : "QueryWindowTitle",
+                ? language.Format(query.Modified || document.IsModified ? "ModifiedQueryWindowTitle" : "QueryWindowTitle",
                     documentTitle!, query.Server, query.Database, product)
-                : string.IsNullOrEmpty(documentTitle) ? product : language.Format("DocumentWindowTitle", documentTitle, product);
+                : string.IsNullOrEmpty(documentTitle) ? product : language.Format("DocumentWindowTitle",
+                    activeDocument is Document { IsModified: true }
+                        ? language.Format("ModifiedDocumentName", documentTitle) : documentTitle, product);
         }
 
         void UpdateMenu()
