@@ -11,9 +11,11 @@
   "Selection": "#DEE5FF",
   "Hover": "#ECEFFC",
   "ScrollThumb": "#858C9F",
-  "Keyword": "#244CB9",
-  "String": "#A13043",
-  "Comment": "#366A4B",
-  "Function": "#73419A",
-  "Operator": "#4F566C"
+  "Keyword": "#0000FF",
+  "String": "#FF0000",
+  "Comment": "#006400",
+  "Function": "#FF00FF",
+  "Operator": "#404040",
+  "SystemObject": "#008000",
+  "StoredProcedure": "#800000"
 }

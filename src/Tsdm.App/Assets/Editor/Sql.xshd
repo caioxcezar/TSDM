@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SyntaxDefinition name="T-SQL" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Keyword" foreground="#0000FF" />
+  <Color name="String" foreground="#FF0000" />
+  <Color name="Comment" foreground="#006400" />
+  <Color name="Function" foreground="#FF00FF" />
+  <Color name="SystemObject" foreground="#008000" />
+  <Color name="StoredProcedure" foreground="#800000" />
+  <Color name="Operator" foreground="#404040" />
+
+  <RuleSet name="BlockComment">
+    <Span color="Comment" begin="/\*" end="\*/" multiline="true" ruleSet="BlockComment" />
+  </RuleSet>
+
+  <RuleSet ignoreCase="true">
+    <Span color="Comment" begin="--" />
+    <Span color="Comment" begin="/\*" end="\*/" multiline="true" ruleSet="BlockComment" />
+    <Span color="String" begin="(?:(?&lt;![\w@$#])N)?'"
+          end="'" multiline="true">
+      <RuleSet>
+        <Span begin="''" end="(?=.)|$" />
+      </RuleSet>
+    </Span>
+    <Span begin="\[" end="\]" multiline="true">
+      <RuleSet><Span begin="\]\]" end="(?=.)|$" /></RuleSet>
+    </Span>
+    <Span begin="&quot;" end="&quot;" multiline="true">
+      <RuleSet><Span begin="&quot;&quot;" end="(?=.)|$" /></RuleSet>
+    </Span>
+
+    <Rule color="Keyword">(?&lt;=^\s*)GO(?=\s*$)</Rule>
+    <Rule color="Function">(?&lt;![\w@$#])@@(?:ROWCOUNT|ERROR|SPID|TRANCOUNT|VERSION)\b</Rule>
+    <Rule>[@#]+[\w@$#]+</Rule>
+    <Rule color="SystemObject">\b(?:sys|INFORMATION_SCHEMA)(?:\s*\.\s*\w+)?\b</Rule>
+    <Rule color="StoredProcedure">\b(?:sp_help|sp_executesql|xp_\w+)\b</Rule>
+    <Keywords color="Function">
+      <Word>GETDATE</Word><Word>COUNT</Word><Word>SUM</Word><Word>MIN</Word><Word>MAX</Word>
+    </Keywords>
+    <Keywords color="Operator">
+      <Word>AND</Word><Word>OR</Word><Word>NOT</Word><Word>IN</Word><Word>LIKE</Word>
+      <Word>BETWEEN</Word><Word>EXISTS</Word><Word>JOIN</Word>
+    </Keywords>
+    <Keywords color="Keyword">
+      <Word>SELECT</Word><Word>FROM</Word><Word>WHERE</Word><Word>CREATE</Word><Word>AS</Word>
+      <Word>BEGIN</Word><Word>END</Word><Word>TOP</Word><Word>NULL</Word><Word>ORDER</Word>
+      <Word>BY</Word><Word>INSERT</Word><Word>UPDATE</Word><Word>DELETE</Word><Word>USE</Word>
+      <Word>TABLE</Word><Word>DECLARE</Word><Word>SET</Word><Word>INTO</Word><Word>VALUES</Word><Word>EXEC</Word><Word>EXECUTE</Word>
+      <Word>INT</Word><Word>NVARCHAR</Word><Word>VARCHAR</Word><Word>BIT</Word><Word>DECIMAL</Word>
+    </Keywords>
+    <Rule color="Operator">[+*/%=&lt;&gt;!~^|&amp;(),.-]</Rule>
+  </RuleSet>
+</SyntaxDefinition>

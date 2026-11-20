@@ -38,7 +38,9 @@ internal static class ThemeCatalog
         ("String", ["SqlStringBrush"]),
         ("Comment", ["SqlCommentBrush"]),
         ("Function", ["SqlFunctionBrush"]),
-        ("Operator", ["SqlOperatorBrush"])
+        ("Operator", ["SqlOperatorBrush"]),
+        ("SystemObject", ["SqlSystemObjectBrush"]),
+        ("StoredProcedure", ["SqlStoredProcedureBrush"])
     ];
 
     internal static IReadOnlyList<ShellPalette> Load(string folder, Localizer? language = null)
@@ -87,6 +89,8 @@ internal static class ThemeCatalog
         var resources = new ResourceDictionary();
         foreach (var (role, keys) in BrushKeys)
         {
+            if (role is "SystemObject" or "StoredProcedure" && !values!.ContainsKey(role))
+                continue;
             if (!Color.TryParse(Required(values, role, language), out var color))
                 throw new FormatException(language.Format("ThemeColorInvalid", role));
             var brush = new SolidColorBrush(color).ToImmutable();

@@ -8,6 +8,8 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <AvaloniaResource Include="Assets/Editor/*.xshd" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" />
     <AvaloniaResource Include="Assets/ObjectExplorer/*.svg" />
     <AvaloniaResource Include="Assets/Fonts/*/*" />
     <Content Include="Themes/Palettes/*.json" CopyToOutputDirectory="PreserveNewest"
