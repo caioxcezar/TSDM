@@ -1,3 +1,4 @@
+using Avalonia;
 using System.Runtime.InteropServices;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -19,10 +20,7 @@ public sealed class MainWindow : Window
     public MainWindow(WindowLayoutStore? store = null)
     {
         Title = OperatingSystem.IsLinux() && GetEffectiveUserId() == 0 ? "TSDM (Administrator)" : "TSDM";
-        Width = 1280;
-        Height = 800;
-        MinWidth = 800;
-        MinHeight = 500;
+        Classes.Add("mainShell");
 
         var factory = new ShellDockFactory();
         var layout = factory.CreateLayout();
@@ -37,7 +35,15 @@ public sealed class MainWindow : Window
         factory.BindContent(layout);
         var host = new DockControl { Factory = factory, Layout = layout, Focusable = true };
         AutomationProperties.SetName(host, "Document workspace");
-        Content = host;
+        var shell = new DockPanel();
+        if (Application.Current is DesktopApp app)
+        {
+            var menuBar = new ThemeMenu(app);
+            DockPanel.SetDock(menuBar, Avalonia.Controls.Dock.Top);
+            shell.Children.Add(menuBar);
+        }
+        shell.Children.Add(host);
+        Content = shell;
 
         Control? documentFocus = null;
         host.GotFocus += (_, e) =>

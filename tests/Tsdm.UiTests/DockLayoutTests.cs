@@ -34,7 +34,7 @@ public class DockLayoutTests : IDisposable
     public void F13_AutoHiddenExplorerSurvivesRestartAndUnpinsWithLiveContent()
     {
         var window = OpenWindow();
-        var host = Assert.IsType<DockControl>(window.Content);
+        var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
         var root = Assert.IsType<RootDock>(host.Layout);
         var explorer = Assert.IsType<Tool>(host.Factory!.FindDockable(root, d => d.Id == "Object Explorer"));
         var pin = Assert.Single(host.GetVisualDescendants().OfType<Button>(), b => b.Name == "PART_PinButton" && b.IsVisible);
@@ -50,7 +50,7 @@ public class DockLayoutTests : IDisposable
         window = OpenWindow();
         try
         {
-            host = Assert.IsType<DockControl>(window.Content);
+            host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
             root = Assert.IsType<RootDock>(host.Layout);
             explorer = Assert.IsType<Tool>(Assert.Single(root.LeftPinnedDockables!));
             Assert.IsType<TreeView>(explorer.Content);
@@ -73,7 +73,7 @@ public class DockLayoutTests : IDisposable
         var window = OpenWindow();
         try
         {
-            var host = Assert.IsType<DockControl>(window.Content);
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
             var root = Assert.IsType<RootDock>(host.Layout);
             var dock = Assert.IsType<DocumentDock>(host.Factory!.FindDockable(root, d => d.Id == "documents"));
             var editor = new TextBox();
@@ -97,7 +97,7 @@ public class DockLayoutTests : IDisposable
     public void F13_UnversionedDockTreeMigratesWithSavedPaneSize()
     {
         var first = OpenWindow();
-        var host = Assert.IsType<DockControl>(first.Content);
+        var host = Assert.Single(first.GetVisualDescendants().OfType<DockControl>());
         var pane = Assert.IsType<ToolDock>(host.Factory!.FindDockable(host.Layout!, d => d.Id == "explorer-dock"));
         var documents = Assert.IsType<DocumentDock>(host.Factory.FindDockable(host.Layout!, d => d.Id == "documents"));
         documents.Proportion = 0.6;
@@ -107,7 +107,7 @@ public class DockLayoutTests : IDisposable
         using var json = JsonDocument.Parse(File.ReadAllText(LayoutFile));
         File.WriteAllText(LayoutFile, json.RootElement.GetProperty("dock").GetRawText());
         var next = OpenWindow();
-        host = Assert.IsType<DockControl>(next.Content);
+        host = Assert.Single(next.GetVisualDescendants().OfType<DockControl>());
         pane = Assert.IsType<ToolDock>(host.Factory!.FindDockable(host.Layout!, d => d.Id == "explorer-dock"));
         Assert.Equal(0.4, pane.Proportion, precision: 2);
         Assert.Null(host.Factory.FindDockable(host.Layout!, d => d.Id == "previous-query"));

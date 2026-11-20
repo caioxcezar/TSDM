@@ -182,8 +182,11 @@ applies the **System light theme** (default `Light`) or **System dark theme** (d
 setting (DLG-010). The reference lists all 13 named themes in both settings (observed
 2026-11-19), and TSDM does the same.
 
-Each theme is a separate resource file loaded at runtime (F-24); the menu lists the themes found,
-so adding one needs no code change. Phase 1 must: `Light`, `Dark`, `Use system setting` (S-28).
+Each palette is a JSON resource loaded at startup from `Themes/Palettes` beside the application
+(F-24). To add a palette, copy a shipped file to a new name, change its `Name` and color values,
+and keep its `Base` set to `Light` or `Dark`. It appears in the menu on the next launch, and
+all selections apply to open windows immediately. The shared UI typeface is Selawik at 9 pt.
+The font licenses ship alongside the font resources. Phase 1 must: `Light`, `Dark`, `Use system setting` (S-28).
 The eleven tinted themes are `should` (S-36).
 
 ### Presenter mode (could)

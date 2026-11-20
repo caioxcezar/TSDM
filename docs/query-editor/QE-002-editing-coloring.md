@@ -15,8 +15,7 @@ space view, incremental search. Could for clipboard ring, hidden text.
 ## 4. Layout
 The editor pane of QE-001. Margins left to right: indicator margin (16 px; bookmark glyphs),
 line numbers (optional), change bar (4 px), outlining margin (12 px; `⊟`/`⊞` boxes and vertical
-guides). Default font: the desktop's monospace font at 10 pt (the reference default is a
-specific Windows font; see Linux adaptation). There is one editor font for all editors
+guides). Default font: bundled Cascadia Mono at 10 pt (F-24). There is one editor font for all editors
 (documented).
 
 ### 4.1 Editor margin bar (version 22)
@@ -206,7 +205,7 @@ Ctrl+Y, Ctrl+R Ctrl+W.
 None.
 
 ## 10. Linux adaptation
-- **Font.** Default is the system monospace font (`monospace` alias via fontconfig). The option
+- **Font.** Default is the bundled Cascadia Mono font. The option
   page marks fixed-width fonts in bold as the reference does.
 - **Primary selection.** Selecting text also sets the X11/Wayland primary selection and
   middle-click pastes it, as Linux users expect. This is additional to Ctrl+C/Ctrl+V.
