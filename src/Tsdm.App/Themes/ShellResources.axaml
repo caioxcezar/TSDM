@@ -7,12 +7,17 @@
     <ResourceDictionary x:Key="Light">
       <SolidColorBrush x:Key="ErrorIconBrush" Color="#B42338" />
       <SolidColorBrush x:Key="PropertyGridReadOnlyBrush" Color="#595959" />
+      <SolidColorBrush x:Key="ChangeBarUnsavedBrush" Color="#E0B000" />
+      <SolidColorBrush x:Key="ChangeBarSavedBrush" Color="#3C9A4B" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="ErrorIconBrush" Color="#FF8295" />
       <SolidColorBrush x:Key="PropertyGridReadOnlyBrush" Color="#B1B1B1" />
+      <SolidColorBrush x:Key="ChangeBarUnsavedBrush" Color="#D7BA4A" />
+      <SolidColorBrush x:Key="ChangeBarSavedBrush" Color="#5FB56D" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
+  <Pen x:Key="EditorCurrentLineBorder" Brush="Transparent" Thickness="0" />
   <x:Double x:Key="UiFontSize">12</x:Double>
   <x:Double x:Key="ProductBannerFontSize">28</x:Double>
   <x:Double x:Key="EditorFontSize">13.333333</x:Double>

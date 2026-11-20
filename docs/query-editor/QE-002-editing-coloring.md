@@ -15,7 +15,10 @@ space view, incremental search. Could for clipboard ring, hidden text.
 ## 4. Layout
 The editor pane of QE-001. Margins left to right: indicator margin (16 px; bookmark glyphs),
 line numbers (optional), change bar (4 px), outlining margin (12 px; `⊟`/`⊞` boxes and vertical
-guides). Default font: bundled Cascadia Mono at 10 pt (F-24). There is one editor font for all editors
+guides). The change bar marks lines edited since the last save in yellow and lines
+edited and then saved during the session in green † (theme resources `ChangeBarUnsavedBrush` and
+`ChangeBarSavedBrush`). TSDM has no Git tracking mode, so the captured `Tracking mode` drop-down
+does not apply. The current line is highlighted with a background tint and no border †. Default font: bundled Cascadia Mono at 10 pt (F-24). There is one editor font for all editors
 (documented).
 
 ### 4.1 Editor margin bar (version 22)
@@ -181,7 +184,9 @@ Make Uppercase (Ctrl+Shift+U) and Make Lowercase (Ctrl+Shift+L) transform the se
 
 ### Undo
 Unlimited undo/redo per document for the session; saving does not clear history. Typing bursts
-are grouped by word.
+are grouped by word. A run of word characters (letters, digits, `_`, `@`, `#`, `$`) typed at consecutive
+positions is one undo step, as is a run of spaces and tabs. Every other typed character is its own
+step, and a caret move, a replaced selection or any other edit starts a new one †.
 
 ### View
 - White space glyphs (Ctrl+R, Ctrl+W): dots for spaces, arrows for tabs.
