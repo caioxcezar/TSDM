@@ -98,6 +98,61 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         return true;
     }
 
+    internal SettingsStore? Settings { get; init; }
+    private bool _insertNewTabsToRight;
+    internal bool InsertNewTabsToRight
+    {
+        get => Settings?.Get(SettingsStore.InsertNewTabsToRight) ?? _insertNewTabsToRight;
+        set
+        {
+            try
+            {
+                Settings?.Set(SettingsStore.InsertNewTabsToRight, value);
+                _insertNewTabsToRight = value;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine(_language.Format("TabSettingsWriteError", ex.Message));
+            }
+        }
+    }
+
+    private readonly HashSet<Document> _pendingClose = [];
+    private Document? _approvedClose;
+
+    public override bool OnDockableClosing(IDockable? dockable)
+    {
+        if (!base.OnDockableClosing(dockable))
+            return false;
+        if (dockable is not Document document || document == _approvedClose)
+            return true;
+        if (document.GetValue(QueryDocument.StateProperty) is not { } query)
+            return true;
+        if (query.IsSaving || _pendingClose.Contains(document))
+            return false;
+        if (!document.IsModified)
+            return true;
+
+        _pendingClose.Add(document);
+        Dispatcher.UIThread.Post(async () =>
+        {
+            try
+            {
+                if (await query.ConfirmCloseAsync() && document.Owner is IDock)
+                {
+                    _approvedClose = document;
+                    CloseDockable(document);
+                }
+            }
+            finally
+            {
+                _approvedClose = null;
+                _pendingClose.Remove(document);
+            }
+        });
+        return false;
+    }
+
     internal event Action? ToolReturned;
 
     internal Binding Localize(string key) => LocExtension.Bind(_language, key);

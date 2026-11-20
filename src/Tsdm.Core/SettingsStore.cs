@@ -21,6 +21,8 @@ public sealed class SettingsStore
         _file = Path.Combine(paths.Config, fileName);
     }
 
+    public static readonly Setting<bool> InsertNewTabsToRight = new("environment.tabs.insertNewTabsToRight", false);
+
     public static readonly Setting<bool> ShowStatusBar = new("environment.showStatusBar", true);
 
     public static readonly Setting<WindowPlacement?> MainWindowPlacement = new("environment.mainWindowPlacement", null);
