@@ -19,6 +19,7 @@
     <PackageReference Include="Avalonia.Wayland" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <ProjectReference Include="../Tsdm.Core/Tsdm.Core.csproj" />
+    <ProjectReference Include="../Tsdm.Data/Tsdm.Data.csproj" />
     <InternalsVisibleTo Include="Tsdm.UiTests" />
   </ItemGroup>
 </Project>

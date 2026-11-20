@@ -26,7 +26,7 @@ public class ThemeTests
         try
         {
             var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
-            var tools = Assert.IsType<MenuItem>(Assert.Single(menu.Items));
+            var tools = Assert.Single(menu.Items.Cast<MenuItem>(), item => item.Name == "ToolsMenu");
             var theme = Assert.IsType<MenuItem>(Assert.Single(tools.Items));
             var items = theme.Items.Cast<MenuItem>().ToArray();
             Assert.Equal("Light", items[0].Header);

@@ -438,4 +438,96 @@
     <value>Technical details</value>
     <comment>Accessible name of the expanded diagnostic text.</comment>
   </data>
+  <data name="FileMenu" xml:space="preserve">
+    <value>File</value>
+    <comment>Top-level menu for file and connection actions.</comment>
+  </data>
+  <data name="ConnectObjectExplorer" xml:space="preserve">
+    <value>Connect Object Explorer</value>
+    <comment>File menu action that opens the connection dialog.</comment>
+  </data>
+  <data name="ConnectDialogTitle" xml:space="preserve">
+    <value>Connect to Server</value>
+    <comment>Title of the server connection dialog.</comment>
+  </data>
+  <data name="ConnectionDatabaseEngine" xml:space="preserve">
+    <value>Database Engine</value>
+    <comment>Server type and subtitle in the connection dialog.</comment>
+  </data>
+  <data name="ConnectionKerberos" xml:space="preserve">
+    <value>Kerberos Authentication</value>
+    <comment>Authentication method using the Kerberos credential cache.</comment>
+  </data>
+  <data name="ConnectionSqlAuthentication" xml:space="preserve">
+    <value>SQL Server Authentication</value>
+    <comment>Authentication method using a SQL login.</comment>
+  </data>
+  <data name="ConnectionEntraMfa" xml:space="preserve">
+    <value>Microsoft Entra MFA</value>
+    <comment>Interactive Microsoft Entra authentication method.</comment>
+  </data>
+  <data name="ConnectionServerType" xml:space="preserve">
+    <value>Server type:</value>
+    <comment>Label for engine type.</comment>
+  </data>
+  <data name="ConnectionServerName" xml:space="preserve">
+    <value>Server name:</value>
+    <comment>Label for the SQL Server address.</comment>
+  </data>
+  <data name="ConnectionAuthentication" xml:space="preserve">
+    <value>Authentication:</value>
+    <comment>Label for the authentication method selector.</comment>
+  </data>
+  <data name="ConnectionLogin" xml:space="preserve">
+    <value>Login:</value>
+    <comment>Label for the SQL login name.</comment>
+  </data>
+  <data name="ConnectionUserName" xml:space="preserve">
+    <value>User name:</value>
+    <comment>Label for the non-SQL authentication identity.</comment>
+  </data>
+  <data name="ConnectionPassword" xml:space="preserve">
+    <value>Password:</value>
+    <comment>Label for the SQL login password.</comment>
+  </data>
+  <data name="ConnectionRememberPassword" xml:space="preserve">
+    <value>Remember password</value>
+    <comment>Label for the checkbox that stores the password in the keyring.</comment>
+  </data>
+  <data name="ConnectionEncryption" xml:space="preserve">
+    <value>Encryption:</value>
+    <comment>Label for connection encryption.</comment>
+  </data>
+  <data name="ConnectionMandatory" xml:space="preserve">
+    <value>Mandatory</value>
+    <comment>Encryption mode that requires TLS.</comment>
+  </data>
+  <data name="ConnectionTrustCertificate" xml:space="preserve">
+    <value>Trust server certificate</value>
+    <comment>Label for the checkbox that bypasses certificate validation.</comment>
+  </data>
+  <data name="ConnectionCertificateHost" xml:space="preserve">
+    <value>Host name in certificate:</value>
+    <comment>Label for the expected TLS certificate host name.</comment>
+  </data>
+  <data name="ConnectionConnect" xml:space="preserve">
+    <value>Connect</value>
+    <comment>Button to submit a server login.</comment>
+  </data>
+  <data name="ConnectionCancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Button to dismiss the connection dialog.</comment>
+  </data>
+  <data name="ConnectionHelp" xml:space="preserve">
+    <value>Help</value>
+    <comment>Button to open help for the connection dialog.</comment>
+  </data>
+  <data name="ConnectionOptions" xml:space="preserve">
+    <value>Options &gt;&gt;</value>
+    <comment>Button label in collapsed state. Preserve the two chevrons.</comment>
+  </data>
+  <data name="ConnectionFailed" xml:space="preserve">
+    <value>Cannot connect to {0}.</value>
+    <comment>Connection error heading. {0} is the server address.</comment>
+  </data>
 </root>
