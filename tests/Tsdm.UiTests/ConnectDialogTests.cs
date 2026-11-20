@@ -7,6 +7,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Tsdm.App;
 using Tsdm.Core;
+using Tsdm.Data;
 using Xunit;
 
 namespace Tsdm.UiTests;
@@ -109,7 +110,7 @@ public class ConnectDialogTests
         ConnectionEncryption expectedMode, bool expectedTrust, string expectedHost)
     {
         ConnectionProfile? submitted = null;
-        var dialog = CreateDialog((profile, _, _) =>
+        var dialog = CreateDialog((profile, _, _, _) =>
         {
             submitted = profile;
             return Task.FromResult(true);
@@ -176,7 +177,7 @@ public class ConnectDialogTests
     {
         ConnectionProfile? submitted = null;
         string? submittedPassword = null;
-        var dialog = CreateDialog((profile, password, _) =>
+        var dialog = CreateDialog((profile, password, _, _) =>
         {
             submitted = profile;
             submittedPassword = password;
@@ -200,7 +201,7 @@ public class ConnectDialogTests
             Assert.Null(login.Text);
             login.Text = "entra@example.org";
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
-            Assert.False(connect.IsEnabled);
+            Assert.True(connect.IsEnabled);
             authentication.SelectedIndex = 1;
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             Assert.True(connect.IsEnabled);
@@ -216,8 +217,86 @@ public class ConnectDialogTests
         }
     }
 
-    private static ConnectDialog CreateDialog(Func<ConnectionProfile, string, CancellationToken, Task<bool>>? open = null) =>
-        new(((DesktopApp)Application.Current!).Language, open ?? ((_, _, _) => Task.FromResult(false)));
+    [AvaloniaTheory]
+    [InlineData(null)]
+    [InlineData("user@example.org")]
+    public async Task DLG001_18_EntraSubmitsOptionalHintAndClosesAfterSignIn(string? hint)
+    {
+        var complete = new TaskCompletionSource<bool>();
+        var dialog = CreateDialog((profile, password, _, _) =>
+        {
+            Assert.Equal(new ConnectionProfile("db.example", hint ?? "")
+            {
+                Authentication = ConnectionAuthentication.EntraMfa
+            }, profile);
+            Assert.Empty(password);
+            return complete.Task;
+        });
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            Find<TextBox>(dialog, "ServerName").Text = "db.example";
+            Find<TextBox>(dialog, "Password").Text = "sql-password";
+            Find<ComboBox>(dialog, "Authentication").SelectedIndex = 2;
+            Find<TextBox>(dialog, "Login").Text = hint;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            var connect = Find<Button>(dialog, "Connect");
+            Assert.True(connect.IsEnabled);
+            connect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(dialog.IsVisible);
+            Assert.False(connect.IsEnabled);
+
+            complete.SetResult(true);
+            await dismissed;
+            Assert.False(dialog.IsVisible);
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C13_DeviceCodeIsShownAndClosingCancelsSignIn()
+    {
+        var canceled = new TaskCompletionSource();
+        var dialog = CreateDialog(async (_, _, showCode, token) =>
+        {
+            await showCode(new("https://microsoft.com/devicelogin", "ABCD1234"));
+            using var registration = token.Register(() => canceled.SetResult());
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            return false;
+        });
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            Find<TextBox>(dialog, "ServerName").Text = "db.example";
+            Find<ComboBox>(dialog, "Authentication").SelectedIndex = 2;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Find<Button>(dialog, "Connect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            var instructions = Find<SelectableTextBlock>(dialog, "EntraDeviceCode");
+            Assert.True(instructions.IsVisible);
+            Assert.Contains("https://microsoft.com/devicelogin", instructions.Text, StringComparison.Ordinal);
+            Assert.Contains("ABCD1234", instructions.Text, StringComparison.Ordinal);
+            Find<Button>(dialog, "Cancel").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await dismissed;
+            Assert.True(canceled.Task.IsCompletedSuccessfully);
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    private static ConnectDialog CreateDialog(Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>>? open = null) =>
+        new(((DesktopApp)Application.Current!).Language, open ?? ((_, _, _, _) => Task.FromResult(false)));
 
     private static T Find<T>(Window window, string name) where T : Control =>
         Assert.Single(window.GetLogicalDescendants().OfType<T>(), control => control.Name == name);

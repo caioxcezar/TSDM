@@ -260,8 +260,14 @@ Connection-level `SET` options are applied by QE-008, not here.
   is SQL Server Authentication.
 - **Entra.** Phase 1 offers only the interactive method (`Microsoft Entra MFA`): TSDM opens the
   system browser for sign-in (authorization code with PKCE on a loopback redirect) and falls
-  back to device-code sign-in when no browser can be opened. Tokens are cached in the keyring;
-  Help ▸ Clear Entra ID Token Cache deletes them. Integrated (OS-brokered) sign-in does not
+  back to device-code sign-in when no browser can be opened. The dialog shows the sign-in URL
+  and code while waiting, and Cancel stops the attempt. With a user name, TSDM tries silent
+  sign-in when exactly one cached account matches. Leaving the user name empty opens the account
+  picker. Tokens are cached in the keyring when available, with a process-local cache otherwise.
+  Help ▸ Clear Entra ID Token Cache deletes them. TSDM uses the F-14 public client by default.
+  To use another tenant, set both `TSDM_ENTRA_CLIENT_ID` and `TSDM_ENTRA_TENANT`.
+  Register `http://127.0.0.1/callback` as a desktop redirect, enable public-client flows for device code,
+  and grant delegated Azure SQL Database `user_impersonation`. Integrated (OS-brokered) sign-in does not
   exist on Linux and is never listed. Password, Service Principal, Managed Identity and Default
   are Phase 2.
 - **Remember password.** Uses the Secret Service API (libsecret). If no keyring service is
