@@ -261,7 +261,7 @@ Connection-level `SET` options are applied by QE-008, not here.
 - **Entra.** Phase 1 offers only the interactive method (`Microsoft Entra MFA`): TSDM opens the
   system browser for sign-in (authorization code with PKCE on a loopback redirect) and falls
   back to device-code sign-in when no browser can be opened. The dialog shows the sign-in URL
-  and code while waiting, and Cancel stops the attempt. With a user name, TSDM tries silent
+  and code while waiting. Cancel stops the attempt and restores the form. With a user name, TSDM tries silent
   sign-in when exactly one cached account matches. Leaving the user name empty opens the account
   picker. Tokens are cached in the keyring when available, with a process-local cache otherwise.
   Help ▸ Clear Entra ID Token Cache deletes them. TSDM uses the F-14 public client by default.

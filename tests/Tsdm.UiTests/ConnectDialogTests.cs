@@ -260,7 +260,7 @@ public class ConnectDialogTests
     }
 
     [AvaloniaFact]
-    public async Task C13_DeviceCodeIsShownAndClosingCancelsSignIn()
+    public async Task C13_CancelClearsDeviceCodeAndRestoresEntraForm()
     {
         var canceled = new TaskCompletionSource();
         var dialog = CreateDialog(async (_, _, showCode, token) =>
@@ -285,9 +285,16 @@ public class ConnectDialogTests
             Assert.True(instructions.IsVisible);
             Assert.Contains("https://microsoft.com/devicelogin", instructions.Text, StringComparison.Ordinal);
             Assert.Contains("ABCD1234", instructions.Text, StringComparison.Ordinal);
-            Find<Button>(dialog, "Cancel").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var cancel = Find<Button>(dialog, "Cancel");
+            cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await canceled.Task;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.True(dialog.IsVisible);
+            Assert.False(instructions.IsVisible);
+            Assert.True(Find<Button>(dialog, "Connect").IsEnabled);
+
+            cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await dismissed;
-            Assert.True(canceled.Task.IsCompletedSuccessfully);
         }
         finally
         {

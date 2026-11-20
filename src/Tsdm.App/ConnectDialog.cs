@@ -96,9 +96,16 @@ internal sealed class ConnectDialog : Window
         var connect = CreateButton("Connect", "ConnectionConnect");
         connect.IsDefault = true;
         connect.Classes.Add("accent");
+        CancellationTokenSource? entraAttempt = null;
         var cancel = CreateButton("Cancel", "ConnectionCancel");
         cancel.IsCancel = true;
-        cancel.Click += (_, _) => Close();
+        cancel.Click += (_, _) =>
+        {
+            if (entraAttempt != null)
+                entraAttempt.Cancel();
+            else
+                Close();
+        };
         var help = CreateButton("Help", "ConnectionHelp");
         help.Click += async (_, _) => await Launcher.LaunchUriAsync(HelpUri);
         var options = CreateButton("Options", "ConnectionOptions");
@@ -177,6 +184,8 @@ internal sealed class ConnectDialog : Window
                 HostNameInCertificate = host.IsEnabled ? host.Text?.Trim() ?? "" : ""
             };
             using var cancellation = new CancellationTokenSource();
+            if (UsesEntra())
+                entraAttempt = cancellation;
             void CancelRequest(object? sender, EventArgs args) => cancellation.Cancel();
             Closed += CancelRequest;
             form.IsEnabled = false;
@@ -194,6 +203,7 @@ internal sealed class ConnectDialog : Window
             finally
             {
                 Closed -= CancelRequest;
+                entraAttempt = null;
                 deviceCode.IsVisible = false;
                 deviceCode.Text = null;
                 form.IsEnabled = true;
