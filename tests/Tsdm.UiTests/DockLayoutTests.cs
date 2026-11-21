@@ -116,7 +116,8 @@ public class DockLayoutTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
 
-            var tree = Assert.IsType<TreeView>(explorer.Content);
+            var explorerView = Assert.IsType<ObjectExplorerView>(explorer.Content);
+            var tree = explorerView.Tree;
             Assert.True(tree.Focus());
             window.KeyPress(Key.Escape, RawInputModifiers.Shift, PhysicalKey.Escape, null);
             Dispatcher.UIThread.RunJobs();
@@ -273,7 +274,7 @@ public class DockLayoutTests : IDisposable
                 var pane = Assert.IsAssignableFrom<IToolDock>(explorer.Owner);
                 Assert.Equal(Alignment.Left, pane.Alignment);
                 Assert.Equal(300d / 1280, pane.Proportion, precision: 4);
-                Assert.Same(explorer.Content, Assert.Single(host.GetVisualDescendants().OfType<TreeView>()));
+                Assert.Same(explorer.Content, Assert.Single(host.GetVisualDescendants().OfType<ObjectExplorerView>()));
                 Assert.True(editor.TextArea.IsFocused);
                 window.KeyTextInput(trip.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 Assert.Equal(trip == 0 ? "0" : "01", editor.Text);
@@ -408,7 +409,7 @@ public class DockLayoutTests : IDisposable
             host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
             root = Assert.IsType<RootDock>(host.Layout);
             explorer = Assert.IsType<Tool>(Assert.Single(root.LeftPinnedDockables!));
-            Assert.IsType<TreeView>(explorer.Content);
+            Assert.IsType<ObjectExplorerView>(explorer.Content);
             host.Factory!.PreviewPinnedDockable(explorer);
             Assert.Same(explorer, root.PinnedDock!.ActiveDockable);
             host.Factory.UnpinDockable(explorer);

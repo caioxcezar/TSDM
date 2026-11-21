@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia;
-using Avalonia.Automation;
 using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Data;
@@ -31,11 +30,16 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
 
     private const string ExplorerId = "Object Explorer";
     private readonly Localizer _language;
+    private readonly CommandRegistry _commands;
+    private readonly ObjectExplorerModel _explorer;
     private readonly AvaloniaDockSerializer _serializer = new();
+    private ObjectExplorerView? _explorerView;
 
-    public ShellDockFactory(Localizer language)
+    public ShellDockFactory(Localizer language, CommandRegistry commands, ObjectExplorerModel explorer)
     {
         _language = language;
+        _commands = commands;
+        _explorer = explorer;
         HideToolsOnClose = true;
         DockableUnpinned += (_, e) => Dispatcher.UIThread.Post(() => RestoreUnpinnedSize(e.Dockable));
     }
@@ -291,7 +295,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         if (FindRoot(tool)?.Window is { Host: null } window)
             window.Present(window.IsModal);
         ActivateWindow(tool);
-        if (tool.Content is Control content)
+        if ((tool.Content is ObjectExplorerView view ? (Control)view.Tree : tool.Content as Control) is { } content)
         {
             if (content.IsAttachedToVisualTree())
                 Dispatcher.UIThread.Post(() => content.Focus(), DispatcherPriority.Input);
@@ -396,10 +400,9 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
 
     private void BindExplorer(Tool explorer)
     {
-        var tree = new TreeView { Focusable = true };
-        tree.Bind(AutomationProperties.NameProperty, Localize("ObjectExplorer"));
+        _explorerView ??= new ObjectExplorerView(_language, _commands, _explorer);
         BindTitle(explorer, "ObjectExplorer");
-        explorer.Content = tree;
+        explorer.Content = _explorerView;
     }
 
     internal void BindTitle(DockableBase dockable, string key) =>

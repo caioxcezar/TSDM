@@ -1714,4 +1714,60 @@
     <value>Could not open the results file.</value>
     <comment>Heading of the error box when the Results to File target cannot be opened.</comment>
   </data>
+  <data name="ObjectExplorerToolbar" xml:space="preserve">
+    <value>Object Explorer toolbar</value>
+    <comment>Accessible name of the toolbar at the top of Object Explorer.</comment>
+  </data>
+  <data name="ObjectExplorerConnect" xml:space="preserve">
+    <value>Connect</value>
+    <comment>Text and accessible name of the Connect drop-down button in Object Explorer (OE-001).</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseEngine" xml:space="preserve">
+    <value>Database Engine...</value>
+    <comment>Menu item inside the Object Explorer Connect drop-down (OE-001).</comment>
+  </data>
+  <data name="ObjectExplorerConnectButton" xml:space="preserve">
+    <value>Connect Object Explorer</value>
+    <comment>Tooltip and accessible name of the Connect plug button in Object Explorer (OE-001).</comment>
+  </data>
+  <data name="ObjectExplorerDisconnect" xml:space="preserve">
+    <value>Disconnect</value>
+    <comment>Tooltip and accessible name of the Disconnect button in Object Explorer (OE-001).</comment>
+  </data>
+  <data name="ObjectExplorerStop" xml:space="preserve">
+    <value>Stop</value>
+    <comment>Tooltip and accessible name of the Stop button in Object Explorer (OE-001).</comment>
+  </data>
+  <data name="ObjectExplorerFilter" xml:space="preserve">
+    <value>Filter</value>
+    <comment>Tooltip and accessible name of the Filter button in Object Explorer (OE-001).</comment>
+  </data>
+  <data name="ObjectExplorerRefresh" xml:space="preserve">
+    <value>Refresh (F5)</value>
+    <comment>Tooltip and accessible name of the Refresh button in Object Explorer (OE-001).</comment>
+  </data>
+  <data name="ObjectExplorerServerNode" xml:space="preserve">
+    <value>{0} (SQL Server {1} - {2})</value>
+    <comment>Object Explorer server root node text (OE-001). Arguments: typed server name, product version, login. Preserve SQL Server.</comment>
+  </data>
+  <data name="ObjectExplorerDatabases" xml:space="preserve">
+    <value>Databases</value>
+    <comment>Top-level Databases folder under an Object Explorer server node (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerSecurity" xml:space="preserve">
+    <value>Security</value>
+    <comment>Top-level Security folder under an Object Explorer server node (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerServerObjects" xml:space="preserve">
+    <value>Server Objects</value>
+    <comment>Top-level Server Objects folder under an Object Explorer server node (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerManagement" xml:space="preserve">
+    <value>Management</value>
+    <comment>Top-level Management folder under an Object Explorer server node (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerQueryFailed" xml:space="preserve">
+    <value>Failed to retrieve data for this request.</value>
+    <comment>Heading of the error box shown when an Object Explorer metadata query fails (OE-001).</comment>
+  </data>
 </root>
