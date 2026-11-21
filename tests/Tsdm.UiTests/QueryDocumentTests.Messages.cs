@@ -54,6 +54,33 @@ public partial class QueryDocumentTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public async Task RS004_UpdateOnlyWithoutCompletionHasBlankLinesAroundCount()
+    {
+        using var paths = new TemporaryMessageSettings();
+        paths.Store.Set(SettingsStore.ShowCompletionTime, false);
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.RowCount(0, 3));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text = "UPDATE t SET a = 1;";
+            await State(tab).ExecuteAsync();
+            Update(window);
+
+            Assert.Equal("\n(3 rows affected)\n\n", Pane(tab).Messages.Text);
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaTheory]
     [InlineData(2)]
     [InlineData(3)]
@@ -117,15 +144,24 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaFact]
-    public async Task RS004_CancelAppendsNoticeWithoutCompletionAndDiscardsGrids()
+    public async Task RS004_CancelPreservesDisplayedRowsAndAppendsNoticeWithoutCompletion()
     {
+        var batch = 0;
         var session = new FakeQuerySession
         {
             RunBatch = async (receive, token) =>
             {
-                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "waiting"));
-                receive(new BatchEvent.Columns(0, CustomerColumns));
+                if (++batch == 1)
+                {
+                    receive(new BatchEvent.Columns(0, [CustomerColumns[0]]));
+                    receive(new BatchEvent.Row(0, ["1"]));
+                    receive(new BatchEvent.SetEnd(0));
+                    receive(new BatchEvent.RowCount(0, 1));
+                    return new BatchResult(BatchOutcome.Succeeded, true);
+                }
                 await Task.Delay(Timeout.InfiniteTimeSpan, token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                receive(new BatchEvent.Row(0, ["2"]));
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "late message"));
                 return new BatchResult(BatchOutcome.Canceled, true);
             }
         };
@@ -135,19 +171,27 @@ public partial class QueryDocumentTests
         {
             var tab = OpenSelect(window);
             var query = State(tab);
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text =
+                "SELECT 1 AS BeforeCancel;\nGO\nWAITFOR DELAY '00:01:00';";
             var execution = query.ExecuteAsync();
             Update(window);
-            Assert.Equal("waiting\n", query.Output);
-            Assert.Single(Pane(tab).Grids);
+            var pane = Pane(tab);
+            var grid = Assert.Single(pane.Grids);
+            Assert.True(pane.ResultsTab.IsVisible);
+            Assert.Equal(1, grid.RowCount);
+            Assert.Equal(["1"], grid.Store.Read(0));
+            Assert.Equal("\n(1 row affected)\n\n", query.Output);
             Assert.True(window.Commands["CancelQuery"].CanExecute(null));
             window.Commands["CancelQuery"].Execute(null);
             await execution.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Update(window);
 
-            var pane = Pane(tab);
-            Assert.Equal("waiting\nQuery was canceled by user.\n", query.Output);
-            Assert.False(pane.ResultsTab.IsVisible);
-            Assert.Empty(pane.Grids);
+            Assert.Equal("\n(1 row affected)\n\nQuery was canceled by user.\n", query.Output);
+            Assert.Equal("Query canceled.", query.Status);
+            Assert.True(pane.ResultsTab.IsVisible);
+            Assert.Same(grid, Assert.Single(pane.Grids));
+            Assert.Equal(1, grid.RowCount);
+            Assert.Equal(["1"], grid.Store.Read(0));
             Assert.Same(pane.MessagesTab, pane.Tabs.SelectedItem);
         }
         finally { window.Close(); }

@@ -198,14 +198,15 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         BatchOutcome outcome;
         try
         {
+            var cancellationToken = execution.Token;
             outcome = await BatchScriptRunner.RunAsync(current, BatchSplitter.Split(sql), item =>
-                Dispatcher.UIThread.Post(() => Receive(run, item)), firstLine, execution.Token);
+                Dispatcher.UIThread.Post(() => Receive(run, item, cancellationToken)), firstLine, cancellationToken);
         }
         catch (Exception ex) when (ex is DbException or InvalidOperationException)
         {
             Dispatcher.UIThread.Post(() =>
             {
-                if (!_gate.Accepts(run))
+                if (!_gate.Accepts(run) || execution.IsCancellationRequested)
                     return;
                 _runErrors = true;
                 Message(ex.Message, isError: true);
@@ -213,7 +214,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             outcome = BatchOutcome.Failed;
         }
         // Posted after every event of this run, so the status is applied last.
-        Dispatcher.UIThread.Post(() => Finish(run, outcome));
+        Dispatcher.UIThread.Post(() => Finish(run, execution.IsCancellationRequested ? BatchOutcome.Canceled : outcome));
     }
 
     /// <summary>Shows the Save Results chooser and opens the chosen file (RS-003 §4, §7).
@@ -256,9 +257,9 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         }
     }
 
-    private void Receive(long run, BatchEvent item)
+    private void Receive(long run, BatchEvent item, CancellationToken cancellationToken)
     {
-        if (!_gate.Accepts(run))
+        if (!_gate.Accepts(run) || cancellationToken.IsCancellationRequested)
             return;
         switch (item)
         {
@@ -288,7 +289,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                 var rows = language.Format(count.Count == 1 ? "RowAffectedMessage" : "RowsAffectedMessage",
                     count.Count.ToString(CultureInfo.InvariantCulture));
                 if (_runDestination != ResultDestination.Text)
-                    _pane.AppendMessage(rows, separate: true);
+                    _pane.AppendMessage(rows, surroundWithBlankLines: true);
                 if (_runDestination != ResultDestination.Grid)
                     WriteText(_afterResultSet ? rows + "\n\n" : rows + "\n");
                 _afterResultSet = false;
@@ -436,13 +437,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         IsExecuting = false;
         _gridRefresh.Stop();
         if (outcome == BatchOutcome.Canceled)
-        {
-            _formatter = null;
-            _pane.DiscardGrids();
-            _grid = null;
-            _resultSets = 0;
             Message(language["QueryCanceledMessage"]);
-        }
         else if (_showCompletionTime)
         {
             var completion = language.Format("QueryCompletionTimeMessage",

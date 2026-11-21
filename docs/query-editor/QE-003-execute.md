@@ -86,7 +86,7 @@ The first three were captured in version 22.12 (G-Q1, G-Q4-ERRORS, G-Q6-CANCELLE
 3. Rows already displayed stay. Messages tab ends with `Query was canceled by user.` and has no
    completion-time line. In G-Q6-CANCELLED (`SELECT 1; WAITFOR DELAY …; SELECT 2;` cancelled
    during the wait) the first result set had not reached the client and no Results tab was shown;
-   TSDM shows whatever result sets were fully received.
+   G-Q6-CANCELLED-AFTER-RESULT confirms that rows already visible from an earlier batch stay available.
 4. Any transaction opened by the script stays open on the session unless the server rolled it
    back; TSDM does not issue ROLLBACK on cancel.
 

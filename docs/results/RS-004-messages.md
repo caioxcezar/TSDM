@@ -57,14 +57,14 @@ The reference (G-MSG-CTX) shows the text editor's menu: `Cut` (Ctrl+X) · `Copy`
 ### Message kinds and formats
 | Event | Text |
 | --- | --- |
-| Statement affected/returned rows (NOCOUNT off) | `(1 row affected)`, `(0 rows affected)` or `(<n> rows affected)` with no digit grouping (`(1500 rows affected)`); preceded and followed by a blank line |
+| Statement affected/returned rows (NOCOUNT off) | `(1 row affected)`, `(0 rows affected)` or `(<n> rows affected)` with no digit grouping (`(1500 rows affected)`); preceded and followed by a blank line, including at the start and end of Messages (G-UPDATE-COUNT-WITHOUT-COMPLETION) |
 | Batch with no row counts and no output | `Commands completed successfully.` |
 | PRINT / RAISERROR severity ≤ 10 / informational (`Changed language setting to us_english.`) | the message text as-is, black, no blank line before or after |
 | Error (severity ≥ 11) | two red lines, no blank line between consecutive errors; `RAISERROR` with a message text reports `Msg 50000`: `Msg <number>, Level <severity>, State <state>, Line <editor line>` then the message text. With a procedure: `Msg <n>, Level <l>, State <s>, Procedure <name>, Line <line>` (line inside the procedure, not translated) |
 | Server name in header | when "Suppress provider message headers" is off, server messages have a `Microsoft.Data.SqlClient: ` prefix † |
 | SET STATISTICS IO / TIME output | as sent by the server, black |
 | `GO n` loops | `Beginning execution loop` / `Batch execution completed <n> times.` |
-| Cancel | `Query was canceled by user.` in black, and **no** completion-time line; result sets returned before the cancel are discarded and only the Messages tab is shown (G-Q6-CANCELLED) |
+| Cancel | `Query was canceled by user.` in black, and **no** completion-time line; previously displayed results stay available. Messages is the only tab when no result set was displayed (G-Q6-CANCELLED and G-Q6-CANCELLED-AFTER-RESULT) |
 | Timeout | timeout text (QE-003) in red |
 | Connection lost | driver error text in red |
 | End of run (option "Show completion time", default on) | blank line, `Completion time: yyyy-MM-ddTHH:mm:ss.fffffff±hh:mm` (local time). In text mode two blank lines precede it (RS-003) |
@@ -97,7 +97,7 @@ None.
 None.
 
 ## 11. Acceptance criteria
-- [ ] `UPDATE` of 3 rows shows `(3 rows affected)`; of 1 row shows `(1 row affected)`.
+- [ ] `UPDATE` of 3 rows shows `(3 rows affected)`; of 1 row shows `(1 row affected)`. An UPDATE-only run with completion time disabled shows a blank line on each side of the count.
 - [ ] `CREATE TABLE` shows `Commands completed successfully.`
 - [ ] `PRINT 'hello'` shows `hello` in black.
 - [ ] Selecting from a missing table shows a red `Msg 208, Level 16, State 1, Line <n>` header and the message on the next line.
@@ -108,7 +108,7 @@ None.
 - [ ] An error raised inside a stored procedure includes `Procedure <name>`.
 - [ ] `SET NOCOUNT ON` suppresses the rows-affected lines.
 - [ ] The last line is `Completion time: …` in ISO 8601 with the local UTC offset; turning the option off removes it.
-- [ ] Canceling a query appends `Query was canceled by user.`
+- [ ] Canceling a query preserves displayed results and appends `Query was canceled by user.` after messages already shown.
 - [ ] Messages from all batches of one run appear in order; the next run starts with an empty tab.
 
 ## 12. Dependencies

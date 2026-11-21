@@ -25,7 +25,6 @@ internal sealed class ResultsPane : DockPanel
     private readonly StringBuilder _messages = new();
     private readonly StringBuilder _pendingText = new();
     private bool _messagesPending;
-    private bool _separateNextMessage;
     private int _nextMessageLine = 1;
     private bool _textPending;
 
@@ -104,7 +103,6 @@ internal sealed class ResultsPane : DockPanel
         _messages.Clear();
         Messages.ClearMessages();
         _nextMessageLine = 1;
-        _separateNextMessage = false;
         _pendingText.Clear();
         TextView.Text = string.Empty;
         ResultsTab.Content = destination == ResultDestination.Text ? TextView : _grids;
@@ -130,20 +128,26 @@ internal sealed class ResultsPane : DockPanel
             grid.Refresh();
     }
 
-    public void AppendMessage(string line, bool isError = false, int? editorLine = null, bool separate = false)
+    public void AppendMessage(string line, bool isError = false, int? editorLine = null, bool separate = false,
+        bool surroundWithBlankLines = false)
     {
-        if ((_separateNextMessage || separate) && _messages.Length > 0)
+        bool endsWithBlankLine = _messages.Length >= 2 && _messages[^2] == '\n';
+        if ((surroundWithBlankLines || (separate && _messages.Length > 0)) && !endsWithBlankLine)
         {
             _messages.Append('\n');
             _nextMessageLine++;
         }
-        _separateNextMessage = separate;
         line = line.ReplaceLineEndings("\n");
         int lineCount = 1 + line.AsSpan().Count('\n');
         if (isError)
             Messages.MarkError(_nextMessageLine, lineCount, editorLine);
         _nextMessageLine += lineCount;
         _messages.Append(line).Append('\n');
+        if (surroundWithBlankLines)
+        {
+            _messages.Append('\n');
+            _nextMessageLine++;
+        }
         if (_messagesPending)
             return;
         _messagesPending = true;
@@ -182,7 +186,7 @@ internal sealed class ResultsPane : DockPanel
         _pendingText.Clear();
     }
 
-    public void DiscardGrids()
+    private void DiscardGrids()
     {
         foreach (var grid in _gridList)
             grid.Dispose();
