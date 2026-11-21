@@ -155,6 +155,12 @@ None.
 Selecting cells does **not** set the primary selection (grids can be huge); only explicit Copy
 writes to the clipboard.
 
+"The user's locale decimal separator" for `money`, `smallmoney`, `float` and `real` is the
+numeric locale: `LC_ALL`, else `LC_NUMERIC`, else `LANG` (the POSIX order; `C`/`POSIX` give `.`).
+This mirrors the reference app's Windows regional format, which is separate from the display
+language, so a desktop with an English UI and pt-BR formats shows `1234,56`. Only the number
+format changes; dates in results stay invariant as in §5.
+
 ## 11. Acceptance criteria
 - [ ] A result set shows a header row with column names, a numbered row header starting at 1, and thin grid lines.
 - [ ] An expression without alias shows `(No column name)`.

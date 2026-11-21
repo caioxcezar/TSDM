@@ -33,7 +33,9 @@ scripts with HarfBuzz, uses the system default font as an explicit fallback, and
 finds additional installed fonts through the Linux font matcher and fontconfig.
 
 Money and floating-point values in results use `CurrentCulture`, which continues
-to follow the OS locale. Date and fixed-point results, persisted values, SQL
+to follow the OS locale. At startup its number format is taken from the numeric
+locale (`LC_ALL`, else `LC_NUMERIC`, else `LANG`), which .NET does not read on
+its own; see RS-001 §10. Date and fixed-point results, persisted values, SQL
 syntax, file-format tokens, and values interpolated into logs use invariant
 formats. Server-supplied text is passed through. CA1304, CA1305, CA1307, CA1309,
 and CA1310 enforce explicit culture and comparison choices.
