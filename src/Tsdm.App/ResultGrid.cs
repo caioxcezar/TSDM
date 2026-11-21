@@ -93,6 +93,62 @@ internal sealed class ResultGrid : Grid, IDisposable
         };
         language.PropertyChanged += OnLanguageChanged;
         FitColumns(remeasure: true);
+        RegisterCommands();
+    }
+
+    private void RegisterCommands()
+    {
+        var scope = new CommandScope();
+        scope.Register("Copy", () => { }, () => RowCount > 0 && Columns.Count > 0);
+        scope.Register("CopyWithHeaders", () => { }, () => RowCount > 0 && Columns.Count > 0);
+        scope.Register("SelectAll", () =>
+        {
+            if (RowCount > 0 && Columns.Count > 0)
+                Surface.MoveCurrentCell(0, 0);
+        }, () => RowCount > 0 && Columns.Count > 0);
+        scope.Register("GridMoveLeft", () => MoveCell(0, -1), () => Surface.CurrentCell != null);
+        scope.Register("GridMoveRight", () => MoveCell(0, 1), () => Surface.CurrentCell != null);
+        scope.Register("GridMoveUp", () => MoveCell(-1, 0), () => Surface.CurrentCell != null);
+        scope.Register("GridMoveDown", () => MoveCell(1, 0), () => Surface.CurrentCell != null);
+        scope.Register("GridMoveRowStart", () =>
+        {
+            if (Surface.CurrentCell is { } cell)
+                Surface.MoveCurrentCell(cell.Row, 0);
+        }, () => Surface.CurrentCell != null);
+        scope.Register("GridMoveRowEnd", () =>
+        {
+            if (Surface.CurrentCell is { } cell)
+                Surface.MoveCurrentCell(cell.Row, Math.Max(0, Columns.Count - 1));
+        }, () => Surface.CurrentCell != null);
+        scope.Register("GridMoveFirstCell", () => Surface.MoveCurrentCell(0, 0), () => Surface.CurrentCell != null);
+        scope.Register("GridMoveLastCell", () => Surface.MoveCurrentCell(Math.Max(0, RowCount - 1), Math.Max(0, Columns.Count - 1)), () => Surface.CurrentCell != null);
+        scope.Register("GridMovePageUp", () => MoveCell(-Math.Max(1, _layout.FullyVisibleRows(Surface.Bounds.Height)), 0), () => Surface.CurrentCell != null);
+        scope.Register("GridMovePageDown", () => MoveCell(Math.Max(1, _layout.FullyVisibleRows(Surface.Bounds.Height)), 0), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectLeft", () => MoveCell(0, -1), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectRight", () => MoveCell(0, 1), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectUp", () => MoveCell(-1, 0), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectDown", () => MoveCell(1, 0), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectRowStart", () =>
+        {
+            if (Surface.CurrentCell is { } cell)
+                Surface.MoveCurrentCell(cell.Row, 0);
+        }, () => Surface.CurrentCell != null);
+        scope.Register("GridSelectRowEnd", () =>
+        {
+            if (Surface.CurrentCell is { } cell)
+                Surface.MoveCurrentCell(cell.Row, Math.Max(0, Columns.Count - 1));
+        }, () => Surface.CurrentCell != null);
+        scope.Register("GridSelectFirstCell", () => Surface.MoveCurrentCell(0, 0), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectLastCell", () => Surface.MoveCurrentCell(Math.Max(0, RowCount - 1), Math.Max(0, Columns.Count - 1)), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectPageUp", () => MoveCell(-Math.Max(1, _layout.FullyVisibleRows(Surface.Bounds.Height)), 0), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectPageDown", () => MoveCell(Math.Max(1, _layout.FullyVisibleRows(Surface.Bounds.Height)), 0), () => Surface.CurrentCell != null);
+        SetValue(MainWindow.CommandScopeProperty, scope);
+
+        void MoveCell(int rowDelta, int columnDelta)
+        {
+            if (Surface.CurrentCell is { } cell)
+                Surface.MoveCurrentCell(cell.Row + rowDelta, cell.Column + columnDelta);
+        }
     }
 
     public ResultRowStore Store { get; }

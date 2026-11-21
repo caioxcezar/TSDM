@@ -98,6 +98,10 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         commands.Register("SaveDocumentAs", async () => await SaveAsync(saveAs: true));
         commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ShowResultsPane", () => view.ResultsVisible = !view.ResultsVisible, () => _hasRun);
+        commands.Register("NextPane", ToggleEditorAndResultsFocus, () => view.ResultsVisible);
+        commands.Register("PreviousPane", ToggleEditorAndResultsFocus, () => view.ResultsVisible);
+        commands.Register("NextResultTab", () => _pane.SelectAdjacentTab(1), () => view.ResultsVisible);
+        commands.Register("PreviousResultTab", () => _pane.SelectAdjacentTab(-1), () => view.ResultsVisible);
         RegisterDestination("ResultsText", ResultDestination.Text);
         RegisterDestination("ResultsGrid", ResultDestination.Grid);
         RegisterDestination("ResultsFile", ResultDestination.File);
@@ -112,6 +116,16 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         // A change applies to the next execution; results on screen stay as they are (QE-006 §7).
         void RegisterDestination(string name, ResultDestination destination) =>
             commands.Register(name, () => Destination = destination, () => !IsExecuting && !_preparing && !IsClosed);
+
+        void ToggleEditorAndResultsFocus()
+        {
+            if (!view.ResultsVisible)
+                return;
+            if (editor.TextArea.IsFocused)
+                _pane.FocusActiveTabContent();
+            else
+                editor.TextArea.Focus();
+        }
     }
 
     /// <summary>Runs the selection, or the whole text when nothing is selected, batch by batch

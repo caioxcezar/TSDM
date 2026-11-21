@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -199,16 +200,250 @@ public class KeyBindingEngineTests
             Assert.Equal("The key combination (Ctrl+K, Ctrl+J) is not a command.", status.Text);
             Assert.Equal("SELECT 1", editor.Text);
 
-            // Outside TextEditor scope (focus in Object Explorer), Ctrl+K is not bound to CommentSelection.
+            // Outside TextEditor scope (focus in Object Explorer), Ctrl+K, Ctrl+C is not bound to CommentSelection
+            // (Global has Ctrl+K, Ctrl+Z / Ctrl+K, Ctrl+W, so Ctrl+K enters waiting state and Ctrl+C is unbound there).
             var tree = Assert.Single(window.GetVisualDescendants().OfType<TreeView>(),
                 control => control.Name == "ObjectExplorerTree");
             Assert.True(tree.Focus());
             Update(window);
 
             Press(window, Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
-            Assert.Equal("Ready", status.Text);
+            Assert.Equal("(Ctrl+K) was pressed. Waiting for second key of chord...", status.Text);
             Press(window, Key.C, RawInputModifiers.Control, PhysicalKey.C, null);
+            Assert.Equal("The key combination (Ctrl+K, Ctrl+C) is not a command.", status.Text);
             Assert.Equal("SELECT 1", editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task SH007_8_AltPauseAndAltEndBothCancelARunningQuery()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            Update(window);
+            var dock = FindDock(window);
+
+            foreach (var (key, physical) in new[] { (Key.Pause, PhysicalKey.Pause), (Key.End, PhysicalKey.End) })
+            {
+                var session = new BlockingQuerySession();
+                window.ServerConnection = _ => Task.FromResult<IQuerySession>(session);
+                window.Commands["NewQuery"].Execute(null);
+                Update(window);
+
+                var tab = Assert.IsType<Document>(dock.ActiveDockable);
+                var query = tab.GetValue(QueryDocument.StateProperty)!;
+                var view = Assert.IsType<QueryDocumentView>(tab.Content);
+                view.Editor.Text = "WAITFOR DELAY '00:01:00';";
+                Assert.True(view.Editor.TextArea.Focus());
+                Update(window);
+
+                var execution = query.ExecuteAsync();
+                Update(window);
+                Assert.True(query.IsExecuting);
+                Assert.True(window.Commands["CancelQuery"].CanExecute(null));
+
+                Press(window, key, RawInputModifiers.Alt, physical, null);
+                await execution.WaitAsync(TimeSpan.FromSeconds(5));
+                Update(window);
+
+                Assert.True(session.Canceled);
+                Assert.False(query.IsExecuting);
+                Assert.Equal("Query canceled.", query.Status);
+                Assert.Contains("Query was canceled by user.", query.Output, StringComparison.Ordinal);
+
+                tab.IsModified = false;
+                window.Commands["CloseDocument"].Execute(null);
+                Update(window);
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SH007_10_CtrlAltNOpensNewFileDialogAndCtrlShiftF5TogglesPresenterMode()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            Update(window);
+            Assert.False(window.IsPresenterMode);
+
+            // Ctrl+Shift+F5 toggles presenter mode on and off.
+            Press(window, Key.F5, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.F5, null);
+            Assert.True(window.IsPresenterMode);
+            Assert.Contains("presenterMode", window.Classes);
+
+            Press(window, Key.F5, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.F5, null);
+            Assert.False(window.IsPresenterMode);
+            Assert.DoesNotContain("presenterMode", window.Classes);
+
+            // Ctrl+Alt+N opens the New File dialog with SQL Query and Text File options.
+            Press(window, Key.N, RawInputModifiers.Control | RawInputModifiers.Alt, PhysicalKey.N, "n");
+            var dialog = Assert.Single(window.OwnedWindows.OfType<NewFileDialog>());
+            Assert.Equal("New File", dialog.Title);
+            Assert.Equal(NewFileKind.SqlQuery, dialog.SelectedKind);
+
+            var items = dialog.TemplateList.Items.OfType<ListBoxItem>().ToArray();
+            Assert.Equal(["SQL Query", "Text File"], items.Select(item => item.Content));
+
+            // Select Text File and confirm to open a TextFile1.txt tab.
+            dialog.TemplateList.SelectedIndex = 1;
+            Update(window);
+            Assert.Equal(NewFileKind.TextFile, dialog.SelectedKind);
+            dialog.OpenButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Update(window);
+
+            Assert.Empty(window.OwnedWindows.OfType<NewFileDialog>());
+            var dock = FindDock(window);
+            var textTab = Assert.IsType<Document>(dock.ActiveDockable);
+            Assert.Equal("TextFile1.txt", textTab.Title);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SH007_11_MenuKeyOpensSameContextMenuAsRightClickOnFocusedTreeNode()
+    {
+        var querySession = new FakeQuerySession();
+        var explorerSession = new FakeExplorerSession(querySession);
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            Update(window);
+            var language = ((DesktopApp)Avalonia.Application.Current!).Language;
+            var (root, _) = window.Explorer.ConnectServer(explorerSession, key => language[key], language["ObjectExplorerServerNode"]);
+            Update(window);
+
+            var explorerView = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerView>());
+            var tree = explorerView.Tree;
+            var databasesNode = root.Children[0];
+            var dbItem = Assert.Single(tree.GetVisualDescendants().OfType<TreeViewItem>(),
+                item => ReferenceEquals(item.DataContext, databasesNode));
+
+            // Right-click on the Databases node selects it and opens its context menu.
+            var point = dbItem.TranslatePoint(new Avalonia.Point(10, 10), window)!.Value;
+            window.MouseDown(point, MouseButton.Right);
+            window.MouseUp(point, MouseButton.Right);
+            Update(window);
+
+            Assert.Same(databasesNode, window.Explorer.SelectedNode);
+            Assert.True(explorerView.NodeContextMenu.IsOpen);
+            Assert.Same(databasesNode, explorerView.ContextMenuNode);
+            var rightClickHeaders = explorerView.NodeContextMenu.Items.Select(MenuItemHeader).ToArray();
+            Assert.NotEmpty(rightClickHeaders);
+
+            explorerView.NodeContextMenu.Hide();
+            Update(window);
+            Assert.False(explorerView.NodeContextMenu.IsOpen);
+
+            // Pressing the Menu key (Key.Apps) on the focused tree node opens the exact same context menu.
+            Assert.True(tree.Focus());
+            Update(window);
+            Press(window, Key.Apps, RawInputModifiers.None, PhysicalKey.ContextMenu, null);
+
+            Assert.True(explorerView.NodeContextMenu.IsOpen);
+            Assert.Same(databasesNode, explorerView.ContextMenuNode);
+            var menuKeyHeaders = explorerView.NodeContextMenu.Items.Select(MenuItemHeader).ToArray();
+            Assert.Equal(rightClickHeaders, menuKeyHeaders);
+
+            explorerView.NodeContextMenu.Hide();
+            Update(window);
+
+            // Shift+F10 also opens the same context menu.
+            Press(window, Key.F10, RawInputModifiers.Shift, PhysicalKey.F10, null);
+            Assert.True(explorerView.NodeContextMenu.IsOpen);
+            Assert.Equal(rightClickHeaders, explorerView.NodeContextMenu.Items.Select(MenuItemHeader).ToArray());
+            explorerView.NodeContextMenu.Hide();
+        }
+        finally { window.Close(); }
+
+        static string MenuItemHeader(object? item) => item switch
+        {
+            MenuItem menuItem => menuItem.Header?.ToString() ?? string.Empty,
+            Separator => "---",
+            _ => string.Empty
+        };
+    }
+
+    [AvaloniaFact]
+    public void SH007_1_SharedKeysInMainWindowResolveAcrossEditorDocumentGridAndObjectExplorer()
+    {
+        var querySession = new FakeQuerySession();
+        var explorerSession = new FakeExplorerSession(querySession);
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(querySession) };
+        window.Show();
+        try
+        {
+            Update(window);
+            var language = ((DesktopApp)Avalonia.Application.Current!).Language;
+            var (root, _) = window.Explorer.ConnectServer(explorerSession, key => language[key], language["ObjectExplorerServerNode"]);
+            Update(window);
+
+            // Open a query editor and select current word with Ctrl+W.
+            window.Commands["NewQuery"].Execute(null);
+            Update(window);
+            var dock = FindDock(window);
+            var queryTab = Assert.IsType<Document>(dock.ActiveDockable);
+            var view = Assert.IsType<QueryDocumentView>(queryTab.Content);
+            view.Editor.Text = "SELECT CustomerId FROM Customers";
+            view.Editor.CaretOffset = 9; // inside CustomerId
+            Assert.True(view.Editor.TextArea.Focus());
+            Update(window);
+
+            Press(window, Key.W, RawInputModifiers.Control, PhysicalKey.W, "w");
+            Assert.Equal("CustomerId", view.Editor.SelectedText);
+            Assert.Single(dock.VisibleDockables!);
+
+            // Alt+X and Ctrl+E both execute the query in QueryEditor scope (Ctrl+E is also a chord prefix for Ctrl+E, Ctrl+W, so CompletePendingFallback runs its single-key fallback).
+            view.Editor.TextArea.ClearSelection();
+            Press(window, Key.X, RawInputModifiers.Alt, PhysicalKey.X, "x");
+            Assert.Single(querySession.Sent);
+            Press(window, Key.E, RawInputModifiers.Control, PhysicalKey.E, "e");
+            window.KeyEngine.CompletePendingFallback();
+            Update(window);
+            Assert.Equal(2, querySession.Sent.Count);
+
+            // F6 toggles focus between the SQL editor and the results pane.
+            Assert.True(view.ResultsVisible);
+            Assert.True(view.Editor.TextArea.IsFocused);
+            Press(window, Key.F6, RawInputModifiers.None, PhysicalKey.F6, null);
+            Assert.False(view.Editor.TextArea.IsFocused);
+            Press(window, Key.F6, RawInputModifiers.None, PhysicalKey.F6, null);
+            Assert.True(view.Editor.TextArea.IsFocused);
+
+            // Outside a text editor (e.g. a non-editor document tab focused), Ctrl+W closes the active document.
+            var customControl = new Button { Content = "Details", Focusable = true };
+            var detailsTab = new Document { Id = "oed-1", Title = "Object Explorer Details", Content = customControl };
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            host.Factory!.AddDockable(dock, detailsTab);
+            host.Factory.SetActiveDockable(detailsTab);
+            Update(window);
+            Assert.True(customControl.Focus());
+            Update(window);
+            Assert.Equal(2, dock.VisibleDockables!.Count);
+
+            Press(window, Key.W, RawInputModifiers.Control, PhysicalKey.W, "w");
+            Assert.Single(dock.VisibleDockables!);
+            Assert.Same(queryTab, dock.ActiveDockable);
+
+            // In Object Explorer, numeric Subtract (-) collapses the expanded server root and Add (+) expands it again.
+            var tree = Assert.Single(window.GetVisualDescendants().OfType<TreeView>(),
+                control => control.Name == "ObjectExplorerTree");
+            tree.SelectedItem = root;
+            Assert.True(tree.Focus());
+            Update(window);
+            Assert.True(root.IsExpanded);
+
+            Press(window, Key.Subtract, RawInputModifiers.None, PhysicalKey.NumPadSubtract, "-");
+            Assert.False(root.IsExpanded);
+
+            Press(window, Key.Add, RawInputModifiers.None, PhysicalKey.NumPadAdd, "+");
+            Assert.True(root.IsExpanded);
         }
         finally { window.Close(); }
     }
@@ -277,6 +512,29 @@ public class KeyBindingEngineTests
 
         public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IQuerySession>(querySession);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class BlockingQuerySession : IQuerySession
+    {
+        public string Server => "srv01";
+        public string Login => "sa";
+        public int Spid => 57;
+        public string Database => "Sales";
+        public bool Canceled { get; private set; }
+
+        public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IQuerySession>(new BlockingQuerySession());
+
+        public async Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
+            CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken)
+                .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            Canceled = cancellationToken.IsCancellationRequested;
+            return new BatchResult(BatchOutcome.Canceled, true);
+        }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

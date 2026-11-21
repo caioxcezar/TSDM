@@ -242,6 +242,20 @@ internal sealed class SqlEditor : TextEditor
         focus.Register("Paste", Paste, () => CanPaste);
         focus.Register("Delete", Delete, () => CanDelete);
         focus.Register("SelectAll", SelectAll, () => CanSelectAll);
+        focus.Register("SelectCurrentWord", SelectCurrentWord, () => Document != null);
+        focus.Register("SwapSelectionAnchor", SwapSelectionAnchorAndEnd, () => Document != null && !TextArea.Selection.IsEmpty);
+        focus.Register("GoToMatchingBrace", () => JumpOrSelectToDelimiter(extendSelection: false), () => Document != null);
+        focus.Register("SelectToMatchingBrace", () => JumpOrSelectToDelimiter(extendSelection: true), () => Document != null);
+        focus.Register("ViewTop", () => MoveCaretToViewEdge(top: true, extendSelection: false), () => Document != null);
+        focus.Register("ViewBottom", () => MoveCaretToViewEdge(top: false, extendSelection: false), () => Document != null);
+        focus.Register("SelectViewTop", () => MoveCaretToViewEdge(top: true, extendSelection: true), () => Document != null);
+        focus.Register("SelectViewBottom", () => MoveCaretToViewEdge(top: false, extendSelection: true), () => Document != null);
+        focus.Register("ScrollLineUp", () => LineUp(), () => Document != null);
+        focus.Register("ScrollLineDown", () => LineDown(), () => Document != null);
+        focus.Register("InsertLineAbove", () => InsertBlankLine(above: true), () => CanEdit);
+        focus.Register("InsertLineBelow", () => InsertBlankLine(above: false), () => CanEdit);
+        focus.Register("DeleteAllText", () => { if (CanEdit) Text = string.Empty; }, () => CanEdit);
+        focus.Register("ToggleOvertype", () => TextArea.OverstrikeMode = !TextArea.OverstrikeMode, () => Document != null);
         focus.Register("CommentSelection", CommentSelection, () => CanEdit);
         focus.Register("UncommentSelection", UncommentSelection, () => CanEdit);
         focus.Register("IncreaseIndent", IncreaseIndent, () => CanEdit);
@@ -254,6 +268,129 @@ internal sealed class SqlEditor : TextEditor
         TextArea.SelectionChanged += (_, _) => refresh();
         TextChanged += (_, _) => refresh();
         DocumentChanged += (_, _) => refresh();
+    }
+
+    internal void SelectCurrentWord()
+    {
+        if (Document is not { TextLength: > 0 } document)
+            return;
+
+        static bool IsWordChar(char ch) => char.IsLetterOrDigit(ch) || ch is '_' or '@' or '#' or '$';
+
+        var offset = Math.Clamp(CaretOffset, 0, document.TextLength);
+        if (offset == document.TextLength || !IsWordChar(document.GetCharAt(offset)))
+        {
+            if (offset > 0 && IsWordChar(document.GetCharAt(offset - 1)))
+                offset--;
+            else
+                return;
+        }
+
+        var start = offset;
+        while (start > 0 && IsWordChar(document.GetCharAt(start - 1)))
+            start--;
+
+        var end = offset + 1;
+        while (end < document.TextLength && IsWordChar(document.GetCharAt(end)))
+            end++;
+
+        Select(start, end - start);
+    }
+
+    internal void SwapSelectionAnchorAndEnd()
+    {
+        if (Document == null || TextArea.Selection.IsEmpty)
+            return;
+
+        var start = TextArea.Selection.StartPosition;
+        var end = TextArea.Selection.EndPosition;
+        if (TextArea.Selection is RectangleSelection)
+        {
+            TextArea.Selection = new RectangleSelection(TextArea, end, start);
+            TextArea.Caret.Position = start;
+            return;
+        }
+
+        var startOffset = Document.GetOffset(start.Location);
+        var endOffset = Document.GetOffset(end.Location);
+        TextArea.Selection = Selection.Create(TextArea, endOffset, startOffset);
+        CaretOffset = startOffset;
+    }
+
+    private void MoveCaretToViewEdge(bool top, bool extendSelection)
+    {
+        if (Document is not { LineCount: > 0 } document)
+            return;
+
+        var view = TextArea.TextView;
+        view.EnsureVisualLines();
+        int targetLine;
+        if (view.VisualLines is { Count: > 0 } visualLines)
+        {
+            targetLine = top
+                ? visualLines[0].FirstDocumentLine.LineNumber
+                : visualLines[^1].LastDocumentLine.LineNumber;
+        }
+        else
+        {
+            targetLine = top ? 1 : document.LineCount;
+        }
+
+        var targetOffset = document.GetLineByNumber(Math.Clamp(targetLine, 1, document.LineCount)).Offset;
+        MoveOrSelectToOffset(targetOffset, extendSelection);
+    }
+
+    private void InsertBlankLine(bool above)
+    {
+        if (!CanEdit || Document is not { } document)
+            return;
+
+        EndTyping();
+        _typing.Break();
+        var line = document.GetLineByNumber(TextArea.Caret.Line);
+        if (above)
+        {
+            document.Insert(line.Offset, "\n");
+            TextArea.ClearSelection();
+            CaretOffset = line.Offset;
+        }
+        else
+        {
+            var insertOffset = line.EndOffset;
+            document.Insert(insertOffset, "\n");
+            TextArea.ClearSelection();
+            CaretOffset = insertOffset + 1;
+        }
+    }
+
+    internal bool JumpOrSelectToDelimiter(bool extendSelection)
+    {
+        if (Document == null || SqlDelimiterMatcher.Find(Text, CaretOffset, _batchSeparator) is not { } pair)
+            return false;
+
+        var destination = pair.PartnerAt(CaretOffset);
+        MoveOrSelectToOffset(destination.Start, extendSelection);
+        TextArea.Caret.BringCaretToView();
+        return true;
+    }
+
+    private void MoveOrSelectToOffset(int targetOffset, bool extendSelection)
+    {
+        if (Document == null)
+            return;
+
+        if (!extendSelection)
+        {
+            TextArea.ClearSelection();
+            CaretOffset = targetOffset;
+            return;
+        }
+
+        var anchor = TextArea.Selection.IsEmpty
+            ? CaretOffset
+            : Document.GetOffset(TextArea.Selection.StartPosition.Location);
+        TextArea.Selection = Selection.Create(TextArea, anchor, targetOffset);
+        CaretOffset = targetOffset;
     }
 
     private void ExecuteGoToLine(object? parameter)
@@ -628,15 +765,13 @@ internal sealed class SqlEditor : TextEditor
 
     private void JumpToDelimiter(object? sender, KeyEventArgs e)
     {
-        if (e.KeyModifiers != KeyModifiers.Control || e.Key != Key.OemCloseBrackets && e.KeySymbol != "]" ||
-            Document == null || SqlDelimiterMatcher.Find(Text, CaretOffset, _batchSeparator) is not { } pair)
+        var isCtrlOnly = e.KeyModifiers == KeyModifiers.Control;
+        var isCtrlShift = e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift);
+        if ((!isCtrlOnly && !isCtrlShift) || (e.Key != Key.OemCloseBrackets && e.KeySymbol != "]"))
             return;
 
-        var destination = pair.PartnerAt(CaretOffset);
-        TextArea.ClearSelection();
-        CaretOffset = destination.Start;
-        TextArea.Caret.BringCaretToView();
-        e.Handled = true;
+        if (JumpOrSelectToDelimiter(extendSelection: isCtrlShift))
+            e.Handled = true;
     }
 
     private void EndTyping()

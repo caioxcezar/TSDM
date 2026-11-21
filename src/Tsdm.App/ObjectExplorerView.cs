@@ -36,7 +36,12 @@ internal sealed class ObjectExplorerView : DockPanel
     private readonly ObjectExplorerModel _model;
     private readonly Button _filterButton;
     private readonly Avalonia.Controls.Shapes.Path _stopIcon;
+    private readonly MenuFlyout _nodeContextMenu;
     private bool _syncingSelection;
+
+    internal MenuFlyout NodeContextMenu => _nodeContextMenu;
+
+    internal ObjectExplorerNode? ContextMenuNode { get; private set; }
 
     public ObjectExplorerView(Localizer language, CommandRegistry commands, ObjectExplorerModel model)
     {
@@ -185,24 +190,35 @@ internal sealed class ObjectExplorerView : DockPanel
             }
         };
 
+        _nodeContextMenu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        Tree.AddHandler(PointerReleasedEvent, (_, args) =>
+        {
+            if (args.InitialPressMouseButton != MouseButton.Right || args.Source is not Visual source ||
+                source.FindAncestorOfType<TreeViewItem>(includeSelf: true) is not { DataContext: ObjectExplorerNode node } item)
+                return;
+
+            _model.SelectedNode = node;
+            SyncTreeSelection();
+            Tree.Focus();
+            ShowContextMenuForNode(node, item);
+            args.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+
         Tree.KeyDown += (_, args) =>
         {
-            if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.None &&
-                _model.SelectedNode is { ShowExpander: true } selected)
+            if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.None)
             {
-                selected.IsExpanded = !selected.IsExpanded;
+                ExecuteDefaultAction();
                 args.Handled = true;
             }
             else if (args.Key == Key.Right && args.KeyModifiers == KeyModifiers.None &&
-                _model.SelectedNode is { ShowExpander: true, IsExpanded: false } expandNode)
+                ExpandSelectedNode())
             {
-                expandNode.IsExpanded = true;
                 args.Handled = true;
             }
             else if (args.Key == Key.Left && args.KeyModifiers == KeyModifiers.None &&
-                _model.SelectedNode is { IsExpanded: true } collapseNode)
+                CollapseSelectedNode())
             {
-                collapseNode.IsExpanded = false;
                 args.Handled = true;
             }
         };
@@ -213,6 +229,16 @@ internal sealed class ObjectExplorerView : DockPanel
         scope.Register("Refresh",
             () => _commands["RefreshObjectExplorer"].Execute(null),
             () => _commands["RefreshObjectExplorer"].CanExecute(null));
+        scope.Register("ContextMenu", () => ShowContextMenuForSelectedNode(), () => _model.SelectedNode != null);
+        scope.Register("TreeExpandNode", () => ExpandSelectedNode(), () => _model.SelectedNode is { ShowExpander: true });
+        scope.Register("TreeCollapseNode", () => CollapseSelectedNode(), () => _model.SelectedNode != null);
+        scope.Register("TreeExpandAllBelow", () => ExpandAllBelowSelectedNode(), () => _model.SelectedNode is { ShowExpander: true });
+        scope.Register("TreeScrollUp", () => ScrollTreeVertical(-1));
+        scope.Register("TreeScrollDown", () => ScrollTreeVertical(1));
+        scope.Register("DefaultAction", ExecuteDefaultAction, () => _model.SelectedNode != null);
+        scope.Register("Rename", () => { }, () => _model.SelectedNode != null);
+        scope.Register("Delete", () => { }, () => _model.SelectedNode != null);
+        scope.Register("NodeProperties", () => { }, () => _model.SelectedNode != null);
         SetValue(MainWindow.CommandScopeProperty, scope);
         SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.ObjectExplorer);
 
@@ -240,6 +266,162 @@ internal sealed class ObjectExplorerView : DockPanel
     }
 
     internal TreeView Tree { get; }
+
+    internal bool ShowContextMenuForSelectedNode()
+    {
+        if (_model.SelectedNode is not { } node)
+            return false;
+
+        var container = Tree.GetVisualDescendants().OfType<TreeViewItem>()
+            .FirstOrDefault(item => ReferenceEquals(item.DataContext, node));
+        ShowContextMenuForNode(node, (Control?)container ?? Tree);
+        return true;
+    }
+
+    internal void ShowContextMenuForNode(ObjectExplorerNode node, Control anchor)
+    {
+        ContextMenuNode = node;
+        _nodeContextMenu.Items.Clear();
+        foreach (var item in BuildNodeContextMenuItems(node))
+            _nodeContextMenu.Items.Add(item);
+        _nodeContextMenu.ShowAt(anchor);
+    }
+
+    internal IReadOnlyList<Control> BuildNodeContextMenuItems(ObjectExplorerNode node)
+    {
+        var items = new List<Control>();
+        MenuItem Item(string resourceKey, string? commandName = null)
+        {
+            var menuItem = new MenuItem { Name = resourceKey };
+            menuItem.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, resourceKey));
+            if (commandName != null)
+                menuItem.Command = _commands[commandName];
+            return menuItem;
+        }
+
+        switch (node.FolderKind)
+        {
+            case ObjectExplorerFolderKind.Server:
+                items.Add(Item("ObjectExplorerConnect", "ConnectObjectExplorer"));
+                items.Add(Item("ObjectExplorerDisconnect", "DisconnectObjectExplorer"));
+                items.Add(Item("ObjectExplorerRegister", "RegisteredServers"));
+                items.Add(new Separator());
+                items.Add(Item("ObjectExplorerNewQuery", "NewQuery"));
+                items.Add(new Separator());
+                items.Add(Item("ObjectExplorerActivityMonitor", "ActivityMonitor"));
+                items.Add(new Separator());
+                items.Add(Item("Refresh", "RefreshObjectExplorer"));
+                items.Add(Item("ObjectExplorerProperties", "NodeProperties"));
+                break;
+            case ObjectExplorerFolderKind.Databases:
+                items.Add(Item("ObjectExplorerNewDatabase", "NewDatabase"));
+                items.Add(new Separator());
+                items.Add(CreateFilterSubmenu());
+                items.Add(new Separator());
+                items.Add(Item("Refresh", "RefreshObjectExplorer"));
+                break;
+            case ObjectExplorerFolderKind.Database:
+                items.Add(Item("ObjectExplorerNewDatabase", "NewDatabase"));
+                items.Add(Item("ObjectExplorerNewQuery", "NewQuery"));
+                items.Add(new Separator());
+                if (node.Kind != ObjectExplorerNodeKind.SystemDatabase)
+                {
+                    items.Add(Item("ObjectExplorerRename", "Rename"));
+                    items.Add(Item("ObjectExplorerDelete", "Delete"));
+                    items.Add(new Separator());
+                }
+                items.Add(Item("Refresh", "RefreshObjectExplorer"));
+                items.Add(Item("ObjectExplorerProperties", "NodeProperties"));
+                break;
+            default:
+                if (node.SupportsFiltering)
+                {
+                    items.Add(CreateFilterSubmenu());
+                    items.Add(new Separator());
+                }
+                items.Add(Item("Refresh", "RefreshObjectExplorer"));
+                if (!node.HasLazyChildren)
+                    items.Add(Item("ObjectExplorerProperties", "NodeProperties"));
+                break;
+        }
+
+        return items;
+
+        MenuItem CreateFilterSubmenu()
+        {
+            var filter = Item("ObjectExplorerFilter");
+            var remove = Item("ObjectExplorerRemoveFilter", "RemoveObjectExplorerFilter");
+            var settings = Item("ObjectExplorerFilterSettings", "FilterObjectExplorer");
+            filter.Items.Add(remove);
+            filter.Items.Add(settings);
+            return filter;
+        }
+    }
+
+    private bool ExpandSelectedNode()
+    {
+        if (_model.SelectedNode is not { ShowExpander: true } selected)
+            return false;
+
+        if (!selected.IsExpanded)
+        {
+            selected.IsExpanded = true;
+            return true;
+        }
+        return false;
+    }
+
+    private bool CollapseSelectedNode()
+    {
+        if (_model.SelectedNode is not { } selected)
+            return false;
+
+        if (selected.IsExpanded)
+        {
+            selected.IsExpanded = false;
+            return true;
+        }
+
+        if (selected.Parent is { } parent)
+        {
+            _model.SelectedNode = parent;
+            return true;
+        }
+
+        return false;
+    }
+
+    private void ExpandAllBelowSelectedNode()
+    {
+        if (_model.SelectedNode is not { } selected)
+            return;
+
+        ExpandSubtree(selected);
+
+        static void ExpandSubtree(ObjectExplorerNode current)
+        {
+            if (!current.ShowExpander)
+                return;
+            current.IsExpanded = true;
+            foreach (var child in current.Children.ToArray())
+                ExpandSubtree(child);
+        }
+    }
+
+    private void ScrollTreeVertical(int deltaLines)
+    {
+        if (Tree.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault() is { } scroll)
+        {
+            var nextY = Math.Clamp(scroll.Offset.Y + deltaLines * 20, 0, Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height));
+            scroll.Offset = new Vector(scroll.Offset.X, nextY);
+        }
+    }
+
+    private void ExecuteDefaultAction()
+    {
+        if (_model.SelectedNode is { ShowExpander: true } selected)
+            selected.IsExpanded = !selected.IsExpanded;
+    }
 
     private void SyncTreeSelection()
     {

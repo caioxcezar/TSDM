@@ -328,6 +328,8 @@ public sealed class KeyBindingMap
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    public void ResetToDefaults() => Reset(DefaultKeyBindings.Entries);
+
     public IReadOnlyList<KeyBindingEntry> GetBindingsForCommand(string command) =>
         [.. _entries.Where(entry => string.Equals(entry.Command, command, StringComparison.Ordinal))];
 
@@ -541,5 +543,236 @@ public sealed class KeyBindingEngine
             return;
         Status = status;
         StatusChanged?.Invoke(this, status);
+    }
+}
+
+/// <summary>Default key map tables 7.1–7.5 and 7.9 for the <c>Default</c> scheme (SH-007 §7, §10).</summary>
+public static class DefaultKeyBindings
+{
+    public static IReadOnlyList<KeyBindingEntry> Entries { get; } = CreateDefaults();
+
+    public static KeyBindingMap CreateMap()
+    {
+        var map = new KeyBindingMap();
+        map.ResetToDefaults();
+        return map;
+    }
+
+    private static IReadOnlyList<KeyBindingEntry> CreateDefaults()
+    {
+        var entries = new List<KeyBindingEntry>();
+        void Bind(string command, string chord, string scope = KeyBindingScopes.Global, bool optionalSecondControl = true) =>
+            entries.Add(new KeyBindingEntry(command, KeyChord.Parse(chord), scope, optionalSecondControl));
+
+        // SH-007 §7.1 Global and window management (M)
+        Bind("ContextMenu", "Shift+F10", KeyBindingScopes.Global);
+        Bind("ContextMenu", "Menu", KeyBindingScopes.Global);
+        Bind("NewQuery", "Ctrl+N", KeyBindingScopes.Global);
+        Bind("NewFile", "Ctrl+Alt+N", KeyBindingScopes.Global);
+        Bind("NewProject", "Ctrl+Shift+N", KeyBindingScopes.Global);
+        Bind("OpenFile", "Ctrl+O", KeyBindingScopes.Global);
+        Bind("OpenProject", "Ctrl+Shift+O", KeyBindingScopes.Global);
+        Bind("AddNewItem", "Ctrl+Shift+A", KeyBindingScopes.Global);
+        Bind("AddExistingItem", "Shift+Alt+A", KeyBindingScopes.Global);
+        Bind("SaveDocument", "Ctrl+S", KeyBindingScopes.Global);
+        Bind("SaveAll", "Ctrl+Shift+S", KeyBindingScopes.Global);
+        Bind("Print", "Ctrl+P", KeyBindingScopes.Global);
+        Bind("Exit", "Alt+F4", KeyBindingScopes.Global);
+        Bind("CloseDocument", "Ctrl+F4", KeyBindingScopes.Global);
+        Bind("CloseDocument", "Ctrl+W", KeyBindingScopes.Document);
+        Bind("RestoreClosedTab", "Ctrl+K, Ctrl+Z", KeyBindingScopes.Global);
+        Bind("CloseToolWindow", "Shift+Esc", KeyBindingScopes.Global);
+        Bind("FullScreen", "Shift+Alt+Enter", KeyBindingScopes.Global);
+        Bind("PresenterMode", "Ctrl+Shift+F5", KeyBindingScopes.Global);
+        Bind("NextDocument", "Ctrl+F6", KeyBindingScopes.Global);
+        Bind("PreviousDocument", "Ctrl+Shift+F6", KeyBindingScopes.Global);
+        Bind("DocumentNavigatorForward", "Ctrl+Tab", KeyBindingScopes.Global);
+        Bind("DocumentNavigatorBackward", "Ctrl+Shift+Tab", KeyBindingScopes.Global);
+        Bind("ToolWindowNavigatorForward", "Alt+F7", KeyBindingScopes.Global);
+        Bind("ToolWindowNavigatorBackward", "Shift+Alt+F7", KeyBindingScopes.Global);
+        Bind("NextToolWindow", "Alt+F6", KeyBindingScopes.Global);
+        Bind("PreviousToolWindow", "Shift+Alt+F6", KeyBindingScopes.Global);
+        Bind("NextPane", "F6", KeyBindingScopes.QueryEditor);
+        Bind("PreviousPane", "Shift+F6", KeyBindingScopes.QueryEditor);
+        Bind("DockMenu", "Alt+-", KeyBindingScopes.Global);
+        Bind("OpenDocumentsList", "Ctrl+Alt+Down", KeyBindingScopes.Global);
+        Bind("ObjectExplorer", "F8", KeyBindingScopes.Global);
+        Bind("ObjectExplorerDetails", "F7", KeyBindingScopes.Global);
+        Bind("RegisteredServers", "Ctrl+Alt+G", KeyBindingScopes.Global);
+        Bind("TemplateExplorer", "Ctrl+Alt+T", KeyBindingScopes.Global);
+        Bind("SolutionExplorer", "Ctrl+Alt+L", KeyBindingScopes.Global);
+        Bind("PropertiesWindow", "F4", KeyBindingScopes.Global);
+        Bind("Output", "Ctrl+Alt+O", KeyBindingScopes.Global);
+        Bind("ErrorList", "Ctrl+\\, Ctrl+E", KeyBindingScopes.Global);
+        Bind("NextErrorListEntry", "Ctrl+Shift+F12", KeyBindingScopes.Global);
+        Bind("BookmarksWindow", "Ctrl+K, Ctrl+W", KeyBindingScopes.Global);
+        Bind("ActivityMonitor", "Ctrl+Alt+A", KeyBindingScopes.Global);
+        Bind("Help", "F1", KeyBindingScopes.Global);
+        Bind("ViewHelp", "Ctrl+F1", KeyBindingScopes.Global);
+        Bind("NavigateBackward", "Ctrl+-", KeyBindingScopes.Global);
+        Bind("NavigateForward", "Ctrl+Shift+-", KeyBindingScopes.Global);
+
+        // SH-007 §7.2 Query execution (M)
+        Bind("ExecuteQuery", "F5", KeyBindingScopes.QueryEditor);
+        Bind("ExecuteQuery", "Ctrl+E", KeyBindingScopes.QueryEditor);
+        Bind("ExecuteQuery", "Alt+X", KeyBindingScopes.QueryEditor);
+        Bind("ParseQuery", "Ctrl+F5", KeyBindingScopes.QueryEditor);
+        Bind("CancelQuery", "Alt+Pause", KeyBindingScopes.QueryEditor);
+        Bind("CancelQuery", "Alt+End", KeyBindingScopes.QueryEditor);
+        Bind("EstimatedPlan", "Ctrl+L", KeyBindingScopes.QueryEditor);
+        Bind("ActualPlan", "Ctrl+M", KeyBindingScopes.QueryEditor);
+        Bind("ClientStatistics", "Shift+Alt+S", KeyBindingScopes.QueryEditor);
+        Bind("ResultsGrid", "Ctrl+D", KeyBindingScopes.QueryEditor);
+        Bind("ResultsText", "Ctrl+T", KeyBindingScopes.QueryEditor);
+        Bind("ResultsFile", "Ctrl+Shift+F", KeyBindingScopes.QueryEditor);
+        Bind("ShowResultsPane", "Ctrl+R", KeyBindingScopes.QueryEditor);
+        Bind("IntelliSenseEnabled", "Ctrl+B, Ctrl+I", KeyBindingScopes.QueryEditor);
+        Bind("TemplateParameters", "Ctrl+Shift+M", KeyBindingScopes.QueryEditor);
+        Bind("OpenServerInExplorer", "Alt+F8", KeyBindingScopes.QueryEditor);
+        Bind("QueryShortcutSpHelp", "Alt+F1", KeyBindingScopes.QueryEditor);
+        Bind("QueryShortcut1", "Ctrl+1", KeyBindingScopes.QueryEditor);
+        Bind("QueryShortcut2", "Ctrl+2", KeyBindingScopes.QueryEditor);
+        Bind("QueryShortcut3", "Ctrl+3", KeyBindingScopes.QueryEditor);
+        Bind("QueryShortcut4", "Ctrl+4", KeyBindingScopes.QueryEditor);
+        Bind("QueryShortcut5", "Ctrl+5", KeyBindingScopes.QueryEditor);
+        Bind("QueryShortcut6", "Ctrl+6", KeyBindingScopes.QueryEditor);
+        Bind("QueryShortcut7", "Ctrl+7", KeyBindingScopes.QueryEditor);
+        Bind("QueryShortcut8", "Ctrl+8", KeyBindingScopes.QueryEditor);
+        Bind("QueryShortcut9", "Ctrl+9", KeyBindingScopes.QueryEditor);
+        Bind("QueryShortcut0", "Ctrl+0", KeyBindingScopes.QueryEditor);
+
+        // SH-007 §7.3 Results grid (M)
+        Bind("Copy", "Ctrl+C", KeyBindingScopes.ResultsGrid);
+        Bind("CopyWithHeaders", "Ctrl+Shift+C", KeyBindingScopes.ResultsGrid);
+        Bind("SelectAll", "Ctrl+A", KeyBindingScopes.ResultsGrid);
+        Bind("GridMoveLeft", "Left", KeyBindingScopes.ResultsGrid);
+        Bind("GridMoveRight", "Right", KeyBindingScopes.ResultsGrid);
+        Bind("GridMoveUp", "Up", KeyBindingScopes.ResultsGrid);
+        Bind("GridMoveDown", "Down", KeyBindingScopes.ResultsGrid);
+        Bind("GridMoveRowStart", "Home", KeyBindingScopes.ResultsGrid);
+        Bind("GridMoveRowEnd", "End", KeyBindingScopes.ResultsGrid);
+        Bind("GridMoveFirstCell", "Ctrl+Home", KeyBindingScopes.ResultsGrid);
+        Bind("GridMoveLastCell", "Ctrl+End", KeyBindingScopes.ResultsGrid);
+        Bind("GridMovePageUp", "PageUp", KeyBindingScopes.ResultsGrid);
+        Bind("GridMovePageDown", "PageDown", KeyBindingScopes.ResultsGrid);
+        Bind("GridSelectLeft", "Shift+Left", KeyBindingScopes.ResultsGrid);
+        Bind("GridSelectRight", "Shift+Right", KeyBindingScopes.ResultsGrid);
+        Bind("GridSelectUp", "Shift+Up", KeyBindingScopes.ResultsGrid);
+        Bind("GridSelectDown", "Shift+Down", KeyBindingScopes.ResultsGrid);
+        Bind("GridSelectRowStart", "Shift+Home", KeyBindingScopes.ResultsGrid);
+        Bind("GridSelectRowEnd", "Shift+End", KeyBindingScopes.ResultsGrid);
+        Bind("GridSelectFirstCell", "Ctrl+Shift+Home", KeyBindingScopes.ResultsGrid);
+        Bind("GridSelectLastCell", "Ctrl+Shift+End", KeyBindingScopes.ResultsGrid);
+        Bind("GridSelectPageUp", "Shift+PageUp", KeyBindingScopes.ResultsGrid);
+        Bind("GridSelectPageDown", "Shift+PageDown", KeyBindingScopes.ResultsGrid);
+        Bind("NextResultTab", "Ctrl+PageDown", KeyBindingScopes.ResultsGrid);
+        Bind("PreviousResultTab", "Ctrl+PageUp", KeyBindingScopes.ResultsGrid);
+
+        // SH-007 §7.4 Caret movement and selection (M)
+        Bind("CaretLeft", "Left", KeyBindingScopes.TextEditor);
+        Bind("CaretRight", "Right", KeyBindingScopes.TextEditor);
+        Bind("CaretUp", "Up", KeyBindingScopes.TextEditor);
+        Bind("CaretDown", "Down", KeyBindingScopes.TextEditor);
+        Bind("WordLeft", "Ctrl+Left", KeyBindingScopes.TextEditor);
+        Bind("WordRight", "Ctrl+Right", KeyBindingScopes.TextEditor);
+        Bind("LineStart", "Home", KeyBindingScopes.TextEditor);
+        Bind("LineEnd", "End", KeyBindingScopes.TextEditor);
+        Bind("DocumentStart", "Ctrl+Home", KeyBindingScopes.TextEditor);
+        Bind("DocumentEnd", "Ctrl+End", KeyBindingScopes.TextEditor);
+        Bind("PageUp", "PageUp", KeyBindingScopes.TextEditor);
+        Bind("PageDown", "PageDown", KeyBindingScopes.TextEditor);
+        Bind("ViewTop", "Ctrl+PageUp", KeyBindingScopes.TextEditor);
+        Bind("ViewBottom", "Ctrl+PageDown", KeyBindingScopes.TextEditor);
+        Bind("ScrollLineUp", "Ctrl+Up", KeyBindingScopes.TextEditor);
+        Bind("ScrollLineDown", "Ctrl+Down", KeyBindingScopes.TextEditor);
+        Bind("SelectLeft", "Shift+Left", KeyBindingScopes.TextEditor);
+        Bind("SelectRight", "Shift+Right", KeyBindingScopes.TextEditor);
+        Bind("SelectUp", "Shift+Up", KeyBindingScopes.TextEditor);
+        Bind("SelectDown", "Shift+Down", KeyBindingScopes.TextEditor);
+        Bind("SelectWordLeft", "Ctrl+Shift+Left", KeyBindingScopes.TextEditor);
+        Bind("SelectWordRight", "Ctrl+Shift+Right", KeyBindingScopes.TextEditor);
+        Bind("SelectLineStart", "Shift+Home", KeyBindingScopes.TextEditor);
+        Bind("SelectLineEnd", "Shift+End", KeyBindingScopes.TextEditor);
+        Bind("SelectDocumentStart", "Ctrl+Shift+Home", KeyBindingScopes.TextEditor);
+        Bind("SelectDocumentEnd", "Ctrl+Shift+End", KeyBindingScopes.TextEditor);
+        Bind("SelectPageUp", "Shift+PageUp", KeyBindingScopes.TextEditor);
+        Bind("SelectPageDown", "Shift+PageDown", KeyBindingScopes.TextEditor);
+        Bind("SelectViewTop", "Ctrl+Shift+PageUp", KeyBindingScopes.TextEditor);
+        Bind("SelectViewBottom", "Ctrl+Shift+PageDown", KeyBindingScopes.TextEditor);
+        Bind("BoxSelectLeft", "Shift+Alt+Left", KeyBindingScopes.TextEditor);
+        Bind("BoxSelectRight", "Shift+Alt+Right", KeyBindingScopes.TextEditor);
+        Bind("BoxSelectUp", "Shift+Alt+Up", KeyBindingScopes.TextEditor);
+        Bind("BoxSelectDown", "Shift+Alt+Down", KeyBindingScopes.TextEditor);
+        Bind("BoxSelectLineStart", "Shift+Alt+Home", KeyBindingScopes.TextEditor);
+        Bind("BoxSelectLineEnd", "Shift+Alt+End", KeyBindingScopes.TextEditor);
+        Bind("BoxSelectWordLeft", "Ctrl+Shift+Alt+Left", KeyBindingScopes.TextEditor);
+        Bind("BoxSelectWordRight", "Ctrl+Shift+Alt+Right", KeyBindingScopes.TextEditor);
+        Bind("SelectAll", "Ctrl+A", KeyBindingScopes.TextEditor);
+        Bind("SelectCurrentWord", "Ctrl+W", KeyBindingScopes.TextEditor);
+        Bind("GoToMatchingBrace", "Ctrl+]", KeyBindingScopes.TextEditor);
+        Bind("SelectToMatchingBrace", "Ctrl+Shift+]", KeyBindingScopes.TextEditor);
+        Bind("SelectToLastNavigation", "Ctrl+=", KeyBindingScopes.TextEditor);
+        Bind("SwapSelectionAnchor", "Ctrl+K, Ctrl+A", KeyBindingScopes.TextEditor);
+        Bind("GoToLine", "Ctrl+G", KeyBindingScopes.TextEditor);
+
+        // SH-007 §7.5 Editing (M)
+        Bind("Undo", "Ctrl+Z", KeyBindingScopes.Document);
+        Bind("Undo", "Alt+Backspace", KeyBindingScopes.Document);
+        Bind("Redo", "Ctrl+Y", KeyBindingScopes.Document);
+        Bind("Redo", "Ctrl+Shift+Z", KeyBindingScopes.Document);
+        Bind("Redo", "Shift+Alt+Backspace", KeyBindingScopes.Document);
+        Bind("Cut", "Ctrl+X", KeyBindingScopes.TextEditor);
+        Bind("Cut", "Shift+Del", KeyBindingScopes.TextEditor);
+        Bind("Copy", "Ctrl+C", KeyBindingScopes.TextEditor);
+        Bind("Copy", "Ctrl+Insert", KeyBindingScopes.TextEditor);
+        Bind("Paste", "Ctrl+V", KeyBindingScopes.TextEditor);
+        Bind("Paste", "Shift+Insert", KeyBindingScopes.TextEditor);
+        Bind("CycleClipboardRing", "Ctrl+Shift+V", KeyBindingScopes.TextEditor);
+        Bind("DeleteCharRight", "Del", KeyBindingScopes.TextEditor);
+        Bind("DeleteCharLeft", "Backspace", KeyBindingScopes.TextEditor);
+        Bind("DeleteWordRight", "Ctrl+Del", KeyBindingScopes.TextEditor);
+        Bind("DeleteWordLeft", "Ctrl+Backspace", KeyBindingScopes.TextEditor);
+        Bind("NewLine", "Enter", KeyBindingScopes.TextEditor);
+        Bind("NewLine", "Shift+Enter", KeyBindingScopes.TextEditor);
+        Bind("InsertLineAbove", "Ctrl+Enter", KeyBindingScopes.TextEditor);
+        Bind("InsertLineBelow", "Ctrl+Shift+Enter", KeyBindingScopes.TextEditor);
+        Bind("IncreaseIndent", "Tab", KeyBindingScopes.TextEditor);
+        Bind("DecreaseIndent", "Shift+Tab", KeyBindingScopes.TextEditor);
+        Bind("CommentSelection", "Ctrl+K, Ctrl+C", KeyBindingScopes.TextEditor);
+        Bind("UncommentSelection", "Ctrl+K, Ctrl+U", KeyBindingScopes.TextEditor);
+        Bind("Uppercase", "Ctrl+Shift+U", KeyBindingScopes.TextEditor);
+        Bind("Lowercase", "Ctrl+Shift+L", KeyBindingScopes.TextEditor);
+        Bind("FormatSql", "Ctrl+K, Ctrl+Q", KeyBindingScopes.TextEditor);
+        Bind("TransposeLine", "Shift+Alt+T", KeyBindingScopes.TextEditor);
+        Bind("DeleteWhitespace", "Ctrl+K, Ctrl+\\", KeyBindingScopes.TextEditor);
+        Bind("MoveLinesUp", "Alt+Up", KeyBindingScopes.TextEditor);
+        Bind("MoveLinesDown", "Alt+Down", KeyBindingScopes.TextEditor);
+        Bind("ToggleLineComment", "Ctrl+/", KeyBindingScopes.TextEditor);
+        Bind("ToggleBlockComment", "Ctrl+Shift+/", KeyBindingScopes.TextEditor);
+        Bind("WordWrap", "Ctrl+E, Ctrl+W", KeyBindingScopes.TextEditor);
+        Bind("ExpandSelection", "Shift+Alt+=", KeyBindingScopes.TextEditor);
+        Bind("ExpandToLine", "Shift+Alt+E", KeyBindingScopes.TextEditor);
+        Bind("ViewWhitespace", "Ctrl+R, Ctrl+W", KeyBindingScopes.TextEditor);
+        Bind("ToggleOvertype", "Insert", KeyBindingScopes.TextEditor);
+        Bind("DeleteAllText", "Ctrl+Shift+Del", KeyBindingScopes.TextEditor);
+
+        // SH-007 §7.9 Trees (Object Explorer and others) (M) + §10 Linux numeric keypad adaptation
+        Bind("TreeExpandNode", "Right", KeyBindingScopes.ObjectExplorer);
+        Bind("TreeExpandNode", "Add", KeyBindingScopes.ObjectExplorer);
+        Bind("TreeExpandNode", "Shift+=", KeyBindingScopes.ObjectExplorer);
+        Bind("TreeCollapseNode", "Left", KeyBindingScopes.ObjectExplorer);
+        Bind("TreeCollapseNode", "Subtract", KeyBindingScopes.ObjectExplorer);
+        Bind("TreeCollapseNode", "-", KeyBindingScopes.ObjectExplorer);
+        Bind("TreeExpandAllBelow", "Multiply", KeyBindingScopes.ObjectExplorer);
+        Bind("TreeExpandAllBelow", "Shift+8", KeyBindingScopes.ObjectExplorer);
+        Bind("TreeScrollUp", "Ctrl+Up", KeyBindingScopes.ObjectExplorer);
+        Bind("TreeScrollDown", "Ctrl+Down", KeyBindingScopes.ObjectExplorer);
+        Bind("Rename", "F2", KeyBindingScopes.ObjectExplorer);
+        Bind("Delete", "Del", KeyBindingScopes.ObjectExplorer);
+        Bind("Refresh", "F5", KeyBindingScopes.ObjectExplorer);
+        Bind("NodeProperties", "Alt+Enter", KeyBindingScopes.ObjectExplorer);
+        Bind("DefaultAction", "Enter", KeyBindingScopes.ObjectExplorer);
+
+        return entries;
     }
 }
