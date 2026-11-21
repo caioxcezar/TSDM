@@ -1926,4 +1926,72 @@
     <value>Statistics</value>
     <comment>Statistics folder under a table or view in Object Explorer (OE-002).</comment>
   </data>
+  <data name="WizardPrevious" xml:space="preserve">
+    <value>&lt; _Previous</value>
+    <comment>Moves to the previous wizard page. Underscore marks the access key.</comment>
+  </data>
+  <data name="WizardNext" xml:space="preserve">
+    <value>_Next &gt;</value>
+    <comment>Moves to the next wizard page. Underscore marks the access key.</comment>
+  </data>
+  <data name="WizardFinish" xml:space="preserve">
+    <value>_Finish</value>
+    <comment>Starts the wizard operation or closes the finished wizard. Underscore marks the access key.</comment>
+  </data>
+  <data name="WizardCancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Closes the wizard or asks to stop an active operation.</comment>
+  </data>
+  <data name="WizardKeepRunning" xml:space="preserve">
+    <value>Keep running</value>
+    <comment>Dismisses the cancellation prompt.</comment>
+  </data>
+  <data name="WizardStop" xml:space="preserve">
+    <value>Stop</value>
+    <comment>Confirms cancellation of the active wizard operation.</comment>
+  </data>
+  <data name="WizardConfirmCancel" xml:space="preserve">
+    <value>Are you sure you want to cancel?</value>
+    <comment>Confirmation shown when cancelling an active wizard operation.</comment>
+  </data>
+  <data name="WizardCurrent" xml:space="preserve">
+    <value>Current step</value>
+    <comment>Accessibility status for the selected wizard step.</comment>
+  </data>
+  <data name="WizardProgress" xml:space="preserve">
+    <value>Overall progress</value>
+    <comment>Accessible name for the wizard progress bar.</comment>
+  </data>
+  <data name="WizardSaveReport" xml:space="preserve">
+    <value>Save Report</value>
+    <comment>Saves the wizard results to a text or HTML report.</comment>
+  </data>
+  <data name="WizardAction" xml:space="preserve">
+    <value>Action</value>
+    <comment>Execution report column containing the name of each action.</comment>
+  </data>
+  <data name="WizardResult" xml:space="preserve">
+    <value>Result</value>
+    <comment>Execution report column containing the status of each action.</comment>
+  </data>
+  <data name="WizardHtml" xml:space="preserve">
+    <value>HTML files</value>
+    <comment>File type shown in the wizard report save dialog.</comment>
+  </data>
+  <data name="WizardInProgress" xml:space="preserve">
+    <value>In progress</value>
+    <comment>Status for an action currently running.</comment>
+  </data>
+  <data name="WizardSuccess" xml:space="preserve">
+    <value>Success</value>
+    <comment>Status for an action that succeeded.</comment>
+  </data>
+  <data name="WizardError" xml:space="preserve">
+    <value>Error</value>
+    <comment>Status for an action that failed.</comment>
+  </data>
+  <data name="WizardExecution" xml:space="preserve">
+    <value>Run operation</value>
+    <comment>Action name for an unexpected failure while running a wizard.</comment>
+  </data>
 </root>
