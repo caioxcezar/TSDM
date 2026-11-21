@@ -1658,4 +1658,36 @@
     <value>Could not connect the new query.</value>
     <comment>Error box text when New Query cannot open a connection.</comment>
   </data>
+  <data name="ResultsTab" xml:space="preserve">
+    <value>Results</value>
+    <comment>Results pane tab with result grids or text (QE-006).</comment>
+  </data>
+  <data name="MessagesTab" xml:space="preserve">
+    <value>Messages</value>
+    <comment>Results pane tab with server messages (QE-006).</comment>
+  </data>
+  <data name="ResultsGridName" xml:space="preserve">
+    <value>Result rows</value>
+    <comment>Accessible name of a result set grid's rows.</comment>
+  </data>
+  <data name="ResultsTextName" xml:space="preserve">
+    <value>Results text</value>
+    <comment>Accessible name of the Results to Text view.</comment>
+  </data>
+  <data name="SaveResultsTitle" xml:space="preserve">
+    <value>Save Results</value>
+    <comment>Title of the file chooser opened by Results to File (RS-003).</comment>
+  </data>
+  <data name="ResultsFileName" xml:space="preserve">
+    <value>SQLQuery{0}.rpt</value>
+    <comment>Proposed Results to File name. {0} is the query editor number.</comment>
+  </data>
+  <data name="ReportFiles" xml:space="preserve">
+    <value>Report Files (*.rpt)</value>
+    <comment>Results to File filter label.</comment>
+  </data>
+  <data name="ResultsFileFailed" xml:space="preserve">
+    <value>Could not open the results file.</value>
+    <comment>Heading of the error box when the Results to File target cannot be opened.</comment>
+  </data>
 </root>

@@ -50,7 +50,42 @@
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
 
-  <Style Selector=":is(Control).sqlEditor, :is(Control).resultsGrid, :is(Control).messagesText">
+  <Style Selector=":is(edit|TextEditor).resultsText">
+    <Setter Property="FontFamily" Value="{DynamicResource EditorFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource EditorFontSize}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+
+  <Style Selector="TabControl.resultTabs">
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="TabControl.resultTabs TabItem">
+    <Setter Property="MinHeight" Value="{DynamicResource ResultTabHeight}" />
+    <Setter Property="Height" Value="{DynamicResource ResultTabHeight}" />
+    <Setter Property="Padding" Value="{DynamicResource ResultTabPadding}" />
+    <Setter Property="FontSize" Value="{DynamicResource UiFontSize}" />
+  </Style>
+  <Style Selector="Path.resultTabIcon">
+    <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="Border.gridCell">
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource GridCellBorder}" />
+    <Setter Property="Padding" Value="{DynamicResource GridHeaderPadding}" />
+  </Style>
+  <Style Selector="Border.gridColumnHeader, Border.gridRowHeader">
+    <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
+  </Style>
+  <Style Selector="ListBox.resultRows">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="ListBox.resultRows ListBoxItem">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+
+  <Style Selector=":is(Control).sqlEditor, :is(Control).resultsGrid, :is(Control).resultsText, :is(Control).messagesText">
     <Setter Property="FlowDirection" Value="LeftToRight" />
   </Style>
 

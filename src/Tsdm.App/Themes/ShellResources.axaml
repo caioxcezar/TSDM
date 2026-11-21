@@ -33,6 +33,7 @@
   <x:Double x:Key="ToolbarHeight">26</x:Double>
   <x:Double x:Key="TreeRowHeight">20</x:Double>
   <x:Double x:Key="GridHeaderHeight">19</x:Double>
+  <x:Double x:Key="ResultTabHeight">18</x:Double>
   <x:Double x:Key="ScrollBarSize">12</x:Double>
   <x:Double x:Key="ThemeSwatchSize">14</x:Double>
   <x:Double x:Key="DockHeaderHeight">25</x:Double>
@@ -46,6 +47,8 @@
   <Thickness x:Key="MenuBarItemPadding">8,3</Thickness>
   <Thickness x:Key="ToolbarPadding">4,2</Thickness>
   <Thickness x:Key="GridHeaderPadding">5,0</Thickness>
+  <Thickness x:Key="GridCellBorder">0,0,1,1</Thickness>
+  <Thickness x:Key="ResultTabPadding">6,0</Thickness>
   <Thickness x:Key="DockDocumentTabItemPadding">8,0</Thickness>
   <Thickness x:Key="DockDialogPadding">16</Thickness>
   <Thickness x:Key="ThemeSwatchBorder">1</Thickness>
