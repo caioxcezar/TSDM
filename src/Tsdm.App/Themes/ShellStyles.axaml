@@ -43,7 +43,7 @@
     <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
   </Style>
 
-  <Style Selector=":is(edit|TextEditor).sqlEditor">
+  <Style Selector=":is(edit|TextEditor).sqlEditor, :is(edit|TextEditor).valueViewer">
     <Setter Property="FontFamily" Value="{DynamicResource EditorFont}" />
     <Setter Property="FontSize" Value="{DynamicResource EditorFontSize}" />
     <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
@@ -78,9 +78,10 @@
     <Setter Property="HeaderBackground" Value="{DynamicResource HeaderBrush}" />
     <Setter Property="EmptyBackground" Value="{DynamicResource ShellBrush}" />
     <Setter Property="GridLineBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="LinkForeground" Value="{DynamicResource LinkCellBrush}" />
   </Style>
 
-  <Style Selector=":is(Control).sqlEditor, :is(Control).resultsGrid, :is(Control).resultsText, :is(Control).messagesText">
+  <Style Selector=":is(Control).sqlEditor, :is(Control).resultsGrid, :is(Control).resultsText, :is(Control).messagesText, :is(Control).valueViewer">
     <Setter Property="FlowDirection" Value="LeftToRight" />
   </Style>
 

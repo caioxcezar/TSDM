@@ -11,6 +11,8 @@
       <SolidColorBrush x:Key="ChangeBarSavedBrush" Color="#3C9A4B" />
       <!-- RS-001 §5: NULL cells, pale yellow (G-Q1). -->
       <SolidColorBrush x:Key="NullCellBrush" Color="#FFFFE1" />
+      <!-- RS-001 §5: hyperlink cells, blue underlined (G-Q1). -->
+      <SolidColorBrush x:Key="LinkCellBrush" Color="#0000FF" />
       <!-- QE-002 §5: Line numbers and template parameters (teal), SQLCMD commands (black on silver). -->
       <SolidColorBrush x:Key="SqlTemplateParameterBrush" Color="#008080" />
       <SolidColorBrush x:Key="SqlLineNumberBrush" Color="#008080" />
@@ -24,6 +26,8 @@
       <SolidColorBrush x:Key="ChangeBarSavedBrush" Color="#5FB56D" />
       <!-- RS-001 §5: NULL cells, dark olive † (not captured, OQ-048). -->
       <SolidColorBrush x:Key="NullCellBrush" Color="#3A3820" />
+      <!-- RS-001 §5: hyperlink cells, light blue † (not captured, OQ-048). -->
+      <SolidColorBrush x:Key="LinkCellBrush" Color="#7FB2FF" />
       <!-- QE-002 §5: Dark-theme teal and SQLCMD hues chosen for >= 4.5:1 contrast † (OQ-048). -->
       <SolidColorBrush x:Key="SqlTemplateParameterBrush" Color="#5FD3D3" />
       <SolidColorBrush x:Key="SqlLineNumberBrush" Color="#5FD3D3" />

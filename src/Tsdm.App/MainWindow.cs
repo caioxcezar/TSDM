@@ -126,6 +126,7 @@ public sealed class MainWindow : Window
 
         var documents = (DocumentDock?)factory.FindDockable(layout, dockable => dockable.Id == "documents");
         var queryNumber = 0;
+        var viewerNumber = 0;
         if (documents != null)
         {
             Commands.Global.Register("NewQuery", async () =>
@@ -176,6 +177,9 @@ public sealed class MainWindow : Window
             var number = ++queryNumber;
             var view = new QueryDocumentView(language, settings ?? app?.Settings);
             var editor = view.Editor;
+            view.ResultsPane.JsonInTextAsLink = settings?.Get(SettingsStore.DisplayJsonAsHyperlink)
+                ?? SettingsStore.DisplayJsonAsHyperlink.DefaultValue;
+            view.ResultsPane.LinkActivated += (_, request) => OpenValueViewer(request);
             var query = new Document
             {
                 Id = FormattableString.Invariant($"query-{number}"),
@@ -207,6 +211,34 @@ public sealed class MainWindow : Window
             {
                 editor.Loaded -= FocusEditor;
                 editor.TextArea.Focus();
+            }
+        }
+
+        // RS-001 §5 Hyperlink cell: the complete value in a new document tab.
+        void OpenValueViewer(CellLinkRequest request)
+        {
+            var number = ++viewerNumber;
+            var tab = new Document
+            {
+                Id = FormattableString.Invariant($"value-{number}"),
+                Title = CellLink.Title(request.Kind, request.ColumnName, number)
+            };
+            var viewer = new ValueViewer(this, language, tab, request.Kind, request.Value);
+            tab.Content = viewer;
+            var commands = new CommandScope();
+            tab.SetValue(CommandScopeProperty, commands);
+            viewer.RegisterCommands(commands, Commands.Refresh);
+            if (factory.InsertNewTabsToRight)
+                factory.AddDockable(documents!, tab);
+            else
+                factory.InsertDockable(documents!, tab, 0);
+            factory.SetActiveDockable(tab);
+            viewer.Loaded += FocusViewer;
+
+            void FocusViewer(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+            {
+                viewer.Loaded -= FocusViewer;
+                viewer.TextArea.Focus();
             }
         }
 

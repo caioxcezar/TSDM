@@ -296,4 +296,31 @@ public class BatchTests
             "2026-11-16 14:22:33.12 +02:00", "2026-11-16 14:22:33 -03:00"],
             Assert.Single(events.OfType<Row>()).Cells);
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task RS001_10_XmlColumnsReportXmlTypeAndEngineSerializedValueThatLinks(int port)
+    {
+        using var connection = await OpenFixture(port);
+        List<BatchEvent> events = [];
+        string json = port == 15425 ? ", CAST(N'{\"a\":[1,2]}' AS json) AS j" : "";
+        await SqlBatchExecutor.ExecuteAsync(connection,
+            $"SELECT CAST('<a b=\"1\"/>' AS xml) AS x, N'{{\"a\":1}}' AS t, N'plain' AS p{json};",
+            events.Add, TestContext.Current.CancellationToken);
+        var columns = Assert.Single(events.OfType<Columns>()).Items;
+        var cells = Assert.Single(events.OfType<Row>()).Cells;
+        Assert.Equal("xml", columns[0].SqlType);
+        Assert.Equal("<a b=\"1\" />", cells[0]);
+        Assert.Equal(CellLinkKind.Xml, CellLink.Kind(columns[0].SqlType, cells[0], jsonInTextAsLink: true));
+        Assert.Equal(CellLinkKind.Json, CellLink.Kind(columns[1].SqlType, cells[1], jsonInTextAsLink: true));
+        Assert.Equal(CellLinkKind.None, CellLink.Kind(columns[1].SqlType, cells[1], jsonInTextAsLink: false));
+        Assert.Equal(CellLinkKind.None, CellLink.Kind(columns[2].SqlType, cells[2], jsonInTextAsLink: true));
+        if (port == 15425)
+        {
+            Assert.Equal("json", columns[3].SqlType);
+            Assert.Equal(CellLinkKind.Json, CellLink.Kind(columns[3].SqlType, cells[3], jsonInTextAsLink: false));
+        }
+    }
 }

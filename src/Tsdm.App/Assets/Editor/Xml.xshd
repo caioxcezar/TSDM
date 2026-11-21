@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- RS-001 §5 Hyperlink cell: XML viewer coloring. Colors come from the theme palette. -->
+<SyntaxDefinition name="TSDM XML" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Keyword" foreground="#0000FF" />
+  <Color name="String" foreground="#FF0000" />
+  <Color name="Comment" foreground="#006400" />
+  <Color name="Function" foreground="#FF00FF" />
+  <Color name="Operator" foreground="#404040" />
+
+  <RuleSet>
+    <Span color="Comment" begin="&lt;!--" end="--&gt;" multiline="true" />
+    <Span color="String" begin="&lt;!\[CDATA\[" end="\]\]&gt;" multiline="true" />
+    <Span color="Keyword" begin="&lt;[/?!]?" end="[/?]?&gt;" multiline="true" ruleSet="Tag" />
+    <Rule color="Function">&amp;(?:\w+|\#[0-9]+|\#x[0-9a-fA-F]+);</Rule>
+  </RuleSet>
+
+  <RuleSet name="Tag">
+    <Span color="String" begin="&quot;" end="&quot;" multiline="true" />
+    <Span color="String" begin="'" end="'" multiline="true" />
+    <Rule color="Function">[\w.:-]+(?=\s*=)</Rule>
+    <Rule color="Operator">=</Rule>
+  </RuleSet>
+</SyntaxDefinition>

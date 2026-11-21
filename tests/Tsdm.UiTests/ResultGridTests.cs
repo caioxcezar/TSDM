@@ -319,6 +319,100 @@ public sealed class ResultGridTests : IDisposable
         finally { window.Close(); }
     }
 
+    [AvaloniaTheory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void RS001_10_XmlValue_IsDrawnAsUnderlinedLinkInThemeLinkColor(string theme)
+    {
+        var (window, grid) = Show(["id", "profile", "note"], ["int", "xml", "nvarchar"],
+            [["1", "<a b=\"1\" />", "<a />"], ["2", null, "x"]], theme: theme == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light);
+        try
+        {
+            DrawnText Cell(int row, int column) =>
+                grid.Surface.LastFrameTexts.Single(text => text.Cell == new GridCell(row, column));
+            Assert.True(Cell(0, 1).IsLink);
+            Assert.Equal("<a b=\"1\" />", Cell(0, 1).Text);
+            Assert.False(Cell(0, 0).IsLink);
+            Assert.False(Cell(0, 2).IsLink);
+            Assert.False(Cell(1, 1).IsLink);
+            Assert.True(Cell(1, 1).IsNull);
+
+            Assert.True(window.TryFindResource("LinkCellBrush", window.ActualThemeVariant, out var link));
+            var linkColor = ((ISolidColorBrush)link!).Color;
+            Assert.Equal(linkColor, Assert.IsAssignableFrom<ISolidColorBrush>(grid.Surface.LinkForeground).Color);
+            Assert.NotEqual(((ISolidColorBrush)grid.Surface.Foreground!).Color, linkColor);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void RS001_10_ClickOnXmlValue_RaisesLinkWithColumnAndCompleteValue()
+    {
+        var value = "<profile>" + new string('x', 2000) + "</profile>";
+        var (window, grid) = Show(["id", "Profile"], ["int", "xml"], [["1", value], ["2", "<b />"]]);
+        try
+        {
+            var opened = new List<CellLinkRequest>();
+            grid.LinkActivated += (_, request) => opened.Add(request);
+            var layout = grid.Surface.Layout;
+            var link = new Point(layout.RowHeaderWidth + layout.ColumnWidths[0] + 10, 19 + 5);
+            var plain = new Point(layout.RowHeaderWidth + 10, 19 + 5);
+
+            window.MouseDown(plain, MouseButton.Left);
+            window.MouseUp(plain, MouseButton.Left);
+            Assert.Empty(opened);
+
+            window.MouseDown(link, MouseButton.Left);
+            window.MouseUp(link, MouseButton.Left);
+            Assert.Equal([new CellLinkRequest("Profile", CellLinkKind.Xml, value)], opened);
+            Assert.Equal(new GridCell(0, 1), grid.Surface.CurrentCell);
+
+            // A press that ends on another cell, or a right click, opens nothing.
+            window.MouseDown(link, MouseButton.Left);
+            window.MouseUp(link + new Point(0, 19), MouseButton.Left);
+            window.MouseDown(link, MouseButton.Right);
+            window.MouseUp(link, MouseButton.Right);
+            Assert.Single(opened);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void RS001_10_EnterOnCurrentLinkCell_OpensIt()
+    {
+        var (window, grid) = Show(["x", "n"], ["xml", "int"], [["<a />", "1"]]);
+        try
+        {
+            var opened = new List<CellLinkRequest>();
+            grid.LinkActivated += (_, request) => opened.Add(request);
+            grid.Surface.Focus();
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Assert.Equal([new CellLinkRequest("x", CellLinkKind.Xml, "<a />")], opened);
+            window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Assert.Single(opened);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RS001_JsonInTextColumns_IsLinkOnlyWithOption(bool option)
+    {
+        var (window, grid) = Show(["doc", "j"], ["nvarchar", "json"], [["{\"a\":1}", "[1]"], ["not json", "{}"]], option);
+        try
+        {
+            DrawnText Cell(int row, int column) =>
+                grid.Surface.LastFrameTexts.Single(text => text.Cell == new GridCell(row, column));
+            Assert.Equal(option, Cell(0, 0).IsLink);
+            Assert.False(Cell(1, 0).IsLink);
+            Assert.True(Cell(0, 1).IsLink);
+            Assert.Equal(option ? CellLinkKind.Json : CellLinkKind.None, grid.LinkKind(0, "{\"a\":1}"));
+        }
+        finally { window.Close(); }
+    }
+
     private AppPaths Paths => new(_cache.FullName, _cache.FullName, _cache.FullName, _cache.FullName);
 
     private (Window Window, ResultGrid Grid) Show(string[] columns, string?[][] rows, ThemeVariant? theme = null)
@@ -329,10 +423,20 @@ public sealed class ResultGridTests : IDisposable
         return Show(columns, store, theme);
     }
 
-    private static (Window Window, ResultGrid Grid) Show(string[] columns, ResultRowStore store, ThemeVariant? theme = null)
+    private (Window Window, ResultGrid Grid) Show(string[] columns, string[] types, string?[][] rows,
+        bool jsonInTextAsLink = true, ThemeVariant? theme = null)
+    {
+        var store = ResultRowStore.Create(Paths, columns.Length);
+        foreach (var row in rows)
+            store.Append(row);
+        return Show(columns, store, theme, types, jsonInTextAsLink);
+    }
+
+    private static (Window Window, ResultGrid Grid) Show(string[] columns, ResultRowStore store, ThemeVariant? theme = null,
+        string[]? types = null, bool jsonInTextAsLink = true)
     {
         var language = Assert.IsType<DesktopApp>(Application.Current).Language;
-        var grid = new ResultGrid(language, columns, store);
+        var grid = new ResultGrid(language, columns, store, types, jsonInTextAsLink);
         var window = new Window { Width = 640, Height = 400, Content = grid };
         if (theme != null)
             window.RequestedThemeVariant = theme;

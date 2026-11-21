@@ -14,6 +14,7 @@
           Link="licenses/ICU-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <AvaloniaResource Include="Assets/Editor/*.xshd" />
     <PackageReference Include="Avalonia.AvaloniaEdit" />
     <AvaloniaResource Include="Assets/ObjectExplorer/*.svg" />
     <AvaloniaResource Include="Assets/Fonts/*/*" />

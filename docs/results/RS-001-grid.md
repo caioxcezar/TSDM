@@ -46,7 +46,26 @@ the current cell is row 1, column 1, drawn with a dotted focus rectangle and no 
 | Row header | Click selects the whole row; drag selects a range of rows. |
 | Corner | Selects all cells. |
 | Cell | Click sets the current cell and selects it. Read-only. Tooltip with the full value when truncated. |
-| Hyperlink cell | `xml` values (and, per the option, JSON text) are rendered as underlined links; click opens the content in a new document tab (XML/JSON viewer with formatting and folding, read-only until saved). |
+| Hyperlink cell | `xml` values (and, per the option, JSON text) are rendered as underlined links; click opens the content in a new document tab (XML/JSON viewer with formatting and folding, read-only until saved). Details in "Hyperlink cells" below. |
+
+### Hyperlink cells
+- Which values link: every non-NULL `xml` value; every non-NULL value of the native `json` type †;
+  and, while "Display JSON in text columns as Hyperlink" is on (DLG-010 Results to Grid, default
+  on; setting `queryResults.grid.displayJsonAsHyperlink`), a `char`, `varchar`, `nchar`,
+  `nvarchar`, `text` or `ntext` value that is one complete JSON object or array. An editor takes
+  the option when it opens (QE-008 Grid "JSON as link").
+- Drawing: the link color (light theme blue `#0000FF`; dark theme light blue † `#7FB2FF`),
+  underlined. The pointer shows a hand over a link cell.
+- Opening: a left click without modifiers, released on the cell it was pressed on, or Enter on the
+  current cell. The cell also becomes current. Each opening adds a new tab.
+- Viewer tab: titled with the column name, a counter that runs over the session and `.xml` or
+  `.json` (`Profile1.xml`, `Settings2.json`) †; an unnamed column gives `XML1.xml` or `JSON1.json` †.
+  `/`, `\` and control characters in the name become `_`. The tab shows the complete value,
+  indented by two spaces per level (XML may be a fragment), with syntax coloring from the theme
+  palette, line numbers and folding of multi-line elements, comments, CDATA, objects and arrays. A
+  value that does not parse appears unchanged. The text is read-only. Save / Save As write it to a
+  chosen file (UTF-8 with signature, LF), after which the tab shows the file name. Editing a saved
+  viewer is not implemented yet: the text stays read-only after Save.
 
 ### Initial column width
 Fitted to the wider of the header text and the values, capped at about 260 px (G-Q1: `Notes`
@@ -75,7 +94,8 @@ value ≈ 228 px fitted). TSDM rule: `min(max(header width, widest value in the 
 | sql_variant | rendering of the underlying value (`42`) |
 | hierarchyid | canonical string `/1/2/` † |
 | geography, geometry | hex of the serialized value † |
-| vector, json (newer engines) | text form † |
+| vector | text form † |
+| json (newer engines) | text form, drawn as a hyperlink like `xml` † |
 
 ## 6. Menus & context menus
 Right-click in the grid (G-Q1-CELL-CTX). The same menu opens on a cell, a row header, a column

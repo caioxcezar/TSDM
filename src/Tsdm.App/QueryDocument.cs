@@ -308,6 +308,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         try
         {
             _grid = _pane.AddGrid([.. columns.Select(column => column.Name)],
+                [.. columns.Select(column => column.SqlType)],
                 ResultRowStore.Create(Paths, columns.Count));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
