@@ -1,11 +1,15 @@
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia.Controls;
 using Tsdm.App;
+using Tsdm.Core;
 using Tsdm.Data;
 using Xunit;
 
@@ -255,7 +259,232 @@ public class QueryDocumentTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public void QE003_F5WithoutSelection_RunsWholeText()
+    {
+        var session = new FakeQuerySession();
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            var editor = Assert.IsType<QueryDocumentView>(tab.Content).Editor;
+            editor.Text = "SELECT 1;\nSELECT 2;";
+            editor.CaretOffset = 3;
+            Assert.True(editor.TextArea.Selection.IsEmpty);
+
+            Press(window, Key.F5, RawInputModifiers.None, PhysicalKey.F5, null);
+            Assert.Equal("SELECT 1;\nSELECT 2;", Assert.Single(session.Sent).ReplaceLineEndings("\n"));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE003_F5WithSelection_RunsOnlySelectedText()
+    {
+        var session = new FakeQuerySession
+        {
+            // The server reports line 2 of the batch it received.
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Diagnostic(102, 15, 1, 2, null, "Incorrect syntax."));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            var editor = Assert.IsType<QueryDocumentView>(tab.Content).Editor;
+            editor.Text = "SELECT 1;\nSELECT 2;\nSELECT 3;\nSELEC 4;\nSELECT 5;";
+            var start = editor.Text.IndexOf("SELECT 3", StringComparison.Ordinal);
+            editor.Select(start, editor.Text.IndexOf("SELECT 5", StringComparison.Ordinal) - 1 - start);
+            Assert.Equal("SELECT 3;\nSELEC 4;", editor.SelectedText.ReplaceLineEndings("\n"));
+
+            Press(window, Key.F5, RawInputModifiers.None, PhysicalKey.F5, null);
+            Assert.Equal("SELECT 3;\nSELEC 4;", Assert.Single(session.Sent).ReplaceLineEndings("\n"));
+            // Server line 2 of a selection starting on editor line 3 is editor line 4 (QE-003 §7).
+            Assert.StartsWith("Msg 102, Level 15, State 1, Line 4\n", State(tab).Output.ReplaceLineEndings("\n"),
+                StringComparison.Ordinal);
+            Assert.Equal("SELECT 3;\nSELEC 4;", editor.SelectedText.ReplaceLineEndings("\n"));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE003_ExecuteClearsPreviousResultsAndMessages()
+    {
+        var release = new TaskCompletionSource();
+        var calls = 0;
+        var session = new FakeQuerySession
+        {
+            OnExecute = async receive =>
+            {
+                if (++calls == 1)
+                {
+                    receive(new BatchEvent.Columns(0, [new ResultColumn("first", "int", false)]));
+                    receive(new BatchEvent.Diagnostic(50000, 16, 1, 1, null, "first error"));
+                    return;
+                }
+                await release.Task;
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "second"));
+            }
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text = "SELECT 1;";
+            await State(tab).ExecuteAsync();
+            Update(window);
+            Assert.Contains("first error", State(tab).Output, StringComparison.Ordinal);
+
+            var running = State(tab).ExecuteAsync();
+            Update(window);
+            Assert.True(State(tab).IsExecuting);
+            Assert.Equal(string.Empty, State(tab).Output);
+            Assert.Equal("Executing query...", State(tab).Status);
+
+            release.SetResult();
+            await running;
+            Update(window);
+            Assert.Equal("second\n", State(tab).Output.ReplaceLineEndings("\n"));
+            Assert.Equal("Query executed successfully.", State(tab).Status);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE003_TwoEditorsExecuteAtTheSameTime()
+    {
+        var firstRelease = new TaskCompletionSource();
+        var secondRelease = new TaskCompletionSource();
+        var first = new FakeQuerySession
+        {
+            OnExecute = async receive =>
+            {
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "first started"));
+                await firstRelease.Task;
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "first done"));
+            }
+        };
+        var second = new FakeQuerySession
+        {
+            Spid = 58,
+            OnExecute = async receive =>
+            {
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "second started"));
+                await secondRelease.Task;
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "second done"));
+            }
+        };
+        first.Sibling = second;
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(first) };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var firstTab = OpenQuery(window, dock);
+            Assert.IsType<QueryDocumentView>(firstTab.Content).Editor.Text = "SELECT 'first';";
+            var secondTab = OpenQuery(window, dock);
+            Assert.IsType<QueryDocumentView>(secondTab.Content).Editor.Text = "SELECT 'second';";
+            Assert.NotSame(firstTab, secondTab);
+
+            window.Commands["ExecuteQuery"].Execute(null);
+            dock.ActiveDockable = firstTab;
+            Update(window);
+            // The other editor's execution does not disable Execute here.
+            Assert.True(window.Commands["ExecuteQuery"].CanExecute(null));
+            window.Commands["ExecuteQuery"].Execute(null);
+            Update(window);
+            // Both run on their own sessions while neither has finished.
+            Assert.True(State(firstTab).IsExecuting);
+            Assert.True(State(secondTab).IsExecuting);
+            Assert.Equal(["SELECT 'first';"], first.Sent);
+            Assert.Equal(["SELECT 'second';"], second.Sent);
+            Assert.Equal("first started\n", State(firstTab).Output.ReplaceLineEndings("\n"));
+            Assert.Equal("second started\n", State(secondTab).Output.ReplaceLineEndings("\n"));
+
+            secondRelease.SetResult();
+            await Task.Run(() => second.Executed);
+            Update(window);
+            Assert.False(State(secondTab).IsExecuting);
+            Assert.True(State(firstTab).IsExecuting);
+            Assert.Equal("second started\nsecond done\n", State(secondTab).Output.ReplaceLineEndings("\n"));
+
+            firstRelease.SetResult();
+            await Task.Run(() => first.Executed);
+            Update(window);
+            Assert.False(State(firstTab).IsExecuting);
+            Assert.Equal("first started\nfirst done\n", State(firstTab).Output.ReplaceLineEndings("\n"));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE003_ExecutingInDisconnectedEditorOpensConnectDialogFirst()
+    {
+        var session = new FakeQuerySession();
+        ConnectionProfile? submitted = null;
+        var window = new MainWindow
+        {
+            OpenQuerySession = (profile, _, _, _) =>
+            {
+                submitted = profile;
+                return Task.FromResult<IQuerySession>(session);
+            }
+        };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            Assert.Equal("SQLQuery1.sql - not connected", tab.Title);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            view.Editor.Text = "SELECT 1;";
+            Assert.True(window.Commands["ExecuteQuery"].CanExecute(null));
+
+            // Cancel: nothing runs and the editor stays disconnected.
+            Press(window, Key.F5, RawInputModifiers.None, PhysicalKey.F5, null);
+            var dialog = Assert.IsType<ConnectDialog>(Assert.Single(window.OwnedWindows));
+            Assert.False(window.Commands["ExecuteQuery"].CanExecute(null));
+            Click(Find<Button>(dialog, "Cancel"));
+            Update(window);
+            Assert.Empty(window.OwnedWindows);
+            Assert.Empty(session.Sent);
+            Assert.False(view.ResultsVisible);
+            Assert.Null(State(tab).Session);
+            Assert.Equal("SQLQuery1.sql - not connected", tab.Title);
+            Assert.True(window.Commands["ExecuteQuery"].CanExecute(null));
+
+            // Connect: the editor attaches the session, then runs.
+            Press(window, Key.F5, RawInputModifiers.None, PhysicalKey.F5, null);
+            dialog = Assert.IsType<ConnectDialog>(Assert.Single(window.OwnedWindows));
+            Find<TextBox>(dialog, "ServerName").Text = "srv01";
+            Find<TextBox>(dialog, "Login").Text = "sa";
+            Find<TextBox>(dialog, "Password").Text = "test-secret";
+            Update(window);
+            Assert.True(Find<Button>(dialog, "Connect").IsEnabled);
+            Click(Find<Button>(dialog, "Connect"));
+            await session.Executed.WaitAsync(TimeSpan.FromSeconds(10));
+            Update(window);
+            Assert.Empty(window.OwnedWindows);
+            Assert.Equal("srv01", submitted?.Server);
+            Assert.Same(session, State(tab).Session);
+            Assert.Equal(["SELECT 1;"], session.Sent);
+            Assert.Equal("Query executed successfully.", State(tab).Status);
+            Assert.Equal("SQLQuery1.sql - srv01.Sales (sa (57))", tab.Title);
+        }
+        finally { window.Close(); }
+    }
+
     private static QueryDocument State(Document tab) => tab.GetValue(QueryDocument.StateProperty)!;
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static T Find<T>(Window window, string name) where T : Control =>
+        Assert.Single(window.GetLogicalDescendants().OfType<T>(), control => control.Name == name);
 
     private static void PressNewQuery(MainWindow window) =>
         Press(window, Key.N, RawInputModifiers.Control, PhysicalKey.N, "n");
@@ -301,8 +530,10 @@ public class QueryDocumentTests
         public bool Disposed { get; private set; }
         public Task Executed => _executed.Task;
 
+        public FakeQuerySession? Sibling { get; set; }
+
         public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IQuerySession>(new FakeQuerySession { Spid = Spid + 1, Database = Database });
+            Task.FromResult<IQuerySession>(Sibling ?? new FakeQuerySession { Spid = Spid + 1, Database = Database });
 
         public async Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
             CancellationToken cancellationToken = default)
