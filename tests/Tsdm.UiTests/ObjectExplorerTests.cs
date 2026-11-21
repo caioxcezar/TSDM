@@ -821,6 +821,137 @@ public class ObjectExplorerTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public async Task OE002_8_12_TablesAndViewsFoldersShowSubfoldersUserObjectsIconsAndFilterStates()
+    {
+        DatabaseCatalogEntry[] databases =
+        [
+            new("Sales", 5, "ONLINE", false, "MULTI_USER")
+        ];
+        TableCatalogEntry[] tables =
+        [
+            new("dbo", "spt_monitor", 10, IsMsShipped: true),
+            new("dbo", "Documents", 11, IsMsShipped: false, IsFileTable: true),
+            new("ext", "RemoteOrders", 12, IsMsShipped: false, IsExternal: true),
+            new("graph", "Person", 13, IsMsShipped: false, IsNode: true),
+            new("graph", "Follows", 14, IsMsShipped: false, IsEdge: true),
+            new("Sales", "Orders", 20, IsMsShipped: false),
+            new("dbo", "Customer", 21, IsMsShipped: false),
+            new("dbo", "PriceHistory", 22, IsMsShipped: false, TemporalType: TableCatalogEntry.SystemVersionedTemporalType)
+        ];
+        ViewCatalogEntry[] views =
+        [
+            new("sys", "tables", 30, IsMsShipped: true),
+            new("INFORMATION_SCHEMA", "VIEWS", 31, IsMsShipped: true),
+            new("Sales", "vOrderTotals", 40, IsMsShipped: false),
+            new("dbo", "vActiveCustomers", 41, IsMsShipped: false)
+        ];
+
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                new DatabasesCatalogSession(profile, "16.0.4135", databases, tables: tables, views: views))
+        };
+        window.Show();
+        try
+        {
+            Update(window);
+            await ConnectViaButton(window, FindButton(window, "ObjectExplorerConnect"), "srv01", "sa", "secret");
+            var tree = FindTree(window);
+            var databasesFolder = window.Explorer.Roots[0].Children[0];
+            databasesFolder.IsExpanded = true;
+            await WaitUntilAsync(window, () => !databasesFolder.IsLoading);
+
+            var sales = databasesFolder.Children.Single(child => child.DatabaseName == "Sales");
+            sales.IsExpanded = true;
+            await WaitUntilAsync(window, () => !sales.IsLoading);
+
+            // OE-002 #8 & #12: Tables shows System Tables, FileTables, External Tables, Graph Tables before user tables.
+            var tablesFolder = sales.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+            tablesFolder.IsExpanded = true;
+            await WaitUntilAsync(window, () => !tablesFolder.IsLoading);
+
+            Assert.Equal(
+                [
+                    "System Tables",
+                    "FileTables",
+                    "External Tables",
+                    "Graph Tables",
+                    "dbo.Customer",
+                    "dbo.PriceHistory",
+                    "Sales.Orders"
+                ],
+                tablesFolder.Children.Select(child => child.Text));
+
+            var systemTables = tablesFolder.Children[0];
+            var fileTables = tablesFolder.Children[1];
+            var externalTables = tablesFolder.Children[2];
+            var graphTables = tablesFolder.Children[3];
+
+            // System tables appear only under System Tables with the SystemTable icon.
+            Assert.DoesNotContain(tablesFolder.Children, child => child.Text == "dbo.spt_monitor");
+            systemTables.IsExpanded = true;
+            await WaitUntilAsync(window, () => !systemTables.IsLoading);
+            var sysTable = Assert.Single(systemTables.Children);
+            Assert.Equal("dbo.spt_monitor", sysTable.Text);
+            Assert.Equal(ObjectExplorerNodeKind.SystemTable, sysTable.Kind);
+
+            // Filter button enabled on System Tables, disabled on FileTables/External/Graph and table nodes.
+            tree.SelectedItem = systemTables;
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+
+            tree.SelectedItem = graphTables;
+            Update(window);
+            Assert.False(window.Explorer.CanFilter);
+
+            // Graph Tables lists node and edge tables with GraphTable icon.
+            graphTables.IsExpanded = true;
+            await WaitUntilAsync(window, () => !graphTables.IsLoading);
+            Assert.Equal(["graph.Follows", "graph.Person"],
+                graphTables.Children.Select(child => child.Text));
+            Assert.All(graphTables.Children, child => Assert.Equal(ObjectExplorerNodeKind.GraphTable, child.Kind));
+
+            // FileTables and External Tables show their respective objects.
+            fileTables.IsExpanded = true;
+            await WaitUntilAsync(window, () => !fileTables.IsLoading);
+            Assert.Equal(["dbo.Documents"], fileTables.Children.Select(child => child.Text));
+
+            externalTables.IsExpanded = true;
+            await WaitUntilAsync(window, () => !externalTables.IsLoading);
+            Assert.Equal(["ext.RemoteOrders"], externalTables.Children.Select(child => child.Text));
+
+            // Temporal table uses TemporalTable icon and expands to its 6 child folders.
+            var temporal = tablesFolder.Children.Single(child => child.Text == "dbo.PriceHistory");
+            Assert.Equal(ObjectExplorerNodeKind.TemporalTable, temporal.Kind);
+            temporal.IsExpanded = true;
+            await WaitUntilAsync(window, () => !temporal.IsLoading);
+            Assert.Equal(
+                ["Columns", "Keys", "Constraints", "Triggers", "Indexes", "Statistics"],
+                temporal.Children.Select(child => child.Text));
+
+            // Views shows System Views first, then user views A-Z.
+            var viewsFolder = sales.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Views);
+            viewsFolder.IsExpanded = true;
+            await WaitUntilAsync(window, () => !viewsFolder.IsLoading);
+            Assert.Equal(
+                ["System Views", "dbo.vActiveCustomers", "Sales.vOrderTotals"],
+                viewsFolder.Children.Select(child => child.Text));
+
+            var systemViews = viewsFolder.Children[0];
+            tree.SelectedItem = systemViews;
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+
+            systemViews.IsExpanded = true;
+            await WaitUntilAsync(window, () => !systemViews.IsLoading);
+            Assert.Equal(
+                ["INFORMATION_SCHEMA.VIEWS", "sys.tables"],
+                systemViews.Children.Select(child => child.Text));
+        }
+        finally { window.Close(); }
+    }
+
     private static Task ConnectViaButton(MainWindow window, Button button, string server, string login, string password) =>
         ConnectViaCommand(window, () => PressButton(window, button), server, login, password);
 
@@ -1144,6 +1275,8 @@ public class ObjectExplorerTests
     private sealed class DatabasesCatalogSession : IServerSession
     {
         private readonly DatabaseCatalogEntry[] _catalog;
+        private readonly TableCatalogEntry[] _tables;
+        private readonly ViewCatalogEntry[] _views;
         private readonly HashSet<string> _inaccessible;
         private int _nextSpid = 81;
 
@@ -1151,11 +1284,15 @@ public class ObjectExplorerTests
             ConnectionProfile profile,
             string version,
             DatabaseCatalogEntry[] catalog,
-            IEnumerable<string>? inaccessibleDatabases = null)
+            IEnumerable<string>? inaccessibleDatabases = null,
+            TableCatalogEntry[]? tables = null,
+            ViewCatalogEntry[]? views = null)
         {
             Profile = profile;
             Facts = new ServerFacts(profile.Server, version, profile.Login, Database: "master");
             _catalog = catalog;
+            _tables = tables ?? [];
+            _views = views ?? [];
             _inaccessible = new HashSet<string>(inaccessibleDatabases ?? [], StringComparer.OrdinalIgnoreCase);
         }
 
@@ -1178,13 +1315,32 @@ public class ObjectExplorerTests
                     Localizer.CoreText("ObjectExplorerDatabaseNotAccessible", node.DatabaseName));
             }
 
+            var db = node.DatabaseName ?? string.Empty;
             IReadOnlyList<ObjectExplorerNodeDescriptor> children = node.FolderKind switch
             {
                 ObjectExplorerFolderKind.Databases => ObjectExplorerDatabases.CreateDatabasesFolderChildren(_catalog),
                 ObjectExplorerFolderKind.SystemDatabases => ObjectExplorerDatabases.CreateSystemDatabaseNodes(_catalog),
                 ObjectExplorerFolderKind.DatabaseSnapshots => ObjectExplorerDatabases.CreateSnapshotNodes(_catalog),
-                ObjectExplorerFolderKind.Database when !string.IsNullOrEmpty(node.DatabaseName) =>
-                    ObjectExplorerDatabases.CreateDatabaseChildFolders(node.DatabaseName),
+                ObjectExplorerFolderKind.Database when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabases.CreateDatabaseChildFolders(db),
+                ObjectExplorerFolderKind.Tables when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerTablesAndViews.CreateTablesFolderChildren(db, _tables),
+                ObjectExplorerFolderKind.SystemTables when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerTablesAndViews.CreateSystemTableNodes(db, _tables),
+                ObjectExplorerFolderKind.FileTables when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerTablesAndViews.CreateFileTableNodes(db, _tables),
+                ObjectExplorerFolderKind.ExternalTables when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerTablesAndViews.CreateExternalTableNodes(db, _tables),
+                ObjectExplorerFolderKind.GraphTables when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerTablesAndViews.CreateGraphTableNodes(db, _tables),
+                ObjectExplorerFolderKind.Views when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerTablesAndViews.CreateViewsFolderChildren(db, _views),
+                ObjectExplorerFolderKind.SystemViews when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerTablesAndViews.CreateSystemViewNodes(db, _views),
+                ObjectExplorerFolderKind.Table when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerTablesAndViews.CreateTableChildFolders(db, node.SchemaName, node.ObjectName, node.ObjectId),
+                ObjectExplorerFolderKind.View when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerTablesAndViews.CreateViewChildFolders(db, node.SchemaName, node.ObjectName, node.ObjectId),
                 _ => []
             };
 
