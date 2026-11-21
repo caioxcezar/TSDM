@@ -15,7 +15,7 @@ using Xunit;
 
 namespace Tsdm.UiTests;
 
-public class QueryDocumentTests
+public partial class QueryDocumentTests
 {
     [AvaloniaFact]
     public async Task QE001_ClosedRunningTabDropsLateOutputAndNewTabKeepsItsOwn()
@@ -73,7 +73,10 @@ public class QueryDocumentTests
             Assert.True(closed.IsClosed);
             Assert.True(old.Disposed);
             Assert.Equal(string.Empty, closed.Output);
-            Assert.Equal("new\nnew row\n", open.Output.ReplaceLineEndings("\n"));
+            Assert.Empty(Pane(closedTab).Grids);
+            var grid = Assert.Single(Pane(openTab).Grids);
+            Assert.Equal(["new"], grid.Columns);
+            Assert.Equal(["new row"], Rows(grid));
             Assert.Equal("Query executed successfully.", open.Status);
             Assert.False(open.IsExecuting);
         }
@@ -480,6 +483,11 @@ public class QueryDocumentTests
     }
 
     private static QueryDocument State(Document tab) => tab.GetValue(QueryDocument.StateProperty)!;
+
+    private static ResultsPane Pane(Document tab) => Assert.IsType<QueryDocumentView>(tab.Content).ResultsPane;
+
+    private static string[] Rows(ResultGrid grid) =>
+        [.. Enumerable.Range(0, grid.RowCount).Select(row => string.Join('|', grid.Store.Read(row).Select(cell => cell ?? "NULL")))];
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 

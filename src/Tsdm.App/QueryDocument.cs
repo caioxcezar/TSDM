@@ -17,14 +17,34 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     IQuerySession? session)
 {
     private readonly SqlEditor editor = view.Editor;
+    /// <summary>Destination of new editors; DLG-010 "Default destination for results" (QE-006 §7).</summary>
+    internal const ResultDestination DefaultDestination = ResultDestination.Grid;
+
+    /// <summary>Grids show streamed rows at least this often (QE-006 §7 Streaming †)…</summary>
+    internal static readonly TimeSpan GridRefreshInterval = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>…and after this many rows (QE-006 §7 Streaming †).</summary>
+    internal const int GridRefreshRows = 500;
+
+    private static readonly AppPaths Paths = AppPaths.Resolve(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetEnvironmentVariable);
+
     private readonly QueryRunGate _gate = new();
-    private readonly StringBuilder _output = new();
+    private readonly ResultsPane _pane = view.ResultsPane;
+    private readonly DispatcherTimer _gridRefresh = new() { Interval = GridRefreshInterval };
     private string _savedText = string.Empty;
     private IStorageFile? _file;
     private int _number;
-    private bool _flushPending;
     private bool _hasRun;
-    private bool _connecting;
+    private bool _preparing;
+    private ResultDestination _runDestination;
+    private int _resultSets;
+    private bool _runErrors;
+    private bool _afterResultSet;
+    private int _rowsSinceRefresh;
+    private ResultGrid? _grid;
+    private TextResultFormatter? _formatter;
+    private StreamWriter? _report;
     private Func<Task<IQuerySession?>> _connect = () => Task.FromResult<IQuerySession?>(null);
     private CancellationTokenSource? _execution;
     private Task _running = Task.CompletedTask;
@@ -40,7 +60,11 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     internal IQuerySession? Session { get; private set; } = session;
     internal bool IsExecuting { get; private set; }
     internal bool IsClosed => _gate.IsClosed;
-    internal string Output => view.Output.Text ?? string.Empty;
+    /// <summary>Messages tab text.</summary>
+    internal string Output => _pane.MessagesText;
+
+    /// <summary>Destination the next execution uses (QE-006 §5 Result destination).</summary>
+    internal ResultDestination Destination { get; set; } = DefaultDestination;
     internal string? Status => view.Status.Text;
 
     /// <summary>File-name part of the tab title (QE-001 §4).</summary>
@@ -62,29 +86,57 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         editor.RegisterCommands(new CommandScope(), commands, refreshCommands);
         commands.Register("SaveDocument", async () => await SaveAsync());
         commands.Register("SaveDocumentAs", async () => await SaveAsync(saveAs: true));
-        commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => !IsExecuting && !_connecting && !IsClosed);
+        commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ShowResultsPane", () => view.ResultsVisible = !view.ResultsVisible, () => _hasRun);
+        RegisterDestination("ResultsText", ResultDestination.Text);
+        RegisterDestination("ResultsGrid", ResultDestination.Grid);
+        RegisterDestination("ResultsFile", ResultDestination.File);
+        _gridRefresh.Tick += (_, _) => RefreshGrids();
+
+        // A change applies to the next execution; results on screen stay as they are (QE-006 §7).
+        void RegisterDestination(string name, ResultDestination destination) =>
+            commands.Register(name, () => Destination = destination, () => !IsExecuting && !_preparing && !IsClosed);
     }
 
     /// <summary>Runs the selection, or the whole text when nothing is selected, batch by batch
     /// (QE-003 §7). A disconnected editor shows DLG-001 first; canceling it runs nothing. The
     /// editor stays editable while the batches run; they keep the text captured here (QE-002 §7).
+    /// With Results to File the Save Results chooser opens first; canceling it runs nothing and
+    /// keeps the previous results (RS-003 §7).
     /// The returned task completes when the execution has finished.</summary>
     internal async Task ExecuteAsync()
     {
-        if (IsExecuting || _connecting || IsClosed)
+        if (IsExecuting || _preparing || IsClosed)
             return;
         var (sql, firstLine) = CaptureText();
         if (Session == null && !await ConnectAsync())
             return;
+        var destination = Destination;
+        StreamWriter? report = null;
+        if (destination == ResultDestination.File && (report = await OpenReportAsync()) == null)
+            return;
+        if (IsClosed)
+        {
+            await (report?.DisposeAsync() ?? ValueTask.CompletedTask);
+            return;
+        }
         var run = _gate.Begin();
         var execution = _execution = new CancellationTokenSource();
         IsExecuting = true;
         _hasRun = true;
+        _runDestination = destination;
+        _resultSets = 0;
+        _runErrors = false;
+        _afterResultSet = false;
+        _rowsSinceRefresh = 0;
+        _grid = null;
+        _formatter = null;
+        _report = report;
+        _pane.Clear(destination);
+        _pane.ShowTabs(ResultTabs.For(destination, ResultRunState.Executing, 0));
         view.ResultsVisible = true;
-        _output.Clear();
-        view.Output.Text = string.Empty;
         view.Status.Text = language["QueryExecutingStatus"];
+        _gridRefresh.Start();
         UpdateTitle();
         _refreshCommands();
         await (_running = RunAsync(Session!, sql, firstLine, run, execution));
@@ -102,7 +154,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
     private async Task<bool> ConnectAsync()
     {
-        _connecting = true;
+        _preparing = true;
         _refreshCommands();
         IQuerySession? connected;
         try
@@ -111,7 +163,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         }
         finally
         {
-            _connecting = false;
+            _preparing = false;
             _refreshCommands();
         }
         if (connected == null)
@@ -137,57 +189,185 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         }
         catch (Exception ex) when (ex is DbException or InvalidOperationException)
         {
-            Dispatcher.UIThread.Post(() => Append(run, ex.Message));
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!_gate.Accepts(run))
+                    return;
+                _runErrors = true;
+                Message(ex.Message);
+            });
             outcome = BatchOutcome.Failed;
         }
         // Posted after every event of this run, so the status is applied last.
         Dispatcher.UIThread.Post(() => Finish(run, outcome));
     }
 
+    /// <summary>Shows the Save Results chooser and opens the chosen file (RS-003 §4, §7).
+    /// Returns null when the user cancels or the file cannot be opened.</summary>
+    private async Task<StreamWriter?> OpenReportAsync()
+    {
+        _preparing = true;
+        _refreshCommands();
+        try
+        {
+            var file = await PickFile(new FilePickerSaveOptions
+            {
+                Title = language["SaveResultsTitle"],
+                SuggestedFileName = language.Format("ResultsFileName", _number),
+                DefaultExtension = "rpt",
+                FileTypeChoices =
+                [
+                    new FilePickerFileType(language["ReportFiles"]) { Patterns = ["*.rpt"] },
+                    new FilePickerFileType(language["AllFiles"]) { Patterns = ["*"] }
+                ]
+            });
+            if (file == null)
+                return null;
+            var stream = await file.OpenWriteAsync();
+            if (stream.CanSeek)
+                stream.SetLength(0);
+            // RS-003 §7 Results to File 4 †: UTF-8 with signature, LF line ends.
+            return new StreamWriter(stream, new UTF8Encoding(true));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await new ErrorDialog(language["ResultsFile"], language["ResultsFileFailed"],
+                [new OperationError(ex.Message)]).ShowDialog(owner);
+            return null;
+        }
+        finally
+        {
+            _preparing = false;
+            _refreshCommands();
+        }
+    }
+
     private void Receive(long run, BatchEvent item)
     {
+        if (!_gate.Accepts(run))
+            return;
         switch (item)
         {
             case BatchEvent.Columns columns:
-                Append(run, string.Join('\t', columns.Items.Select(column => column.Name)));
+                StartResultSet(columns.Items);
+                break;
+            case BatchEvent.Row row when _runDestination == ResultDestination.Grid:
+                if (_grid == null)
+                    break;
+                _grid.Store.Append(row.Cells);
+                if (++_rowsSinceRefresh >= GridRefreshRows)
+                    RefreshGrids();
                 break;
             case BatchEvent.Row row:
-                Append(run, string.Join('\t', row.Cells.Select(cell => cell ?? "NULL")));
+                WriteText(_formatter?.Row(row.Cells) ?? string.Empty);
+                break;
+            case BatchEvent.SetEnd:
+                if (_runDestination == ResultDestination.Grid)
+                    RefreshGrids();
+                else
+                    WriteText("\n");
+                _afterResultSet = true;
                 break;
             case BatchEvent.RowCount count:
-                Append(run, language.Format("RowsAffectedMessage", count.Count));
+                // RS-003 §7: a result set is followed by a blank line, the count and a blank line.
+                Message(language.Format("RowsAffectedMessage", count.Count), _afterResultSet);
+                _afterResultSet = false;
                 break;
             case BatchEvent.Diagnostic message when message.Severity > 10:
-                Append(run, language.Format("ErrorMessageHeader", message.Number, message.Severity,
+                _runErrors = true;
+                Message(language.Format("ErrorMessageHeader", message.Number, message.Severity,
                     message.State, message.Line));
-                Append(run, message.Text);
+                Message(message.Text);
                 break;
             case BatchEvent.Diagnostic message:
-                Append(run, message.Text);
+                Message(message.Text);
                 break;
             case BatchEvent.LoopStart:
-                Append(run, language["ExecutionLoopStartMessage"]);
+                Message(language["ExecutionLoopStartMessage"]);
                 break;
             case BatchEvent.LoopEnd loop:
-                Append(run, language.Format("ExecutionLoopEndMessage", loop.Count));
+                Message(language.Format("ExecutionLoopEndMessage", loop.Count));
                 break;
         }
     }
 
-    private void Append(long run, string line)
+    private void StartResultSet(IReadOnlyList<ResultColumn> columns)
     {
-        if (!_gate.Accepts(run))
-            return;
-        _output.AppendLine(line);
-        if (_flushPending)
-            return;
-        _flushPending = true;
-        Dispatcher.UIThread.Post(() =>
+        _resultSets++;
+        _afterResultSet = false;
+        if (_runDestination != ResultDestination.Grid)
         {
-            _flushPending = false;
-            if (!IsClosed)
-                view.Output.Text = _output.ToString();
-        }, DispatcherPriority.Background);
+            _formatter = new TextResultFormatter([.. columns.Select(column =>
+                new TextResultColumn(column.Name, column.SqlType))]);
+            WriteText(_formatter.Header);
+            return;
+        }
+        RefreshGrids();
+        try
+        {
+            _grid = _pane.AddGrid([.. columns.Select(column => column.Name)],
+                ResultRowStore.Create(Paths, columns.Count));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _grid = null;
+            Message(ex.Message);
+        }
+        _pane.ShowTabs(ResultTabs.For(_runDestination, ResultRunState.Executing, _resultSets));
+    }
+
+    /// <summary>Messages go to the Messages tab in grid and file mode and into the text
+    /// stream in text and file mode (RS-003 §7 Messages placement).</summary>
+    private void Message(string line, bool blankAfter = false)
+    {
+        if (_runDestination != ResultDestination.Text)
+            _pane.AppendMessage(line);
+        if (_runDestination != ResultDestination.Grid)
+            WriteText(blankAfter ? line + "\n\n" : line + "\n");
+    }
+
+    private void WriteText(string text)
+    {
+        if (_runDestination == ResultDestination.Text)
+        {
+            _pane.AppendText(text);
+            return;
+        }
+        if (_report == null)
+            return;
+        try
+        {
+            _report.Write(text);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // RS-003 §7 Results to File 5: a write error stops the execution.
+            CloseReport();
+            _runErrors = true;
+            _pane.AppendMessage(ex.Message);
+            _execution?.Cancel();
+        }
+    }
+
+    private void RefreshGrids()
+    {
+        _rowsSinceRefresh = 0;
+        _pane.RefreshGrids();
+    }
+
+    private void CloseReport()
+    {
+        var report = _report;
+        _report = null;
+        try
+        {
+            report?.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _runErrors = true;
+            _pane.AppendMessage(ex.Message);
+        }
     }
 
     private void Finish(long run, BatchOutcome outcome)
@@ -195,7 +375,16 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         if (!_gate.Accepts(run))
             return;
         IsExecuting = false;
-        view.Output.Text = _output.ToString();
+        _gridRefresh.Stop();
+        CloseReport();
+        _pane.Flush();
+        var state = outcome switch
+        {
+            BatchOutcome.Canceled => ResultRunState.Canceled,
+            BatchOutcome.Succeeded when !_runErrors => ResultRunState.Succeeded,
+            _ => ResultRunState.Failed
+        };
+        _pane.ShowTabs(ResultTabs.For(_runDestination, state, _resultSets));
         view.Status.Text = language[outcome switch
         {
             BatchOutcome.Succeeded => "QuerySucceededStatus",
@@ -214,9 +403,12 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             return;
         _gate.Close();
         language.PropertyChanged -= LanguageChanged;
+        _gridRefresh.Stop();
         if (_execution is { } execution)
             await execution.CancelAsync();
         await _running;
+        CloseReport();
+        _pane.Close();
         if (Session is { } current)
         {
             Session = null;

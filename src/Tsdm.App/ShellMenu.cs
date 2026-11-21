@@ -186,6 +186,17 @@ internal sealed partial class ShellMenu : Border
             Action("PropertiesWindow", "F4"),
             refreshSeparator,
             refresh);
+        var resultsTo = Branch("ResultsToMenu",
+            Destination("ResultsText", "Ctrl+T", ResultDestination.Text),
+            Destination("ResultsGrid", "Ctrl+D", ResultDestination.Grid),
+            Destination("ResultsFile", "Ctrl+Shift+F", ResultDestination.File));
+        // QE-006 §6: the active editor's destination is checked.
+        resultsTo.SubmenuOpened += (_, _) =>
+        {
+            var current = ActiveDestination();
+            foreach (var item in resultsTo.Items.OfType<MenuItem>())
+                item.IsChecked = item.Tag is ResultDestination destination && destination == current;
+        };
         var queryMenu = Branch("QueryMenu",
             Branch("QueryConnectionMenu",
                 Action("ConnectQuery"),
@@ -209,10 +220,7 @@ internal sealed partial class ShellMenu : Border
             new Separator(),
             Action("SqlCmdMode"),
             new Separator(),
-            Branch("ResultsToMenu",
-                Action("ResultsText", "Ctrl+T"),
-                Action("ResultsGrid", "Ctrl+D"),
-                Action("ResultsFile", "Ctrl+Shift+F")),
+            resultsTo,
             new Separator(),
             Action("QueryOptions"));
         var tableDesignerMenu = Branch("TableDesignerMenu",
@@ -304,6 +312,15 @@ internal sealed partial class ShellMenu : Border
             return item;
         }
 
+        MenuItem Destination(string key, string gesture, ResultDestination destination)
+        {
+            var item = Action(key, gesture);
+            item.ToggleType = MenuItemToggleType.Radio;
+            item.GroupName = "ResultsTo";
+            item.Tag = destination;
+            return item;
+        }
+
         MenuItem Action(string key, string? gesture = null)
         {
             var item = new MenuItem { Name = key, Command = commands[key] };
@@ -313,6 +330,9 @@ internal sealed partial class ShellMenu : Border
             return item;
         }
     }
+
+    /// <summary>Destination of the active query editor, or null without one.</summary>
+    internal Func<ResultDestination?> ActiveDestination { get; set; } = () => null;
 
     internal void UpdateContext(string? documentName, bool query, bool designer, bool editorActive, bool editorFocused)
     {

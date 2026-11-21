@@ -1,0 +1,217 @@
+using System.Text;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using AvaloniaEdit;
+using Tsdm.Core;
+
+namespace Tsdm.App;
+
+/// <summary>Lower half of the query editor (QE-006): <c>Results</c> and <c>Messages</c> tabs at
+/// the top left, the run status below. Grid mode stacks one <see cref="ResultGrid"/> per result
+/// set in the Results tab; text mode shows one read-only text view there.</summary>
+internal sealed class ResultsPane : DockPanel
+{
+    // Original icons: a 3×3 grid and a page with text lines, 12 px.
+    private const string GridIcon = "M1,1 H11 V11 H1 Z M1,4.5 H11 M1,8 H11 M4.5,1 V11 M8,1 V11";
+    private const string PageIcon = "M2,1 H8 L10,3 V11 H2 Z M4,5 H8 M4,7 H8 M4,9 H8";
+
+    private readonly Localizer _language;
+    private readonly Grid _grids = new() { Name = "ResultGrids" };
+    private readonly List<ResultGrid> _gridList = [];
+    private readonly StringBuilder _messages = new();
+    private readonly StringBuilder _pendingText = new();
+    private bool _messagesPending;
+    private bool _textPending;
+
+    public ResultsPane(Localizer language)
+    {
+        _language = language;
+        Name = "ResultsPane";
+        Messages = new TextBox
+        {
+            Name = "QueryOutput",
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.NoWrap,
+            Classes = { "messagesText" }
+        };
+        Messages.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "QueryOutputName"));
+        TextView = new TextEditor
+        {
+            Name = "ResultsText",
+            IsReadOnly = true,
+            ShowLineNumbers = false,
+            WordWrap = false,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            Classes = { "resultsText" }
+        };
+        TextView.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ResultsTextName"));
+        ResultsTab = new TabItem { Name = "ResultsTab", IsVisible = false };
+        MessagesTab = new TabItem { Name = "MessagesTab", IsVisible = false, Content = Messages };
+        ResultsTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ResultsTab"));
+        MessagesTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "MessagesTab"));
+        Tabs = new TabControl
+        {
+            Name = "ResultTabs",
+            TabStripPlacement = Avalonia.Controls.Dock.Top,
+            Classes = { "resultTabs" },
+            Items = { ResultsTab, MessagesTab }
+        };
+        Status = new TextBlock { Name = "QueryStatus", Margin = new Thickness(4, 2) };
+        SetDock(Status, Avalonia.Controls.Dock.Bottom);
+        Children.Add(Status);
+        Children.Add(Tabs);
+        language.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == "Item[]")
+                UpdateHeaders();
+        };
+        UpdateHeaders();
+    }
+
+    public TabControl Tabs { get; }
+    public TabItem ResultsTab { get; }
+    public TabItem MessagesTab { get; }
+    public TextBox Messages { get; }
+    public TextEditor TextView { get; }
+    public TextBlock Status { get; }
+
+    /// <summary>Grids of the current grid-mode run, top to bottom.</summary>
+    public IReadOnlyList<ResultGrid> Grids => _gridList;
+
+    /// <summary>Destination the shown results were produced with.</summary>
+    public ResultDestination Destination { get; private set; } = ResultDestination.Grid;
+
+    /// <summary>Text of the Messages tab, including output not yet flushed to the view.</summary>
+    public string MessagesText => _messages.ToString();
+
+    /// <summary>Text of the text-mode view, including output not yet flushed.</summary>
+    public string ResultsText => TextView.Text + _pendingText;
+
+    /// <summary>Clears the previous run's output and prepares the Results tab for
+    /// <paramref name="destination"/> (QE-006 §7 Clearing). Grid stores are deleted.</summary>
+    public void Clear(ResultDestination destination)
+    {
+        Destination = destination;
+        DisposeGrids();
+        _messages.Clear();
+        Messages.Text = string.Empty;
+        _pendingText.Clear();
+        TextView.Text = string.Empty;
+        ResultsTab.Content = destination == ResultDestination.Text ? TextView : _grids;
+        UpdateHeaders();
+    }
+
+    /// <summary>Adds a grid below the existing ones. Grids share the tab height equally; the
+    /// stacking rule with splitters is RS-001/R-05.</summary>
+    public ResultGrid AddGrid(IReadOnlyList<string> columns, ResultRowStore store)
+    {
+        var grid = new ResultGrid(_language, columns, store);
+        Grid.SetRow(grid, _gridList.Count);
+        _grids.RowDefinitions.Add(new RowDefinition(GridLength.Star));
+        _grids.Children.Add(grid);
+        _gridList.Add(grid);
+        return grid;
+    }
+
+    public void RefreshGrids()
+    {
+        foreach (var grid in _gridList)
+            grid.Refresh();
+    }
+
+    public void AppendMessage(string line)
+    {
+        _messages.Append(line).Append('\n');
+        if (_messagesPending)
+            return;
+        _messagesPending = true;
+        Dispatcher.UIThread.Post(FlushMessages, DispatcherPriority.Background);
+    }
+
+    public void AppendText(string text)
+    {
+        _pendingText.Append(text);
+        if (_textPending)
+            return;
+        _textPending = true;
+        Dispatcher.UIThread.Post(FlushText, DispatcherPriority.Background);
+    }
+
+    /// <summary>Writes pending output to the views.</summary>
+    public void Flush()
+    {
+        FlushMessages();
+        FlushText();
+        RefreshGrids();
+    }
+
+    public void ShowTabs(ResultTabLayout layout)
+    {
+        ResultsTab.IsVisible = layout.Visible.HasFlag(ResultTab.Results);
+        MessagesTab.IsVisible = layout.Visible.HasFlag(ResultTab.Messages);
+        Tabs.SelectedItem = layout.Active == ResultTab.Results ? ResultsTab : MessagesTab;
+    }
+
+    /// <summary>Deletes the grids' row stores when the editor closes.</summary>
+    public void Close()
+    {
+        DisposeGrids();
+        _messages.Clear();
+        _pendingText.Clear();
+    }
+
+    private void DisposeGrids()
+    {
+        foreach (var grid in _gridList)
+            grid.Dispose();
+        _gridList.Clear();
+        _grids.Children.Clear();
+        _grids.RowDefinitions.Clear();
+    }
+
+    private void FlushMessages()
+    {
+        _messagesPending = false;
+        Messages.Text = _messages.ToString();
+    }
+
+    private void FlushText()
+    {
+        _textPending = false;
+        if (_pendingText.Length == 0)
+            return;
+        TextView.Document.Insert(TextView.Document.TextLength, _pendingText.ToString());
+        _pendingText.Clear();
+
+    }
+
+    private void UpdateHeaders()
+    {
+        ResultsTab.Header = Header(Destination == ResultDestination.Text ? PageIcon : GridIcon, "ResultsTab");
+        MessagesTab.Header = Header(PageIcon, "MessagesTab");
+    }
+
+    private StackPanel Header(string icon, string key) => new()
+    {
+        Orientation = Orientation.Horizontal,
+        Spacing = 4,
+        Children =
+        {
+            new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse(icon),
+                Width = 12,
+                Height = 12,
+                StrokeThickness = 1,
+                Classes = { "resultTabIcon" }
+            },
+            new TextBlock { Text = _language[key], VerticalAlignment = VerticalAlignment.Center }
+        }
+    };
+}

@@ -1,7 +1,5 @@
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Avalonia.Media;
 using Tsdm.Core;
 
 namespace Tsdm.App;
@@ -27,21 +25,7 @@ internal sealed class QueryDocumentView : Grid
             HorizontalAlignment = HorizontalAlignment.Stretch,
             IsVisible = false
         };
-        Output = new TextBox
-        {
-            Name = "QueryOutput",
-            IsReadOnly = true,
-            AcceptsReturn = true,
-            TextWrapping = TextWrapping.NoWrap,
-            Classes = { "messagesText" }
-        };
-        Output.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "QueryOutputName"));
-        Status = new TextBlock { Name = "QueryStatus", Margin = new Avalonia.Thickness(4, 2) };
-        var results = new DockPanel { IsVisible = false };
-        DockPanel.SetDock(Status, Avalonia.Controls.Dock.Bottom);
-        results.Children.Add(Status);
-        results.Children.Add(Output);
-        ResultsPane = results;
+        ResultsPane = new ResultsPane(language) { IsVisible = false };
 
         SetRow(Splitter, 1);
         SetRow(ResultsPane, 2);
@@ -52,9 +36,9 @@ internal sealed class QueryDocumentView : Grid
 
     public SqlEditor Editor { get; }
     public GridSplitter Splitter { get; }
-    public Control ResultsPane { get; }
-    public TextBox Output { get; }
-    public TextBlock Status { get; }
+    public ResultsPane ResultsPane { get; }
+    public TextBox Output => ResultsPane.Messages;
+    public TextBlock Status => ResultsPane.Status;
 
     public bool ResultsVisible
     {
