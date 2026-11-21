@@ -46,9 +46,21 @@ jobs:
         run: dotnet test --no-build tests/Tsdm.UiTests --filter "FullyQualifiedName~SqlEditorTests.F12_LargeDocumentEditsStayWithinLayoutBudget"
 
   integration:
-    name: SQL Server & TLS integration tests
+    name: SQL integration tests (${{ matrix.suite }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: Standard
+            servers: sql2017 sql2022 sql2025
+            filter: FullyQualifiedName!~StrictTlsTests
+          - suite: Strict TLS
+            servers: sql2022-tls sql2025-tls sql2025-untrusted
+            filter: FullyQualifiedName~StrictTlsTests
+    env:
+      SQL_FIXTURES: ${{ matrix.servers }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v6
@@ -61,21 +73,27 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
           restore-keys: |
             nuget-${{ runner.os }}-
-      # Start all six SQL fixtures before building so container startup overlaps with dotnet build.
+      - name: Prepare Strict TLS certificates
+        if: matrix.suite == 'Strict TLS'
+        run: |
+          bundle=$(spikes/f01/tls/certs.sh | sed -n 's/^SSL_CERT_FILE=//p')
+          echo "SSL_CERT_FILE=$bundle" >> "$GITHUB_ENV"
+          echo "TSDM_STRICT_TLS_FIXTURE=1" >> "$GITHUB_ENV"
+      # Give each fixture group its own runner to avoid resource contention during startup.
       - name: Start SQL Server fixtures
         run: |
           password="Tsdm!$(openssl rand -hex 16)"
           echo "::add-mask::$password"
           echo "MSSQL_SA_PASSWORD=$password" >> "$GITHUB_ENV"
           export MSSQL_SA_PASSWORD="$password"
-          bundle=$(spikes/f01/tls/certs.sh | sed -n 's/^SSL_CERT_FILE=//p')
-          echo "TSDM_TLS_BUNDLE=$bundle" >> "$GITHUB_ENV"
-          docker compose -f spikes/f01/compose.yaml --profile tls up -d \
-            sql2017 sql2022 sql2025 sql2022-tls sql2025-tls sql2025-untrusted
+          read -r -a servers <<< "$SQL_FIXTURES"
+          docker compose -f spikes/f01/compose.yaml --profile tls up -d "${servers[@]}"
       - name: Build integration test projects
         run: |
           dotnet build tests/Tsdm.IntegrationTests/Tsdm.IntegrationTests.csproj -warnaserror
-          dotnet build tests/Tsdm.UiTests/Tsdm.UiTests.csproj -warnaserror
+      - name: Build SQL-backed UI tests
+        if: matrix.suite == 'Standard'
+        run: dotnet build tests/Tsdm.UiTests/Tsdm.UiTests.csproj -warnaserror
       - name: Wait for authenticated SQL queries
         run: |
           wait_for_server() {
@@ -98,7 +116,8 @@ jobs:
           }
 
           pids=()
-          for server in sql2017 sql2022 sql2025 sql2022-tls sql2025-tls sql2025-untrusted; do
+          read -r -a servers <<< "$SQL_FIXTURES"
+          for server in "${servers[@]}"; do
             wait_for_server "$server" &
             pids+=("$!")
           done
@@ -107,12 +126,14 @@ jobs:
             wait "$pid" || failed=1
           done
           exit "$failed"
-      - name: Run SQL integration and SQL-backed UI tests
+      - name: Run SQL integration tests
+        env:
+          TEST_FILTER: ${{ matrix.filter }}
+        run: dotnet test --no-build tests/Tsdm.IntegrationTests --filter "$TEST_FILTER"
+      - name: Run SQL-backed UI tests
+        if: matrix.suite == 'Standard'
         run: |
-          SSL_CERT_FILE="$TSDM_TLS_BUNDLE" TSDM_STRICT_TLS_FIXTURE=1 \
-            dotnet test --no-build tests/Tsdm.IntegrationTests
-          SSL_CERT_FILE="$TSDM_TLS_BUNDLE" TSDM_STRICT_TLS_FIXTURE=1 \
-            dotnet test --no-build tests/Tsdm.UiTests \
+          dotnet test --no-build tests/Tsdm.UiTests \
             --filter "FullyQualifiedName~ConnectDialogTests.DLG001_10_WrongPasswordPreservesInputsAndFocusesPassword|FullyQualifiedName~ConnectDialogTests.C03_CertificatePromptRetriesOnlyWhenAccepted"
       - name: Collect SQL fixture logs on failure
         if: failure() && env.MSSQL_SA_PASSWORD != ''
