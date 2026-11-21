@@ -25,7 +25,7 @@ public readonly record struct SqlDelimiterPair(SqlDelimiter Opening, SqlDelimite
 /// <summary>Finds the T-SQL syntax pair at a caret offset (QE-002 §7).</summary>
 public static class SqlDelimiterMatcher
 {
-    private enum Kind { Other, Batch, Left, Right, Begin, End, Try, Catch, Case, NonBlock }
+    private enum Kind { Other, Batch, Left, Right, Begin, End, Try, Catch, Case, Conversation, NonBlock }
 
     /// <summary>Finds the pair whose delimiter contains the character just typed.</summary>
     public static SqlDelimiterPair? FindAtTypedCharacter(string text, int offset, string separator)
@@ -95,11 +95,11 @@ public static class SqlDelimiterMatcher
                 case Kind.Case:
                     blocks.Push((kind, delimiter));
                     break;
-                case Kind.Begin when next != Kind.NonBlock:
+                case Kind.Begin when next is not (Kind.NonBlock or Kind.Conversation):
                     blocks.Push((blockKind, delimiter));
                     RememberOpening(delimiter);
                     break;
-                case Kind.End when blocks.TryPeek(out var opening):
+                case Kind.End when next != Kind.Conversation && blocks.TryPeek(out var opening):
                     if (opening.Kind == blockKind || opening.Kind == Kind.Case && blockKind == Kind.Begin)
                     {
                         blocks.Pop();
@@ -176,11 +176,13 @@ public static class SqlDelimiterMatcher
             return Kind.Catch;
         if (word.Equals("CASE", StringComparison.OrdinalIgnoreCase))
             return Kind.Case;
-        // BEGIN TRANSACTION, BEGIN DISTRIBUTED TRANSACTION, BEGIN DIALOG and BEGIN CONVERSATION.
+        // CONVERSATION can follow either BEGIN or END in a Service Broker statement.
+        if (word.Equals("CONVERSATION", StringComparison.OrdinalIgnoreCase))
+            return Kind.Conversation;
+        // BEGIN TRANSACTION, BEGIN DISTRIBUTED TRANSACTION and BEGIN DIALOG.
         return word.Equals("TRAN", StringComparison.OrdinalIgnoreCase) ||
             word.Equals("TRANSACTION", StringComparison.OrdinalIgnoreCase) ||
             word.Equals("DISTRIBUTED", StringComparison.OrdinalIgnoreCase) ||
-            word.Equals("DIALOG", StringComparison.OrdinalIgnoreCase) ||
-            word.Equals("CONVERSATION", StringComparison.OrdinalIgnoreCase) ? Kind.NonBlock : Kind.Other;
+            word.Equals("DIALOG", StringComparison.OrdinalIgnoreCase) ? Kind.NonBlock : Kind.Other;
     }
 }

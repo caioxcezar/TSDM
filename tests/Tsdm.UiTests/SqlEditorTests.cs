@@ -23,6 +23,36 @@ namespace Tsdm.UiTests;
 public class SqlEditorTests(ITestOutputHelper output)
 {
     [AvaloniaFact]
+    public void QE002_8_EndConversationIsSkippedWhenHighlightingAndJumping()
+    {
+        const string text = "BEGIN\n    END CONVERSATION @handle;\nEND";
+        var statementEnd = text.IndexOf("END", StringComparison.Ordinal);
+        var blockEnd = text.LastIndexOf("END", StringComparison.Ordinal);
+        var (window, editor) = ShowFocusedEditor(text[..^1]);
+        try
+        {
+            editor.CaretOffset = editor.Document.TextLength;
+            window.KeyTextInput("D");
+            var pair = Assert.IsType<SqlDelimiterPair>(editor.HighlightedDelimiters);
+            Assert.Equal((0, blockEnd), (pair.Opening.Start, pair.Closing.Start));
+
+            editor.CaretOffset = 0;
+            Jump();
+            Assert.Equal(blockEnd, editor.CaretOffset);
+            Jump();
+            Assert.Equal(0, editor.CaretOffset);
+
+            editor.CaretOffset = statementEnd;
+            Jump();
+            Assert.Equal(statementEnd, editor.CaretOffset);
+
+            void Jump() => window.KeyPress(Key.OemCloseBrackets, RawInputModifiers.Control,
+                PhysicalKey.BracketRight, "]");
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void QE002_8_TypingAdjacentOpeningParenthesis_HighlightsCompletedOuterPair()
     {
         var (window, editor) = ShowFocusedEditor("SELECT (1))");
