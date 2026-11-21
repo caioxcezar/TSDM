@@ -41,6 +41,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private ResultDestination _runDestination;
     private int _resultSets;
     private bool _runErrors;
+    private bool _userCancellationRequested;
+    private bool _reportFailed;
     private bool _afterResultSet;
     private bool _batchHasOutput;
     private bool _showCompletionTime;
@@ -59,6 +61,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     internal static readonly AttachedProperty<QueryDocument?> StateProperty =
         AvaloniaProperty.RegisterAttached<QueryDocument, Document, QueryDocument?>("State");
 
+    internal Func<IStorageFile, Task<Stream>> OpenReportStream { get; set; } = file => file.OpenWriteAsync();
     internal Func<FilePickerSaveOptions, Task<IStorageFile?>> PickFile { get; set; } =
         owner.StorageProvider.SaveFilePickerAsync;
 
@@ -98,7 +101,11 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         RegisterDestination("ResultsGrid", ResultDestination.Grid);
         RegisterDestination("ResultsFile", ResultDestination.File);
         _pane.Messages.EditorRequested += NavigateToEditor;
-        commands.Register("CancelQuery", async () => await _execution!.CancelAsync(), () => IsExecuting);
+        commands.Register("CancelQuery", async () =>
+        {
+            _userCancellationRequested = true;
+            await _execution!.CancelAsync();
+        }, () => IsExecuting);
         _gridRefresh.Tick += (_, _) => RefreshGrids();
 
         // A change applies to the next execution; results on screen stay as they are (QE-006 §7).
@@ -135,6 +142,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         _runDestination = destination;
         _resultSets = 0;
         _runErrors = false;
+        _userCancellationRequested = false;
+        _reportFailed = false;
         _batchHasOutput = false;
         _showCompletionTime = settings?.Get(SettingsStore.ShowCompletionTime) ?? SettingsStore.ShowCompletionTime.DefaultValue;
         _suppressProviderHeaders = settings?.Get(SettingsStore.SuppressProviderMessageHeaders)
@@ -214,7 +223,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             outcome = BatchOutcome.Failed;
         }
         // Posted after every event of this run, so the status is applied last.
-        Dispatcher.UIThread.Post(() => Finish(run, execution.IsCancellationRequested ? BatchOutcome.Canceled : outcome));
+        Dispatcher.UIThread.Post(() => Finish(run, outcome));
     }
 
     /// <summary>Shows the Save Results chooser and opens the chosen file (RS-003 §4, §7).
@@ -238,7 +247,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             });
             if (file == null)
                 return null;
-            var stream = await file.OpenWriteAsync();
+            var stream = await OpenReportStream(file);
             if (stream.CanSeek)
                 stream.SetLength(0);
             // RS-003 §7 Results to File 4 †: UTF-8 with signature, LF line ends.
@@ -402,9 +411,9 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // RS-003 §7 Results to File 5: a write error stops the execution.
-            CloseReport();
-            _runErrors = true;
+            _reportFailed = true;
             _pane.AppendMessage(ex.Message);
+            CloseReport();
             _execution?.Cancel();
         }
     }
@@ -425,7 +434,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _runErrors = true;
+            _reportFailed = true;
             _pane.AppendMessage(ex.Message);
         }
     }
@@ -436,8 +445,19 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             return;
         IsExecuting = false;
         _gridRefresh.Stop();
-        if (outcome == BatchOutcome.Canceled)
-            Message(language["QueryCanceledMessage"]);
+        if (_userCancellationRequested && !_reportFailed)
+        {
+            string notice = language["QueryCanceledMessage"];
+            if (_runDestination == ResultDestination.File)
+            {
+                WriteText(notice + "\n");
+                CloseReport();
+                if (!_reportFailed)
+                    _pane.AppendMessage(notice);
+            }
+            else
+                Message(notice);
+        }
         else if (_showCompletionTime)
         {
             var completion = language.Format("QueryCompletionTimeMessage",
@@ -449,12 +469,14 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         }
         CloseReport();
         _pane.Flush();
-        var state = outcome switch
+        var state = ResultRunState.Failed;
+        if (!_reportFailed)
         {
-            BatchOutcome.Canceled => ResultRunState.Canceled,
-            BatchOutcome.Succeeded when !_runErrors => ResultRunState.Succeeded,
-            _ => ResultRunState.Failed
-        };
+            if (_userCancellationRequested)
+                state = ResultRunState.Canceled;
+            else if (outcome == BatchOutcome.Succeeded && !_runErrors)
+                state = ResultRunState.Succeeded;
+        }
         _pane.ShowTabs(ResultTabs.For(_runDestination, state, _resultSets));
         view.Status.Text = language[state switch
         {

@@ -312,6 +312,56 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaFact]
+    public async Task RS003_ReportWriteFailureStopsExecutionAndShowsErrorStatus()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var reportPath = Path.Combine(directory.FullName, "out.rpt");
+        File.WriteAllText(reportPath, string.Empty);
+        var session = new FakeQuerySession
+        {
+            RunBatch = async (receive, token) =>
+            {
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, new string('x', 4096)));
+                await Task.Delay(Timeout.InfiniteTimeSpan, token)
+                    .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                return new BatchResult(BatchOutcome.Canceled, true);
+            }
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var query = State(tab);
+            query.PickFile = async _ => Assert.IsAssignableFrom<IStorageFile>(
+                await window.StorageProvider.TryGetFileFromPathAsync(reportPath));
+            query.OpenReportStream = _ => Task.FromResult<Stream>(new FailingReportStream());
+            Press(window, Key.F, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.F, "F");
+
+            var execution = query.ExecuteAsync();
+            Update(window);
+            await execution.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Update(window);
+            Assert.Equal("Query completed with errors.", query.Status);
+            Assert.Contains(FailingReportStream.WriteError, query.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Query was canceled by user.", query.Output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private sealed class FailingReportStream : MemoryStream
+    {
+        public const string WriteError = "The report destination is full.";
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new IOException(WriteError);
+        public override void Write(ReadOnlySpan<byte> buffer) => throw new IOException(WriteError);
+    }
+
+    [AvaloniaFact]
     public async Task QE006_CtrlRHidesAndRestoresPaneAtPreviousHeight()
     {
         var window = new MainWindow

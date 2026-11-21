@@ -92,12 +92,13 @@ public partial class QueryDocumentTests
         {
             if (session.Sent.Count == 1)
             {
-                receive(new BatchEvent.Columns(0, CustomerColumns));
-                receive(new BatchEvent.SetEnd(0));
                 receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "first"));
             }
             else
             {
+                receive(new BatchEvent.Columns(0, CustomerColumns));
+                receive(new BatchEvent.Row(0, ["1", null]));
+                receive(new BatchEvent.SetEnd(0));
                 receive(new BatchEvent.Diagnostic(208, 16, 1, 4, null, "Invalid object name 'dbo.NoSuchTable'."));
                 receive(new BatchEvent.Diagnostic(50000, 16, 1, 2, "dbo.Bad", "Bad procedure."));
             }
@@ -109,12 +110,13 @@ public partial class QueryDocumentTests
         {
             var tab = OpenSelect(window);
             var editor = Assert.IsType<QueryDocumentView>(tab.Content).Editor;
-            editor.Text = "SELECT 1;\n\nGO\n\n\n\n" + missing;
+            editor.Text = "PRINT 'first';\n\nGO\nSELECT 1;\n\n\n" + missing;
             await State(tab).ExecuteAsync();
             Update(window);
             var pane = Pane(tab);
             Assert.Same(pane.MessagesTab, pane.Tabs.SelectedItem);
             Assert.True(pane.ResultsTab.IsVisible);
+            Assert.Equal(["1", null], Assert.Single(pane.Grids).Store.Read(0));
             Assert.Equal("Query completed with errors.", State(tab).Status);
             Assert.StartsWith("first\nMsg 208, Level 16, State 1, Line 7\nInvalid object name 'dbo.NoSuchTable'.\n" +
                 "Msg 50000, Level 16, State 1, Procedure dbo.Bad, Line 2\nBad procedure.\n", pane.Messages.Text, StringComparison.Ordinal);
