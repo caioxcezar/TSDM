@@ -11,8 +11,10 @@ namespace Tsdm.App;
 /// <summary>A text drawn by <see cref="ResultGridSurface"/>: a header (row -1), a row number
 /// (column -1) or a value, with the cell rectangle it was clipped to. <see cref="IsNull"/>
 /// marks the text of a NULL value; <see cref="Background"/> is the fill drawn under a NULL
-/// value, <see langword="null"/> when the cell keeps the plain cell background.</summary>
-internal readonly record struct DrawnText(GridCell Cell, Rect Bounds, string Text, bool IsNull = false, IBrush? Background = null);
+/// value, <see langword="null"/> when the cell keeps the plain cell background.
+/// <see cref="IsLink"/> marks a value drawn as a hyperlink (RS-001 §5 Hyperlink cell).</summary>
+internal readonly record struct DrawnText(GridCell Cell, Rect Bounds, string Text, bool IsNull = false, IBrush? Background = null,
+    bool IsLink = false);
 
 /// <summary>A grid line drawn by <see cref="ResultGridSurface"/>.</summary>
 internal readonly record struct DrawnLine(Point Start, Point End, double Thickness);
@@ -33,6 +35,7 @@ internal sealed class ResultGridSurface : Control
     private const int TextCacheSize = 4096;
     // One pixel on, one off. DashStyle.Dot uses zero-length dashes that need round caps.
     private static readonly DashStyle FocusDots = new([1, 1], 0);
+    private static Cursor? s_handCursor;
 
     public static readonly StyledProperty<FontFamily> FontFamilyProperty =
         TextElement.FontFamilyProperty.AddOwner<ResultGridSurface>();
@@ -50,9 +53,14 @@ internal sealed class ResultGridSurface : Control
         AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(EmptyBackground));
     public static readonly StyledProperty<IBrush?> GridLineBrushProperty =
         AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(GridLineBrush));
+    public static readonly StyledProperty<IBrush?> LinkForegroundProperty =
+        AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(LinkForeground));
 
     private readonly Dictionary<string, FormattedText> _texts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, FormattedText> _linkTexts = new(StringComparer.Ordinal);
     private readonly Func<int, IReadOnlyList<string?>> _readRow;
+    private readonly Func<int, string?, bool> _isLink;
+    private GridCell? _pressedLink;
     private string[] _headers;
     private Typeface _typeface;
     private int _firstRow;
@@ -63,20 +71,27 @@ internal sealed class ResultGridSurface : Control
     {
         FocusableProperty.OverrideDefaultValue<ResultGridSurface>(true);
         AffectsRender<ResultGridSurface>(ForegroundProperty, CellBackgroundProperty, NullBackgroundProperty, HeaderBackgroundProperty,
-            EmptyBackgroundProperty, GridLineBrushProperty);
+            EmptyBackgroundProperty, GridLineBrushProperty, LinkForegroundProperty);
     }
 
-    public ResultGridSurface(ResultGridLayout layout, IReadOnlyList<string> headers, Func<int, IReadOnlyList<string?>> readRow)
+    /// <param name="isLink">Whether a non-NULL value of a column is drawn as a hyperlink.</param>
+    public ResultGridSurface(ResultGridLayout layout, IReadOnlyList<string> headers, Func<int, IReadOnlyList<string?>> readRow,
+        Func<int, string?, bool>? isLink = null)
     {
         Layout = layout;
         _headers = [.. headers];
         _readRow = readRow;
+        _isLink = isLink ?? ((_, _) => false);
         ClipToBounds = true;
         _typeface = new Typeface(FontFamily);
     }
 
     /// <summary>Raised when the first row or the horizontal offset changes.</summary>
     public event EventHandler? OffsetsChanged;
+
+    /// <summary>Raised when a hyperlink cell is clicked, or Enter is pressed on one
+    /// (RS-001 §5 Hyperlink cell).</summary>
+    public event EventHandler<GridCell>? LinkActivated;
 
     public ResultGridLayout Layout { get; }
 
@@ -130,6 +145,13 @@ internal sealed class ResultGridSurface : Control
     {
         get => GetValue(GridLineBrushProperty);
         set => SetValue(GridLineBrushProperty, value);
+    }
+
+    /// <summary>Text color of a hyperlink cell (RS-001 §5: blue, underlined).</summary>
+    public IBrush? LinkForeground
+    {
+        get => GetValue(LinkForegroundProperty);
+        set => SetValue(LinkForegroundProperty, value);
     }
 
     /// <summary>Rows the grid shows.</summary>
@@ -208,10 +230,11 @@ internal sealed class ResultGridSurface : Control
     {
         base.OnPropertyChanged(change);
         if (change.Property == FontFamilyProperty || change.Property == FontSizeProperty
-            || change.Property == ForegroundProperty)
+            || change.Property == ForegroundProperty || change.Property == LinkForegroundProperty)
         {
             _typeface = new Typeface(FontFamily);
             _texts.Clear();
+            _linkTexts.Clear();
             InvalidateVisual();
         }
         else if (change.Property == BoundsProperty)
@@ -224,12 +247,53 @@ internal sealed class ResultGridSurface : Control
     {
         base.OnPointerPressed(e);
         Focus(NavigationMethod.Pointer);
-        var point = e.GetPosition(this);
-        var cell = Layout.HitTest(point.X, point.Y, _firstRow, _horizontalOffset, RowCount);
-        if (cell is { Row: >= 0, Column: >= 0 } hit)
+        var properties = e.GetCurrentPoint(this).Properties;
+        _pressedLink = null;
+        if (DataCellAt(e.GetPosition(this)) is { } hit)
+        {
             MoveCurrentCell(hit.Row, hit.Column);
+            if (properties.IsLeftButtonPressed && e.KeyModifiers == KeyModifiers.None && IsLinkCell(hit))
+                _pressedLink = hit;
+        }
         e.Handled = true;
     }
+
+    /// <summary>A click opens a hyperlink cell when the button is released over the cell it
+    /// was pressed on.</summary>
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        var pressed = _pressedLink;
+        _pressedLink = null;
+        if (pressed is { } cell && e.InitialPressMouseButton == MouseButton.Left && DataCellAt(e.GetPosition(this)) == cell)
+        {
+            e.Handled = true;
+            LinkActivated?.Invoke(this, cell);
+        }
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        var linked = DataCellAt(e.GetPosition(this)) is { } cell && IsLinkCell(cell);
+        Cursor = linked ? s_handCursor ??= new Cursor(StandardCursorType.Hand) : null;
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        Cursor = null;
+    }
+
+    /// <summary>Whether <paramref name="cell"/> holds a value drawn as a hyperlink.</summary>
+    public bool IsLinkCell(GridCell cell) =>
+        cell.Row >= 0 && cell.Row < RowCount && cell.Column >= 0 && cell.Column < Layout.ColumnCount
+        && _readRow(cell.Row)[cell.Column] is { } value && _isLink(cell.Column, value);
+
+    private GridCell? DataCellAt(Point point) =>
+        Layout.HitTest(point.X, point.Y, _firstRow, _horizontalOffset, RowCount) is { Row: >= 0, Column: >= 0 } hit
+            ? hit
+            : null;
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
@@ -249,6 +313,12 @@ internal sealed class ResultGridSurface : Control
         base.OnKeyDown(e);
         if (CurrentCell is not { } cell)
             return;
+        if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && IsLinkCell(cell))
+        {
+            e.Handled = true;
+            LinkActivated?.Invoke(this, cell);
+            return;
+        }
         bool control = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         int page = Math.Max(1, Layout.FullyVisibleRows(Bounds.Height));
         (int Row, int Column)? target = e.Key switch
@@ -310,7 +380,7 @@ internal sealed class ResultGridSurface : Control
                     var rect = CellRect(column, top);
                     if (values[column] is { } text)
                     {
-                        DrawCellText(context, text, rect, cell);
+                        DrawCellText(context, text, rect, cell, isLink: _isLink(column, text));
                         continue;
                     }
                     // RS-001 §5: NULL on a tinted background, except the current cell of a
@@ -373,12 +443,12 @@ internal sealed class ResultGridSurface : Control
             Layout.ColumnWidths[column], Layout.RowHeight);
 
     private void DrawCellText(DrawingContext context, string text, Rect cell, GridCell position,
-        bool isNull = false, IBrush? background = null)
+        bool isNull = false, IBrush? background = null, bool isLink = false)
     {
-        _frameTexts.Add(new DrawnText(position, cell, text, isNull, background));
+        _frameTexts.Add(new DrawnText(position, cell, text, isNull, background, isLink));
         if (text.Length == 0)
             return;
-        var formatted = Text(text);
+        var formatted = isLink ? LinkText(text) : Text(text);
         using (context.PushClip(cell.Deflate(new Thickness(0, 0, 1, 1))))
             context.DrawText(formatted, new Point(cell.X + TextInset, cell.Y + Math.Max(0, (cell.Height - formatted.Height) / 2)));
     }
@@ -392,6 +462,20 @@ internal sealed class ResultGridSurface : Control
         formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, _typeface,
             FontSize, Foreground);
         _texts[text] = formatted;
+        return formatted;
+    }
+
+    /// <summary>A hyperlink value: the link color, underlined (RS-001 §5).</summary>
+    private FormattedText LinkText(string text)
+    {
+        if (_linkTexts.TryGetValue(text, out var formatted))
+            return formatted;
+        if (_linkTexts.Count >= TextCacheSize)
+            _linkTexts.Clear();
+        formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, _typeface,
+            FontSize, LinkForeground ?? Foreground);
+        formatted.SetTextDecorations(TextDecorations.Underline);
+        _linkTexts[text] = formatted;
         return formatted;
     }
 

@@ -8,6 +8,10 @@ using Tsdm.Core;
 
 namespace Tsdm.App;
 
+/// <summary>A hyperlink cell the user opened (RS-001 §5): the column it is in, what it links
+/// to and the complete value.</summary>
+internal sealed record CellLinkRequest(string ColumnName, CellLinkKind Kind, string Value);
+
 /// <summary>Read-only grid for one result set (RS-001): a <see cref="ResultGridSurface"/>
 /// that draws only the visible rows of the result set's <see cref="ResultRowStore"/>
 /// (QE-006 §7 Memory protection), with a vertical scroll bar in whole rows and a horizontal
@@ -16,25 +20,37 @@ internal sealed class ResultGrid : Grid, IDisposable
 {
     // RS-001 §4: row height ≈ 19 px at 100 % scaling, header row the same.
     private const double RowHeight = 19;
+    // Characters of JSON-shaped values whose parse result is kept, so a frame does not parse
+    // the same text again.
+    private const int JsonCacheChars = 1 << 20;
 
     private readonly Localizer _language;
     private readonly ResultGridLayout _layout;
     private readonly double[] _headerWidths;
     private readonly double[] _valueWidths;
+    private readonly bool _jsonInTextAsLink;
+    private readonly Dictionary<string, bool> _jsonValues = new(StringComparer.Ordinal);
+    private long _jsonCachedChars;
     private int _fittedRows;
     private bool _syncing;
     private bool _disposed;
 
-    public ResultGrid(Localizer language, IReadOnlyList<string> columns, ResultRowStore store)
+    /// <param name="types">SQL type name of each column; values of <c>xml</c> and <c>json</c>
+    /// columns, and JSON in character columns when <paramref name="jsonInTextAsLink"/> is on,
+    /// are drawn as hyperlinks (RS-001 §5). Omitted, no value links.</param>
+    public ResultGrid(Localizer language, IReadOnlyList<string> columns, ResultRowStore store,
+        IReadOnlyList<string>? types = null, bool jsonInTextAsLink = true)
     {
         _language = language;
         Store = store;
         Columns = columns;
+        Types = types ?? [.. columns.Select(_ => string.Empty)];
+        _jsonInTextAsLink = jsonInTextAsLink;
         Classes.Add("resultsGrid");
         _headerWidths = new double[columns.Count];
         _valueWidths = new double[columns.Count];
         _layout = new ResultGridLayout(new double[columns.Count], RowHeight);
-        Surface = new ResultGridSurface(_layout, HeaderTexts(), store.Read)
+        Surface = new ResultGridSurface(_layout, HeaderTexts(), store.Read, (column, value) => LinkKind(column, value) != CellLinkKind.None)
         {
             Name = "ResultCells",
             Classes = { "resultGridSurface" }
@@ -52,6 +68,11 @@ internal sealed class ResultGrid : Grid, IDisposable
         Children.Add(HorizontalBar);
 
         Surface.OffsetsChanged += (_, _) => SyncBars();
+        Surface.LinkActivated += (_, cell) =>
+        {
+            if (Store.Read(cell.Row)[cell.Column] is { } value && LinkKind(cell.Column, value) is var kind and not CellLinkKind.None)
+                LinkActivated?.Invoke(this, new CellLinkRequest(Columns[cell.Column], kind, value));
+        };
         Surface.SizeChanged += (_, _) => SyncBars();
         Surface.PropertyChanged += (_, args) =>
         {
@@ -74,6 +95,12 @@ internal sealed class ResultGrid : Grid, IDisposable
     }
 
     public ResultRowStore Store { get; }
+
+    /// <summary>Raised when the user opens a hyperlink cell (RS-001 §5).</summary>
+    public event EventHandler<CellLinkRequest>? LinkActivated;
+
+    /// <summary>SQL type name of each column, empty when unknown.</summary>
+    public IReadOnlyList<string> Types { get; }
 
     /// <summary>Column names as returned by the server; empty for an unnamed expression.</summary>
     public IReadOnlyList<string> Columns { get; }
@@ -106,6 +133,32 @@ internal sealed class ResultGrid : Grid, IDisposable
         _disposed = true;
         _language.PropertyChanged -= OnLanguageChanged;
         Store.Dispose();
+    }
+
+    /// <summary>RS-001 §5 Hyperlink cell for a value of <paramref name="column"/>.</summary>
+    public CellLinkKind LinkKind(int column, string? value)
+    {
+        if (value is null)
+            return CellLinkKind.None;
+        var type = Types[column];
+        // Parse a JSON-shaped character value once; the frame asks again for every visible cell.
+        if (!_jsonInTextAsLink || type is "xml" or "json" || !CellLink.LooksLikeJsonContainer(value))
+            return CellLink.Kind(type, value, _jsonInTextAsLink);
+        if (!_jsonValues.TryGetValue(value, out var json))
+        {
+            if (_jsonCachedChars + value.Length > JsonCacheChars)
+            {
+                _jsonValues.Clear();
+                _jsonCachedChars = 0;
+            }
+            json = CellLink.Kind(type, value, jsonInTextAsLink: true) == CellLinkKind.Json;
+            if (value.Length <= JsonCacheChars)
+            {
+                _jsonValues[value] = json;
+                _jsonCachedChars += value.Length;
+            }
+        }
+        return json ? CellLinkKind.Json : CellLinkKind.None;
     }
 
     private string[] HeaderTexts() =>

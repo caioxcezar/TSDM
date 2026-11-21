@@ -1570,6 +1570,26 @@
     <value>All Files (*)</value>
     <comment>Unrestricted file filter label.</comment>
   </data>
+  <data name="XmlViewerName" xml:space="preserve">
+    <value>XML viewer</value>
+    <comment>Accessible name of the read-only editor that shows an XML value opened from the results grid.</comment>
+  </data>
+  <data name="JsonViewerName" xml:space="preserve">
+    <value>JSON viewer</value>
+    <comment>Accessible name of the read-only editor that shows a JSON value opened from the results grid.</comment>
+  </data>
+  <data name="XmlFiles" xml:space="preserve">
+    <value>XML Files (*.xml)</value>
+    <comment>XML file filter label in the save file picker.</comment>
+  </data>
+  <data name="JsonFiles" xml:space="preserve">
+    <value>JSON Files (*.json)</value>
+    <comment>JSON file filter label in the save file picker.</comment>
+  </data>
+  <data name="SaveValueFailed" xml:space="preserve">
+    <value>Could not save the file.</value>
+    <comment>Heading of the error dialog shown when an XML or JSON value opened from the results grid cannot be saved.</comment>
+  </data>
   <data name="SaveQueryFailed" xml:space="preserve">
     <value>Could not save the SQL document.</value>
     <comment>Heading of the file save error dialog.</comment>
