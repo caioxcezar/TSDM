@@ -52,7 +52,9 @@ public sealed record ObjectExplorerNodeDescriptor(
     string? SchemaName = null,
     string? ObjectName = null,
     int? ObjectId = null,
-    IReadOnlyList<ObjectExplorerNodeDescriptor>? StaticChildren = null);
+    IReadOnlyList<ObjectExplorerNodeDescriptor>? StaticChildren = null,
+    string? LabelFormatArgument = null,
+    string? DefaultLabelFormat = null);
 
 /// <summary>Metadata connection owned by one Object Explorer server root.</summary>
 public interface IObjectExplorerConnection : IAsyncDisposable
@@ -77,11 +79,18 @@ public enum ObjectExplorerFolderKind
     None,
     Server,
     Databases,
+    SystemDatabases,
+    DatabaseSnapshots,
     Security,
     ServerObjects,
     Management,
     Database,
-    Tables
+    Tables,
+    Views,
+    Synonyms,
+    Programmability,
+    Storage,
+    DatabaseSecurity
 }
 
 /// <summary>One node in the Object Explorer tree (OE-001, OE-002).</summary>
@@ -117,7 +126,9 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         string? databaseName = null,
         string? schemaName = null,
         string? objectName = null,
-        int? objectId = null)
+        int? objectId = null,
+        string? labelFormatArgument = null,
+        string? defaultLabelFormat = null)
     {
         _owner = owner;
         Parent = parent;
@@ -127,6 +138,8 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         NodeKey = nodeKey;
         _baseText = text;
         LabelKey = labelKey;
+        LabelFormatArgument = labelFormatArgument;
+        DefaultLabelFormat = defaultLabelFormat;
         HasLazyChildren = hasLazyChildren;
         SupportsFiltering = supportsFiltering;
         _isExpanded = isExpanded;
@@ -150,6 +163,10 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
     public string NodeKey { get; }
 
     public string? LabelKey { get; }
+
+    public string? LabelFormatArgument { get; }
+
+    public string? DefaultLabelFormat { get; }
 
     public bool HasLazyChildren { get; }
 
@@ -195,6 +212,8 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         get => _isExpanded;
         set
         {
+            if (value && !ShowExpander)
+                return;
             if (_isExpanded == value)
                 return;
             _isExpanded = value;
@@ -361,6 +380,11 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
     {
         if (FolderKind == ObjectExplorerFolderKind.Server && Connection != null)
             BaseText = Connection.Facts.FormatRootLabel(serverNodeFormat);
+        else if (LabelKey != null && LabelFormatArgument != null)
+        {
+            var format = ObjectExplorerModel.ResolveText(localize, LabelKey, DefaultLabelFormat ?? "{0}");
+            BaseText = string.Format(CultureInfo.InvariantCulture, format, LabelFormatArgument);
+        }
         else if (LabelKey != null)
             BaseText = ObjectExplorerModel.ResolveText(localize, LabelKey, _baseText);
         else
@@ -587,7 +611,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
     public Task ExpandNodeAsync(ObjectExplorerNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        if (!Contains(node))
+        if (!Contains(node) || !node.ShowExpander)
             return Task.CompletedTask;
 
         node.SetExpandedSilently(true);
@@ -857,9 +881,20 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
     private ObjectExplorerNode CreateNodeFromDescriptor(ObjectExplorerNode parent, ObjectExplorerNodeDescriptor descriptor)
     {
-        var text = descriptor.LabelKey != null
-            ? ResolveText(_localize, descriptor.LabelKey, descriptor.Text)
-            : descriptor.Text;
+        string text;
+        if (descriptor.LabelKey != null && descriptor.LabelFormatArgument != null)
+        {
+            var format = ResolveText(_localize, descriptor.LabelKey, descriptor.DefaultLabelFormat ?? "{0}");
+            text = string.Format(CultureInfo.InvariantCulture, format, descriptor.LabelFormatArgument);
+        }
+        else if (descriptor.LabelKey != null)
+        {
+            text = ResolveText(_localize, descriptor.LabelKey, descriptor.Text);
+        }
+        else
+        {
+            text = descriptor.Text;
+        }
 
         var node = new ObjectExplorerNode(
             owner: this,
@@ -876,7 +911,9 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             databaseName: descriptor.DatabaseName ?? parent.DatabaseName,
             schemaName: descriptor.SchemaName ?? parent.SchemaName,
             objectName: descriptor.ObjectName ?? parent.ObjectName,
-            objectId: descriptor.ObjectId ?? parent.ObjectId);
+            objectId: descriptor.ObjectId ?? parent.ObjectId,
+            labelFormatArgument: descriptor.LabelFormatArgument,
+            defaultLabelFormat: descriptor.DefaultLabelFormat);
 
         if (descriptor.StaticChildren != null)
         {

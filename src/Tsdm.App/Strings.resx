@@ -1782,4 +1782,72 @@
     <value>(more items not shown; apply a filter)</value>
     <comment>Sentinel node shown at the end of an Object Explorer folder exceeding the child display limit (OE-001).</comment>
   </data>
+  <data name="ObjectExplorerSystemDatabases" xml:space="preserve">
+    <value>System Databases</value>
+    <comment>Subfolder under Databases containing master, model, msdb, and tempdb (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseSnapshots" xml:space="preserve">
+    <value>Database Snapshots</value>
+    <comment>Subfolder under Databases containing database snapshots (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerTables" xml:space="preserve">
+    <value>Tables</value>
+    <comment>Tables folder under a database in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerViews" xml:space="preserve">
+    <value>Views</value>
+    <comment>Views folder under a database in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerSynonyms" xml:space="preserve">
+    <value>Synonyms</value>
+    <comment>Synonyms folder under a database in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerProgrammability" xml:space="preserve">
+    <value>Programmability</value>
+    <comment>Programmability folder under a database in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerStorage" xml:space="preserve">
+    <value>Storage</value>
+    <comment>Storage folder under a database in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseOffline" xml:space="preserve">
+    <value>{0} (Offline)</value>
+    <comment>Object Explorer database node text when the database is offline (OE-002). {0} is the database name.</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseReadOnly" xml:space="preserve">
+    <value>{0} (Read-Only)</value>
+    <comment>Object Explorer database node text when the database is read-only (OE-002). {0} is the database name.</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseRestoring" xml:space="preserve">
+    <value>{0} (Restoring...)</value>
+    <comment>Object Explorer database node text when the database is restoring (OE-002). {0} is the database name.</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseRecovering" xml:space="preserve">
+    <value>{0} (Recovering...)</value>
+    <comment>Object Explorer database node text when the database is recovering (OE-002). {0} is the database name.</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseRecoveryPending" xml:space="preserve">
+    <value>{0} (Recovery Pending)</value>
+    <comment>Object Explorer database node text when database recovery is pending (OE-002). {0} is the database name.</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseSingleUser" xml:space="preserve">
+    <value>{0} (Single User)</value>
+    <comment>Object Explorer database node text when the database is in single-user mode (OE-002). {0} is the database name.</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseRestrictedUser" xml:space="preserve">
+    <value>{0} (Restricted User)</value>
+    <comment>Object Explorer database node text when the database is in restricted-user mode (OE-002). {0} is the database name.</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseEmergency" xml:space="preserve">
+    <value>{0} (Emergency)</value>
+    <comment>Object Explorer database node text when the database is in emergency mode (OE-002). {0} is the database name.</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseSuspect" xml:space="preserve">
+    <value>{0} (Suspect)</value>
+    <comment>Object Explorer database node text when the database is marked suspect (OE-002). {0} is the database name.</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseCopying" xml:space="preserve">
+    <value>{0} (Copying...)</value>
+    <comment>Object Explorer database node text when the database is copying (OE-002). {0} is the database name.</comment>
+  </data>
 </root>
