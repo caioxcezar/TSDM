@@ -57,15 +57,41 @@ public class BatchTests
     [Fact]
     public async Task D5_StreamsMessagesBeforeWaitAndPreservesServerErrorFields()
     {
+        // SQL Server can end WAITFOR early under worker pressure. Hold an applock until the
+        // streamed notice arrives so the test proves streaming without relying on wall-clock timing.
+        using var blocker = await OpenFixture(15417);
+        using var transaction = blocker.BeginTransaction();
+        using var acquire = blocker.CreateCommand();
+        acquire.Transaction = transaction;
+        var resource = $"TSDM_D5_Stream_{Guid.NewGuid():N}";
+        acquire.CommandText = $"""
+            DECLARE @result int;
+            EXEC @result = sys.sp_getapplock @Resource = N'{resource}',
+                @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
+            SELECT @result;
+            """;
+        Assert.Equal(0, await acquire.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+
         using var connection = await OpenFixture(15417);
         List<BatchEvent> events = [];
-        var timer = Stopwatch.StartNew();
-        TimeSpan? noticeTime = null;
-        await SqlBatchExecutor.ExecuteAsync(connection, Fixture("D5"), item =>
+        var noticeArrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sql = Fixture("D5").Replace(
+            "WAITFOR DELAY '00:00:02';",
+            $"EXEC sys.sp_getapplock @Resource = N'{resource}', @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 30000;",
+            StringComparison.Ordinal);
+        Assert.Contains(resource, sql, StringComparison.Ordinal);
+
+        var execution = SqlBatchExecutor.ExecuteAsync(connection, sql, item =>
         {
             events.Add(item);
-            if (item is Diagnostic { Text: "notice" }) noticeTime = timer.Elapsed;
+            if (item is Diagnostic { Text: "notice" }) noticeArrived.TrySetResult();
         }, TestContext.Current.CancellationToken);
+
+        await noticeArrived.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.False(execution.IsCompleted);
+        await transaction.RollbackAsync(TestContext.Current.CancellationToken);
+        await execution;
+
         Assert.Collection(events,
             item => Assert.Equal(new Diagnostic(0, 0, 1, 2, null, "hello"), item),
             item => CheckColumns(item, 0, "a"),
@@ -75,7 +101,6 @@ public class BatchTests
             item => Assert.Equal(new Diagnostic(50000, 0, 2, 4, null, "notice"), item),
             item => Assert.Equal(new Diagnostic(50000, 16, 3, 1, "#bad", "bad"), item),
             item => Assert.Equal(new BatchEnd(false), item));
-        Assert.True(timer.Elapsed - noticeTime >= TimeSpan.FromSeconds(1));
 
         List<BatchEvent> next = [];
         await SqlBatchExecutor.ExecuteAsync(connection, "PRINT 'next'", next.Add, TestContext.Current.CancellationToken);

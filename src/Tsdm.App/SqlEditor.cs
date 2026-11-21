@@ -60,7 +60,8 @@ internal sealed class SqlEditor : TextEditor
         TextArea.Caret.PositionChanged += (_, _) => _delimiterHighlight.Show(null);
         TextChanged += (_, _) => _delimiterHighlight.Show(null);
         DocumentChanged += (_, _) => _delimiterHighlight.Show(null);
-        TextArea.AddHandler(KeyDownEvent, JumpToDelimiter, RoutingStrategies.Tunnel);
+        TextArea.AddHandler(KeyDownEvent, HandleEditorKeyDown, RoutingStrategies.Tunnel);
+        RemoveConflictingKeyBindings();
 
         ApplyOptions(EditorOptions.Default);
         TextArea.TextEntering += BeginTyping;
@@ -149,6 +150,12 @@ internal sealed class SqlEditor : TextEditor
         focus.Register("Paste", Paste, () => CanPaste);
         focus.Register("Delete", Delete, () => CanDelete);
         focus.Register("SelectAll", SelectAll, () => CanSelectAll);
+        focus.Register("CommentSelection", CommentSelection, () => CanEdit);
+        focus.Register("UncommentSelection", UncommentSelection, () => CanEdit);
+        focus.Register("IncreaseIndent", IncreaseIndent, () => CanEdit);
+        focus.Register("DecreaseIndent", DecreaseIndent, () => CanEdit);
+        focus.Register("Uppercase", MakeUppercase, () => CanEdit);
+        focus.Register("Lowercase", MakeLowercase, () => CanEdit);
         TextArea.SelectionChanged += (_, _) => refresh();
         TextChanged += (_, _) => refresh();
         DocumentChanged += (_, _) => refresh();
@@ -257,6 +264,193 @@ internal sealed class SqlEditor : TextEditor
         var end = Math.Min(line.EndOffset, CaretOffset + 6);
         if (SqlDelimiterMatcher.MayHaveCompletedDelimiter(Document.GetText(start, end - start), CaretOffset - start))
             _delimiterHighlight.Show(SqlDelimiterMatcher.FindAtTypedCharacter(Text, CaretOffset - 1, _batchSeparator));
+    }
+
+    private bool CanEdit => !IsReadOnly && Document != null;
+
+    /// <summary>QE-002 §7: comments every line touched by the selection (or the caret line) as one undo step.</summary>
+    internal void CommentSelection() =>
+        ApplyLineTransform(lines => SqlTextTransforms.CommentLines(lines, EditorOptions.TabSize));
+
+    /// <summary>QE-002 §7: removes one leading <c>--</c> from each touched line that has one, as one undo step.</summary>
+    internal void UncommentSelection() =>
+        ApplyLineTransform(lines => SqlTextTransforms.UncommentLines(lines));
+
+    /// <summary>QE-002 §7: shifts every touched line right by one indent unit as one undo step.</summary>
+    internal void IncreaseIndent() =>
+        ApplyLineTransform(lines => SqlTextTransforms.IncreaseIndent(lines, EditorOptions));
+
+    /// <summary>QE-002 §7: shifts every touched line left by up to one indent unit as one undo step.</summary>
+    internal void DecreaseIndent() =>
+        ApplyLineTransform(lines => SqlTextTransforms.DecreaseIndent(lines, EditorOptions));
+
+    /// <summary>QE-002 §7: converts the selected text to uppercase as one undo step.</summary>
+    internal void MakeUppercase() => TransformSelectionCase(toUpper: true);
+
+    /// <summary>QE-002 §7: converts the selected text to lowercase as one undo step.</summary>
+    internal void MakeLowercase() => TransformSelectionCase(toUpper: false);
+
+    private void ApplyLineTransform(Func<IReadOnlyList<TextLineSpan>, IReadOnlyList<TextEdit>> transform)
+    {
+        if (!CanEdit || Document is not { } document)
+            return;
+
+        var selection = TextArea.Selection;
+        var (firstLine, lastLine) = ResolveTouchedLines(selection);
+        var lines = new List<TextLineSpan>(lastLine - firstLine + 1);
+        for (var number = firstLine; number <= lastLine; number++)
+        {
+            var docLine = document.GetLineByNumber(number);
+            lines.Add(new TextLineSpan(docLine.Offset, document.GetText(docLine.Offset, docLine.Length)));
+        }
+
+        var edits = transform(lines);
+        if (edits.Count == 0)
+            return;
+
+        ApplyEdits(edits, selection);
+    }
+
+    private void TransformSelectionCase(bool toUpper)
+    {
+        if (!CanEdit || Document is not { } document)
+            return;
+
+        var selection = TextArea.Selection;
+        if (selection.IsEmpty)
+            return;
+
+        var segments = selection.Segments
+            .OrderBy(segment => segment.StartOffset)
+            .Select(segment => new TextSegmentSpan(segment.StartOffset, document.GetText(segment.StartOffset, segment.Length)))
+            .ToArray();
+
+        var edits = SqlTextTransforms.TransformCase(segments, toUpper);
+        if (edits.Count == 0)
+            return;
+
+        ApplyEdits(edits, selection);
+    }
+
+    private (int FirstLine, int LastLine) ResolveTouchedLines(Selection selection)
+    {
+        var document = Document!;
+        if (selection.IsEmpty)
+        {
+            var line = TextArea.Caret.Line;
+            return (line, line);
+        }
+
+        if (selection is RectangleSelection)
+        {
+            var start = Math.Min(selection.StartPosition.Line, selection.EndPosition.Line);
+            var end = Math.Max(selection.StartPosition.Line, selection.EndPosition.Line);
+            return (start, end);
+        }
+
+        var segment = selection.SurroundingSegment;
+        var startLine = document.GetLineByOffset(segment.Offset).LineNumber;
+        var endDocLine = document.GetLineByOffset(segment.EndOffset);
+        return SqlTextTransforms.TouchedLineRange(
+            startLine, endDocLine.LineNumber, segment.Length, endDocLine.Offset, segment.EndOffset);
+    }
+
+    private void ApplyEdits(IReadOnlyList<TextEdit> edits, Selection selection)
+    {
+        var document = Document!;
+        EndTyping();
+        _typing.Break();
+
+        var isEmpty = selection.IsEmpty;
+        var isRectangle = selection is RectangleSelection;
+        var caretOffset = CaretOffset;
+        int startOffset = 0, endOffset = 0;
+        var reversed = false;
+        TextViewPosition rectStart = default, rectEnd = default;
+        if (!isEmpty)
+        {
+            if (isRectangle)
+            {
+                rectStart = selection.StartPosition;
+                rectEnd = selection.EndPosition;
+            }
+            else
+            {
+                var segment = selection.SurroundingSegment;
+                startOffset = segment.Offset;
+                endOffset = segment.EndOffset;
+                reversed = selection.StartPosition.Location > selection.EndPosition.Location;
+            }
+        }
+
+        document.BeginUpdate();
+        try
+        {
+            for (var i = edits.Count - 1; i >= 0; i--)
+            {
+                var edit = edits[i];
+                document.Replace(edit.Offset, edit.Length, edit.Replacement);
+            }
+        }
+        finally
+        {
+            document.EndUpdate();
+        }
+
+        if (isEmpty)
+        {
+            var nextCaret = Math.Clamp(
+                SqlTextTransforms.AdjustOffset(caretOffset, edits, shiftAtInsertionStart: true),
+                0, document.TextLength);
+            TextArea.ClearSelection();
+            CaretOffset = nextCaret;
+        }
+        else if (isRectangle)
+        {
+            TextArea.Selection = new RectangleSelection(TextArea, rectStart, rectEnd);
+        }
+        else
+        {
+            var nextStart = Math.Clamp(
+                SqlTextTransforms.AdjustOffset(startOffset, edits, shiftAtInsertionStart: false),
+                0, document.TextLength);
+            var nextEnd = Math.Clamp(
+                SqlTextTransforms.AdjustOffset(endOffset, edits, shiftAtInsertionStart: true),
+                nextStart, document.TextLength);
+            TextArea.Selection = Selection.Create(TextArea, reversed ? nextEnd : nextStart, reversed ? nextStart : nextEnd);
+            CaretOffset = reversed ? nextStart : nextEnd;
+        }
+    }
+
+    private void RemoveConflictingKeyBindings()
+    {
+        // Let MainWindow / S-21 command bindings handle Ctrl+Shift+U/L instead of AvaloniaEdit defaults.
+        var bindings = TextArea.DefaultInputHandler.Editing.KeyBindings;
+        foreach (var binding in bindings.Where(binding =>
+            binding.Gesture is { KeyModifiers: KeyModifiers.Control | KeyModifiers.Shift, Key: Key.U or Key.L }).ToArray())
+            bindings.Remove(binding);
+    }
+
+    private void HandleEditorKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (CanEdit && e.Key == Key.Tab)
+        {
+            if (e.KeyModifiers == KeyModifiers.Shift)
+            {
+                DecreaseIndent();
+                e.Handled = true;
+                return;
+            }
+            if (e.KeyModifiers == KeyModifiers.None && !TextArea.Selection.IsEmpty &&
+                TextArea.Selection.StartPosition.Line != TextArea.Selection.EndPosition.Line)
+            {
+                IncreaseIndent();
+                e.Handled = true;
+                return;
+            }
+        }
+
+        JumpToDelimiter(sender, e);
     }
 
     private void JumpToDelimiter(object? sender, KeyEventArgs e)

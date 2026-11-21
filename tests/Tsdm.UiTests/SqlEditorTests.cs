@@ -23,6 +23,198 @@ namespace Tsdm.UiTests;
 public class SqlEditorTests(ITestOutputHelper output)
 {
     [AvaloniaFact]
+    public void QE002_5_CommentAndUncommentThreeSelectedLinesAreSingleUndoSteps()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+            Assert.True(editor.TextArea.IsFocused);
+
+            const string original = "SELECT 1\nFROM dbo.Orders\nWHERE id = 1\nORDER BY id";
+            editor.Text = original;
+            // Select lines 1-3 ending at column 0 of line 4: line 4 must not be touched.
+            var line4Offset = editor.Document.GetLineByNumber(4).Offset;
+            editor.Select(0, line4Offset);
+            Dispatcher.UIThread.RunJobs();
+
+            window.Commands["CommentSelection"].Execute(null);
+            const string commented = "--SELECT 1\n--FROM dbo.Orders\n--WHERE id = 1\nORDER BY id";
+            Assert.Equal(commented, editor.Text);
+
+            // Commenting all three lines is a single undo step.
+            Assert.True(editor.Undo());
+            Assert.Equal(original, editor.Text);
+            Assert.True(editor.Redo());
+            Assert.Equal(commented, editor.Text);
+
+            // Uncommenting removes the prefix from all three lines in one undo step.
+            window.Commands["UncommentSelection"].Execute(null);
+            Assert.Equal(original, editor.Text);
+            Assert.True(editor.Undo());
+            Assert.Equal(commented, editor.Text);
+
+            // An editing command breaks any preceding typing undo burst.
+            editor.Text = string.Empty;
+            editor.Document.UndoStack.ClearAll();
+            foreach (var ch in "SELECT")
+                window.KeyTextInput(ch.ToString());
+            Dispatcher.UIThread.RunJobs();
+            window.Commands["CommentSelection"].Execute(null);
+            Assert.Equal("--SELECT", editor.Text);
+            Assert.True(editor.Undo());
+            Assert.Equal("SELECT", editor.Text);
+            Assert.True(editor.Undo());
+            Assert.Equal(string.Empty, editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_5_CommentWithoutSelectionAffectsCaretLineAndUncommentIgnoresBlockComments()
+    {
+        var (window, editor) = ShowFocusedEditor("    SELECT 1\n/* block */ SELECT 2");
+        try
+        {
+            editor.CaretOffset = 6;
+            editor.CommentSelection();
+            Assert.Equal("    --SELECT 1\n/* block */ SELECT 2", editor.Text);
+
+            editor.SelectAll();
+            editor.UncommentSelection();
+            Assert.Equal("    SELECT 1\n/* block */ SELECT 2", editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_6_IncreaseAndDecreaseIndentShiftSelectedLinesViaCommandsAndTabKeys()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+
+            const string original = "SELECT 1\nFROM dbo.T\nWHERE x = 1\nORDER BY x";
+            editor.Text = original;
+            editor.Select(0, editor.Document.GetLineByNumber(4).Offset);
+            Dispatcher.UIThread.RunJobs();
+
+            // Default Keep tabs (4/4): IncreaseIndent command adds one tab to lines 1-3.
+            window.Commands["IncreaseIndent"].Execute(null);
+            Assert.Equal("\tSELECT 1\n\tFROM dbo.T\n\tWHERE x = 1\nORDER BY x", editor.Text);
+
+            // Multi-line Tab adds another tab; single undo step reverts all 3 lines at once.
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, "\t");
+            Assert.Equal("\t\tSELECT 1\n\t\tFROM dbo.T\n\t\tWHERE x = 1\nORDER BY x", editor.Text);
+            Assert.True(editor.Undo());
+            Assert.Equal("\tSELECT 1\n\tFROM dbo.T\n\tWHERE x = 1\nORDER BY x", editor.Text);
+
+            // Shift+Tab removes one indent unit across the selected lines.
+            window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
+            Assert.Equal(original, editor.Text);
+
+            // InsertSpaces with custom IndentSize = 2 shifts by 2 spaces.
+            editor.ApplyOptions(editor.EditorOptions with { InsertSpaces = true, IndentSize = 2, TabSize = 4 });
+            editor.Select(0, editor.Document.GetLineByNumber(3).EndOffset);
+            window.Commands["IncreaseIndent"].Execute(null);
+            Assert.Equal("  SELECT 1\n  FROM dbo.T\n  WHERE x = 1\nORDER BY x", editor.Text);
+            window.Commands["DecreaseIndent"].Execute(null);
+            Assert.Equal(original, editor.Text);
+
+            // Tab with no selection inserts spaces/tab according to options.
+            editor.ApplyOptions(EditorOptions.Default);
+            editor.Text = "SELECT";
+            editor.CaretOffset = 0;
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, "\t");
+            Assert.Equal("\tSELECT", editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_UppercaseAndLowercaseTransformSelectionViaCommandsAndShortcuts()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+
+            editor.Text = "select name\nfrom dbo.Orders";
+            editor.Select(0, 16);
+            Dispatcher.UIThread.RunJobs();
+
+            window.KeyPress(Key.U, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.U, null);
+            Assert.Equal("SELECT NAME\nFROM dbo.Orders", editor.Text);
+            Assert.Equal("SELECT NAME\nFROM", editor.SelectedText);
+
+            window.KeyPress(Key.L, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.L, null);
+            Assert.Equal("select name\nfrom dbo.Orders", editor.Text);
+            Assert.Equal("select name\nfrom", editor.SelectedText);
+
+            // Undo reverts the lowercase transform in one step.
+            Assert.True(editor.Undo());
+            Assert.Equal("SELECT NAME\nFROM dbo.Orders", editor.Text);
+
+            // With no selection, case commands are no-ops and push no undo entry.
+            editor.TextArea.ClearSelection();
+            editor.CaretOffset = 0;
+            window.Commands["Lowercase"].Execute(null);
+            Assert.Equal("SELECT NAME\nFROM dbo.Orders", editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_AdvancedEditingCommandsEnableOnlyWhenEditorHasFocus()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            string[] names =
+            [
+                "CommentSelection", "UncommentSelection",
+                "IncreaseIndent", "DecreaseIndent",
+                "Uppercase", "Lowercase"
+            ];
+            foreach (var name in names)
+                Assert.False(window.Commands[name].CanExecute(null), name);
+
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+            Assert.True(editor.TextArea.IsFocused);
+            foreach (var name in names)
+                Assert.True(window.Commands[name].CanExecute(null), name);
+
+            var view = Assert.IsType<QueryDocumentView>(editor.Parent);
+            view.ResultsVisible = true;
+            view.ResultsPane.ShowTabs(new ResultTabLayout(ResultTab.Messages, ResultTab.Messages));
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            view.Output.TextArea.Focus();
+            Dispatcher.UIThread.RunJobs();
+            foreach (var name in names)
+                Assert.False(window.Commands[name].CanExecute(null), name);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void QE002_8_EndConversationIsSkippedWhenHighlightingAndJumping()
     {
         const string text = "BEGIN\n    END CONVERSATION @handle;\nEND";

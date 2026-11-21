@@ -98,7 +98,13 @@ Then claim it: `gh issue edit <n> --add-assignee @me`.
   - `dotnet build -warnaserror`
   - `dotnet test` (unit + UI; integration too when the fixture is available)
   - `dotnet format --verify-no-changes`
-  - a quick launch of the app on X11 to confirm it starts and the feature is reachable
+  - a quick launch of the app on X11 to confirm it starts and the feature is reachable — always
+    bound GUI smoke launches with a timeout (e.g. `timeout 10s dotnet run --project src/Tsdm.App`)
+    and never leave the app running in the background
+- For UI screenshots, prefer capturing from `Tsdm.UiTests` or, if using a standalone Avalonia
+  `HeadlessUnitTestSession` harness, call `Environment.Exit(0)` immediately after saving the PNGs
+  and run the command under `timeout` (otherwise `HeadlessUnitTestSession` keeps a foreground thread
+  alive and hangs after writing the files).
 - If the CI workflow exists (F-09), make sure your changes keep it green.
 
 ## 5. Keep the docs true
@@ -123,6 +129,10 @@ Then claim it: `gh issue edit <n> --add-assignee @me`.
 - Leave the PR **ready for review. Do not merge.** The owner reviews and merges.
 
 ## Finish
+Before ending your turn, check your active background tasks and terminate any that are still
+running (leftover X11 launches, screenshot harnesses, or stalled runners). Non-interactive (`-p`)
+sessions cannot exit while background tasks remain alive.
+
 Report:
 - the issue, branch and PR link
 - which criteria are automated and which are manual

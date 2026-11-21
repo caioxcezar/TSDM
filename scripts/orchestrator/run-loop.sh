@@ -6,8 +6,11 @@ cd "$REPO_DIR"
 
 LOCK_FILE="/tmp/tsdm-agy-orchestrator.lock"
 LOG_DIR="$REPO_DIR/.orchestrator/logs"
-MAX_CYCLES="${MAX_CYCLES:-5}"         # Limite de issues por execução
-MAX_CI_RETRIES="${MAX_CI_RETRIES:-2}" # Tentativas de correção se o CI falhar
+MAX_CYCLES="${MAX_CYCLES:-5}"               # Limite de issues por execução
+MAX_CI_RETRIES="${MAX_CI_RETRIES:-2}"       # Tentativas de correção se o CI falhar
+AGENT_TIMEOUT="${AGENT_TIMEOUT:-45m}"       # Timeout do agente executor
+CI_FIX_TIMEOUT="${CI_FIX_TIMEOUT:-30m}"     # Timeout do agente de correção de CI
+REVIEWER_TIMEOUT="${REVIEWER_TIMEOUT:-15m}" # Timeout do agente revisor
 
 mkdir -p "$LOG_DIR"
 
@@ -28,10 +31,21 @@ run_agent() {
   local role="$1"
   local prompt="$2"
   local log_file="$3"
+  local timeout_dur="${4:-$AGENT_TIMEOUT}"
 
-  echo "[$(date '+%H:%M:%S')] Iniciando agente ($role)..."
-  agy -p "$prompt" 2>&1 | tee "$log_file"
-  local exit_code=${PIPESTATUS[0]}
+  echo "[$(date '+%H:%M:%S')] Iniciando agente ($role, timeout=$timeout_dur)..."
+  local exit_code=0
+  if timeout --kill-after=30s "$timeout_dur" agy -p "$prompt" 2>&1 | tee "$log_file"; then
+    exit_code=0
+  else
+    exit_code=${PIPESTATUS[0]}
+  fi
+
+  if [[ "$exit_code" -eq 124 || "$exit_code" -eq 137 ]]; then
+    echo "[$(date '+%H:%M:%S')] [AVISO] Agente ($role) atingiu o timeout ($timeout_dur) e foi encerrado (exit=$exit_code)."
+    return 0
+  fi
+
   echo "[$(date '+%H:%M:%S')] Agente ($role) finalizado (exit=$exit_code)."
   return $exit_code
 }
@@ -65,8 +79,9 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
   if [[ -z "$EXISTING_PR" ]]; then
     EXEC_LOG="$LOG_DIR/cycle-${cycle}-executor.log"
     run_agent "executor" \
-      "Read docs/agent-workflow.md and carry out the task it describes. When finished and the PR is open, exit immediately." \
-      "$EXEC_LOG"
+      "Read docs/agent-workflow.md and carry out the task it describes. Stop all background tasks before finishing. When finished and the PR is open, exit immediately." \
+      "$EXEC_LOG" \
+      "$AGENT_TIMEOUT"
   else
     echo "[INFO] PR #$EXISTING_PR já estava aberto. Retomando fluxo a partir dele."
   fi
@@ -108,8 +123,9 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
 
     FIX_LOG="$LOG_DIR/cycle-${cycle}-ci-fix-pr-${PR_NUMBER}-attempt-${attempt}.log"
     run_agent "ci-fixer" \
-      "CI failed on open PR #$PR_NUMBER (branch $PR_BRANCH). Inspect the failing checks with 'gh pr checks $PR_NUMBER' and 'gh run view --log-failed', fix the root cause following docs/agent-workflow.md, run local verification, commit and push to $PR_BRANCH, then exit immediately." \
-      "$FIX_LOG"
+      "CI failed on open PR #$PR_NUMBER (branch $PR_BRANCH). Inspect the failing checks with 'gh pr checks $PR_NUMBER' and 'gh run view --log-failed', fix the root cause following docs/agent-workflow.md, run local verification, commit and push to $PR_BRANCH, stop all background tasks, then exit immediately." \
+      "$FIX_LOG" \
+      "$CI_FIX_TIMEOUT"
   done
 
   if [[ "$ci_passed" != true ]]; then
@@ -123,8 +139,9 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
   # Inicia novo agente para revisar e aprovar/mergear o PR
   REV_LOG="$LOG_DIR/cycle-${cycle}-reviewer-pr-${PR_NUMBER}.log"
   run_agent "reviewer" \
-    "Read docs/agent-reviewer.md and carry out the review for PR #$PR_NUMBER. Exit immediately after posting the review/merge." \
-    "$REV_LOG"
+    "Read docs/agent-reviewer.md and carry out the review for PR #$PR_NUMBER. Stop all background tasks and exit immediately after posting the review/merge." \
+    "$REV_LOG" \
+    "$REVIEWER_TIMEOUT"
 
   # Verifica se o PR foi realmente mergeado/fechado
   STILL_OPEN=$(gh pr view "$PR_NUMBER" --json state --jq '.state')
