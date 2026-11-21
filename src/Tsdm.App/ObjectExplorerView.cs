@@ -22,6 +22,15 @@ internal sealed class ObjectExplorerView : DockPanel
     private static readonly FuncValueConverter<ObjectExplorerNodeKind, IImage> IconConverter =
         new(ObjectExplorerIconAssets.ImageFor);
 
+    internal static readonly AttachedProperty<bool> HasExpanderProperty =
+        AvaloniaProperty.RegisterAttached<ObjectExplorerView, TreeViewItem, bool>("HasExpander");
+
+    static ObjectExplorerView()
+    {
+        HasExpanderProperty.Changed.AddClassHandler<TreeViewItem>((item, args) =>
+            item.Classes.Set("hasExpander", args.NewValue is true));
+    }
+
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
     private readonly ObjectExplorerModel _model;
@@ -142,7 +151,11 @@ internal sealed class ObjectExplorerView : DockPanel
             Setters =
             {
                 new Setter(TreeViewItem.IsExpandedProperty,
-                    new Binding(nameof(ObjectExplorerNode.IsExpanded)) { Mode = BindingMode.TwoWay })
+                    new Binding(nameof(ObjectExplorerNode.IsExpanded)) { Mode = BindingMode.TwoWay }),
+                new Setter(HasExpanderProperty,
+                    new Binding(nameof(ObjectExplorerNode.ShowExpander))),
+                new Setter(AutomationProperties.NameProperty,
+                    new Binding(nameof(ObjectExplorerNode.Text)))
             }
         });
 
@@ -165,7 +178,7 @@ internal sealed class ObjectExplorerView : DockPanel
         {
             if (args.Source is Visual source &&
                 source.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext is ObjectExplorerNode node &&
-                node.Children.Count > 0)
+                node.ShowExpander)
             {
                 node.IsExpanded = !node.IsExpanded;
                 args.Handled = true;
@@ -184,9 +197,21 @@ internal sealed class ObjectExplorerView : DockPanel
                 }
             }
             else if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.None &&
-                _model.SelectedNode is { Children.Count: > 0 } selected)
+                _model.SelectedNode is { ShowExpander: true } selected)
             {
                 selected.IsExpanded = !selected.IsExpanded;
+                args.Handled = true;
+            }
+            else if (args.Key == Key.Right && args.KeyModifiers == KeyModifiers.None &&
+                _model.SelectedNode is { ShowExpander: true, IsExpanded: false } expandNode)
+            {
+                expandNode.IsExpanded = true;
+                args.Handled = true;
+            }
+            else if (args.Key == Key.Left && args.KeyModifiers == KeyModifiers.None &&
+                _model.SelectedNode is { IsExpanded: true } collapseNode)
+            {
+                collapseNode.IsExpanded = false;
                 args.Handled = true;
             }
         };

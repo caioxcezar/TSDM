@@ -82,8 +82,19 @@ public sealed class MainWindow : Window
         host.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "DocumentWorkspace"));
         var shell = new DockPanel();
         var entra = new EntraSignIn();
+        Explorer.Dispatch = action =>
+        {
+            if (Dispatcher.UIThread.CheckAccess())
+                action();
+            else
+                Dispatcher.UIThread.Post(action);
+        };
+        Explorer.ApplyLocalization(key => language[key], language["ObjectExplorerServerNode"]);
+        Explorer.LoadFailed += ExplorerLoadFailed;
+
         Commands.Global.Register("ConnectObjectExplorer", OpenConnectMenu);
         Commands.Global.Register("DisconnectObjectExplorer", DisconnectExplorerServer, () => Explorer.CanDisconnect);
+        Commands.Global.Register("StopObjectExplorer", Explorer.StopAll, () => Explorer.CanStop);
         Commands.Global.Register("RefreshObjectExplorer", RefreshExplorerNode, () => Explorer.CanRefresh);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
@@ -436,6 +447,8 @@ public sealed class MainWindow : Window
         Closed += (_, _) =>
         {
             Explorer.PropertyChanged -= ExplorerStateChanged;
+            Explorer.LoadFailed -= ExplorerLoadFailed;
+            Explorer.StopAll();
             layout.ExitWindows.Execute(null);
             foreach (var document in documents?.VisibleDockables?.OfType<Document>() ?? [])
                 _ = document.GetValue(QueryDocument.StateProperty)?.CloseAsync();
@@ -501,21 +514,17 @@ public sealed class MainWindow : Window
         {
             if (Explorer.SelectedNode is not { } node)
                 return;
-            if (node != node.ServerRoot || node.Connection is not { } server)
+            await Explorer.RefreshNodeAsync(node);
+        }
+
+        async void ExplorerLoadFailed(ObjectExplorerNode node, Exception error)
+        {
+            if (error is not (DbException or CertificateValidationException
+                or EntraSignInException or InvalidOperationException or IOException))
                 return;
 
-            try
-            {
-                var facts = await server.RefreshFactsAsync(CancellationToken.None);
-                node.UpdateServerFacts(facts, language["ObjectExplorerServerNode"]);
-            }
-            catch (Exception error) when (error is DbException or CertificateValidationException
-                or EntraSignInException or InvalidOperationException or IOException)
-            {
-                node.MarkDisconnected();
-                await new ErrorDialog(language["ObjectExplorer"], language["ObjectExplorerQueryFailed"],
-                    OperationErrors.Capture(error)).ShowDialog(this);
-            }
+            await new ErrorDialog(language["ObjectExplorer"], language["ObjectExplorerQueryFailed"],
+                OperationErrors.Capture(error)).ShowDialog(this);
         }
 
         static async Task DisposeQuietlyAsync(IAsyncDisposable resource)

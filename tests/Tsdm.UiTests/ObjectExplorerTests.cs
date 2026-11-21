@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -333,6 +334,371 @@ public class ObjectExplorerTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public async Task OE001_1_StopBeforeFirstRow_KeepsChevronVisibleDiscardsLateCallbacksAndStartsFreshLoad()
+    {
+        ControlledServerSession? session = null;
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) =>
+            {
+                session = new ControlledServerSession(profile, "16.0.4135");
+                return Task.FromResult<IServerSession>(session);
+            }
+        };
+        window.Show();
+        try
+        {
+            Update(window);
+            await ConnectViaButton(window, FindButton(window, "ObjectExplorerConnect"), "srv01", "sa", "secret");
+            var tree = FindTree(window);
+            var databases = window.Explorer.Roots[0].Children[0];
+            var dbItem = FindTreeItem(tree, databases);
+            var chevron = FindChevron(dbItem);
+            var stopButton = FindButton(window, "ObjectExplorerStop");
+
+            Assert.True(chevron.IsVisible);
+            Assert.False(stopButton.IsEffectivelyEnabled);
+
+            // Expand Databases via the chevron.
+            PressButton(window, chevron);
+            Update(window);
+
+            var attempt1 = Assert.Single(session!.Requests);
+            Assert.Equal("Databases (expanding...)", databases.Text);
+            Assert.Empty(databases.Children);
+            Assert.True(chevron.IsVisible);
+            Assert.True(stopButton.IsEffectivelyEnabled);
+
+            // Stop before any row arrives.
+            PressButton(window, stopButton);
+            Update(window);
+
+            Assert.True(attempt1.CancellationToken.IsCancellationRequested);
+            Assert.False(stopButton.IsEffectivelyEnabled);
+            Assert.Equal("Databases", databases.Text);
+            Assert.False(databases.IsExpanded);
+            Assert.True(databases.ShowExpander);
+            Assert.True(chevron.IsVisible);
+
+            // Deliver old rows and completion after Stop: both are discarded.
+            attempt1.Emit(new ObjectExplorerNodeDescriptor("Database:Stale", "Stale", ObjectExplorerNodeKind.Database));
+            attempt1.Complete();
+            await attempt1.Task;
+            await FlushAsync(window);
+
+            Assert.Empty(databases.Children);
+            Assert.False(stopButton.IsEffectivelyEnabled);
+            Assert.True(databases.ShowExpander);
+            Assert.True(chevron.IsVisible);
+
+            // Expanding again (via Right arrow) starts a fresh load.
+            tree.SelectedItem = databases;
+            Assert.True(tree.Focus());
+            Update(window);
+            window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+            window.KeyRelease(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+            Update(window);
+
+            Assert.Equal(2, session.Requests.Count);
+            var attempt2 = session.Requests[1];
+            Assert.True(stopButton.IsEffectivelyEnabled);
+            Assert.Equal("Databases (expanding...)", databases.Text);
+
+            attempt2.Emit(new ObjectExplorerNodeDescriptor("Database:Sales", "Sales", ObjectExplorerNodeKind.Database));
+            attempt2.Complete();
+            await attempt2.Task;
+            await WaitUntilAsync(window, () => !databases.IsLoading);
+
+            Assert.False(stopButton.IsEffectivelyEnabled);
+            Assert.Equal("Databases", databases.Text);
+            Assert.Equal(["Sales"], databases.Children.Select(child => child.Text));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task OE001_5_ExpandingDatabasesRunsOneQueryShowsExpandingSuffixWithoutPlaceholderChild()
+    {
+        ControlledServerSession? session = null;
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) =>
+            {
+                session = new ControlledServerSession(profile, "16.0.4135");
+                return Task.FromResult<IServerSession>(session);
+            }
+        };
+        window.Show();
+        try
+        {
+            Update(window);
+            await ConnectViaButton(window, FindButton(window, "ObjectExplorerConnect"), "srv01", "sa", "secret");
+            var tree = FindTree(window);
+            var databases = window.Explorer.Roots[0].Children[0];
+            var dbItem = FindTreeItem(tree, databases);
+            var chevron = FindChevron(dbItem);
+
+            PressButton(window, chevron);
+            Update(window);
+
+            var request = Assert.Single(session!.Requests);
+            Assert.Equal("Databases (expanding...)", databases.Text);
+            Assert.Equal("Databases (expanding...)", AutomationProperties.GetName(dbItem));
+            Assert.Empty(databases.Children);
+            Assert.True(FindButton(window, "ObjectExplorerStop").IsEffectivelyEnabled);
+
+            request.Emit(new ObjectExplorerNodeDescriptor("Database:Sales", "Sales", ObjectExplorerNodeKind.Database));
+            request.Complete();
+            await request.Task;
+            await WaitUntilAsync(window, () => !databases.IsLoading);
+
+            Assert.Equal("Databases", databases.Text);
+            Assert.Equal(["Sales"], databases.Children.Select(child => child.Text));
+            Assert.False(FindButton(window, "ObjectExplorerStop").IsEffectivelyEnabled);
+
+            // Collapse and re-expand does not query again.
+            databases.IsExpanded = false;
+            Update(window);
+            databases.IsExpanded = true;
+            Update(window);
+            Assert.Single(session.Requests);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task OE001_6_StopDuringLongExpansionCancelsAndLeavesPartialList()
+    {
+        ControlledServerSession? session = null;
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) =>
+            {
+                session = new ControlledServerSession(profile, "16.0.4135");
+                return Task.FromResult<IServerSession>(session);
+            }
+        };
+        window.Show();
+        try
+        {
+            Update(window);
+            await ConnectViaButton(window, FindButton(window, "ObjectExplorerConnect"), "srv01", "sa", "secret");
+            var databases = window.Explorer.Roots[0].Children[0];
+            var stopButton = FindButton(window, "ObjectExplorerStop");
+
+            databases.IsExpanded = true;
+            Update(window);
+
+            var request = Assert.Single(session!.Requests);
+            request.Emit(new ObjectExplorerNodeDescriptor("Database:Alpha", "Alpha", ObjectExplorerNodeKind.Database));
+            request.Emit(new ObjectExplorerNodeDescriptor("Database:Beta", "Beta", ObjectExplorerNodeKind.Database));
+            Update(window);
+
+            PressButton(window, stopButton);
+            Update(window);
+
+            Assert.True(request.CancellationToken.IsCancellationRequested);
+            Assert.False(stopButton.IsEffectivelyEnabled);
+            Assert.True(databases.IsExpanded);
+            Assert.Equal(["Alpha", "Beta"], databases.Children.Select(child => child.Text));
+
+            // Rows arriving after Stop are ignored.
+            request.Emit(new ObjectExplorerNodeDescriptor("Database:Gamma", "Gamma", ObjectExplorerNodeKind.Database));
+            request.Cancel();
+            try { await request.Task; } catch (OperationCanceledException) { }
+            Update(window);
+
+            Assert.Equal(["Alpha", "Beta"], databases.Children.Select(child => child.Text));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task OE001_7_CreatingTableInQueryEditorDoesNotChangeTreeUntilRefreshOnTables()
+    {
+        var tables = new List<string> { "dbo.Customer" };
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                new CatalogBackedServerSession(profile, "16.0.4135", tables))
+        };
+        window.Show();
+        try
+        {
+            Update(window);
+            await ConnectViaButton(window, FindButton(window, "ObjectExplorerConnect"), "srv01", "sa", "secret");
+            var tree = FindTree(window);
+            var databases = window.Explorer.Roots[0].Children[0];
+            databases.IsExpanded = true;
+            Update(window);
+
+            var sales = Assert.Single(databases.Children, child => child.Text == "Sales");
+            sales.IsExpanded = true;
+            Update(window);
+
+            var tablesFolder = Assert.Single(sales.Children, child => child.Text == "Tables");
+            tablesFolder.IsExpanded = true;
+            Update(window);
+            Assert.Equal(["dbo.Customer"], tablesFolder.Children.Select(child => child.Text));
+
+            // Execute CREATE TABLE in a query editor connected to the same server.
+            var dock = FindDock(window);
+            window.Commands["NewQuery"].Execute(null);
+            Update(window);
+            var queryTab = Assert.IsType<Document>(dock.ActiveDockable);
+            var queryState = queryTab.GetValue(QueryDocument.StateProperty)!;
+            Assert.IsType<QueryDocumentView>(queryTab.Content).Editor.Text = "CREATE TABLE dbo.Orders (Id int);";
+            await queryState.ExecuteAsync();
+            Update(window);
+
+            // Tree does not change automatically.
+            Assert.Equal(["dbo.Customer"], tablesFolder.Children.Select(child => child.Text));
+
+            // Refresh on Tables shows the newly created table.
+            tree.SelectedItem = tablesFolder;
+            Update(window);
+            PressButton(window, FindButton(window, "ObjectExplorerRefresh"));
+            Update(window);
+
+            Assert.Equal(["dbo.Customer", "dbo.Orders"], tablesFolder.Children.Select(child => child.Text));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task OE001_8_F5OnFolderReloadsAndKeepsExpandedChildrenExpanded()
+    {
+        var tables = new List<string> { "dbo.Customer" };
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                new CatalogBackedServerSession(profile, "16.0.4135", tables, includeArchive: true))
+        };
+        window.Show();
+        try
+        {
+            Update(window);
+            await ConnectViaButton(window, FindButton(window, "ObjectExplorerConnect"), "srv01", "sa", "secret");
+            var tree = FindTree(window);
+            var databases = window.Explorer.Roots[0].Children[0];
+            databases.IsExpanded = true;
+            Update(window);
+
+            var sales = Assert.Single(databases.Children, child => child.Text == "Sales");
+            var archive = Assert.Single(databases.Children, child => child.Text == "Archive");
+            sales.IsExpanded = true;
+            Update(window);
+            var tablesFolder = Assert.Single(sales.Children, child => child.Text == "Tables");
+            tablesFolder.IsExpanded = true;
+            Update(window);
+            Assert.False(archive.IsExpanded);
+
+            tables.Add("dbo.Orders");
+            tree.SelectedItem = databases;
+            Assert.True(tree.Focus());
+            Update(window);
+
+            window.KeyPress(Key.F5, RawInputModifiers.None, PhysicalKey.F5, null);
+            window.KeyRelease(Key.F5, RawInputModifiers.None, PhysicalKey.F5, null);
+            Update(window);
+
+            var refreshedSales = Assert.Single(databases.Children, child => child.Text == "Sales");
+            var refreshedArchive = Assert.Single(databases.Children, child => child.Text == "Archive");
+            Assert.True(refreshedSales.IsExpanded);
+            Assert.False(refreshedArchive.IsExpanded);
+
+            var refreshedTables = Assert.Single(refreshedSales.Children, child => child.Text == "Tables");
+            Assert.True(refreshedTables.IsExpanded);
+            Assert.Equal(["dbo.Customer", "dbo.Orders"], refreshedTables.Children.Select(child => child.Text));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task OE002_1_RefreshDuringDelayedFirstLoad_ShowsOnlyRefreshedChildrenAndOnlyEmptyCurrentLoadHidesChevron()
+    {
+        ControlledServerSession? session = null;
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) =>
+            {
+                session = new ControlledServerSession(profile, "16.0.4135");
+                return Task.FromResult<IServerSession>(session);
+            }
+        };
+        window.Show();
+        try
+        {
+            Update(window);
+            await ConnectViaButton(window, FindButton(window, "ObjectExplorerConnect"), "srv01", "sa", "secret");
+            var tree = FindTree(window);
+            var databases = window.Explorer.Roots[0].Children[0];
+            var dbItem = FindTreeItem(tree, databases);
+            var dbChevron = FindChevron(dbItem);
+
+            // Start delayed first load on Databases.
+            databases.IsExpanded = true;
+            tree.SelectedItem = databases;
+            Update(window);
+            var firstAttempt = Assert.Single(session!.Requests);
+
+            // Trigger Refresh while the first load is still delayed.
+            PressButton(window, FindButton(window, "ObjectExplorerRefresh"));
+            Update(window);
+            Assert.Equal(2, session.Requests.Count);
+            var refreshedAttempt = session.Requests[1];
+
+            // Deliver old children and completion after Refresh: ignored.
+            firstAttempt.Emit(new ObjectExplorerNodeDescriptor("Database:OldDb", "OldDb", ObjectExplorerNodeKind.Database));
+            firstAttempt.Complete();
+            await firstAttempt.Task;
+            await FlushAsync(window);
+
+            Assert.Empty(databases.Children);
+            Assert.True(dbChevron.IsVisible);
+            Assert.True(FindButton(window, "ObjectExplorerStop").IsEffectivelyEnabled);
+
+            // Deliver refreshed children and completion: only refreshed children appear.
+            refreshedAttempt.Emit(new ObjectExplorerNodeDescriptor("Database:RefreshedDb", "RefreshedDb", ObjectExplorerNodeKind.Database));
+            refreshedAttempt.Complete();
+            await refreshedAttempt.Task;
+            await WaitUntilAsync(window, () => !databases.IsLoading);
+
+            Assert.Equal(["RefreshedDb"], databases.Children.Select(child => child.Text));
+            Assert.True(dbChevron.IsVisible);
+
+            // On an empty folder, an old empty completion must NOT hide the chevron; only the current empty load does.
+            var security = window.Explorer.Roots[0].Children[1];
+            var securityItem = FindTreeItem(tree, security);
+            var securityChevron = FindChevron(securityItem);
+            Assert.True(securityChevron.IsVisible);
+
+            security.IsExpanded = true;
+            tree.SelectedItem = security;
+            Update(window);
+            var emptyOld = session.Requests[^1];
+
+            PressButton(window, FindButton(window, "ObjectExplorerRefresh"));
+            Update(window);
+            var emptyCurrent = session.Requests[^1];
+
+            emptyOld.Complete();
+            await emptyOld.Task;
+            await FlushAsync(window);
+            Assert.True(security.ShowExpander);
+            Assert.True(securityChevron.IsVisible);
+
+            emptyCurrent.Complete();
+            await emptyCurrent.Task;
+            await WaitUntilAsync(window, () => !security.IsLoading);
+            Assert.False(security.ShowExpander);
+            Assert.False(security.IsExpanded);
+            Assert.False(securityChevron.IsVisible);
+        }
+        finally { window.Close(); }
+    }
+
     private static Task ConnectViaButton(MainWindow window, Button button, string server, string login, string password) =>
         ConnectViaCommand(window, () => PressButton(window, button), server, login, password);
 
@@ -366,6 +732,12 @@ public class ObjectExplorerTests
     private static Button FindButton(MainWindow window, string name) =>
         Assert.Single(window.GetVisualDescendants().OfType<Button>(), button => button.Name == name);
 
+    private static TreeViewItem FindTreeItem(TreeView tree, ObjectExplorerNode node) =>
+        Assert.Single(tree.GetVisualDescendants().OfType<TreeViewItem>(), item => ReferenceEquals(item.DataContext, node));
+
+    private static ToggleButton FindChevron(TreeViewItem item) =>
+        Assert.Single(item.GetVisualDescendants().OfType<ToggleButton>(), toggle => toggle.Name == "PART_ExpandCollapseChevron");
+
     private static DocumentDock FindDock(MainWindow window)
     {
         var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
@@ -393,6 +765,25 @@ public class ObjectExplorerTests
         window.MouseMove(center);
         window.MouseDown(center, MouseButton.Left);
         window.MouseUp(center, MouseButton.Left);
+    }
+
+    private static async Task FlushAsync(MainWindow window)
+    {
+        await Task.Delay(10);
+        Update(window);
+    }
+
+    private static async Task WaitUntilAsync(MainWindow window, Func<bool> condition)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!condition())
+        {
+            Update(window);
+            if (condition())
+                return;
+            await Task.Delay(5, timeout.Token);
+        }
+        Update(window);
     }
 
     private static void Update(MainWindow window)
@@ -466,5 +857,165 @@ public class ObjectExplorerTests
             Disposed = true;
             return ValueTask.CompletedTask;
         }
+    }
+
+    private sealed class ControlledLoadRequest(
+        ObjectExplorerNode node,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken)
+    {
+        private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ObjectExplorerNode Node => node;
+        public CancellationToken CancellationToken => cancellationToken;
+        public Task Task => _completion.Task;
+
+        public void Emit(ObjectExplorerNodeDescriptor descriptor) => onChild(descriptor);
+        public void Complete() => _completion.TrySetResult();
+        public void Cancel() => _completion.TrySetCanceled(cancellationToken);
+    }
+
+    private sealed class ControlledServerSession : IServerSession
+    {
+        private int _nextSpid = 61;
+
+        public ControlledServerSession(ConnectionProfile profile, string version)
+        {
+            Profile = profile;
+            Facts = new ServerFacts(profile.Server, version, profile.Login, Database: "master");
+        }
+
+        public ConnectionProfile Profile { get; }
+        public ServerFacts Facts { get; }
+        public List<ControlledLoadRequest> Requests { get; } = [];
+
+        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Facts);
+
+        public Task LoadChildrenAsync(
+            ObjectExplorerNode node,
+            Action<ObjectExplorerNodeDescriptor> onChild,
+            CancellationToken cancellationToken = default)
+        {
+            var request = new ControlledLoadRequest(node, onChild, cancellationToken);
+            Requests.Add(request);
+            return request.Task;
+        }
+
+        public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IQuerySession>(new FakeQuerySession(Profile.Server, Profile.Login, _nextSpid++));
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class CatalogBackedServerSession : IServerSession
+    {
+        private readonly List<string> _tables;
+        private readonly bool _includeArchive;
+        private int _nextSpid = 71;
+
+        public CatalogBackedServerSession(ConnectionProfile profile, string version, List<string> tables, bool includeArchive = false)
+        {
+            Profile = profile;
+            Facts = new ServerFacts(profile.Server, version, profile.Login, Database: "master");
+            _tables = tables;
+            _includeArchive = includeArchive;
+        }
+
+        public ConnectionProfile Profile { get; }
+        public ServerFacts Facts { get; }
+
+        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Facts);
+
+        public Task LoadChildrenAsync(
+            ObjectExplorerNode node,
+            Action<ObjectExplorerNodeDescriptor> onChild,
+            CancellationToken cancellationToken = default)
+        {
+            if (node.FolderKind == ObjectExplorerFolderKind.Databases)
+            {
+                onChild(new ObjectExplorerNodeDescriptor(
+                    Key: "Database:Sales",
+                    Text: "Sales",
+                    Kind: ObjectExplorerNodeKind.Database,
+                    FolderKind: ObjectExplorerFolderKind.Database,
+                    DatabaseName: "Sales",
+                    StaticChildren:
+                    [
+                        new ObjectExplorerNodeDescriptor(
+                            Key: "Folder:Tables",
+                            Text: "Tables",
+                            Kind: ObjectExplorerNodeKind.Folder,
+                            FolderKind: ObjectExplorerFolderKind.Tables,
+                            HasLazyChildren: true,
+                            SupportsFiltering: true,
+                            DatabaseName: "Sales")
+                    ]));
+                if (_includeArchive)
+                {
+                    onChild(new ObjectExplorerNodeDescriptor(
+                        Key: "Database:Archive",
+                        Text: "Archive",
+                        Kind: ObjectExplorerNodeKind.Database,
+                        FolderKind: ObjectExplorerFolderKind.Database,
+                        DatabaseName: "Archive",
+                        StaticChildren:
+                        [
+                            new ObjectExplorerNodeDescriptor(
+                                Key: "Folder:Tables",
+                                Text: "Tables",
+                                Kind: ObjectExplorerNodeKind.Folder,
+                                FolderKind: ObjectExplorerFolderKind.Tables,
+                                HasLazyChildren: true,
+                                SupportsFiltering: true,
+                                DatabaseName: "Archive")
+                        ]));
+                }
+            }
+            else if (node.FolderKind == ObjectExplorerFolderKind.Tables)
+            {
+                foreach (var table in _tables)
+                {
+                    onChild(new ObjectExplorerNodeDescriptor(
+                        Key: $"Table:{table}",
+                        Text: table,
+                        Kind: ObjectExplorerNodeKind.Table,
+                        DatabaseName: node.DatabaseName));
+                }
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IQuerySession>(new CatalogQuerySession(Profile.Server, Profile.Login, _nextSpid++, _tables));
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class CatalogQuerySession(string server, string login, int spid, List<string> tables) : IQuerySession
+    {
+        public string Server => server;
+        public string Login => login;
+        public int Spid => spid;
+        public string Database => "Sales";
+
+        public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IQuerySession>(new CatalogQuerySession(server, login, spid + 1, tables));
+
+        public Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
+            CancellationToken cancellationToken = default)
+        {
+            if (sql.Contains("CREATE TABLE dbo.Orders", StringComparison.OrdinalIgnoreCase) &&
+                !tables.Contains("dbo.Orders"))
+            {
+                tables.Add("dbo.Orders");
+            }
+            receive(new BatchEvent.BatchEnd(true));
+            return Task.FromResult(new BatchResult(BatchOutcome.Succeeded, true));
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

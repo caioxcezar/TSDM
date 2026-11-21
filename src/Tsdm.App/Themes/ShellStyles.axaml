@@ -175,6 +175,18 @@
     <Setter Property="MinHeight" Value="{DynamicResource TreeRowHeight}" />
     <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
   </Style>
+  <Style Selector="TreeViewItem:empty /template/ ToggleButton#PART_ExpandCollapseChevron">
+    <Setter Property="IsVisible" Value="False" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+  <Style Selector="TreeViewItem.hasExpander:empty /template/ ToggleButton#PART_ExpandCollapseChevron">
+    <Setter Property="IsVisible" Value="True" />
+    <Setter Property="IsHitTestVisible" Value="True" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="TreeViewItem.hasExpander:empty /template/ Border#PART_ExpandCollapseChevronContainer">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
   <Style Selector="ScrollBar /template/ Thumb#PART_Thumb">
     <Setter Property="Background" Value="{DynamicResource ScrollThumbBrush}" />
   </Style>

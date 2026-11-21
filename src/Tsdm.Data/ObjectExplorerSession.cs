@@ -25,6 +25,12 @@ public sealed class ObjectExplorerSession : IServerSession
                IS_SRVROLEMEMBER('sysadmin') AS is_sysadmin;
         """;
 
+    internal const string DatabasesSql = """
+        SELECT name
+        FROM sys.databases
+        ORDER BY name;
+        """;
+
     private readonly Func<CancellationToken, Task<SqlConnection>> _openPooled;
     private readonly Func<CancellationToken, Task<SqlConnection>> _openQuery;
     private string? _pooledConnectionString;
@@ -74,6 +80,83 @@ public sealed class ObjectExplorerSession : IServerSession
         if (!string.IsNullOrEmpty(connectionString))
             _pooledConnectionString = connectionString;
         return facts;
+    }
+
+    public Task LoadChildrenAsync(
+        ObjectExplorerNode node,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(onChild);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        // Minimal O-02 Databases loader so expanding Databases runs one pooled query;
+        // O-03 replaces this with System Databases, Database Snapshots, state suffixes, and database folders.
+        return node.FolderKind == ObjectExplorerFolderKind.Databases
+            ? StreamQueryAsync(
+                DatabasesSql,
+                reader =>
+                {
+                    var name = ReadString(reader, 0);
+                    return new ObjectExplorerNodeDescriptor(
+                        Key: $"Database:{name}",
+                        Text: name,
+                        Kind: ObjectExplorerNodeKind.Database,
+                        FolderKind: ObjectExplorerFolderKind.Database,
+                        DatabaseName: name);
+                },
+                onChild,
+                cancellationToken)
+            : Task.CompletedTask;
+    }
+
+    /// <summary>Executes one metadata query on a pooled connection and streams each row to
+    /// <paramref name="onChild"/> as it arrives, cancelling the server command if the token triggers.</summary>
+    public async Task StreamQueryAsync(
+        string sql,
+        Func<SqlDataReader, ObjectExplorerNodeDescriptor> mapRow,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        ArgumentNullException.ThrowIfNull(mapRow);
+        ArgumentNullException.ThrowIfNull(onChild);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        using var cancelCommand = cancellationToken.Register(() =>
+        {
+            try
+            {
+                command.Cancel();
+            }
+            catch (Exception)
+            {
+                // Best-effort server cancel when Stop or Refresh invalidates the query.
+            }
+        });
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            do
+            {
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    onChild(mapRow(reader));
+                }
+            }
+            while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
+        }
+        catch (SqlException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
     }
 
     public async Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default)
