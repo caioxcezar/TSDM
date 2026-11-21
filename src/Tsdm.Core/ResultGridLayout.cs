@@ -19,6 +19,9 @@ public sealed class ResultGridLayout
     /// <summary>RS-001 §4 Initial column width: values of this many leading rows are measured.</summary>
     public const int FitRows = 100;
 
+    /// <summary>RS-001 §5: the text of a NULL value, drawn on the NULL background.</summary>
+    public const string NullText = "NULL";
+
     /// <summary>Narrowest row-number column (G-Q1: about 30 px for rows 1–3).</summary>
     public const double MinRowHeaderWidth = 30;
 
