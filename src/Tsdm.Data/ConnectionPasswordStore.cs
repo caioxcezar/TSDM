@@ -13,7 +13,8 @@ public interface IConnectionPasswordStore
 {
     Task<bool> IsAvailableAsync();
     Task<string?> ReadAsync(ConnectionPasswordKey key, CancellationToken cancellationToken);
-    Task<bool> SaveAsync(ConnectionPasswordKey key, string? password, string label);
+    Task<bool> SaveAsync(ConnectionPasswordKey key, string? password, string label,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class SecretServicePasswordStore : IConnectionPasswordStore
@@ -50,8 +51,9 @@ public sealed class SecretServicePasswordStore : IConnectionPasswordStore
             }
         }));
 
-    public Task<bool> SaveAsync(ConnectionPasswordKey key, string? password, string label) =>
-        Run(false, default, cancellable => WithAttributes(key, attributes =>
+    public Task<bool> SaveAsync(ConnectionPasswordKey key, string? password, string label,
+        CancellationToken cancellationToken = default) =>
+        Run(false, cancellationToken, cancellable => WithAttributes(key, attributes =>
         {
             if (password is null)
             {

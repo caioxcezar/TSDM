@@ -542,8 +542,46 @@ public sealed class MainWindow : Window
             }
         }
 
-        Task ShowConnectDialog() =>
-            new ConnectDialog(language, OpenConnection, history: history, passwordStore: _passwordStore).ShowDialog(this);
+        async Task ShowConnectDialog()
+        {
+            IServerSession? pending = null;
+            var open = OpenExplorerSession ?? (OpenExplorerSessionHandler)(async (candidate, secret, deviceCode, token) =>
+                await ObjectExplorerSession.OpenAsync(
+                    candidate,
+                    Opener(candidate, secret, deviceCode, pooled: true),
+                    Opener(candidate, secret, deviceCode, pooled: false),
+                    token));
+            var connected = await new ConnectDialog(language, async (profile, password, showDeviceCode, token) =>
+            {
+                if (pending is not null)
+                {
+                    await DisposeQuietlyAsync(pending);
+                    pending = null;
+                }
+
+                var session = await open(profile, password, showDeviceCode, token);
+                if (token.IsCancellationRequested)
+                {
+                    await DisposeQuietlyAsync(session);
+                    return false;
+                }
+                pending = session;
+                return true;
+            }, history: history, passwordStore: _passwordStore).ShowDialog<bool>(this);
+            if (pending is null)
+                return;
+            if (!connected)
+            {
+                await DisposeQuietlyAsync(pending);
+                return;
+            }
+
+            var (_, added) = Explorer.ConnectServer(pending, key => language[key], language["ObjectExplorerServerNode"]);
+            if (!added)
+                await DisposeQuietlyAsync(pending);
+            factory.ShowObjectExplorer(layout);
+            Commands.Refresh();
+        }
 
         Func<CancellationToken, Task<Microsoft.Data.SqlClient.SqlConnection>> Opener(ConnectionProfile profile,
             string password, Func<EntraDeviceCode, Task> showDeviceCode, bool pooled = false) => token =>
@@ -557,42 +595,29 @@ public sealed class MainWindow : Window
             IQuerySession? attached = null;
             var open = OpenQuerySession ?? (OpenQuerySessionHandler)(async (profile, password, showDeviceCode, token) =>
                 await QuerySession.OpenAsync(profile.Server, Opener(profile, password, showDeviceCode), token));
-            await new ConnectDialog(language, async (profile, password, showDeviceCode, token) =>
+            var connected = await new ConnectDialog(language, async (profile, password, showDeviceCode, token) =>
             {
+                if (attached is not null)
+                {
+                    await DisposeQuietlyAsync(attached);
+                    attached = null;
+                }
+
                 var session = await open(profile, password, showDeviceCode, token);
                 if (token.IsCancellationRequested)
                 {
-                    await session.DisposeAsync();
+                    await DisposeQuietlyAsync(session);
                     return false;
                 }
                 attached = session;
                 return true;
-            }, history: history, passwordStore: _passwordStore).ShowDialog(this);
-            return attached;
-        }
-
-        async Task<bool> OpenConnection(ConnectionProfile profile, string password,
-            Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken)
-        {
-            var open = OpenExplorerSession ?? (OpenExplorerSessionHandler)(async (candidate, secret, deviceCode, token) =>
-                await ObjectExplorerSession.OpenAsync(
-                    candidate,
-                    Opener(candidate, secret, deviceCode, pooled: true),
-                    Opener(candidate, secret, deviceCode, pooled: false),
-                    token));
-            var session = await open(profile, password, showDeviceCode, cancellationToken);
-            if (cancellationToken.IsCancellationRequested)
+            }, history: history, passwordStore: _passwordStore).ShowDialog<bool>(this);
+            if (!connected && attached is not null)
             {
-                await session.DisposeAsync();
-                return false;
+                await DisposeQuietlyAsync(attached);
+                return null;
             }
-
-            var (_, added) = Explorer.ConnectServer(session, key => language[key], language["ObjectExplorerServerNode"]);
-            if (!added)
-                await DisposeQuietlyAsync(session);
-            factory.ShowObjectExplorer(layout);
-            Commands.Refresh();
-            return true;
+            return connected ? attached : null;
         }
     }
 

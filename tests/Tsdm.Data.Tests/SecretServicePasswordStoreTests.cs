@@ -21,22 +21,23 @@ public sealed class SecretServicePasswordStoreTests
         const string label = "TSDM integration test";
         const string password = "dummy–pässword";
 
+        var token = TestContext.Current.CancellationToken;
         try
         {
-            Assert.True(await store.SaveAsync(sql, password, label));
-            Assert.True(await store.SaveAsync(entra, "entra-fixture", label));
-            Assert.Equal(password, await store.ReadAsync(sql, CancellationToken.None));
-            Assert.Null(await store.ReadAsync(otherLogin, CancellationToken.None));
-            Assert.Null(await store.ReadAsync(otherServer, CancellationToken.None));
-            Assert.True(await store.SaveAsync(sql, null, label));
-            Assert.Null(await store.ReadAsync(sql, CancellationToken.None));
-            Assert.True(await store.SaveAsync(sql, null, label));
-            Assert.Equal("entra-fixture", await store.ReadAsync(entra, CancellationToken.None));
+            Assert.True(await store.SaveAsync(sql, password, label, token));
+            Assert.True(await store.SaveAsync(entra, "entra-fixture", label, token));
+            Assert.Equal(password, await store.ReadAsync(sql, token));
+            Assert.Null(await store.ReadAsync(otherLogin, token));
+            Assert.Null(await store.ReadAsync(otherServer, token));
+            Assert.True(await store.SaveAsync(sql, null, label, token));
+            Assert.Null(await store.ReadAsync(sql, token));
+            Assert.True(await store.SaveAsync(sql, null, label, token));
+            Assert.Equal("entra-fixture", await store.ReadAsync(entra, token));
         }
         finally
         {
-            await store.SaveAsync(sql, null, label);
-            await store.SaveAsync(entra, null, label);
+            await store.SaveAsync(sql, null, label, CancellationToken.None);
+            await store.SaveAsync(entra, null, label, CancellationToken.None);
         }
     }
 }

@@ -276,14 +276,14 @@ internal sealed class ConnectDialog : Window
             {
                 prefilledPassword = saved;
                 password.Text = saved;
+                if (rememberChanges == changesAtLookup)
+                    remember.IsChecked = true;
                 if (opening && password.IsFocused)
                 {
                     server.Focus();
                     server.SelectAll();
                 }
             }
-            if (rememberChanges == changesAtLookup)
-                remember.IsChecked = true;
             UpdateConnect();
         }
 
@@ -500,15 +500,14 @@ internal sealed class ConnectDialog : Window
             attempt = cancellation;
             Closed += CancelRequest;
             TextBox? focusAfterAttempt = null;
+            var connected = false;
             try
             {
                 SetBusy(true);
                 var persistPassword = passwordStore is not null && submittedKey.HasValue &&
                     await (keyringAvailability ??= passwordStore.IsAvailableAsync()).WaitAsync(cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
-                if (await TryOpen(profile, allowTrustPrompt: true, persistPassword))
-                    Close();
-
+                connected = await TryOpen(profile, allowTrustPrompt: true, persistPassword);
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
@@ -518,10 +517,17 @@ internal sealed class ConnectDialog : Window
             {
                 Closed -= CancelRequest;
                 attempt = null;
-                cancel.IsEnabled = true;
-                SetBusy(false);
-                if (IsVisible)
-                    focusAfterAttempt?.Focus();
+                if (connected)
+                {
+                    if (IsVisible)
+                        Close(true);
+                }
+                else
+                {
+                    SetBusy(false);
+                    if (IsVisible)
+                        focusAfterAttempt?.Focus();
+                }
             }
 
             void CancelRequest(object? sender, EventArgs args) => cancellation.Cancel();
@@ -549,18 +555,24 @@ internal sealed class ConnectDialog : Window
                         ShowDeviceCode, cancellation.Token);
                     if (!opened || cancellation.IsCancellationRequested || !IsVisible)
                         return false;
-                    history?.Record(candidate);
                     if (persistPassword && passwordStore is not null && submittedKey is { } key)
                     {
                         keyringLookup?.Cancel();
-                        cancel.IsEnabled = false;
-                        if (!await passwordStore.SaveAsync(key, rememberPassword ? submittedPassword : null,
-                                language["ConnectionKeyringItem"]) && IsVisible)
+                        var saved = await passwordStore.SaveAsync(key, rememberPassword ? submittedPassword : null,
+                            language["ConnectionKeyringItem"], cancellation.Token).WaitAsync(cancellation.Token);
+                        cancellation.Token.ThrowIfCancellationRequested();
+                        if (!IsVisible)
+                            return false;
+                        history?.Record(candidate);
+                        if (!saved)
                         {
+                            SetBusy(false);
                             await new ErrorDialog(language["ConnectDialogTitle"],
                                 language["ConnectionKeyringWriteFailed"], []).ShowDialog(this);
                         }
+                        return true;
                     }
+                    history?.Record(candidate);
                     return true;
                 }
                 catch (Exception error) when (error is DbException or CertificateValidationException
