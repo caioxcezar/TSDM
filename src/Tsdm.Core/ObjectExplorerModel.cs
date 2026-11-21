@@ -90,7 +90,20 @@ public enum ObjectExplorerFolderKind
     Synonyms,
     Programmability,
     Storage,
-    DatabaseSecurity
+    DatabaseSecurity,
+    SystemTables,
+    FileTables,
+    ExternalTables,
+    GraphTables,
+    Table,
+    SystemViews,
+    View,
+    Columns,
+    Keys,
+    Constraints,
+    Triggers,
+    Indexes,
+    Statistics
 }
 
 /// <summary>One node in the Object Explorer tree (OE-001, OE-002).</summary>

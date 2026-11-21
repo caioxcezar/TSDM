@@ -1850,4 +1850,48 @@
     <value>{0} (Copying...)</value>
     <comment>Object Explorer database node text when the database is copying (OE-002). {0} is the database name.</comment>
   </data>
+  <data name="ObjectExplorerSystemTables" xml:space="preserve">
+    <value>System Tables</value>
+    <comment>Subfolder under Tables containing system tables with is_ms_shipped = 1 (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerFileTables" xml:space="preserve">
+    <value>FileTables</value>
+    <comment>Subfolder under Tables containing FileTables (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerExternalTables" xml:space="preserve">
+    <value>External Tables</value>
+    <comment>Subfolder under Tables containing external tables (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerGraphTables" xml:space="preserve">
+    <value>Graph Tables</value>
+    <comment>Subfolder under Tables containing graph node and edge tables (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerSystemViews" xml:space="preserve">
+    <value>System Views</value>
+    <comment>Subfolder under Views containing system views (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerColumns" xml:space="preserve">
+    <value>Columns</value>
+    <comment>Columns folder under a table or view in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerKeys" xml:space="preserve">
+    <value>Keys</value>
+    <comment>Keys folder under a table in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerConstraints" xml:space="preserve">
+    <value>Constraints</value>
+    <comment>Constraints folder under a table in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerTriggers" xml:space="preserve">
+    <value>Triggers</value>
+    <comment>Triggers folder under a table or view in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerIndexes" xml:space="preserve">
+    <value>Indexes</value>
+    <comment>Indexes folder under a table or view in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerStatistics" xml:space="preserve">
+    <value>Statistics</value>
+    <comment>Statistics folder under a table or view in Object Explorer (OE-002).</comment>
+  </data>
 </root>
