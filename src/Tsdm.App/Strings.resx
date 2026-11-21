@@ -778,6 +778,14 @@
     <value>Ready</value>
     <comment>Application status when the main window opens.</comment>
   </data>
+  <data name="ChordWaitingStatus" xml:space="preserve">
+    <value>({0}) was pressed. Waiting for second key of chord...</value>
+    <comment>Application status while waiting for the second keystroke of a two-step shortcut (SH-005, OQ-005). {0} is the formatted first keystroke.</comment>
+  </data>
+  <data name="ChordUnboundStatus" xml:space="preserve">
+    <value>The key combination ({0}, {1}) is not a command.</value>
+    <comment>Application status when the second keystroke of a chord is not bound (SH-005, OQ-005). {0} and {1} are the formatted first and second keystrokes.</comment>
+  </data>
   <data name="QueryWindowTitle" xml:space="preserve">
     <value>{0} - {1}.{2} - {3}</value>
     <comment>Window title for a saved query. Arguments: document name, server, database, product.</comment>

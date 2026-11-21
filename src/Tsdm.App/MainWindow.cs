@@ -42,7 +42,13 @@ public sealed class MainWindow : Window
 
     public CommandRegistry Commands { get; } = new();
 
+    public KeyBindingMap KeyMap { get; } = new();
+
+    public KeyBindingEngine KeyEngine { get; }
+
     internal ObjectExplorerModel Explorer { get; } = new();
+
+    internal string StatusText => _statusText;
 
     internal static readonly AttachedProperty<QueryWindowTitle?> QueryTitleProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, Document, QueryWindowTitle?>("QueryTitle");
@@ -56,21 +62,37 @@ public sealed class MainWindow : Window
     internal static readonly AttachedProperty<CommandScope?> CommandScopeProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, AvaloniaObject, CommandScope?>("CommandScope");
 
+    internal static readonly AttachedProperty<string?> KeyScopeProperty =
+        AvaloniaProperty.RegisterAttached<MainWindow, AvaloniaObject, string?>("KeyScope");
+
     internal System.Collections.ObjectModel.ObservableCollection<string> RecentFiles { get; } = [];
 
     private readonly SecretServicePasswordStore _passwordStore = new();
+    private string _statusText = string.Empty;
+    private bool _suppressNextTextInput;
+    private string? _suppressedTextSymbol;
     internal IKerberosTicketCache KerberosTicketCache { get; set; } = GssApiKerberosTicketCache.Default;
 
     public MainWindow(WindowLayoutStore? store = null, SettingsStore? settings = null,
         ConnectionHistory? history = null)
     {
+        KeyEngine = new KeyBindingEngine(KeyMap, Commands);
         var app = Application.Current as DesktopApp;
         var language = app?.Language ?? new Localizer(CultureInfo.CurrentUICulture, viewResources: DesktopApp.AppStrings);
         var title = OperatingSystem.IsLinux() && GetEffectiveUserId() == 0 ? "AdministratorTitle" : "ProductName";
         Title = language[title];
         Classes.Add("mainShell");
 
-        var factory = new ShellDockFactory(language, Commands, Explorer) { Settings = settings };
+        AvaloniaObject? activeDocument = null;
+        Control? focusedControl = null;
+        var chordFallbackTimer = new DispatcherTimer();
+        chordFallbackTimer.Tick += (_, _) =>
+        {
+            chordFallbackTimer.Stop();
+            KeyEngine.CompletePendingFallback();
+        };
+
+        var factory = new ShellDockFactory(language, Commands, Explorer, HandleShortcutKeyDown) { Settings = settings };
         var layout = factory.CreateLayout();
         try
         {
@@ -103,9 +125,30 @@ public sealed class MainWindow : Window
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", Close);
         Commands.Global.Register("ObjectExplorer", () => factory.ShowObjectExplorer(layout));
-        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F8), Command = Commands["ObjectExplorer"] });
-        AddHandler(KeyDownEvent, (_, e) => e.Handled = ToolPositionMenu.HandleShortcut(e),
-            RoutingStrategies.Tunnel);
+        KeyMap.Add("ObjectExplorer", "F8");
+        KeyMap.Add("Refresh", "F5", KeyBindingScopes.ObjectExplorer);
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (HandleShortcutKeyDown(e) || (!e.Handled && ToolPositionMenu.HandleShortcut(e)))
+                e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        AddHandler(TextInputEvent, (_, e) =>
+        {
+            if (!_suppressNextTextInput)
+                return;
+            var symbol = _suppressedTextSymbol;
+            _suppressNextTextInput = false;
+            _suppressedTextSymbol = null;
+            if (string.IsNullOrEmpty(symbol) || string.Equals(e.Text, symbol, StringComparison.OrdinalIgnoreCase))
+                e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, _) =>
+        {
+            _suppressNextTextInput = false;
+            _suppressedTextSymbol = null;
+        }, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, (_, _) => CancelPendingChord(), RoutingStrategies.Tunnel);
+        Deactivated += (_, _) => CancelPendingChord();
         var previousWindowState = WindowState.Normal;
         Commands.Global.Register("FullScreen", () =>
         {
@@ -124,11 +167,7 @@ public sealed class MainWindow : Window
         RegisterHelpLink("GettingStarted", project + "/blob/main/docs/README.md#getting-started");
         RegisterHelpLink("TipsAndTricks", project + "/blob/main/docs/README.md#tips-and-tricks");
         RegisterHelpLink("ReleaseNotes", project + "/releases");
-        KeyBindings.Add(new KeyBinding
-        {
-            Gesture = new KeyGesture(Key.F1, KeyModifiers.Control),
-            Command = Commands["ViewHelp"]
-        });
+        KeyMap.Add("ViewHelp", "Ctrl+F1");
         var toolbar = new ShellToolbar(language, Commands, settings);
         var menuBar = new ShellMenu(language, app, Commands, toolbar);
         DockPanel.SetDock(menuBar, Avalonia.Controls.Dock.Top);
@@ -137,14 +176,24 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(toolbar);
 
+        TextBlock? statusTextBlock = null;
         if (settings?.Get(SettingsStore.ShowStatusBar) != false)
         {
-            var ready = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
-            ready.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ReadyStatus"));
-            var status = new Border { Classes = { "appStatusBar" }, Child = ready };
+            statusTextBlock = new TextBlock { Name = "StatusBarText", VerticalAlignment = VerticalAlignment.Center };
+            var status = new Border { Classes = { "appStatusBar" }, Child = statusTextBlock };
             DockPanel.SetDock(status, Avalonia.Controls.Dock.Bottom);
             shell.Children.Add(status);
         }
+        void UpdateStatus()
+        {
+            _statusText = KeyStrokeAdapter.FormatStatus(language, KeyEngine.Status);
+            if (statusTextBlock != null)
+                statusTextBlock.Text = _statusText;
+        }
+        void KeyStatusChanged(object? sender, KeyBindingStatus status) => UpdateStatus();
+        KeyEngine.StatusChanged += KeyStatusChanged;
+        UpdateStatus();
+
         shell.Children.Add(host);
         Content = shell;
 
@@ -174,19 +223,21 @@ public sealed class MainWindow : Window
                 }
                 OpenQuery(session);
             });
-            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.N, KeyModifiers.Control), Command = Commands["NewQuery"] });
+            KeyMap.Add("NewQuery", "Ctrl+N");
             Commands.Global.Register("CloseDocument", () => factory.CloseDockable(documents.ActiveDockable!),
                 () => documents.ActiveDockable is Document);
-            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F4, KeyModifiers.Control), Command = Commands["CloseDocument"] });
-            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.S, KeyModifiers.Control), Command = Commands["SaveDocument"] });
-            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F5), Command = Commands["ExecuteQuery"] });
-            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.Pause, KeyModifiers.Alt), Command = Commands["CancelQuery"] });
-            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.R, KeyModifiers.Control), Command = Commands["ShowResultsPane"] });
-            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.T, KeyModifiers.Control), Command = Commands["ResultsText"] });
-            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.D, KeyModifiers.Control), Command = Commands["ResultsGrid"] });
-            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F, KeyModifiers.Control | KeyModifiers.Shift), Command = Commands["ResultsFile"] });
-            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.U, KeyModifiers.Control | KeyModifiers.Shift), Command = Commands["Uppercase"] });
-            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.L, KeyModifiers.Control | KeyModifiers.Shift), Command = Commands["Lowercase"] });
+            KeyMap.Add("CloseDocument", "Ctrl+F4");
+            KeyMap.Add("SaveDocument", "Ctrl+S");
+            KeyMap.Add("ExecuteQuery", "F5", KeyBindingScopes.QueryEditor);
+            KeyMap.Add("CancelQuery", "Alt+Pause", KeyBindingScopes.QueryEditor);
+            KeyMap.Add("ShowResultsPane", "Ctrl+R", KeyBindingScopes.QueryEditor);
+            KeyMap.Add("ResultsText", "Ctrl+T", KeyBindingScopes.QueryEditor);
+            KeyMap.Add("ResultsGrid", "Ctrl+D", KeyBindingScopes.QueryEditor);
+            KeyMap.Add("ResultsFile", "Ctrl+Shift+F", KeyBindingScopes.QueryEditor);
+            KeyMap.Add("Uppercase", "Ctrl+Shift+U", KeyBindingScopes.TextEditor);
+            KeyMap.Add("Lowercase", "Ctrl+Shift+L", KeyBindingScopes.TextEditor);
+            KeyMap.Add("CommentSelection", "Ctrl+K, Ctrl+C", KeyBindingScopes.TextEditor);
+            KeyMap.Add("UncommentSelection", "Ctrl+K, Ctrl+U", KeyBindingScopes.TextEditor);
             menuBar.ActiveDestination = () =>
                 (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Destination;
             host.AddHandler(PointerPressedEvent, (_, args) =>
@@ -271,8 +322,6 @@ public sealed class MainWindow : Window
             }
         }
 
-        AvaloniaObject? activeDocument = null;
-        Control? focusedControl = null;
         AddHandler(GotFocusEvent, (_, args) =>
         {
             if (args.Source is Control control && control is not MenuItem and not Menu
@@ -289,6 +338,8 @@ public sealed class MainWindow : Window
 
         Closed += (_, _) =>
         {
+            chordFallbackTimer.Stop();
+            KeyEngine.StatusChanged -= KeyStatusChanged;
             language.PropertyChanged -= LanguageChanged;
             if (documents != null)
                 documents.PropertyChanged -= DocumentSelectionChanged;
@@ -298,6 +349,90 @@ public sealed class MainWindow : Window
 
         if (settings != null)
             TrackPlacement(settings, language);
+
+        void CancelPendingChord()
+        {
+            chordFallbackTimer.Stop();
+            _suppressNextTextInput = false;
+            _suppressedTextSymbol = null;
+            KeyEngine.CancelPendingChord();
+        }
+
+        bool HandleShortcutKeyDown(KeyEventArgs e)
+        {
+            if (e.Handled)
+                return true;
+
+            _suppressNextTextInput = false;
+            _suppressedTextSymbol = null;
+            var source = e.Source as Control;
+            if (source is Menu or MenuItem || source?.FindAncestorOfType<MenuItem>() != null)
+            {
+                CancelPendingChord();
+                return false;
+            }
+
+            if (KeyStrokeAdapter.FromKeyEvent(e) is not { } stroke)
+                return false;
+
+            var target = source ?? FocusManager?.GetFocusedElement() as Control ?? focusedControl;
+            if (target != null && TopLevel.GetTopLevel(target) != this)
+            {
+                var floatingFocusScope = target.GetSelfAndVisualAncestors().OfType<Control>()
+                    .Select(control => control.GetValue(CommandScopeProperty))
+                    .FirstOrDefault(scope => scope != null);
+                Commands.SetContext(floatingFocusScope, activeDocument?.GetValue(CommandScopeProperty));
+            }
+
+            var scopes = ResolveActiveKeyScopes(target);
+            var wasWaiting = KeyEngine.IsWaitingForChord;
+            chordFallbackTimer.Stop();
+            var result = KeyEngine.HandleKey(stroke, scopes);
+            if (result.FallbackDelay is { } delay)
+            {
+                chordFallbackTimer.Interval = delay;
+                chordFallbackTimer.Start();
+            }
+
+            if (result.Handled)
+            {
+                if (wasWaiting)
+                {
+                    _suppressNextTextInput = true;
+                    _suppressedTextSymbol = e.KeySymbol;
+                }
+                return true;
+            }
+
+            return false;
+        }
+
+        IReadOnlyList<string> ResolveActiveKeyScopes(Control? target)
+        {
+            var scopes = new List<string>(4);
+            if (target != null)
+            {
+                foreach (var control in target.GetSelfAndVisualAncestors().OfType<Control>())
+                {
+                    if (control.GetValue(KeyScopeProperty) is { Length: > 0 } scope &&
+                        !scopes.Contains(scope, StringComparer.Ordinal))
+                        scopes.Add(scope);
+                }
+            }
+
+            if (activeDocument != null)
+            {
+                if (activeDocument.GetValue(KeyScopeProperty) is { Length: > 0 } docScope &&
+                    !scopes.Contains(docScope, StringComparer.Ordinal))
+                    scopes.Add(docScope);
+                if (!scopes.Contains(KeyBindingScopes.Document, StringComparer.Ordinal))
+                    scopes.Add(KeyBindingScopes.Document);
+            }
+
+            if (!scopes.Contains(KeyBindingScopes.Global, StringComparer.Ordinal))
+                scopes.Add(KeyBindingScopes.Global);
+            return scopes;
+        }
 
         void DocumentSelectionChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
         {
@@ -316,7 +451,10 @@ public sealed class MainWindow : Window
         void LanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
         {
             if (args.PropertyName == "Item[]")
+            {
                 UpdateTitle();
+                UpdateStatus();
+            }
         }
 
         void UpdateTitle()

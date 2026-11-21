@@ -187,16 +187,7 @@ internal sealed class ObjectExplorerView : DockPanel
 
         Tree.KeyDown += (_, args) =>
         {
-            if (args.Key == Key.F5 && args.KeyModifiers == KeyModifiers.None)
-            {
-                var refresh = _commands["RefreshObjectExplorer"];
-                if (refresh.CanExecute(null))
-                {
-                    refresh.Execute(null);
-                    args.Handled = true;
-                }
-            }
-            else if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.None &&
+            if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.None &&
                 _model.SelectedNode is { ShowExpander: true } selected)
             {
                 selected.IsExpanded = !selected.IsExpanded;
@@ -223,6 +214,7 @@ internal sealed class ObjectExplorerView : DockPanel
             () => _commands["RefreshObjectExplorer"].Execute(null),
             () => _commands["RefreshObjectExplorer"].CanExecute(null));
         SetValue(MainWindow.CommandScopeProperty, scope);
+        SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.ObjectExplorer);
 
         _model.PropertyChanged += (_, args) =>
         {

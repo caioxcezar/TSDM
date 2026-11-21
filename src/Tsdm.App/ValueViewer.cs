@@ -33,6 +33,7 @@ internal sealed class ValueViewer : TextEditor
         PickFile = owner.StorageProvider.SaveFilePickerAsync;
         Classes.Add("valueViewer");
         SetValue(MainWindow.IsTextEditorProperty, true);
+        SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.TextEditor);
         Bind(AutomationProperties.NameProperty,
             LocExtension.Bind(language, kind == CellLinkKind.Json ? "JsonViewerName" : "XmlViewerName"));
         IsReadOnly = true;

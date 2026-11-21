@@ -47,6 +47,7 @@ internal sealed class ResultGrid : Grid, IDisposable
         Types = types ?? [.. columns.Select(_ => string.Empty)];
         _jsonInTextAsLink = jsonInTextAsLink;
         Classes.Add("resultsGrid");
+        SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.ResultsGrid);
         _headerWidths = new double[columns.Count];
         _valueWidths = new double[columns.Count];
         _layout = new ResultGridLayout(new double[columns.Count], RowHeight);
