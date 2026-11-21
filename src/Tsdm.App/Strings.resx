@@ -1870,6 +1870,14 @@
     <value>System Views</value>
     <comment>Subfolder under Views containing system views (OE-002).</comment>
   </data>
+  <data name="ObjectExplorerNullableColumn" xml:space="preserve">
+    <value>{0} ({1}, null)</value>
+    <comment>Nullable column in Object Explorer. {0} is the column name and {1} is the SQL type, optionally preceded by PK or FK markers.</comment>
+  </data>
+  <data name="ObjectExplorerRequiredColumn" xml:space="preserve">
+    <value>{0} ({1}, not null)</value>
+    <comment>Non-nullable column in Object Explorer. {0} is the column name and {1} is the SQL type, optionally preceded by PK or FK markers.</comment>
+  </data>
   <data name="ObjectExplorerColumns" xml:space="preserve">
     <value>Columns</value>
     <comment>Columns folder under a table or view in Object Explorer (OE-002).</comment>
