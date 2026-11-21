@@ -135,7 +135,7 @@ public sealed class DesktopApp : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow(_layoutStore, Settings, _history);
+            desktop.MainWindow = new MainWindow(_layoutStore, Settings, _history, runStartup: true);
         base.OnFrameworkInitializationCompleted();
     }
 }

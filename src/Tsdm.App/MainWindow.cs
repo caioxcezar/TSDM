@@ -74,7 +74,7 @@ public sealed class MainWindow : Window
     internal IKerberosTicketCache KerberosTicketCache { get; set; } = GssApiKerberosTicketCache.Default;
 
     public MainWindow(WindowLayoutStore? store = null, SettingsStore? settings = null,
-        ConnectionHistory? history = null)
+        ConnectionHistory? history = null, bool runStartup = false)
     {
         KeyEngine = new KeyBindingEngine(KeyMap, Commands);
         var app = Application.Current as DesktopApp;
@@ -202,27 +202,7 @@ public sealed class MainWindow : Window
         var viewerNumber = 0;
         if (documents != null)
         {
-            Commands.Global.Register("NewQuery", async () =>
-            {
-                // SH-003 control 6: the active editor's connection, then the selected OE server, then the shell fallback.
-                var source = (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Session;
-                var explorerServer = Explorer.SelectedServer as IServerSession;
-                IQuerySession? session;
-                try
-                {
-                    session = source != null ? await source.OpenSiblingAsync()
-                        : explorerServer != null ? await explorerServer.OpenQuerySessionAsync(CancellationToken.None)
-                        : ServerConnection != null ? await ServerConnection(CancellationToken.None) : null;
-                }
-                catch (Exception error) when (error is DbException or CertificateValidationException
-                    or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException)
-                {
-                    await new ErrorDialog(language["NewQuery"], language["NewQueryConnectError"],
-                        OperationErrors.Capture(error)).ShowDialog(this);
-                    return;
-                }
-                OpenQuery(session);
-            });
+            Commands.Global.Register("NewQuery", async () => await OpenNewQueryAsync());
             KeyMap.Add("NewQuery", "Ctrl+N");
             Commands.Global.Register("CloseDocument", () => factory.CloseDockable(documents.ActiveDockable!),
                 () => documents.ActiveDockable is Document);
@@ -352,6 +332,63 @@ public sealed class MainWindow : Window
 
         if (settings != null)
             TrackPlacement(settings, language);
+
+        var startupComplete = false;
+        Opened += async (_, _) =>
+        {
+            if (startupComplete || !runStartup)
+                return;
+            startupComplete = true;
+            await RunStartupAsync();
+        };
+
+        async Task OpenNewQueryAsync()
+        {
+            if (documents == null)
+                return;
+
+            // SH-003 control 6: the active editor's connection, then the selected OE server, then the shell fallback.
+            var source = (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Session;
+            var explorerServer = Explorer.SelectedServer as IServerSession;
+            IQuerySession? session;
+            try
+            {
+                session = source != null ? await source.OpenSiblingAsync()
+                    : explorerServer != null ? await explorerServer.OpenQuerySessionAsync(CancellationToken.None)
+                    : ServerConnection != null ? await ServerConnection(CancellationToken.None) : null;
+            }
+            catch (Exception error) when (error is DbException or CertificateValidationException
+                or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException)
+            {
+                await new ErrorDialog(language["NewQuery"], language["NewQueryConnectError"],
+                    OperationErrors.Capture(error)).ShowDialog(this);
+                return;
+            }
+            OpenQuery(session);
+        }
+
+        async Task RunStartupAsync()
+        {
+            var startup = (settings ?? app?.Settings)?.Get(SettingsStore.Startup)
+                ?? SettingsStore.Startup.DefaultValue;
+            switch (startup)
+            {
+                case StartupOption.OpenObjectExplorer:
+                case StartupOption.OpenObjectExplorerAndActivityMonitor:
+                    await ShowConnectDialog();
+                    break;
+                case StartupOption.OpenNewQueryWindow:
+                    if (documents != null && await ConnectQuery() is { } session)
+                        OpenQuery(session);
+                    break;
+                case StartupOption.OpenObjectExplorerAndQueryWindow:
+                    if (await ShowConnectDialog())
+                        await OpenNewQueryAsync();
+                    break;
+                case StartupOption.EmptyEnvironment:
+                    break;
+            }
+        }
 
         void CancelPendingChord()
         {
@@ -686,7 +723,7 @@ public sealed class MainWindow : Window
             }
         }
 
-        async Task ShowConnectDialog()
+        async Task<bool> ShowConnectDialog()
         {
             IServerSession? pending = null;
             var open = OpenExplorerSession ?? (OpenExplorerSessionHandler)(async (candidate, secret, deviceCode, token) =>
@@ -714,11 +751,11 @@ public sealed class MainWindow : Window
             }, history: history, passwordStore: _passwordStore, settings: settings ?? app?.Settings,
                 kerberosTicketCache: KerberosTicketCache).ShowDialog<bool>(this);
             if (pending is null)
-                return;
+                return false;
             if (!connected)
             {
                 await DisposeQuietlyAsync(pending);
-                return;
+                return false;
             }
 
             var (_, added) = Explorer.ConnectServer(pending, key => language[key], language["ObjectExplorerServerNode"]);
@@ -726,6 +763,7 @@ public sealed class MainWindow : Window
                 await DisposeQuietlyAsync(pending);
             factory.ShowObjectExplorer(layout);
             Commands.Refresh();
+            return true;
         }
 
         Func<CancellationToken, Task<Microsoft.Data.SqlClient.SqlConnection>> Opener(ConnectionProfile profile,
@@ -738,8 +776,14 @@ public sealed class MainWindow : Window
         async Task<IQuerySession?> ConnectQuery()
         {
             IQuerySession? attached = null;
-            var open = OpenQuerySession ?? (OpenQuerySessionHandler)(async (profile, password, showDeviceCode, token) =>
-                await QuerySession.OpenAsync(profile.Server, Opener(profile, password, showDeviceCode), token));
+            var open = OpenQuerySession ?? (OpenExplorerSession != null
+                ? (OpenQuerySessionHandler)(async (profile, password, showDeviceCode, token) =>
+                {
+                    await using var explorerSession = await OpenExplorerSession(profile, password, showDeviceCode, token);
+                    return await explorerSession.OpenQuerySessionAsync(token);
+                })
+                : async (profile, password, showDeviceCode, token) =>
+                    await QuerySession.OpenAsync(profile.Server, Opener(profile, password, showDeviceCode), token));
             var connected = await new ConnectDialog(language, async (profile, password, showDeviceCode, token) =>
             {
                 if (attached is not null)

@@ -4,12 +4,15 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Avalonia.Threading;
 using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia.Controls;
 using Tsdm.App;
 using Tsdm.Core;
+using Tsdm.Data;
 using Xunit;
 
 [assembly: AvaloniaTestApplication(typeof(Tsdm.UiTests.MainWindowTests))]
@@ -134,5 +137,215 @@ public class MainWindowTests
             finally { restored.Close(); }
         }
         finally { directory.Delete(recursive: true); }
+    }
+
+    [AvaloniaFact]
+    public async Task SH001_2_DefaultStartupOptionOpensConnectDialogOnTopOfMainWindowAtLaunch()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+            var settings = new SettingsStore(paths, _ => { });
+            var window = new MainWindow(settings: settings, runStartup: true)
+            {
+                OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                    new FakeStartupServerSession(profile))
+            };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var dialog = Assert.IsType<ConnectDialog>(Assert.Single(window.OwnedWindows));
+                Assert.True(dialog.IsVisible);
+                Assert.Equal("Connect to Server", dialog.Title);
+
+                Find<TextBox>(dialog, "ServerName").Text = "srv01";
+                Find<TextBox>(dialog, "Login").Text = "sa";
+                Find<TextBox>(dialog, "Password").Text = "secret";
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                Find<Button>(dialog, "Connect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await WaitForDialogCloseAsync(window, dialog);
+
+                Assert.Empty(window.OwnedWindows);
+                var root = Assert.Single(window.Explorer.Roots);
+                Assert.Equal("srv01 (SQL Server 16.0.4135 - sa)", root.Text);
+            }
+            finally { window.Close(); }
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [AvaloniaFact]
+    public async Task SH001_3_CancelingStartupConnectDialogLeavesEmptyMainWindowWithTsdmTitle()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+            var settings = new SettingsStore(paths, _ => { });
+            var window = new MainWindow(settings: settings, runStartup: true);
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var dialog = Assert.IsType<ConnectDialog>(Assert.Single(window.OwnedWindows));
+                Find<Button>(dialog, "Cancel").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await WaitForDialogCloseAsync(window, dialog);
+
+                Assert.True(window.IsVisible);
+                Assert.Empty(window.OwnedWindows);
+                Assert.Empty(window.Explorer.Roots);
+                Assert.Empty(FindDock(window).VisibleDockables!);
+                Assert.Contains(window.Title, new[] { "TSDM", "TSDM (Administrator)" });
+            }
+            finally { window.Close(); }
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [AvaloniaFact]
+    public void SH001_4_EmptyEnvironmentStartupOptionOpensNoDialogAtLaunch()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+            var settings = new SettingsStore(paths, _ => { });
+            settings.Set(SettingsStore.Startup, StartupOption.EmptyEnvironment);
+            var window = new MainWindow(settings: settings, runStartup: true);
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(window.IsVisible);
+                Assert.Empty(window.OwnedWindows);
+                Assert.Empty(window.Explorer.Roots);
+                Assert.Empty(FindDock(window).VisibleDockables!);
+                Assert.Contains(window.Title, new[] { "TSDM", "TSDM (Administrator)" });
+            }
+            finally { window.Close(); }
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(StartupOption.OpenNewQueryWindow, false, true)]
+    [InlineData(StartupOption.OpenObjectExplorerAndQueryWindow, true, true)]
+    [InlineData(StartupOption.OpenObjectExplorerAndActivityMonitor, true, false)]
+    public async Task SH001_7_StartupOptionsConnectExpectedSurfacesAndStayEmptyWhenCanceled(
+        StartupOption option, bool expectsExplorerRoot, bool expectsQueryDocument)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+            var settings = new SettingsStore(paths, _ => { });
+            settings.Set(SettingsStore.Startup, option);
+
+            var canceledWindow = new MainWindow(settings: settings, runStartup: true);
+            canceledWindow.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var canceledDialog = Assert.IsType<ConnectDialog>(Assert.Single(canceledWindow.OwnedWindows));
+                Find<Button>(canceledDialog, "Cancel").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await WaitForDialogCloseAsync(canceledWindow, canceledDialog);
+                Assert.Empty(canceledWindow.Explorer.Roots);
+                Assert.Empty(FindDock(canceledWindow).VisibleDockables!);
+                Assert.Contains(canceledWindow.Title, new[] { "TSDM", "TSDM (Administrator)" });
+            }
+            finally { canceledWindow.Close(); }
+
+            var connectedWindow = new MainWindow(settings: settings, runStartup: true)
+            {
+                OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                    new FakeStartupServerSession(profile)),
+                OpenQuerySession = (profile, _, _, _) => Task.FromResult<IQuerySession>(
+                    new FakeStartupQuerySession(profile.Server, profile.Login, 51))
+            };
+            connectedWindow.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var dialog = Assert.IsType<ConnectDialog>(Assert.Single(connectedWindow.OwnedWindows));
+                Find<TextBox>(dialog, "ServerName").Text = "srv01";
+                Find<TextBox>(dialog, "Login").Text = "sa";
+                Find<TextBox>(dialog, "Password").Text = "secret";
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                Find<Button>(dialog, "Connect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await WaitForDialogCloseAsync(connectedWindow, dialog);
+                Dispatcher.UIThread.RunJobs();
+
+                if (expectsExplorerRoot)
+                    Assert.Single(connectedWindow.Explorer.Roots);
+                else
+                    Assert.Empty(connectedWindow.Explorer.Roots);
+
+                var dock = FindDock(connectedWindow);
+                if (expectsQueryDocument)
+                {
+                    var document = Assert.IsType<Document>(Assert.Single(dock.VisibleDockables!));
+                    Assert.Equal("SQLQuery1.sql - srv01.Sales (sa (51))", document.Title);
+                    Assert.StartsWith("SQLQuery1.sql - srv01.Sales - TSDM", connectedWindow.Title, StringComparison.Ordinal);
+                }
+                else
+                {
+                    Assert.Empty(dock.VisibleDockables!);
+                }
+            }
+            finally { connectedWindow.Close(); }
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    private static DocumentDock FindDock(MainWindow window)
+    {
+        var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+        return Assert.IsType<DocumentDock>(host.Factory!.FindDockable(host.Layout!, item => item.Id == "documents"));
+    }
+
+    private static T Find<T>(Window window, string name) where T : Control =>
+        Assert.Single(window.GetLogicalDescendants().OfType<T>(), control => control.Name == name);
+
+    private static async Task WaitForDialogCloseAsync(MainWindow window, Window dialog)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (dialog.IsVisible || window.OwnedWindows.Contains(dialog))
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, timeout.Token);
+        }
+    }
+
+    private sealed class FakeStartupServerSession(ConnectionProfile profile) : IServerSession
+    {
+        public ConnectionProfile Profile { get; } = profile;
+        public ServerFacts Facts { get; } = new(profile.Server, "16.0.4135", profile.Login, Database: "Sales");
+
+        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Facts);
+
+        public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IQuerySession>(new FakeStartupQuerySession(Profile.Server, Profile.Login, 51));
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class FakeStartupQuerySession(string server, string login, int spid) : IQuerySession
+    {
+        public string Server => server;
+        public string Login => login;
+        public int Spid => spid;
+        public string Database => "Sales";
+
+        public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IQuerySession>(new FakeStartupQuerySession(server, login, spid + 1));
+
+        public Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new BatchResult(BatchOutcome.Succeeded, true));
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }
