@@ -113,6 +113,40 @@
     <Setter Property="Padding" Value="{DynamicResource ToolbarPadding}" />
     <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
   </Style>
+  <Style Selector="Border.explorerToolbar">
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="3,2" />
+  </Style>
+  <Style Selector="Button.explorerToolButton, DropDownButton.explorerToolButton">
+    <Setter Property="MinWidth" Value="24" />
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="Padding" Value="4,1" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+  </Style>
+  <Style Selector="DropDownButton.explorerConnectDropDown">
+    <Setter Property="Padding" Value="6,1" />
+  </Style>
+  <Style Selector="Button.explorerToolButton:pointerover, DropDownButton.explorerToolButton:pointerover">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+  </Style>
+  <Style Selector="Button.explorerToolButton.active">
+    <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+  <Style Selector="Button.explorerToolButton:disabled">
+    <Setter Property="Opacity" Value="0.45" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.explorerToolButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
   <Style Selector="Border.appStatusBar">
     <Setter Property="Height" Value="22" />
     <Setter Property="Padding" Value="{DynamicResource ToolbarPadding}" />

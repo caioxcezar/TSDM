@@ -55,7 +55,7 @@ public class LocalizationTests
             Assert.Equal("_Tools", tools.Header);
             Assert.Equal("Object Explorer", explorer.Title);
             Assert.Equal("Object Explorer", document.Title);
-            var tree = Assert.IsType<TreeView>(explorer.Content);
+            var tree = Assert.IsType<ObjectExplorerView>(explorer.Content).Tree;
             var leftPosition = tree.TranslatePoint(default, window)!.Value.X;
             var flyout = Assert.IsType<MenuFlyout>(editor.ContextFlyout);
             flyout.ShowAt(editor);

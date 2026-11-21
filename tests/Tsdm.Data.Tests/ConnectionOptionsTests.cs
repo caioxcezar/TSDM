@@ -65,4 +65,12 @@ public class ConnectionOptionsTests
         using var connection = new SqlConnection(options.ConnectionString);
         connection.AccessToken = "test-token";
     }
+
+    [Fact]
+    public void OE001_PoolingIsOptInForObjectExplorerAndDisabledForQuerySessions()
+    {
+        var profile = new ConnectionProfile("server", "sa");
+        Assert.False(SqlConnections.BuildOptions(profile, "secret").Pooling);
+        Assert.True(SqlConnections.BuildOptions(profile, "secret", pooled: true).Pooling);
+    }
 }

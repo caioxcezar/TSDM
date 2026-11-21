@@ -22,11 +22,16 @@ public sealed class MainWindow : Window
     [DllImport("libc", EntryPoint = "geteuid")]
     private static extern uint GetEffectiveUserId();
 
-    private DbConnection? _connection;
-
     /// <summary>Opens a query session on the server connected through File ▸ Connect Object
     /// Explorer, or null when none is connected.</summary>
     internal Func<CancellationToken, Task<IQuerySession>>? ServerConnection { get; set; }
+
+    /// <summary>Opens an Object Explorer server session from DLG-001 input. Replaceable so tests
+    /// can connect servers without a live SQL Server instance.</summary>
+    internal OpenExplorerSessionHandler? OpenExplorerSession { get; set; }
+
+    internal delegate Task<IServerSession> OpenExplorerSessionHandler(ConnectionProfile profile, string password,
+        Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken);
 
     /// <summary>Opens a query editor's session from DLG-001 input. Replaceable so tests can attach
     /// a session without a server.</summary>
@@ -36,6 +41,8 @@ public sealed class MainWindow : Window
         Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken);
 
     public CommandRegistry Commands { get; } = new();
+
+    internal ObjectExplorerModel Explorer { get; } = new();
 
     internal static readonly AttachedProperty<QueryWindowTitle?> QueryTitleProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, Document, QueryWindowTitle?>("QueryTitle");
@@ -60,7 +67,7 @@ public sealed class MainWindow : Window
         Title = language[title];
         Classes.Add("mainShell");
 
-        var factory = new ShellDockFactory(language) { Settings = settings };
+        var factory = new ShellDockFactory(language, Commands, Explorer) { Settings = settings };
         var layout = factory.CreateLayout();
         try
         {
@@ -76,6 +83,9 @@ public sealed class MainWindow : Window
         var shell = new DockPanel();
         var entra = new EntraSignIn();
         Commands.Global.Register("ConnectObjectExplorer", OpenConnectMenu);
+        Commands.Global.Register("DisconnectObjectExplorer", DisconnectExplorerServer, () => Explorer.CanDisconnect);
+        Commands.Global.Register("RefreshObjectExplorer", RefreshExplorerNode, () => Explorer.CanRefresh);
+        Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", Close);
         Commands.Global.Register("ObjectExplorer", () => factory.ShowObjectExplorer(layout));
@@ -131,12 +141,14 @@ public sealed class MainWindow : Window
         {
             Commands.Global.Register("NewQuery", async () =>
             {
-                // SH-003 control 6: the active editor's connection, then the shell's server.
+                // SH-003 control 6: the active editor's connection, then the selected OE server, then the shell fallback.
                 var source = (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Session;
+                var explorerServer = Explorer.SelectedServer as IServerSession;
                 IQuerySession? session;
                 try
                 {
                     session = source != null ? await source.OpenSiblingAsync()
+                        : explorerServer != null ? await explorerServer.OpenQuerySessionAsync(CancellationToken.None)
                         : ServerConnection != null ? await ServerConnection(CancellationToken.None) : null;
                 }
                 catch (Exception error) when (error is DbException or CertificateValidationException
@@ -423,10 +435,15 @@ public sealed class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            Explorer.PropertyChanged -= ExplorerStateChanged;
             layout.ExitWindows.Execute(null);
             foreach (var document in documents?.VisibleDockables?.OfType<Document>() ?? [])
                 _ = document.GetValue(QueryDocument.StateProperty)?.CloseAsync();
-            _connection?.Dispose();
+            foreach (var root in Explorer.Roots.ToArray())
+            {
+                if (root.Connection is { } connection)
+                    _ = DisposeQuietlyAsync(connection);
+            }
         };
         Closing += (_, e) =>
         {
@@ -469,14 +486,58 @@ public sealed class MainWindow : Window
             }
         }
 
+        void ExplorerStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args) =>
+            Commands.Refresh();
+
+        void DisconnectExplorerServer()
+        {
+            var disconnected = Explorer.DisconnectSelected();
+            if (disconnected != null)
+                _ = DisposeQuietlyAsync(disconnected);
+            Commands.Refresh();
+        }
+
+        async void RefreshExplorerNode()
+        {
+            if (Explorer.SelectedNode is not { } node)
+                return;
+            if (node != node.ServerRoot || node.Connection is not { } server)
+                return;
+
+            try
+            {
+                var facts = await server.RefreshFactsAsync(CancellationToken.None);
+                node.UpdateServerFacts(facts, language["ObjectExplorerServerNode"]);
+            }
+            catch (Exception error) when (error is DbException or CertificateValidationException
+                or EntraSignInException or InvalidOperationException or IOException)
+            {
+                node.MarkDisconnected();
+                await new ErrorDialog(language["ObjectExplorer"], language["ObjectExplorerQueryFailed"],
+                    OperationErrors.Capture(error)).ShowDialog(this);
+            }
+        }
+
+        static async Task DisposeQuietlyAsync(IAsyncDisposable resource)
+        {
+            try
+            {
+                await resource.DisposeAsync();
+            }
+            catch (Exception error) when (error is DbException or InvalidOperationException or IOException)
+            {
+                // Disconnect must not block or fail on a broken connection.
+            }
+        }
+
         Task ShowConnectDialog() =>
             new ConnectDialog(language, OpenConnection, history: history).ShowDialog(this);
 
         Func<CancellationToken, Task<Microsoft.Data.SqlClient.SqlConnection>> Opener(ConnectionProfile profile,
-            string password, Func<EntraDeviceCode, Task> showDeviceCode) => token =>
+            string password, Func<EntraDeviceCode, Task> showDeviceCode, bool pooled = false) => token =>
             profile.Authentication == ConnectionAuthentication.EntraMfa
-                ? SqlConnections.OpenEntraAsync(profile, entra, showDeviceCode, token)
-                : SqlConnections.OpenAsync(profile, password, token);
+                ? SqlConnections.OpenEntraAsync(profile, entra, showDeviceCode, token, pooled)
+                : SqlConnections.OpenAsync(profile, password, token, pooled);
 
         // DLG-001 §7 Connecting 4: an editor attaches the connection; Object Explorer is unchanged.
         async Task<IQuerySession?> ConnectQuery()
@@ -501,16 +562,24 @@ public sealed class MainWindow : Window
         async Task<bool> OpenConnection(ConnectionProfile profile, string password,
             Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken)
         {
-            var open = Opener(profile, password, showDeviceCode);
-            var connection = await open(cancellationToken);
+            var open = OpenExplorerSession ?? (OpenExplorerSessionHandler)(async (candidate, secret, deviceCode, token) =>
+                await ObjectExplorerSession.OpenAsync(
+                    candidate,
+                    Opener(candidate, secret, deviceCode, pooled: true),
+                    Opener(candidate, secret, deviceCode, pooled: false),
+                    token));
+            var session = await open(profile, password, showDeviceCode, cancellationToken);
             if (cancellationToken.IsCancellationRequested)
             {
-                await connection.DisposeAsync();
+                await session.DisposeAsync();
                 return false;
             }
-            _connection?.Dispose();
-            _connection = connection;
-            ServerConnection = async token => await QuerySession.OpenAsync(profile.Server, open, token);
+
+            var (_, added) = Explorer.ConnectServer(session, key => language[key], language["ObjectExplorerServerNode"]);
+            if (!added)
+                await DisposeQuietlyAsync(session);
+            factory.ShowObjectExplorer(layout);
+            Commands.Refresh();
             return true;
         }
     }
