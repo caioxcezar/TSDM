@@ -177,6 +177,7 @@ public sealed class MainWindow : Window
             KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F4, KeyModifiers.Control), Command = Commands["CloseDocument"] });
             KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.S, KeyModifiers.Control), Command = Commands["SaveDocument"] });
             KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F5), Command = Commands["ExecuteQuery"] });
+            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.Pause, KeyModifiers.Alt), Command = Commands["CancelQuery"] });
             KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.R, KeyModifiers.Control), Command = Commands["ShowResultsPane"] });
             KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.T, KeyModifiers.Control), Command = Commands["ResultsText"] });
             KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.D, KeyModifiers.Control), Command = Commands["ResultsGrid"] });
@@ -210,7 +211,7 @@ public sealed class MainWindow : Window
             };
             var commands = new CommandScope();
             query.SetValue(CommandScopeProperty, commands);
-            new QueryDocument(this, language, query, view, session)
+            new QueryDocument(this, language, query, view, session, settings)
                 .Initialize(number, commands, Commands.Refresh, ConnectQuery);
             editor.KeyDown += async (_, args) =>
             {

@@ -237,8 +237,8 @@ public partial class QueryDocumentTests
             Update(window);
             Assert.Equal(["PRINT 'a'\n", "PRINT 'x'\n", "PRINT 'x'\n"],
                 session.Sent.Select(sql => sql.ReplaceLineEndings("\n")));
-            Assert.Equal("x\nBeginning execution loop\nx\nx\nBatch execution completed 2 times.\n",
-                State(tab).Output.ReplaceLineEndings("\n"));
+            Assert.StartsWith("x\nBeginning execution loop\nx\nx\nBatch execution completed 2 times.\n\nCompletion time: ",
+                State(tab).Output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
             Assert.Equal("Query executed successfully.", State(tab).Status);
         }
         finally { window.Close(); }
@@ -353,7 +353,7 @@ public partial class QueryDocumentTests
             release.SetResult();
             await running;
             Update(window);
-            Assert.Equal("second\n", State(tab).Output.ReplaceLineEndings("\n"));
+            Assert.StartsWith("second\n\nCompletion time: ", State(tab).Output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
             Assert.Equal("Query executed successfully.", State(tab).Status);
         }
         finally { window.Close(); }
@@ -415,13 +415,13 @@ public partial class QueryDocumentTests
             Update(window);
             Assert.False(State(secondTab).IsExecuting);
             Assert.True(State(firstTab).IsExecuting);
-            Assert.Equal("second started\nsecond done\n", State(secondTab).Output.ReplaceLineEndings("\n"));
+            Assert.StartsWith("second started\nsecond done\n\nCompletion time: ", State(secondTab).Output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
 
             firstRelease.SetResult();
             await Task.Run(() => first.Executed);
             Update(window);
             Assert.False(State(firstTab).IsExecuting);
-            Assert.Equal("first started\nfirst done\n", State(firstTab).Output.ReplaceLineEndings("\n"));
+            Assert.StartsWith("first started\nfirst done\n\nCompletion time: ", State(firstTab).Output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         }
         finally { window.Close(); }
     }
@@ -533,6 +533,7 @@ public partial class QueryDocumentTests
         public int Spid { get; init; } = 57;
         public string Database { get; set; } = "Sales";
         public Func<Action<BatchEvent>, Task>? OnExecute { get; set; }
+        public Func<Action<BatchEvent>, CancellationToken, Task<BatchResult>>? RunBatch { get; init; }
         public string? LastSql { get; private set; }
         public List<string> Sent { get; } = [];
         public bool Disposed { get; private set; }
@@ -548,6 +549,8 @@ public partial class QueryDocumentTests
         {
             LastSql = sql;
             Sent.Add(sql);
+            if (RunBatch != null)
+                return await RunBatch(receive, cancellationToken);
             if (OnExecute != null)
                 await OnExecute(receive);
             receive(new BatchEvent.BatchEnd(true));

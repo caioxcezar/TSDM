@@ -358,6 +358,19 @@ key could not be sent by the capture tool).
 - Only the `Messages` tab is shown: the result set of the first SELECT, produced before the
   wait, is **not** displayed.
 
+### G-Q6-CANCELLED-AFTER-RESULT
+
+In a live reference check for PR #360, `SELECT 1 AS BeforeCancel;` ran in its own batch
+before `WAITFOR DELAY '00:01:00';`. The query was canceled during the wait with the first
+grid already visible. Results remained available with `BeforeCancel = 1`. Messages showed
+the one-row count followed by `Query was canceled by user.` and no completion timestamp.
+
+### G-UPDATE-COUNT-WITHOUT-COMPLETION
+
+In a live reference check for PR #360, **Show completion time** was disabled. A standalone
+UPDATE of three rows in a temporary table produced only `(3 rows affected)`, with a blank
+line above and below it.
+
 ## Results to Text
 
 ```sql

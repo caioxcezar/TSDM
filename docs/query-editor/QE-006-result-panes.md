@@ -99,7 +99,7 @@ was not found in version 22.12 Options; TSDM omits it.
 | Grid mode, no result set (DML, DDL, PRINT only) | Messages; no Results tab is shown |
 | Any error and no result set | Messages; no Results tab |
 | Any error with result sets | **Messages** (G-Q4-ERRORS) |
-| Cancelled | Messages; only that tab when no result set was received |
+| Cancelled | Messages; previously displayed grids remain available in Results (G-Q6-CANCELLED-AFTER-RESULT). With no displayed result set, only Messages is shown (G-Q6-CANCELLED). |
 | Text mode | Results (the only tab) |
 | Parse | Messages |
 

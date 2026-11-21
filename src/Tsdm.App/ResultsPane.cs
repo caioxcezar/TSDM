@@ -25,20 +25,14 @@ internal sealed class ResultsPane : DockPanel
     private readonly StringBuilder _messages = new();
     private readonly StringBuilder _pendingText = new();
     private bool _messagesPending;
+    private int _nextMessageLine = 1;
     private bool _textPending;
 
     public ResultsPane(Localizer language)
     {
         _language = language;
         Name = "ResultsPane";
-        Messages = new TextBox
-        {
-            Name = "QueryOutput",
-            IsReadOnly = true,
-            AcceptsReturn = true,
-            TextWrapping = TextWrapping.NoWrap,
-            Classes = { "messagesText" }
-        };
+        Messages = new MessageEditor();
         Messages.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "QueryOutputName"));
         TextView = new TextEditor
         {
@@ -77,7 +71,7 @@ internal sealed class ResultsPane : DockPanel
     public TabControl Tabs { get; }
     public TabItem ResultsTab { get; }
     public TabItem MessagesTab { get; }
-    public TextBox Messages { get; }
+    public MessageEditor Messages { get; }
     public TextEditor TextView { get; }
     public TextBlock Status { get; }
 
@@ -105,9 +99,10 @@ internal sealed class ResultsPane : DockPanel
     public void Clear(ResultDestination destination)
     {
         Destination = destination;
-        DisposeGrids();
+        DiscardGrids();
         _messages.Clear();
-        Messages.Text = string.Empty;
+        Messages.ClearMessages();
+        _nextMessageLine = 1;
         _pendingText.Clear();
         TextView.Text = string.Empty;
         ResultsTab.Content = destination == ResultDestination.Text ? TextView : _grids;
@@ -133,9 +128,26 @@ internal sealed class ResultsPane : DockPanel
             grid.Refresh();
     }
 
-    public void AppendMessage(string line)
+    public void AppendMessage(string line, bool isError = false, int? editorLine = null, bool separate = false,
+        bool surroundWithBlankLines = false)
     {
+        bool endsWithBlankLine = _messages.Length >= 2 && _messages[^2] == '\n';
+        if ((surroundWithBlankLines || (separate && _messages.Length > 0)) && !endsWithBlankLine)
+        {
+            _messages.Append('\n');
+            _nextMessageLine++;
+        }
+        line = line.ReplaceLineEndings("\n");
+        int lineCount = 1 + line.AsSpan().Count('\n');
+        if (isError)
+            Messages.MarkError(_nextMessageLine, lineCount, editorLine);
+        _nextMessageLine += lineCount;
         _messages.Append(line).Append('\n');
+        if (surroundWithBlankLines)
+        {
+            _messages.Append('\n');
+            _nextMessageLine++;
+        }
         if (_messagesPending)
             return;
         _messagesPending = true;
@@ -169,12 +181,12 @@ internal sealed class ResultsPane : DockPanel
     /// <summary>Deletes the grids' row stores when the editor closes.</summary>
     public void Close()
     {
-        DisposeGrids();
+        DiscardGrids();
         _messages.Clear();
         _pendingText.Clear();
     }
 
-    private void DisposeGrids()
+    private void DiscardGrids()
     {
         foreach (var grid in _gridList)
             grid.Dispose();
@@ -186,7 +198,10 @@ internal sealed class ResultsPane : DockPanel
     private void FlushMessages()
     {
         _messagesPending = false;
-        Messages.Text = _messages.ToString();
+        var document = Messages.Document;
+        if (document.TextLength < _messages.Length)
+            document.Insert(document.TextLength, _messages.ToString(document.TextLength,
+                _messages.Length - document.TextLength));
     }
 
     private void FlushText()

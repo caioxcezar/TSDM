@@ -28,7 +28,7 @@ public static class BatchScriptRunner
                     return Worse(outcome, BatchOutcome.Canceled);
                 var result = await session.ExecuteAsync(batch.Text, item => receive(item switch
                 {
-                    BatchEvent.Diagnostic message => message with { Line = batch.EditorLine(message.Line, firstLine) },
+                    BatchEvent.Diagnostic { Procedure: null or "", Line: > 0 } message => message with { Line = batch.EditorLine(message.Line, firstLine) },
                     _ => item
                 }), cancellationToken).ConfigureAwait(false);
                 outcome = Worse(outcome, result.Outcome);
