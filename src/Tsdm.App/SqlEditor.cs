@@ -39,6 +39,7 @@ internal sealed class SqlEditor : TextEditor
         _settings = settings ?? (Application.Current as DesktopApp)?.Settings;
         Classes.Add("sqlEditor");
         SetValue(MainWindow.IsTextEditorProperty, true);
+        SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.TextEditor);
         Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "SqlEditorName"));
         IndicatorMargin = new EditorStripMargin("IndicatorMargin", IndicatorMarginWidth);
         OutliningMargin = new EditorStripMargin("OutliningMargin", OutliningMarginWidth);

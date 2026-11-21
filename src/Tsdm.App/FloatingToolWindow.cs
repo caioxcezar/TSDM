@@ -8,11 +8,14 @@ namespace Tsdm.App;
 
 internal sealed class FloatingToolWindow : HostWindow, IHostWindow
 {
-    public FloatingToolWindow()
+    public FloatingToolWindow(Func<KeyEventArgs, bool>? handleShortcut = null)
     {
         Classes.Add("detachedTool");
-        AddHandler(KeyDownEvent, (_, e) => e.Handled = ToolPositionMenu.HandleShortcut(e),
-            RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (!e.Handled && (handleShortcut?.Invoke(e) == true || ToolPositionMenu.HandleShortcut(e)))
+                e.Handled = true;
+        }, RoutingStrategies.Tunnel);
     }
 
     void IHostWindow.SetPosition(double x, double y)

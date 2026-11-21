@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Data;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -32,14 +33,17 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
     private readonly ObjectExplorerModel _explorer;
+    private readonly Func<KeyEventArgs, bool>? _handleShortcut;
     private readonly AvaloniaDockSerializer _serializer = new();
     private ObjectExplorerView? _explorerView;
 
-    public ShellDockFactory(Localizer language, CommandRegistry commands, ObjectExplorerModel explorer)
+    public ShellDockFactory(Localizer language, CommandRegistry commands, ObjectExplorerModel explorer,
+        Func<KeyEventArgs, bool>? handleShortcut = null)
     {
         _language = language;
         _commands = commands;
         _explorer = explorer;
+        _handleShortcut = handleShortcut;
         HideToolsOnClose = true;
         DockableUnpinned += (_, e) => Dispatcher.UIThread.Post(() => RestoreUnpinnedSize(e.Dockable));
     }
@@ -83,7 +87,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         window.OwnerMode = DockWindowOwnerMode.None;
         var title = (window.Layout?.ActiveDockable as IDock)?.ActiveDockable?.Title;
         window.Title = _language.Format("ToolWindowTitle", title ?? _language["ProductName"]);
-        return new FloatingToolWindow();
+        return new FloatingToolWindow(_handleShortcut);
     }
 
     public bool PreserveLayoutOnHostClose(IDockWindow window) =>

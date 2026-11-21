@@ -88,6 +88,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         if (connect != null)
             _connect = connect;
         tab.SetValue(StateProperty, this);
+        tab.SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.QueryEditor);
         editor.EngineMajorVersion = Session?.EngineMajorVersion;
         language.PropertyChanged += LanguageChanged;
         UpdateTitle();
