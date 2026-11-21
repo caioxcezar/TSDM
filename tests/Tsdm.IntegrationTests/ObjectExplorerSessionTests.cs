@@ -43,6 +43,59 @@ public class ObjectExplorerSessionTests
         Assert.Equal(session.Facts.ProductVersion, refreshed.ProductVersion);
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG002_TaskSessionChecksAlterPermissionAndReadsDedicatedConnectionFacts(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var admin = await Open(port);
+        await using var adminQuery = await admin.OpenQuerySessionAsync(token);
+        var login = $"tsdm_task_{Guid.NewGuid():N}";
+        var password = $"Tsdm!{Guid.NewGuid():N}";
+
+        try
+        {
+            await ExecuteOkAsync(adminQuery,
+                $"CREATE LOGIN [{login}] WITH PASSWORD = N'{password}', CHECK_POLICY = OFF;");
+            var profile = new ConnectionProfile(admin.Facts.Server, login) { TrustServerCertificate = true };
+            await using var limited = await ObjectExplorerSession.OpenAsync(profile,
+                ct => SqlConnections.OpenAsync(profile, password, ct, pooled: true),
+                ct => SqlConnections.OpenAsync(profile, password, ct), token);
+
+            var editor = await admin.OpenTaskSessionAsync(CanAlterAsync, token);
+            await using var editorConnection = editor.Connection;
+            var viewer = await limited.OpenTaskSessionAsync(CanAlterAsync, token);
+            await using var viewerConnection = viewer.Connection;
+
+            Assert.True(editor.CanAlter);
+            Assert.False(viewer.CanAlter);
+            Assert.NotEqual(adminQuery.Spid, editor.Facts.Spid);
+            Assert.NotEqual(limited.Facts.Spid, viewer.Facts.Spid);
+            Assert.Equal(admin.Facts.Server, editor.Facts.Server);
+            Assert.Equal(admin.Facts.ProductVersion, editor.Facts.Version);
+            Assert.Equal(admin.Facts.Edition, editor.Facts.Edition);
+            Assert.Equal("TRUE", editor.Facts.Encryption);
+            Assert.Equal(login, viewer.Facts.Login);
+            Assert.Equal("SQL", viewer.Facts.Authentication);
+            Assert.False(string.IsNullOrEmpty(viewer.Facts.Collation));
+            Assert.Null(viewer.Facts.Encryption);
+        }
+        finally
+        {
+            await adminQuery.ExecuteAsync($"IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];",
+                _ => { }, CancellationToken.None);
+        }
+
+        static async Task<bool> CanAlterAsync(Microsoft.Data.SqlClient.SqlConnection connection, CancellationToken ct)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY DATABASE');";
+            return await command.ExecuteScalarAsync(ct) is 1;
+        }
+    }
+
     [Fact]
     public async Task OE001_4_TwoServerSessionsStayIndependentlyUsable()
     {

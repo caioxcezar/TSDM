@@ -1,0 +1,379 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.Media;
+using Tsdm.Core;
+using Tsdm.Data;
+
+namespace Tsdm.App;
+
+public sealed record TaskDialogPage<TSession>(string Title, Control Content,
+    Func<TSession, CancellationToken, Task>? Load = null, Func<string?>? Validate = null,
+    Action? FocusInvalid = null, Uri? HelpUri = null);
+
+public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncDisposable
+{
+    private readonly Localizer _language = ((DesktopApp)Application.Current!).Language;
+    private readonly TaskDialogWorkflow<TSession> _workflow;
+    private readonly TaskDialogPage<TSession>[] _pages;
+    private readonly bool[] _loaded;
+    private readonly ListBox _list = new() { Name = "TaskPages" };
+    private readonly ContentControl _page = new() { Name = "TaskPageContent" };
+    private readonly TextBlock _server = new() { Name = "TaskServerValue", TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _login = new() { Name = "TaskLoginValue", TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _status = new() { Name = "TaskStatus" };
+    private readonly TextBlock _validation = new() { Name = "TaskValidation", TextWrapping = TextWrapping.Wrap };
+    private readonly ProgressBar _progress = new() { Name = "TaskProgressBar", IsVisible = false };
+    private readonly HyperlinkButton _help = new() { Name = "TaskHelp" };
+    private readonly HyperlinkButton _details = new() { Name = "TaskConnectionDetails", IsEnabled = false };
+    private readonly HyperlinkButton _stop = new() { Name = "TaskStop", IsVisible = false };
+    private readonly Button _ok;
+    private TaskDialogSession<TSession>? _session;
+    private CancellationTokenSource? _operation;
+    private bool _closed;
+
+    public TaskDialogWindow(string title, string server, string login,
+        IEnumerable<TaskDialogPage<TSession>> pages, TaskDialogWorkflow<TSession> workflow, WindowIcon? icon = null)
+    {
+        _pages = pages.ToArray();
+        if (_pages.Length == 0)
+            throw new ArgumentException(null, nameof(pages));
+
+        _loaded = new bool[_pages.Length];
+        _workflow = workflow;
+        Title = title;
+        Icon = icon;
+        Width = 704;
+        Height = 632;
+        MinWidth = 600;
+        MinHeight = 480;
+        ShowInTaskbar = false;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        _server.Text = server;
+        _login.Text = login;
+
+        _list.ItemsSource = _pages;
+        _list.ItemTemplate = new FuncDataTemplate<TaskDialogPage<TSession>>((page, _) =>
+            IconLabel("M17 3 L14 6 L18 10 L21 7 A6 6 0 0 1 13 14 L6 21 L3 18 L10 11 A6 6 0 0 1 17 3 Z", page.Title));
+        _list.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "TaskSelectPage"));
+        _list.SelectedIndex = 0;
+        _list.SelectionChanged += async (_, _) =>
+        {
+            if (_session is { } session && _operation is null && _list.SelectedIndex >= 0)
+                await RunAsync(token => ShowPageAsync(session, token), closeOnError: () => true);
+        };
+
+        _help.Bind(ContentProperty, LocExtension.Bind(_language, "ErrorHelp"));
+        _help.IsEnabled = false;
+        var connectionLabel = Label("TaskViewConnection");
+        connectionLabel.TextWrapping = TextWrapping.Wrap;
+        _details.Content = connectionLabel;
+        _details.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "TaskViewConnection"));
+        _details.Click += (_, _) => ShowConnectionDetails();
+        _stop.Bind(ContentProperty, LocExtension.Bind(_language, "TaskStop"));
+        _stop.Click += async (_, _) =>
+        {
+            if (_operation is { } operation)
+                await operation.CancelAsync();
+        };
+        AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(_validation, AutomationLiveSetting.Assertive);
+        _validation.IsVisible = false;
+        _progress.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "TaskProgress"));
+
+        _ok = MakeButton("TaskOK", "ErrorOk");
+        _ok.IsDefault = true;
+        _ok.IsEnabled = false;
+        _ok.Click += async (_, _) => await AcceptAsync();
+        var cancel = MakeButton("TaskCancel", "WizardCancel");
+        cancel.IsCancel = true;
+        cancel.Click += (_, _) => Close();
+        var script = new SplitButton { Name = "TaskScript", IsEnabled = false };
+        script.Bind(ContentProperty, LocExtension.Bind(_language, "TaskScript"));
+
+        var sidebar = new Grid { Name = "TaskSidebar", RowDefinitions = new RowDefinitions("*,Auto,Auto") };
+        AddRow(sidebar, Panel("TaskSelectPage", _list), 0);
+        AddRow(sidebar, Panel("TaskConnection", new StackPanel
+        {
+            Margin = new Thickness(8),
+            Spacing = 4,
+            Children = { Label("TaskServer"), _server, Label("TaskLogin"), _login, _details }
+        }), 1);
+        AddRow(sidebar, Panel("TaskProgress", new StackPanel
+        {
+            Margin = new Thickness(8),
+            Spacing = 6,
+            Children = { _status, _progress, _stop }
+        }), 2);
+
+        var right = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*") };
+        AddRow(right, new StackPanel
+        {
+            Name = "TaskToolbar",
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Margin = new Thickness(12, 8),
+            Children = { script, _help }
+        }, 0);
+        _validation.Margin = new Thickness(12, 0, 12, 8);
+        AddRow(right, _validation, 1);
+        _page.Margin = new Thickness(12, 0, 12, 12);
+        AddRow(right, _page, 2);
+
+        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("190,*"), Children = { sidebar, right } };
+        Grid.SetColumn(right, 1);
+        var footer = new StackPanel
+        {
+            Name = "TaskFooter",
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(12),
+            Children = { _ok, cancel }
+        };
+        var layout = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { body } };
+        AddRow(layout, footer, 1);
+        Content = layout;
+
+        Opened += async (_, _) => await RunAsync(async token =>
+        {
+            _session = await _workflow.OpenAsync(token);
+            token.ThrowIfCancellationRequested();
+            SetConnection(_session.Facts);
+            await ShowPageAsync(_session, token);
+        }, closeOnError: () => true);
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            if (_operation is { } operation)
+                operation.Cancel();
+            else
+                _ = DisposeSessionAsync();
+        };
+    }
+
+    private async Task ShowPageAsync(TaskDialogSession<TSession> session, CancellationToken token)
+    {
+        var index = _list.SelectedIndex;
+        var page = _pages[index];
+        if (!_loaded[index])
+        {
+            _page.Content = null;
+            if (page.Load is { } load)
+                await load(session.Connection, token);
+            token.ThrowIfCancellationRequested();
+            _loaded[index] = true;
+        }
+
+        page.Content.IsEnabled = session.CanAlter;
+        _page.Content = page.Content;
+        _help.NavigateUri = page.HelpUri;
+        _help.IsEnabled = page.HelpUri is not null;
+    }
+
+    private async Task AcceptAsync()
+    {
+        if (_operation is not null || _session is not { CanAlter: true } session)
+            return;
+
+        Action? focusInvalid = null;
+        var loading = true;
+        await RunAsync(async token =>
+        {
+            // Load unvisited pages before validating their values. Preserve page controls and unsaved edits.
+            for (var index = 0; index < _pages.Length; index++)
+            {
+                if (_loaded[index])
+                    continue;
+                if (_pages[index].Load is { } load)
+                    await load(session.Connection, token);
+                token.ThrowIfCancellationRequested();
+                _loaded[index] = true;
+            }
+
+            loading = false;
+            var invalid = _workflow.Validate(_pages.Select(page => page.Validate ?? (() => null)));
+            if (invalid is not null)
+            {
+                _list.SelectedIndex = invalid.PageIndex;
+                await ShowPageAsync(session, token);
+                _validation.Text = invalid.Message;
+                _validation.IsVisible = true;
+                focusInvalid = _pages[invalid.PageIndex].FocusInvalid;
+                return;
+            }
+
+            _validation.IsVisible = false;
+            _stop.IsVisible = true;
+            var operation = _operation;
+            var progress = new Progress<int>(percent =>
+            {
+                if (_closed || _operation is null || !ReferenceEquals(_operation, operation))
+                    return;
+                _progress.IsIndeterminate = false;
+                _progress.Value = Math.Clamp(percent, 0, 100);
+                _status.Text = _language.Format("TaskExecutingPercent", _progress.Value);
+            });
+            await _workflow.ApplyAsync(session, progress, token);
+            token.ThrowIfCancellationRequested();
+            Close();
+        }, closeOnError: () => loading);
+
+        if (!_closed)
+            focusInvalid?.Invoke();
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task> run, Func<bool> closeOnError)
+    {
+        using var operation = new CancellationTokenSource();
+        _operation = operation;
+        SetBusy(true);
+        var failed = false;
+        try
+        {
+            await run(operation.Token);
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
+        {
+        }
+        catch (Exception error)
+        {
+            failed = true;
+            if (!_closed)
+            {
+                _status.Text = _language["TaskError"];
+                await new ErrorDialog(Title, _language["TaskError"], OperationErrors.Capture(error)).ShowDialog(this);
+                if (closeOnError() && !_closed)
+                    Close();
+            }
+        }
+        finally
+        {
+            _operation = null;
+            if (_closed)
+                await DisposeSessionAsync();
+            else
+                SetBusy(false, failed);
+        }
+    }
+
+    private async Task DisposeSessionAsync()
+    {
+        if (_session is { } session)
+        {
+            _session = null;
+            await session.Connection.DisposeAsync();
+        }
+    }
+
+    private void SetBusy(bool busy, bool failed = false)
+    {
+        _list.IsEnabled = !busy;
+        _page.IsEnabled = !busy;
+        _details.IsEnabled = !busy && _session is not null;
+        _ok.IsEnabled = !busy && _session is { CanAlter: true };
+        _progress.IsVisible = busy;
+        _progress.IsIndeterminate = busy;
+        _progress.Value = 0;
+        if (!busy)
+            _stop.IsVisible = false;
+        _status.Text = _language[busy ? "TaskExecuting" : failed ? "TaskError" : "ReadyStatus"];
+    }
+
+    private void SetConnection(TaskDialogConnection connection)
+    {
+        _server.Text = connection.Server;
+        _login.Text = connection.Login;
+    }
+
+    private void ShowConnectionDetails()
+    {
+        if (_session is not { Facts: var facts })
+            return;
+
+        var category = new PropertyCategory("connection", _language["TaskConnection"]);
+        var grid = new PropertyGrid(_language);
+        grid.SetProperties(
+        [
+            Entry("TaskDetailServer", facts.Server),
+            Entry("TaskDetailLogin", facts.Login),
+            Entry("TaskDetailVersion", facts.Version),
+            Entry("TaskDetailEdition", facts.Edition),
+            Entry("TaskDetailSpid", facts.Spid.ToString(CultureInfo.CurrentCulture)),
+            Entry("TaskDetailAuthentication", facts.Authentication),
+            Entry("TaskDetailEncryption", facts.Encryption ?? _language["TaskDetailUnavailable"]),
+            Entry("TaskDetailCollation", facts.Collation)
+        ]);
+        var close = MakeButton("TaskDetailsOK", "ErrorOk");
+        close.IsDefault = true;
+        close.IsCancel = true;
+        close.HorizontalAlignment = HorizontalAlignment.Right;
+        var layout = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(12), Children = { grid } };
+        AddRow(layout, close, 1);
+        var details = new Window
+        {
+            Width = 500,
+            Height = 440,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = layout
+        };
+        details.Bind(TitleProperty, LocExtension.Bind(_language, "TaskViewConnection"));
+        close.Click += (_, _) => details.Close();
+        _ = details.ShowDialog(this);
+
+        PropertyGridEntry Entry(string key, string value) => new(key, _language[key], category, "", value);
+    }
+
+    private Border Panel(string key, Control content)
+    {
+        var caption = new Border { Padding = new Thickness(8, 4), Child = Label(key) };
+        caption.Bind(BackgroundProperty, new DynamicResourceExtension("HeaderBrush"));
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Children = { caption } };
+        AddRow(grid, content, 1);
+        var border = new Border { Name = key, Child = grid, BorderThickness = new Thickness(0, 0, 1, 1) };
+        border.Bind(Border.BorderBrushProperty, new DynamicResourceExtension("BorderBrush"));
+        return border;
+    }
+
+    private TextBlock Label(string key)
+    {
+        var text = new TextBlock();
+        text.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, key));
+        return text;
+    }
+
+    private Button MakeButton(string name, string key)
+    {
+        var button = new Button { Name = name, MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center };
+        button.Bind(ContentProperty, LocExtension.Bind(_language, key));
+        return button;
+    }
+
+    private static StackPanel IconLabel(string geometry, string text)
+    {
+        var label = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Children =
+            {
+                new PathIcon { Width = 14, Height = 14, Data = Geometry.Parse(geometry) },
+                new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }
+            }
+        };
+        AutomationProperties.SetName(label, text);
+        return label;
+    }
+
+    private static void AddRow(Grid grid, Control control, int row)
+    {
+        Grid.SetRow(control, row);
+        grid.Children.Add(control);
+    }
+}
