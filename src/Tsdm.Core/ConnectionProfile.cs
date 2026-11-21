@@ -7,7 +7,8 @@ public enum ConnectionAuthentication
     EntraPassword,
     EntraServicePrincipal,
     EntraManagedIdentity,
-    EntraDefault
+    EntraDefault,
+    Kerberos
 }
 
 public enum ConnectionEncryption { Mandatory, Optional, Strict }
@@ -69,5 +70,42 @@ public sealed record ConnectionProfile(string Server, string Login)
         return trimmed.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase)
             ? trimmed
             : "tcp:" + trimmed;
+    }
+
+    public static string FormatKerberosSpn(string? server)
+    {
+        const string fallback = "MSSQLSvc/<fqdn>:<port>";
+        var trimmed = server?.Trim() ?? "";
+        if (trimmed.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase))
+            trimmed = trimmed[4..].Trim();
+        if (trimmed.Length == 0)
+            return fallback;
+
+        var host = trimmed;
+        var suffix = "1433";
+        var comma = trimmed.LastIndexOf(',');
+        if (comma > 0)
+        {
+            host = trimmed[..comma].Trim();
+            var port = trimmed[(comma + 1)..].Trim();
+            if (port.Length > 0)
+                suffix = port;
+            var instance = host.IndexOf('\\', StringComparison.Ordinal);
+            if (instance > 0)
+                host = host[..instance].Trim();
+        }
+        else
+        {
+            var backslash = trimmed.IndexOf('\\', StringComparison.Ordinal);
+            if (backslash > 0)
+            {
+                host = trimmed[..backslash].Trim();
+                var instance = trimmed[(backslash + 1)..].Trim();
+                if (instance.Length > 0)
+                    suffix = instance;
+            }
+        }
+
+        return host.Length == 0 ? fallback : $"MSSQLSvc/{host}:{suffix}";
     }
 }

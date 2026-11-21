@@ -107,4 +107,81 @@ public class ConnectionOptionsTests
         Assert.Contains("Named pipes and shared memory are not available on this platform.", error.Message,
             StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void C09_KerberosConnectionStringEnablesIntegratedSecurityWithoutSqlCredentials()
+    {
+        var profile = new ConnectionProfile("sql2022.f01.test,1433", "probe@F01.TEST")
+        {
+            Authentication = ConnectionAuthentication.Kerberos,
+            Database = "reporting",
+            NetworkProtocol = ConnectionNetworkProtocol.TcpIp,
+            PacketSize = 8192,
+            ConnectionTimeoutSeconds = 15,
+            ExecutionTimeoutSeconds = 45
+        };
+
+        var options = SqlConnections.BuildOptions(profile, "ignored-password");
+        Assert.True(options.IntegratedSecurity);
+        Assert.Equal(SqlAuthenticationMethod.NotSpecified, options.Authentication);
+        Assert.False(options.ShouldSerialize("User ID"));
+        Assert.False(options.ShouldSerialize("Password"));
+        Assert.Equal("tcp:sql2022.f01.test,1433", options.DataSource);
+        Assert.Equal("reporting", options.InitialCatalog);
+        Assert.Equal(8192, options.PacketSize);
+        Assert.Equal(15, options.ConnectTimeout);
+        Assert.Equal(45, options.CommandTimeout);
+    }
+
+    [Fact]
+    public async Task C09_OpenAsyncWithoutKerberosTicketFailsFastWithKinitGuidance()
+    {
+        var profile = new ConnectionProfile("sql2022.f01.test", "")
+        {
+            Authentication = ConnectionAuthentication.Kerberos
+        };
+
+        var error = await Assert.ThrowsAsync<KerberosAuthenticationException>(() =>
+            SqlConnections.OpenAsync(profile, "", new StaticKerberosCache(KerberosTicketStatus.None),
+                TestContext.Current.CancellationToken));
+
+        Assert.Equal(KerberosAuthenticationFailure.NoTicket, error.Failure);
+        Assert.Contains("No Kerberos ticket found.", error.Message, StringComparison.Ordinal);
+        Assert.Contains("kinit user@REALM", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("The target principal name is incorrect.  Cannot generate SSPI context.", KerberosAuthenticationFailure.SpnLookup)]
+    [InlineData("Server not found in Kerberos database", KerberosAuthenticationFailure.SpnLookup)]
+    [InlineData("Cannot determine realm for numeric host address", KerberosAuthenticationFailure.SpnLookup)]
+    [InlineData("Could not compose Service Principal Name (SPN) for Windows Integrated Authentication.", KerberosAuthenticationFailure.SpnLookup)]
+    [InlineData("No Kerberos credentials available (default cache: FILE:/tmp/krb5cc_1000)", KerberosAuthenticationFailure.NoTicket)]
+    [InlineData("Ticket expired", KerberosAuthenticationFailure.NoTicket)]
+    public void C09_ClassifyKerberosErrorMapsSpnAndTicketFailures(string providerMessage,
+        KerberosAuthenticationFailure expectedFailure)
+    {
+        var cause = new InvalidOperationException("Outer SSPI error", new InvalidOperationException(providerMessage));
+        var classified = SqlConnections.ClassifyKerberosError(cause, "tcp:sql2022.f01.test,1433");
+
+        Assert.NotNull(classified);
+        Assert.Equal(expectedFailure, classified.Failure);
+        Assert.Same(cause, classified.InnerException);
+        if (expectedFailure == KerberosAuthenticationFailure.SpnLookup)
+            Assert.Contains("MSSQLSvc/sql2022.f01.test:1433", classified.Message, StringComparison.Ordinal);
+        else
+            Assert.Contains("kinit user@REALM", classified.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void C09_ClassifyKerberosErrorIgnoresNonKerberosFailures()
+    {
+        var error = new InvalidOperationException("Login failed for user 'F01\\probe'.");
+        Assert.Null(SqlConnections.ClassifyKerberosError(error, "sql2022.f01.test"));
+    }
+
+    private sealed class StaticKerberosCache(KerberosTicketStatus status) : IKerberosTicketCache
+    {
+        public Task<KerberosTicketStatus> ReadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(status);
+    }
 }

@@ -14,18 +14,32 @@ public static class SqlConnections
     /// <summary>Opens a session using the configured SqlClient authentication. The caller owns the returned connection.</summary>
     public static Task<SqlConnection> OpenAsync(ConnectionProfile profile, string password,
         CancellationToken cancellationToken = default, bool pooled = false)
-        => OpenSessionAsync(BuildOptions(profile, password, pooled), null, cancellationToken);
+        => OpenAsync(profile, password, GssApiKerberosTicketCache.Default, cancellationToken, pooled);
+
+    internal static async Task<SqlConnection> OpenAsync(ConnectionProfile profile, string password,
+        IKerberosTicketCache ticketCache, CancellationToken cancellationToken = default, bool pooled = false)
+    {
+        var options = BuildOptions(profile, password, pooled);
+        if (profile.Authentication == ConnectionAuthentication.Kerberos)
+        {
+            var status = await ticketCache.ReadAsync(cancellationToken).ConfigureAwait(false);
+            if (!status.HasValidTicket)
+                throw new KerberosAuthenticationException(KerberosAuthenticationFailure.NoTicket,
+                    Localizer.CoreText("ConnectionKerberosNoTicket"));
+        }
+        return await OpenSessionAsync(options, null, profile, cancellationToken).ConfigureAwait(false);
+    }
 
     public static async Task<SqlConnection> OpenEntraAsync(ConnectionProfile profile, EntraSignIn signIn,
         Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken, bool pooled = false)
     {
         var options = BuildOptions(profile, "", pooled);
         var token = await signIn.AcquireAsync(profile.Login, showDeviceCode, cancellationToken).ConfigureAwait(false);
-        return await OpenSessionAsync(options, token, cancellationToken).ConfigureAwait(false);
+        return await OpenSessionAsync(options, token, profile, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<SqlConnection> OpenSessionAsync(SqlConnectionStringBuilder options,
-        string? token, CancellationToken cancellationToken)
+        string? token, ConnectionProfile profile, CancellationToken cancellationToken)
     {
         var connection = new SqlConnection(options.ConnectionString);
         try
@@ -39,6 +53,12 @@ public static class SqlConnections
         {
             await connection.DisposeAsync().ConfigureAwait(false);
             throw new CertificateValidationException(error);
+        }
+        catch (SqlException error) when (profile.Authentication == ConnectionAuthentication.Kerberos
+            && ClassifyKerberosError(error, profile.Server) is { } kerberosError)
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw kerberosError;
         }
         catch
         {
@@ -78,7 +98,8 @@ public static class SqlConnections
         var authentication = profile.Authentication;
         options.Authentication = authentication switch
         {
-            ConnectionAuthentication.SqlLogin or ConnectionAuthentication.EntraMfa => SqlAuthenticationMethod.NotSpecified,
+            ConnectionAuthentication.Kerberos or ConnectionAuthentication.SqlLogin or ConnectionAuthentication.EntraMfa
+                => SqlAuthenticationMethod.NotSpecified,
 #pragma warning disable CS0618 // P-62 explicitly supports the legacy Entra password mode.
             ConnectionAuthentication.EntraPassword => SqlAuthenticationMethod.ActiveDirectoryPassword,
 #pragma warning restore CS0618
@@ -87,12 +108,86 @@ public static class SqlConnections
             ConnectionAuthentication.EntraDefault => SqlAuthenticationMethod.ActiveDirectoryDefault,
             _ => throw new ArgumentOutOfRangeException(nameof(profile))
         };
-        if (authentication != ConnectionAuthentication.EntraMfa && !string.IsNullOrEmpty(profile.Login))
+        if (authentication == ConnectionAuthentication.Kerberos)
+            options.IntegratedSecurity = true;
+        else if (authentication != ConnectionAuthentication.EntraMfa && !string.IsNullOrEmpty(profile.Login))
             options.UserID = profile.Login;
         if (authentication is ConnectionAuthentication.SqlLogin or ConnectionAuthentication.EntraPassword
             or ConnectionAuthentication.EntraServicePrincipal)
             options.Password = password;
         return options;
+    }
+
+    internal static KerberosAuthenticationException? ClassifyKerberosError(Exception error, string server)
+    {
+        var spnFailure = false;
+        foreach (var message in CollectMessages(error))
+        {
+            if (ContainsAny(message,
+                "No Kerberos credentials available",
+                "No credentials cache found",
+                "Ticket expired",
+                "CredentialsExpired",
+                "Credentials have expired"))
+            {
+                return new KerberosAuthenticationException(KerberosAuthenticationFailure.NoTicket,
+                    Localizer.CoreText("ConnectionKerberosNoTicket"), error);
+            }
+
+            if (ContainsAny(message,
+                "Server not found in Kerberos database",
+                "target principal name is incorrect",
+                "Cannot generate SSPI context",
+                "Could not compose Service Principal Name",
+                "Cannot determine realm for numeric host address",
+                "TargetUnknown",
+                "Matching credential not found",
+                "Service Principal Name",
+                "MSSQLSvc/"))
+            {
+                spnFailure = true;
+            }
+        }
+
+        if (spnFailure)
+        {
+            return new KerberosAuthenticationException(KerberosAuthenticationFailure.SpnLookup,
+                Localizer.CoreText("ConnectionKerberosSpnLookupFailed", ConnectionProfile.FormatKerberosSpn(server)),
+                error);
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<string> CollectMessages(Exception error)
+    {
+        for (Exception? current = error; current != null; current = current.InnerException)
+        {
+            if (current is SqlException sql)
+            {
+                foreach (SqlError entry in sql.Errors)
+                    yield return entry.Message;
+            }
+            yield return current.Message;
+            if (current is AggregateException aggregate)
+            {
+                foreach (var child in aggregate.InnerExceptions)
+                {
+                    foreach (var nested in CollectMessages(child))
+                        yield return nested;
+                }
+            }
+        }
+    }
+
+    private static bool ContainsAny(string text, params string[] markers)
+    {
+        foreach (var marker in markers)
+        {
+            if (text.Contains(marker, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
     private static bool IsCertificateValidationFailure(SqlException error)
