@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using Microsoft.Data.SqlClient;
 using Tsdm.Core;
@@ -26,10 +27,39 @@ public sealed class ObjectExplorerSession : IServerSession
         """;
 
     internal const string DatabasesSql = """
-        SELECT name
+        SELECT name,
+               database_id,
+               state_desc,
+               is_read_only,
+               user_access_desc,
+               source_database_id
         FROM sys.databases
-        ORDER BY name;
+        WHERE database_id > 4 AND source_database_id IS NULL;
         """;
+
+    internal const string SystemDatabasesSql = """
+        SELECT name,
+               database_id,
+               state_desc,
+               is_read_only,
+               user_access_desc,
+               source_database_id
+        FROM sys.databases
+        WHERE database_id <= 4;
+        """;
+
+    internal const string DatabaseSnapshotsSql = """
+        SELECT name,
+               database_id,
+               state_desc,
+               is_read_only,
+               user_access_desc,
+               source_database_id
+        FROM sys.databases
+        WHERE source_database_id IS NOT NULL;
+        """;
+
+    internal const string DatabaseAccessSql = "SELECT HAS_DBACCESS(@name);";
 
     private readonly Func<CancellationToken, Task<SqlConnection>> _openPooled;
     private readonly Func<CancellationToken, Task<SqlConnection>> _openQuery;
@@ -91,25 +121,134 @@ public sealed class ObjectExplorerSession : IServerSession
         ArgumentNullException.ThrowIfNull(onChild);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        // Minimal O-02 Databases loader so expanding Databases runs one pooled query;
-        // O-03 replaces this with System Databases, Database Snapshots, state suffixes, and database folders.
-        return node.FolderKind == ObjectExplorerFolderKind.Databases
-            ? StreamQueryAsync(
+        return node.FolderKind switch
+        {
+            ObjectExplorerFolderKind.Databases => LoadDatabaseGroupAsync(
                 DatabasesSql,
-                reader =>
-                {
-                    var name = ReadString(reader, 0);
-                    return new ObjectExplorerNodeDescriptor(
-                        Key: $"Database:{name}",
-                        Text: name,
-                        Kind: ObjectExplorerNodeKind.Database,
-                        FolderKind: ObjectExplorerFolderKind.Database,
-                        DatabaseName: name);
-                },
+                ObjectExplorerDatabases.CreateDatabasesFolderChildren,
                 onChild,
-                cancellationToken)
-            : Task.CompletedTask;
+                cancellationToken),
+            ObjectExplorerFolderKind.SystemDatabases => LoadDatabaseGroupAsync(
+                SystemDatabasesSql,
+                ObjectExplorerDatabases.CreateSystemDatabaseNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.DatabaseSnapshots => LoadDatabaseGroupAsync(
+                DatabaseSnapshotsSql,
+                ObjectExplorerDatabases.CreateSnapshotNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.Database => LoadDatabaseChildrenAsync(node, onChild, cancellationToken),
+            _ => Task.CompletedTask
+        };
     }
+
+    private async Task LoadDatabaseGroupAsync(
+        string sql,
+        Func<IEnumerable<DatabaseCatalogEntry>, IReadOnlyList<ObjectExplorerNodeDescriptor>> buildDescriptors,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken)
+    {
+        var entries = await ReadDatabaseEntriesAsync(sql, cancellationToken).ConfigureAwait(false);
+        foreach (var descriptor in buildDescriptors(entries))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            onChild(descriptor);
+        }
+    }
+
+    private async Task<List<DatabaseCatalogEntry>> ReadDatabaseEntriesAsync(
+        string sql,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        using var cancelCommand = cancellationToken.Register(() =>
+        {
+            try
+            {
+                command.Cancel();
+            }
+            catch (Exception)
+            {
+                // Best-effort server cancel when Stop or Refresh invalidates the query.
+            }
+        });
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var entries = new List<DatabaseCatalogEntry>();
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                entries.Add(ReadDatabaseEntry(reader));
+            }
+            return entries;
+        }
+        catch (SqlException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+    }
+
+    private async Task LoadDatabaseChildrenAsync(
+        ObjectExplorerNode node,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken)
+    {
+        var databaseName = node.DatabaseName;
+        if (string.IsNullOrWhiteSpace(databaseName))
+            return;
+
+        await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = DatabaseAccessSql;
+        command.Parameters.Add(new SqlParameter("@name", SqlDbType.NVarChar, 128) { Value = databaseName });
+        using var cancelCommand = cancellationToken.Register(() =>
+        {
+            try
+            {
+                command.Cancel();
+            }
+            catch (Exception)
+            {
+                // Best-effort server cancel when Stop or Refresh invalidates the query.
+            }
+        });
+
+        object? accessResult;
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            accessResult = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (SqlException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+
+        var hasAccess = accessResult is not null and not DBNull &&
+            Convert.ToInt32(accessResult, CultureInfo.InvariantCulture) == 1;
+        if (!hasAccess)
+            throw new InvalidOperationException(Localizer.CoreText("ObjectExplorerDatabaseNotAccessible", databaseName));
+
+        foreach (var folder in ObjectExplorerDatabases.CreateDatabaseChildFolders(databaseName))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            onChild(folder);
+        }
+    }
+
+    private static DatabaseCatalogEntry ReadDatabaseEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        DatabaseId: reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture),
+        StateDescription: ReadString(reader, 2),
+        IsReadOnly: !reader.IsDBNull(3) && Convert.ToBoolean(reader.GetValue(3), CultureInfo.InvariantCulture),
+        UserAccessDescription: ReadString(reader, 4),
+        SourceDatabaseId: reader.IsDBNull(5) ? null : Convert.ToInt32(reader.GetValue(5), CultureInfo.InvariantCulture));
 
     /// <summary>Executes one metadata query on a pooled connection and streams each row to
     /// <paramref name="onChild"/> as it arrives, cancelling the server command if the token triggers.</summary>
