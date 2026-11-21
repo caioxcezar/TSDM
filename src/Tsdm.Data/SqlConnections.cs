@@ -13,13 +13,13 @@ public static class SqlConnections
 
     /// <summary>Opens a session using the configured SqlClient authentication. The caller owns the returned connection.</summary>
     public static Task<SqlConnection> OpenAsync(ConnectionProfile profile, string password,
-        CancellationToken cancellationToken = default)
-        => OpenSessionAsync(BuildOptions(profile, password), null, cancellationToken);
+        CancellationToken cancellationToken = default, bool pooled = false)
+        => OpenSessionAsync(BuildOptions(profile, password, pooled), null, cancellationToken);
 
     public static async Task<SqlConnection> OpenEntraAsync(ConnectionProfile profile, EntraSignIn signIn,
-        Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken)
+        Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken, bool pooled = false)
     {
-        var options = BuildOptions(profile, "");
+        var options = BuildOptions(profile, "", pooled);
         var token = await signIn.AcquireAsync(profile.Login, showDeviceCode, cancellationToken).ConfigureAwait(false);
         return await OpenSessionAsync(options, token, cancellationToken).ConfigureAwait(false);
     }
@@ -47,7 +47,8 @@ public static class SqlConnections
         }
     }
 
-    internal static SqlConnectionStringBuilder BuildOptions(ConnectionProfile profile, string password)
+    internal static SqlConnectionStringBuilder BuildOptions(ConnectionProfile profile, string password,
+        bool pooled = false)
     {
         var trust = profile.TrustServerCertificate && profile.Encryption != ConnectionEncryption.Strict;
         var options = new SqlConnectionStringBuilder
@@ -69,7 +70,7 @@ public static class SqlConnections
             ConnectTimeout = profile.ConnectionTimeoutSeconds,
             CommandTimeout = profile.ExecutionTimeoutSeconds,
             ConnectRetryCount = 0,
-            Pooling = false
+            Pooling = pooled
         };
         var authentication = profile.Authentication;
         options.Authentication = authentication switch
