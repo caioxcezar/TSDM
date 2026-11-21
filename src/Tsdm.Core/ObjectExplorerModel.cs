@@ -54,7 +54,8 @@ public sealed record ObjectExplorerNodeDescriptor(
     int? ObjectId = null,
     IReadOnlyList<ObjectExplorerNodeDescriptor>? StaticChildren = null,
     string? LabelFormatArgument = null,
-    string? DefaultLabelFormat = null);
+    string? DefaultLabelFormat = null,
+    string? SecondLabelFormatArgument = null);
 
 /// <summary>Metadata connection owned by one Object Explorer server root.</summary>
 public interface IObjectExplorerConnection : IAsyncDisposable
@@ -141,7 +142,8 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         string? objectName = null,
         int? objectId = null,
         string? labelFormatArgument = null,
-        string? defaultLabelFormat = null)
+        string? defaultLabelFormat = null,
+        string? secondLabelFormatArgument = null)
     {
         _owner = owner;
         Parent = parent;
@@ -152,6 +154,7 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         _baseText = text;
         LabelKey = labelKey;
         LabelFormatArgument = labelFormatArgument;
+        SecondLabelFormatArgument = secondLabelFormatArgument;
         DefaultLabelFormat = defaultLabelFormat;
         HasLazyChildren = hasLazyChildren;
         SupportsFiltering = supportsFiltering;
@@ -178,6 +181,8 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
     public string? LabelKey { get; }
 
     public string? LabelFormatArgument { get; }
+
+    private string? SecondLabelFormatArgument { get; }
 
     public string? DefaultLabelFormat { get; }
 
@@ -396,7 +401,7 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         else if (LabelKey != null && LabelFormatArgument != null)
         {
             var format = ObjectExplorerModel.ResolveText(localize, LabelKey, DefaultLabelFormat ?? "{0}");
-            BaseText = string.Format(CultureInfo.InvariantCulture, format, LabelFormatArgument);
+            BaseText = string.Format(CultureInfo.InvariantCulture, format, LabelFormatArgument, SecondLabelFormatArgument);
         }
         else if (LabelKey != null)
             BaseText = ObjectExplorerModel.ResolveText(localize, LabelKey, _baseText);
@@ -898,7 +903,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         if (descriptor.LabelKey != null && descriptor.LabelFormatArgument != null)
         {
             var format = ResolveText(_localize, descriptor.LabelKey, descriptor.DefaultLabelFormat ?? "{0}");
-            text = string.Format(CultureInfo.InvariantCulture, format, descriptor.LabelFormatArgument);
+            text = string.Format(CultureInfo.InvariantCulture, format, descriptor.LabelFormatArgument, descriptor.SecondLabelFormatArgument);
         }
         else if (descriptor.LabelKey != null)
         {
@@ -926,7 +931,8 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             objectName: descriptor.ObjectName ?? parent.ObjectName,
             objectId: descriptor.ObjectId ?? parent.ObjectId,
             labelFormatArgument: descriptor.LabelFormatArgument,
-            defaultLabelFormat: descriptor.DefaultLabelFormat);
+            defaultLabelFormat: descriptor.DefaultLabelFormat,
+            secondLabelFormatArgument: descriptor.SecondLabelFormatArgument);
 
         if (descriptor.StaticChildren != null)
         {

@@ -173,6 +173,43 @@ public sealed class ObjectExplorerSession : IServerSession
         WHERE v.is_ms_shipped = 1;
         """;
 
+    private const string ColumnsSql = """
+        SELECT c.name, c.column_id, t.name,
+               CASE WHEN t.is_user_defined = 1
+                    THEN QUOTENAME(SCHEMA_NAME(t.schema_id)) + N'.' + QUOTENAME(t.name) END,
+               c.max_length, c.precision, c.scale,
+               CAST(CASE WHEN c.xml_collection_id > 0 THEN 1 ELSE 0 END AS bit),
+               c.is_nullable,
+               CAST(CASE WHEN EXISTS (
+                   SELECT 1
+                   FROM sys.index_columns AS ic
+                   JOIN sys.indexes AS i ON i.object_id = ic.object_id AND i.index_id = ic.index_id
+                   WHERE ic.object_id = c.object_id AND ic.column_id = c.column_id
+                     AND ic.key_ordinal > 0 AND i.is_primary_key = 1
+               ) THEN 1 ELSE 0 END AS bit),
+               CAST(CASE WHEN EXISTS (
+                   SELECT 1 FROM sys.foreign_key_columns AS fk
+                   WHERE fk.parent_object_id = c.object_id AND fk.parent_column_id = c.column_id
+               ) THEN 1 ELSE 0 END AS bit),
+               c.is_computed
+        FROM sys.columns AS c
+        JOIN sys.types AS t ON t.user_type_id = c.user_type_id
+        WHERE c.object_id = @id
+        ORDER BY c.column_id;
+        """;
+
+    private const string KeysSql = """
+        SELECT name, type FROM sys.key_constraints WHERE parent_object_id = @id
+        UNION ALL
+        SELECT name, type FROM sys.foreign_keys WHERE parent_object_id = @id;
+        """;
+
+    private const string ConstraintsSql = """
+        SELECT name, type FROM sys.check_constraints WHERE parent_object_id = @id
+        UNION ALL
+        SELECT name, type FROM sys.default_constraints WHERE parent_object_id = @id;
+        """;
+
     private readonly Func<CancellationToken, Task<SqlConnection>> _openPooled;
     private readonly Func<CancellationToken, Task<SqlConnection>> _openQuery;
     private string? _pooledConnectionString;
@@ -303,6 +340,15 @@ public sealed class ObjectExplorerSession : IServerSession
                 ObjectExplorerTablesAndViews.CreateViewChildFolders,
                 onChild,
                 cancellationToken),
+            ObjectExplorerFolderKind.Columns when node.Parent?.FolderKind == ObjectExplorerFolderKind.Table =>
+                LoadObjectGroupAsync(node, ColumnsSql, ReadColumnEntry, ObjectExplorerTableChildren.CreateColumns,
+                    onChild, cancellationToken),
+            ObjectExplorerFolderKind.Keys =>
+                LoadObjectGroupAsync(node, KeysSql, ReadNamedEntry, ObjectExplorerTableChildren.CreateNamedNodes,
+                    onChild, cancellationToken),
+            ObjectExplorerFolderKind.Constraints =>
+                LoadObjectGroupAsync(node, ConstraintsSql, ReadNamedEntry, ObjectExplorerTableChildren.CreateNamedNodes,
+                    onChild, cancellationToken),
             _ => Task.CompletedTask
         };
     }
@@ -342,14 +388,15 @@ public sealed class ObjectExplorerSession : IServerSession
         string? databaseName,
         string sql,
         Func<SqlDataReader, TEntry> readEntry,
-        Func<string, IEnumerable<TEntry>, IReadOnlyList<ObjectExplorerNodeDescriptor>> buildDescriptors,
+        Func<string, IEnumerable<TEntry>, IEnumerable<ObjectExplorerNodeDescriptor>> buildDescriptors,
         Action<ObjectExplorerNodeDescriptor> onChild,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? objectId = null)
     {
         if (string.IsNullOrWhiteSpace(databaseName))
             return;
 
-        var entries = await ReadDatabaseScopedEntriesAsync(databaseName, sql, readEntry, cancellationToken)
+        var entries = await ReadDatabaseScopedEntriesAsync(databaseName, sql, readEntry, cancellationToken, objectId)
             .ConfigureAwait(false);
         foreach (var descriptor in buildDescriptors(databaseName, entries))
         {
@@ -358,15 +405,48 @@ public sealed class ObjectExplorerSession : IServerSession
         }
     }
 
+    private Task LoadObjectGroupAsync<TEntry>(
+        ObjectExplorerNode node,
+        string sql,
+        Func<SqlDataReader, TEntry> readEntry,
+        Func<IEnumerable<TEntry>, IEnumerable<ObjectExplorerNodeDescriptor>> buildDescriptors,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken) =>
+        node.ObjectId is { } objectId
+            ? LoadDatabaseScopedGroupAsync(node.DatabaseName, sql, readEntry, (_, entries) => buildDescriptors(entries),
+                onChild, cancellationToken, objectId)
+            : Task.CompletedTask;
+
+    private static ColumnCatalogEntry ReadColumnEntry(SqlDataReader reader) => new(
+        reader.GetString(0), reader.GetInt32(1), reader.GetString(2),
+        reader.IsDBNull(3) ? null : reader.GetString(3),
+        reader.GetInt16(4), reader.GetByte(5), reader.GetByte(6),
+        reader.GetBoolean(7), reader.GetBoolean(8), reader.GetBoolean(9),
+        reader.GetBoolean(10), reader.GetBoolean(11));
+
+    private static (string Name, ObjectExplorerNodeKind Kind) ReadNamedEntry(SqlDataReader reader) =>
+        (reader.GetString(0), reader.GetString(1).TrimEnd() switch
+        {
+            "PK" => ObjectExplorerNodeKind.PrimaryKey,
+            "UQ" => ObjectExplorerNodeKind.UniqueKey,
+            "F" => ObjectExplorerNodeKind.ForeignKey,
+            "C" => ObjectExplorerNodeKind.CheckConstraint,
+            "D" => ObjectExplorerNodeKind.DefaultConstraint,
+            _ => throw new InvalidOperationException("Unexpected table constraint type.")
+        });
+
     private async Task<List<TEntry>> ReadDatabaseScopedEntriesAsync<TEntry>(
         string databaseName,
         string sql,
         Func<SqlDataReader, TEntry> readEntry,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? objectId = null)
     {
         await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText = BuildDatabaseScopedSql(databaseName, connection.Database, sql);
+        if (objectId is { } id)
+            command.Parameters.Add("@id", SqlDbType.Int).Value = id;
         using var cancelCommand = cancellationToken.Register(() =>
         {
             try

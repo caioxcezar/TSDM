@@ -402,6 +402,81 @@ public class ObjectExplorerSessionTests
         }
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE002_6_7_TableChildrenShowColumnLabelsInOrdinalOrderAndListConstraints(int port)
+    {
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(TestContext.Current.CancellationToken);
+        var database = $"TsdmO05_{Guid.NewGuid():N}";
+
+        try
+        {
+            await ExecuteOkAsync(query, $"CREATE DATABASE [{database}];");
+            await ExecuteOkAsync(query, $"""
+                USE [{database}];
+                CREATE TABLE dbo.Parent (Id int PRIMARY KEY);
+                CREATE TABLE dbo.Example (
+                    ZId int NOT NULL CONSTRAINT PK_Example PRIMARY KEY
+                                     CONSTRAINT FK_Example_Parent REFERENCES dbo.Parent(Id),
+                    AName nvarchar(50) NULL CONSTRAINT UQ_Example UNIQUE,
+                    MRate decimal(9,4) NOT NULL CONSTRAINT DF_Example_Rate DEFAULT (0)
+                                               CONSTRAINT CK_Example_Rate CHECK (MRate >= 0),
+                    Notes nvarchar(max) NULL,
+                    CreatedAt datetime2(7) NULL
+                );
+                """);
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var databases = root.Children[0];
+            await model.ExpandNodeAsync(databases);
+            var target = Assert.Single(databases.Children, child => child.DatabaseName == database);
+            await model.ExpandNodeAsync(target);
+            var tables = Assert.Single(target.Children, child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+            await model.ExpandNodeAsync(tables);
+            var table = Assert.Single(tables.Children, child => child.Text == "dbo.Example");
+            await model.ExpandNodeAsync(table);
+            var columns = table.Children[0];
+            var keys = table.Children[1];
+            var constraints = table.Children[2];
+            Assert.False(columns.HasCompletedLoad);
+
+            await model.ExpandNodeAsync(columns);
+            Assert.Equal(
+                ["ZId (PK, FK, int, not null)", "AName (nvarchar(50), null)", "MRate (decimal(9,4), not null)",
+                    "Notes (nvarchar(max), null)", "CreatedAt (datetime2(7), null)"],
+                columns.Children.Select(child => child.Text));
+            Assert.Equal(ObjectExplorerNodeKind.PrimaryKeyColumn, columns.Children[0].Kind);
+
+            await model.ExpandNodeAsync(keys);
+            Assert.Equal(
+                [("FK_Example_Parent", ObjectExplorerNodeKind.ForeignKey),
+                    ("PK_Example", ObjectExplorerNodeKind.PrimaryKey), ("UQ_Example", ObjectExplorerNodeKind.UniqueKey)],
+                keys.Children.Select(child => (child.Text, child.Kind)));
+
+            await model.ExpandNodeAsync(constraints);
+            Assert.Equal(
+                [("CK_Example_Rate", ObjectExplorerNodeKind.CheckConstraint),
+                    ("DF_Example_Rate", ObjectExplorerNodeKind.DefaultConstraint)],
+                constraints.Children.Select(child => (child.Text, child.Kind)));
+
+            var parent = Assert.Single(tables.Children, child => child.Text == "dbo.Parent");
+            await model.ExpandNodeAsync(parent);
+            await model.ExpandNodeAsync(parent.Children[0]);
+            Assert.Equal("Id (PK, int, not null)", Assert.Single(parent.Children[0].Children).Text);
+            await model.ExpandNodeAsync(parent.Children[2]);
+            Assert.False(parent.Children[2].ShowExpander);
+        }
+        finally
+        {
+            await query.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+            await DropDatabaseQuietlyAsync(query, database);
+        }
+    }
+
     private static async Task ExecuteOkAsync(IQuerySession session, string sql)
     {
         var result = await session.ExecuteAsync(sql, _ => { }, TestContext.Current.CancellationToken);
