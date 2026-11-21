@@ -23,6 +23,97 @@ namespace Tsdm.UiTests;
 public class SqlEditorTests(ITestOutputHelper output)
 {
     [AvaloniaFact]
+    public void QE002_8_EndConversationIsSkippedWhenHighlightingAndJumping()
+    {
+        const string text = "BEGIN\n    END CONVERSATION @handle;\nEND";
+        var statementEnd = text.IndexOf("END", StringComparison.Ordinal);
+        var blockEnd = text.LastIndexOf("END", StringComparison.Ordinal);
+        var (window, editor) = ShowFocusedEditor(text[..^1]);
+        try
+        {
+            editor.CaretOffset = editor.Document.TextLength;
+            window.KeyTextInput("D");
+            var pair = Assert.IsType<SqlDelimiterPair>(editor.HighlightedDelimiters);
+            Assert.Equal((0, blockEnd), (pair.Opening.Start, pair.Closing.Start));
+
+            editor.CaretOffset = 0;
+            Jump();
+            Assert.Equal(blockEnd, editor.CaretOffset);
+            Jump();
+            Assert.Equal(0, editor.CaretOffset);
+
+            editor.CaretOffset = statementEnd;
+            Jump();
+            Assert.Equal(statementEnd, editor.CaretOffset);
+
+            void Jump() => window.KeyPress(Key.OemCloseBrackets, RawInputModifiers.Control,
+                PhysicalKey.BracketRight, "]");
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_8_TypingAdjacentOpeningParenthesis_HighlightsCompletedOuterPair()
+    {
+        var (window, editor) = ShowFocusedEditor("SELECT (1))");
+        try
+        {
+            editor.CaretOffset = 7;
+            window.KeyTextInput("(");
+            Assert.Equal("SELECT ((1))", editor.Text);
+            Assert.Equal(8, editor.CaretOffset);
+            var pair = Assert.IsType<SqlDelimiterPair>(editor.HighlightedDelimiters);
+            Assert.Equal((7, 11), (pair.Opening.Start, pair.Closing.Start));
+
+            window.KeyPress(Key.OemCloseBrackets, RawInputModifiers.Control, PhysicalKey.BracketRight, "]");
+            Assert.Equal(10, editor.CaretOffset);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_8_TypingUnmatchedParenthesis_DoesNotHighlightAdjacentPair()
+    {
+        var (window, editor) = ShowFocusedEditor("SELECT (1)");
+        try
+        {
+            editor.CaretOffset = editor.Document.TextLength;
+            window.KeyTextInput("(");
+            Assert.Equal("SELECT (1)(", editor.Text);
+            Assert.Null(editor.HighlightedDelimiters);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("BEGIN\nSELECT 1;\nEN", "D", 18, 16)]
+    [InlineData("BEIN\nSELECT 1;\nEND", "G", 2, 16)]
+    public void QE002_8_TypingCompletesPair_CaretMoveClears_CtrlBracketJumpsBothWays(
+        string text, string typed, int insertion, int closing)
+    {
+        var (window, editor) = ShowFocusedEditor(text);
+        try
+        {
+            editor.CaretOffset = insertion;
+            window.KeyTextInput(typed);
+            var pair = Assert.IsType<SqlDelimiterPair>(editor.HighlightedDelimiters);
+            Assert.Equal("BEGIN", editor.Document.GetText(pair.Opening.Start, pair.Opening.Length));
+            Assert.Equal("END", editor.Document.GetText(pair.Closing.Start, pair.Closing.Length));
+
+            editor.CaretOffset = 1;
+            Assert.Null(editor.HighlightedDelimiters);
+            Jump();
+            Assert.Equal(closing, editor.CaretOffset);
+            Jump();
+            Assert.Equal(0, editor.CaretOffset);
+
+            void Jump() => window.KeyPress(Key.OemCloseBrackets, RawInputModifiers.Control,
+                PhysicalKey.BracketRight, "]");
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void F12_NewQueryShowsDisconnectedEditorWithThemeAwareHighlighting()
     {
         var window = new MainWindow { RequestedThemeVariant = ThemeVariant.Light };

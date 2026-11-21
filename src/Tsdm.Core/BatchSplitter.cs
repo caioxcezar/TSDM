@@ -72,7 +72,7 @@ public static class BatchSplitter
     }
 
     /// <summary>Returns the repeat count when the line is a separator line, otherwise null.</summary>
-    private static int? SeparatorCount(ReadOnlySpan<char> line, string separator)
+    internal static int? SeparatorCount(ReadOnlySpan<char> line, string separator)
     {
         line = line.TrimStart();
         if (!line.StartsWith(separator, StringComparison.OrdinalIgnoreCase))

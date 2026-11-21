@@ -3,6 +3,8 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using AvaloniaEdit;
@@ -22,6 +24,7 @@ internal sealed class SqlEditor : TextEditor
 
     private readonly SettingsStore? _settings;
     private readonly SqlHighlightingColorizer _colorizer;
+    private readonly SqlDelimiterHighlight _delimiterHighlight;
     private readonly TypingUndoGrouping _typing = new();
     private object _burst = new();
     private bool _typingGroupOpen;
@@ -52,9 +55,16 @@ internal sealed class SqlEditor : TextEditor
         if (palette.LineNumberBrush != null)
             LineNumbersForeground = palette.LineNumberBrush;
 
+        _delimiterHighlight = new SqlDelimiterHighlight(TextArea.TextView);
+        TextArea.TextView.BackgroundRenderers.Add(_delimiterHighlight);
+        TextArea.Caret.PositionChanged += (_, _) => _delimiterHighlight.Show(null);
+        TextChanged += (_, _) => _delimiterHighlight.Show(null);
+        DocumentChanged += (_, _) => _delimiterHighlight.Show(null);
+        TextArea.AddHandler(KeyDownEvent, JumpToDelimiter, RoutingStrategies.Tunnel);
+
         ApplyOptions(EditorOptions.Default);
         TextArea.TextEntering += BeginTyping;
-        TextArea.TextEntered += (_, _) => EndTyping();
+        TextArea.TextEntered += CompleteTyping;
         ActualThemeVariantChanged += (_, _) => RefreshHighlighting();
     }
 
@@ -62,6 +72,8 @@ internal sealed class SqlEditor : TextEditor
     public ChangeBarMargin ChangeBar { get; }
     public EditorStripMargin OutliningMargin { get; }
     public EditorOptions EditorOptions { get; private set; } = EditorOptions.Default;
+
+    internal SqlDelimiterPair? HighlightedDelimiters => _delimiterHighlight.Pair;
 
     /// <summary>Live incremental T-SQL highlighter attached to this editor's view.</summary>
     internal SqlSyntaxHighlighter? Highlighter => _colorizer.Highlighter;
@@ -118,6 +130,11 @@ internal sealed class SqlEditor : TextEditor
         if (palette.LineNumberBrush != null)
             LineNumbersForeground = palette.LineNumberBrush;
         _colorizer.UpdatePalette(palette);
+        if (Application.Current!.TryGetResource("SqlDelimiterBrush", ActualThemeVariant, out var brush))
+        {
+            _delimiterHighlight.Brush = brush as IBrush;
+            TextArea.TextView.InvalidateLayer(_delimiterHighlight.Layer);
+        }
     }
 
     /// <summary>Registers the Edit menu commands: clipboard and selection on the editor's focus
@@ -230,6 +247,29 @@ internal sealed class SqlEditor : TextEditor
         _typingGroupOpen = true;
         // TextEntered is skipped when a later handler consumes the input; close the group anyway.
         Dispatcher.UIThread.Post(EndTyping, DispatcherPriority.Send);
+    }
+
+    private void CompleteTyping(object? sender, TextInputEventArgs e)
+    {
+        EndTyping();
+        var line = Document.GetLineByOffset(CaretOffset);
+        var start = Math.Max(line.Offset, CaretOffset - 6);
+        var end = Math.Min(line.EndOffset, CaretOffset + 6);
+        if (SqlDelimiterMatcher.MayHaveCompletedDelimiter(Document.GetText(start, end - start), CaretOffset - start))
+            _delimiterHighlight.Show(SqlDelimiterMatcher.FindAtTypedCharacter(Text, CaretOffset - 1, _batchSeparator));
+    }
+
+    private void JumpToDelimiter(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.Control || e.Key != Key.OemCloseBrackets && e.KeySymbol != "]" ||
+            Document == null || SqlDelimiterMatcher.Find(Text, CaretOffset, _batchSeparator) is not { } pair)
+            return;
+
+        var destination = pair.PartnerAt(CaretOffset);
+        TextArea.ClearSelection();
+        CaretOffset = destination.Start;
+        TextArea.Caret.BringCaretToView();
+        e.Handled = true;
     }
 
     private void EndTyping()
