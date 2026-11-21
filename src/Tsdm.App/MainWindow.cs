@@ -58,6 +58,8 @@ public sealed class MainWindow : Window
 
     internal System.Collections.ObjectModel.ObservableCollection<string> RecentFiles { get; } = [];
 
+    private readonly SecretServicePasswordStore _passwordStore = new();
+
     public MainWindow(WindowLayoutStore? store = null, SettingsStore? settings = null,
         ConnectionHistory? history = null)
     {
@@ -541,7 +543,7 @@ public sealed class MainWindow : Window
         }
 
         Task ShowConnectDialog() =>
-            new ConnectDialog(language, OpenConnection, history: history).ShowDialog(this);
+            new ConnectDialog(language, OpenConnection, history: history, passwordStore: _passwordStore).ShowDialog(this);
 
         Func<CancellationToken, Task<Microsoft.Data.SqlClient.SqlConnection>> Opener(ConnectionProfile profile,
             string password, Func<EntraDeviceCode, Task> showDeviceCode, bool pooled = false) => token =>
@@ -565,7 +567,7 @@ public sealed class MainWindow : Window
                 }
                 attached = session;
                 return true;
-            }, history: history).ShowDialog(this);
+            }, history: history, passwordStore: _passwordStore).ShowDialog(this);
             return attached;
         }
 
