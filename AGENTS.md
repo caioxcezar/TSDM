@@ -54,3 +54,6 @@ The repository is private, so `raw.githubusercontent.com` links don't render for
   `![F-02 dark](/caioxcezar/TSDM/blob/<commit-sha>/docs/screenshots/F-02-dark.png?raw=true)`
 - Never use `raw.githubusercontent.com` links.
 - Use the SHA of a commit that is already pushed; a branch name breaks once the branch is deleted.
+- When capturing screenshots with a standalone Avalonia `HeadlessUnitTestSession` harness,
+  call `Environment.Exit(0)` right after saving the PNGs and run it under `timeout`;
+  likewise bound X11 smoke launches with `timeout` and stop all background tasks before finishing.
