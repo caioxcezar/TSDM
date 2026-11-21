@@ -2,16 +2,19 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.Input.TextInput;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
+using AvaloniaEdit.Editing;
 using AvaloniaEdit.Highlighting;
 using AvaloniaEdit.Rendering;
 using Tsdm.App;
@@ -680,6 +683,254 @@ public class SqlEditorTests(ITestOutputHelper output)
     {
         var (window, editor) = ShowFocusedEditor(string.Empty);
         try { Assert.False(RequestInputMethodClient(editor).SupportsPreedit); }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_12_CtrlGAcceptsLineNumberAndMovesCaretThere()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            Assert.False(window.Commands["GoToLine"].CanExecute(null));
+
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+            Assert.True(editor.TextArea.IsFocused);
+            Assert.True(window.Commands["GoToLine"].CanExecute(null));
+
+            editor.Text = string.Join("\n", Enumerable.Range(1, 10).Select(n => $"SELECT {n};"));
+            editor.Select(0, 8);
+            Dispatcher.UIThread.RunJobs();
+
+            // Press Ctrl+G to open the Go To Line modal dialog.
+            window.KeyPress(Key.G, RawInputModifiers.Control, PhysicalKey.G, "g");
+            window.KeyRelease(Key.G, RawInputModifiers.Control, PhysicalKey.G, "g");
+            Dispatcher.UIThread.RunJobs();
+
+            var dialog = Assert.Single(window.OwnedWindows.OfType<GoToLineDialog>());
+            Assert.Equal("Go To Line", dialog.Title);
+            Assert.Equal(10, dialog.MaxLine);
+            Assert.Equal("Line number (1 - 10):", AutomationProperties.GetName(dialog.LineNumberInput));
+            Assert.Equal("1", dialog.LineNumberInput.Text);
+            Assert.True(dialog.OkButton.IsEnabled);
+
+            // Out-of-range and non-numeric values disable OK and Enter does not dismiss the dialog.
+            foreach (var invalid in new[] { "0", "11", "-2", "abc", "" })
+            {
+                dialog.LineNumberInput.Text = invalid;
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(dialog.OkButton.IsEnabled, $"Expected '{invalid}' to disable OK.");
+                dialog.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                dialog.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(dialog.IsVisible);
+            }
+
+            // Valid line number re-enables OK and moves the caret to the start of that line.
+            dialog.LineNumberInput.Text = "7";
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(dialog.OkButton.IsEnabled);
+            dialog.OkButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(dialog.IsVisible);
+            Assert.True(editor.TextArea.Selection.IsEmpty);
+            Assert.Equal(7, editor.TextArea.Caret.Line);
+            Assert.Equal(1, editor.TextArea.Caret.Column);
+            Assert.Equal(editor.Document.GetLineByNumber(7).Offset, editor.CaretOffset);
+
+            // Reopen with Ctrl+G: defaults to current caret line (7); Escape cancels without moving the caret.
+            window.KeyPress(Key.G, RawInputModifiers.Control, PhysicalKey.G, "g");
+            window.KeyRelease(Key.G, RawInputModifiers.Control, PhysicalKey.G, "g");
+            Dispatcher.UIThread.RunJobs();
+
+            var secondDialog = Assert.Single(window.OwnedWindows.OfType<GoToLineDialog>());
+            Assert.Equal("7", secondDialog.LineNumberInput.Text);
+            secondDialog.LineNumberInput.Text = "2";
+            Dispatcher.UIThread.RunJobs();
+            secondDialog.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(secondDialog.IsVisible);
+            Assert.Equal(7, editor.TextArea.Caret.Line);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_15_LineNumbersAreShownByDefaultAndDisappearWhenOptionIsTurnedOff()
+    {
+        var temp = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(temp.FullName, temp.FullName, temp.FullName, temp.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings);
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+
+            // Line numbers are shown by default between the indicator margin and the change bar.
+            Assert.True(editor.ShowLineNumbers);
+            Assert.True(editor.EditorOptions.LineNumbers);
+            Assert.Contains(editor.TextArea.LeftMargins, margin => margin is LineNumberMargin);
+
+            // Turning the option off in SettingsStore hides line numbers on open editors immediately.
+            settings.Set(SettingsStore.EditorLineNumbers, false);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.False(editor.ShowLineNumbers);
+            Assert.False(editor.EditorOptions.LineNumbers);
+            Assert.DoesNotContain(editor.TextArea.LeftMargins, margin => margin is LineNumberMargin);
+
+            // Turning the option back on restores the line-number margin in its QE-002 §4 position.
+            settings.Set(SettingsStore.EditorLineNumbers, true);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.True(editor.ShowLineNumbers);
+            Assert.True(editor.EditorOptions.LineNumbers);
+            Assert.IsType<LineNumberMargin>(editor.TextArea.LeftMargins[1]);
+        }
+        finally
+        {
+            window.Close();
+            Directory.Delete(temp.FullName, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void QE002_WordWrapAndViewWhitespaceToggleViaCommandsAndChords()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+            Assert.True(editor.TextArea.IsFocused);
+
+            Assert.False(editor.WordWrap);
+            Assert.False(editor.EditorOptions.WordWrap);
+            Assert.Equal(ScrollBarVisibility.Auto, editor.HorizontalScrollBarVisibility);
+            Assert.False(editor.ShowWhitespace);
+            Assert.False(editor.Options.ShowSpaces);
+            Assert.False(editor.Options.ShowTabs);
+
+            // Ctrl+E, Ctrl+W toggles Word Wrap on and hides the horizontal scrollbar.
+            window.KeyPress(Key.E, RawInputModifiers.Control, PhysicalKey.E, null);
+            window.KeyRelease(Key.E, RawInputModifiers.Control, PhysicalKey.E, null);
+            window.KeyPress(Key.W, RawInputModifiers.Control, PhysicalKey.W, null);
+            window.KeyRelease(Key.W, RawInputModifiers.Control, PhysicalKey.W, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(editor.WordWrap);
+            Assert.True(editor.EditorOptions.WordWrap);
+            Assert.Equal(ScrollBarVisibility.Disabled, editor.HorizontalScrollBarVisibility);
+
+            // Edit ▸ Advanced ▸ Word Wrap command toggles it back off and restores the horizontal scrollbar.
+            window.Commands["WordWrap"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(editor.WordWrap);
+            Assert.False(editor.EditorOptions.WordWrap);
+            Assert.Equal(ScrollBarVisibility.Auto, editor.HorizontalScrollBarVisibility);
+
+            // Ctrl+R, Ctrl+W toggles View White Space on (dots for spaces, arrows for tabs).
+            window.KeyPress(Key.R, RawInputModifiers.Control, PhysicalKey.R, null);
+            window.KeyRelease(Key.R, RawInputModifiers.Control, PhysicalKey.R, null);
+            window.KeyPress(Key.W, RawInputModifiers.Control, PhysicalKey.W, null);
+            window.KeyRelease(Key.W, RawInputModifiers.Control, PhysicalKey.W, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(editor.ShowWhitespace);
+            Assert.True(editor.EditorOptions.ShowWhitespace);
+            Assert.True(editor.Options.ShowSpaces);
+            Assert.True(editor.Options.ShowTabs);
+
+            // Edit ▸ Advanced ▸ View White Space command toggles it back off.
+            window.Commands["ViewWhitespace"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(editor.ShowWhitespace);
+            Assert.False(editor.Options.ShowSpaces);
+            Assert.False(editor.Options.ShowTabs);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_ZoomIsPerEditorAndRespondsToCtrlWheelAndPresets()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var host = Assert.Single(window.GetVisualDescendants().OfType<Dock.Avalonia.Controls.DockControl>());
+            var dock = Assert.IsType<Dock.Model.Avalonia.Controls.DocumentDock>(
+                host.Factory!.FindDockable(host.Layout!, item => item.Id == "documents"));
+            var tabs = dock.VisibleDockables!.OfType<Dock.Model.Avalonia.Controls.Document>().ToArray();
+            var activeEditor = Assert.IsType<QueryDocumentView>(tabs[0].Content).Editor;
+            var otherEditor = Assert.IsType<QueryDocumentView>(tabs[1].Content).Editor;
+
+            Assert.Equal(100, activeEditor.ZoomPercent);
+            Assert.Equal(100, otherEditor.ZoomPercent);
+            var baseFontSize = activeEditor.FontSize;
+
+            // Ctrl+wheel up zooms the active editor in by 10 % without affecting the other editor.
+            var wheelUp = new PointerWheelEventArgs(
+                activeEditor,
+                new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true),
+                window,
+                new Point(10, 10),
+                0,
+                new PointerPointProperties(RawInputModifiers.Control, PointerUpdateKind.Other),
+                KeyModifiers.Control,
+                new Vector(0, 1));
+            activeEditor.RaiseEvent(wheelUp);
+            Assert.True(wheelUp.Handled);
+            Assert.Equal(110, activeEditor.ZoomPercent);
+            Assert.Equal(baseFontSize * 1.1, activeEditor.FontSize, 4);
+            Assert.Equal(100, otherEditor.ZoomPercent);
+
+            // Ctrl+wheel down zooms out by 10 %.
+            var wheelDown = new PointerWheelEventArgs(
+                activeEditor,
+                new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true),
+                window,
+                new Point(10, 10),
+                0,
+                new PointerPointProperties(RawInputModifiers.Control, PointerUpdateKind.Other),
+                KeyModifiers.Control,
+                new Vector(0, -2));
+            activeEditor.RaiseEvent(wheelDown);
+            Assert.True(wheelDown.Handled);
+            Assert.Equal(90, activeEditor.ZoomPercent);
+            Assert.Equal(baseFontSize * 0.9, activeEditor.FontSize, 4);
+
+            // Presets and out-of-range clamping (20 % .. 400 %).
+            foreach (var preset in EditorZoom.Presets)
+            {
+                activeEditor.ZoomPercent = preset;
+                Assert.Equal(preset, activeEditor.ZoomPercent);
+                Assert.Equal(baseFontSize * (preset / 100.0), activeEditor.FontSize, 4);
+            }
+            activeEditor.ZoomPercent = 5;
+            Assert.Equal(20, activeEditor.ZoomPercent);
+            activeEditor.ZoomPercent = 900;
+            Assert.Equal(400, activeEditor.ZoomPercent);
+            activeEditor.ResetZoom();
+            Assert.Equal(100, activeEditor.ZoomPercent);
+            Assert.Equal(baseFontSize, activeEditor.FontSize, 4);
+        }
         finally { window.Close(); }
     }
 

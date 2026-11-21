@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -22,6 +23,13 @@ internal sealed class SqlEditor : TextEditor
     internal const double IndicatorMarginWidth = 16;
     internal const double OutliningMarginWidth = 12;
 
+    public static readonly StyledProperty<int> ZoomPercentProperty =
+        AvaloniaProperty.Register<SqlEditor, int>(
+            nameof(ZoomPercent),
+            EditorZoom.DefaultPercent,
+            coerce: (_, value) => EditorZoom.Clamp(value));
+
+    private readonly Localizer _language;
     private readonly SettingsStore? _settings;
     private readonly SqlHighlightingColorizer _colorizer;
     private readonly SqlDelimiterHighlight _delimiterHighlight;
@@ -29,6 +37,7 @@ internal sealed class SqlEditor : TextEditor
     private object _burst = new();
     private bool _typingGroupOpen;
     private bool _arrangingMargins;
+    private bool _applyingOptions;
     private int? _engineMajorVersion;
     private string _batchSeparator = BatchSplitter.DefaultSeparator;
 
@@ -36,6 +45,7 @@ internal sealed class SqlEditor : TextEditor
 
     public SqlEditor(Localizer language, SettingsStore? settings = null)
     {
+        _language = language;
         _settings = settings ?? (Application.Current as DesktopApp)?.Settings;
         Classes.Add("sqlEditor");
         SetValue(MainWindow.IsTextEditorProperty, true);
@@ -62,9 +72,10 @@ internal sealed class SqlEditor : TextEditor
         TextChanged += (_, _) => _delimiterHighlight.Show(null);
         DocumentChanged += (_, _) => _delimiterHighlight.Show(null);
         TextArea.AddHandler(KeyDownEvent, HandleEditorKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(PointerWheelChangedEvent, HandlePointerWheelChanged, RoutingStrategies.Tunnel);
         RemoveConflictingKeyBindings();
 
-        ApplyOptions(EditorOptions.Default);
+        ApplyOptions(EditorOptions.FromSettings(_settings));
         TextArea.TextEntering += BeginTyping;
         TextArea.TextEntered += CompleteTyping;
         ActualThemeVariantChanged += (_, _) => RefreshHighlighting();
@@ -74,6 +85,20 @@ internal sealed class SqlEditor : TextEditor
     public ChangeBarMargin ChangeBar { get; }
     public EditorStripMargin OutliningMargin { get; }
     public EditorOptions EditorOptions { get; private set; } = EditorOptions.Default;
+
+    /// <summary>Per-editor zoom percentage in <c>20..400</c> (QE-002 §4.1, default <c>100</c>).</summary>
+    public int ZoomPercent
+    {
+        get => GetValue(ZoomPercentProperty);
+        set => SetValue(ZoomPercentProperty, EditorZoom.Clamp(value));
+    }
+
+    /// <summary>Whether visible whitespace markers (dots for spaces, arrows for tabs; QE-002 §7) are shown.</summary>
+    public bool ShowWhitespace
+    {
+        get => EditorOptions.ShowWhitespace;
+        set => ApplyOptions(EditorOptions with { ShowWhitespace = value });
+    }
 
     internal SqlDelimiterPair? HighlightedDelimiters => _delimiterHighlight.Pair;
 
@@ -111,17 +136,83 @@ internal sealed class SqlEditor : TextEditor
     public void ApplyOptions(EditorOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        EditorOptions = options;
-        // AvaloniaEdit uses one width for tab stops and indentation; Q-07 indents by IndentSize.
-        Options.IndentationSize = options.TabSize;
-        Options.ConvertTabsToSpaces = options.InsertSpaces;
-        Options.EnableVirtualSpace = options.VirtualSpace;
-        Options.CutCopyWholeLine = options.CutCopyWholeLine;
-        Options.EnableTextDragDrop = options.DragDropEditing;
-        Options.HighlightCurrentLine = options.HighlightCurrentLine;
-        ChangeBar.IsTracking = options.TrackChanges;
-        ShowLineNumbers = options.LineNumbers;
+        var normalized = EditorOptions.Normalize(options);
+        _applyingOptions = true;
+        try
+        {
+            EditorOptions = normalized;
+            // AvaloniaEdit uses one width for tab stops and indentation; Q-07 indents by IndentSize.
+            Options.IndentationSize = normalized.TabSize;
+            Options.ConvertTabsToSpaces = normalized.InsertSpaces;
+            Options.EnableVirtualSpace = normalized.VirtualSpace;
+            Options.CutCopyWholeLine = normalized.CutCopyWholeLine;
+            Options.EnableTextDragDrop = normalized.DragDropEditing;
+            Options.HighlightCurrentLine = normalized.HighlightCurrentLine;
+            Options.ShowSpaces = normalized.ShowWhitespace;
+            Options.ShowTabs = normalized.ShowWhitespace;
+            ChangeBar.IsTracking = normalized.TrackChanges;
+            ShowLineNumbers = normalized.LineNumbers;
+            WordWrap = normalized.WordWrap;
+            HorizontalScrollBarVisibility = normalized.WordWrap
+                ? ScrollBarVisibility.Disabled
+                : ScrollBarVisibility.Auto;
+        }
+        finally
+        {
+            _applyingOptions = false;
+        }
         ArrangeMargins();
+    }
+
+    /// <summary>QE-002 §7 View: toggles soft wrapping at the pane width and hides the horizontal scrollbar when on.</summary>
+    public void ToggleWordWrap() =>
+        ApplyOptions(EditorOptions with { WordWrap = !WordWrap });
+
+    /// <summary>QE-002 §7 View: toggles visible whitespace glyphs (dots for spaces, arrows for tabs).</summary>
+    public void ToggleWhitespace() =>
+        ApplyOptions(EditorOptions with { ShowWhitespace = !EditorOptions.ShowWhitespace });
+
+    /// <summary>QE-002 §4.1: increases per-editor zoom by one wheel step (clamped to 400 %).</summary>
+    public void ZoomIn() => ZoomPercent = EditorZoom.StepWheel(ZoomPercent, 1);
+
+    /// <summary>QE-002 §4.1: decreases per-editor zoom by one wheel step (clamped to 20 %).</summary>
+    public void ZoomOut() => ZoomPercent = EditorZoom.StepWheel(ZoomPercent, -1);
+
+    /// <summary>QE-002 §4.1: resets per-editor zoom to 100 %.</summary>
+    public void ResetZoom() => ZoomPercent = EditorZoom.DefaultPercent;
+
+    /// <summary>QE-002 §7 Navigation: moves the caret to the start of the 1-based <paramref name="lineNumber"/>
+    /// and scrolls it into view.</summary>
+    public void GoToLine(int lineNumber)
+    {
+        if (Document is not { LineCount: > 0 } document)
+            return;
+
+        var target = Math.Clamp(lineNumber, 1, document.LineCount);
+        var line = document.GetLineByNumber(target);
+        TextArea.ClearSelection();
+        CaretOffset = line.Offset;
+        ScrollToLine(target);
+        TextArea.Caret.BringCaretToView();
+        TextArea.Focus();
+    }
+
+    /// <summary>QE-002 §7 Navigation: opens the Go To Line modal dialog and moves the caret if confirmed.</summary>
+    internal async Task<bool> ShowGoToLineDialogAsync()
+    {
+        if (Document is not { LineCount: > 0 } document || TopLevel.GetTopLevel(this) is not Window owner)
+            return false;
+        if (owner.OwnedWindows.OfType<GoToLineDialog>().Any())
+            return false;
+
+        var dialog = new GoToLineDialog(_language, document.LineCount, TextArea.Caret.Line);
+        var chosen = await dialog.ShowDialog<int?>(owner);
+        if (chosen is { } lineNumber)
+        {
+            GoToLine(lineNumber);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>Re-resolves syntax colors from the current theme and <see cref="SettingsStore"/>
@@ -157,9 +248,33 @@ internal sealed class SqlEditor : TextEditor
         focus.Register("DecreaseIndent", DecreaseIndent, () => CanEdit);
         focus.Register("Uppercase", MakeUppercase, () => CanEdit);
         focus.Register("Lowercase", MakeLowercase, () => CanEdit);
+        focus.Register("WordWrap", ToggleWordWrap, () => Document != null);
+        focus.Register("ViewWhitespace", ToggleWhitespace, () => Document != null);
+        focus.RegisterParameterized("GoToLine", ExecuteGoToLine, _ => Document != null);
         TextArea.SelectionChanged += (_, _) => refresh();
         TextChanged += (_, _) => refresh();
         DocumentChanged += (_, _) => refresh();
+    }
+
+    private void ExecuteGoToLine(object? parameter)
+    {
+        if (Document is not { LineCount: > 0 } document)
+            return;
+
+        if (parameter is int lineNumber)
+        {
+            if (lineNumber >= 1 && lineNumber <= document.LineCount)
+                GoToLine(lineNumber);
+            return;
+        }
+
+        if (parameter is string text && EditorNavigation.TryParseGoToLine(text, document.LineCount, out var parsed))
+        {
+            GoToLine(parsed);
+            return;
+        }
+
+        _ = ShowGoToLineDialogAsync();
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -181,17 +296,67 @@ internal sealed class SqlEditor : TextEditor
     {
         base.OnPropertyChanged(change);
         if (change.Property == ShowLineNumbersProperty)
+        {
+            if (!_applyingOptions)
+                EditorOptions = EditorOptions.Normalize(EditorOptions with { LineNumbers = ShowLineNumbers });
             Dispatcher.UIThread.Post(ArrangeMargins, DispatcherPriority.Send);
+        }
+        else if (change.Property == WordWrapProperty)
+        {
+            HorizontalScrollBarVisibility = WordWrap
+                ? ScrollBarVisibility.Disabled
+                : ScrollBarVisibility.Auto;
+            if (!_applyingOptions)
+                EditorOptions = EditorOptions.Normalize(EditorOptions with { WordWrap = WordWrap });
+        }
+        else if (change.Property == ZoomPercentProperty)
+        {
+            UpdateZoomFontSize();
+        }
+    }
+
+    private void UpdateZoomFontSize()
+    {
+        var baseFontSize = EditorZoom.DefaultFontSizeDip;
+        if (Application.Current?.TryGetResource("EditorFontSize", ActualThemeVariant, out var resource) == true &&
+            resource is double configured && configured > 0)
+        {
+            baseFontSize = configured;
+        }
+        FontSize = EditorZoom.ScaleFontSize(baseFontSize, ZoomPercent);
+    }
+
+    private void HandlePointerWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Delta.Y == 0)
+            return;
+
+        ZoomPercent = EditorZoom.StepWheel(ZoomPercent, e.Delta.Y);
+        e.Handled = true;
     }
 
     private void OnSettingsChanged(object? sender, string? key)
     {
-        if (key != null && !key.StartsWith(EditorColorsSettingPrefix, StringComparison.Ordinal))
+        var refreshColors = key == null || key.StartsWith(EditorColorsSettingPrefix, StringComparison.Ordinal);
+        var refreshOptions = _settings != null && (key == null ||
+            key == SettingsStore.EditorLineNumbers.Key ||
+            key == SettingsStore.EditorWordWrap.Key ||
+            key == SettingsStore.EditorShowWhitespace.Key);
+        if (!refreshColors && !refreshOptions)
             return;
+
+        void Apply()
+        {
+            if (refreshColors)
+                RefreshHighlighting();
+            if (refreshOptions && _settings != null)
+                ApplyOptions(EditorOptions.WithSettings(_settings));
+        }
+
         if (Dispatcher.UIThread.CheckAccess())
-            RefreshHighlighting();
+            Apply();
         else
-            Dispatcher.UIThread.Post(RefreshHighlighting);
+            Dispatcher.UIThread.Post(Apply);
     }
 
     private SqlColorPalette ResolvePalette()
@@ -434,6 +599,13 @@ internal sealed class SqlEditor : TextEditor
 
     private void HandleEditorKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.G && Document != null)
+        {
+            _ = ShowGoToLineDialogAsync();
+            e.Handled = true;
+            return;
+        }
+
         if (CanEdit && e.Key == Key.Tab)
         {
             if (e.KeyModifiers == KeyModifiers.Shift)

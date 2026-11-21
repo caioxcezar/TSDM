@@ -501,6 +501,7 @@ public partial class QueryDocumentTests
     {
         window.KeyPress(key, modifiers, physical, symbol);
         window.KeyRelease(key, modifiers, physical, symbol);
+        window.KeyEngine.CompletePendingFallback();
         Update(window);
     }
 
