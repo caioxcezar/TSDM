@@ -3,3 +3,5 @@ research/
 [Oo]bj/
 TestResults/
 .orchestrator/
+.nuget/
+.dotnet/
