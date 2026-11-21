@@ -462,6 +462,18 @@
     <value>Kerberos Authentication</value>
     <comment>Authentication method using the Kerberos credential cache.</comment>
   </data>
+  <data name="ConnectionKerberosNoTicketDisplay" xml:space="preserve">
+    <value>(no ticket)</value>
+    <comment>Displayed in the read-only User name box when Kerberos Authentication is selected and no valid ticket is present (DLG-001).</comment>
+  </data>
+  <data name="ConnectionKerberosRefresh" xml:space="preserve">
+    <value>Refresh</value>
+    <comment>Link button beside the Kerberos User name box that re-reads the Kerberos ticket cache (DLG-001).</comment>
+  </data>
+  <data name="ConnectionKerberosRefreshName" xml:space="preserve">
+    <value>Refresh Kerberos ticket</value>
+    <comment>Accessible name and tooltip for the Refresh link button beside the Kerberos User name box (DLG-001).</comment>
+  </data>
   <data name="ConnectionSqlAuthentication" xml:space="preserve">
     <value>SQL Server Authentication</value>
     <comment>Authentication method using a SQL login.</comment>

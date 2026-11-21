@@ -58,4 +58,12 @@
     <value>Named pipes and shared memory are not available on this platform.</value>
     <comment>Connection error when a server name specifies an np: or lpc: protocol prefix on Linux (DLG-001).</comment>
   </data>
+  <data name="ConnectionKerberosNoTicket" xml:space="preserve">
+    <value>No Kerberos ticket found. Run kinit user@REALM in a terminal and try again.</value>
+    <comment>Connection error when Kerberos Authentication is used without a valid ticket in the credential cache (DLG-001). Keep kinit user@REALM recognizable as a terminal command.</comment>
+  </data>
+  <data name="ConnectionKerberosSpnLookupFailed" xml:space="preserve">
+    <value>Kerberos service principal name (SPN) lookup failed. Use the server host name that matches the registered SPN {0}.</value>
+    <comment>Connection error when Kerberos SPN lookup fails during integrated authentication (DLG-001). {0} is the expected MSSQLSvc/&lt;fqdn&gt;:&lt;port&gt; SPN.</comment>
+  </data>
 </root>

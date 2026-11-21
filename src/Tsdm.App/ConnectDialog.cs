@@ -24,8 +24,9 @@ internal sealed class ConnectDialog : Window
     public ConnectDialog(Localizer language,
         Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>> openConnection,
         ConnectionHistory? history = null, IConnectionPasswordStore? passwordStore = null,
-        SettingsStore? settings = null)
+        SettingsStore? settings = null, IKerberosTicketCache? kerberosTicketCache = null)
     {
+        var ticketCache = kerberosTicketCache ?? GssApiKerberosTicketCache.Default;
         Bind(TitleProperty, LocExtension.Bind(language, "ConnectDialogTitle"));
         Width = 520;
         SizeToContent = SizeToContent.Height;
@@ -69,7 +70,8 @@ internal sealed class ConnectDialog : Window
         historyButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionServerHistory"));
         server.InnerRightContent = new Panel { Children = { historyButton, serverDropDown } };
         var authentication = new ComboBox { Name = "Authentication" };
-        AddChoice(authentication, "ConnectionKerberos");
+        var kerberosChoice = AddChoice(authentication, "ConnectionKerberos");
+        kerberosChoice.Tag = ConnectionAuthentication.Kerberos;
         var sqlChoice = AddChoice(authentication, "ConnectionSqlAuthentication");
         sqlChoice.Tag = ConnectionAuthentication.SqlLogin;
         AddChoice(authentication, "ConnectionEntraMfa").Tag = ConnectionAuthentication.EntraMfa;
@@ -78,6 +80,23 @@ internal sealed class ConnectDialog : Window
         AddChoice(authentication, "ConnectionEntraManagedIdentity").Tag = ConnectionAuthentication.EntraManagedIdentity;
         AddChoice(authentication, "ConnectionEntraDefault").Tag = ConnectionAuthentication.EntraDefault;
         var login = new TextBox { Name = "Login" };
+        var refreshTicket = new HyperlinkButton
+        {
+            Name = "RefreshKerberosTicket",
+            IsVisible = false,
+            VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(4, 2),
+            Margin = new Thickness(8, 0, 0, 0)
+        };
+        refreshTicket.Bind(ContentProperty, LocExtension.Bind(language, "ConnectionKerberosRefresh"));
+        refreshTicket.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionKerberosRefreshName"));
+        refreshTicket.Bind(ToolTip.TipProperty, LocExtension.Bind(language, "ConnectionKerberosRefreshName"));
+        Grid.SetColumn(refreshTicket, 1);
+        var loginField = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Children = { login, refreshTicket }
+        };
         var password = new TextBox { Name = "Password", PasswordChar = '●' };
         password.CopyingToClipboard += (_, e) => e.Handled = true;
         password.CuttingToClipboard += (_, e) => e.Handled = true;
@@ -117,7 +136,7 @@ internal sealed class ConnectDialog : Window
         AddRow(form, serverType, "ConnectionServerType");
         AddRow(form, server, "ConnectionServerName");
         AddRow(form, authentication, "ConnectionAuthentication");
-        var loginLabel = AddRow(form, login, "ConnectionLogin");
+        var loginLabel = AddRow(form, loginField, "ConnectionLogin", login);
         var loginError = new TextBlock { Name = "LoginRequired", IsVisible = false };
         loginError.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ConnectionLoginRequired"));
         AddRow(form, loginError);
@@ -525,11 +544,64 @@ internal sealed class ConnectDialog : Window
         ConnectionAuthentication? previousMode = null;
         ConnectionPasswordKey? passwordKey = null;
         CancellationTokenSource? keyringLookup = null;
+        CancellationTokenSource? kerberosLookup = null;
+        KerberosTicketStatus? currentKerberosTicket = null;
         Task<bool>? keyringAvailability = null;
         bool? keyringAvailable = null;
         string? prefilledPassword = null;
         var rememberChanges = 0;
         var updatingIdentity = false;
+
+        void ApplyKerberosStatus(KerberosTicketStatus status)
+        {
+            currentKerberosTicket = status;
+            if (SelectedAuthentication() != ConnectionAuthentication.Kerberos)
+                return;
+            login.Text = status.HasValidTicket && !string.IsNullOrEmpty(status.Principal)
+                ? status.Principal
+                : language["ConnectionKerberosNoTicketDisplay"];
+        }
+
+        async void RefreshKerberosTicket()
+        {
+            kerberosLookup?.Cancel();
+            if (SelectedAuthentication() != ConnectionAuthentication.Kerberos)
+                return;
+
+            using var lookup = new CancellationTokenSource();
+            kerberosLookup = lookup;
+            KerberosTicketStatus status;
+            try
+            {
+                status = await ticketCache.ReadAsync(lookup.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            finally
+            {
+                if (ReferenceEquals(kerberosLookup, lookup))
+                    kerberosLookup = null;
+            }
+
+            if (lookup.IsCancellationRequested || SelectedAuthentication() != ConnectionAuthentication.Kerberos)
+                return;
+
+            ApplyKerberosStatus(status);
+        }
+
+        void UpdateLocalizedKerberosPlaceholder(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (SelectedAuthentication() == ConnectionAuthentication.Kerberos &&
+                (currentKerberosTicket is null || !currentKerberosTicket.HasValidTicket))
+            {
+                login.Text = language["ConnectionKerberosNoTicketDisplay"];
+            }
+        }
+
+        language.PropertyChanged += UpdateLocalizedKerberosPlaceholder;
+        refreshTicket.Click += (_, _) => RefreshKerberosTicket();
 
         remember.PropertyChanged += (_, args) =>
         {
@@ -609,7 +681,7 @@ internal sealed class ConnectDialog : Window
         {
             var recalling = updatingIdentity;
             updatingIdentity = true;
-            if (previousMode is { } previous)
+            if (previousMode is { } previous && previous != ConnectionAuthentication.Kerberos)
             {
                 loginInputs[previous] = login.Text;
                 if (AcceptsPassword(previous))
@@ -619,7 +691,10 @@ internal sealed class ConnectDialog : Window
             loginError.IsVisible = false;
             var mode = SelectedAuthentication();
             previousMode = mode;
-            login.Text = mode.HasValue ? loginInputs.GetValueOrDefault(mode.Value) : null;
+            var isKerberos = mode == ConnectionAuthentication.Kerberos;
+            if (!isKerberos)
+                kerberosLookup?.Cancel();
+            login.Text = mode.HasValue && !isKerberos ? loginInputs.GetValueOrDefault(mode.Value) : null;
             password.Text = mode.HasValue ? passwordInputs.GetValueOrDefault(mode.Value) : null;
             var loginKey = mode switch
             {
@@ -629,9 +704,13 @@ internal sealed class ConnectDialog : Window
             };
             loginLabel!.Bind(TextBlock.TextProperty, LocExtension.Bind(language, loginKey));
             login.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, loginKey));
-            login.IsEnabled = mode.HasValue;
+            login.IsEnabled = mode.HasValue && !isKerberos;
+            login.IsReadOnly = isKerberos;
+            refreshTicket.IsVisible = isKerberos;
             password.IsEnabled = AcceptsPassword(mode);
             updatingIdentity = recalling;
+            if (isKerberos)
+                RefreshKerberosTicket();
             UpdatePasswordKey(preserveDraft: true);
             UpdateRemember();
             UpdateConnect();
@@ -660,7 +739,12 @@ internal sealed class ConnectDialog : Window
         if (history?.Entries.FirstOrDefault() is { } latest)
             Recall(latest);
 
-        Closed += (_, _) => keyringLookup?.Cancel();
+        Closed += (_, _) =>
+        {
+            keyringLookup?.Cancel();
+            kerberosLookup?.Cancel();
+            language.PropertyChanged -= UpdateLocalizedKerberosPlaceholder;
+        };
         Opened += async (_, _) =>
         {
             if (recalled != null && password.IsEnabled && string.IsNullOrEmpty(password.Text))
@@ -766,11 +850,21 @@ internal sealed class ConnectDialog : Window
             updatingIdentity = true;
             recalled = profile;
             server.Text = profile.Server;
-            authentication.SelectedItem = authentication.Items.OfType<ComboBoxItem>()
+            var targetAuthentication = authentication.Items.OfType<ComboBoxItem>()
                 .FirstOrDefault(item => Equals(item.Tag, profile.Authentication)) ?? sqlChoice;
+            var authenticationChanged = !ReferenceEquals(authentication.SelectedItem, targetAuthentication);
+            authentication.SelectedItem = targetAuthentication;
             loginInputs.Clear();
             passwordInputs.Clear();
-            login.Text = profile.Login;
+            if (profile.Authentication == ConnectionAuthentication.Kerberos)
+            {
+                if (!authenticationChanged)
+                    RefreshKerberosTicket();
+            }
+            else
+            {
+                login.Text = profile.Login;
+            }
             password.Text = null;
             prefilledPassword = null;
             remember.IsChecked = false;
@@ -842,6 +936,26 @@ internal sealed class ConnectDialog : Window
             try
             {
                 SetBusy(true);
+                if (mode == ConnectionAuthentication.Kerberos)
+                {
+                    var status = await ticketCache.ReadAsync(cancellation.Token);
+                    cancellation.Token.ThrowIfCancellationRequested();
+                    if (!IsVisible)
+                        return;
+                    ApplyKerberosStatus(status);
+                    if (!status.HasValidTicket)
+                    {
+                        var noTicket = new KerberosAuthenticationException(KerberosAuthenticationFailure.NoTicket,
+                            Localizer.CoreText("ConnectionKerberosNoTicket"));
+                        focusAfterAttempt = server;
+                        SetBusy(false);
+                        await new ErrorDialog(language["ConnectDialogTitle"],
+                            language.Format("ConnectionFailed", serverName),
+                            OperationErrors.Capture(noTicket)).ShowDialog(this);
+                        return;
+                    }
+                    profile = profile with { Login = status.Principal ?? "" };
+                }
                 var persistPassword = passwordStore is not null && submittedKey.HasValue &&
                     await (keyringAvailability ??= passwordStore.IsAvailableAsync()).WaitAsync(cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
@@ -918,10 +1032,13 @@ internal sealed class ConnectDialog : Window
                     return true;
                 }
                 catch (Exception error) when (error is DbException or CertificateValidationException
-                    or ArgumentException or EntraSignInException)
+                    or ArgumentException or EntraSignInException or KerberosAuthenticationException)
                 {
                     if (cancellation.IsCancellationRequested || !IsVisible)
                         return false;
+
+                    if (error is KerberosAuthenticationException { Failure: KerberosAuthenticationFailure.NoTicket })
+                        ApplyKerberosStatus(KerberosTicketStatus.None);
 
                     var heading = error is EntraSignInException entraError
                         ? language[entraError.Failure switch
@@ -1036,7 +1153,7 @@ internal sealed class ConnectDialog : Window
             return header;
         }
 
-        TextBlock? AddRow(Grid target, Control input, string? labelKey = null)
+        TextBlock? AddRow(Grid target, Control input, string? labelKey = null, Control? labeledControl = null)
         {
             var row = target.RowDefinitions.Count;
             target.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -1048,7 +1165,7 @@ internal sealed class ConnectDialog : Window
             if (labelKey == null)
                 return null;
 
-            input.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, labelKey));
+            (labeledControl ?? input).Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, labelKey));
             var label = new TextBlock
             {
                 VerticalAlignment = VerticalAlignment.Center,

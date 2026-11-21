@@ -59,6 +59,7 @@ public sealed class MainWindow : Window
     internal System.Collections.ObjectModel.ObservableCollection<string> RecentFiles { get; } = [];
 
     private readonly SecretServicePasswordStore _passwordStore = new();
+    internal IKerberosTicketCache KerberosTicketCache { get; set; } = GssApiKerberosTicketCache.Default;
 
     public MainWindow(WindowLayoutStore? store = null, SettingsStore? settings = null,
         ConnectionHistory? history = null)
@@ -165,7 +166,7 @@ public sealed class MainWindow : Window
                         : ServerConnection != null ? await ServerConnection(CancellationToken.None) : null;
                 }
                 catch (Exception error) when (error is DbException or CertificateValidationException
-                    or EntraSignInException or InvalidOperationException or IOException)
+                    or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException)
                 {
                     await new ErrorDialog(language["NewQuery"], language["NewQueryConnectError"],
                         OperationErrors.Capture(error)).ShowDialog(this);
@@ -523,7 +524,7 @@ public sealed class MainWindow : Window
         async void ExplorerLoadFailed(ObjectExplorerNode node, Exception error)
         {
             if (error is not (DbException or CertificateValidationException
-                or EntraSignInException or InvalidOperationException or IOException))
+                or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException))
                 return;
 
             await new ErrorDialog(language["ObjectExplorer"], language["ObjectExplorerQueryFailed"],
@@ -567,7 +568,8 @@ public sealed class MainWindow : Window
                 }
                 pending = session;
                 return true;
-            }, history: history, passwordStore: _passwordStore, settings: settings ?? app?.Settings).ShowDialog<bool>(this);
+            }, history: history, passwordStore: _passwordStore, settings: settings ?? app?.Settings,
+                kerberosTicketCache: KerberosTicketCache).ShowDialog<bool>(this);
             if (pending is null)
                 return;
             if (!connected)
@@ -611,7 +613,8 @@ public sealed class MainWindow : Window
                 }
                 attached = session;
                 return true;
-            }, history: history, passwordStore: _passwordStore, settings: settings ?? app?.Settings).ShowDialog<bool>(this);
+            }, history: history, passwordStore: _passwordStore, settings: settings ?? app?.Settings,
+                kerberosTicketCache: KerberosTicketCache).ShowDialog<bool>(this);
             if (!connected && attached is not null)
             {
                 await DisposeQuietlyAsync(attached);

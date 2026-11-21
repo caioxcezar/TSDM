@@ -106,4 +106,43 @@ public class ConnectionProfileTests
             temp.Delete(recursive: true);
         }
     }
+
+    [Theory]
+    [InlineData("sql2022.f01.test", "MSSQLSvc/sql2022.f01.test:1433")]
+    [InlineData("tcp:sql2022.f01.test,1433", "MSSQLSvc/sql2022.f01.test:1433")]
+    [InlineData("TCP:sql2022.f01.test,1434", "MSSQLSvc/sql2022.f01.test:1434")]
+    [InlineData("sql2022.f01.test\\SQL22", "MSSQLSvc/sql2022.f01.test:SQL22")]
+    [InlineData("sql2022.f01.test\\SQL22,1434", "MSSQLSvc/sql2022.f01.test:1434")]
+    [InlineData("", "MSSQLSvc/<fqdn>:<port>")]
+    [InlineData("   ", "MSSQLSvc/<fqdn>:<port>")]
+    public void C09_FormatKerberosSpnNormalizesSupportedServerAddressForms(string server, string expected)
+    {
+        Assert.Equal(expected, ConnectionProfile.FormatKerberosSpn(server));
+    }
+
+    [Fact]
+    public void C09_ConnectionHistoryPersistsKerberosAuthentication()
+    {
+        var temp = Directory.CreateTempSubdirectory();
+        try
+        {
+            var paths = new AppPaths(temp.FullName, "", "", "");
+            var history = new ConnectionHistory(paths, _ => { });
+            history.Record(new ConnectionProfile("sql2022.f01.test", "probe@F01.TEST")
+            {
+                Authentication = ConnectionAuthentication.Kerberos
+            });
+
+            var reloaded = new ConnectionHistory(paths, _ => { });
+            reloaded.Reload();
+            var entry = Assert.Single(reloaded.Entries);
+            Assert.Equal("sql2022.f01.test", entry.Server);
+            Assert.Equal(ConnectionAuthentication.Kerberos, entry.Authentication);
+            Assert.Equal("probe@F01.TEST", entry.Login);
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
 }
