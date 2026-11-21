@@ -61,6 +61,118 @@ public sealed class ObjectExplorerSession : IServerSession
 
     internal const string DatabaseAccessSql = "SELECT HAS_DBACCESS(@name);";
 
+    internal const string UserTablesSql = """
+        SELECT s.name,
+               t.name,
+               t.object_id,
+               t.is_ms_shipped,
+               t.create_date,
+               t.temporal_type,
+               t.is_external,
+               t.is_node,
+               t.is_edge,
+               t.is_filetable
+        FROM sys.tables AS t
+        JOIN sys.schemas AS s ON s.schema_id = t.schema_id
+        WHERE t.is_ms_shipped = 0
+          AND t.is_filetable = 0
+          AND t.is_external = 0
+          AND t.is_node = 0
+          AND t.is_edge = 0;
+        """;
+
+    internal const string SystemTablesSql = """
+        SELECT s.name,
+               t.name,
+               t.object_id,
+               t.is_ms_shipped,
+               t.create_date,
+               t.temporal_type,
+               t.is_external,
+               t.is_node,
+               t.is_edge,
+               t.is_filetable
+        FROM sys.tables AS t
+        JOIN sys.schemas AS s ON s.schema_id = t.schema_id
+        WHERE t.is_ms_shipped = 1;
+        """;
+
+    internal const string FileTablesSql = """
+        SELECT s.name,
+               t.name,
+               t.object_id,
+               t.is_ms_shipped,
+               t.create_date,
+               t.temporal_type,
+               t.is_external,
+               t.is_node,
+               t.is_edge,
+               t.is_filetable
+        FROM sys.tables AS t
+        JOIN sys.schemas AS s ON s.schema_id = t.schema_id
+        WHERE t.is_ms_shipped = 0
+          AND t.is_filetable = 1;
+        """;
+
+    internal const string ExternalTablesSql = """
+        SELECT s.name,
+               t.name,
+               t.object_id,
+               t.is_ms_shipped,
+               t.create_date,
+               t.temporal_type,
+               t.is_external,
+               t.is_node,
+               t.is_edge,
+               t.is_filetable
+        FROM sys.tables AS t
+        JOIN sys.schemas AS s ON s.schema_id = t.schema_id
+        WHERE t.is_ms_shipped = 0
+          AND t.is_filetable = 0
+          AND t.is_external = 1;
+        """;
+
+    internal const string GraphTablesSql = """
+        SELECT s.name,
+               t.name,
+               t.object_id,
+               t.is_ms_shipped,
+               t.create_date,
+               t.temporal_type,
+               t.is_external,
+               t.is_node,
+               t.is_edge,
+               t.is_filetable
+        FROM sys.tables AS t
+        JOIN sys.schemas AS s ON s.schema_id = t.schema_id
+        WHERE t.is_ms_shipped = 0
+          AND t.is_filetable = 0
+          AND t.is_external = 0
+          AND (t.is_node = 1 OR t.is_edge = 1);
+        """;
+
+    internal const string UserViewsSql = """
+        SELECT s.name,
+               v.name,
+               v.object_id,
+               v.is_ms_shipped,
+               v.create_date
+        FROM sys.views AS v
+        JOIN sys.schemas AS s ON s.schema_id = v.schema_id
+        WHERE v.is_ms_shipped = 0;
+        """;
+
+    internal const string SystemViewsSql = """
+        SELECT s.name,
+               v.name,
+               v.object_id,
+               v.is_ms_shipped,
+               v.create_date
+        FROM sys.all_views AS v
+        JOIN sys.schemas AS s ON s.schema_id = v.schema_id
+        WHERE v.is_ms_shipped = 1;
+        """;
+
     private readonly Func<CancellationToken, Task<SqlConnection>> _openPooled;
     private readonly Func<CancellationToken, Task<SqlConnection>> _openQuery;
     private string? _pooledConnectionString;
@@ -139,9 +251,188 @@ public sealed class ObjectExplorerSession : IServerSession
                 onChild,
                 cancellationToken),
             ObjectExplorerFolderKind.Database => LoadDatabaseChildrenAsync(node, onChild, cancellationToken),
+            ObjectExplorerFolderKind.Tables => LoadTableGroupAsync(
+                node.DatabaseName,
+                UserTablesSql,
+                ObjectExplorerTablesAndViews.CreateTablesFolderChildren,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.SystemTables => LoadTableGroupAsync(
+                node.DatabaseName,
+                SystemTablesSql,
+                ObjectExplorerTablesAndViews.CreateSystemTableNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.FileTables => LoadTableGroupAsync(
+                node.DatabaseName,
+                FileTablesSql,
+                ObjectExplorerTablesAndViews.CreateFileTableNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.ExternalTables => LoadTableGroupAsync(
+                node.DatabaseName,
+                ExternalTablesSql,
+                ObjectExplorerTablesAndViews.CreateExternalTableNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.GraphTables => LoadTableGroupAsync(
+                node.DatabaseName,
+                GraphTablesSql,
+                ObjectExplorerTablesAndViews.CreateGraphTableNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.Views => LoadViewGroupAsync(
+                node.DatabaseName,
+                UserViewsSql,
+                ObjectExplorerTablesAndViews.CreateViewsFolderChildren,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.SystemViews => LoadViewGroupAsync(
+                node.DatabaseName,
+                SystemViewsSql,
+                ObjectExplorerTablesAndViews.CreateSystemViewNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.Table => EmitObjectChildFoldersAsync(
+                node,
+                ObjectExplorerTablesAndViews.CreateTableChildFolders,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.View => EmitObjectChildFoldersAsync(
+                node,
+                ObjectExplorerTablesAndViews.CreateViewChildFolders,
+                onChild,
+                cancellationToken),
             _ => Task.CompletedTask
         };
     }
+
+    internal static string QuoteIdentifier(string identifier)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(identifier);
+        return "[" + identifier.Replace("]", "]]", StringComparison.Ordinal) + "]";
+    }
+
+    internal static string BuildDatabaseScopedSql(string databaseName, string currentDatabase, string sql)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentNullException.ThrowIfNull(sql);
+        if (string.Equals(currentDatabase, databaseName, StringComparison.OrdinalIgnoreCase))
+            return sql;
+        return $"USE {QuoteIdentifier(databaseName)};\n{sql}";
+    }
+
+    private Task LoadTableGroupAsync(
+        string? databaseName,
+        string sql,
+        Func<string, IEnumerable<TableCatalogEntry>, IReadOnlyList<ObjectExplorerNodeDescriptor>> buildDescriptors,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken) =>
+        LoadDatabaseScopedGroupAsync(databaseName, sql, ReadTableEntry, buildDescriptors, onChild, cancellationToken);
+
+    private Task LoadViewGroupAsync(
+        string? databaseName,
+        string sql,
+        Func<string, IEnumerable<ViewCatalogEntry>, IReadOnlyList<ObjectExplorerNodeDescriptor>> buildDescriptors,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken) =>
+        LoadDatabaseScopedGroupAsync(databaseName, sql, ReadViewEntry, buildDescriptors, onChild, cancellationToken);
+
+    private async Task LoadDatabaseScopedGroupAsync<TEntry>(
+        string? databaseName,
+        string sql,
+        Func<SqlDataReader, TEntry> readEntry,
+        Func<string, IEnumerable<TEntry>, IReadOnlyList<ObjectExplorerNodeDescriptor>> buildDescriptors,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(databaseName))
+            return;
+
+        var entries = await ReadDatabaseScopedEntriesAsync(databaseName, sql, readEntry, cancellationToken)
+            .ConfigureAwait(false);
+        foreach (var descriptor in buildDescriptors(databaseName, entries))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            onChild(descriptor);
+        }
+    }
+
+    private async Task<List<TEntry>> ReadDatabaseScopedEntriesAsync<TEntry>(
+        string databaseName,
+        string sql,
+        Func<SqlDataReader, TEntry> readEntry,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = BuildDatabaseScopedSql(databaseName, connection.Database, sql);
+        using var cancelCommand = cancellationToken.Register(() =>
+        {
+            try
+            {
+                command.Cancel();
+            }
+            catch (Exception)
+            {
+                // Best-effort server cancel when Stop or Refresh invalidates the query.
+            }
+        });
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var entries = new List<TEntry>();
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                entries.Add(readEntry(reader));
+            }
+            return entries;
+        }
+        catch (SqlException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+    }
+
+    private static Task EmitObjectChildFoldersAsync(
+        ObjectExplorerNode node,
+        Func<string, string?, string?, int?, IReadOnlyList<ObjectExplorerNodeDescriptor>> buildFolders,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken)
+    {
+        var databaseName = node.DatabaseName;
+        if (string.IsNullOrWhiteSpace(databaseName))
+            return Task.CompletedTask;
+
+        foreach (var folder in buildFolders(databaseName, node.SchemaName, node.ObjectName, node.ObjectId))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            onChild(folder);
+        }
+        return Task.CompletedTask;
+    }
+
+    private static TableCatalogEntry ReadTableEntry(SqlDataReader reader) => new(
+        SchemaName: ReadString(reader, 0),
+        Name: ReadString(reader, 1),
+        ObjectId: reader.IsDBNull(2) ? 0 : Convert.ToInt32(reader.GetValue(2), CultureInfo.InvariantCulture),
+        IsMsShipped: !reader.IsDBNull(3) && Convert.ToBoolean(reader.GetValue(3), CultureInfo.InvariantCulture),
+        CreateDate: reader.IsDBNull(4) ? default : Convert.ToDateTime(reader.GetValue(4), CultureInfo.InvariantCulture),
+        TemporalType: reader.IsDBNull(5) ? (byte)0 : Convert.ToByte(reader.GetValue(5), CultureInfo.InvariantCulture),
+        IsExternal: !reader.IsDBNull(6) && Convert.ToBoolean(reader.GetValue(6), CultureInfo.InvariantCulture),
+        IsNode: !reader.IsDBNull(7) && Convert.ToBoolean(reader.GetValue(7), CultureInfo.InvariantCulture),
+        IsEdge: !reader.IsDBNull(8) && Convert.ToBoolean(reader.GetValue(8), CultureInfo.InvariantCulture),
+        IsFileTable: !reader.IsDBNull(9) && Convert.ToBoolean(reader.GetValue(9), CultureInfo.InvariantCulture));
+
+    private static ViewCatalogEntry ReadViewEntry(SqlDataReader reader) => new(
+        SchemaName: ReadString(reader, 0),
+        Name: ReadString(reader, 1),
+        ObjectId: reader.IsDBNull(2) ? 0 : Convert.ToInt32(reader.GetValue(2), CultureInfo.InvariantCulture),
+        IsMsShipped: !reader.IsDBNull(3) && Convert.ToBoolean(reader.GetValue(3), CultureInfo.InvariantCulture),
+        CreateDate: reader.IsDBNull(4) ? default : Convert.ToDateTime(reader.GetValue(4), CultureInfo.InvariantCulture));
 
     private async Task LoadDatabaseGroupAsync(
         string sql,

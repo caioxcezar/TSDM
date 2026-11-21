@@ -169,7 +169,7 @@ names. Filters (OE-005) add predicates to the `WHERE` clause.
 | Triggers (table/view) | `sys.triggers WHERE parent_id = @id` |
 | Indexes | `sys.indexes WHERE object_id = @id AND index_id > 0 AND is_hypothetical = 0` |
 | Statistics | `sys.stats WHERE object_id = @id` |
-| Views | `sys.views` joined to `sys.schemas` |
+| Views | `sys.views` joined to `sys.schemas` (`is_ms_shipped = 0`) for user views; `sys.all_views` joined to `sys.schemas` (`is_ms_shipped = 1`) for System Views |
 | Synonyms | `sys.synonyms` |
 | Stored Procedures | `sys.procedures` |
 | Functions | `sys.objects WHERE type IN ('FN','IF','TF','FS','FT','AF')`; `IF`,`TF`,`FT` → table-valued; `FN`,`FS` → scalar; `AF` → aggregate |

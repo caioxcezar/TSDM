@@ -258,6 +258,150 @@ public class ObjectExplorerSessionTests
         }
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE002_8_12_TablesAndViewsFoldersLoadFromSqlServerAndSeparateSystemObjects(int port)
+    {
+        await using var session = await Open(port);
+        await using var querySession = await session.OpenQuerySessionAsync(TestContext.Current.CancellationToken);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var dbName = $"TsdmO04_Db]_{suffix}";
+
+        try
+        {
+            var quotedDb = $"[TsdmO04_Db]]_{suffix}]";
+            await ExecuteOkAsync(querySession, $"CREATE DATABASE {quotedDb};");
+            await ExecuteOkAsync(querySession, $"""
+                USE {quotedDb};
+                EXEC(N'CREATE SCHEMA [Sales];');
+                CREATE TABLE dbo.ZetaTable (Id int NOT NULL PRIMARY KEY);
+                CREATE TABLE [Sales].AlphaTable (Id int NOT NULL PRIMARY KEY);
+                CREATE TABLE dbo.beta_table (Id int NOT NULL PRIMARY KEY);
+                CREATE TABLE dbo.TemporalOrders (
+                    OrderId int NOT NULL PRIMARY KEY,
+                    Total money NOT NULL,
+                    ValidFrom datetime2 GENERATED ALWAYS AS ROW START NOT NULL,
+                    ValidTo datetime2 GENERATED ALWAYS AS ROW END NOT NULL,
+                    PERIOD FOR SYSTEM_TIME (ValidFrom, ValidTo)
+                ) WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE = dbo.TemporalOrdersHistory));
+                CREATE TABLE dbo.PersonNode (PersonId int NOT NULL) AS NODE;
+                CREATE TABLE dbo.FollowsEdge AS EDGE;
+                CREATE TABLE dbo.MarkedSystemTable (Id int NOT NULL);
+                EXEC sys.sp_MS_marksystemobject N'dbo.MarkedSystemTable';
+                EXEC(N'CREATE VIEW dbo.vOrders AS SELECT Id FROM dbo.ZetaTable;');
+                EXEC(N'CREATE VIEW [Sales].vAlpha AS SELECT Id FROM [Sales].AlphaTable;');
+                """);
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var databases = root.Children[0];
+            await model.ExpandNodeAsync(databases);
+
+            // Check master System Tables & System Views first (real SQL Server system tables like dbo.spt_monitor).
+            var systemDatabases = databases.Children[0];
+            await model.ExpandNodeAsync(systemDatabases);
+            var master = Assert.Single(systemDatabases.Children, child => child.DatabaseName == "master");
+            await model.ExpandNodeAsync(master);
+
+            var masterTables = master.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+            await model.ExpandNodeAsync(masterTables);
+            Assert.Equal(
+                ["System Tables", "FileTables", "External Tables", "Graph Tables"],
+                masterTables.Children.Take(4).Select(child => child.Text));
+            Assert.DoesNotContain(masterTables.Children.Skip(4), child => child.Text == "dbo.spt_monitor");
+
+            var masterSystemTables = masterTables.Children[0];
+            await model.ExpandNodeAsync(masterSystemTables);
+            Assert.Contains(masterSystemTables.Children, child => child.Text == "dbo.spt_monitor" && child.Kind == ObjectExplorerNodeKind.SystemTable);
+
+            var masterViews = master.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Views);
+            await model.ExpandNodeAsync(masterViews);
+            Assert.Equal("System Views", masterViews.Children[0].Text);
+            Assert.DoesNotContain(masterViews.Children.Skip(1), child => child.Text == "dbo.spt_values");
+            Assert.DoesNotContain(masterViews.Children.Skip(1), child => child.Text == "sys.tables");
+
+            var masterSystemViews = masterViews.Children[0];
+            await model.ExpandNodeAsync(masterSystemViews);
+            Assert.Contains(masterSystemViews.Children, child => child.Text == "sys.tables");
+            Assert.Contains(masterSystemViews.Children, child => child.Text == "INFORMATION_SCHEMA.TABLES");
+            Assert.Contains(masterSystemViews.Children, child => child.Text == "dbo.spt_values");
+
+            // Now inspect the newly created user database (including ']' in database name to verify quoting).
+            var userDb = Assert.Single(databases.Children, child => child.DatabaseName == dbName);
+            await model.ExpandNodeAsync(userDb);
+
+            // OE-002 #12: Tables shows System Tables, FileTables, External Tables, Graph Tables before user tables.
+            var tablesFolder = userDb.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+            await model.ExpandNodeAsync(tablesFolder);
+            Assert.Equal(
+                ["System Tables", "FileTables", "External Tables", "Graph Tables"],
+                tablesFolder.Children.Take(4).Select(child => child.Text));
+
+            var userTableNames = tablesFolder.Children.Skip(4).Select(child => child.Text).ToArray();
+            Assert.Equal(
+                ["dbo.beta_table", "dbo.TemporalOrders", "dbo.TemporalOrdersHistory", "dbo.ZetaTable", "Sales.AlphaTable"],
+                userTableNames);
+
+            var temporalNode = tablesFolder.Children.Single(child => child.Text == "dbo.TemporalOrders");
+            Assert.Equal(ObjectExplorerNodeKind.TemporalTable, temporalNode.Kind);
+            await model.ExpandNodeAsync(temporalNode);
+            Assert.Equal(
+                ["Columns", "Keys", "Constraints", "Triggers", "Indexes", "Statistics"],
+                temporalNode.Children.Select(child => child.Text));
+
+            // OE-002 #8: System tables appear only under System Tables.
+            Assert.DoesNotContain(userTableNames, name => name == "dbo.MarkedSystemTable");
+            var systemTables = tablesFolder.Children[0];
+            await model.ExpandNodeAsync(systemTables);
+            var markedSystem = Assert.Single(systemTables.Children, child => child.Text == "dbo.MarkedSystemTable");
+            Assert.Equal(ObjectExplorerNodeKind.SystemTable, markedSystem.Kind);
+
+            // Graph Tables contains the node and edge tables, not user tables.
+            Assert.DoesNotContain(userTableNames, name => name is "dbo.PersonNode" or "dbo.FollowsEdge");
+            var graphTables = tablesFolder.Children[3];
+            await model.ExpandNodeAsync(graphTables);
+            Assert.Equal(["dbo.FollowsEdge", "dbo.PersonNode"],
+                graphTables.Children.Select(child => child.Text));
+            Assert.All(graphTables.Children, child => Assert.Equal(ObjectExplorerNodeKind.GraphTable, child.Kind));
+
+            // Empty FileTables / External Tables folders complete cleanly and hide their expander.
+            var fileTables = tablesFolder.Children[1];
+            await model.ExpandNodeAsync(fileTables);
+            Assert.Empty(fileTables.Children);
+            Assert.False(fileTables.ShowExpander);
+
+            var externalTables = tablesFolder.Children[2];
+            await model.ExpandNodeAsync(externalTables);
+            Assert.Empty(externalTables.Children);
+            Assert.False(externalTables.ShowExpander);
+
+            // Views shows System Views first, then user views A-Z; system views appear only under System Views.
+            var viewsFolder = userDb.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Views);
+            await model.ExpandNodeAsync(viewsFolder);
+            Assert.Equal(["System Views", "dbo.vOrders", "Sales.vAlpha"],
+                viewsFolder.Children.Select(child => child.Text));
+
+            var userView = viewsFolder.Children[1];
+            Assert.Equal(ObjectExplorerNodeKind.View, userView.Kind);
+            await model.ExpandNodeAsync(userView);
+            Assert.Equal(["Columns", "Triggers", "Indexes", "Statistics"],
+                userView.Children.Select(child => child.Text));
+
+            var systemViews = viewsFolder.Children[0];
+            await model.ExpandNodeAsync(systemViews);
+            Assert.Contains(systemViews.Children, child => child.Text == "sys.tables");
+            Assert.Contains(systemViews.Children, child => child.Text == "INFORMATION_SCHEMA.VIEWS");
+            Assert.DoesNotContain(systemViews.Children, child => child.Text == "dbo.vOrders");
+        }
+        finally
+        {
+            await DropDatabaseQuietlyAsync(querySession, dbName);
+        }
+    }
+
     private static async Task ExecuteOkAsync(IQuerySession session, string sql)
     {
         var result = await session.ExecuteAsync(sql, _ => { }, TestContext.Current.CancellationToken);
@@ -266,16 +410,18 @@ public class ObjectExplorerSessionTests
 
     private static async Task DropDatabaseQuietlyAsync(IQuerySession session, string dbName, bool bringOnlineFirst = false)
     {
+        var escapedLiteral = dbName.Replace("'", "''", StringComparison.Ordinal);
+        var quotedIdentifier = "[" + dbName.Replace("]", "]]", StringComparison.Ordinal) + "]";
         var onlineClause = bringOnlineFirst
-            ? $"IF EXISTS (SELECT 1 FROM sys.databases WHERE name = N'{dbName}' AND state_desc = N'OFFLINE') ALTER DATABASE [{dbName}] SET ONLINE;"
+            ? $"IF EXISTS (SELECT 1 FROM sys.databases WHERE name = N'{escapedLiteral}' AND state_desc = N'OFFLINE') ALTER DATABASE {quotedIdentifier} SET ONLINE;"
             : string.Empty;
         var sql = $"""
-            IF DB_ID(N'{dbName}') IS NOT NULL
+            IF DB_ID(N'{escapedLiteral}') IS NOT NULL
             BEGIN
                 {onlineClause}
-                IF EXISTS (SELECT 1 FROM sys.databases WHERE name = N'{dbName}' AND source_database_id IS NULL)
-                    ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-                DROP DATABASE [{dbName}];
+                IF EXISTS (SELECT 1 FROM sys.databases WHERE name = N'{escapedLiteral}' AND source_database_id IS NULL)
+                    ALTER DATABASE {quotedIdentifier} SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                DROP DATABASE {quotedIdentifier};
             END;
             """;
         await session.ExecuteAsync(sql, _ => { }, CancellationToken.None);
