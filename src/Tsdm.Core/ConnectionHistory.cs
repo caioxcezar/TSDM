@@ -9,6 +9,12 @@ public sealed class ConnectionHistory(AppPaths paths, Action<string> report)
     public IReadOnlyList<ConnectionProfile> Entries =>
         (_store.Get(Servers) ?? []).Where(IsValid).Take(MaximumEntries).ToArray();
 
+    public IReadOnlyList<string> RecentDatabases =>
+        Entries.Select(entry => ConnectionProfile.NormalizeDatabase(entry.Database))
+            .Where(database => database.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
     public void Reload() => Persist(_store.Reload);
 
     public bool Contains(string server) => Entries.Any(entry => Matches(entry, server));
@@ -25,7 +31,8 @@ public sealed class ConnectionHistory(AppPaths paths, Action<string> report)
 
     private static bool IsValid(ConnectionProfile? entry) =>
         entry != null && !string.IsNullOrWhiteSpace(entry.Server) &&
-        Enum.IsDefined(entry.Authentication) && Enum.IsDefined(entry.Encryption);
+        Enum.IsDefined(entry.Authentication) && Enum.IsDefined(entry.Encryption) &&
+        Enum.IsDefined(entry.NetworkProtocol);
 
     private static bool Matches(ConnectionProfile entry, string server) =>
         string.Equals(entry.Server, server, StringComparison.OrdinalIgnoreCase);

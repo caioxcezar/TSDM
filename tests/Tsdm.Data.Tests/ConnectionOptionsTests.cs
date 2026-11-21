@@ -73,4 +73,38 @@ public class ConnectionOptionsTests
         Assert.False(SqlConnections.BuildOptions(profile, "secret").Pooling);
         Assert.True(SqlConnections.BuildOptions(profile, "secret", pooled: true).Pooling);
     }
+
+    [Fact]
+    public void C06_BuildOptionsAppliesDatabaseProtocolPacketSizeAndTimeouts()
+    {
+        var profile = new ConnectionProfile("db.example,1433", "sa")
+        {
+            Database = "reporting",
+            NetworkProtocol = ConnectionNetworkProtocol.TcpIp,
+            PacketSize = 8192,
+            ConnectionTimeoutSeconds = 12,
+            ExecutionTimeoutSeconds = 45
+        };
+
+        var options = SqlConnections.BuildOptions(profile, "secret");
+        Assert.Equal("tcp:db.example,1433", options.DataSource);
+        Assert.Equal("reporting", options.InitialCatalog);
+        Assert.Equal(8192, options.PacketSize);
+        Assert.Equal(12, options.ConnectTimeout);
+        Assert.Equal(45, options.CommandTimeout);
+
+        var alreadyPrefixed = SqlConnections.BuildOptions(profile with { Server = "tcp:db.example,1433" }, "secret");
+        Assert.Equal("tcp:db.example,1433", alreadyPrefixed.DataSource);
+    }
+
+    [Theory]
+    [InlineData("np:db.example")]
+    [InlineData("lpc:localhost")]
+    public void C06_BuildOptionsRejectsNamedPipesAndSharedMemoryOnLinux(string server)
+    {
+        var profile = new ConnectionProfile(server, "sa");
+        var error = Assert.Throws<ArgumentException>(() => SqlConnections.BuildOptions(profile, "secret"));
+        Assert.Contains("Named pipes and shared memory are not available on this platform.", error.Message,
+            StringComparison.Ordinal);
+    }
 }

@@ -120,4 +120,29 @@ public class ConnectionTests
         await session.DisposeAsync();
         Assert.Equal(ConnectionState.Closed, session.State);
     }
+
+    [Fact]
+    public async Task C06_ConnectionPropertiesApplyDatabaseTcpProtocolPacketSizeAndExecutionTimeout()
+    {
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL Server 2017 fixture and export MSSQL_SA_PASSWORD.");
+        var cancellation = TestContext.Current.CancellationToken;
+        var profile = new ConnectionProfile("127.0.0.1,15417", "sa")
+        {
+            TrustServerCertificate = true,
+            Database = "tempdb",
+            NetworkProtocol = ConnectionNetworkProtocol.TcpIp,
+            PacketSize = 8192,
+            ConnectionTimeoutSeconds = 15,
+            ExecutionTimeoutSeconds = 11
+        };
+
+        await using var session = await SqlConnections.OpenAsync(profile, password!, cancellation);
+        Assert.Equal("tempdb", session.Database);
+        Assert.Equal(8192, session.PacketSize);
+        await using var command = session.CreateCommand();
+        Assert.Equal(11, command.CommandTimeout);
+        command.CommandText = "SELECT DB_NAME()";
+        Assert.Equal("tempdb", await command.ExecuteScalarAsync(cancellation));
+    }
 }
