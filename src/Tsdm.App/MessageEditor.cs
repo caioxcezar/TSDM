@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Input;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
-using Avalonia.Styling;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
@@ -10,7 +10,16 @@ namespace Tsdm.App;
 
 internal sealed class MessageEditor : TextEditor
 {
+    public static readonly StyledProperty<IBrush?> ErrorBrushProperty =
+        AvaloniaProperty.Register<MessageEditor, IBrush?>(nameof(ErrorBrush));
+
     private readonly Dictionary<int, int?> _errors = [];
+
+    public IBrush? ErrorBrush
+    {
+        get => GetValue(ErrorBrushProperty);
+        set => SetValue(ErrorBrushProperty, value);
+    }
 
     protected override Type StyleKeyOverride => typeof(TextEditor);
 
@@ -20,6 +29,7 @@ internal sealed class MessageEditor : TextEditor
         IsReadOnly = true;
         WordWrap = false;
         Classes.Add("messagesText");
+        this.Bind(ErrorBrushProperty, new DynamicResourceExtension("QueryMessageErrorBrush"));
         HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
         VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
         TextArea.TextView.LineTransformers.Add(new ErrorColorizer(this));
@@ -39,7 +49,13 @@ internal sealed class MessageEditor : TextEditor
                 args.Handled = true;
             }
         };
-        ActualThemeVariantChanged += (_, _) => TextArea.TextView.Redraw();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ErrorBrushProperty)
+            TextArea.TextView.Redraw();
     }
 
     public event Action<int?>? EditorRequested;
@@ -56,9 +72,7 @@ internal sealed class MessageEditor : TextEditor
         Text = string.Empty;
     }
 
-    internal IBrush? ErrorForeground(int line) => _errors.ContainsKey(line)
-        ? ActualThemeVariant == ThemeVariant.Dark ? Brushes.LightCoral : Brushes.DarkRed
-        : null;
+    internal IBrush? ErrorForeground(int line) => _errors.ContainsKey(line) ? ErrorBrush : null;
 
     private bool Navigate(int line)
     {

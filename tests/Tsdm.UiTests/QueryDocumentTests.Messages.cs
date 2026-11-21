@@ -95,8 +95,8 @@ public partial class QueryDocumentTests
             {
                 window.RequestedThemeVariant = theme;
                 Update(window);
-                Assert.Same(brush, pane.Messages.ErrorForeground(2));
-                Assert.Same(brush, pane.Messages.ErrorForeground(3));
+                Assert.Equal(brush.Color, Assert.IsAssignableFrom<ISolidColorBrush>(pane.Messages.ErrorForeground(2)).Color);
+                Assert.Equal(brush.Color, Assert.IsAssignableFrom<ISolidColorBrush>(pane.Messages.ErrorForeground(3)).Color);
             }
 
             var textView = pane.Messages.TextArea.TextView;
