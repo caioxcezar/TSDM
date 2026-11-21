@@ -128,9 +128,13 @@ Row labels are `UNSPECIFIED (OQ-044)` best guess. Query ▸ Reset Client Statist
 trials.
 
 ### Memory protection
-Grid data is held in a disk-backed row store (temp file under `$XDG_CACHE_HOME/tsdm/`), so large
-results do not exhaust memory; the file is deleted when the results are cleared or the tab
-closes.
+Grid data is held in a disk-backed row store (temp file under `$XDG_CACHE_HOME/tsdm/results/`,
+or `$TMPDIR/tsdm/` when the cache directory cannot be used), so large results do not exhaust
+memory; the file is deleted when the results are cleared or the tab closes. One store holds one
+result set. Memory holds only a sparse page index, the page being written and a cache of decoded
+pages capped at 8 MiB, so the memory a result needs does not grow with its row count. The bound
+tested for a 1,000,000-row, 20-column result is 32 MiB of retained managed memory and 256 MiB
+of process resident-set growth while streaming and scrolling to the end.
 
 ### Clearing
 Results are cleared at the start of each execution (QE-003) and when the tab closes. There is no
