@@ -93,10 +93,7 @@ public partial class QueryDocumentTests
             Assert.Same(pane.ResultsTab, pane.Tabs.SelectedItem);
             var grid = Assert.Single(pane.Grids);
             Assert.Equal(0, grid.RowCount);
-            var headers = grid.GetLogicalDescendants().OfType<Border>()
-                .Where(border => border.Classes.Contains("gridColumnHeader"))
-                .Select(border => ((TextBlock)border.Child!).Text);
-            Assert.Equal(["CustomerId", "Day"], headers);
+            Assert.Equal(["CustomerId", "Day"], grid.Surface.Headers);
             Assert.True(grid.IsEffectivelyVisible);
         }
         finally { window.Close(); }
@@ -400,8 +397,8 @@ public partial class QueryDocumentTests
             Update(window);
             Assert.Equal(3 + QueryDocument.GridRefreshRows, grid.RowCount);
             // Only the visible rows are realized.
-            var realized = grid.Rows.GetRealizedContainers().Count();
-            Assert.InRange(realized, 1, 100);
+            ResultGridTests.Draw(grid);
+            Assert.InRange(grid.Surface.RowsReadLastFrame, 1, 100);
         }
         finally { window.Close(); }
     }
