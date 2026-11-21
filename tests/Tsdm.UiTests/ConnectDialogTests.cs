@@ -1274,6 +1274,187 @@ public class ConnectDialogTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task DLG001_16_KerberosNoTicketShowsKinitGuidanceAndRefreshEnablesConnect()
+    {
+        var cache = new MutableKerberosTicketCache(KerberosTicketStatus.None);
+        ConnectionProfile? submitted = null;
+        string? submittedPassword = null;
+        var opens = 0;
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language, (profile, password, _, _) =>
+        {
+            opens++;
+            submitted = profile;
+            submittedPassword = password;
+            return Task.FromResult(true);
+        }, kerberosTicketCache: cache);
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog<bool>(owner);
+            var authentication = Find<ComboBox>(dialog, "Authentication");
+            var server = Find<TextBox>(dialog, "ServerName");
+            var login = Find<TextBox>(dialog, "Login");
+            var password = Find<TextBox>(dialog, "Password");
+            var remember = Find<CheckBox>(dialog, "RememberPassword");
+            var refresh = Find<HyperlinkButton>(dialog, "RefreshKerberosTicket");
+            var connect = Find<Button>(dialog, "Connect");
+
+            Assert.False(refresh.IsVisible);
+            authentication.SelectedIndex = 0;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            Assert.Equal("User name:", AutomationProperties.GetName(login));
+            Assert.False(login.IsEnabled);
+            Assert.True(login.IsReadOnly);
+            Assert.Equal("(no ticket)", login.Text);
+            Assert.False(password.IsEnabled);
+            Assert.False(remember.IsEnabled);
+            Assert.True(refresh.IsVisible);
+            Assert.Equal("Refresh", refresh.Content);
+            Assert.Equal("Refresh Kerberos ticket", AutomationProperties.GetName(refresh));
+
+            server.Text = "sql2022.f01.test";
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.True(connect.IsEnabled);
+
+            Click(connect);
+            var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+            Assert.Equal(0, opens);
+            Assert.Equal("Connect to Server", error.Title);
+            var messages = error.GetLogicalDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            Assert.Contains("Cannot connect to sql2022.f01.test.", messages);
+            Assert.Contains(messages, text => text?.Contains("No Kerberos ticket found.", StringComparison.Ordinal) == true);
+            Assert.Contains(messages, text => text?.Contains("kinit user@REALM", StringComparison.Ordinal) == true);
+
+            Click(Find<Button>(error, "ErrorOk"));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.True(dialog.IsVisible);
+            Assert.Equal("sql2022.f01.test", server.Text);
+            Assert.True(server.IsFocused);
+
+            cache.Status = new KerberosTicketStatus(true, "probe@F01.TEST");
+            Click(refresh);
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.Equal("probe@F01.TEST", login.Text);
+
+            Click(connect);
+            Assert.True(await dismissed.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(1, opens);
+            Assert.Equal(new ConnectionProfile("sql2022.f01.test", "probe@F01.TEST")
+            {
+                Authentication = ConnectionAuthentication.Kerberos
+            }, submitted);
+            Assert.Empty(submittedPassword!);
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C09_KerberosSpnLookupFailureShowsSpnGuidanceAndPreservesDialog()
+    {
+        var cache = new MutableKerberosTicketCache(new KerberosTicketStatus(true, "probe@F01.TEST"));
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language, (profile, _, _, _) =>
+            Task.FromException<bool>(new KerberosAuthenticationException(
+                KerberosAuthenticationFailure.SpnLookup,
+                Localizer.CoreText("ConnectionKerberosSpnLookupFailed",
+                    ConnectionProfile.FormatKerberosSpn(profile.Server)),
+                new InvalidOperationException("Server not found in Kerberos database"))),
+            kerberosTicketCache: cache);
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            Find<ComboBox>(dialog, "Authentication").SelectedIndex = 0;
+            Find<TextBox>(dialog, "ServerName").Text = "sql2022.f01.test,1433";
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            Click(Find<Button>(dialog, "Connect"));
+            var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+            var messages = error.GetLogicalDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            Assert.Contains("Cannot connect to sql2022.f01.test,1433.", messages);
+            Assert.Contains(messages, text => text?.Contains("MSSQLSvc/sql2022.f01.test:1433", StringComparison.Ordinal) == true);
+            Assert.Contains(messages, text => text?.Contains("Server not found in Kerberos database", StringComparison.Ordinal) == true);
+
+            Click(Find<Button>(error, "ErrorOk"));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.True(dialog.IsVisible);
+            Assert.Equal("probe@F01.TEST", Find<TextBox>(dialog, "Login").Text);
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C09_KerberosMruRecallShowsLiveTicketAndKeepsSqlLoginSeparate()
+    {
+        using var config = new TemporaryHistory();
+        var history = config.Open();
+        history.Record(new ConnectionProfile("sql2022.f01.test", "stale@OLD.REALM")
+        {
+            Authentication = ConnectionAuthentication.Kerberos
+        });
+
+        var cache = new MutableKerberosTicketCache(new KerberosTicketStatus(true, "fresh@F01.TEST"));
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+            (_, _, _, _) => Task.FromResult(false), history: config.Open(), kerberosTicketCache: cache);
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            var authentication = Find<ComboBox>(dialog, "Authentication");
+            var login = Find<TextBox>(dialog, "Login");
+            var refresh = Find<HyperlinkButton>(dialog, "RefreshKerberosTicket");
+
+            Assert.Equal(0, authentication.SelectedIndex);
+            Assert.Equal("fresh@F01.TEST", login.Text);
+            Assert.True(refresh.IsVisible);
+            Assert.True(Find<TextBox>(dialog, "ServerName").IsFocused);
+
+            authentication.SelectedIndex = 1;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.False(refresh.IsVisible);
+            Assert.True(login.IsEnabled);
+            Assert.False(login.IsReadOnly);
+            Assert.True(string.IsNullOrEmpty(login.Text));
+
+            login.Text = "sa";
+            authentication.SelectedIndex = 0;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.Equal("fresh@F01.TEST", login.Text);
+            Assert.True(refresh.IsVisible);
+
+            authentication.SelectedIndex = 1;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.Equal("sa", login.Text);
+
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    private sealed class MutableKerberosTicketCache(KerberosTicketStatus initial) : IKerberosTicketCache
+    {
+        public KerberosTicketStatus Status { get; set; } = initial;
+
+        public Task<KerberosTicketStatus> ReadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Status);
+    }
+
     private static async Task<ListBox> OpenDatabaseChoices(ConnectDialog dialog)
     {
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
