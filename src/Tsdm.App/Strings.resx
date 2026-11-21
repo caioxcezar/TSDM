@@ -1986,6 +1986,10 @@
     <value>Success</value>
     <comment>Status for an action that succeeded.</comment>
   </data>
+  <data name="WizardErrorDetailsUnavailable" xml:space="preserve">
+    <value>No error details were provided.</value>
+    <comment>Message in the wizard error dialog when a failed action supplied no details.</comment>
+  </data>
   <data name="WizardError" xml:space="preserve">
     <value>Error</value>
     <comment>Status for an action that failed.</comment>

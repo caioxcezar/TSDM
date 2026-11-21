@@ -59,8 +59,11 @@ internal sealed class WizardExecutionView : Grid
         var name = AddCell(new TextBlock { Text = action.Name, TextWrapping = Avalonia.Media.TextWrapping.Wrap }, index, 0);
         var label = StatusIcon(action.Status) + "  " + _language[StatusKey(action.Status)];
         Control result;
-        if (action.Status == WizardActionStatus.Error && action.Errors is { Count: > 0 } errors)
+        if (action.Status == WizardActionStatus.Error)
         {
+            var errors = action.Errors is { Count: > 0 } details
+                ? details
+                : [new OperationError(_language["WizardErrorDetailsUnavailable"])];
             var link = new HyperlinkButton { Content = label, Padding = new Thickness(0) };
             AutomationProperties.SetName(link, _language[StatusKey(action.Status)]);
             link.Click += async (_, _) => await new ErrorDialog(_owner.Title, action.Name, errors).ShowDialog(_owner);

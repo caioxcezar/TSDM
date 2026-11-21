@@ -119,6 +119,52 @@ public class WizardWindowTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG002_WizardErrorOpensErrorDialogWithoutDetails(bool useEmptyDetails)
+    {
+        var action = useEmptyDetails
+            ? new WizardAction("Sample action", WizardActionStatus.Error, [])
+            : new WizardAction("Sample action", WizardActionStatus.Error);
+        var wizard = new WizardWindow("Sample wizard",
+            [new("Summary", new TextBlock(), () => true)], "Execution",
+            (progress, _) =>
+            {
+                progress.Report(new WizardProgress(100, "action", action));
+                return Task.CompletedTask;
+            });
+        var owner = new Window();
+        owner.Show();
+
+        try
+        {
+            var dismissed = wizard.ShowDialog(owner);
+            Click(Find<Button>(wizard, "WizardFinish"));
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { },
+                Avalonia.Threading.DispatcherPriority.ApplicationIdle);
+
+            var result = Assert.Single(wizard.GetLogicalDescendants().OfType<HyperlinkButton>(),
+                link => AutomationProperties.GetName(link) == "Error");
+            Click(result);
+
+            var dialog = Assert.IsType<ErrorDialog>(Assert.Single(wizard.OwnedWindows));
+            Assert.Contains(dialog.GetLogicalDescendants().OfType<TextBlock>(),
+                text => text.Text == "Sample action");
+            Assert.Contains(dialog.GetLogicalDescendants().OfType<TextBlock>(),
+                text => text.Text == "↳  No error details were provided.");
+            dialog.Close();
+
+            Click(Find<Button>(wizard, "WizardFinish"));
+            await dismissed;
+        }
+        finally
+        {
+            wizard.Close();
+            owner.Close();
+        }
+    }
+
     private static void AssertCurrent(Window wizard, string title)
     {
         var row = Find<Border>(wizard, "WizardCurrentStep");
