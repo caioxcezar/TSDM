@@ -50,4 +50,8 @@
     <value>Could not access connection history: {0}</value>
     <comment>Diagnostic when reading or writing saved connections fails. {0} is the system error.</comment>
   </data>
+  <data name="ObjectExplorerDatabaseNotAccessible" xml:space="preserve">
+    <value>The database {0} is not accessible.</value>
+    <comment>Error shown when expanding an Object Explorer database the current login cannot access (OE-002). {0} is the database name.</comment>
+  </data>
 </root>

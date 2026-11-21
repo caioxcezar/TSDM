@@ -699,6 +699,128 @@ public class ObjectExplorerTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public async Task OE002_3_4_9_10_DatabasesFolderShowsHierarchyStateSuffixesAndOfflineRestriction()
+    {
+        DatabaseCatalogEntry[] catalog =
+        [
+            new("master", 1, "ONLINE", false, "MULTI_USER"),
+            new("tempdb", 2, "ONLINE", false, "MULTI_USER"),
+            new("model", 3, "ONLINE", false, "MULTI_USER"),
+            new("msdb", 4, "ONLINE", false, "MULTI_USER"),
+            new("Sales_Snap", 10, "ONLINE", true, "MULTI_USER", SourceDatabaseId: 5),
+            new("Sales", 5, "ONLINE", false, "MULTI_USER"),
+            new("Archive", 6, "ONLINE", true, "MULTI_USER"),
+            new("Legacy", 7, "OFFLINE", false, "MULTI_USER"),
+            new("billing", 8, "ONLINE", false, "MULTI_USER"),
+            new("Restricted", 9, "ONLINE", false, "MULTI_USER")
+        ];
+
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                new DatabasesCatalogSession(profile, "16.0.4135", catalog, inaccessibleDatabases: ["Restricted"]))
+        };
+        window.Show();
+        try
+        {
+            Update(window);
+            await ConnectViaButton(window, FindButton(window, "ObjectExplorerConnect"), "srv01", "sa", "secret");
+            var tree = FindTree(window);
+            var databases = window.Explorer.Roots[0].Children[0];
+
+            // OE-002 #3: System Databases, Database Snapshots, then user databases A-Z.
+            databases.IsExpanded = true;
+            await WaitUntilAsync(window, () => !databases.IsLoading);
+            Assert.Equal(
+                [
+                    "System Databases",
+                    "Database Snapshots",
+                    "Archive (Read-Only)",
+                    "billing",
+                    "Legacy (Offline)",
+                    "Restricted",
+                    "Sales"
+                ],
+                databases.Children.Select(child => child.Text));
+
+            // System Databases shows master, model, msdb, tempdb.
+            var systemFolder = databases.Children[0];
+            systemFolder.IsExpanded = true;
+            await WaitUntilAsync(window, () => !systemFolder.IsLoading);
+            Assert.Equal(["master", "model", "msdb", "tempdb"],
+                systemFolder.Children.Select(child => child.Text));
+
+            // Database Snapshots shows snapshots without (Read-Only).
+            var snapshotsFolder = databases.Children[1];
+            snapshotsFolder.IsExpanded = true;
+            await WaitUntilAsync(window, () => !snapshotsFolder.IsLoading);
+            var snapshot = Assert.Single(snapshotsFolder.Children);
+            Assert.Equal("Sales_Snap", snapshot.Text);
+            Assert.Equal(ObjectExplorerNodeKind.DatabaseSnapshot, snapshot.Kind);
+
+            // OE-002 #10: Read-only database shows (Read-Only) and expands to the 6 folders.
+            var archive = databases.Children.Single(child => child.DatabaseName == "Archive");
+            Assert.Equal("Archive (Read-Only)", archive.Text);
+            Assert.Equal(ObjectExplorerNodeKind.ReadOnlyDatabase, archive.Kind);
+            archive.IsExpanded = true;
+            await WaitUntilAsync(window, () => !archive.IsLoading);
+            Assert.Equal(
+                ["Tables", "Views", "Synonyms", "Programmability", "Storage", "Security"],
+                archive.Children.Select(child => child.Text));
+
+            // OE-002 #4: User database shows Tables, Views, Synonyms, Programmability, Storage, Security in order.
+            var sales = databases.Children.Single(child => child.DatabaseName == "Sales");
+            sales.IsExpanded = true;
+            await WaitUntilAsync(window, () => !sales.IsLoading);
+            Assert.Equal(
+                ["Tables", "Views", "Synonyms", "Programmability", "Storage", "Security"],
+                sales.Children.Select(child => child.Text));
+
+            tree.SelectedItem = sales.Children[0]; // Tables
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+            tree.SelectedItem = sales.Children[3]; // Programmability
+            Update(window);
+            Assert.False(window.Explorer.CanFilter);
+
+            // OE-002 #9: Offline database shows (Offline), hides chevron, and cannot be expanded.
+            var legacy = databases.Children.Single(child => child.DatabaseName == "Legacy");
+            var legacyItem = FindTreeItem(tree, legacy);
+            var legacyChevron = FindChevron(legacyItem);
+            Assert.Equal("Legacy (Offline)", legacy.Text);
+            Assert.Equal("Legacy (Offline)", AutomationProperties.GetName(legacyItem));
+            Assert.Equal(ObjectExplorerNodeKind.OfflineDatabase, legacy.Kind);
+            Assert.False(legacy.ShowExpander);
+            Assert.False(legacyChevron.IsVisible);
+
+            tree.SelectedItem = legacy;
+            Assert.True(tree.Focus());
+            Update(window);
+            window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+            window.KeyRelease(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Update(window);
+            Assert.False(legacy.IsExpanded);
+            Assert.Empty(legacy.Children);
+
+            // OE-002 §7 #3: Expanding an inaccessible database shows an error dialog and stays collapsed.
+            var restricted = databases.Children.Single(child => child.DatabaseName == "Restricted");
+            restricted.IsExpanded = true;
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ErrorDialog>().Any());
+            var errorDialog = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+            Assert.Contains(
+                errorDialog.GetVisualDescendants().OfType<TextBlock>(),
+                block => block.Text?.Contains("The database Restricted is not accessible.", StringComparison.Ordinal) == true);
+            errorDialog.Close();
+            Update(window);
+            Assert.False(restricted.IsExpanded);
+            Assert.True(restricted.ShowExpander);
+        }
+        finally { window.Close(); }
+    }
+
     private static Task ConnectViaButton(MainWindow window, Button button, string server, string login, string password) =>
         ConnectViaCommand(window, () => PressButton(window, button), server, login, password);
 
@@ -1015,6 +1137,65 @@ public class ObjectExplorerTests
             receive(new BatchEvent.BatchEnd(true));
             return Task.FromResult(new BatchResult(BatchOutcome.Succeeded, true));
         }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class DatabasesCatalogSession : IServerSession
+    {
+        private readonly DatabaseCatalogEntry[] _catalog;
+        private readonly HashSet<string> _inaccessible;
+        private int _nextSpid = 81;
+
+        public DatabasesCatalogSession(
+            ConnectionProfile profile,
+            string version,
+            DatabaseCatalogEntry[] catalog,
+            IEnumerable<string>? inaccessibleDatabases = null)
+        {
+            Profile = profile;
+            Facts = new ServerFacts(profile.Server, version, profile.Login, Database: "master");
+            _catalog = catalog;
+            _inaccessible = new HashSet<string>(inaccessibleDatabases ?? [], StringComparer.OrdinalIgnoreCase);
+        }
+
+        public ConnectionProfile Profile { get; }
+        public ServerFacts Facts { get; }
+
+        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Facts);
+
+        public Task LoadChildrenAsync(
+            ObjectExplorerNode node,
+            Action<ObjectExplorerNodeDescriptor> onChild,
+            CancellationToken cancellationToken = default)
+        {
+            if (node.FolderKind == ObjectExplorerFolderKind.Database &&
+                !string.IsNullOrEmpty(node.DatabaseName) &&
+                _inaccessible.Contains(node.DatabaseName))
+            {
+                throw new InvalidOperationException(
+                    Localizer.CoreText("ObjectExplorerDatabaseNotAccessible", node.DatabaseName));
+            }
+
+            IReadOnlyList<ObjectExplorerNodeDescriptor> children = node.FolderKind switch
+            {
+                ObjectExplorerFolderKind.Databases => ObjectExplorerDatabases.CreateDatabasesFolderChildren(_catalog),
+                ObjectExplorerFolderKind.SystemDatabases => ObjectExplorerDatabases.CreateSystemDatabaseNodes(_catalog),
+                ObjectExplorerFolderKind.DatabaseSnapshots => ObjectExplorerDatabases.CreateSnapshotNodes(_catalog),
+                ObjectExplorerFolderKind.Database when !string.IsNullOrEmpty(node.DatabaseName) =>
+                    ObjectExplorerDatabases.CreateDatabaseChildFolders(node.DatabaseName),
+                _ => []
+            };
+
+            foreach (var child in children)
+                onChild(child);
+
+            return Task.CompletedTask;
+        }
+
+        public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IQuerySession>(new FakeQuerySession(Profile.Server, Profile.Login, _nextSpid++));
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
