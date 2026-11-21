@@ -1770,4 +1770,16 @@
     <value>Failed to retrieve data for this request.</value>
     <comment>Heading of the error box shown when an Object Explorer metadata query fails (OE-001).</comment>
   </data>
+  <data name="ObjectExplorerExpandingNode" xml:space="preserve">
+    <value>{0} (expanding...)</value>
+    <comment>Object Explorer folder label while its children are loading (OE-001, OE-002). {0} is the folder name.</comment>
+  </data>
+  <data name="ObjectExplorerFilteredNode" xml:space="preserve">
+    <value>{0} (filtered)</value>
+    <comment>Object Explorer folder label when a filter is active (OE-002, OE-005). {0} is the folder name.</comment>
+  </data>
+  <data name="ObjectExplorerMoreItems" xml:space="preserve">
+    <value>(more items not shown; apply a filter)</value>
+    <comment>Sentinel node shown at the end of an Object Explorer folder exceeding the child display limit (OE-001).</comment>
+  </data>
 </root>

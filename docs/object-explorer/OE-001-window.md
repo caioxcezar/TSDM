@@ -148,7 +148,7 @@ On connect: the session facts batch in DLG-001 §9. Per-folder queries: OE-002 �
 - [ ] The toolbar shows Connect▾, Connect, Disconnect, Stop, Filter, Refresh in that order.
 - [ ] After connecting, a root node appears with text `<server> (SQL Server <version> - <login>)` and is expanded one level.
 - [ ] A second connection adds a second root node; both stay usable.
-- [ ] Expanding Databases the first time runs one query and shows a placeholder until it returns.
+- [ ] Expanding Databases the first time runs one query and appends ` (expanding...)` to its label until it returns, with no placeholder child.
 - [ ] Stop during a long expansion cancels it and leaves a partial list.
 - [ ] Creating a table in a query editor does not change the tree until Refresh is used on Tables.
 - [ ] F5 on a folder reloads it and keeps expanded children expanded.
