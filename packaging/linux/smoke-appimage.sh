@@ -46,6 +46,9 @@ for library in icuuc icui18n icudata; do
 done
 /usr/bin/python3 "$script_dir/check-atspi.py" "$launcher"
 
+connect_dialog=$(timeout 30 xdotool search --sync --onlyvisible --all --pid "$launcher" --name '^Connect to Server$')
+xdotool windowfocus --sync "$connect_dialog" key Escape
+sleep 0.2
 xdotool windowfocus --sync "$window" key ctrl+n
 sleep 0.5
 xclip -quiet -selection clipboard -in < expected.txt >clipboard.log 2>&1 &

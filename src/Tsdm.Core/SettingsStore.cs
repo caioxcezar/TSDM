@@ -23,6 +23,9 @@ public sealed class SettingsStore
 
     public static readonly Setting<bool> InsertNewTabsToRight = new("environment.tabs.insertNewTabsToRight", false);
 
+    /// <summary>SH-001 §7 Startup preference ("On startup, open", default Open Object Explorer).</summary>
+    public static readonly Setting<StartupOption> Startup = new("environment.startup", StartupOption.OpenObjectExplorer);
+
     public static readonly Setting<bool> ShowStatusBar = new("environment.showStatusBar", true);
 
     public static readonly Setting<WindowPlacement?> MainWindowPlacement = new("environment.mainWindowPlacement", null);

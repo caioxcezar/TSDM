@@ -46,4 +46,47 @@ public class StartupTests
             home.Delete(true);
         }
     }
+
+    [Fact]
+    public void SH001_StartupSettingDefaultsToOpenObjectExplorerAndPersistsEachOption()
+    {
+        var home = Directory.CreateTempSubdirectory();
+        try
+        {
+            var paths = AppPaths.Resolve(home.FullName, _ => null);
+            var settingsFile = Path.Combine(paths.Config, "settings.json");
+            var store = new SettingsStore(paths, _ => { });
+            store.Reload();
+            Assert.Equal(StartupOption.OpenObjectExplorer, store.Get(SettingsStore.Startup));
+
+            foreach (var option in new[]
+            {
+                StartupOption.OpenNewQueryWindow,
+                StartupOption.OpenObjectExplorerAndQueryWindow,
+                StartupOption.OpenObjectExplorerAndActivityMonitor,
+                StartupOption.EmptyEnvironment
+            })
+            {
+                store.Set(SettingsStore.Startup, option);
+                var reloaded = new SettingsStore(paths, _ => { });
+                reloaded.Reload();
+                Assert.Equal(option, reloaded.Get(SettingsStore.Startup));
+            }
+
+            store.Set(SettingsStore.Startup, StartupOption.OpenObjectExplorer);
+            Assert.DoesNotContain(SettingsStore.Startup.Key, File.ReadAllText(settingsFile), StringComparison.Ordinal);
+
+            File.WriteAllText(settingsFile, """{"environment.startup":"Open empty environment"}""");
+            store.Reload();
+            Assert.Equal(StartupOption.EmptyEnvironment, store.Get(SettingsStore.Startup));
+
+            File.WriteAllText(settingsFile, """{"environment.startup":"unknown-option"}""");
+            store.Reload();
+            Assert.Equal(StartupOption.OpenObjectExplorer, store.Get(SettingsStore.Startup));
+        }
+        finally
+        {
+            home.Delete(true);
+        }
+    }
 }
