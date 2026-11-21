@@ -238,6 +238,9 @@ public sealed class MainWindow : Window
             KeyMap.Add("Lowercase", "Ctrl+Shift+L", KeyBindingScopes.TextEditor);
             KeyMap.Add("CommentSelection", "Ctrl+K, Ctrl+C", KeyBindingScopes.TextEditor);
             KeyMap.Add("UncommentSelection", "Ctrl+K, Ctrl+U", KeyBindingScopes.TextEditor);
+            KeyMap.Add("GoToLine", "Ctrl+G", KeyBindingScopes.TextEditor);
+            KeyMap.Add("WordWrap", "Ctrl+E, Ctrl+W", KeyBindingScopes.TextEditor);
+            KeyMap.Add("ViewWhitespace", "Ctrl+R, Ctrl+W", KeyBindingScopes.TextEditor);
             menuBar.ActiveDestination = () =>
                 (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Destination;
             host.AddHandler(PointerPressedEvent, (_, args) =>

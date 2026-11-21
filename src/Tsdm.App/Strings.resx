@@ -1654,6 +1654,14 @@
     <value>Go To Line...</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="GoToLineTitle" xml:space="preserve">
+    <value>Go To Line</value>
+    <comment>Title of the Go To Line dialog in the query editor (QE-002).</comment>
+  </data>
+  <data name="GoToLinePrompt" xml:space="preserve">
+    <value>Line number (1 - {0}):</value>
+    <comment>Label for the 1-based line number text box in the Go To Line dialog (QE-002). {0} is the maximum line number in the document.</comment>
+  </data>
   <data name="SqlEditorName" xml:space="preserve">
     <value>SQL editor</value>
     <comment>Accessible name of the SQL text editor.</comment>
