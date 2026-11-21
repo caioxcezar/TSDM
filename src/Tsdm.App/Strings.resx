@@ -1658,6 +1658,30 @@
     <value>Query canceled.</value>
     <comment>Query status after a canceled batch.</comment>
   </data>
+  <data name="RowAffectedMessage" xml:space="preserve">
+    <value>({0} row affected)</value>
+    <comment>Singular row count message. {0} is the number 1.</comment>
+  </data>
+  <data name="ProcedureErrorMessageHeader" xml:space="preserve">
+    <value>Msg {0}, Level {1}, State {2}, Procedure {3}, Line {4}</value>
+    <comment>Server error header with procedure. Arguments: error number, severity, state, procedure name, procedure line.</comment>
+  </data>
+  <data name="ProviderMessageHeader" xml:space="preserve">
+    <value>{0}: {1}</value>
+    <comment>Optional provider message prefix. Arguments: provider name, message.</comment>
+  </data>
+  <data name="CommandsCompletedMessage" xml:space="preserve">
+    <value>Commands completed successfully.</value>
+    <comment>Successful batch with no other output.</comment>
+  </data>
+  <data name="QueryCanceledMessage" xml:space="preserve">
+    <value>Query was canceled by user.</value>
+    <comment>Final message after cancellation.</comment>
+  </data>
+  <data name="QueryCompletionTimeMessage" xml:space="preserve">
+    <value>Completion time: {0}</value>
+    <comment>Final query message. {0} is a local ISO 8601 timestamp.</comment>
+  </data>
   <data name="RowsAffectedMessage" xml:space="preserve">
     <value>({0} rows affected)</value>
     <comment>Query message. {0} is the row count.</comment>

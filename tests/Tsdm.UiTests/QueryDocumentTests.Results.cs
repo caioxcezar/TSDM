@@ -62,7 +62,7 @@ public partial class QueryDocumentTests
             Assert.Same(pane.ResultsTab.Content, grid.Parent);
             Assert.Equal(["CustomerId", "Day"], grid.Columns);
             Assert.Equal(["1|2026-11-15", "2|NULL"], Rows(grid));
-            Assert.Equal("(2 rows affected)\n", State(tab).Output);
+            Assert.StartsWith("(2 rows affected)\n\nCompletion time: ", State(tab).Output, StringComparison.Ordinal);
         }
         finally { window.Close(); }
     }
@@ -124,7 +124,7 @@ public partial class QueryDocumentTests
             Assert.True(pane.MessagesTab.IsVisible);
             Assert.Same(pane.MessagesTab, pane.Tabs.SelectedItem);
             Assert.Empty(pane.Grids);
-            Assert.Equal("(3 rows affected)\n", pane.Messages.Text);
+            Assert.StartsWith("(3 rows affected)\n\nCompletion time: ", pane.Messages.Text, StringComparison.Ordinal);
         }
         finally { window.Close(); }
     }
@@ -156,7 +156,7 @@ public partial class QueryDocumentTests
             Assert.Same(pane.ResultsTab, pane.Tabs.SelectedItem);
             Assert.Same(pane.TextView, pane.ResultsTab.Content);
             Assert.Empty(pane.Grids);
-            Assert.Equal("""
+            Assert.StartsWith("""
                 Changed language setting to us_english.
                 CustomerId  Day
                 ----------- ----------
@@ -166,7 +166,7 @@ public partial class QueryDocumentTests
                 (2 rows affected)
 
 
-                """.ReplaceLineEndings("\n"), pane.TextView.Text);
+                """.ReplaceLineEndings("\n").TrimEnd() + "\n\n\nCompletion time: ", pane.TextView.Text, StringComparison.Ordinal);
         }
         finally { window.Close(); }
     }
@@ -179,10 +179,10 @@ public partial class QueryDocumentTests
             OnExecute = receive =>
             {
                 receive(new BatchEvent.Columns(0, [new ResultColumn("n", "int", false)]));
-                for (int row = 1; row <= 12; row++)
+                for (int row = 1; row <= 10; row++)
                     receive(new BatchEvent.Row(0, [row.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
                 receive(new BatchEvent.SetEnd(0));
-                receive(new BatchEvent.RowCount(0, 12));
+                receive(new BatchEvent.RowCount(0, 10));
                 return Task.CompletedTask;
             }
         };
@@ -237,7 +237,7 @@ public partial class QueryDocumentTests
                 Assert.Same(grid, Assert.Single(pane.Grids));
                 Assert.Same(pane.ResultsTab, pane.Tabs.SelectedItem);
                 Assert.Equal(["1|2026-11-15", "2|NULL"], Rows(grid));
-                Assert.Equal("(2 rows affected)\n", State(tab).Output);
+                Assert.StartsWith("(2 rows affected)\n\nCompletion time: ", State(tab).Output, StringComparison.Ordinal);
             }
 
             // The new destination applies on the next execution.
@@ -279,7 +279,7 @@ public partial class QueryDocumentTests
             Assert.Equal("SQLQuery1.rpt", asked?.SuggestedFileName);
             Assert.Equal("*.rpt", asked?.FileTypeChoices?[0].Patterns?[0]);
             Assert.Single(session.Sent);
-            Assert.Equal("""
+            Assert.StartsWith("""
                 CustomerId  Day
                 ----------- ----------
                 1           2026-11-15
@@ -288,20 +288,20 @@ public partial class QueryDocumentTests
                 (2 rows affected)
 
 
-                """.ReplaceLineEndings("\n"), File.ReadAllText(path, Encoding.UTF8));
+                """.ReplaceLineEndings("\n").TrimEnd() + "\n\n\nCompletion time: ", File.ReadAllText(path, Encoding.UTF8), StringComparison.Ordinal);
             var pane = Pane(tab);
             Assert.False(pane.ResultsTab.IsVisible);
             Assert.True(pane.MessagesTab.IsVisible);
             Assert.Same(pane.MessagesTab, pane.Tabs.SelectedItem);
             Assert.Empty(pane.Grids);
-            Assert.Equal("(2 rows affected)\n", query.Output);
+            Assert.StartsWith("(2 rows affected)\n\nCompletion time: ", query.Output, StringComparison.Ordinal);
 
             // Canceling the chooser runs nothing and keeps the previous results.
             query.PickFile = _ => Task.FromResult<IStorageFile?>(null);
             await query.ExecuteAsync();
             Update(window);
             Assert.Single(session.Sent);
-            Assert.Equal("(2 rows affected)\n", query.Output);
+            Assert.StartsWith("(2 rows affected)\n\nCompletion time: ", query.Output, StringComparison.Ordinal);
             Assert.Equal("Query executed successfully.", query.Status);
         }
         finally

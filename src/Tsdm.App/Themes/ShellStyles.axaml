@@ -50,7 +50,7 @@
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
 
-  <Style Selector=":is(edit|TextEditor).resultsText">
+  <Style Selector=":is(edit|TextEditor).resultsText, :is(edit|TextEditor).messagesText">
     <Setter Property="FontFamily" Value="{DynamicResource EditorFont}" />
     <Setter Property="FontSize" Value="{DynamicResource EditorFontSize}" />
     <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />

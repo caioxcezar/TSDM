@@ -36,6 +36,10 @@ public sealed class SettingsStore
     /// <summary>DLG-010 Query Results ▸ Results to Grid "Display JSON as hyperlink" (RS-001 §5).</summary>
     public static readonly Setting<bool> DisplayJsonAsHyperlink = new("queryResults.grid.displayJsonAsHyperlink", true);
 
+    public static readonly Setting<bool> ShowCompletionTime = new("queryResults.showCompletionTime", true);
+
+    public static readonly Setting<bool> SuppressProviderMessageHeaders = new("queryResults.suppressProviderMessageHeaders", true);
+
     public static readonly Setting<bool> PropertyGridDescription = new("propertyGrid.showDescription", true);
 
     public static readonly Setting<bool> PropertyGridCategorized = new("propertyGrid.categorized", true);

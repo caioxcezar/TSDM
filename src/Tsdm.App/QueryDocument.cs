@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Globalization;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
@@ -14,7 +15,7 @@ using Tsdm.Data;
 namespace Tsdm.App;
 
 internal sealed class QueryDocument(Window owner, Localizer language, Document tab, QueryDocumentView view,
-    IQuerySession? session)
+    IQuerySession? session, SettingsStore? settings = null)
 {
     private readonly SqlEditor editor = view.Editor;
     /// <summary>Destination of new editors; DLG-010 "Default destination for results" (QE-006 §7).</summary>
@@ -41,7 +42,11 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private int _resultSets;
     private bool _runErrors;
     private bool _afterResultSet;
+    private bool _batchHasOutput;
+    private bool _showCompletionTime;
+    private bool _suppressProviderHeaders;
     private int _rowsSinceRefresh;
+    private int _textTrailingBreaks;
     private ResultGrid? _grid;
     private TextResultFormatter? _formatter;
     private StreamWriter? _report;
@@ -92,6 +97,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         RegisterDestination("ResultsText", ResultDestination.Text);
         RegisterDestination("ResultsGrid", ResultDestination.Grid);
         RegisterDestination("ResultsFile", ResultDestination.File);
+        _pane.Messages.EditorRequested += NavigateToEditor;
+        commands.Register("CancelQuery", async () => await _execution!.CancelAsync(), () => IsExecuting);
         _gridRefresh.Tick += (_, _) => RefreshGrids();
 
         // A change applies to the next execution; results on screen stay as they are (QE-006 §7).
@@ -128,8 +135,13 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         _runDestination = destination;
         _resultSets = 0;
         _runErrors = false;
+        _batchHasOutput = false;
+        _showCompletionTime = settings?.Get(SettingsStore.ShowCompletionTime) ?? SettingsStore.ShowCompletionTime.DefaultValue;
+        _suppressProviderHeaders = settings?.Get(SettingsStore.SuppressProviderMessageHeaders)
+            ?? SettingsStore.SuppressProviderMessageHeaders.DefaultValue;
         _afterResultSet = false;
         _rowsSinceRefresh = 0;
+        _textTrailingBreaks = 3;
         _grid = null;
         _formatter = null;
         _report = report;
@@ -196,7 +208,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                 if (!_gate.Accepts(run))
                     return;
                 _runErrors = true;
-                Message(ex.Message);
+                Message(ex.Message, isError: true);
             });
             outcome = BatchOutcome.Failed;
         }
@@ -251,6 +263,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         switch (item)
         {
             case BatchEvent.Columns columns:
+                _batchHasOutput = true;
                 StartResultSet(columns.Items);
                 break;
             case BatchEvent.Row row when _runDestination == ResultDestination.Grid:
@@ -270,19 +283,24 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                     WriteText("\n");
                 _afterResultSet = true;
                 break;
-            case BatchEvent.RowCount count:
-                // RS-003 §7: a result set is followed by a blank line, the count and a blank line.
-                Message(language.Format("RowsAffectedMessage", count.Count), _afterResultSet);
+            case BatchEvent.RowCount { Count: >= 0 } count:
+                _batchHasOutput = true;
+                var rows = language.Format(count.Count == 1 ? "RowAffectedMessage" : "RowsAffectedMessage",
+                    count.Count.ToString(CultureInfo.InvariantCulture));
+                if (_runDestination != ResultDestination.Text)
+                    _pane.AppendMessage(rows, separate: true);
+                if (_runDestination != ResultDestination.Grid)
+                    WriteText(_afterResultSet ? rows + "\n\n" : rows + "\n");
                 _afterResultSet = false;
                 break;
-            case BatchEvent.Diagnostic message when message.Severity > 10:
-                _runErrors = true;
-                Message(language.Format("ErrorMessageHeader", message.Number, message.Severity,
-                    message.State, message.Line));
-                Message(message.Text);
-                break;
             case BatchEvent.Diagnostic message:
-                Message(message.Text);
+                _batchHasOutput = true;
+                ReportDiagnostic(message);
+                break;
+            case BatchEvent.BatchEnd end:
+                if (end.Success && !_batchHasOutput)
+                    Message(language["CommandsCompletedMessage"]);
+                _batchHasOutput = false;
                 break;
             case BatchEvent.LoopStart:
                 Message(language["ExecutionLoopStartMessage"]);
@@ -291,6 +309,41 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                 Message(language.Format("ExecutionLoopEndMessage", loop.Count));
                 break;
         }
+    }
+
+    private void ReportDiagnostic(BatchEvent.Diagnostic message)
+    {
+        string text = message.Text;
+        bool isError = message.Severity > 10;
+        int? editorLine = null;
+        if (isError)
+        {
+            _runErrors = true;
+            if (message.Line > 0 && message.Procedure is null or "")
+                editorLine = message.Line;
+            if (message.Number > 0)
+            {
+                string header = string.IsNullOrEmpty(message.Procedure)
+                    ? language.Format("ErrorMessageHeader", message.Number, message.Severity, message.State, message.Line)
+                    : language.Format("ProcedureErrorMessageHeader", message.Number, message.Severity,
+                        message.State, message.Procedure, message.Line);
+                text = header + "\n" + text;
+            }
+        }
+        if (!_suppressProviderHeaders)
+            text = language.Format("ProviderMessageHeader", "Microsoft.Data.SqlClient", text);
+        Message(text, isError, editorLine);
+    }
+
+    private void NavigateToEditor(int? lineNumber)
+    {
+        if (lineNumber is int target)
+        {
+            var line = editor.Document.GetLineByNumber(Math.Clamp(target, 1, editor.Document.LineCount));
+            editor.Select(line.Offset, line.Length);
+            editor.ScrollToLine(line.LineNumber);
+        }
+        editor.TextArea.Focus();
     }
 
     private void StartResultSet(IReadOnlyList<ResultColumn> columns)
@@ -321,16 +374,19 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
     /// <summary>Messages go to the Messages tab in grid and file mode and into the text
     /// stream in text and file mode (RS-003 §7 Messages placement).</summary>
-    private void Message(string line, bool blankAfter = false)
+    private void Message(string line, bool isError = false, int? editorLine = null)
     {
         if (_runDestination != ResultDestination.Text)
-            _pane.AppendMessage(line);
+            _pane.AppendMessage(line, isError, editorLine);
         if (_runDestination != ResultDestination.Grid)
-            WriteText(blankAfter ? line + "\n\n" : line + "\n");
+            WriteText(line + "\n");
     }
 
     private void WriteText(string text)
     {
+        var span = text.AsSpan();
+        int trailingBreaks = span.Length - span.TrimEnd('\n').Length;
+        _textTrailingBreaks = trailingBreaks == span.Length ? _textTrailingBreaks + trailingBreaks : trailingBreaks;
         if (_runDestination == ResultDestination.Text)
         {
             _pane.AppendText(text);
@@ -379,6 +435,23 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             return;
         IsExecuting = false;
         _gridRefresh.Stop();
+        if (outcome == BatchOutcome.Canceled)
+        {
+            _formatter = null;
+            _pane.DiscardGrids();
+            _grid = null;
+            _resultSets = 0;
+            Message(language["QueryCanceledMessage"]);
+        }
+        else if (_showCompletionTime)
+        {
+            var completion = language.Format("QueryCompletionTimeMessage",
+                DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture));
+            if (_runDestination != ResultDestination.Text)
+                _pane.AppendMessage(completion, separate: true);
+            if (_runDestination != ResultDestination.Grid)
+                WriteText(new string('\n', Math.Max(0, 3 - _textTrailingBreaks)) + completion + "\n");
+        }
         CloseReport();
         _pane.Flush();
         var state = outcome switch
@@ -388,10 +461,10 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             _ => ResultRunState.Failed
         };
         _pane.ShowTabs(ResultTabs.For(_runDestination, state, _resultSets));
-        view.Status.Text = language[outcome switch
+        view.Status.Text = language[state switch
         {
-            BatchOutcome.Succeeded => "QuerySucceededStatus",
-            BatchOutcome.Canceled => "QueryCanceledStatus",
+            ResultRunState.Succeeded => "QuerySucceededStatus",
+            ResultRunState.Canceled => "QueryCanceledStatus",
             _ => "QueryErrorsStatus"
         }];
         UpdateTitle();

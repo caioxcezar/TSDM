@@ -213,7 +213,7 @@ public class EditorDocumentTests
             view.ResultsVisible = true;
             view.ResultsPane.ShowTabs(new ResultTabLayout(ResultTab.Messages, ResultTab.Messages));
             Update(window);
-            output.Focus();
+            output.TextArea.Focus();
             Update(window);
             Assert.True(commands["Undo"].CanExecute(null));
             Assert.False(commands["Delete"].CanExecute(null));

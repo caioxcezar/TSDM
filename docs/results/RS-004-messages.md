@@ -43,7 +43,7 @@ observed (`UNSPECIFIED (OQ-035)`).
 | Element | Behavior |
 | --- | --- |
 | Text view | Read-only; selectable; Ctrl+C, Ctrl+A; context menu Copy, Select All, Save Results As..., Print.... |
-| Error lines | Rendered in red (light theme) / light red (dark theme). Double-click moves the editor caret to the reported line and selects the line. |
+| Error lines | Rendered in red (light theme) / light red (dark theme). Double-click moves the editor caret to the reported line and selects it when it refers to the current editor. Procedure-relative lines are displayed without a link. |
 
 ## 6. Menus & context menus
 The reference (G-MSG-CTX) shows the text editor's menu: `Cut` (Ctrl+X) · `Copy` (Ctrl+C) ·
@@ -61,7 +61,7 @@ The reference (G-MSG-CTX) shows the text editor's menu: `Cut` (Ctrl+X) · `Copy`
 | Batch with no row counts and no output | `Commands completed successfully.` |
 | PRINT / RAISERROR severity ≤ 10 / informational (`Changed language setting to us_english.`) | the message text as-is, black, no blank line before or after |
 | Error (severity ≥ 11) | two red lines, no blank line between consecutive errors; `RAISERROR` with a message text reports `Msg 50000`: `Msg <number>, Level <severity>, State <state>, Line <editor line>` then the message text. With a procedure: `Msg <n>, Level <l>, State <s>, Procedure <name>, Line <line>` (line inside the procedure, not translated) |
-| Server name in header | when "Suppress provider message headers" is off, lines are prefixed by the provider name † |
+| Server name in header | when "Suppress provider message headers" is off, server messages have a `Microsoft.Data.SqlClient: ` prefix † |
 | SET STATISTICS IO / TIME output | as sent by the server, black |
 | `GO n` loops | `Beginning execution loop` / `Batch execution completed <n> times.` |
 | Cancel | `Query was canceled by user.` in black, and **no** completion-time line; result sets returned before the cancel are discarded and only the Messages tab is shown (G-Q6-CANCELLED) |
@@ -73,7 +73,7 @@ The reference (G-MSG-CTX) shows the text editor's menu: `Cut` (Ctrl+X) · `Copy`
 1. Messages appear in arrival order across batches, appended live.
 2. **Line translation.** The `Line` in an error header is the line in the editor: server line +
    starting line of the batch − 1 (+ start line of the selection − 1 when a selection ran).
-3. Double-click on either line of an error navigates to that line; if the text changed since
+3. Double-click on either line of an editor-linked error navigates to that line; if the text changed since
    execution, navigation goes to the same line number anyway.
 4. Grid mode: the Messages tab always exists after a run; the Results tab exists only when at
    least one result set was returned (G-Q5-SYNTAX shows only `Messages`). When a run reports

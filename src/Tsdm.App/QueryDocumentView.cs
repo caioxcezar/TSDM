@@ -37,7 +37,7 @@ internal sealed class QueryDocumentView : Grid
     public SqlEditor Editor { get; }
     public GridSplitter Splitter { get; }
     public ResultsPane ResultsPane { get; }
-    public TextBox Output => ResultsPane.Messages;
+    public MessageEditor Output => ResultsPane.Messages;
     public TextBlock Status => ResultsPane.Status;
 
     public bool ResultsVisible

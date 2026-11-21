@@ -84,4 +84,46 @@ public class BatchScriptTests
         (_, events) = await Run(port, script, firstLine: 20);
         Assert.Equal(24, Assert.Single(events.OfType<Diagnostic>(), message => message.Severity > 10).Line);
     }
+
+    [Fact]
+    public async Task RS004_EngineReportsCountsPrintMissingTableAndProcedureLinesInOrder()
+    {
+        const string script = """
+            CREATE TABLE #rs004 (i int);
+            GO
+            SET NOCOUNT ON;
+            INSERT INTO #rs004 VALUES (1), (2), (3);
+            GO
+            SET NOCOUNT OFF;
+            UPDATE #rs004 SET i = i;
+            UPDATE #rs004 SET i = i WHERE i = 1;
+            PRINT 'hello';
+            GO
+            SELECT * FROM dbo.TsdmRs004MissingTable;
+            GO
+            CREATE PROCEDURE #rs004_bad AS
+            RAISERROR ('procedure failed', 16, 1);
+            GO
+            EXEC #rs004_bad;
+            """;
+        var (outcome, events) = await Run(15417, script);
+        Assert.Equal(BatchOutcome.Failed, outcome);
+        Assert.Equal(new BatchEnd(true), events[0]);
+        Assert.Equal(new BatchEnd(true), events[1]);
+        Assert.Equal([3, 1], events.OfType<RowCount>().Select(count => count.Count));
+        Assert.Collection(events.OfType<Diagnostic>(),
+            print => Assert.Equal("hello", print.Text),
+            missing =>
+            {
+                Assert.Equal(208, missing.Number);
+                Assert.Equal(16, missing.Severity);
+                Assert.Equal(1, missing.State);
+                Assert.Equal(11, missing.Line);
+            },
+            procedure =>
+            {
+                Assert.Equal("#rs004_bad", procedure.Procedure);
+                Assert.Equal(2, procedure.Line);
+            });
+    }
 }
