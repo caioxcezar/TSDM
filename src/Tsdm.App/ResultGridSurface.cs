@@ -9,8 +9,10 @@ using Tsdm.Core;
 namespace Tsdm.App;
 
 /// <summary>A text drawn by <see cref="ResultGridSurface"/>: a header (row -1), a row number
-/// (column -1) or a value, with the cell rectangle it was clipped to.</summary>
-internal readonly record struct DrawnText(GridCell Cell, Rect Bounds, string Text);
+/// (column -1) or a value, with the cell rectangle it was clipped to. <see cref="IsNull"/>
+/// marks the text of a NULL value; <see cref="Background"/> is the fill drawn under a NULL
+/// value, <see langword="null"/> when the cell keeps the plain cell background.</summary>
+internal readonly record struct DrawnText(GridCell Cell, Rect Bounds, string Text, bool IsNull = false, IBrush? Background = null);
 
 /// <summary>A grid line drawn by <see cref="ResultGridSurface"/>.</summary>
 internal readonly record struct DrawnLine(Point Start, Point End, double Thickness);
@@ -40,6 +42,8 @@ internal sealed class ResultGridSurface : Control
         TextElement.ForegroundProperty.AddOwner<ResultGridSurface>();
     public static readonly StyledProperty<IBrush?> CellBackgroundProperty =
         AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(CellBackground));
+    public static readonly StyledProperty<IBrush?> NullBackgroundProperty =
+        AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(NullBackground));
     public static readonly StyledProperty<IBrush?> HeaderBackgroundProperty =
         AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(HeaderBackground));
     public static readonly StyledProperty<IBrush?> EmptyBackgroundProperty =
@@ -53,11 +57,12 @@ internal sealed class ResultGridSurface : Control
     private Typeface _typeface;
     private int _firstRow;
     private double _horizontalOffset;
+    private bool _currentCellMoved;
 
     static ResultGridSurface()
     {
         FocusableProperty.OverrideDefaultValue<ResultGridSurface>(true);
-        AffectsRender<ResultGridSurface>(ForegroundProperty, CellBackgroundProperty, HeaderBackgroundProperty,
+        AffectsRender<ResultGridSurface>(ForegroundProperty, CellBackgroundProperty, NullBackgroundProperty, HeaderBackgroundProperty,
             EmptyBackgroundProperty, GridLineBrushProperty);
     }
 
@@ -98,6 +103,13 @@ internal sealed class ResultGridSurface : Control
     {
         get => GetValue(CellBackgroundProperty);
         set => SetValue(CellBackgroundProperty, value);
+    }
+
+    /// <summary>Background of a NULL value (RS-001 §5: pale yellow in the light theme).</summary>
+    public IBrush? NullBackground
+    {
+        get => GetValue(NullBackgroundProperty);
+        set => SetValue(NullBackgroundProperty, value);
     }
 
     /// <summary>Background of the header row and the row-number column.</summary>
@@ -186,6 +198,7 @@ internal sealed class ResultGridSurface : Control
         row = Math.Clamp(row, 0, RowCount - 1);
         column = Math.Clamp(column, 0, Layout.ColumnCount - 1);
         CurrentCell = new GridCell(row, column);
+        _currentCellMoved = true;
         SetOffsets(Layout.ScrollRowIntoView(row, _firstRow, Bounds.Height),
             Layout.ScrollColumnIntoView(column, _horizontalOffset, Bounds.Width));
         InvalidateVisual();
@@ -293,9 +306,19 @@ internal sealed class ResultGridSurface : Control
                 double top = rowHeight * (i + 1);
                 for (int column = firstColumn; column < firstColumn + columnCount; column++)
                 {
-                    // NULL styling and per-type rendering are RS-001 §5, R-02.
-                    string text = values[column] ?? "NULL";
-                    DrawCellText(context, text, CellRect(column, top), new GridCell(row, column));
+                    var cell = new GridCell(row, column);
+                    var rect = CellRect(column, top);
+                    if (values[column] is { } text)
+                    {
+                        DrawCellText(context, text, rect, cell);
+                        continue;
+                    }
+                    // RS-001 §5: NULL on a tinted background, except the current cell of a
+                    // grid whose current cell has not moved yet (G-Q2).
+                    var fill = _currentCellMoved || cell != CurrentCell ? NullBackground : null;
+                    if (fill != null)
+                        context.FillRectangle(fill, rect);
+                    DrawCellText(context, ResultGridLayout.NullText, rect, cell, isNull: true, fill);
                 }
                 if (line != null)
                     HorizontalLine(context, line, header, dataRight, top + rowHeight);
@@ -349,9 +372,10 @@ internal sealed class ResultGridSurface : Control
         new(Layout.RowHeaderWidth + Layout.ColumnLeft(column) - _horizontalOffset, top,
             Layout.ColumnWidths[column], Layout.RowHeight);
 
-    private void DrawCellText(DrawingContext context, string text, Rect cell, GridCell position)
+    private void DrawCellText(DrawingContext context, string text, Rect cell, GridCell position,
+        bool isNull = false, IBrush? background = null)
     {
-        _frameTexts.Add(new DrawnText(position, cell, text));
+        _frameTexts.Add(new DrawnText(position, cell, text, isNull, background));
         if (text.Length == 0)
             return;
         var formatted = Text(text);

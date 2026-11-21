@@ -8,6 +8,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Tsdm.App;
@@ -265,21 +266,76 @@ public sealed class ResultGridTests : IDisposable
         finally { window.Close(); }
     }
 
+    [AvaloniaTheory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void RS001_Null_ShowsNullOnTintedBackgroundUnlikeTheStringNull(string theme)
+    {
+        var (window, grid) = Show(["id", "note"], [["1", "x"], ["2", null], ["3", "NULL"], ["4", ""]],
+            theme == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light);
+        try
+        {
+            var surface = grid.Surface;
+            var cells = surface.LastFrameTexts.Where(text => text.Cell is { Row: >= 0, Column: 1 }).ToArray();
+            var nullCell = cells[1];
+            var nullString = cells[2];
+            var empty = cells[3];
+            Assert.Equal(("NULL", true), (nullCell.Text, nullCell.IsNull));
+            Assert.Equal(("NULL", false), (nullString.Text, nullString.IsNull));
+            Assert.Equal(("", false), (empty.Text, empty.IsNull));
+
+            // The NULL tint comes from the theme and differs from the plain cell background.
+            Assert.True(window.TryFindResource("NullCellBrush", window.ActualThemeVariant, out var tint));
+            var nullColor = ((ISolidColorBrush)tint!).Color;
+            var cellColor = ((ISolidColorBrush)surface.CellBackground!).Color;
+            Assert.Equal(nullColor, Assert.IsAssignableFrom<ISolidColorBrush>(nullCell.Background).Color);
+            Assert.NotEqual(cellColor, nullColor);
+            Assert.Null(nullString.Background);
+            Assert.Null(empty.Background);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void RS001_UnmovedCurrentCell_KeepsPlainBackgroundEvenWhenNull()
+    {
+        var (window, grid) = Show(["n", "m"], [[null, null], [null, "1"]]);
+        try
+        {
+            var surface = grid.Surface;
+            DrawnText Cell(int row, int column) =>
+                surface.LastFrameTexts.Single(text => text.Cell == new GridCell(row, column));
+            Assert.Equal(new GridCell(0, 0), surface.CurrentCell);
+            Assert.Null(Cell(0, 0).Background);
+            Assert.NotNull(Cell(0, 1).Background);
+            Assert.NotNull(Cell(1, 0).Background);
+
+            // Once the current cell has moved, the first cell shows its NULL tint (G-Q2).
+            surface.Focus();
+            window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Draw(grid);
+            Assert.NotNull(Cell(0, 0).Background);
+        }
+        finally { window.Close(); }
+    }
+
     private AppPaths Paths => new(_cache.FullName, _cache.FullName, _cache.FullName, _cache.FullName);
 
-    private (Window Window, ResultGrid Grid) Show(string[] columns, string?[][] rows)
+    private (Window Window, ResultGrid Grid) Show(string[] columns, string?[][] rows, ThemeVariant? theme = null)
     {
         var store = ResultRowStore.Create(Paths, columns.Length);
         foreach (var row in rows)
             store.Append(row);
-        return Show(columns, store);
+        return Show(columns, store, theme);
     }
 
-    private static (Window Window, ResultGrid Grid) Show(string[] columns, ResultRowStore store)
+    private static (Window Window, ResultGrid Grid) Show(string[] columns, ResultRowStore store, ThemeVariant? theme = null)
     {
         var language = Assert.IsType<DesktopApp>(Application.Current).Language;
         var grid = new ResultGrid(language, columns, store);
         var window = new Window { Width = 640, Height = 400, Content = grid };
+        if (theme != null)
+            window.RequestedThemeVariant = theme;
         window.Closed += (_, _) => grid.Dispose();
         window.Show();
         grid.Refresh();

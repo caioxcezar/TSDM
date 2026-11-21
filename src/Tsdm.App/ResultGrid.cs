@@ -142,7 +142,7 @@ internal sealed class ResultGrid : Grid, IDisposable
         {
             var cells = Store.Read(row);
             for (int i = 0; i < cells.Count; i++)
-                _valueWidths[i] = Math.Max(_valueWidths[i], Surface.MeasureText(cells[i] ?? "NULL"));
+                _valueWidths[i] = Math.Max(_valueWidths[i], Surface.MeasureText(cells[i] ?? ResultGridLayout.NullText));
         }
         if (!remeasure && rows == _fittedRows)
             return;

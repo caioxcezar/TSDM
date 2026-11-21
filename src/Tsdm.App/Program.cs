@@ -10,6 +10,10 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Money and float results use the numeric locale's decimal separator (RS-001 §10).
+        var culture = RegionalCulture.Apply(CultureInfo.CurrentCulture, Environment.GetEnvironmentVariable);
+        CultureInfo.CurrentCulture = culture;
+        CultureInfo.DefaultThreadCurrentCulture = culture;
         var paths = AppPaths.Resolve(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             Environment.GetEnvironmentVariable);
         StreamWriter? file;
