@@ -252,4 +252,48 @@ public class BatchTests
         Assert.All(rows[0].Cells, Assert.Null);
         Assert.Equal(expected, rows[1].Cells);
     }
+
+    [Theory]
+    [InlineData(15417, "pt-BR", "1234,56", "0,00", "1234567,891", "1,5")]
+    [InlineData(15422, "en-US", "1234.56", "0.00", "1234567.891", "1.5")]
+    [InlineData(15425, "pt-BR", "1234,56", "0,00", "1234567,891", "1,5")]
+    public async Task RS001_DatetimeAndBinaryAreInvariant_MoneyAndFloatFollowLocale_DecimalUsesPoint(int port,
+        string culture, string money, string zeroMoney, string floatValue, string realValue)
+    {
+        using var connection = await OpenFixture(port);
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+        List<BatchEvent> events = [];
+        await SqlBatchExecutor.ExecuteAsync(connection, """
+            SELECT CAST('2026-11-16T10:30:00' AS datetime), CAST('2026-11-16T14:22:33.123' AS datetime),
+                CAST(0x89504E47 AS varbinary(10)), CAST(0x AS varbinary(10)),
+                CAST(1234.56 AS money), CAST(0 AS money), CAST(99999.9999 AS money), CAST(-1234.5 AS smallmoney),
+                CAST(1234567.891 AS float), CAST(1.5 AS real),
+                CAST(0.125 AS decimal(9,4)), CAST(12.5 AS numeric(9,4));
+            """, events.Add, TestContext.Current.CancellationToken);
+        var separator = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
+        Assert.Equal(["2026-11-16 10:30:00.000", "2026-11-16 14:22:33.123", "0x89504E47", "0x",
+            money, zeroMoney, $"99999{separator}9999", $"-1234{separator}50", floatValue, realValue,
+            "0.1250", "12.5000"], Assert.Single(events.OfType<Row>()).Cells);
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task RS001_TimeDatetime2AndDatetimeoffset_ShowFractionToColumnScale(int port)
+    {
+        using var connection = await OpenFixture(port);
+        List<BatchEvent> events = [];
+        await SqlBatchExecutor.ExecuteAsync(connection, """
+            DECLARE @t datetime2(7) = '2026-11-16T14:22:33.1234567';
+            SELECT CAST(@t AS time(0)), CAST(@t AS time(3)), CAST(@t AS time),
+                CAST(@t AS datetime2(0)), CAST(@t AS datetime2(4)), @t,
+                CAST('2026-11-16T14:22:33.1234567+02:00' AS datetimeoffset(2)),
+                CAST('2026-11-16T14:22:33-03:00' AS datetimeoffset(0));
+            """, events.Add, TestContext.Current.CancellationToken);
+        Assert.Equal(["14:22:33", "14:22:33.123", "14:22:33.1234567",
+            "2026-11-16 14:22:33", "2026-11-16 14:22:33.1235", "2026-11-16 14:22:33.1234567",
+            "2026-11-16 14:22:33.12 +02:00", "2026-11-16 14:22:33 -03:00"],
+            Assert.Single(events.OfType<Row>()).Cells);
+    }
 }

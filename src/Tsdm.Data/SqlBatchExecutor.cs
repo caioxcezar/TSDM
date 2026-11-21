@@ -75,8 +75,9 @@ public static class SqlBatchExecutor
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (reader.FieldCount == 0) continue;
-                var columns = reader.GetColumnSchema().Select(c =>
-                    new ResultColumn(c.ColumnName, c.DataTypeName!, c.AllowDBNull)).ToArray();
+                var schema = reader.GetColumnSchema();
+                var columns = schema.Select(c => new ResultColumn(c.ColumnName, c.DataTypeName!, c.AllowDBNull)).ToArray();
+                var timeScales = schema.Select(c => SqlDisplayValue.TimeScale(c.NumericScale)).ToArray();
                 // SqlClient qualifies built-in UDTs with the database and sys schema.
                 var displayTypes = columns.Select(c => SqlDisplayValue.TypeName(c.SqlType)).ToArray();
                 Publish(new BatchEvent.Columns(set, columns));
@@ -100,7 +101,7 @@ public static class SqlBatchExecutor
                     if (!hasRow) break;
                     var cells = new string?[columns.Length];
                     for (int i = 0; i < cells.Length; i++)
-                        cells[i] = SqlDisplayValue.Read(reader, i, displayTypes[i]);
+                        cells[i] = SqlDisplayValue.Read(reader, i, displayTypes[i], timeScales[i]);
                     Publish(new BatchEvent.Row(set, cells));
                 }
                 set++;
