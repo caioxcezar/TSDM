@@ -15,6 +15,8 @@ public class TaskDialogWindowTests
     private static readonly TaskDialogConnection Facts =
         new("test-server", "test-login", "17.0", "Developer", 53, "SQL", "TRUE", "Latin1_General_CI_AS");
 
+    private static readonly Uri DialogHelp = new("https://example.com/dialog");
+
     [AvaloniaFact]
     public async Task DLG002_1_FramePlacesNavigationConnectionProgressToolbarAndFooter()
     {
@@ -80,7 +82,7 @@ public class TaskDialogWindowTests
     }
 
     [AvaloniaFact]
-    public async Task DLG002_7_3_OkWithoutChangesClosesWithoutLoadingValidatingOrApplying()
+    public async Task DLG002_7_3_OkWithValidUnchangedValuesClosesWithoutLoadingUnvisitedDataOrApplying()
     {
         var loads = 0;
         var validations = 0;
@@ -89,12 +91,16 @@ public class TaskDialogWindowTests
             new("General", new TextBlock(), Validate: () =>
             {
                 validations++;
-                return "Enter a value.";
+                return null;
             }),
             new("Options", new TextBlock(), (_, _) =>
             {
                 loads++;
                 return Task.CompletedTask;
+            }, Validate: () =>
+            {
+                validations++;
+                return "Page data is not loaded.";
             })
         ], hasChanges: false);
         await IdleAsync();
@@ -103,11 +109,63 @@ public class TaskDialogWindowTests
         await IdleAsync();
 
         Assert.Equal(0, loads);
-        Assert.Equal(0, validations);
+        Assert.Equal(1, validations);
         Assert.Equal(0, fixture.Applies);
         Assert.Equal(0, fixture.Refreshes);
         Assert.False(fixture.Window.IsVisible);
         Assert.True(fixture.Connection.Disposed);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG002_4_OkWithInvalidInitialInputShowsValidationWithoutApplying()
+    {
+        var name = new TextBox();
+        using var fixture = new Fixture(pages:
+        [
+            new("General", new TextBlock()),
+            new("Options", name, Validate: () => string.IsNullOrEmpty(name.Text) ? "Enter a name." : null,
+                FocusInvalid: () => name.Focus())
+        ], hasChanges: false);
+        await IdleAsync();
+
+        Click(Find<Button>(fixture.Window, "TaskOK"));
+        await IdleAsync();
+
+        Assert.True(fixture.Window.IsVisible);
+        Assert.Equal(1, Find<ListBox>(fixture.Window, "TaskPages").SelectedIndex);
+        Assert.Same(name, fixture.Window.FocusManager!.GetFocusedElement());
+        var validation = Find<TextBlock>(fixture.Window, "TaskValidation");
+        Assert.True(validation.IsVisible);
+        Assert.Equal("Enter a name.", validation.Text);
+        Assert.Equal(0, fixture.Applies);
+        Assert.Equal(0, fixture.Refreshes);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG002_HelpStaysEnabledAndUsesTheSelectedPageOrDialogDestination()
+    {
+        var optionsHelp = new Uri("https://example.com/options");
+        using var fixture = new Fixture(pages:
+        [
+            new("General", new TextBlock()),
+            new("Options", new TextBlock(), HelpUri: optionsHelp)
+        ]);
+        await IdleAsync();
+
+        var help = Find<HyperlinkButton>(fixture.Window, "TaskHelp");
+        var pages = Find<ListBox>(fixture.Window, "TaskPages");
+        Assert.True(help.IsEffectivelyEnabled);
+        Assert.Equal(DialogHelp, help.NavigateUri);
+
+        pages.SelectedIndex = 1;
+        await IdleAsync();
+        Assert.True(help.IsEffectivelyEnabled);
+        Assert.Equal(optionsHelp, help.NavigateUri);
+
+        pages.SelectedIndex = 0;
+        await IdleAsync();
+        Assert.True(help.IsEffectivelyEnabled);
+        Assert.Equal(DialogHelp, help.NavigateUri);
     }
 
     [AvaloniaFact]
@@ -220,7 +278,7 @@ public class TaskDialogWindowTests
                     return apply?.Invoke(progress, token) ?? Task.CompletedTask;
                 }, () => hasChanges, () => Refreshes++);
             Window = new TaskDialogWindow<FakeConnection>("Sample task", Facts.Server, Facts.Login,
-                pages ?? [new("General", new TextBlock())], workflow);
+                pages ?? [new("General", new TextBlock())], workflow, DialogHelp);
             Owner.Show();
             Window.Show(Owner);
         }

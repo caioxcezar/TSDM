@@ -22,6 +22,7 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
     private readonly TaskDialogWorkflow<TSession> _workflow;
     private readonly TaskDialogPage<TSession>[] _pages;
     private readonly bool[] _loaded;
+    private readonly Uri _helpUri;
     private readonly ListBox _list = new() { Name = "TaskPages" };
     private readonly ContentControl _page = new() { Name = "TaskPageContent" };
     private readonly TextBlock _server = new() { Name = "TaskServerValue", TextWrapping = TextWrapping.Wrap };
@@ -38,7 +39,8 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
     private bool _closed;
 
     public TaskDialogWindow(string title, string server, string login,
-        IEnumerable<TaskDialogPage<TSession>> pages, TaskDialogWorkflow<TSession> workflow, WindowIcon? icon = null)
+        IEnumerable<TaskDialogPage<TSession>> pages, TaskDialogWorkflow<TSession> workflow, Uri helpUri,
+        WindowIcon? icon = null)
     {
         _pages = pages.ToArray();
         if (_pages.Length == 0)
@@ -46,6 +48,7 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
 
         _loaded = new bool[_pages.Length];
         _workflow = workflow;
+        _helpUri = helpUri;
         Title = title;
         Icon = icon;
         Width = 704;
@@ -69,7 +72,7 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
         };
 
         _help.Bind(ContentProperty, LocExtension.Bind(_language, "ErrorHelp"));
-        _help.IsEnabled = false;
+        _help.NavigateUri = _pages[0].HelpUri ?? _helpUri;
         var connectionLabel = Label("TaskViewConnection");
         connectionLabel.TextWrapping = TextWrapping.Wrap;
         _details.Content = connectionLabel;
@@ -172,8 +175,7 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
 
         page.Content.IsEnabled = session.CanAlter;
         _page.Content = page.Content;
-        _help.NavigateUri = page.HelpUri;
-        _help.IsEnabled = page.HelpUri is not null;
+        _help.NavigateUri = page.HelpUri ?? _helpUri;
     }
 
     private async Task AcceptAsync()
@@ -185,25 +187,24 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
         var loading = true;
         await RunAsync(async token =>
         {
-            if (!_workflow.HasChanges)
+            var hasChanges = _workflow.HasChanges;
+            if (hasChanges)
             {
-                Close();
-                return;
-            }
-
-            // Load unvisited pages before validating their values. Preserve page controls and unsaved edits.
-            for (var index = 0; index < _pages.Length; index++)
-            {
-                if (_loaded[index])
-                    continue;
-                if (_pages[index].Load is { } load)
-                    await load(session.Connection, token);
-                token.ThrowIfCancellationRequested();
-                _loaded[index] = true;
+                for (var index = 0; index < _pages.Length; index++)
+                {
+                    if (_loaded[index])
+                        continue;
+                    if (_pages[index].Load is { } load)
+                        await load(session.Connection, token);
+                    token.ThrowIfCancellationRequested();
+                    _loaded[index] = true;
+                }
             }
 
             loading = false;
-            var invalid = _workflow.Validate(_pages.Select(page => page.Validate ?? (() => null)));
+            // An unchanged dialog can validate initial values without fetching unvisited data.
+            var invalid = _workflow.Validate(_pages.Select((page, index) =>
+                (_loaded[index] || page.Load is null ? page.Validate : null) ?? (() => null)));
             if (invalid is not null)
             {
                 _list.SelectedIndex = invalid.PageIndex;
@@ -211,6 +212,12 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
                 _validation.Text = invalid.Message;
                 _validation.IsVisible = true;
                 focusInvalid = _pages[invalid.PageIndex].FocusInvalid;
+                return;
+            }
+
+            if (!hasChanges)
+            {
+                Close();
                 return;
             }
 
