@@ -69,20 +69,14 @@
   <Style Selector="Path.resultTabIcon">
     <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
   </Style>
-  <Style Selector="Border.gridCell">
-    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-    <Setter Property="BorderThickness" Value="{DynamicResource GridCellBorder}" />
-    <Setter Property="Padding" Value="{DynamicResource GridHeaderPadding}" />
-  </Style>
-  <Style Selector="Border.gridColumnHeader, Border.gridRowHeader">
-    <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
-  </Style>
-  <Style Selector="ListBox.resultRows">
-    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-  </Style>
-  <Style Selector="ListBox.resultRows ListBoxItem">
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="MinHeight" Value="0" />
+  <Style Selector="app|ResultGridSurface">
+    <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
+    <Setter Property="FontSize" Value="{DynamicResource UiFontSize}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="CellBackground" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="HeaderBackground" Value="{DynamicResource HeaderBrush}" />
+    <Setter Property="EmptyBackground" Value="{DynamicResource ShellBrush}" />
+    <Setter Property="GridLineBrush" Value="{DynamicResource BorderBrush}" />
   </Style>
 
   <Style Selector=":is(Control).sqlEditor, :is(Control).resultsGrid, :is(Control).resultsText, :is(Control).messagesText">

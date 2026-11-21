@@ -1,0 +1,182 @@
+namespace Tsdm.Core;
+
+/// <summary>A cell position in a results grid. <see cref="Row"/> is -1 for the header row
+/// and <see cref="Column"/> is -1 for the row-number column.</summary>
+public readonly record struct GridCell(int Row, int Column);
+
+/// <summary>Geometry of one results grid (RS-001 §4, §7 Data loading): a frozen header row,
+/// a frozen row-number column and data cells. The grid scrolls vertically by whole rows,
+/// so any row count fits in an <see cref="int"/> offset, and horizontally by pixels. All
+/// sizes are device-independent pixels; text widths are measured by the caller.</summary>
+public sealed class ResultGridLayout
+{
+    /// <summary>RS-001 §4 Initial column width: the cap of about 260 px.</summary>
+    public const double MaxInitialColumnWidth = 260;
+
+    /// <summary>RS-001 §4 Initial column width: padding added to the widest text.</summary>
+    public const double CellPadding = 12;
+
+    /// <summary>RS-001 §4 Initial column width: values of this many leading rows are measured.</summary>
+    public const int FitRows = 100;
+
+    /// <summary>Narrowest row-number column (G-Q1: about 30 px for rows 1–3).</summary>
+    public const double MinRowHeaderWidth = 30;
+
+    private readonly double[] _widths;
+    private readonly double[] _lefts;
+
+    /// <param name="columnWidths">Width of each data column.</param>
+    /// <param name="rowHeight">Height of the header row and of each data row (RS-001 §4: ≈ 19 px).</param>
+    public ResultGridLayout(IReadOnlyList<double> columnWidths, double rowHeight)
+    {
+        ArgumentNullException.ThrowIfNull(columnWidths);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rowHeight);
+        _widths = [.. columnWidths];
+        _lefts = new double[_widths.Length + 1];
+        RowHeight = rowHeight;
+        RowHeaderWidth = MinRowHeaderWidth;
+        UpdateLefts();
+    }
+
+    public double RowHeight { get; }
+
+    /// <summary>Width of the frozen row-number column, see <see cref="FitRowHeader"/>.</summary>
+    public double RowHeaderWidth { get; private set; }
+
+    public int ColumnCount => _widths.Length;
+
+    /// <summary>Total width of the data columns, without the row-number column.</summary>
+    public double ColumnsWidth => _lefts[^1];
+
+    public IReadOnlyList<double> ColumnWidths => _widths;
+
+    /// <summary>Header text of a column: the name as returned, or <paramref name="unnamed"/>
+    /// (<c>(No column name)</c>) when the server returned no name (RS-001 §4).</summary>
+    public static string HeaderText(string? name, string unnamed) =>
+        string.IsNullOrEmpty(name) ? unnamed : name;
+
+    /// <summary>RS-001 §4: <c>min(max(header width, widest value) + 12 px, 260 px)</c>.</summary>
+    public static double InitialColumnWidth(double headerWidth, double widestValueWidth) =>
+        Math.Min(Math.Max(headerWidth, widestValueWidth) + CellPadding, MaxInitialColumnWidth);
+
+    /// <summary>Widens the row-number column so the largest row number of
+    /// <paramref name="rowCount"/> rows fits (RS-001 §4). It never narrows while rows stream in.</summary>
+    /// <param name="digitWidth">Width of one digit in the grid font.</param>
+    /// <returns>Whether the width changed.</returns>
+    public bool FitRowHeader(int rowCount, double digitWidth)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(rowCount);
+        int digits = Math.Max(1, (int)Math.Floor(Math.Log10(Math.Max(1, rowCount))) + 1);
+        double width = Math.Max(MinRowHeaderWidth, digits * digitWidth + CellPadding);
+        if (width <= RowHeaderWidth)
+            return false;
+        RowHeaderWidth = width;
+        return true;
+    }
+
+    /// <summary>Sets a column width, for example after fitting more rows.</summary>
+    public void SetColumnWidth(int column, double width)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(width);
+        _widths[column] = width;
+        UpdateLefts();
+    }
+
+    /// <summary>Left edge of a data column in content coordinates (0 = first data column).</summary>
+    public double ColumnLeft(int column) => _lefts[column];
+
+    /// <summary>Rows whose full height fits below the header row.</summary>
+    public int FullyVisibleRows(double viewportHeight) =>
+        Math.Max(0, (int)Math.Floor((viewportHeight - RowHeight) / RowHeight));
+
+    /// <summary>Rows touched by the area below the header row, the last one possibly cut.</summary>
+    public int VisibleRows(double viewportHeight) =>
+        Math.Max(0, (int)Math.Ceiling((viewportHeight - RowHeight) / RowHeight));
+
+    /// <summary>Largest first-row offset: the last row ends at the bottom of the viewport.</summary>
+    public int MaxFirstRow(int rowCount, double viewportHeight) =>
+        Math.Max(0, rowCount - Math.Max(1, FullyVisibleRows(viewportHeight)));
+
+    /// <summary>Width available to data columns beside the row-number column.</summary>
+    public double DataViewportWidth(double viewportWidth) => Math.Max(0, viewportWidth - RowHeaderWidth);
+
+    /// <summary>Largest horizontal offset.</summary>
+    public double MaxHorizontalOffset(double viewportWidth) =>
+        Math.Max(0, ColumnsWidth - DataViewportWidth(viewportWidth));
+
+    /// <summary>Rows <c>[first, first + count)</c> to draw; never past <paramref name="rowCount"/>.</summary>
+    public (int First, int Count) VisibleRowRange(int firstRow, int rowCount, double viewportHeight)
+    {
+        int first = Math.Clamp(firstRow, 0, rowCount);
+        return (first, Math.Min(VisibleRows(viewportHeight), rowCount - first));
+    }
+
+    /// <summary>Columns <c>[first, first + count)</c> that intersect the data viewport.</summary>
+    public (int First, int Count) VisibleColumnRange(double horizontalOffset, double viewportWidth)
+    {
+        double right = horizontalOffset + DataViewportWidth(viewportWidth);
+        int first = ColumnAt(horizontalOffset);
+        if (first < 0)
+            return (ColumnCount, 0);
+        int last = first;
+        while (last + 1 < ColumnCount && _lefts[last + 1] < right)
+            last++;
+        return (first, last - first + 1);
+    }
+
+    /// <summary>The cell under a point of the viewport, or <see langword="null"/> when the
+    /// point is outside every row or column (the blank area right of or below the cells).</summary>
+    public GridCell? HitTest(double x, double y, int firstRow, double horizontalOffset, int rowCount)
+    {
+        if (x < 0 || y < 0)
+            return null;
+        int row = y < RowHeight ? -1 : firstRow + (int)Math.Floor((y - RowHeight) / RowHeight);
+        if (row >= rowCount)
+            return null;
+        int column = x < RowHeaderWidth ? -1 : ColumnAt(x - RowHeaderWidth + horizontalOffset);
+        if (x >= RowHeaderWidth && column < 0)
+            return null;
+        return new GridCell(row, column);
+    }
+
+    /// <summary>First-row offset that keeps <paramref name="row"/> fully visible, changing
+    /// <paramref name="firstRow"/> as little as possible.</summary>
+    public int ScrollRowIntoView(int row, int firstRow, double viewportHeight)
+    {
+        int page = Math.Max(1, FullyVisibleRows(viewportHeight));
+        if (row < firstRow)
+            return row;
+        if (row >= firstRow + page)
+            return row - page + 1;
+        return firstRow;
+    }
+
+    /// <summary>Horizontal offset that shows <paramref name="column"/>, preferring its left edge
+    /// when it is wider than the viewport.</summary>
+    public double ScrollColumnIntoView(int column, double horizontalOffset, double viewportWidth)
+    {
+        double width = DataViewportWidth(viewportWidth);
+        double left = _lefts[column];
+        double right = _lefts[column + 1];
+        if (left < horizontalOffset || right - left > width)
+            return left;
+        if (right > horizontalOffset + width)
+            return right - width;
+        return horizontalOffset;
+    }
+
+    /// <summary>Index of the column containing content x, or -1 past the last column.</summary>
+    private int ColumnAt(double x)
+    {
+        if (x < 0 || x >= ColumnsWidth)
+            return -1;
+        int index = Array.BinarySearch(_lefts, x);
+        return index >= 0 ? Math.Min(index, ColumnCount - 1) : ~index - 1;
+    }
+
+    private void UpdateLefts()
+    {
+        for (int i = 0; i < _widths.Length; i++)
+            _lefts[i + 1] = _lefts[i] + _widths[i];
+    }
+}

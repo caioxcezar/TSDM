@@ -38,6 +38,22 @@ public class BatchTests
         Assert.Equal(value, Assert.Single(row.Cells));
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task RS001_ExpressionWithoutAlias_ArrivesWithEmptyNameForNoColumnNameHeader(int port)
+    {
+        using var connection = await OpenFixture(port);
+        List<BatchEvent> events = [];
+        await SqlBatchExecutor.ExecuteAsync(connection, "SELECT 1 + 1, 2 AS named, CAST(NULL AS int);", events.Add,
+            TestContext.Current.CancellationToken);
+        var columns = Assert.IsType<Columns>(events[0]).Items;
+        Assert.Equal(["", "named", ""], columns.Select(column => column.Name));
+        Assert.Equal(["(No column name)", "named", "(No column name)"],
+            columns.Select(column => ResultGridLayout.HeaderText(column.Name, "(No column name)")));
+    }
+
     [Fact]
     public async Task D5_StreamsMessagesBeforeWaitAndPreservesServerErrorFields()
     {

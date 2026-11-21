@@ -47,7 +47,6 @@
   <Thickness x:Key="MenuBarItemPadding">8,3</Thickness>
   <Thickness x:Key="ToolbarPadding">4,2</Thickness>
   <Thickness x:Key="GridHeaderPadding">5,0</Thickness>
-  <Thickness x:Key="GridCellBorder">0,0,1,1</Thickness>
   <Thickness x:Key="ResultTabPadding">6,0</Thickness>
   <Thickness x:Key="DockDocumentTabItemPadding">8,0</Thickness>
   <Thickness x:Key="DockDialogPadding">16</Thickness>

@@ -1667,8 +1667,12 @@
     <comment>Results pane tab with server messages (QE-006).</comment>
   </data>
   <data name="ResultsGridName" xml:space="preserve">
-    <value>Result rows</value>
-    <comment>Accessible name of a result set grid's rows.</comment>
+    <value>Result grid</value>
+    <comment>Accessible name of the grid that shows one result set.</comment>
+  </data>
+  <data name="NoColumnName" xml:space="preserve">
+    <value>(No column name)</value>
+    <comment>Results grid header of a column the server returned without a name, such as an expression without an alias.</comment>
   </data>
   <data name="ResultsTextName" xml:space="preserve">
     <value>Results text</value>

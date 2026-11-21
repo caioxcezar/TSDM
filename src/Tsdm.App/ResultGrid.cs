@@ -1,189 +1,183 @@
-using System.Collections;
-using System.Collections.Specialized;
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Tsdm.Core;
 
 namespace Tsdm.App;
 
-/// <summary>Read-only grid for one result set: a header row, numbered rows and cells read on
-/// demand from the result set's <see cref="ResultRowStore"/> (QE-006 §7 Memory protection).
-/// Rows are realized only while visible. Rows appended to the store appear on
-/// <see cref="Refresh"/>. The full grid (selection, sizing, cell rendering) is RS-001.</summary>
-internal sealed class ResultGrid : DockPanel, IDisposable
+/// <summary>Read-only grid for one result set (RS-001): a <see cref="ResultGridSurface"/>
+/// that draws only the visible rows of the result set's <see cref="ResultRowStore"/>
+/// (QE-006 §7 Memory protection), with a vertical scroll bar in whole rows and a horizontal
+/// one in pixels. Rows appended to the store appear on <see cref="Refresh"/>.</summary>
+internal sealed class ResultGrid : Grid, IDisposable
 {
-    // RS-001 §4: about 260 px at most; RS-001 owns the value-based fit.
-    private const double MaxColumnWidth = 260;
-    private const double MinColumnWidth = 40;
-    private const double CharacterWidth = 7;
-    private const double CellPadding = 12;
-    private const double RowHeaderWidth = 48;
+    // RS-001 §4: row height ≈ 19 px at 100 % scaling, header row the same.
     private const double RowHeight = 19;
-    // RS-001 §4 Initial column width: the widest value among the first rows.
-    private const int FitRows = 100;
 
-    private readonly RowList _rows;
-    private readonly double[] _widths;
-    private readonly StackPanel _header = new() { Orientation = Orientation.Horizontal };
-    private bool _fitted;
+    private readonly Localizer _language;
+    private readonly ResultGridLayout _layout;
+    private readonly double[] _headerWidths;
+    private readonly double[] _valueWidths;
+    private int _fittedRows;
+    private bool _syncing;
+    private bool _disposed;
 
     public ResultGrid(Localizer language, IReadOnlyList<string> columns, ResultRowStore store)
     {
+        _language = language;
         Store = store;
         Columns = columns;
         Classes.Add("resultsGrid");
-        _rows = new RowList(store);
-        _widths = [.. columns.Select(name => Fit(name.Length))];
-
-        var header = _header;
-        header.Children.Add(Cell(string.Empty, RowHeaderWidth, "gridRowHeader"));
-        for (int i = 0; i < columns.Count; i++)
-            header.Children.Add(Cell(columns[i], _widths[i], "gridColumnHeader"));
-        var rows = new ListBox
+        _headerWidths = new double[columns.Count];
+        _valueWidths = new double[columns.Count];
+        _layout = new ResultGridLayout(new double[columns.Count], RowHeight);
+        Surface = new ResultGridSurface(_layout, HeaderTexts(), store.Read)
         {
-            Name = "ResultRows",
-            ItemsSource = _rows,
-            ItemTemplate = new FuncDataTemplate<int>((_, _) => new RowView(this), supportsRecycling: true),
-            Classes = { "resultRows" }
+            Name = "ResultCells",
+            Classes = { "resultGridSurface" }
         };
-        ScrollViewer.SetHorizontalScrollBarVisibility(rows, ScrollBarVisibility.Disabled);
-        rows.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ResultsGridName"));
-        var content = new DockPanel();
-        SetDock(header, Avalonia.Controls.Dock.Top);
-        content.Children.Add(header);
-        content.Children.Add(rows);
-        Children.Add(new ScrollViewer
+        Surface.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ResultsGridName"));
+        VerticalBar = new ScrollBar { Orientation = Orientation.Vertical, SmallChange = 1, IsVisible = false };
+        HorizontalBar = new ScrollBar { Orientation = Orientation.Horizontal, SmallChange = 16, IsVisible = false };
+
+        ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)];
+        RowDefinitions = [new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto)];
+        SetColumn(VerticalBar, 1);
+        SetRow(HorizontalBar, 1);
+        Children.Add(Surface);
+        Children.Add(VerticalBar);
+        Children.Add(HorizontalBar);
+
+        Surface.OffsetsChanged += (_, _) => SyncBars();
+        Surface.SizeChanged += (_, _) => SyncBars();
+        Surface.PropertyChanged += (_, args) =>
         {
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = content
-        });
-        Rows = rows;
+            // Text widths depend on the font, which the style sets after construction.
+            if (args.Property == ResultGridSurface.FontFamilyProperty || args.Property == ResultGridSurface.FontSizeProperty)
+                FitColumns(remeasure: true);
+        };
+        VerticalBar.PropertyChanged += (_, args) =>
+        {
+            if (!_syncing && args.Property == RangeBase.ValueProperty)
+                Surface.FirstRow = (int)Math.Round(VerticalBar.Value);
+        };
+        HorizontalBar.PropertyChanged += (_, args) =>
+        {
+            if (!_syncing && args.Property == RangeBase.ValueProperty)
+                Surface.HorizontalOffset = HorizontalBar.Value;
+        };
+        language.PropertyChanged += OnLanguageChanged;
+        FitColumns(remeasure: true);
     }
 
     public ResultRowStore Store { get; }
 
+    /// <summary>Column names as returned by the server; empty for an unnamed expression.</summary>
     public IReadOnlyList<string> Columns { get; }
 
-    public ListBox Rows { get; }
+    public ResultGridSurface Surface { get; }
+
+    public ScrollBar VerticalBar { get; }
+
+    public ScrollBar HorizontalBar { get; }
 
     /// <summary>Rows the grid shows; rows still in the store but not yet refreshed are not counted.</summary>
-    public int RowCount => _rows.Count;
+    public int RowCount => Surface.RowCount;
 
     /// <summary>Shows rows appended to the store since the last refresh.</summary>
     public void Refresh()
     {
-        if (!_fitted && Store.Count > 0)
-            FitColumns();
-        _rows.Refresh();
+        if (_disposed)
+            return;
+        int count = Store.Count;
+        if (count == Surface.RowCount)
+            return;
+        FitColumns(remeasure: false, count);
+        _layout.FitRowHeader(count, Surface.MeasureText("0"));
+        Surface.SetRowCount(count);
+        SyncBars();
     }
 
-    /// <summary>Widens columns to the values of the first rows before any row is shown.
-    /// Width is estimated from character counts; RS-001 measures text.</summary>
-    private void FitColumns()
+    public void Dispose()
     {
-        _fitted = true;
-        int rows = Math.Min(Store.Count, FitRows);
-        for (int row = 0; row < rows; row++)
+        _disposed = true;
+        _language.PropertyChanged -= OnLanguageChanged;
+        Store.Dispose();
+    }
+
+    private string[] HeaderTexts() =>
+        [.. Columns.Select(name => ResultGridLayout.HeaderText(name, _language["NoColumnName"]))];
+
+    private void OnLanguageChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != "Item[]")
+            return;
+        Surface.SetHeaders(HeaderTexts());
+        FitColumns(remeasure: true);
+    }
+
+    /// <summary>RS-001 §4 Initial column width from the header and the values of the first
+    /// <see cref="ResultGridLayout.FitRows"/> rows. Rows that stream in after the first refresh
+    /// still count until that many have been seen; widths only grow meanwhile.</summary>
+    private void FitColumns(bool remeasure, int rowCount = -1)
+    {
+        // Removing a disposed grid from the tree re-applies inherited font values.
+        if (_disposed)
+            return;
+        if (rowCount < 0)
+            rowCount = Surface.RowCount;
+        if (remeasure)
+        {
+            var headers = Surface.Headers;
+            for (int i = 0; i < headers.Count; i++)
+                _headerWidths[i] = Surface.MeasureText(headers[i]);
+            Array.Clear(_valueWidths);
+            _fittedRows = 0;
+        }
+        int rows = Math.Min(rowCount, ResultGridLayout.FitRows);
+        for (int row = _fittedRows; row < rows; row++)
         {
             var cells = Store.Read(row);
             for (int i = 0; i < cells.Count; i++)
-                _widths[i] = Math.Max(_widths[i], Fit((cells[i] ?? "NULL").Length));
+                _valueWidths[i] = Math.Max(_valueWidths[i], Surface.MeasureText(cells[i] ?? "NULL"));
         }
-        for (int i = 0; i < _widths.Length; i++)
-            _header.Children[i + 1].Width = _widths[i];
+        if (!remeasure && rows == _fittedRows)
+            return;
+        _fittedRows = rows;
+        for (int i = 0; i < _headerWidths.Length; i++)
+            _layout.SetColumnWidth(i, ResultGridLayout.InitialColumnWidth(_headerWidths[i], _valueWidths[i]));
+        Surface.InvalidateVisual();
+        SyncBars();
     }
 
-    private static double Fit(int characters) =>
-        Math.Clamp(characters * CharacterWidth + CellPadding, MinColumnWidth, MaxColumnWidth);
-
-    public void Dispose() => Store.Dispose();
-
-    private static Border Cell(string text, double width, string style) => new()
+    /// <summary>Matches the scroll bars to the surface's offsets and extent. A bar shows only
+    /// when there is something to scroll.</summary>
+    private void SyncBars()
     {
-        Width = width,
-        Height = RowHeight,
-        Classes = { "gridCell", style },
-        Child = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center }
-    };
-
-    /// <summary>One realized row; recycled while scrolling.</summary>
-    private sealed class RowView : StackPanel
-    {
-        private readonly ResultGrid _grid;
-
-        public RowView(ResultGrid grid)
+        _syncing = true;
+        try
         {
-            _grid = grid;
-            Orientation = Orientation.Horizontal;
-            Children.Add(Cell(string.Empty, RowHeaderWidth, "gridRowHeader"));
-            foreach (var width in grid._widths)
-                Children.Add(Cell(string.Empty, width, "gridValue"));
+            double height = Surface.Bounds.Height;
+            double width = Surface.Bounds.Width;
+            int page = Math.Max(1, _layout.FullyVisibleRows(height));
+            VerticalBar.Maximum = Surface.MaxFirstRow;
+            VerticalBar.ViewportSize = page;
+            VerticalBar.LargeChange = page;
+            VerticalBar.Value = Surface.FirstRow;
+            VerticalBar.IsVisible = Surface.MaxFirstRow > 0;
+            double dataWidth = _layout.DataViewportWidth(width);
+            HorizontalBar.Maximum = Surface.MaxHorizontalOffset;
+            HorizontalBar.ViewportSize = dataWidth;
+            HorizontalBar.LargeChange = Math.Max(1, dataWidth);
+            HorizontalBar.Value = Surface.HorizontalOffset;
+            HorizontalBar.IsVisible = Surface.MaxHorizontalOffset > 0;
         }
-
-        protected override void OnDataContextChanged(EventArgs e)
+        finally
         {
-            base.OnDataContextChanged(e);
-            if (DataContext is not int row)
-                return;
-            SetText(0, (row + 1).ToString(System.Globalization.CultureInfo.CurrentCulture));
-            var cells = _grid.Store.Read(row);
-            for (int i = 0; i < cells.Count; i++)
-                SetText(i + 1, cells[i] ?? "NULL");
+            _syncing = false;
         }
-
-        private void SetText(int index, string text) =>
-            ((TextBlock)((Border)Children[index]).Child!).Text = text;
-    }
-
-    /// <summary>Row numbers 0 … n-1 of the store, grown by <see cref="Refresh"/>.</summary>
-    private sealed class RowList(ResultRowStore store) : IList, IReadOnlyList<int>, INotifyCollectionChanged
-    {
-        public event NotifyCollectionChangedEventHandler? CollectionChanged;
-
-        public int Count { get; private set; }
-
-        public void Refresh()
-        {
-            int start = Count;
-            int end = store.Count;
-            if (end <= start)
-                return;
-            Count = end;
-            CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(
-                NotifyCollectionChangedAction.Add, Enumerable.Range(start, end - start).ToList(), start));
-        }
-
-        public int this[int index] => (uint)index < (uint)Count ? index : throw new ArgumentOutOfRangeException(nameof(index));
-
-        object? IList.this[int index]
-        {
-            get => this[index];
-            set => throw new NotSupportedException();
-        }
-
-        public bool IsFixedSize => false;
-        public bool IsReadOnly => true;
-        public bool IsSynchronized => false;
-        public object SyncRoot => this;
-
-        public IEnumerator<int> GetEnumerator() => Enumerable.Range(0, Count).GetEnumerator();
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-        public bool Contains(object? value) => value is int row && (uint)row < (uint)Count;
-        public int IndexOf(object? value) => Contains(value) ? (int)value! : -1;
-        public void CopyTo(Array array, int index)
-        {
-            for (int row = 0; row < Count; row++)
-                array.SetValue(row, index + row);
-        }
-        public int Add(object? value) => throw new NotSupportedException();
-        public void Clear() => throw new NotSupportedException();
-        public void Insert(int index, object? value) => throw new NotSupportedException();
-        public void Remove(object? value) => throw new NotSupportedException();
-        public void RemoveAt(int index) => throw new NotSupportedException();
     }
 }
