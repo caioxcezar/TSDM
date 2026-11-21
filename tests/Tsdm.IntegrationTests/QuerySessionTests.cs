@@ -16,16 +16,17 @@ public class QuerySessionTests
     }
 
     [Theory]
-    [InlineData(15417)]
-    [InlineData(15422)]
-    [InlineData(15425)]
-    public async Task QE001_SessionReportsTitleFactsAndTracksUseDatabase(int port)
+    [InlineData(15417, 14)]
+    [InlineData(15422, 16)]
+    [InlineData(15425, 17)]
+    public async Task QE001_SessionReportsTitleFactsAndTracksUseDatabase(int port, int expectedMajorVersion)
     {
         await using var session = await Open(port);
         Assert.Equal("fixture", session.Server);
         Assert.Equal("sa", session.Login);
         Assert.Equal("master", session.Database);
         Assert.InRange(session.Spid, 1, short.MaxValue);
+        Assert.Equal(expectedMajorVersion, session.EngineMajorVersion);
 
         var result = await session.ExecuteAsync("USE tempdb;", _ => { }, TestContext.Current.CancellationToken);
         Assert.Equal(BatchOutcome.Succeeded, result.Outcome);
