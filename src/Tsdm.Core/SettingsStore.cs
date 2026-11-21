@@ -54,6 +54,15 @@ public sealed class SettingsStore
     public static Setting<Dictionary<string, SyntaxColorOverride>> EditorColors(string themeName) =>
         new("environment.fontsAndColors.textEditor." + themeName, []);
 
+    /// <summary>DLG-010 Languages ▸ Transact-SQL ▸ General "Line numbers" (QE-002 §5, default on).</summary>
+    public static readonly Setting<bool> EditorLineNumbers = new("textEditor.transactSql.lineNumbers", true);
+
+    /// <summary>DLG-010 Languages ▸ Transact-SQL ▸ General "Word wrap" (QE-002 §5, default off).</summary>
+    public static readonly Setting<bool> EditorWordWrap = new("textEditor.transactSql.wordWrap", false);
+
+    /// <summary>DLG-010 Text Editor ▸ General ▸ Display "Show whitespace" (QE-002 §7, default off).</summary>
+    public static readonly Setting<bool> EditorShowWhitespace = new("textEditor.showWhitespace", false);
+
     private static readonly JsonSerializerOptions Format = new() { WriteIndented = true };
     private JsonObject _values = new();
 
