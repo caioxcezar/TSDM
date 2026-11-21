@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- RS-001 §5 Hyperlink cell: JSON viewer coloring. Colors come from the theme palette. -->
+<SyntaxDefinition name="TSDM JSON" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Keyword" foreground="#0000FF" />
+  <Color name="String" foreground="#FF0000" />
+  <Color name="Function" foreground="#FF00FF" />
+  <Color name="StoredProcedure" foreground="#800000" />
+  <Color name="Operator" foreground="#404040" />
+
+  <RuleSet>
+    <!-- Property names before values; the first listed rule wins at the same position. -->
+    <Rule color="Function">"(?:[^"\\]|\\.)*"(?=\s*:)</Rule>
+    <Rule color="String">"(?:[^"\\]|\\.)*"</Rule>
+    <Rule color="Keyword">\b(?:true|false|null)\b</Rule>
+    <Rule color="StoredProcedure">-?\b[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\b</Rule>
+    <Rule color="Operator">[{}\[\]:,]</Rule>
+  </RuleSet>
+</SyntaxDefinition>

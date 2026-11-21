@@ -1,17 +1,13 @@
-using System.Xml.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Media;
-using Avalonia.Platform;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Highlighting;
-using AvaloniaEdit.Highlighting.Xshd;
 using AvaloniaEdit.Rendering;
 using Tsdm.Core;
 
@@ -160,26 +156,6 @@ internal sealed class SqlEditor : TextEditor
         Document?.UndoStack.EndUndoGroup();
     }
 
-    private void RefreshHighlighting()
-    {
-        using var stream = AssetLoader.Open(new Uri("avares://Tsdm.App/Assets/Editor/Sql.xshd"));
-        var definition = XDocument.Load(stream);
-        var variant = ActualThemeVariant ?? ThemeVariant.Light;
-        var resources = (DesktopApp)Application.Current!;
-        foreach (var color in definition.Root!.Elements(definition.Root.Name.Namespace + "Color"))
-        {
-            var key = $"Sql{color.Attribute("name")!.Value}Brush";
-            for (ThemeVariant? current = variant; current != null; current = current.InheritVariant)
-            {
-                if (resources.TryGetResource(key, current, out var value) && value is ISolidColorBrush brush)
-                {
-                    color.SetAttributeValue("foreground", brush.Color.ToString());
-                    break;
-                }
-            }
-        }
-
-        using var reader = definition.CreateReader();
-        SyntaxHighlighting = HighlightingLoader.Load(reader, HighlightingManager.Instance);
-    }
+    private void RefreshHighlighting() =>
+        SyntaxHighlighting = EditorHighlighting.Load("Sql.xshd", ActualThemeVariant);
 }
