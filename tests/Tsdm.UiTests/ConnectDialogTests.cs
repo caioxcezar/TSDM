@@ -703,6 +703,79 @@ public class ConnectDialogTests
         }, config.Open(), store);
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG001_08_UncheckedConnectionClearsSecretWithPendingLookup(bool lookupFinishesFirst)
+    {
+        var lookup = new TaskCompletionSource<string?>();
+        var connection = new TaskCompletionSource<bool>();
+        var store = new TestPasswordStore { PendingRead = lookup.Task };
+        var key = ConnectionPasswordKey.Create("db.example", ConnectionAuthentication.SqlLogin, "alice");
+        store.Secrets[key] = "saved-password";
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language, (_, password, _, _) =>
+        {
+            Assert.Equal("typed-password", password);
+            return connection.Task;
+        }, passwordStore: store);
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "db.example", "alice", "typed-password");
+            Assert.False(Find<CheckBox>(dialog, "RememberPassword").IsChecked);
+            Click(Find<Button>(dialog, "Connect"));
+            Assert.Equal(0, store.Writes);
+            if (lookupFinishesFirst)
+                lookup.SetResult(store.Secrets[key]);
+            connection.SetResult(true);
+            if (!lookupFinishesFirst)
+            {
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                Assert.False(dismissed.IsCompleted);
+                Assert.Equal(0, store.Writes);
+                lookup.SetResult(store.Secrets[key]);
+            }
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(1, store.Writes);
+            Assert.Empty(store.Secrets);
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG001_08_PendingLookupPreservesExplicitUncheckedChoice()
+    {
+        var lookup = new TaskCompletionSource<string?>();
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+            (_, _, _, _) => Task.FromResult(false), passwordStore: new TestPasswordStore { PendingRead = lookup.Task });
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "db.example", "alice", "");
+            var remember = Find<CheckBox>(dialog, "RememberPassword");
+            Assert.True(remember.IsEnabled);
+            remember.IsChecked = true;
+            remember.IsChecked = false;
+            lookup.SetResult("saved-password");
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.Equal("saved-password", Find<TextBox>(dialog, "Password").Text);
+            Assert.False(remember.IsChecked);
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
     [AvaloniaFact]
     public async Task DLG001_08_UnavailableKeyringDisablesRememberWithTooltip()
     {
@@ -728,13 +801,14 @@ public class ConnectDialogTests
     private sealed class TestPasswordStore : IConnectionPasswordStore
     {
         public bool Available { get; init; } = true;
+        public Task<string?>? PendingRead { get; init; }
         public Dictionary<ConnectionPasswordKey, string> Secrets { get; } = new();
         public int Writes { get; private set; }
 
         public Task<bool> IsAvailableAsync() => Task.FromResult(Available);
 
         public Task<string?> ReadAsync(ConnectionPasswordKey key, CancellationToken cancellationToken) =>
-            Task.FromResult(Secrets.GetValueOrDefault(key));
+            PendingRead ?? Task.FromResult(Secrets.GetValueOrDefault(key));
 
         public Task<bool> SaveAsync(ConnectionPasswordKey key, string? password, string label)
         {

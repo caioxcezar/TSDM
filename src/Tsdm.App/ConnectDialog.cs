@@ -207,10 +207,18 @@ internal sealed class ConnectDialog : Window
         ConnectionAuthentication? previousMode = null;
         ConnectionPasswordKey? passwordKey = null;
         CancellationTokenSource? keyringLookup = null;
+        Task<string?>? pendingPassword = null;
         bool? keyringAvailable = null;
         string? prefilledPassword = null;
         var hasRememberedPassword = false;
+        var rememberChanges = 0;
         var updatingIdentity = false;
+
+        remember.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == ToggleButton.IsCheckedProperty)
+                rememberChanges++;
+        };
 
         string LoginName(ConnectionAuthentication mode) =>
             (mode == ConnectionAuthentication.SqlLogin ? login.Text : login.Text?.Trim()) ?? "";
@@ -251,19 +259,27 @@ internal sealed class ConnectDialog : Window
         async void LoadPassword(bool opening = false)
         {
             keyringLookup?.Cancel();
+            pendingPassword = null;
             if (passwordStore is null || keyringAvailable != true || passwordKey is not { } key)
                 return;
 
             using var lookup = new CancellationTokenSource();
             keyringLookup = lookup;
             var draft = password.Text;
-            var saved = await passwordStore.ReadAsync(key, lookup.Token);
+            var changesAtLookup = rememberChanges;
+            pendingPassword = passwordStore.ReadAsync(key, lookup.Token);
+            var saved = await pendingPassword;
             if (ReferenceEquals(keyringLookup, lookup))
+            {
                 keyringLookup = null;
-            if (lookup.IsCancellationRequested || !IsVisible || attempt != null || saved is null)
+                pendingPassword = null;
+            }
+            if (lookup.IsCancellationRequested || !IsVisible || saved is null)
                 return;
 
             hasRememberedPassword = true;
+            if (attempt != null)
+                return;
             if (string.IsNullOrEmpty(draft) && string.IsNullOrEmpty(password.Text))
             {
                 prefilledPassword = saved;
@@ -274,7 +290,8 @@ internal sealed class ConnectDialog : Window
                     server.SelectAll();
                 }
             }
-            remember.IsChecked = true;
+            if (rememberChanges == changesAtLookup)
+                remember.IsChecked = true;
             UpdateConnect();
         }
 
@@ -487,8 +504,9 @@ internal sealed class ConnectDialog : Window
             };
             var submittedPassword = AcceptsPassword(mode) ? password.Text ?? "" : "";
             var rememberPassword = remember.IsChecked == true;
-            var keyToPersist = keyringAvailable == true && (rememberPassword || hasRememberedPassword)
-                ? passwordKey : null;
+            var submittedKey = keyringAvailable == true ? passwordKey : null;
+            var hadRememberedPassword = hasRememberedPassword;
+            var submittedLookup = pendingPassword;
             using var cancellation = new CancellationTokenSource();
             attempt = cancellation;
             Closed += CancelRequest;
@@ -540,10 +558,13 @@ internal sealed class ConnectDialog : Window
                     if (!opened || cancellation.IsCancellationRequested || !IsVisible)
                         return false;
                     history?.Record(candidate);
-                    if (passwordStore is not null && keyToPersist is { } key)
+                    if (passwordStore is not null && submittedKey is { } key)
                     {
                         cancel.IsEnabled = false;
-                        if (!await passwordStore.SaveAsync(key, rememberPassword ? submittedPassword : null,
+                        var shouldPersist = rememberPassword || hadRememberedPassword ||
+                            (submittedLookup is not null && await submittedLookup.WaitAsync(cancellation.Token) is not null);
+                        if (shouldPersist && IsVisible && !cancellation.IsCancellationRequested &&
+                            !await passwordStore.SaveAsync(key, rememberPassword ? submittedPassword : null,
                                 language["ConnectionKeyringItem"]) && IsVisible)
                         {
                             await new ErrorDialog(language["ConnectDialogTitle"],
