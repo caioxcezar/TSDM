@@ -80,6 +80,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         if (connect != null)
             _connect = connect;
         tab.SetValue(StateProperty, this);
+        editor.EngineMajorVersion = Session?.EngineMajorVersion;
         language.PropertyChanged += LanguageChanged;
         UpdateTitle();
         editor.TextChanged += (_, _) => UpdateModified();
@@ -174,6 +175,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             return false;
         }
         Session = connected;
+        editor.EngineMajorVersion = connected.EngineMajorVersion;
         UpdateTitle();
         return true;
     }

@@ -14,9 +14,9 @@ internal sealed class QueryDocumentView : Grid
     private GridLength _editorHeight = new(DefaultEditorShare, GridUnitType.Star);
     private GridLength _resultsHeight = new(DefaultResultsShare, GridUnitType.Star);
 
-    public QueryDocumentView(Localizer language)
+    public QueryDocumentView(Localizer language, SettingsStore? settings = null)
     {
-        Editor = new SqlEditor(language);
+        Editor = new SqlEditor(language, settings);
         RowDefinitions = new RowDefinitions("*,Auto,0");
         Splitter = new GridSplitter
         {

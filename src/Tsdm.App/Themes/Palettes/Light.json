@@ -17,5 +17,6 @@
   "Function": "#FF00FF",
   "Operator": "#404040",
   "SystemObject": "#008000",
-  "StoredProcedure": "#800000"
+  "StoredProcedure": "#800000",
+  "TemplateParameter": "#008080"
 }

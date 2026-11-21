@@ -7,6 +7,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.Input.TextInput;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -14,6 +15,7 @@ using AvaloniaEdit;
 using AvaloniaEdit.Highlighting;
 using AvaloniaEdit.Rendering;
 using Tsdm.App;
+using Tsdm.Core;
 using Xunit;
 
 namespace Tsdm.UiTests;
@@ -36,8 +38,8 @@ public class SqlEditorTests(ITestOutputHelper output)
             editor.Text = "SELECT name FROM sys.objects WHERE name = N'x''y' -- c\n"
                 + "/* outside /* inside\n */ still outside */ SELECT GETDATE(), @@ROWCOUNT, sp_help\n"
                 + "  go\nSELECT [x]]FROM], \"x\"\"WHERE\", @SELECT, go";
-            using var light = new DocumentHighlighter(editor.Document, editor.SyntaxHighlighting);
-            Assert.Collection(light.HighlightLine(1).Sections,
+            var highlighter = Assert.IsAssignableFrom<IHighlighter>(editor.TextArea.TextView.GetService(typeof(IHighlighter)));
+            Assert.Collection(highlighter.HighlightLine(1).Sections,
                 section => AssertSection(editor, section, "SELECT", "Keyword"),
                 section => AssertSection(editor, section, "FROM", "Keyword"),
                 section => AssertSection(editor, section, "sys.objects", "SystemObject"),
@@ -45,25 +47,213 @@ public class SqlEditorTests(ITestOutputHelper output)
                 section => AssertSection(editor, section, "=", "Operator"),
                 section => AssertSection(editor, section, "N'x''y'", "String"),
                 section => AssertSection(editor, section, "-- c", "Comment"));
-            var tail = light.HighlightLine(3).Sections;
+            var tail = highlighter.HighlightLine(3).Sections;
             Assert.Contains(tail, section => section.Color.Name == "Comment" &&
                 editor.Document.GetText(section.Offset, section.Length) == " */ still outside */");
             Assert.Contains(tail, section => section.Color.Name == "Function" &&
                 editor.Document.GetText(section.Offset, section.Length) == "GETDATE");
             Assert.Contains(tail, section => section.Color.Name == "StoredProcedure" &&
                 editor.Document.GetText(section.Offset, section.Length) == "sp_help");
-            AssertSection(editor, Assert.Single(light.HighlightLine(4).Sections), "go", "Keyword");
-            Assert.Single(light.HighlightLine(5).Sections, section => section.Color.Name == "Keyword");
+            AssertSection(editor, Assert.Single(highlighter.HighlightLine(4).Sections), "go", "Keyword");
+            Assert.Single(highlighter.HighlightLine(5).Sections, section => section.Color.Name == "Keyword");
 
-            var lightKeyword = editor.SyntaxHighlighting.GetNamedColor("Keyword").Foreground;
+            var lightKeyword = ColorOf(highlighter.GetNamedColor("Keyword"));
             window.RequestedThemeVariant = new ThemeVariant("Test dark palette", ThemeVariant.Dark);
-            Assert.NotEqual(lightKeyword, editor.SyntaxHighlighting.GetNamedColor("Keyword").Foreground);
-            using var dark = new DocumentHighlighter(editor.Document, editor.SyntaxHighlighting);
-            dark.HighlightLine(3);
+            Assert.NotEqual(lightKeyword, ColorOf(highlighter.GetNamedColor("Keyword")));
+            highlighter.HighlightLine(3);
             editor.Document.Remove(editor.Text.IndexOf("/* inside", StringComparison.Ordinal), 2);
-            var remainingComment = Assert.Single(dark.HighlightLine(3).Sections,
+            var remainingComment = Assert.Single(highlighter.HighlightLine(3).Sections,
                 section => section.Color.Name == "Comment");
             AssertSection(editor, remainingComment, " */", "Comment");
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_1_LightThemeColorsMatchDocumentedDefaultHues()
+    {
+        var (window, editor) = ShowFocusedEditor("SELECT name FROM sys.objects WHERE name = 'x' -- c\n<Table_Name, sysname, t>");
+        window.RequestedThemeVariant = ThemeVariant.Light;
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var highlighter = editor.Highlighter;
+            Assert.NotNull(highlighter);
+            var line1 = highlighter.HighlightLine(1).Sections;
+            Assert.Collection(line1,
+                s => AssertSectionWithColor(editor, s, "SELECT", "Keyword", Color.Parse("#0000FF")),
+                s => AssertSectionWithColor(editor, s, "FROM", "Keyword", Color.Parse("#0000FF")),
+                s => AssertSectionWithColor(editor, s, "sys.objects", "SystemObject", Color.Parse("#008000")),
+                s => AssertSectionWithColor(editor, s, "WHERE", "Keyword", Color.Parse("#0000FF")),
+                s => AssertSectionWithColor(editor, s, "=", "Operator", Color.Parse("#404040")),
+                s => AssertSectionWithColor(editor, s, "'x'", "String", Color.Parse("#FF0000")),
+                s => AssertSectionWithColor(editor, s, "-- c", "Comment", Color.Parse("#006400")));
+
+            var template = Assert.Single(highlighter.HighlightLine(2).Sections);
+            AssertSectionWithColor(editor, template, "<Table_Name, sysname, t>", "TemplateParameter", Color.Parse("#008080"));
+            Assert.Equal(Color.Parse("#008080"), Assert.IsAssignableFrom<ISolidColorBrush>(editor.LineNumbersForeground).Color);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_2_GetDateIsMagentaAndSpHelpIsMaroon()
+    {
+        var (window, editor) = ShowFocusedEditor("SELECT GETDATE(); EXEC sp_help;");
+        window.RequestedThemeVariant = ThemeVariant.Light;
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var highlighter = editor.Highlighter;
+            Assert.NotNull(highlighter);
+            var sections = highlighter.HighlightLine(1).Sections;
+            AssertSectionWithColor(editor, Assert.Single(sections, s => s.Color.Name == "Function"),
+                "GETDATE", "Function", Color.Parse("#FF00FF"));
+            AssertSectionWithColor(editor, Assert.Single(sections, s => s.Color.Name == "StoredProcedure"),
+                "sp_help", "StoredProcedure", Color.Parse("#800000"));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_3_NestedBlockCommentsAreColoredAsOneComment()
+    {
+        var (window, editor) = ShowFocusedEditor("/* a /* b */ c */");
+        window.RequestedThemeVariant = ThemeVariant.Light;
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var highlighter = editor.Highlighter;
+            Assert.NotNull(highlighter);
+            var section = Assert.Single(highlighter.HighlightLine(1).Sections);
+            AssertSectionWithColor(editor, section, "/* a /* b */ c */", "Comment", Color.Parse("#006400"));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_4_DisconnectedEditorColorsAndConnectedEngineVersionSelectsVocabulary()
+    {
+        var window = new MainWindow { RequestedThemeVariant = ThemeVariant.Light };
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+            editor.Text = "SELECT REGEXP_LIKE(name, '^a'), VECTOR_DISTANCE('cosine', a, b) FROM sys.objects";
+            var highlighter = editor.Highlighter;
+            Assert.NotNull(highlighter);
+
+            // Disconnected editor defaults to the latest vocabulary (SQL Server 2025 / v17).
+            Assert.Equal(SqlVocabulary.Latest.EngineMajorVersion, highlighter.Vocabulary.EngineMajorVersion);
+            var latestSections = highlighter.HighlightLine(1).Sections;
+            Assert.Contains(latestSections, s => s.Color.Name == "Function" &&
+                editor.Document.GetText(s.Offset, s.Length) == "REGEXP_LIKE");
+            Assert.Contains(latestSections, s => s.Color.Name == "Function" &&
+                editor.Document.GetText(s.Offset, s.Length) == "VECTOR_DISTANCE");
+
+            // Switching to SQL Server 2017 (v14) drops v17 functions while keeping standard SQL colored.
+            editor.EngineMajorVersion = 14;
+            var v14Sections = highlighter.HighlightLine(1).Sections;
+            Assert.DoesNotContain(v14Sections, s => s.Color.Name == "Function" &&
+                editor.Document.GetText(s.Offset, s.Length) == "REGEXP_LIKE");
+            Assert.Contains(v14Sections, s => s.Color.Name == "Keyword" &&
+                editor.Document.GetText(s.Offset, s.Length) == "SELECT");
+            Assert.Contains(v14Sections, s => s.Color.Name == "SystemObject" &&
+                editor.Document.GetText(s.Offset, s.Length) == "sys.objects");
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_14_ChangingKeywordColorInOptionsRecolorsOpenEditorsImmediately()
+    {
+        var temp = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(temp.FullName, temp.FullName, temp.FullName, temp.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings) { RequestedThemeVariant = ThemeVariant.Light };
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var host = Assert.Single(window.GetVisualDescendants().OfType<Dock.Avalonia.Controls.DockControl>());
+            var dock = Assert.IsType<Dock.Model.Avalonia.Controls.DocumentDock>(
+                host.Factory!.FindDockable(host.Layout!, item => item.Id == "documents"));
+            var tabs = dock.VisibleDockables!.OfType<Dock.Model.Avalonia.Controls.Document>().ToArray();
+            Assert.Equal(2, tabs.Length);
+            var activeEditor = Assert.IsType<QueryDocumentView>(tabs[0].Content).Editor;
+            var inactiveEditor = Assert.IsType<QueryDocumentView>(tabs[1].Content).Editor;
+            activeEditor.Text = "SELECT 1";
+            inactiveEditor.Text = "SELECT 2";
+
+            var activeHighlighter = activeEditor.Highlighter;
+            Assert.NotNull(activeHighlighter);
+            var notified = 0;
+            activeHighlighter.HighlightingStateChanged += (_, _) => notified++;
+
+            Assert.Equal(Color.Parse("#0000FF"), ColorOf(activeHighlighter.HighlightLine(1).Sections[0].Color));
+
+            // Simulate changing Keyword color in Options ▸ Environment ▸ Fonts and Colors.
+            var custom = Color.Parse("#800080");
+            settings.Set(SettingsStore.EditorColors("Light"), new Dictionary<string, SyntaxColorOverride>
+            {
+                ["Keyword"] = new("#800080", Bold: true)
+            });
+
+            Assert.True(notified > 0);
+            var updated = activeHighlighter.HighlightLine(1).Sections[0].Color;
+            Assert.Equal(custom, ColorOf(updated));
+            Assert.Equal(FontWeight.Bold, updated.FontWeight);
+
+            // Activating the other open tab shows the updated keyword color there too.
+            host.Factory.SetActiveDockable(tabs[1]);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var inactiveHighlighter = inactiveEditor.Highlighter;
+            Assert.NotNull(inactiveHighlighter);
+            Assert.Equal(custom, ColorOf(inactiveHighlighter.HighlightLine(1).Sections[0].Color));
+
+            // Resetting to defaults restores the Light theme keyword hue immediately.
+            settings.Set(SettingsStore.EditorColors("Light"), []);
+            var restored = inactiveHighlighter.HighlightLine(1).Sections[0].Color;
+            Assert.Equal(Color.Parse("#0000FF"), ColorOf(restored));
+            Assert.Null(restored.FontWeight);
+        }
+        finally
+        {
+            window.Close();
+            Directory.Delete(temp.FullName, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void QE002_DarkThemeSyntaxColorsMeetMinimumContrastRatio()
+    {
+        var (window, editor) = ShowFocusedEditor("SELECT 1");
+        window.RequestedThemeVariant = ThemeVariant.Dark;
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var background = Assert.IsAssignableFrom<ISolidColorBrush>(editor.Background).Color;
+            var highlighter = editor.Highlighter;
+            Assert.NotNull(highlighter);
+            string[] categories =
+            [
+                "Keyword", "String", "Comment", "Function", "SystemObject",
+                "StoredProcedure", "Operator", "TemplateParameter", "LineNumber"
+            ];
+            foreach (var category in categories)
+            {
+                var foreground = ColorOf(highlighter.GetNamedColor(category));
+                Assert.True(ContrastRatio(foreground, background) >= 4.5,
+                    $"Dark theme {category} ({foreground}) on {background} has contrast below 4.5:1.");
+            }
         }
         finally { window.Close(); }
     }
@@ -238,5 +428,32 @@ public class SqlEditorTests(ITestOutputHelper output)
     {
         Assert.Equal(text, editor.Document.GetText(section.Offset, section.Length));
         Assert.Equal(category, section.Color.Name);
+    }
+
+    private static void AssertSectionWithColor(SqlEditor editor, HighlightedSection section, string text,
+        string category, Color expectedColor)
+    {
+        AssertSection(editor, section, text, category);
+        Assert.Equal(expectedColor, ColorOf(section.Color));
+    }
+
+    private static Color ColorOf(HighlightingColor? color)
+    {
+        Assert.NotNull(color);
+        Assert.NotNull(color.Foreground);
+        return Assert.IsAssignableFrom<ISolidColorBrush>(color.Foreground.GetBrush(null)).Color;
+    }
+
+    private static double ContrastRatio(Color a, Color b)
+    {
+        var l1 = RelativeLuminance(a);
+        var l2 = RelativeLuminance(b);
+        return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
+
+        static double RelativeLuminance(Color c) =>
+            0.2126 * Linear(c.R / 255.0) + 0.7152 * Linear(c.G / 255.0) + 0.0722 * Linear(c.B / 255.0);
+
+        static double Linear(double channel) =>
+            channel <= 0.03928 ? channel / 12.92 : Math.Pow((channel + 0.055) / 1.055, 2.4);
     }
 }
