@@ -2258,4 +2258,64 @@
     <value>Unavailable</value>
     <comment>Connection property value when the current login cannot read the server diagnostic.</comment>
   </data>
+  <data name="NewFileTitle" xml:space="preserve">
+    <value>New File</value>
+    <comment>Title of the modal New File dialog opened by File ▸ New ▸ File... or Ctrl+Alt+N (SH-002, SH-007).</comment>
+  </data>
+  <data name="NewFileSqlQuery" xml:space="preserve">
+    <value>SQL Query</value>
+    <comment>Template option in the New File dialog that opens a new SQL query editor (SH-002).</comment>
+  </data>
+  <data name="NewFileTextFile" xml:space="preserve">
+    <value>Text File</value>
+    <comment>Template option in the New File dialog that opens a new plain text editor tab (SH-002).</comment>
+  </data>
+  <data name="NewFileOpen" xml:space="preserve">
+    <value>Open</value>
+    <comment>Confirm button in the New File dialog that creates the selected file type (SH-002).</comment>
+  </data>
+  <data name="TextFileTab" xml:space="preserve">
+    <value>TextFile{0}.txt</value>
+    <comment>Default document title for an unsaved text file created from the New File dialog. {0} is the file number.</comment>
+  </data>
+  <data name="TextEditorName" xml:space="preserve">
+    <value>Text editor</value>
+    <comment>Accessible name for a plain text editor document tab.</comment>
+  </data>
+  <data name="ObjectExplorerNewDatabase" xml:space="preserve">
+    <value>New Database...</value>
+    <comment>Object Explorer context menu item that opens the New Database dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectExplorerNewQuery" xml:space="preserve">
+    <value>New Query</value>
+    <comment>Object Explorer context menu item that opens a new query editor on the selected server or database (OE-004).</comment>
+  </data>
+  <data name="ObjectExplorerRegister" xml:space="preserve">
+    <value>Register...</value>
+    <comment>Object Explorer server context menu item for registering the server (OE-004).</comment>
+  </data>
+  <data name="ObjectExplorerActivityMonitor" xml:space="preserve">
+    <value>Activity Monitor</value>
+    <comment>Object Explorer server context menu item that opens Activity Monitor (OE-004).</comment>
+  </data>
+  <data name="ObjectExplorerProperties" xml:space="preserve">
+    <value>Properties</value>
+    <comment>Object Explorer context menu item that opens properties for the selected node (OE-004).</comment>
+  </data>
+  <data name="ObjectExplorerRename" xml:space="preserve">
+    <value>Rename</value>
+    <comment>Object Explorer context menu item that renames the selected object (OE-004).</comment>
+  </data>
+  <data name="ObjectExplorerDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Object Explorer context menu item that deletes the selected object (OE-004).</comment>
+  </data>
+  <data name="ObjectExplorerRemoveFilter" xml:space="preserve">
+    <value>Remove Filter</value>
+    <comment>Object Explorer Filter submenu item that clears the active folder filter (OE-004).</comment>
+  </data>
+  <data name="ObjectExplorerFilterSettings" xml:space="preserve">
+    <value>Filter Settings</value>
+    <comment>Object Explorer Filter submenu item that opens the Filter Settings dialog (OE-004).</comment>
+  </data>
 </root>

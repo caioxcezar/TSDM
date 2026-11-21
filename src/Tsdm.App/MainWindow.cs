@@ -50,6 +50,8 @@ public sealed class MainWindow : Window
 
     internal string StatusText => _statusText;
 
+    internal bool IsPresenterMode { get; private set; }
+
     internal static readonly AttachedProperty<QueryWindowTitle?> QueryTitleProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, Document, QueryWindowTitle?>("QueryTitle");
 
@@ -77,6 +79,7 @@ public sealed class MainWindow : Window
         ConnectionHistory? history = null, bool runStartup = false)
     {
         KeyEngine = new KeyBindingEngine(KeyMap, Commands);
+        KeyMap.ResetToDefaults();
         var app = Application.Current as DesktopApp;
         var language = app?.Language ?? new Localizer(CultureInfo.CurrentUICulture, viewResources: DesktopApp.AppStrings);
         var title = OperatingSystem.IsLinux() && GetEffectiveUserId() == 0 ? "AdministratorTitle" : "ProductName";
@@ -125,8 +128,6 @@ public sealed class MainWindow : Window
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", Close);
         Commands.Global.Register("ObjectExplorer", () => factory.ShowObjectExplorer(layout));
-        KeyMap.Add("ObjectExplorer", "F8");
-        KeyMap.Add("Refresh", "F5", KeyBindingScopes.ObjectExplorer);
         AddHandler(KeyDownEvent, (_, e) =>
         {
             if (HandleShortcutKeyDown(e) || (!e.Handled && ToolPositionMenu.HandleShortcut(e)))
@@ -167,7 +168,23 @@ public sealed class MainWindow : Window
         RegisterHelpLink("GettingStarted", project + "/blob/main/docs/README.md#getting-started");
         RegisterHelpLink("TipsAndTricks", project + "/blob/main/docs/README.md#tips-and-tricks");
         RegisterHelpLink("ReleaseNotes", project + "/releases");
-        KeyMap.Add("ViewHelp", "Ctrl+F1");
+        Commands.Global.Register("Help", async () =>
+        {
+            if (CurrentFocusTarget() is { } target &&
+                target.FindAncestorOfType<SqlEditor>(includeSelf: true) is { } activeEditor &&
+                activeEditor.SelectedText.Trim() is { Length: > 0 and <= 128 } keyword &&
+                keyword.All(character => char.IsAsciiLetterOrDigit(character) || character == '_'))
+            {
+                var search = Uri.EscapeDataString($"Transact-SQL {keyword}");
+                await Launcher.LaunchUriAsync(new Uri($"https://learn.microsoft.com/search/?terms={search}"));
+                return;
+            }
+            Commands["ViewHelp"].Execute(null);
+        });
+        Commands.Global.Register("PresenterMode", TogglePresenterMode);
+        Commands.Global.Register("ContextMenu", OpenFocusedContextMenu);
+        Commands.Global.Register("CloseToolWindow", () => CloseFocusedToolWindow(), () => CanCloseFocusedToolWindow());
+        Commands.Global.Register("DockMenu", () => OpenFocusedToolDockMenu(), () => CanCloseFocusedToolWindow());
         var toolbar = new ShellToolbar(language, Commands, settings);
         var menuBar = new ShellMenu(language, app, Commands, toolbar);
         DockPanel.SetDock(menuBar, Avalonia.Controls.Dock.Top);
@@ -199,28 +216,24 @@ public sealed class MainWindow : Window
 
         var documents = (DocumentDock?)factory.FindDockable(layout, dockable => dockable.Id == "documents");
         var queryNumber = 0;
+        var textFileNumber = 0;
         var viewerNumber = 0;
         if (documents != null)
         {
             Commands.Global.Register("NewQuery", async () => await OpenNewQueryAsync());
-            KeyMap.Add("NewQuery", "Ctrl+N");
+            Commands.Global.Register("NewFile", async () => await OpenNewFileDialogAsync());
             Commands.Global.Register("CloseDocument", () => factory.CloseDockable(documents.ActiveDockable!),
                 () => documents.ActiveDockable is Document);
-            KeyMap.Add("CloseDocument", "Ctrl+F4");
-            KeyMap.Add("SaveDocument", "Ctrl+S");
-            KeyMap.Add("ExecuteQuery", "F5", KeyBindingScopes.QueryEditor);
-            KeyMap.Add("CancelQuery", "Alt+Pause", KeyBindingScopes.QueryEditor);
-            KeyMap.Add("ShowResultsPane", "Ctrl+R", KeyBindingScopes.QueryEditor);
-            KeyMap.Add("ResultsText", "Ctrl+T", KeyBindingScopes.QueryEditor);
-            KeyMap.Add("ResultsGrid", "Ctrl+D", KeyBindingScopes.QueryEditor);
-            KeyMap.Add("ResultsFile", "Ctrl+Shift+F", KeyBindingScopes.QueryEditor);
-            KeyMap.Add("Uppercase", "Ctrl+Shift+U", KeyBindingScopes.TextEditor);
-            KeyMap.Add("Lowercase", "Ctrl+Shift+L", KeyBindingScopes.TextEditor);
-            KeyMap.Add("CommentSelection", "Ctrl+K, Ctrl+C", KeyBindingScopes.TextEditor);
-            KeyMap.Add("UncommentSelection", "Ctrl+K, Ctrl+U", KeyBindingScopes.TextEditor);
-            KeyMap.Add("GoToLine", "Ctrl+G", KeyBindingScopes.TextEditor);
-            KeyMap.Add("WordWrap", "Ctrl+E, Ctrl+W", KeyBindingScopes.TextEditor);
-            KeyMap.Add("ViewWhitespace", "Ctrl+R, Ctrl+W", KeyBindingScopes.TextEditor);
+            Commands.Global.Register("NextDocument", () => CycleActiveDocument(1),
+                () => (documents.VisibleDockables?.OfType<Document>().Count() ?? 0) > 1);
+            Commands.Global.Register("PreviousDocument", () => CycleActiveDocument(-1),
+                () => (documents.VisibleDockables?.OfType<Document>().Count() ?? 0) > 1);
+            Commands.Global.Register("DocumentNavigatorForward", () => CycleActiveDocument(1),
+                () => (documents.VisibleDockables?.OfType<Document>().Count() ?? 0) > 1);
+            Commands.Global.Register("DocumentNavigatorBackward", () => CycleActiveDocument(-1),
+                () => (documents.VisibleDockables?.OfType<Document>().Count() ?? 0) > 1);
+            Commands.Global.Register("OpenDocumentsList", OpenActiveFilesDropDown,
+                () => (documents.VisibleDockables?.Count ?? 0) > 0);
             menuBar.ActiveDestination = () =>
                 (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Destination;
             host.AddHandler(PointerPressedEvent, (_, args) =>
@@ -365,6 +378,117 @@ public sealed class MainWindow : Window
                 return;
             }
             OpenQuery(session);
+        }
+
+        async Task OpenNewFileDialogAsync()
+        {
+            if (documents == null || OwnedWindows.OfType<NewFileDialog>().Any())
+                return;
+
+            var chosen = await new NewFileDialog(language).ShowDialog<NewFileKind?>(this);
+            if (chosen == NewFileKind.SqlQuery)
+                await OpenNewQueryAsync();
+            else if (chosen == NewFileKind.TextFile)
+                OpenTextFile();
+        }
+
+        void OpenTextFile()
+        {
+            if (documents == null)
+                return;
+
+            var number = ++textFileNumber;
+            var editor = new SqlEditor(language, settings ?? app?.Settings) { SyntaxHighlighting = null };
+            editor.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "TextEditorName"));
+            var tab = new Document
+            {
+                Id = FormattableString.Invariant($"text-{number}"),
+                Title = language.Format("TextFileTab", number),
+                Content = editor
+            };
+            var docCommands = new CommandScope();
+            tab.SetValue(CommandScopeProperty, docCommands);
+            editor.RegisterCommands(new CommandScope(), docCommands, Commands.Refresh);
+            if (factory.InsertNewTabsToRight)
+                factory.AddDockable(documents, tab);
+            else
+                factory.InsertDockable(documents, tab, 0);
+            factory.SetActiveDockable(tab);
+            editor.Loaded += FocusTextEditor;
+
+            void FocusTextEditor(object? sender, RoutedEventArgs args)
+            {
+                editor.Loaded -= FocusTextEditor;
+                editor.TextArea.Focus();
+            }
+        }
+
+        void CycleActiveDocument(int delta)
+        {
+            if (documents?.VisibleDockables?.OfType<Document>().ToArray() is not { Length: > 1 } openDocs)
+                return;
+
+            var current = Array.IndexOf(openDocs, documents.ActiveDockable as Document);
+            var next = current < 0 ? 0 : (current + delta + openDocs.Length) % openDocs.Length;
+            factory.SetActiveDockable(openDocs[next]);
+            if (openDocs[next].Content is QueryDocumentView { Editor: var nextEditor })
+                nextEditor.TextArea.Focus();
+            else if (openDocs[next].Content is AvaloniaEdit.TextEditor plainEditor)
+                plainEditor.TextArea.Focus();
+        }
+
+        void OpenActiveFilesDropDown()
+        {
+            var button = this.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(b => AutomationProperties.GetName(b) == language["ActiveFiles"]);
+            if (button?.Flyout != null && button.IsEffectivelyEnabled)
+                button.Flyout.ShowAt(button);
+        }
+
+        void TogglePresenterMode()
+        {
+            IsPresenterMode = !IsPresenterMode;
+            Classes.Set("presenterMode", IsPresenterMode);
+        }
+
+        Control? CurrentFocusTarget() =>
+            FocusManager?.GetFocusedElement() as Control ?? focusedControl;
+
+        bool CanCloseFocusedToolWindow() =>
+            CurrentFocusTarget() is { } control && ToolPositionMenu.CanHandleTool(control);
+
+        void CloseFocusedToolWindow()
+        {
+            if (CurrentFocusTarget() is { } control)
+                ToolPositionMenu.CloseTool(control);
+        }
+
+        void OpenFocusedToolDockMenu()
+        {
+            if (CurrentFocusTarget() is { } control)
+                ToolPositionMenu.OpenMenu(control);
+        }
+
+        void OpenFocusedContextMenu()
+        {
+            if (CurrentFocusTarget() is not { } target)
+                return;
+
+            foreach (var control in target.GetSelfAndVisualAncestors().OfType<Control>())
+            {
+                if (control is ObjectExplorerView explorerView && explorerView.ShowContextMenuForSelectedNode())
+                    return;
+                if (control.ContextFlyout != null)
+                {
+                    control.ContextFlyout.ShowAt(control);
+                    return;
+                }
+                if (control.ContextMenu != null)
+                {
+                    control.ContextMenu.Open(control);
+                    return;
+                }
+            }
         }
 
         async Task RunStartupAsync()

@@ -95,27 +95,38 @@ public sealed class ToolPositionMenu : MenuFlyout
     private static readonly KeyGesture CloseGesture = new(Key.Escape, KeyModifiers.Shift);
     private static readonly KeyGesture PositionGesture = new(Key.OemMinus, KeyModifiers.Alt);
 
+    internal static bool CanHandleTool(Control control) =>
+        FindTool(control) is ITool { Factory: ShellDockFactory };
+
+    internal static bool CloseTool(Control control)
+    {
+        if (FindTool(control) is not ITool { Factory: ShellDockFactory factory } tool)
+            return false;
+        factory.CloseDockable(tool);
+        return true;
+    }
+
+    internal static bool OpenMenu(Control control)
+    {
+        var chrome = control.FindAncestorOfType<ToolChromeControl>(includeSelf: true);
+        if (FindTool(control) is not ITool { Factory: ShellDockFactory })
+            return false;
+        if (chrome?.ToolFlyout is MenuFlyout menu)
+            menu.ShowAt(chrome);
+        else
+            new ToolPositionMenu().ShowAt(control);
+        return true;
+    }
+
     internal static bool HandleShortcut(KeyEventArgs args)
     {
         if (args.Source is not Control control)
             return false;
 
-        var chrome = control.FindAncestorOfType<ToolChromeControl>(includeSelf: true);
-        if (FindTool(control) is not ITool { Factory: ShellDockFactory factory } tool)
-            return false;
         if (CloseGesture.Matches(args))
-        {
-            factory.CloseDockable(tool);
-            return true;
-        }
+            return CloseTool(control);
         if (PositionGesture.Matches(args))
-        {
-            if (chrome?.ToolFlyout is MenuFlyout menu)
-                menu.ShowAt(chrome);
-            else
-                new ToolPositionMenu().ShowAt(control);
-            return true;
-        }
+            return OpenMenu(control);
         return false;
     }
 

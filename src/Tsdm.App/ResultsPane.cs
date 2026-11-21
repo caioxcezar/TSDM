@@ -178,6 +178,38 @@ internal sealed class ResultsPane : DockPanel
         Tabs.SelectedItem = layout.Active == ResultTab.Results ? ResultsTab : MessagesTab;
     }
 
+    public bool SelectAdjacentTab(int delta)
+    {
+        var visible = Tabs.Items.OfType<TabItem>().Where(item => item.IsVisible).ToArray();
+        if (visible.Length < 2)
+            return false;
+
+        var currentIndex = Array.IndexOf(visible, Tabs.SelectedItem as TabItem);
+        var nextIndex = currentIndex < 0 ? 0 : (currentIndex + delta + visible.Length) % visible.Length;
+        Tabs.SelectedItem = visible[nextIndex];
+        return true;
+    }
+
+    public bool FocusActiveTabContent()
+    {
+        if (!IsVisible)
+            return false;
+
+        if (Tabs.SelectedItem == ResultsTab)
+        {
+            if (Destination == ResultDestination.Text)
+                return TextView.TextArea.Focus();
+            if (_gridList.FirstOrDefault() is { } grid)
+                return grid.Surface.Focus();
+        }
+        else if (Tabs.SelectedItem == MessagesTab)
+        {
+            return Messages.TextArea.Focus();
+        }
+
+        return Tabs.Focus();
+    }
+
     /// <summary>Deletes the grids' row stores when the editor closes.</summary>
     public void Close()
     {
