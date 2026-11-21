@@ -33,6 +33,8 @@ public sealed class SettingsStore
 
     public static readonly Setting<string> Language = new("environment.language", "system");
 
+    public static readonly Setting<bool> ConnectDialogOptionsExpanded = new("connection.connectDialog.optionsExpanded", false);
+
     /// <summary>DLG-010 Query Results ▸ Results to Grid "Display JSON as hyperlink" (RS-001 §5).</summary>
     public static readonly Setting<bool> DisplayJsonAsHyperlink = new("queryResults.grid.displayJsonAsHyperlink", true);
 

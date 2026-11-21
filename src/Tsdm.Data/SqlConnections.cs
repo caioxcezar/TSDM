@@ -50,13 +50,16 @@ public static class SqlConnections
     internal static SqlConnectionStringBuilder BuildOptions(ConnectionProfile profile, string password,
         bool pooled = false)
     {
+        if (ConnectionProfile.UsesUnsupportedPlatformProtocol(profile.Server))
+            throw new ArgumentException(Localizer.CoreText("ConnectionUnsupportedProtocol"), nameof(profile));
+
         var trust = profile.TrustServerCertificate && profile.Encryption != ConnectionEncryption.Strict;
         var options = new SqlConnectionStringBuilder
         {
             ApplicationName = "TSDM",
-            DataSource = profile.Server,
-            InitialCatalog = profile.Database,
-            PacketSize = profile.PacketSize,
+            DataSource = ConnectionProfile.FormatDataSource(profile.Server, profile.NetworkProtocol),
+            InitialCatalog = ConnectionProfile.NormalizeDatabase(profile.Database),
+            PacketSize = ConnectionProfile.NormalizePacketSize(profile.PacketSize),
             Encrypt = profile.Encryption switch
             {
                 ConnectionEncryption.Optional => SqlConnectionEncryptOption.Optional,
@@ -67,8 +70,8 @@ public static class SqlConnections
             TrustServerCertificate = trust,
             HostNameInCertificate = !trust && profile.Encryption != ConnectionEncryption.Optional
                 ? profile.HostNameInCertificate : "",
-            ConnectTimeout = profile.ConnectionTimeoutSeconds,
-            CommandTimeout = profile.ExecutionTimeoutSeconds,
+            ConnectTimeout = ConnectionProfile.NormalizeTimeout(profile.ConnectionTimeoutSeconds),
+            CommandTimeout = ConnectionProfile.NormalizeTimeout(profile.ExecutionTimeoutSeconds),
             ConnectRetryCount = 0,
             Pooling = pooled
         };

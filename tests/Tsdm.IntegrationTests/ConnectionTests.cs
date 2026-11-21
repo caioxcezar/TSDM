@@ -120,4 +120,33 @@ public class ConnectionTests
         await session.DisposeAsync();
         Assert.Equal(ConnectionState.Closed, session.State);
     }
+
+    [Fact]
+    public async Task C06_ConnectionPropertiesApplyDatabaseTcpProtocolPacketSizeAndExecutionTimeout()
+    {
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL Server 2017 fixture and export MSSQL_SA_PASSWORD.");
+        var cancellation = TestContext.Current.CancellationToken;
+        // Use a non-default size distinct from both ConnectionProfile.DefaultPacketSize (4096) and
+        // SqlClient's default (8000), and <= 8000 so SQL Server over TLS negotiates it verbatim
+        // (requests just above 8000 such as 8192 are negotiated down to 8000 to fit an 8 KB page
+        // with TLS framing overhead).
+        var profile = new ConnectionProfile("127.0.0.1,15417", "sa")
+        {
+            TrustServerCertificate = true,
+            Database = "tempdb",
+            NetworkProtocol = ConnectionNetworkProtocol.TcpIp,
+            PacketSize = 5120,
+            ConnectionTimeoutSeconds = 15,
+            ExecutionTimeoutSeconds = 11
+        };
+
+        await using var session = await SqlConnections.OpenAsync(profile, password!, cancellation);
+        Assert.Equal("tempdb", session.Database);
+        Assert.Equal(5120, session.PacketSize);
+        await using var command = session.CreateCommand();
+        Assert.Equal(11, command.CommandTimeout);
+        command.CommandText = "SELECT DB_NAME()";
+        Assert.Equal("tempdb", await command.ExecuteScalarAsync(cancellation));
+    }
 }

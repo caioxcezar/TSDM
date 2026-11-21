@@ -1011,6 +1011,277 @@ public class ConnectDialogTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task DLG001_02_OptionsTogglesFourTabsAndPersistsExpandedState()
+    {
+        using var config = new TemporaryHistory();
+        var settings = config.OpenSettings();
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+                (_, _, _, _) => Task.FromResult(false), settings: settings);
+            var dismissed = dialog.ShowDialog(owner);
+            var options = Find<Button>(dialog, "Options");
+            Assert.True(options.IsEnabled);
+            Assert.Equal("Options >>", options.Content);
+            Assert.Empty(dialog.GetLogicalDescendants().OfType<TabControl>());
+
+            Click(options);
+            Assert.Equal("Options <<", options.Content);
+            var tabs = Find<TabControl>(dialog, "ConnectionOptionsTabs");
+            Assert.Equal(
+                new[] { "Login", "Connection Properties", "Always Encrypted", "Additional Connection Parameters" },
+                tabs.Items.Cast<TabItem>().Select(tab => tab.Header as string));
+            Assert.Equal(0, tabs.SelectedIndex);
+            Assert.True(settings.Get(SettingsStore.ConnectDialogOptionsExpanded));
+
+            dialog.KeyPress(Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab, null);
+            Assert.Equal(1, tabs.SelectedIndex);
+            dialog.KeyPress(Key.Tab, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.Tab, null);
+            Assert.Equal(0, tabs.SelectedIndex);
+
+            tabs.SelectedIndex = 1;
+            dialog.KeyPress(Key.O, RawInputModifiers.Alt, PhysicalKey.O, null);
+            Assert.Equal("Options >>", options.Content);
+            Assert.Empty(dialog.GetLogicalDescendants().OfType<TabControl>());
+            Assert.False(settings.Get(SettingsStore.ConnectDialogOptionsExpanded));
+
+            // Collapsing returns to Login tab when expanded again.
+            Click(options);
+            tabs = Find<TabControl>(dialog, "ConnectionOptionsTabs");
+            Assert.Equal(0, tabs.SelectedIndex);
+            dialog.Close();
+            await dismissed;
+
+            // Persisted expanded state is restored when reopening the dialog.
+            var reloaded = config.OpenSettings();
+            reloaded.Reload();
+            var reopened = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+                (_, _, _, _) => Task.FromResult(false), settings: reloaded);
+            dismissed = reopened.ShowDialog(owner);
+            Assert.Equal("Options <<", Find<Button>(reopened, "Options").Content);
+            Assert.Equal(4, Find<TabControl>(reopened, "ConnectionOptionsTabs").Items.Count);
+            reopened.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG001_15_ResetAllRestoresConnectionPropertiesDefaults()
+    {
+        var dialog = CreateDialog();
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            Find<TextBox>(dialog, "ServerName").Text = "db.example";
+            Find<TextBox>(dialog, "Login").Text = "sql-user";
+            Click(Find<Button>(dialog, "Options"));
+            var tabs = Find<TabControl>(dialog, "ConnectionOptionsTabs");
+            tabs.SelectedIndex = 1;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            var database = Find<TextBox>(dialog, "ConnectToDatabase");
+            var protocol = Find<ComboBox>(dialog, "NetworkProtocol");
+            var packetSize = Find<NumericUpDown>(dialog, "NetworkPacketSize");
+            var connectionTimeout = Find<NumericUpDown>(dialog, "ConnectionTimeout");
+            var executionTimeout = Find<NumericUpDown>(dialog, "ExecutionTimeout");
+            var useColor = Find<CheckBox>(dialog, "UseCustomColor");
+            var selectColor = Find<Button>(dialog, "SelectCustomColor");
+
+            Assert.Equal("<default>", database.Text);
+            Assert.Equal(new[] { "<default>", "TCP/IP" },
+                protocol.Items.Cast<ComboBoxItem>().Select(item => item.Content as string));
+            Assert.Equal("<default>", Assert.IsType<ComboBoxItem>(protocol.SelectedItem).Content);
+            Assert.Equal(4096m, packetSize.Value);
+            Assert.Equal(30m, connectionTimeout.Value);
+            Assert.Equal(0m, executionTimeout.Value);
+            Assert.False(useColor.IsChecked);
+            Assert.False(selectColor.IsEnabled);
+
+            database.Text = "reporting";
+            protocol.SelectedIndex = 1;
+            packetSize.Value = 8192;
+            connectionTimeout.Value = 15;
+            executionTimeout.Value = 45;
+            useColor.IsChecked = true;
+            Assert.True(selectColor.IsEnabled);
+
+            Click(Find<Button>(dialog, "ResetAll"));
+            Assert.Equal("<default>", database.Text);
+            Assert.Equal("<default>", Assert.IsType<ComboBoxItem>(protocol.SelectedItem).Content);
+            Assert.Equal(4096m, packetSize.Value);
+            Assert.Equal(30m, connectionTimeout.Value);
+            Assert.Equal(0m, executionTimeout.Value);
+            Assert.False(useColor.IsChecked);
+            Assert.False(selectColor.IsEnabled);
+
+            // Reset All leaves Login tab inputs intact.
+            tabs.SelectedIndex = 0;
+            Assert.Equal("db.example", Find<TextBox>(dialog, "ServerName").Text);
+            Assert.Equal("sql-user", Find<TextBox>(dialog, "Login").Text);
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C06_ConnectionPropertiesSubmitRecallAndDatabaseDropdownRoundTrip()
+    {
+        using var config = new TemporaryHistory();
+        ConnectionProfile? submitted = null;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language, (profile, _, _, _) =>
+            {
+                submitted = profile;
+                return Task.FromResult(true);
+            }, history: config.Open());
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "db.example,1433", "sa", "secret");
+            Click(Find<Button>(dialog, "Options"));
+            Find<TabControl>(dialog, "ConnectionOptionsTabs").SelectedIndex = 1;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            Find<TextBox>(dialog, "ConnectToDatabase").Text = " sales ";
+            Find<ComboBox>(dialog, "NetworkProtocol").SelectedIndex = 1;
+            Find<NumericUpDown>(dialog, "NetworkPacketSize").Value = 8192;
+            Find<NumericUpDown>(dialog, "ConnectionTimeout").Value = 12;
+            Find<NumericUpDown>(dialog, "ExecutionTimeout").Value = 45;
+            Click(Find<Button>(dialog, "Connect"));
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal(new ConnectionProfile("db.example,1433", "sa")
+            {
+                Database = "sales",
+                NetworkProtocol = ConnectionNetworkProtocol.TcpIp,
+                PacketSize = 8192,
+                ConnectionTimeoutSeconds = 12,
+                ExecutionTimeoutSeconds = 45
+            }, submitted);
+
+            submitted = null;
+            var reopened = new ConnectDialog(((DesktopApp)Application.Current!).Language, (profile, _, _, _) =>
+            {
+                submitted = profile;
+                return Task.FromResult(true);
+            }, history: config.Open());
+            dismissed = reopened.ShowDialog(owner);
+            Click(Find<Button>(reopened, "Options"));
+            Find<TabControl>(reopened, "ConnectionOptionsTabs").SelectedIndex = 1;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            Assert.Equal("sales", Find<TextBox>(reopened, "ConnectToDatabase").Text);
+            Assert.Equal("TCP/IP", Assert.IsType<ComboBoxItem>(Find<ComboBox>(reopened, "NetworkProtocol").SelectedItem).Content);
+            Assert.Equal(8192m, Find<NumericUpDown>(reopened, "NetworkPacketSize").Value);
+            Assert.Equal(12m, Find<NumericUpDown>(reopened, "ConnectionTimeout").Value);
+            Assert.Equal(45m, Find<NumericUpDown>(reopened, "ExecutionTimeout").Value);
+
+            var choices = await OpenDatabaseChoices(reopened);
+            Assert.Equal(new[] { "<default>", "sales" }, ServerNames(choices));
+            choices.SelectedIndex = 0;
+            reopened.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Assert.Equal("<default>", Find<TextBox>(reopened, "ConnectToDatabase").Text);
+
+            Click(Find<Button>(reopened, "Connect"));
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal("", submitted!.Database);
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C06_EmptyLoginFromConnectionPropertiesSwitchesToLoginTab()
+    {
+        var dialog = CreateDialog((_, _, _, _) => throw new InvalidOperationException());
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            Find<TextBox>(dialog, "ServerName").Text = "db.example";
+            Click(Find<Button>(dialog, "Options"));
+            var tabs = Find<TabControl>(dialog, "ConnectionOptionsTabs");
+            tabs.SelectedIndex = 1;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            Click(Find<Button>(dialog, "Connect"));
+            Assert.Equal(0, tabs.SelectedIndex);
+            Assert.True(Find<TextBlock>(dialog, "LoginRequired").IsVisible);
+            Assert.True(Find<TextBox>(dialog, "Login").IsFocused);
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C06_BusyConnectDisablesExpandedTabsAndBlocksAltO()
+    {
+        var pending = new TaskCompletionSource<bool>();
+        var dialog = CreateDialog((_, _, _, token) =>
+        {
+            token.Register(() => pending.TrySetCanceled(token));
+            return pending.Task;
+        });
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "db.example", "sa", "secret");
+            Click(Find<Button>(dialog, "Options"));
+            var tabs = Find<TabControl>(dialog, "ConnectionOptionsTabs");
+            tabs.SelectedIndex = 1;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            Click(Find<Button>(dialog, "Connect"));
+            Assert.False(tabs.IsEffectivelyEnabled);
+            Assert.False(Find<Button>(dialog, "ResetAll").IsEffectivelyEnabled);
+            dialog.KeyPress(Key.O, RawInputModifiers.Alt, PhysicalKey.O, null);
+            Assert.Equal("Options <<", Find<Button>(dialog, "Options").Content);
+
+            Click(Find<Button>(dialog, "Cancel"));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.True(tabs.IsEffectivelyEnabled);
+            Assert.True(Find<Button>(dialog, "ResetAll").IsEffectivelyEnabled);
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            pending.TrySetResult(false);
+            owner.Close();
+        }
+    }
+
+    private static async Task<ListBox> OpenDatabaseChoices(ConnectDialog dialog)
+    {
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        Click(Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), button => button.Name == "ShowDatabaseChoices"));
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        return Assert.Single(dialog.GetVisualDescendants().OfType<ListBox>(), list => list.Name == "DatabaseChoices");
+    }
+
     private static async Task<ListBox> OpenRecentServers(ConnectDialog dialog)
     {
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
@@ -1027,6 +1298,8 @@ public class ConnectDialogTests
         private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory();
 
         public ConnectionHistory Open() => new(new AppPaths(_directory.FullName, "", "", ""), _ => { });
+
+        public SettingsStore OpenSettings() => new(new AppPaths(_directory.FullName, "", "", ""), _ => { });
 
         public string ReadJson() => File.ReadAllText(Path.Combine(_directory.FullName, "connections.json"));
 
@@ -1058,5 +1331,5 @@ public class ConnectDialogTests
         new(((DesktopApp)Application.Current!).Language, open ?? ((_, _, _, _) => Task.FromResult(false)));
 
     private static T Find<T>(Window window, string name) where T : Control =>
-        Assert.Single(window.GetLogicalDescendants().OfType<T>(), control => control.Name == name);
+        Assert.Single(window.GetLogicalDescendants().OfType<T>().Distinct(), control => control.Name == name);
 }
