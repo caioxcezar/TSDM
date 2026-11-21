@@ -19,6 +19,7 @@
       <SolidColorBrush x:Key="SqlLineNumberBrush" Color="#008080" />
       <SolidColorBrush x:Key="SqlCmdForegroundBrush" Color="#000000" />
       <SolidColorBrush x:Key="SqlCmdBackgroundBrush" Color="#C0C0C0" />
+      <SolidColorBrush x:Key="SqlDelimiterBrush" Color="#D4D4D4" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="ErrorIconBrush" Color="#FF8295" />
@@ -35,6 +36,7 @@
       <SolidColorBrush x:Key="SqlLineNumberBrush" Color="#5FD3D3" />
       <SolidColorBrush x:Key="SqlCmdForegroundBrush" Color="#E3E7F2" />
       <SolidColorBrush x:Key="SqlCmdBackgroundBrush" Color="#404455" />
+      <SolidColorBrush x:Key="SqlDelimiterBrush" Color="#393939" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
   <Pen x:Key="EditorCurrentLineBorder" Brush="Transparent" Thickness="0" />

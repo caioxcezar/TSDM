@@ -22,6 +22,34 @@ namespace Tsdm.UiTests;
 
 public class SqlEditorTests(ITestOutputHelper output)
 {
+    [AvaloniaTheory]
+    [InlineData("BEGIN\nSELECT 1;\nEN", "D", 18, 16)]
+    [InlineData("BEIN\nSELECT 1;\nEND", "G", 2, 16)]
+    public void QE002_8_TypingCompletesPair_CaretMoveClears_CtrlBracketJumpsBothWays(
+        string text, string typed, int insertion, int closing)
+    {
+        var (window, editor) = ShowFocusedEditor(text);
+        try
+        {
+            editor.CaretOffset = insertion;
+            window.KeyTextInput(typed);
+            var pair = Assert.IsType<SqlDelimiterPair>(editor.HighlightedDelimiters);
+            Assert.Equal("BEGIN", editor.Document.GetText(pair.Opening.Start, pair.Opening.Length));
+            Assert.Equal("END", editor.Document.GetText(pair.Closing.Start, pair.Closing.Length));
+
+            editor.CaretOffset = 1;
+            Assert.Null(editor.HighlightedDelimiters);
+            Jump();
+            Assert.Equal(closing, editor.CaretOffset);
+            Jump();
+            Assert.Equal(0, editor.CaretOffset);
+
+            void Jump() => window.KeyPress(Key.OemCloseBrackets, RawInputModifiers.Control,
+                PhysicalKey.BracketRight, "]");
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaFact]
     public void F12_NewQueryShowsDisconnectedEditorWithThemeAwareHighlighting()
     {
