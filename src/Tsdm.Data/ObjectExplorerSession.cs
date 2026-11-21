@@ -675,6 +675,29 @@ public sealed class ObjectExplorerSession : IServerSession
         return await QuerySession.OpenAsync(Profile.Server, _openQuery, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Opens a dedicated connection for one task dialog using the server's connection parameters.
+    /// The task supplies its object-specific permission check and owns the returned connection.</summary>
+    public async Task<TaskDialogSession<SqlConnection>> OpenTaskSessionAsync(
+        Func<SqlConnection, CancellationToken, Task<bool>> canAlter,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(canAlter);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var connection = await _openQuery(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var permitted = await canAlter(connection, cancellationToken).ConfigureAwait(false);
+            var facts = await TaskDialogSessionFacts.ReadAsync(connection, Profile.Server, cancellationToken)
+                .ConfigureAwait(false);
+            return new TaskDialogSession<SqlConnection>(connection, facts, permitted);
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
     public ValueTask DisposeAsync()
     {
         if (_disposed)

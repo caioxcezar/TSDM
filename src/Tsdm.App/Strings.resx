@@ -1998,4 +1998,84 @@
     <value>Run operation</value>
     <comment>Action name for an unexpected failure while running a wizard.</comment>
   </data>
+  <data name="TaskSelectPage" xml:space="preserve">
+    <value>Select a page</value>
+    <comment>Caption for the task dialog page navigator.</comment>
+  </data>
+  <data name="TaskConnection" xml:space="preserve">
+    <value>Connection</value>
+    <comment>Caption for the task dialog connection panel.</comment>
+  </data>
+  <data name="TaskProgress" xml:space="preserve">
+    <value>Progress</value>
+    <comment>Caption for the task dialog progress panel.</comment>
+  </data>
+  <data name="TaskServer" xml:space="preserve">
+    <value>Server:</value>
+    <comment>Label preceding the name of the server.</comment>
+  </data>
+  <data name="TaskLogin" xml:space="preserve">
+    <value>Connection:</value>
+    <comment>Label preceding the login for the active connection.</comment>
+  </data>
+  <data name="TaskViewConnection" xml:space="preserve">
+    <value>View connection properties</value>
+    <comment>Link and title for the read-only connection facts.</comment>
+  </data>
+  <data name="TaskScript" xml:space="preserve">
+    <value>Script</value>
+    <comment>Task dialog toolbar command for generating a SQL script.</comment>
+  </data>
+  <data name="TaskExecuting" xml:space="preserve">
+    <value>Executing…</value>
+    <comment>Task dialog status while an operation reports no percentage.</comment>
+  </data>
+  <data name="TaskExecutingPercent" xml:space="preserve">
+    <value>Executing ({0:0}%)</value>
+    <comment>Task dialog status. {0} is the progress percentage from 0 to 100.</comment>
+  </data>
+  <data name="TaskError" xml:space="preserve">
+    <value>Error</value>
+    <comment>Task dialog failure status and error heading.</comment>
+  </data>
+  <data name="TaskStop" xml:space="preserve">
+    <value>Stop action now</value>
+    <comment>Link for requesting cancellation of a running task.</comment>
+  </data>
+  <data name="TaskDetailServer" xml:space="preserve">
+    <value>Server</value>
+    <comment>Read-only connection property name in the task dialog.</comment>
+  </data>
+  <data name="TaskDetailLogin" xml:space="preserve">
+    <value>Login</value>
+    <comment>Read-only connection property name in the task dialog.</comment>
+  </data>
+  <data name="TaskDetailVersion" xml:space="preserve">
+    <value>Version</value>
+    <comment>Read-only connection property name in the task dialog.</comment>
+  </data>
+  <data name="TaskDetailEdition" xml:space="preserve">
+    <value>Edition</value>
+    <comment>Read-only connection property name in the task dialog.</comment>
+  </data>
+  <data name="TaskDetailSpid" xml:space="preserve">
+    <value>SPID</value>
+    <comment>Read-only connection property name in the task dialog.</comment>
+  </data>
+  <data name="TaskDetailAuthentication" xml:space="preserve">
+    <value>Authentication</value>
+    <comment>Read-only connection property name in the task dialog.</comment>
+  </data>
+  <data name="TaskDetailEncryption" xml:space="preserve">
+    <value>Encryption</value>
+    <comment>Read-only connection property name in the task dialog.</comment>
+  </data>
+  <data name="TaskDetailCollation" xml:space="preserve">
+    <value>Collation</value>
+    <comment>Read-only connection property name in the task dialog.</comment>
+  </data>
+  <data name="TaskDetailUnavailable" xml:space="preserve">
+    <value>Unavailable</value>
+    <comment>Connection property value when the current login cannot read the server diagnostic.</comment>
+  </data>
 </root>
