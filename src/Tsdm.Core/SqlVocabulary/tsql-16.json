@@ -1,0 +1,33 @@
+{
+  "version": 16,
+  "extends": 15,
+  "keywords": [
+    "APPEND_ONLY",
+    "CONTAINED",
+    "LEDGER",
+    "LEDGER_VIEW",
+    "WINDOW",
+    "XML_COMPRESSION"
+  ],
+  "systemFunctions": [
+    "APPROX_PERCENTILE_CONT",
+    "APPROX_PERCENTILE_DISC",
+    "BIT_COUNT",
+    "DATE_BUCKET",
+    "DATETRUNC",
+    "GENERATE_SERIES",
+    "GET_BIT",
+    "GREATEST",
+    "JSON_ARRAY",
+    "JSON_OBJECT",
+    "JSON_PATH_EXISTS",
+    "LEAST",
+    "LEFT_SHIFT",
+    "RIGHT_SHIFT",
+    "SET_BIT"
+  ],
+  "storedProcedures": [
+    "sp_query_store_clear_hints",
+    "sp_query_store_set_hints"
+  ]
+}

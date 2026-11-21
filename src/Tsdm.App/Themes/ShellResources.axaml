@@ -13,6 +13,11 @@
       <SolidColorBrush x:Key="NullCellBrush" Color="#FFFFE1" />
       <!-- RS-001 §5: hyperlink cells, blue underlined (G-Q1). -->
       <SolidColorBrush x:Key="LinkCellBrush" Color="#0000FF" />
+      <!-- QE-002 §5: Line numbers and template parameters (teal), SQLCMD commands (black on silver). -->
+      <SolidColorBrush x:Key="SqlTemplateParameterBrush" Color="#008080" />
+      <SolidColorBrush x:Key="SqlLineNumberBrush" Color="#008080" />
+      <SolidColorBrush x:Key="SqlCmdForegroundBrush" Color="#000000" />
+      <SolidColorBrush x:Key="SqlCmdBackgroundBrush" Color="#C0C0C0" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="ErrorIconBrush" Color="#FF8295" />
@@ -23,6 +28,11 @@
       <SolidColorBrush x:Key="NullCellBrush" Color="#3A3820" />
       <!-- RS-001 §5: hyperlink cells, light blue † (not captured, OQ-048). -->
       <SolidColorBrush x:Key="LinkCellBrush" Color="#7FB2FF" />
+      <!-- QE-002 §5: Dark-theme teal and SQLCMD hues chosen for >= 4.5:1 contrast † (OQ-048). -->
+      <SolidColorBrush x:Key="SqlTemplateParameterBrush" Color="#5FD3D3" />
+      <SolidColorBrush x:Key="SqlLineNumberBrush" Color="#5FD3D3" />
+      <SolidColorBrush x:Key="SqlCmdForegroundBrush" Color="#E3E7F2" />
+      <SolidColorBrush x:Key="SqlCmdBackgroundBrush" Color="#404455" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
   <Pen x:Key="EditorCurrentLineBorder" Brush="Transparent" Thickness="0" />

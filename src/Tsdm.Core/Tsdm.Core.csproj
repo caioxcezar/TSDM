@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="SqlVocabulary/*.json" LogicalName="Tsdm.Core.SqlVocabulary.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="Tsdm.Core.Tests" />
   </ItemGroup>
 </Project>

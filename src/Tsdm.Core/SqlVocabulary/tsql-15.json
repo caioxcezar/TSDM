@@ -1,0 +1,19 @@
+{
+  "version": 15,
+  "extends": 14,
+  "keywords": [
+    "ACCELERATED_DATABASE_RECOVERY",
+    "CLASSIFICATION",
+    "OPTIMIZE_FOR_SEQUENTIAL_KEY",
+    "SENSITIVITY"
+  ],
+  "systemFunctions": [
+    "APPROX_COUNT_DISTINCT",
+    "EDGE_ID_FROM_PARTS",
+    "GRAPH_ID_FROM_EDGE_ID",
+    "GRAPH_ID_FROM_NODE_ID",
+    "NODE_ID_FROM_PARTS",
+    "OBJECT_ID_FROM_EDGE_ID",
+    "OBJECT_ID_FROM_NODE_ID"
+  ]
+}

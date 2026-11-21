@@ -25,7 +25,8 @@ internal static class ThemeCatalog
             "MenuFlyoutPresenterBorderBrush"]),
         ("Text", ["TextBrush", "DockThemeForegroundBrush", "DockTabForegroundBrush",
             "DockTabSelectedForegroundBrush", "DockTabActiveForegroundBrush", "DockChromeButtonForegroundBrush",
-            "MenuFlyoutItemForeground", "MenuFlyoutItemForegroundPointerOver", "MenuFlyoutItemForegroundPressed", "SqlNumberBrush"]),
+            "MenuFlyoutItemForeground", "MenuFlyoutItemForegroundPointerOver", "MenuFlyoutItemForegroundPressed",
+            "SqlNumberBrush", "SqlPlainTextBrush", "SqlQuotedIdentifierBrush", "SqlVariableBrush"]),
         ("Accent", ["AccentBrush", "DockTabActiveIndicatorBrush", "DockTargetIndicatorBrush",
             "DockSplitterHoverBrush", "DockSplitterDragBrush"]),
         ("Selection", ["SelectionBrush", "DockTabActiveBackgroundBrush", "DockChromeButtonPressedBackgroundBrush",
@@ -40,7 +41,8 @@ internal static class ThemeCatalog
         ("Function", ["SqlFunctionBrush"]),
         ("Operator", ["SqlOperatorBrush"]),
         ("SystemObject", ["SqlSystemObjectBrush"]),
-        ("StoredProcedure", ["SqlStoredProcedureBrush"])
+        ("StoredProcedure", ["SqlStoredProcedureBrush"]),
+        ("TemplateParameter", ["SqlTemplateParameterBrush", "SqlLineNumberBrush"])
     ];
 
     internal static IReadOnlyList<ShellPalette> Load(string folder, Localizer? language = null)
@@ -89,7 +91,7 @@ internal static class ThemeCatalog
         var resources = new ResourceDictionary();
         foreach (var (role, keys) in BrushKeys)
         {
-            if (role is "SystemObject" or "StoredProcedure" && !values!.ContainsKey(role))
+            if (role is "SystemObject" or "StoredProcedure" or "TemplateParameter" && !values!.ContainsKey(role))
                 continue;
             if (!Color.TryParse(Required(values, role, language), out var color))
                 throw new FormatException(language.Format("ThemeColorInvalid", role));

@@ -1,0 +1,34 @@
+{
+  "version": 17,
+  "extends": 16,
+  "keywords": [
+    "JSON",
+    "MODEL",
+    "VECTOR"
+  ],
+  "systemFunctions": [
+    "AI_GENERATE_CHUNKS",
+    "AI_GENERATE_EMBEDDINGS",
+    "BASE64_DECODE",
+    "BASE64_ENCODE",
+    "CURRENT_DATE",
+    "JSON_ARRAYAGG",
+    "JSON_CONTAINS",
+    "JSON_OBJECTAGG",
+    "PRODUCT",
+    "REGEXP_COUNT",
+    "REGEXP_INSTR",
+    "REGEXP_LIKE",
+    "REGEXP_MATCHES",
+    "REGEXP_REPLACE",
+    "REGEXP_SPLIT_TO_TABLE",
+    "REGEXP_SUBSTR",
+    "VECTOR_DISTANCE",
+    "VECTOR_NORM",
+    "VECTOR_NORMALIZE",
+    "VECTORPROPERTY"
+  ],
+  "storedProcedures": [
+    "sp_invoke_external_rest_endpoint"
+  ]
+}

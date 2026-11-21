@@ -175,7 +175,7 @@ public sealed class MainWindow : Window
         void OpenQuery(IQuerySession? session)
         {
             var number = ++queryNumber;
-            var view = new QueryDocumentView(language);
+            var view = new QueryDocumentView(language, settings ?? app?.Settings);
             var editor = view.Editor;
             view.ResultsPane.JsonInTextAsLink = settings?.Get(SettingsStore.DisplayJsonAsHyperlink)
                 ?? SettingsStore.DisplayJsonAsHyperlink.DefaultValue;
