@@ -185,6 +185,8 @@ public sealed class MainWindow : Window
             KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.T, KeyModifiers.Control), Command = Commands["ResultsText"] });
             KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.D, KeyModifiers.Control), Command = Commands["ResultsGrid"] });
             KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F, KeyModifiers.Control | KeyModifiers.Shift), Command = Commands["ResultsFile"] });
+            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.U, KeyModifiers.Control | KeyModifiers.Shift), Command = Commands["Uppercase"] });
+            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.L, KeyModifiers.Control | KeyModifiers.Shift), Command = Commands["Lowercase"] });
             menuBar.ActiveDestination = () =>
                 (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Destination;
             host.AddHandler(PointerPressedEvent, (_, args) =>
