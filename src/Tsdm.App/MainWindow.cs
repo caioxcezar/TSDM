@@ -28,6 +28,13 @@ public sealed class MainWindow : Window
     /// Explorer, or null when none is connected.</summary>
     internal Func<CancellationToken, Task<IQuerySession>>? ServerConnection { get; set; }
 
+    /// <summary>Opens a query editor's session from DLG-001 input. Replaceable so tests can attach
+    /// a session without a server.</summary>
+    internal OpenQuerySessionHandler? OpenQuerySession { get; set; }
+
+    internal delegate Task<IQuerySession> OpenQuerySessionHandler(ConnectionProfile profile, string password,
+        Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken);
+
     public CommandRegistry Commands { get; } = new();
 
     internal static readonly AttachedProperty<QueryWindowTitle?> QueryTitleProperty =
@@ -171,7 +178,8 @@ public sealed class MainWindow : Window
             };
             var commands = new CommandScope();
             query.SetValue(CommandScopeProperty, commands);
-            new QueryDocument(this, language, query, view, session).Initialize(number, commands, Commands.Refresh);
+            new QueryDocument(this, language, query, view, session)
+                .Initialize(number, commands, Commands.Refresh, ConnectQuery);
             editor.KeyDown += async (_, args) =>
             {
                 if (args.Key != Key.F1 || args.KeyModifiers != KeyModifiers.None
@@ -427,13 +435,36 @@ public sealed class MainWindow : Window
         Task ShowConnectDialog() =>
             new ConnectDialog(language, OpenConnection, history: history).ShowDialog(this);
 
+        Func<CancellationToken, Task<Microsoft.Data.SqlClient.SqlConnection>> Opener(ConnectionProfile profile,
+            string password, Func<EntraDeviceCode, Task> showDeviceCode) => token =>
+            profile.Authentication == ConnectionAuthentication.EntraMfa
+                ? SqlConnections.OpenEntraAsync(profile, entra, showDeviceCode, token)
+                : SqlConnections.OpenAsync(profile, password, token);
+
+        // DLG-001 §7 Connecting 4: an editor attaches the connection; Object Explorer is unchanged.
+        async Task<IQuerySession?> ConnectQuery()
+        {
+            IQuerySession? attached = null;
+            var open = OpenQuerySession ?? (OpenQuerySessionHandler)(async (profile, password, showDeviceCode, token) =>
+                await QuerySession.OpenAsync(profile.Server, Opener(profile, password, showDeviceCode), token));
+            await new ConnectDialog(language, async (profile, password, showDeviceCode, token) =>
+            {
+                var session = await open(profile, password, showDeviceCode, token);
+                if (token.IsCancellationRequested)
+                {
+                    await session.DisposeAsync();
+                    return false;
+                }
+                attached = session;
+                return true;
+            }, history: history).ShowDialog(this);
+            return attached;
+        }
+
         async Task<bool> OpenConnection(ConnectionProfile profile, string password,
             Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken)
         {
-            Func<CancellationToken, Task<Microsoft.Data.SqlClient.SqlConnection>> open = token =>
-                profile.Authentication == ConnectionAuthentication.EntraMfa
-                    ? SqlConnections.OpenEntraAsync(profile, entra, showDeviceCode, token)
-                    : SqlConnections.OpenAsync(profile, password, token);
+            var open = Opener(profile, password, showDeviceCode);
             var connection = await open(cancellationToken);
             if (cancellationToken.IsCancellationRequested)
             {
