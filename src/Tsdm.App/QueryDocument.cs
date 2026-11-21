@@ -59,9 +59,9 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         commands.Register("ShowResultsPane", () => view.ResultsVisible = !view.ResultsVisible, () => _hasRun);
     }
 
-    /// <summary>Runs the editor text as one batch. Batch splitting and selection handling
-    /// belong to the execute flow (QE-003). The editor stays editable while the batch runs;
-    /// the batch keeps the text captured here (QE-002 §7).</summary>
+    /// <summary>Splits the editor text into batches and runs them (QE-003 §7). Selection
+    /// handling belongs to the execute flow (Q-10). The editor stays editable while the
+    /// batches run; they keep the text captured here (QE-002 §7).</summary>
     internal Task ExecuteAsync()
     {
         if (Session is not { } current || IsExecuting || IsClosed)
@@ -84,8 +84,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         BatchOutcome outcome;
         try
         {
-            outcome = (await current.ExecuteAsync(sql, item =>
-                Dispatcher.UIThread.Post(() => Receive(run, item)), execution.Token)).Outcome;
+            outcome = await BatchScriptRunner.RunAsync(current, BatchSplitter.Split(sql), item =>
+                Dispatcher.UIThread.Post(() => Receive(run, item)), cancellationToken: execution.Token);
         }
         catch (Exception ex) when (ex is DbException or InvalidOperationException)
         {
@@ -116,6 +116,12 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                 break;
             case BatchEvent.Diagnostic message:
                 Append(run, message.Text);
+                break;
+            case BatchEvent.LoopStart:
+                Append(run, language["ExecutionLoopStartMessage"]);
+                break;
+            case BatchEvent.LoopEnd loop:
+                Append(run, language.Format("ExecutionLoopEndMessage", loop.Count));
                 break;
         }
     }

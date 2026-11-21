@@ -42,7 +42,10 @@ Discard all incoming results, messages and status updates for an execution as so
 2. `GO <n>` (n a positive integer) executes the preceding batch n times. Before the first of n
    runs the Messages tab gets `Beginning execution loop`; after the last,
    `Batch execution completed <n> times.` †
-3. The separator is recognized only outside string literals and block comments.
+3. The separator is recognized only outside string literals and block comments (also outside
+   quoted and bracketed identifiers; block comments nest). A line with anything else after the
+   word, such as `GO 0`, `GO 3x` or `GO /* note */`, is not a separator line and stays in the
+   batch as SQL, so the server reports it †.
 4. Empty batches are skipped.
 5. The separator is never sent to the server.
 6. Line numbers reported in errors are translated to editor line numbers: server line + the

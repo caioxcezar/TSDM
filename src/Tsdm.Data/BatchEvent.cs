@@ -11,4 +11,8 @@ public abstract record BatchEvent
     public sealed record Diagnostic(int Number, byte Severity, byte State, int Line,
         string? Procedure, string Text) : BatchEvent;
     public sealed record BatchEnd(bool Success) : BatchEvent;
+    /// <summary>Before the first run of a <c>GO n</c> batch.</summary>
+    public sealed record LoopStart(int Count) : BatchEvent;
+    /// <summary>After the last run of a <c>GO n</c> batch.</summary>
+    public sealed record LoopEnd(int Count) : BatchEvent;
 }

@@ -1646,6 +1646,14 @@
     <value>Msg {0}, Level {1}, State {2}, Line {3}</value>
     <comment>Server error header. Arguments: error number, severity, state, line.</comment>
   </data>
+  <data name="ExecutionLoopStartMessage" xml:space="preserve">
+    <value>Beginning execution loop</value>
+    <comment>Query message before the first run of a batch repeated with "GO n".</comment>
+  </data>
+  <data name="ExecutionLoopEndMessage" xml:space="preserve">
+    <value>Batch execution completed {0} times.</value>
+    <comment>Query message after the last run of a repeated batch. {0} is the repeat count.</comment>
+  </data>
   <data name="NewQueryConnectError" xml:space="preserve">
     <value>Could not connect the new query.</value>
     <comment>Error box text when New Query cannot open a connection.</comment>

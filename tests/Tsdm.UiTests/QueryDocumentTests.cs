@@ -46,6 +46,9 @@ public class QueryDocumentTests
             var dock = FindDock(window);
             var closedTab = OpenQuery(window, dock);
             var closed = State(closedTab);
+            Assert.IsType<QueryDocumentView>(closedTab.Content).Editor.Text = "SELECT old;";
+            // Close without the save prompt; this test covers late output only.
+            closedTab.IsModified = false;
             window.Commands["ExecuteQuery"].Execute(null);
             Assert.True(closed.IsExecuting);
             window.Commands["CloseDocument"].Execute(null);
@@ -54,6 +57,7 @@ public class QueryDocumentTests
 
             var openTab = OpenQuery(window, dock);
             var open = State(openTab);
+            Assert.IsType<QueryDocumentView>(openTab.Content).Editor.Text = "SELECT new;";
             await open.ExecuteAsync();
             Update(window);
 
@@ -205,6 +209,52 @@ public class QueryDocumentTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public async Task QE003_ExecuteSendsEachBatchAndShowsLoopMessages()
+    {
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "x"));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text = "PRINT 'a'\ngo -- first\nPRINT 'x'\nGO 2";
+            await State(tab).ExecuteAsync();
+            Update(window);
+            Assert.Equal(["PRINT 'a'\n", "PRINT 'x'\n", "PRINT 'x'\n"],
+                session.Sent.Select(sql => sql.ReplaceLineEndings("\n")));
+            Assert.Equal("x\nBeginning execution loop\nx\nx\nBatch execution completed 2 times.\n",
+                State(tab).Output.ReplaceLineEndings("\n"));
+            Assert.Equal("Query executed successfully.", State(tab).Status);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE003_EmptyEditorSendsNoBatch()
+    {
+        var session = new FakeQuerySession();
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text = "\n  \nGO\n";
+            await State(tab).ExecuteAsync();
+            Update(window);
+            Assert.Empty(session.Sent);
+            Assert.Equal("Query executed successfully.", State(tab).Status);
+        }
+        finally { window.Close(); }
+    }
+
     private static QueryDocument State(Document tab) => tab.GetValue(QueryDocument.StateProperty)!;
 
     private static void PressNewQuery(MainWindow window) =>
@@ -247,6 +297,7 @@ public class QueryDocumentTests
         public string Database { get; set; } = "Sales";
         public Func<Action<BatchEvent>, Task>? OnExecute { get; set; }
         public string? LastSql { get; private set; }
+        public List<string> Sent { get; } = [];
         public bool Disposed { get; private set; }
         public Task Executed => _executed.Task;
 
@@ -257,6 +308,7 @@ public class QueryDocumentTests
             CancellationToken cancellationToken = default)
         {
             LastSql = sql;
+            Sent.Add(sql);
             if (OnExecute != null)
                 await OnExecute(receive);
             receive(new BatchEvent.BatchEnd(true));
