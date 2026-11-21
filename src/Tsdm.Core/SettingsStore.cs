@@ -40,13 +40,23 @@ public sealed class SettingsStore
     public static Setting<string[]> CollapsedPropertyCategories(string scope) =>
         new("propertyGrid." + scope + ".collapsedCategories", []);
 
+    /// <summary>Per-theme Text Editor syntax color overrides keyed by category name
+    /// (for example <c>Keyword</c>, <c>Comment</c>, <c>LineNumber</c>; DLG-010 §5).</summary>
+    public static Setting<Dictionary<string, SyntaxColorOverride>> EditorColors(string themeName) =>
+        new("environment.fontsAndColors.textEditor." + themeName, []);
+
     private static readonly JsonSerializerOptions Format = new() { WriteIndented = true };
     private JsonObject _values = new();
+
+    /// <summary>Raised after a setting is updated (with the setting key) or after <see cref="Reload"/>
+    /// (with null) so open editors and tool windows apply changes immediately.</summary>
+    public event EventHandler<string?>? Changed;
 
     public void Reload()
     {
         using var lease = OpenLock();
         _values = ReadOverrides();
+        Changed?.Invoke(this, null);
     }
 
     public T Get<T>(Setting<T> setting) => Get(_values, setting);
@@ -93,6 +103,7 @@ public sealed class SettingsStore
             File.Delete(temporary);
         }
         _values = overrides;
+        Changed?.Invoke(this, setting.Key);
     }
 
     private FileStream OpenLock()
