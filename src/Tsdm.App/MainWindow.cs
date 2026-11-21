@@ -567,7 +567,7 @@ public sealed class MainWindow : Window
                 }
                 pending = session;
                 return true;
-            }, history: history, passwordStore: _passwordStore).ShowDialog<bool>(this);
+            }, history: history, passwordStore: _passwordStore, settings: settings ?? app?.Settings).ShowDialog<bool>(this);
             if (pending is null)
                 return;
             if (!connected)
@@ -611,7 +611,7 @@ public sealed class MainWindow : Window
                 }
                 attached = session;
                 return true;
-            }, history: history, passwordStore: _passwordStore).ShowDialog<bool>(this);
+            }, history: history, passwordStore: _passwordStore, settings: settings ?? app?.Settings).ShowDialog<bool>(this);
             if (!connected && attached is not null)
             {
                 await DisposeQuietlyAsync(attached);

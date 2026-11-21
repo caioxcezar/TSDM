@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -22,7 +23,8 @@ internal sealed class ConnectDialog : Window
 
     public ConnectDialog(Localizer language,
         Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>> openConnection,
-        ConnectionHistory? history = null, IConnectionPasswordStore? passwordStore = null)
+        ConnectionHistory? history = null, IConnectionPasswordStore? passwordStore = null,
+        SettingsStore? settings = null)
     {
         Bind(TitleProperty, LocExtension.Bind(language, "ConnectDialogTitle"));
         Width = 520;
@@ -110,18 +112,165 @@ internal sealed class ConnectDialog : Window
         UpdateCertificateControls();
 
         var form = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
-        AddRow(serverType, "ConnectionServerType");
-        AddRow(server, "ConnectionServerName");
-        AddRow(authentication, "ConnectionAuthentication");
-        var loginLabel = AddRow(login, "ConnectionLogin");
+        var serverGroup = AddSectionHeader(form, "ConnectionGroupServer");
+        serverGroup.IsVisible = false;
+        AddRow(form, serverType, "ConnectionServerType");
+        AddRow(form, server, "ConnectionServerName");
+        AddRow(form, authentication, "ConnectionAuthentication");
+        var loginLabel = AddRow(form, login, "ConnectionLogin");
         var loginError = new TextBlock { Name = "LoginRequired", IsVisible = false };
         loginError.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ConnectionLoginRequired"));
-        AddRow(loginError);
-        AddRow(password, "ConnectionPassword");
-        AddRow(remember);
-        AddRow(encryption, "ConnectionEncryption");
-        AddRow(trust);
-        AddRow(host, "ConnectionCertificateHost");
+        AddRow(form, loginError);
+        AddRow(form, password, "ConnectionPassword");
+        AddRow(form, remember);
+        var securityGroup = AddSectionHeader(form, "ConnectionGroupSecurity");
+        securityGroup.IsVisible = false;
+        AddRow(form, encryption, "ConnectionEncryption");
+        AddRow(form, trust);
+        AddRow(form, host, "ConnectionCertificateHost");
+
+        // Connection Properties tab (DLG-001 §4, §5).
+        var databasePrompt = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        databasePrompt.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ConnectionDatabasePrompt"));
+        var connectToDatabase = new TextBox
+        {
+            Name = "ConnectToDatabase",
+            Text = language["ConnectionDefaultValue"]
+        };
+        var databaseChoices = new ListBox { Name = "DatabaseChoices", MaxHeight = 200 };
+        databaseChoices.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionDatabaseHistory"));
+        var databaseDropDown = new Popup
+        {
+            PlacementTarget = connectToDatabase,
+            IsLightDismissEnabled = true,
+            ShouldUseOverlayLayer = true,
+            Child = databaseChoices
+        };
+        var databaseButton = new Button
+        {
+            Name = "ShowDatabaseChoices",
+            Content = new PathIcon { Data = Geometry.Parse("M 0,0 L 4,4 L 8,0"), Width = 10, Height = 6 }
+        };
+        databaseButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionDatabaseHistory"));
+        connectToDatabase.InnerRightContent = new Panel { Children = { databaseButton, databaseDropDown } };
+
+        var networkProtocol = new ComboBox { Name = "NetworkProtocol" };
+        var defaultProtocolChoice = AddChoice(networkProtocol, "ConnectionDefaultValue");
+        defaultProtocolChoice.Tag = ConnectionNetworkProtocol.Default;
+        AddChoice(networkProtocol, "ConnectionProtocolTcpIp").Tag = ConnectionNetworkProtocol.TcpIp;
+        networkProtocol.SelectedItem = defaultProtocolChoice;
+
+        var packetSize = CreateIntegerSpinBox("NetworkPacketSize", ConnectionProfile.MinimumPacketSize,
+            ConnectionProfile.MaximumPacketSize, ConnectionProfile.DefaultPacketSize);
+        var connectionTimeout = CreateIntegerSpinBox("ConnectionTimeout", ConnectionProfile.MinimumTimeoutSeconds,
+            ConnectionProfile.MaximumTimeoutSeconds, ConnectionProfile.DefaultConnectionTimeoutSeconds);
+        var executionTimeout = CreateIntegerSpinBox("ExecutionTimeout", ConnectionProfile.MinimumTimeoutSeconds,
+            ConnectionProfile.MaximumTimeoutSeconds, ConnectionProfile.DefaultExecutionTimeoutSeconds);
+
+        var useCustomColor = new CheckBox { Name = "UseCustomColor", VerticalAlignment = VerticalAlignment.Center };
+        useCustomColor.Bind(ContentProperty, LocExtension.Bind(language, "ConnectionUseCustomColor"));
+        var selectCustomColor = CreateButton("SelectCustomColor", "ConnectionSelectColor");
+        selectCustomColor.IsEnabled = false;
+        var customColorPreview = new Border
+        {
+            Name = "CustomColorPreview",
+            Classes = { "connectionColorSwatch" }
+        };
+        useCustomColor.IsCheckedChanged += (_, _) => selectCustomColor.IsEnabled = useCustomColor.IsChecked == true;
+
+        var resetAll = CreateButton("ResetAll", "ConnectionResetAll");
+        resetAll.HorizontalAlignment = HorizontalAlignment.Right;
+
+        var propertiesGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        AddRow(propertiesGrid, connectToDatabase, "ConnectionConnectToDatabase");
+        AddSectionHeader(propertiesGrid, "ConnectionGroupNetwork");
+        AddRow(propertiesGrid, networkProtocol, "ConnectionNetworkProtocol");
+        AddNumericRow(propertiesGrid, packetSize, "ConnectionNetworkPacketSize", "ConnectionUnitBytes");
+        AddSectionHeader(propertiesGrid, "ConnectionGroupConnection");
+        AddNumericRow(propertiesGrid, connectionTimeout, "ConnectionTimeout", "ConnectionUnitSeconds");
+        AddNumericRow(propertiesGrid, executionTimeout, "ConnectionExecutionTimeout", "ConnectionUnitSeconds");
+        var colorRow = propertiesGrid.RowDefinitions.Count;
+        propertiesGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        useCustomColor.Margin = new Thickness(0, 4, 16, 2);
+        Grid.SetRow(useCustomColor, colorRow);
+        propertiesGrid.Children.Add(useCustomColor);
+        var colorControls = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Margin = new Thickness(0, 4, 0, 2),
+            Children = { selectCustomColor, customColorPreview }
+        };
+        Grid.SetRow(colorControls, colorRow);
+        Grid.SetColumn(colorControls, 1);
+        propertiesGrid.Children.Add(colorControls);
+
+        var propertiesPage = new DockPanel { LastChildFill = false };
+        var propertiesTop = new StackPanel
+        {
+            Spacing = 8,
+            Children = { databasePrompt, propertiesGrid }
+        };
+        DockPanel.SetDock(propertiesTop, Avalonia.Controls.Dock.Top);
+        propertiesPage.Children.Add(propertiesTop);
+        resetAll.Margin = new Thickness(0, 8, 0, 0);
+        DockPanel.SetDock(resetAll, Avalonia.Controls.Dock.Bottom);
+        propertiesPage.Children.Add(resetAll);
+
+        // Always Encrypted tab (C-12 enables and wires to SqlClient).
+        var enableAlwaysEncrypted = new CheckBox { Name = "EnableAlwaysEncrypted", IsEnabled = false };
+        enableAlwaysEncrypted.Bind(ContentProperty, LocExtension.Bind(language, "ConnectionEnableAlwaysEncrypted"));
+        var enableSecureEnclaves = new CheckBox { Name = "EnableSecureEnclaves", IsEnabled = false };
+        enableSecureEnclaves.Bind(ContentProperty, LocExtension.Bind(language, "ConnectionEnableSecureEnclaves"));
+        var attestationProtocol = new ComboBox { Name = "AttestationProtocol", IsEnabled = false };
+        AddChoice(attestationProtocol, "ConnectionAttestationHostGuardian");
+        AddChoice(attestationProtocol, "ConnectionAttestationAzure");
+        AddChoice(attestationProtocol, "ConnectionAttestationNone");
+        attestationProtocol.SelectedIndex = 0;
+        var attestationUrl = new TextBox { Name = "AttestationUrl", IsEnabled = false };
+        var attestationGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        AddSectionHeader(attestationGrid, "ConnectionGroupEnclaveAttestation");
+        AddRow(attestationGrid, attestationProtocol, "ConnectionAttestationProtocol");
+        AddRow(attestationGrid, attestationUrl, "ConnectionAttestationUrl");
+        var alwaysEncryptedPage = new StackPanel
+        {
+            Spacing = 8,
+            Children = { enableAlwaysEncrypted, enableSecureEnclaves, attestationGrid }
+        };
+
+        // Additional Connection Parameters tab (C-08 enables and wires to SqlClient).
+        var additionalPrompt = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        additionalPrompt.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ConnectionAdditionalParametersPrompt"));
+        var additionalParameters = new TextBox
+        {
+            Name = "AdditionalConnectionParameters",
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            MinHeight = 140,
+            IsEnabled = false
+        };
+        additionalParameters.Bind(AutomationProperties.NameProperty,
+            LocExtension.Bind(language, "ConnectionAdditionalParametersName"));
+        var additionalNote = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        additionalNote.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ConnectionAdditionalParametersNote"));
+        var additionalParametersPage = new StackPanel
+        {
+            Spacing = 8,
+            Children = { additionalPrompt, additionalParameters, additionalNote }
+        };
+
+        var loginTab = CreateTab("LoginTab", "ConnectionTabLogin");
+        var propertiesTab = CreateTab("ConnectionPropertiesTab", "ConnectionTabProperties", propertiesPage);
+        var alwaysEncryptedTab = CreateTab("AlwaysEncryptedTab", "ConnectionTabAlwaysEncrypted", alwaysEncryptedPage);
+        var additionalParametersTab = CreateTab("AdditionalConnectionParametersTab",
+            "ConnectionTabAdditionalParameters", additionalParametersPage);
+        var optionsTabs = new TabControl
+        {
+            Name = "ConnectionOptionsTabs",
+            Classes = { "connectOptionsTabs" },
+            MinHeight = 330,
+            Items = { loginTab, propertiesTab, alwaysEncryptedTab, additionalParametersTab }
+        };
 
         var connect = CreateButton("Connect", "ConnectionConnect");
         connect.IsDefault = true;
@@ -139,7 +288,6 @@ internal sealed class ConnectDialog : Window
         var help = CreateButton("Help", "ConnectionHelp");
         help.Click += async (_, _) => await Launcher.LaunchUriAsync(HelpUri);
         var options = CreateButton("Options", "ConnectionOptions");
-        options.IsEnabled = false;
         var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         var secondaryActions = new StackPanel
         {
@@ -177,13 +325,183 @@ internal sealed class ConnectDialog : Window
             IsVisible = false
         };
         deviceCode.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionEntraDeviceCode"));
+        var formHost = new Decorator { Child = form };
         var body = new StackPanel
         {
             Margin = new Thickness(24),
             Spacing = 12,
-            Children = { banner, form, deviceCode, footer }
+            Children = { banner, formHost, deviceCode, footer }
         };
         Content = body;
+
+        var optionsExpanded = false;
+        void SetOptionsExpanded(bool expanded, bool persist)
+        {
+            if (expanded == optionsExpanded)
+                return;
+
+            optionsExpanded = expanded;
+            Width = expanded ? 550 : 520;
+            options.Bind(ContentProperty, LocExtension.Bind(language,
+                expanded ? "ConnectionOptionsExpanded" : "ConnectionOptions"));
+            serverGroup.IsVisible = expanded;
+            securityGroup.IsVisible = expanded;
+            if (expanded)
+            {
+                formHost.Child = null;
+                loginTab.Content = form;
+                optionsTabs.SelectedIndex = 0;
+                formHost.Child = optionsTabs;
+            }
+            else
+            {
+                optionsTabs.SelectedIndex = 0;
+                formHost.Child = null;
+                loginTab.Content = null;
+                formHost.Child = form;
+            }
+
+            if (persist && settings != null)
+            {
+                try
+                {
+                    settings.Set(SettingsStore.ConnectDialogOptionsExpanded, expanded);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Console.Error.WriteLine(language.Format("ConnectionOptionsSaveError", ex.Message));
+                }
+            }
+        }
+
+        options.Click += (_, _) => SetOptionsExpanded(!optionsExpanded, persist: true);
+        if (settings?.Get(SettingsStore.ConnectDialogOptionsExpanded) == true)
+            SetOptionsExpanded(true, persist: false);
+
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.O && e.KeyModifiers == KeyModifiers.Alt &&
+                secondaryActions.IsVisible && options.IsEffectivelyEnabled)
+            {
+                SetOptionsExpanded(!optionsExpanded, persist: true);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Tab && optionsExpanded && optionsTabs.IsEffectivelyEnabled &&
+                e.KeyModifiers is KeyModifiers.Control or (KeyModifiers.Control | KeyModifiers.Shift))
+            {
+                var count = optionsTabs.Items.Count;
+                var delta = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1;
+                optionsTabs.SelectedIndex = (optionsTabs.SelectedIndex + delta + count) % count;
+                e.Handled = true;
+            }
+        }, RoutingStrategies.Tunnel);
+
+        void ResetConnectionProperties()
+        {
+            connectToDatabase.Text = language["ConnectionDefaultValue"];
+            networkProtocol.SelectedItem = defaultProtocolChoice;
+            SetInteger(packetSize, ConnectionProfile.DefaultPacketSize);
+            SetInteger(connectionTimeout, ConnectionProfile.DefaultConnectionTimeoutSeconds);
+            SetInteger(executionTimeout, ConnectionProfile.DefaultExecutionTimeoutSeconds);
+            useCustomColor.IsChecked = false;
+        }
+
+        resetAll.Click += (_, _) => ResetConnectionProperties();
+
+        var sessionDatabases = new List<string>();
+        void RememberTypedDatabase(string database)
+        {
+            var normalized = ConnectionProfile.NormalizeDatabase(database, language["ConnectionDefaultValue"]);
+            if (normalized.Length == 0)
+                return;
+            sessionDatabases.RemoveAll(existing => string.Equals(existing, normalized, StringComparison.OrdinalIgnoreCase));
+            sessionDatabases.Insert(0, normalized);
+        }
+
+        databaseButton.Click += (_, _) => ShowDatabaseChoices();
+        databaseDropDown.Opened += (_, _) => Dispatcher.UIThread.Post(FocusDatabaseSelection, DispatcherPriority.Loaded);
+        connectToDatabase.GotFocus += (_, _) =>
+        {
+            if (string.Equals(connectToDatabase.Text, language["ConnectionDefaultValue"], StringComparison.OrdinalIgnoreCase))
+                connectToDatabase.SelectAll();
+        };
+        connectToDatabase.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.F4 || (e.Key == Key.Down && e.KeyModifiers == KeyModifiers.Alt))
+            {
+                ShowDatabaseChoices();
+                e.Handled = true;
+            }
+        }, RoutingStrategies.Tunnel);
+        databaseChoices.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            switch (e.Key)
+            {
+                case Key.Enter when databaseChoices.SelectedItem is ListBoxItem { Content: string chosen }:
+                    connectToDatabase.Text = chosen;
+                    CloseDatabaseChoices();
+                    break;
+                case Key.Escape:
+                case Key.F4:
+                    CloseDatabaseChoices();
+                    break;
+                default:
+                    return;
+            }
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+
+        void ShowDatabaseChoices()
+        {
+            if (databaseDropDown.IsOpen)
+            {
+                CloseDatabaseChoices();
+                return;
+            }
+
+            databaseChoices.Items.Clear();
+            var defaultLabel = language["ConnectionDefaultValue"];
+            var choices = new List<string> { defaultLabel };
+            foreach (var name in sessionDatabases.Concat(history?.RecentDatabases ?? []))
+            {
+                if (!choices.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    choices.Add(name);
+            }
+            var current = connectToDatabase.Text?.Trim() ?? "";
+            var selectedIndex = 0;
+            for (var i = 0; i < choices.Count; i++)
+            {
+                var choice = choices[i];
+                if (string.Equals(choice, current, StringComparison.OrdinalIgnoreCase))
+                    selectedIndex = i;
+                var item = new ListBoxItem { Content = choice };
+                item.Tapped += (_, _) =>
+                {
+                    connectToDatabase.Text = choice;
+                    CloseDatabaseChoices();
+                };
+                databaseChoices.Items.Add(item);
+            }
+            databaseChoices.SelectedIndex = selectedIndex;
+            databaseDropDown.Width = connectToDatabase.Bounds.Width;
+            databaseDropDown.IsOpen = true;
+        }
+
+        void FocusDatabaseSelection()
+        {
+            if (databaseDropDown.IsOpen && databaseChoices.SelectedItem is ListBoxItem selected)
+                selected.Focus();
+        }
+
+        void CloseDatabaseChoices()
+        {
+            databaseDropDown.IsOpen = false;
+            connectToDatabase.Focus();
+        }
+
+        ConnectionNetworkProtocol SelectedNetworkProtocol() =>
+            networkProtocol.SelectedItem is ComboBoxItem { Tag: ConnectionNetworkProtocol protocol }
+                ? protocol : ConnectionNetworkProtocol.Default;
 
         ConnectionAuthentication? SelectedAuthentication() =>
             (authentication.SelectedItem as ComboBoxItem)?.Tag as ConnectionAuthentication?;
@@ -460,6 +778,14 @@ internal sealed class ConnectDialog : Window
                 .First(item => Equals(item.Tag, profile.Encryption));
             trust.IsChecked = profile.Encryption != ConnectionEncryption.Strict && profile.TrustServerCertificate;
             host.Text = profile.HostNameInCertificate;
+            var database = ConnectionProfile.NormalizeDatabase(profile.Database);
+            connectToDatabase.Text = database.Length == 0 ? language["ConnectionDefaultValue"] : database;
+            networkProtocol.SelectedItem = networkProtocol.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item => Equals(item.Tag, profile.NetworkProtocol)) ?? defaultProtocolChoice;
+            SetInteger(packetSize, ConnectionProfile.NormalizePacketSize(profile.PacketSize));
+            SetInteger(connectionTimeout, ConnectionProfile.NormalizeTimeout(profile.ConnectionTimeoutSeconds));
+            SetInteger(executionTimeout, ConnectionProfile.NormalizeTimeout(profile.ExecutionTimeoutSeconds));
+            useCustomColor.IsChecked = false;
             updatingIdentity = false;
             if (CurrentPasswordKey() == passwordKey)
                 LoadPassword();
@@ -475,6 +801,8 @@ internal sealed class ConnectDialog : Window
 
             if (mode == ConnectionAuthentication.SqlLogin && string.IsNullOrWhiteSpace(login.Text))
             {
+                if (optionsExpanded)
+                    optionsTabs.SelectedIndex = 0;
                 loginError.IsVisible = true;
                 login.Focus();
                 return;
@@ -482,6 +810,8 @@ internal sealed class ConnectDialog : Window
 
             var userName = LoginName(mode);
             var serverName = server.Text!.Trim();
+            var databaseName = ConnectionProfile.NormalizeDatabase(connectToDatabase.Text, language["ConnectionDefaultValue"]);
+            RememberTypedDatabase(databaseName);
             var defaults = recalled != null && string.Equals(recalled.Server, serverName, StringComparison.OrdinalIgnoreCase)
                 ? recalled : new ConnectionProfile(serverName, "");
             var profile = defaults with
@@ -491,7 +821,15 @@ internal sealed class ConnectDialog : Window
                 Authentication = mode,
                 Encryption = SelectedEncryption(),
                 TrustServerCertificate = trust.IsChecked == true,
-                HostNameInCertificate = host.IsEnabled ? host.Text?.Trim() ?? "" : ""
+                HostNameInCertificate = host.IsEnabled ? host.Text?.Trim() ?? "" : "",
+                Database = databaseName,
+                NetworkProtocol = SelectedNetworkProtocol(),
+                PacketSize = ReadInteger(packetSize, ConnectionProfile.DefaultPacketSize,
+                    ConnectionProfile.MinimumPacketSize, ConnectionProfile.MaximumPacketSize),
+                ConnectionTimeoutSeconds = ReadInteger(connectionTimeout, ConnectionProfile.DefaultConnectionTimeoutSeconds,
+                    ConnectionProfile.MinimumTimeoutSeconds, ConnectionProfile.MaximumTimeoutSeconds),
+                ExecutionTimeoutSeconds = ReadInteger(executionTimeout, ConnectionProfile.DefaultExecutionTimeoutSeconds,
+                    ConnectionProfile.MinimumTimeoutSeconds, ConnectionProfile.MaximumTimeoutSeconds)
             };
             var submittedPassword = AcceptsPassword(mode) ? password.Text ?? "" : "";
             var rememberPassword = remember.IsChecked == true;
@@ -525,8 +863,12 @@ internal sealed class ConnectDialog : Window
                 else
                 {
                     SetBusy(false);
-                    if (IsVisible)
-                        focusAfterAttempt?.Focus();
+                    if (IsVisible && focusAfterAttempt != null)
+                    {
+                        if (optionsExpanded && (focusAfterAttempt == server || focusAfterAttempt == password))
+                            optionsTabs.SelectedIndex = 0;
+                        focusAfterAttempt.Focus();
+                    }
                 }
             }
 
@@ -534,7 +876,7 @@ internal sealed class ConnectDialog : Window
 
             void SetBusy(bool busy)
             {
-                form.IsEnabled = !busy;
+                formHost.IsEnabled = !busy;
                 secondaryActions.IsVisible = !busy;
                 progress.IsVisible = busy;
                 if (busy)
@@ -669,15 +1011,40 @@ internal sealed class ConnectDialog : Window
             return prompt.ShowDialog<bool>(this);
         }
 
-        TextBlock? AddRow(Control input, string? labelKey = null)
+        Grid AddSectionHeader(Grid target, string labelKey)
         {
-            var row = form.RowDefinitions.Count;
-            form.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var row = target.RowDefinitions.Count;
+            target.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var title = new TextBlock
+            {
+                FontWeight = FontWeight.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            title.Bind(TextBlock.TextProperty, LocExtension.Bind(language, labelKey));
+            var rule = new Border { Classes = { "connectionSectionRule" } };
+            Grid.SetColumn(rule, 1);
+            var header = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+                Margin = new Thickness(0, row == 0 ? 0 : 8, 0, 4),
+                Children = { title, rule }
+            };
+            Grid.SetRow(header, row);
+            Grid.SetColumnSpan(header, 2);
+            target.Children.Add(header);
+            return header;
+        }
+
+        TextBlock? AddRow(Grid target, Control input, string? labelKey = null)
+        {
+            var row = target.RowDefinitions.Count;
+            target.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             Grid.SetRow(input, row);
             Grid.SetColumn(input, 1);
             input.Margin = new Thickness(0, 2);
             input.HorizontalAlignment = HorizontalAlignment.Stretch;
-            form.Children.Add(input);
+            target.Children.Add(input);
             if (labelKey == null)
                 return null;
 
@@ -689,8 +1056,77 @@ internal sealed class ConnectDialog : Window
             };
             label.Bind(TextBlock.TextProperty, LocExtension.Bind(language, labelKey));
             Grid.SetRow(label, row);
-            form.Children.Add(label);
+            target.Children.Add(label);
             return label;
+        }
+
+        void AddNumericRow(Grid target, NumericUpDown input, string labelKey, string unitKey)
+        {
+            input.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, labelKey));
+            var unit = new TextBlock
+            {
+                MinWidth = 52,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            unit.Bind(TextBlock.TextProperty, LocExtension.Bind(language, unitKey));
+            Grid.SetColumn(unit, 1);
+            var field = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                Children = { input, unit }
+            };
+            var row = target.RowDefinitions.Count;
+            target.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            Grid.SetRow(field, row);
+            Grid.SetColumn(field, 1);
+            field.Margin = new Thickness(0, 2);
+            target.Children.Add(field);
+
+            var label = new TextBlock
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 16, 0)
+            };
+            label.Bind(TextBlock.TextProperty, LocExtension.Bind(language, labelKey));
+            Grid.SetRow(label, row);
+            target.Children.Add(label);
+        }
+
+        NumericUpDown CreateIntegerSpinBox(string name, int minimum, int maximum, int initialValue) => new()
+        {
+            Name = name,
+            Minimum = minimum,
+            Maximum = maximum,
+            Value = initialValue,
+            Increment = 1,
+            FormatString = "0",
+            ParsingNumberStyle = NumberStyles.Integer,
+            ClipValueToMinMax = true,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+
+        static void SetInteger(NumericUpDown input, int value)
+        {
+            input.Value = value;
+            input.Text = value.ToString(CultureInfo.CurrentCulture);
+        }
+
+        static int ReadInteger(NumericUpDown input, int fallback, int minimum, int maximum)
+        {
+            if (!string.IsNullOrWhiteSpace(input.Text) &&
+                int.TryParse(input.Text.Trim(), NumberStyles.Integer, CultureInfo.CurrentCulture, out var parsed))
+                return Math.Clamp(parsed, minimum, maximum);
+            if (input.Value is { } value)
+                return (int)Math.Clamp(Math.Truncate(value), minimum, maximum);
+            return fallback;
+        }
+
+        TabItem CreateTab(string name, string headerKey, object? content = null)
+        {
+            var tab = new TabItem { Name = name, Content = content };
+            tab.Bind(HeaderedContentControl.HeaderProperty, LocExtension.Bind(language, headerKey));
+            return tab;
         }
 
         ComboBoxItem AddChoice(ComboBox box, string key)

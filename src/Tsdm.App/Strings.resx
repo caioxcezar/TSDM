@@ -570,6 +570,146 @@
     <value>Options &gt;&gt;</value>
     <comment>Button label in collapsed state. Preserve the two chevrons.</comment>
   </data>
+  <data name="ConnectionOptionsExpanded" xml:space="preserve">
+    <value>Options &lt;&lt;</value>
+    <comment>Button label in expanded state. Preserve the two chevrons.</comment>
+  </data>
+  <data name="ConnectionOptionsSaveError" xml:space="preserve">
+    <value>Could not save connection dialog options state: {0}</value>
+    <comment>Diagnostic when persisting the Connect dialog expanded state fails. {0} is the system error.</comment>
+  </data>
+  <data name="ConnectionTabLogin" xml:space="preserve">
+    <value>Login</value>
+    <comment>First tab in the expanded Connect to Server dialog.</comment>
+  </data>
+  <data name="ConnectionTabProperties" xml:space="preserve">
+    <value>Connection Properties</value>
+    <comment>Second tab in the expanded Connect to Server dialog.</comment>
+  </data>
+  <data name="ConnectionTabAlwaysEncrypted" xml:space="preserve">
+    <value>Always Encrypted</value>
+    <comment>Third tab in the expanded Connect to Server dialog.</comment>
+  </data>
+  <data name="ConnectionTabAdditionalParameters" xml:space="preserve">
+    <value>Additional Connection Parameters</value>
+    <comment>Fourth tab in the expanded Connect to Server dialog.</comment>
+  </data>
+  <data name="ConnectionGroupServer" xml:space="preserve">
+    <value>Server</value>
+    <comment>Group heading above server and login controls on the Login tab.</comment>
+  </data>
+  <data name="ConnectionGroupSecurity" xml:space="preserve">
+    <value>Connection Security</value>
+    <comment>Group heading above encryption and certificate controls on the Login tab.</comment>
+  </data>
+  <data name="ConnectionDatabasePrompt" xml:space="preserve">
+    <value>Type or select the name of the database for the connection.</value>
+    <comment>Prompt above the Connect to database field on the Connection Properties tab.</comment>
+  </data>
+  <data name="ConnectionConnectToDatabase" xml:space="preserve">
+    <value>Connect to database:</value>
+    <comment>Label for the target database field on the Connection Properties tab.</comment>
+  </data>
+  <data name="ConnectionDefaultValue" xml:space="preserve">
+    <value>&lt;default&gt;</value>
+    <comment>Placeholder option representing the default database or network protocol in the Connect to Server dialog.</comment>
+  </data>
+  <data name="ConnectionDatabaseHistory" xml:space="preserve">
+    <value>Database choices</value>
+    <comment>Accessible name for the Connect to database drop-down list and toggle button.</comment>
+  </data>
+  <data name="ConnectionGroupNetwork" xml:space="preserve">
+    <value>Network</value>
+    <comment>Group heading above network protocol and packet size on the Connection Properties tab.</comment>
+  </data>
+  <data name="ConnectionNetworkProtocol" xml:space="preserve">
+    <value>Network protocol:</value>
+    <comment>Label for the network protocol drop-down on the Connection Properties tab.</comment>
+  </data>
+  <data name="ConnectionProtocolTcpIp" xml:space="preserve">
+    <value>TCP/IP</value>
+    <comment>TCP/IP option in the Network protocol drop-down.</comment>
+  </data>
+  <data name="ConnectionNetworkPacketSize" xml:space="preserve">
+    <value>Network packet size:</value>
+    <comment>Label for the TDS network packet size spin box.</comment>
+  </data>
+  <data name="ConnectionUnitBytes" xml:space="preserve">
+    <value>bytes</value>
+    <comment>Unit label beside Network packet size.</comment>
+  </data>
+  <data name="ConnectionGroupConnection" xml:space="preserve">
+    <value>Connection</value>
+    <comment>Group heading above timeout and color controls on the Connection Properties tab.</comment>
+  </data>
+  <data name="ConnectionTimeout" xml:space="preserve">
+    <value>Connection time-out:</value>
+    <comment>Label for the connection timeout spin box.</comment>
+  </data>
+  <data name="ConnectionExecutionTimeout" xml:space="preserve">
+    <value>Execution time-out:</value>
+    <comment>Label for the query execution timeout spin box.</comment>
+  </data>
+  <data name="ConnectionUnitSeconds" xml:space="preserve">
+    <value>seconds</value>
+    <comment>Unit label beside connection and execution timeout spin boxes.</comment>
+  </data>
+  <data name="ConnectionUseCustomColor" xml:space="preserve">
+    <value>Use custom color:</value>
+    <comment>Check box enabling a custom status bar color for this connection.</comment>
+  </data>
+  <data name="ConnectionSelectColor" xml:space="preserve">
+    <value>Select...</value>
+    <comment>Button opening the custom connection color picker.</comment>
+  </data>
+  <data name="ConnectionResetAll" xml:space="preserve">
+    <value>Reset All</value>
+    <comment>Button restoring all Connection Properties tab fields to defaults.</comment>
+  </data>
+  <data name="ConnectionEnableAlwaysEncrypted" xml:space="preserve">
+    <value>Enable Always Encrypted (column encryption)</value>
+    <comment>Check box on the Always Encrypted tab.</comment>
+  </data>
+  <data name="ConnectionEnableSecureEnclaves" xml:space="preserve">
+    <value>Enable secure enclaves</value>
+    <comment>Check box enabling secure enclaves on the Always Encrypted tab.</comment>
+  </data>
+  <data name="ConnectionGroupEnclaveAttestation" xml:space="preserve">
+    <value>Enclave attestation</value>
+    <comment>Group heading on the Always Encrypted tab.</comment>
+  </data>
+  <data name="ConnectionAttestationProtocol" xml:space="preserve">
+    <value>Protocol:</value>
+    <comment>Label for the enclave attestation protocol drop-down.</comment>
+  </data>
+  <data name="ConnectionAttestationHostGuardian" xml:space="preserve">
+    <value>Host Guardian Service</value>
+    <comment>Host Guardian Service attestation protocol option.</comment>
+  </data>
+  <data name="ConnectionAttestationAzure" xml:space="preserve">
+    <value>Microsoft Azure Attestation</value>
+    <comment>Microsoft Azure Attestation protocol option.</comment>
+  </data>
+  <data name="ConnectionAttestationNone" xml:space="preserve">
+    <value>None</value>
+    <comment>No enclave attestation protocol option.</comment>
+  </data>
+  <data name="ConnectionAttestationUrl" xml:space="preserve">
+    <value>URL:</value>
+    <comment>Label for the enclave attestation URL field.</comment>
+  </data>
+  <data name="ConnectionAdditionalParametersPrompt" xml:space="preserve">
+    <value>Enter additional connection string parameters (will be sent in clear text):</value>
+    <comment>Prompt above the text box on the Additional Connection Parameters tab.</comment>
+  </data>
+  <data name="ConnectionAdditionalParametersNote" xml:space="preserve">
+    <value>(Note: Connection string parameters override graphical selections on other panels)</value>
+    <comment>Note below the text box on the Additional Connection Parameters tab.</comment>
+  </data>
+  <data name="ConnectionAdditionalParametersName" xml:space="preserve">
+    <value>Additional connection parameters</value>
+    <comment>Accessible name for the Additional Connection Parameters text box.</comment>
+  </data>
   <data name="ConnectionLoginRequired" xml:space="preserve">
     <value>Enter a login.</value>
     <comment>Inline validation for an empty SQL Server login.</comment>

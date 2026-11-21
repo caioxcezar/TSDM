@@ -17,8 +17,9 @@ Encrypted tab. The other Entra methods are Phase 2 (decision of 16 Nov 2026).
 ## 4. Layout
 Modal dialog, not resizable, close button only (title `Connect to Server` with a small
 connection icon). Captured reference size: ≈ 476×510 expanded, ≈ 476×343 collapsed
-(D-CONNECT-CLASSIC, D-CONNECT-CLASSIC-COLLAPSED). TSDM uses 480×520 for the expanded dialog.
-The collapsed form is 520 DIP wide and sizes its height to its content. It shows the server,
+(D-CONNECT-CLASSIC, D-CONNECT-CLASSIC-COLLAPSED). TSDM sizes the expanded dialog to 550 DIP wide
+so all four tab headers fit on one row, and sizes its height to its content. The collapsed form is
+520 DIP wide and sizes its height to its content. It shows the server,
 authentication, credential and connection security fields on one page without a tab strip, followed
 by the dialog actions. The banner places **TSDM** and the subtitle "Database Engine" side by side.
 
