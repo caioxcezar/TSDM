@@ -84,6 +84,13 @@ internal sealed class ResultsPane : DockPanel
     /// <summary>Grids of the current grid-mode run, top to bottom.</summary>
     public IReadOnlyList<ResultGrid> Grids => _gridList;
 
+    /// <summary>"Display JSON in text columns as Hyperlink" for grids added from now on
+    /// (RS-001 §5; QE-008 Grid "JSON as link").</summary>
+    public bool JsonInTextAsLink { get; set; } = SettingsStore.DisplayJsonAsHyperlink.DefaultValue;
+
+    /// <summary>Raised when the user opens a hyperlink cell of any grid (RS-001 §5).</summary>
+    public event EventHandler<CellLinkRequest>? LinkActivated;
+
     /// <summary>Destination the shown results were produced with.</summary>
     public ResultDestination Destination { get; private set; } = ResultDestination.Grid;
 
@@ -109,9 +116,10 @@ internal sealed class ResultsPane : DockPanel
 
     /// <summary>Adds a grid below the existing ones. Grids share the tab height equally; the
     /// stacking rule with splitters is RS-001/R-05.</summary>
-    public ResultGrid AddGrid(IReadOnlyList<string> columns, ResultRowStore store)
+    public ResultGrid AddGrid(IReadOnlyList<string> columns, IReadOnlyList<string> types, ResultRowStore store)
     {
-        var grid = new ResultGrid(_language, columns, store);
+        var grid = new ResultGrid(_language, columns, store, types, JsonInTextAsLink);
+        grid.LinkActivated += (_, request) => LinkActivated?.Invoke(this, request);
         Grid.SetRow(grid, _gridList.Count);
         _grids.RowDefinitions.Add(new RowDefinition(GridLength.Star));
         _grids.Children.Add(grid);
