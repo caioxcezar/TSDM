@@ -55,9 +55,10 @@ public sealed class SecretServicePasswordStore : IConnectionPasswordStore
         {
             if (password is null)
             {
-                var removed = secret_password_clearv_sync(0, attributes, cancellable, out var clearError);
+                secret_password_clearv_sync(0, attributes, cancellable, out var clearError);
+                var succeeded = clearError == 0;
                 FreeError(clearError);
-                return removed != 0;
+                return succeeded;
             }
 
             if (password.Contains('\0', StringComparison.Ordinal))

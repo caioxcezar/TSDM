@@ -207,10 +207,9 @@ internal sealed class ConnectDialog : Window
         ConnectionAuthentication? previousMode = null;
         ConnectionPasswordKey? passwordKey = null;
         CancellationTokenSource? keyringLookup = null;
-        Task<string?>? pendingPassword = null;
+        Task<bool>? keyringAvailability = null;
         bool? keyringAvailable = null;
         string? prefilledPassword = null;
-        var hasRememberedPassword = false;
         var rememberChanges = 0;
         var updatingIdentity = false;
 
@@ -249,7 +248,6 @@ internal sealed class ConnectDialog : Window
             var clearPassword = passwordKey.HasValue && !preserveDraft;
             passwordKey = CurrentPasswordKey();
             prefilledPassword = null;
-            hasRememberedPassword = false;
             remember.IsChecked = false;
             if (clearPassword)
                 password.Text = null;
@@ -259,7 +257,6 @@ internal sealed class ConnectDialog : Window
         async void LoadPassword(bool opening = false)
         {
             keyringLookup?.Cancel();
-            pendingPassword = null;
             if (passwordStore is null || keyringAvailable != true || passwordKey is not { } key)
                 return;
 
@@ -267,17 +264,12 @@ internal sealed class ConnectDialog : Window
             keyringLookup = lookup;
             var draft = password.Text;
             var changesAtLookup = rememberChanges;
-            pendingPassword = passwordStore.ReadAsync(key, lookup.Token);
-            var saved = await pendingPassword;
+            var saved = await passwordStore.ReadAsync(key, lookup.Token);
             if (ReferenceEquals(keyringLookup, lookup))
-            {
                 keyringLookup = null;
-                pendingPassword = null;
-            }
             if (lookup.IsCancellationRequested || !IsVisible || saved is null)
                 return;
 
-            hasRememberedPassword = true;
             if (attempt != null)
                 return;
             if (string.IsNullOrEmpty(draft) && string.IsNullOrEmpty(password.Text))
@@ -363,7 +355,7 @@ internal sealed class ConnectDialog : Window
 
             if (passwordStore is null)
                 return;
-            keyringAvailable = await passwordStore.IsAvailableAsync();
+            keyringAvailable = await (keyringAvailability ??= passwordStore.IsAvailableAsync());
             if (IsVisible)
             {
                 UpdateRemember();
@@ -463,7 +455,6 @@ internal sealed class ConnectDialog : Window
             login.Text = profile.Login;
             password.Text = null;
             prefilledPassword = null;
-            hasRememberedPassword = false;
             remember.IsChecked = false;
             encryption.SelectedItem = encryption.Items.OfType<ComboBoxItem>()
                 .First(item => Equals(item.Tag, profile.Encryption));
@@ -504,9 +495,7 @@ internal sealed class ConnectDialog : Window
             };
             var submittedPassword = AcceptsPassword(mode) ? password.Text ?? "" : "";
             var rememberPassword = remember.IsChecked == true;
-            var submittedKey = keyringAvailable == true ? passwordKey : null;
-            var hadRememberedPassword = hasRememberedPassword;
-            var submittedLookup = pendingPassword;
+            var submittedKey = CurrentPasswordKey();
             using var cancellation = new CancellationTokenSource();
             attempt = cancellation;
             Closed += CancelRequest;
@@ -514,7 +503,10 @@ internal sealed class ConnectDialog : Window
             try
             {
                 SetBusy(true);
-                if (await TryOpen(profile, allowTrustPrompt: true))
+                var persistPassword = passwordStore is not null && submittedKey.HasValue &&
+                    await (keyringAvailability ??= passwordStore.IsAvailableAsync()).WaitAsync(cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                if (await TryOpen(profile, allowTrustPrompt: true, persistPassword))
                     Close();
 
             }
@@ -549,7 +541,7 @@ internal sealed class ConnectDialog : Window
                 UpdateConnect();
             }
 
-            async Task<bool> TryOpen(ConnectionProfile candidate, bool allowTrustPrompt)
+            async Task<bool> TryOpen(ConnectionProfile candidate, bool allowTrustPrompt, bool persistPassword)
             {
                 try
                 {
@@ -558,13 +550,11 @@ internal sealed class ConnectDialog : Window
                     if (!opened || cancellation.IsCancellationRequested || !IsVisible)
                         return false;
                     history?.Record(candidate);
-                    if (passwordStore is not null && submittedKey is { } key)
+                    if (persistPassword && passwordStore is not null && submittedKey is { } key)
                     {
+                        keyringLookup?.Cancel();
                         cancel.IsEnabled = false;
-                        var shouldPersist = rememberPassword || hadRememberedPassword ||
-                            (submittedLookup is not null && await submittedLookup.WaitAsync(cancellation.Token) is not null);
-                        if (shouldPersist && IsVisible && !cancellation.IsCancellationRequested &&
-                            !await passwordStore.SaveAsync(key, rememberPassword ? submittedPassword : null,
+                        if (!await passwordStore.SaveAsync(key, rememberPassword ? submittedPassword : null,
                                 language["ConnectionKeyringItem"]) && IsVisible)
                         {
                             await new ErrorDialog(language["ConnectDialogTitle"],
@@ -604,7 +594,7 @@ internal sealed class ConnectDialog : Window
                         trust.IsChecked = true;
                         SetBusy(true);
                         return await TryOpen(candidate with { TrustServerCertificate = true, HostNameInCertificate = "" },
-                            allowTrustPrompt: false);
+                            allowTrustPrompt: false, persistPassword);
                     }
                     return false;
                 }

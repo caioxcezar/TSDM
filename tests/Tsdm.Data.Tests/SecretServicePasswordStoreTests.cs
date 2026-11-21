@@ -30,6 +30,7 @@ public sealed class SecretServicePasswordStoreTests
             Assert.Null(await store.ReadAsync(otherServer, CancellationToken.None));
             Assert.True(await store.SaveAsync(sql, null, label));
             Assert.Null(await store.ReadAsync(sql, CancellationToken.None));
+            Assert.True(await store.SaveAsync(sql, null, label));
             Assert.Equal("entra-fixture", await store.ReadAsync(entra, CancellationToken.None));
         }
         finally
