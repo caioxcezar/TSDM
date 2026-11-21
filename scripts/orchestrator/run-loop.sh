@@ -30,7 +30,7 @@ run_agent() {
   local log_file="$3"
 
   echo "[$(date '+%H:%M:%S')] Iniciando agente ($role)..."
-  agy "$prompt" 2>&1 | tee "$log_file"
+  agy -p "$prompt" 2>&1 | tee "$log_file"
   local exit_code=${PIPESTATUS[0]}
   echo "[$(date '+%H:%M:%S')] Agente ($role) finalizado (exit=$exit_code)."
   return $exit_code
