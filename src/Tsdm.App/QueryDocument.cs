@@ -24,6 +24,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private int _number;
     private bool _flushPending;
     private bool _hasRun;
+    private bool _connecting;
+    private Func<Task<IQuerySession?>> _connect = () => Task.FromResult<IQuerySession?>(null);
     private CancellationTokenSource? _execution;
     private Task _running = Task.CompletedTask;
     private Action _refreshCommands = () => { };
@@ -44,10 +46,15 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     /// <summary>File-name part of the tab title (QE-001 §4).</summary>
     internal string FileName => _file?.Name ?? language.Format("SqlEditorTab", _number);
 
-    internal void Initialize(int number, CommandScope commands, Action refreshCommands)
+    /// <param name="connect">Shows DLG-001 for this editor and returns the attached session,
+    /// or null when the user cancels.</param>
+    internal void Initialize(int number, CommandScope commands, Action refreshCommands,
+        Func<Task<IQuerySession?>>? connect = null)
     {
         _number = number;
         _refreshCommands = refreshCommands;
+        if (connect != null)
+            _connect = connect;
         tab.SetValue(StateProperty, this);
         language.PropertyChanged += LanguageChanged;
         UpdateTitle();
@@ -55,17 +62,21 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         editor.RegisterCommands(new CommandScope(), commands, refreshCommands);
         commands.Register("SaveDocument", async () => await SaveAsync());
         commands.Register("SaveDocumentAs", async () => await SaveAsync(saveAs: true));
-        commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => Session != null && !IsExecuting);
+        commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => !IsExecuting && !_connecting && !IsClosed);
         commands.Register("ShowResultsPane", () => view.ResultsVisible = !view.ResultsVisible, () => _hasRun);
     }
 
-    /// <summary>Splits the editor text into batches and runs them (QE-003 §7). Selection
-    /// handling belongs to the execute flow (Q-10). The editor stays editable while the
-    /// batches run; they keep the text captured here (QE-002 §7).</summary>
-    internal Task ExecuteAsync()
+    /// <summary>Runs the selection, or the whole text when nothing is selected, batch by batch
+    /// (QE-003 §7). A disconnected editor shows DLG-001 first; canceling it runs nothing. The
+    /// editor stays editable while the batches run; they keep the text captured here (QE-002 §7).
+    /// The returned task completes when the execution has finished.</summary>
+    internal async Task ExecuteAsync()
     {
-        if (Session is not { } current || IsExecuting || IsClosed)
-            return Task.CompletedTask;
+        if (IsExecuting || _connecting || IsClosed)
+            return;
+        var (sql, firstLine) = CaptureText();
+        if (Session == null && !await ConnectAsync())
+            return;
         var run = _gate.Begin();
         var execution = _execution = new CancellationTokenSource();
         IsExecuting = true;
@@ -76,16 +87,53 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         view.Status.Text = language["QueryExecutingStatus"];
         UpdateTitle();
         _refreshCommands();
-        return _running = RunAsync(current, editor.Text, run, execution);
+        await (_running = RunAsync(Session!, sql, firstLine, run, execution));
     }
 
-    private async Task RunAsync(IQuerySession current, string sql, long run, CancellationTokenSource execution)
+    /// <summary>The text Execute sends and the editor line it starts on (QE-003 §7 What text is
+    /// executed). A box selection yields its fragments joined by line breaks.</summary>
+    private (string Text, int FirstLine) CaptureText()
+    {
+        var selection = editor.TextArea.Selection;
+        return selection.IsEmpty
+            ? (editor.Text, 1)
+            : (selection.GetText(), Math.Min(selection.StartPosition.Line, selection.EndPosition.Line));
+    }
+
+    private async Task<bool> ConnectAsync()
+    {
+        _connecting = true;
+        _refreshCommands();
+        IQuerySession? connected;
+        try
+        {
+            connected = await _connect();
+        }
+        finally
+        {
+            _connecting = false;
+            _refreshCommands();
+        }
+        if (connected == null)
+            return false;
+        if (IsClosed)
+        {
+            await connected.DisposeAsync();
+            return false;
+        }
+        Session = connected;
+        UpdateTitle();
+        return true;
+    }
+
+    private async Task RunAsync(IQuerySession current, string sql, int firstLine, long run,
+        CancellationTokenSource execution)
     {
         BatchOutcome outcome;
         try
         {
             outcome = await BatchScriptRunner.RunAsync(current, BatchSplitter.Split(sql), item =>
-                Dispatcher.UIThread.Post(() => Receive(run, item)), cancellationToken: execution.Token);
+                Dispatcher.UIThread.Post(() => Receive(run, item)), firstLine, execution.Token);
         }
         catch (Exception ex) when (ex is DbException or InvalidOperationException)
         {
