@@ -159,6 +159,362 @@ public class ObjectExplorerModelTests
             root.Children.Select(child => child.Text));
     }
 
+    [Fact]
+    public async Task OE001_1_StopBeforeAnyRowArrives_DiscardsStaleRowsAndCompletionKeepsExpanderAndAllowsFreshLoad()
+    {
+        var loader = new ControlledServerConnection(new ServerFacts("srv01", "16.0.4135", "sa"));
+        var model = new ObjectExplorerModel();
+        var (root, _) = model.ConnectServer(loader);
+        var databases = root.Children[0];
+
+        Assert.True(databases.ShowExpander);
+        Assert.False(model.CanStop);
+
+        var firstLoad = model.ExpandNodeAsync(databases);
+        var attempt1 = Assert.Single(loader.Requests);
+        Assert.True(databases.IsLoading);
+        Assert.Equal("Databases (expanding...)", databases.Text);
+        Assert.Empty(databases.Children);
+        Assert.True(databases.ShowExpander);
+        Assert.True(model.CanStop);
+
+        // Stop before any row arrives.
+        model.Stop(databases);
+        Assert.True(attempt1.CancellationToken.IsCancellationRequested);
+        Assert.False(model.CanStop);
+        Assert.Equal(0, model.ActiveLoadCount);
+        Assert.False(databases.IsLoading);
+        Assert.Equal("Databases", databases.Text);
+        Assert.False(databases.IsExpanded);
+        Assert.True(databases.ShowExpander);
+        Assert.False(databases.HasCompletedLoad);
+
+        // Deliver late rows and completion from the stopped load: everything must be discarded.
+        attempt1.Emit(new ObjectExplorerNodeDescriptor("Database:OldDb", "OldDb", ObjectExplorerNodeKind.Database));
+        attempt1.Complete();
+        await firstLoad;
+
+        Assert.Empty(databases.Children);
+        Assert.True(databases.ShowExpander);
+        Assert.False(databases.HasCompletedLoad);
+        Assert.False(model.CanStop);
+        Assert.Equal(0, model.ActiveLoadCount);
+
+        // Expanding again starts a fresh load.
+        var secondLoad = model.ExpandNodeAsync(databases);
+        Assert.Equal(2, loader.Requests.Count);
+        var attempt2 = loader.Requests[1];
+        Assert.True(databases.IsLoading);
+        Assert.True(model.CanStop);
+
+        attempt2.Emit(new ObjectExplorerNodeDescriptor("Database:Sales", "Sales", ObjectExplorerNodeKind.Database));
+        attempt2.Complete();
+        await secondLoad;
+
+        Assert.False(databases.IsLoading);
+        Assert.False(model.CanStop);
+        Assert.True(databases.HasCompletedLoad);
+        Assert.True(databases.ShowExpander);
+        Assert.Equal(["Sales"], databases.Children.Select(child => child.Text));
+    }
+
+    [Fact]
+    public async Task OE001_5_ExpandingDatabasesFirstTimeRunsOneQueryShowsExpandingSuffixWithoutPlaceholder()
+    {
+        var loader = new ControlledServerConnection(new ServerFacts("srv01", "16.0.4135", "sa"));
+        var model = new ObjectExplorerModel();
+        var (root, _) = model.ConnectServer(loader);
+        var databases = root.Children[0];
+
+        var loadTask = model.ExpandNodeAsync(databases);
+
+        var request = Assert.Single(loader.Requests);
+        Assert.Same(databases, request.Node);
+        Assert.Equal("Databases (expanding...)", databases.Text);
+        Assert.Empty(databases.Children);
+        Assert.True(databases.ShowExpander);
+        Assert.True(model.CanStop);
+
+        request.Emit(new ObjectExplorerNodeDescriptor("Database:Sales", "Sales", ObjectExplorerNodeKind.Database));
+        request.Complete();
+        await loadTask;
+
+        Assert.Equal("Databases", databases.Text);
+        Assert.False(model.CanStop);
+        Assert.Equal(["Sales"], databases.Children.Select(child => child.Text));
+
+        // Collapsing and re-expanding reuses the loaded children without running another query.
+        databases.IsExpanded = false;
+        databases.IsExpanded = true;
+        Assert.Single(loader.Requests);
+    }
+
+    [Fact]
+    public async Task OE001_6_StopDuringLongExpansionCancelsQueryAndLeavesPartialList()
+    {
+        var loader = new ControlledServerConnection(new ServerFacts("srv01", "16.0.4135", "sa"));
+        var model = new ObjectExplorerModel();
+        var (root, _) = model.ConnectServer(loader);
+        var databases = root.Children[0];
+
+        var loadTask = model.ExpandNodeAsync(databases);
+        var attempt1 = Assert.Single(loader.Requests);
+
+        attempt1.Emit(new ObjectExplorerNodeDescriptor("Database:Alpha", "Alpha", ObjectExplorerNodeKind.Database));
+        attempt1.Emit(new ObjectExplorerNodeDescriptor("Database:Beta", "Beta", ObjectExplorerNodeKind.Database));
+        Assert.Equal(["Alpha", "Beta"], databases.Children.Select(child => child.Text));
+
+        model.StopAll();
+        Assert.True(attempt1.CancellationToken.IsCancellationRequested);
+        Assert.False(model.CanStop);
+        Assert.False(databases.IsLoading);
+        Assert.Equal("Databases", databases.Text);
+        Assert.True(databases.IsExpanded);
+        Assert.True(databases.HasPartialLoad);
+        Assert.Equal(["Alpha", "Beta"], databases.Children.Select(child => child.Text));
+
+        // Late rows and cancellation/completion from the stopped query are ignored.
+        attempt1.Emit(new ObjectExplorerNodeDescriptor("Database:Late", "Late", ObjectExplorerNodeKind.Database));
+        attempt1.Cancel();
+        await loadTask;
+
+        Assert.Equal(["Alpha", "Beta"], databases.Children.Select(child => child.Text));
+        Assert.False(model.CanStop);
+
+        // Collapsing and re-expanding keeps the partial list until Refresh is used.
+        databases.IsExpanded = false;
+        databases.IsExpanded = true;
+        Assert.Single(loader.Requests);
+        Assert.Equal(["Alpha", "Beta"], databases.Children.Select(child => child.Text));
+
+        // Refresh loads the complete list.
+        var refreshTask = model.RefreshNodeAsync(databases);
+        Assert.Equal(2, loader.Requests.Count);
+        var attempt2 = loader.Requests[1];
+        attempt2.Emit(new ObjectExplorerNodeDescriptor("Database:Alpha", "Alpha", ObjectExplorerNodeKind.Database));
+        attempt2.Emit(new ObjectExplorerNodeDescriptor("Database:Beta", "Beta", ObjectExplorerNodeKind.Database));
+        attempt2.Emit(new ObjectExplorerNodeDescriptor("Database:Gamma", "Gamma", ObjectExplorerNodeKind.Database));
+        attempt2.Complete();
+        await refreshTask;
+
+        Assert.Equal(["Alpha", "Beta", "Gamma"], databases.Children.Select(child => child.Text));
+        Assert.False(databases.HasPartialLoad);
+        Assert.True(databases.HasCompletedLoad);
+    }
+
+    [Fact]
+    public async Task OE001_7_TreeDoesNotReloadAutomaticallyUntilRefreshIsUsed()
+    {
+        var tables = new List<string> { "dbo.Customer" };
+        var server = new DynamicTablesConnection(new ServerFacts("srv01", "16.0.4135", "sa"), tables);
+        var model = new ObjectExplorerModel();
+        var (root, _) = model.ConnectServer(server);
+        var databases = root.Children[0];
+
+        await model.ExpandNodeAsync(databases);
+        var sales = Assert.Single(databases.Children);
+        var tablesFolder = Assert.Single(sales.Children);
+        await model.ExpandNodeAsync(tablesFolder);
+        Assert.Equal(["dbo.Customer"], tablesFolder.Children.Select(child => child.Text));
+
+        // Creating a table in a query editor updates the engine catalog, not the tree.
+        tables.Add("dbo.Orders");
+        tablesFolder.IsExpanded = false;
+        tablesFolder.IsExpanded = true;
+        Assert.Equal(["dbo.Customer"], tablesFolder.Children.Select(child => child.Text));
+
+        // Refresh on Tables reloads the folder and shows the new table.
+        await model.RefreshNodeAsync(tablesFolder);
+        Assert.Equal(["dbo.Customer", "dbo.Orders"], tablesFolder.Children.Select(child => child.Text));
+    }
+
+    [Fact]
+    public async Task OE001_8_RefreshOnFolderReloadsAndKeepsExpandedDescendantsAndSelection()
+    {
+        var tables = new List<string> { "dbo.Customer", "dbo.Order" };
+        var server = new DynamicTablesConnection(new ServerFacts("srv01", "16.0.4135", "sa"), tables, includeArchive: true);
+        var model = new ObjectExplorerModel();
+        var (root, _) = model.ConnectServer(server);
+        var databases = root.Children[0];
+
+        await model.ExpandNodeAsync(databases);
+        var sales = databases.Children.Single(child => child.Text == "Sales");
+        var archive = databases.Children.Single(child => child.Text == "Archive");
+        sales.IsExpanded = true;
+        var salesTables = sales.Children.Single(child => child.Text == "Tables");
+        await model.ExpandNodeAsync(salesTables);
+        Assert.False(archive.IsExpanded);
+
+        // Select a descendant inside Tables, then add a new table and refresh Databases.
+        var customer = salesTables.Children.Single(child => child.Text == "dbo.Customer");
+        model.SelectedNode = customer;
+        tables.Add("dbo.Invoice");
+
+        await model.RefreshNodeAsync(databases);
+
+        var refreshedSales = databases.Children.Single(child => child.Text == "Sales");
+        var refreshedArchive = databases.Children.Single(child => child.Text == "Archive");
+        Assert.True(refreshedSales.IsExpanded);
+        Assert.False(refreshedArchive.IsExpanded);
+
+        var refreshedTables = refreshedSales.Children.Single(child => child.Text == "Tables");
+        Assert.True(refreshedTables.IsExpanded);
+        Assert.Equal(["dbo.Customer", "dbo.Order", "dbo.Invoice"],
+            refreshedTables.Children.Select(child => child.Text));
+        Assert.Same(refreshedTables.Children.Single(child => child.Text == "dbo.Customer"), model.SelectedNode);
+
+        // When the selected node disappears before refresh, selection falls back to the refreshed folder.
+        var order = refreshedTables.Children.Single(child => child.Text == "dbo.Order");
+        model.SelectedNode = order;
+        tables.Remove("dbo.Order");
+
+        await model.RefreshNodeAsync(refreshedTables);
+        Assert.Same(refreshedTables, model.SelectedNode);
+        Assert.Equal(["dbo.Customer", "dbo.Invoice"], refreshedTables.Children.Select(child => child.Text));
+    }
+
+    [Fact]
+    public async Task OE002_1_RefreshDuringDelayedFirstLoad_DiscardsOldLoadAndOnlySuccessfulEmptyLoadRemovesArrow()
+    {
+        var loader = new ControlledServerConnection(new ServerFacts("srv01", "16.0.4135", "sa"));
+        var model = new ObjectExplorerModel();
+        var (root, _) = model.ConnectServer(loader);
+        var databases = root.Children[0];
+
+        // Start delayed first load.
+        var firstLoad = model.ExpandNodeAsync(databases);
+        var oldRequest = Assert.Single(loader.Requests);
+        oldRequest.Emit(new ObjectExplorerNodeDescriptor("Database:StaleEarly", "StaleEarly", ObjectExplorerNodeKind.Database));
+
+        // Refresh supersedes the delayed first load.
+        var refreshLoad = model.RefreshNodeAsync(databases);
+        Assert.Equal(2, loader.Requests.Count);
+        var newRequest = loader.Requests[1];
+        Assert.True(oldRequest.CancellationToken.IsCancellationRequested);
+        Assert.Empty(databases.Children);
+        Assert.True(databases.IsLoading);
+        Assert.True(databases.ShowExpander);
+        Assert.Equal(1, model.ActiveLoadCount);
+
+        // Deliver late children and completion from the old load after Refresh.
+        oldRequest.Emit(new ObjectExplorerNodeDescriptor("Database:StaleLate", "StaleLate", ObjectExplorerNodeKind.Database));
+        oldRequest.Complete();
+        await firstLoad;
+
+        Assert.Empty(databases.Children);
+        Assert.True(databases.IsLoading);
+        Assert.True(databases.ShowExpander);
+        Assert.Equal(1, model.ActiveLoadCount);
+
+        // Now deliver the refreshed children and completion.
+        newRequest.Emit(new ObjectExplorerNodeDescriptor("Database:Fresh", "Fresh", ObjectExplorerNodeKind.Database));
+        newRequest.Complete();
+        await refreshLoad;
+
+        Assert.Equal(["Fresh"], databases.Children.Select(child => child.Text));
+        Assert.True(databases.HasCompletedLoad);
+        Assert.True(databases.ShowExpander);
+        Assert.False(model.CanStop);
+
+        // Now verify only a successful empty current load removes the expand arrow.
+        var security = root.Children[1];
+        Assert.True(security.ShowExpander);
+        var emptyFirst = model.ExpandNodeAsync(security);
+        var emptyOld = loader.Requests[^1];
+        var emptyRefresh = model.RefreshNodeAsync(security);
+        var emptyNew = loader.Requests[^1];
+
+        // Old empty completion must NOT remove the arrow.
+        emptyOld.Complete();
+        await emptyFirst;
+        Assert.True(security.ShowExpander);
+        Assert.True(security.IsLoading);
+        Assert.False(security.HasCompletedLoad);
+
+        // Current load succeeds with zero children: arrow disappears and node collapses.
+        emptyNew.Complete();
+        await emptyRefresh;
+        Assert.Empty(security.Children);
+        Assert.True(security.HasCompletedLoad);
+        Assert.False(security.ShowExpander);
+        Assert.False(security.IsExpanded);
+        Assert.False(model.CanStop);
+    }
+
+    [Fact]
+    public async Task OE001_FailedFirstAttemptRetainsExpanderAndDiscardsStaleErrors()
+    {
+        var loader = new ControlledServerConnection(new ServerFacts("srv01", "16.0.4135", "sa"));
+        var model = new ObjectExplorerModel();
+        var failures = new List<(ObjectExplorerNode Node, Exception Error)>();
+        model.LoadFailed += (node, error) => failures.Add((node, error));
+
+        var (root, _) = model.ConnectServer(loader);
+        var databases = root.Children[0];
+
+        // Failed first attempt keeps the expander arrow so the user can retry.
+        var failedLoad = model.ExpandNodeAsync(databases);
+        loader.Requests[0].Fail(new InvalidOperationException("Temporary network drop"));
+        await failedLoad;
+
+        Assert.Single(failures);
+        Assert.Same(databases, failures[0].Node);
+        Assert.False(databases.HasCompletedLoad);
+        Assert.False(databases.IsExpanded);
+        Assert.True(databases.ShowExpander);
+        Assert.False(model.CanStop);
+
+        // Stopped load that later faults must NOT raise LoadFailed.
+        var stoppedLoad = model.ExpandNodeAsync(databases);
+        var stoppedRequest = loader.Requests[1];
+        model.Stop(databases);
+        stoppedRequest.Fail(new InvalidOperationException("Late failure after stop"));
+        await stoppedLoad;
+
+        Assert.Single(failures);
+        Assert.True(databases.ShowExpander);
+        Assert.False(model.CanStop);
+    }
+
+    [Fact]
+    public async Task OE001_ConcurrentLoadsAndOverflowCapAndDisconnectCleanup()
+    {
+        var loader = new ControlledServerConnection(new ServerFacts("srv01", "16.0.4135", "sa"));
+        var model = new ObjectExplorerModel { MaxChildrenPerFolder = 2 };
+        var (root, _) = model.ConnectServer(loader);
+        var databases = root.Children[0];
+        var security = root.Children[1];
+
+        var dbLoad = model.ExpandNodeAsync(databases);
+        var secLoad = model.ExpandNodeAsync(security);
+        Assert.Equal(2, model.ActiveLoadCount);
+        Assert.True(model.CanStop);
+
+        // Overflow cap shows first N items plus the non-expandable sentinel and cancels the stream.
+        var dbRequest = loader.Requests[0];
+        dbRequest.Emit(new ObjectExplorerNodeDescriptor("Database:One", "One", ObjectExplorerNodeKind.Database));
+        dbRequest.Emit(new ObjectExplorerNodeDescriptor("Database:Two", "Two", ObjectExplorerNodeKind.Database));
+        dbRequest.Emit(new ObjectExplorerNodeDescriptor("Database:Three", "Three", ObjectExplorerNodeKind.Database));
+        Assert.True(dbRequest.CancellationToken.IsCancellationRequested);
+        dbRequest.Cancel();
+        await dbLoad;
+
+        Assert.Equal(["One", "Two", ObjectExplorerModel.DefaultMoreItemsText],
+            databases.Children.Select(child => child.Text));
+        Assert.False(databases.Children[2].ShowExpander);
+        Assert.True(databases.HasCompletedLoad);
+        Assert.Equal(1, model.ActiveLoadCount);
+
+        // Disconnecting cancels remaining loads on the server root and drops ActiveLoadCount to 0.
+        model.SelectedNode = security;
+        model.DisconnectSelected();
+        Assert.True(loader.Requests[1].CancellationToken.IsCancellationRequested);
+        Assert.Equal(0, model.ActiveLoadCount);
+        Assert.False(model.CanStop);
+        loader.Requests[1].Complete();
+        await secLoad;
+    }
+
     private sealed class StubServerConnection(ServerFacts facts) : IObjectExplorerConnection
     {
         public ConnectionProfile Profile { get; } = new(facts.Server, facts.Login);
@@ -166,6 +522,119 @@ public class ObjectExplorerModelTests
 
         public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Facts);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class ControlledLoadRequest(
+        ObjectExplorerNode node,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken)
+    {
+        private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ObjectExplorerNode Node => node;
+        public CancellationToken CancellationToken => cancellationToken;
+        public Task Task => _completion.Task;
+
+        public void Emit(ObjectExplorerNodeDescriptor descriptor) => onChild(descriptor);
+        public void Complete() => _completion.TrySetResult();
+        public void Cancel() => _completion.TrySetCanceled(cancellationToken);
+        public void Fail(Exception error) => _completion.TrySetException(error);
+    }
+
+    private sealed class ControlledServerConnection(ServerFacts facts) : IObjectExplorerConnection
+    {
+        public ConnectionProfile Profile { get; } = new(facts.Server, facts.Login);
+        public ServerFacts Facts { get; } = facts;
+        public List<ControlledLoadRequest> Requests { get; } = [];
+
+        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Facts);
+
+        public Task LoadChildrenAsync(
+            ObjectExplorerNode node,
+            Action<ObjectExplorerNodeDescriptor> onChild,
+            CancellationToken cancellationToken = default)
+        {
+            var request = new ControlledLoadRequest(node, onChild, cancellationToken);
+            Requests.Add(request);
+            return request.Task;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class DynamicTablesConnection(
+        ServerFacts facts,
+        List<string> tables,
+        bool includeArchive = false) : IObjectExplorerConnection
+    {
+        public ConnectionProfile Profile { get; } = new(facts.Server, facts.Login);
+        public ServerFacts Facts { get; } = facts;
+
+        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Facts);
+
+        public Task LoadChildrenAsync(
+            ObjectExplorerNode node,
+            Action<ObjectExplorerNodeDescriptor> onChild,
+            CancellationToken cancellationToken = default)
+        {
+            if (node.FolderKind == ObjectExplorerFolderKind.Databases)
+            {
+                onChild(new ObjectExplorerNodeDescriptor(
+                    Key: "Database:Sales",
+                    Text: "Sales",
+                    Kind: ObjectExplorerNodeKind.Database,
+                    FolderKind: ObjectExplorerFolderKind.Database,
+                    DatabaseName: "Sales",
+                    StaticChildren:
+                    [
+                        new ObjectExplorerNodeDescriptor(
+                            Key: "Folder:Tables",
+                            Text: "Tables",
+                            Kind: ObjectExplorerNodeKind.Folder,
+                            FolderKind: ObjectExplorerFolderKind.Tables,
+                            HasLazyChildren: true,
+                            SupportsFiltering: true,
+                            DatabaseName: "Sales")
+                    ]));
+                if (includeArchive)
+                {
+                    onChild(new ObjectExplorerNodeDescriptor(
+                        Key: "Database:Archive",
+                        Text: "Archive",
+                        Kind: ObjectExplorerNodeKind.Database,
+                        FolderKind: ObjectExplorerFolderKind.Database,
+                        DatabaseName: "Archive",
+                        StaticChildren:
+                        [
+                            new ObjectExplorerNodeDescriptor(
+                                Key: "Folder:Tables",
+                                Text: "Tables",
+                                Kind: ObjectExplorerNodeKind.Folder,
+                                FolderKind: ObjectExplorerFolderKind.Tables,
+                                HasLazyChildren: true,
+                                SupportsFiltering: true,
+                                DatabaseName: "Archive")
+                        ]));
+                }
+            }
+            else if (node.FolderKind == ObjectExplorerFolderKind.Tables)
+            {
+                foreach (var table in tables)
+                {
+                    onChild(new ObjectExplorerNodeDescriptor(
+                        Key: $"Table:{table}",
+                        Text: table,
+                        Kind: ObjectExplorerNodeKind.Table,
+                        DatabaseName: node.DatabaseName));
+                }
+            }
+
+            return Task.CompletedTask;
+        }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

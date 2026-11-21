@@ -39,6 +39,21 @@ public sealed record ServerFacts(
     }
 }
 
+/// <summary>Describes a child node produced by an Object Explorer metadata loader (OE-001, OE-002).</summary>
+public sealed record ObjectExplorerNodeDescriptor(
+    string Key,
+    string Text,
+    ObjectExplorerNodeKind Kind,
+    ObjectExplorerFolderKind FolderKind = ObjectExplorerFolderKind.None,
+    string? LabelKey = null,
+    bool HasLazyChildren = false,
+    bool SupportsFiltering = false,
+    string? DatabaseName = null,
+    string? SchemaName = null,
+    string? ObjectName = null,
+    int? ObjectId = null,
+    IReadOnlyList<ObjectExplorerNodeDescriptor>? StaticChildren = null);
+
 /// <summary>Metadata connection owned by one Object Explorer server root.</summary>
 public interface IObjectExplorerConnection : IAsyncDisposable
 {
@@ -47,6 +62,14 @@ public interface IObjectExplorerConnection : IAsyncDisposable
 
     /// <summary>Re-reads the DLG-001 §9 session facts for Refresh on the server root (OE-001 §7).</summary>
     Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Streams direct children for a lazy node, invoking <paramref name="onChild"/> as each row
+    /// arrives so Stop cancels in-flight queries and preserves partial results (OE-001 §7).</summary>
+    Task LoadChildrenAsync(
+        ObjectExplorerNode node,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
 }
 
 public enum ObjectExplorerFolderKind
@@ -56,35 +79,62 @@ public enum ObjectExplorerFolderKind
     Databases,
     Security,
     ServerObjects,
-    Management
+    Management,
+    Database,
+    Tables
 }
 
 /// <summary>One node in the Object Explorer tree (OE-001, OE-002).</summary>
 public sealed class ObjectExplorerNode : INotifyPropertyChanged
 {
+    private readonly ObjectExplorerModel? _owner;
     private ObjectExplorerNodeKind _kind;
-    private string _text;
+    private string _baseText;
     private bool _isExpanded;
     private bool _isFiltered;
+    private bool _isLoading;
+    private bool _hasCompletedLoad;
+    private bool _hasPartialLoad;
+    private bool _suppressExpandLoad;
+    private long _loadGeneration;
+    private long _activeLoadId;
+    private CancellationTokenSource? _activeLoadCts;
+    private ObjectExplorerModel.RefreshRestoreState? _pendingRestore;
+    private bool _overflowed;
 
     internal ObjectExplorerNode(
+        ObjectExplorerModel? owner,
         ObjectExplorerNode? parent,
         IObjectExplorerConnection? connection,
         ObjectExplorerNodeKind kind,
         ObjectExplorerFolderKind folderKind,
+        string nodeKey,
         string text,
         string? labelKey = null,
+        bool hasLazyChildren = false,
         bool supportsFiltering = false,
-        bool isExpanded = false)
+        bool isExpanded = false,
+        string? databaseName = null,
+        string? schemaName = null,
+        string? objectName = null,
+        int? objectId = null)
     {
+        _owner = owner;
         Parent = parent;
         Connection = connection;
         _kind = kind;
         FolderKind = folderKind;
-        _text = text;
+        NodeKey = nodeKey;
+        _baseText = text;
         LabelKey = labelKey;
+        HasLazyChildren = hasLazyChildren;
         SupportsFiltering = supportsFiltering;
         _isExpanded = isExpanded;
+        DatabaseName = databaseName;
+        SchemaName = schemaName;
+        ObjectName = objectName;
+        ObjectId = objectId;
+        Children.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowExpander));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -97,9 +147,21 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
 
     public ObjectExplorerFolderKind FolderKind { get; }
 
+    public string NodeKey { get; }
+
     public string? LabelKey { get; }
 
+    public bool HasLazyChildren { get; }
+
     public bool SupportsFiltering { get; }
+
+    public string? DatabaseName { get; }
+
+    public string? SchemaName { get; }
+
+    public string? ObjectName { get; }
+
+    public int? ObjectId { get; }
 
     public ObservableCollection<ObjectExplorerNode> Children { get; } = [];
 
@@ -109,42 +171,247 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         set => SetField(ref _kind, value);
     }
 
+    public string BaseText
+    {
+        get => _baseText;
+        set
+        {
+            if (string.Equals(_baseText, value, StringComparison.Ordinal))
+                return;
+            _baseText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Text));
+        }
+    }
+
     public string Text
     {
-        get => _text;
-        set => SetField(ref _text, value);
+        get => FormatDisplayText();
+        set => BaseText = value;
     }
 
     public bool IsExpanded
     {
         get => _isExpanded;
-        set => SetField(ref _isExpanded, value);
+        set
+        {
+            if (_isExpanded == value)
+                return;
+            _isExpanded = value;
+            OnPropertyChanged();
+            if (value && !_suppressExpandLoad)
+                _owner?.OnNodeExpanded(this);
+        }
     }
 
     public bool IsFiltered
     {
         get => _isFiltered;
-        set => SetField(ref _isFiltered, value);
+        set
+        {
+            if (_isFiltered == value)
+                return;
+            _isFiltered = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Text));
+        }
+    }
+
+    public bool IsLoading
+    {
+        get => _isLoading;
+        private set
+        {
+            if (_isLoading == value)
+                return;
+            _isLoading = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Text));
+        }
+    }
+
+    public bool HasCompletedLoad
+    {
+        get => _hasCompletedLoad;
+        private set
+        {
+            if (_hasCompletedLoad == value)
+                return;
+            _hasCompletedLoad = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ShowExpander));
+        }
+    }
+
+    public bool HasPartialLoad
+    {
+        get => _hasPartialLoad;
+        private set => SetField(ref _hasPartialLoad, value);
+    }
+
+    /// <summary>Retains the expand arrow until a current load finishes with zero children
+    /// (OE-001 §7, OE-002 §7).</summary>
+    public bool ShowExpander => Children.Count > 0 || (HasLazyChildren && !HasCompletedLoad);
+
+    internal bool NeedsLoadOnExpand => HasLazyChildren && !HasCompletedLoad && !HasPartialLoad && !IsLoading;
+
+    internal bool Overflowed
+    {
+        get => _overflowed;
+        set => _overflowed = value;
     }
 
     public void UpdateServerFacts(ServerFacts facts, string? serverNodeFormat = null)
     {
         ArgumentNullException.ThrowIfNull(facts);
-        Text = facts.FormatRootLabel(serverNodeFormat);
+        BaseText = facts.FormatRootLabel(serverNodeFormat);
         Kind = ObjectExplorerNodeKind.Server;
     }
 
     public void MarkDisconnected() => Kind = ObjectExplorerNodeKind.DisconnectedServer;
 
+    internal void SetExpandedSilently(bool expanded)
+    {
+        if (_isExpanded == expanded)
+            return;
+        _suppressExpandLoad = true;
+        try
+        {
+            _isExpanded = expanded;
+            OnPropertyChanged(nameof(IsExpanded));
+        }
+        finally
+        {
+            _suppressExpandLoad = false;
+        }
+    }
+
+    internal long BeginLoad(
+        out CancellationTokenSource cts,
+        out bool hadActiveLoad,
+        ObjectExplorerModel.RefreshRestoreState? restore = null)
+    {
+        hadActiveLoad = CancelActiveLoadInternal(clearPendingRestore: true);
+        cts = new CancellationTokenSource();
+        var loadId = ++_loadGeneration;
+        _activeLoadId = loadId;
+        _activeLoadCts = cts;
+        _pendingRestore = restore;
+        _overflowed = false;
+        IsLoading = true;
+        return loadId;
+    }
+
+    internal bool AcceptsLoad(long loadId) => loadId != 0 && loadId == _activeLoadId;
+
+    internal void CancelActiveToken()
+    {
+        try
+        {
+            _activeLoadCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Token was already disposed while finalizing the load.
+        }
+    }
+
+    internal bool StopActiveLoad(out bool hasPartialChildren)
+    {
+        var hadActive = CancelActiveLoadInternal(clearPendingRestore: true);
+        IsLoading = false;
+        hasPartialChildren = Children.Count > 0;
+        if (hadActive && FolderKind != ObjectExplorerFolderKind.Server)
+        {
+            if (hasPartialChildren)
+                HasPartialLoad = true;
+            else
+                SetExpandedSilently(false);
+        }
+        return hadActive;
+    }
+
+    internal ObjectExplorerModel.RefreshRestoreState? EndLoad(bool completed, bool partial)
+    {
+        var restore = _pendingRestore;
+        _pendingRestore = null;
+        _activeLoadId = 0;
+        var cts = _activeLoadCts;
+        _activeLoadCts = null;
+        cts?.Dispose();
+        IsLoading = false;
+        if (FolderKind != ObjectExplorerFolderKind.Server)
+        {
+            HasCompletedLoad = completed;
+            HasPartialLoad = !completed && partial;
+        }
+        return restore;
+    }
+
+    internal void ResetUnloaded()
+    {
+        Children.Clear();
+        HasCompletedLoad = false;
+        HasPartialLoad = false;
+        _overflowed = false;
+        OnPropertyChanged(nameof(ShowExpander));
+    }
+
     internal void ApplyLocalization(Func<string, string> localize, string? serverNodeFormat)
     {
         if (FolderKind == ObjectExplorerFolderKind.Server && Connection != null)
-            Text = Connection.Facts.FormatRootLabel(serverNodeFormat);
+            BaseText = Connection.Facts.FormatRootLabel(serverNodeFormat);
         else if (LabelKey != null)
-            Text = localize(LabelKey);
+            BaseText = ObjectExplorerModel.ResolveText(localize, LabelKey, _baseText);
+        else
+            OnPropertyChanged(nameof(Text));
 
         foreach (var child in Children)
             child.ApplyLocalization(localize, serverNodeFormat);
+    }
+
+    private bool CancelActiveLoadInternal(bool clearPendingRestore)
+    {
+        var hadActive = _activeLoadId != 0;
+        _activeLoadId = 0;
+        if (clearPendingRestore)
+            _pendingRestore = null;
+        var cts = _activeLoadCts;
+        _activeLoadCts = null;
+        if (cts != null)
+        {
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Ignore races when a previous load already disposed the token source.
+            }
+            cts.Dispose();
+        }
+        return hadActive;
+    }
+
+    private string FormatDisplayText()
+    {
+        if (_isLoading && FolderKind != ObjectExplorerFolderKind.Server)
+        {
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                _owner?.ExpandingFormat ?? ObjectExplorerModel.DefaultExpandingFormat,
+                _baseText);
+        }
+
+        if (_isFiltered)
+        {
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                _owner?.FilteredFormat ?? ObjectExplorerModel.DefaultFilteredFormat,
+                _baseText);
+        }
+
+        return _baseText;
     }
 
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
@@ -152,13 +419,23 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         if (EqualityComparer<T>.Default.Equals(field, value))
             return;
         field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        OnPropertyChanged(propertyName);
     }
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }
 
 /// <summary>State and commands model for the Object Explorer window (OE-001, OE-002).</summary>
 public sealed class ObjectExplorerModel : INotifyPropertyChanged
 {
+    public const string DefaultExpandingFormat = "{0} (expanding...)";
+    public const string DefaultFilteredFormat = "{0} (filtered)";
+    public const string DefaultMoreItemsText = "(more items not shown; apply a filter)";
+
+    /// <summary>OE-001 §7 Lazy loading #5 († / OQ-048): cap per folder before showing the overflow node.</summary>
+    public const int DefaultMaxChildrenPerFolder = 65_536;
+
     private static readonly (ObjectExplorerFolderKind Kind, string LabelKey, string DefaultLabel, bool SupportsFiltering)[] TopLevelFolders =
     [
         (ObjectExplorerFolderKind.Databases, "ObjectExplorerDatabases", "Databases", true),
@@ -169,12 +446,29 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
     private ObjectExplorerNode? _selectedNode;
     private int _activeLoadCount;
+    private Func<string, string>? _localize;
+    private string? _serverNodeFormat;
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Raised on the model thread when a current (non-stopped, non-superseded) load fails.</summary>
+    public event Action<ObjectExplorerNode, Exception>? LoadFailed;
+
+    /// <summary>Marshals async loader callbacks onto the UI thread when set. Defaults to inline execution.</summary>
+    public Action<Action>? Dispatch { get; set; }
 
     /// <summary>DLG-001 §7 Duplicate connections († / OQ-048): selecting an existing server+login root
     /// instead of adding a duplicate. Kept configurable until confirmed.</summary>
     public bool ReuseExistingServerConnection { get; set; } = true;
+
+    /// <summary>OE-001 §7 Lazy loading #5 († / OQ-048): maximum children displayed per folder.</summary>
+    public int MaxChildrenPerFolder { get; set; } = DefaultMaxChildrenPerFolder;
+
+    internal string ExpandingFormat { get; private set; } = DefaultExpandingFormat;
+
+    internal string FilteredFormat { get; private set; } = DefaultFilteredFormat;
+
+    internal string MoreItemsText { get; private set; } = DefaultMoreItemsText;
 
     public ObservableCollection<ObjectExplorerNode> Roots { get; } = [];
 
@@ -226,6 +520,8 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         string? serverNodeFormat = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
+        if (localize != null)
+            UpdateLocalizedFormats(localize, serverNodeFormat);
 
         if (ReuseExistingServerConnection)
         {
@@ -242,23 +538,28 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         }
 
         var root = new ObjectExplorerNode(
+            owner: this,
             parent: null,
             connection: connection,
             kind: ObjectExplorerNodeKind.Server,
             folderKind: ObjectExplorerFolderKind.Server,
-            text: connection.Facts.FormatRootLabel(serverNodeFormat),
+            nodeKey: $"Server:{connection.Facts.Server}|{connection.Facts.Login}",
+            text: connection.Facts.FormatRootLabel(serverNodeFormat ?? _serverNodeFormat),
+            hasLazyChildren: false,
             isExpanded: true);
 
         foreach (var folder in TopLevelFolders)
         {
-            var text = localize?.Invoke(folder.LabelKey);
             root.Children.Add(new ObjectExplorerNode(
+                owner: this,
                 parent: root,
                 connection: null,
                 kind: ObjectExplorerNodeKind.Folder,
                 folderKind: folder.Kind,
-                text: string.IsNullOrEmpty(text) ? folder.DefaultLabel : text,
+                nodeKey: $"Folder:{folder.Kind}",
+                text: ResolveText(localize ?? _localize, folder.LabelKey, folder.DefaultLabel),
                 labelKey: folder.LabelKey,
+                hasLazyChildren: true,
                 supportsFiltering: folder.SupportsFiltering,
                 isExpanded: false));
         }
@@ -269,29 +570,451 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
     }
 
     /// <summary>Removes the server root that owns <see cref="SelectedNode"/> without confirmation
-    /// (OE-001 §7 Disconnect) and returns its connection for disposal.</summary>
+    /// (OE-001 §7 Disconnect), cancels its active loads, and returns its connection for disposal.</summary>
     public IObjectExplorerConnection? DisconnectSelected()
     {
         var root = SelectedServerRoot;
         if (root == null)
             return null;
 
+        CancelSubtreeLoads(root);
         Roots.Remove(root);
         SelectedNode = null;
         return root.Connection;
     }
 
+    /// <summary>Expands a node and awaits its first lazy load when applicable (OE-001 §7).</summary>
+    public Task ExpandNodeAsync(ObjectExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!Contains(node))
+            return Task.CompletedTask;
+
+        node.SetExpandedSilently(true);
+        return node.NeedsLoadOnExpand
+            ? StartFolderLoadAsync(node, isRefresh: false, restore: null)
+            : Task.CompletedTask;
+    }
+
+    /// <summary>Starts loading a lazy node if it has not been loaded yet.</summary>
+    public Task LoadNodeAsync(ObjectExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!Contains(node) || !node.NeedsLoadOnExpand)
+            return Task.CompletedTask;
+
+        return StartFolderLoadAsync(node, isRefresh: false, restore: null);
+    }
+
+    /// <summary>Refreshes a server root, lazy folder, or object node's child folders (OE-001 §7 Refresh).</summary>
+    public Task RefreshNodeAsync(ObjectExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!Contains(node))
+            return Task.CompletedTask;
+
+        if (node == node.ServerRoot)
+            return RefreshServerRootAsync(node);
+
+        if (node.HasLazyChildren)
+        {
+            var restore = CaptureRefreshState(node);
+            if (restore.RestoreSelection)
+                SelectedNode = node;
+            return StartFolderLoadAsync(node, isRefresh: true, restore: restore);
+        }
+
+        var tasks = new List<Task>();
+        foreach (var child in node.Children.ToArray())
+        {
+            if (!child.HasLazyChildren)
+                continue;
+
+            if (child.IsExpanded || child.IsLoading)
+                tasks.Add(RefreshNodeAsync(child));
+            else if (child.HasCompletedLoad || child.HasPartialLoad || child.Children.Count > 0)
+                child.ResetUnloaded();
+        }
+
+        return tasks.Count == 0 ? Task.CompletedTask : Task.WhenAll(tasks);
+    }
+
+    /// <summary>Stops and invalidates the active load for one node (OE-001 §7).</summary>
+    public void Stop(ObjectExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (node.StopActiveLoad(out _))
+            ActiveLoadCount--;
+    }
+
+    /// <summary>Stops and invalidates all active tree loads across every connected server (OE-001 §5).</summary>
+    public void StopAll()
+    {
+        foreach (var root in Roots.ToArray())
+            CancelSubtreeLoads(root);
+    }
+
     public void ApplyLocalization(Func<string, string> localize, string? serverNodeFormat)
     {
         ArgumentNullException.ThrowIfNull(localize);
+        UpdateLocalizedFormats(localize, serverNodeFormat);
         foreach (var root in Roots)
             root.ApplyLocalization(localize, serverNodeFormat);
     }
 
+    internal void OnNodeExpanded(ObjectExplorerNode node)
+    {
+        if (!Contains(node) || !node.NeedsLoadOnExpand)
+            return;
+
+        _ = StartFolderLoadAsync(node, isRefresh: false, restore: null);
+    }
+
+    internal static string ResolveText(Func<string, string>? localize, string key, string fallback)
+    {
+        if (localize == null)
+            return fallback;
+        var text = localize(key);
+        return string.IsNullOrEmpty(text) || string.Equals(text, key, StringComparison.Ordinal)
+            ? fallback
+            : text;
+    }
+
+    private void UpdateLocalizedFormats(Func<string, string> localize, string? serverNodeFormat)
+    {
+        _localize = localize;
+        if (serverNodeFormat != null)
+            _serverNodeFormat = serverNodeFormat;
+        ExpandingFormat = ResolveText(localize, "ObjectExplorerExpandingNode", DefaultExpandingFormat);
+        FilteredFormat = ResolveText(localize, "ObjectExplorerFilteredNode", DefaultFilteredFormat);
+        MoreItemsText = ResolveText(localize, "ObjectExplorerMoreItems", DefaultMoreItemsText);
+    }
+
+    private async Task RefreshServerRootAsync(ObjectExplorerNode root)
+    {
+        if (root.Connection is not { } server)
+            return;
+
+        var loadId = root.BeginLoad(out var cts, out var hadActiveLoad);
+        if (!hadActiveLoad)
+            ActiveLoadCount++;
+
+        try
+        {
+            var facts = await server.RefreshFactsAsync(cts.Token).ConfigureAwait(false);
+            RunOnModelThread(() =>
+            {
+                if (!root.AcceptsLoad(loadId))
+                    return;
+                root.EndLoad(completed: true, partial: false);
+                ActiveLoadCount--;
+                root.UpdateServerFacts(facts, _serverNodeFormat);
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            RunOnModelThread(() =>
+            {
+                if (!root.AcceptsLoad(loadId))
+                    return;
+                root.EndLoad(completed: false, partial: false);
+                ActiveLoadCount--;
+            });
+        }
+        catch (Exception error)
+        {
+            RunOnModelThread(() =>
+            {
+                if (!root.AcceptsLoad(loadId))
+                    return;
+                root.EndLoad(completed: false, partial: false);
+                ActiveLoadCount--;
+                root.MarkDisconnected();
+                LoadFailed?.Invoke(root, error);
+            });
+        }
+    }
+
+    private async Task StartFolderLoadAsync(
+        ObjectExplorerNode node,
+        bool isRefresh,
+        RefreshRestoreState? restore)
+    {
+        if (node.ServerRoot.Connection is not { } server)
+            return;
+
+        if (isRefresh)
+        {
+            foreach (var child in node.Children.ToArray())
+                CancelSubtreeLoads(child);
+            node.ResetUnloaded();
+        }
+
+        var loadId = node.BeginLoad(out var cts, out var hadActiveLoad, restore);
+        if (!hadActiveLoad)
+            ActiveLoadCount++;
+
+        try
+        {
+            await server.LoadChildrenAsync(
+                node,
+                descriptor => OnChildReceived(node, loadId, descriptor),
+                cts.Token).ConfigureAwait(false);
+
+            RunOnModelThread(() => CompleteFolderLoadSuccess(node, loadId));
+        }
+        catch (OperationCanceledException)
+        {
+            RunOnModelThread(() => CompleteFolderLoadCanceled(node, loadId));
+        }
+        catch (Exception error)
+        {
+            RunOnModelThread(() => CompleteFolderLoadFailed(node, loadId, error));
+        }
+    }
+
+    private void OnChildReceived(ObjectExplorerNode parent, long loadId, ObjectExplorerNodeDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        RunOnModelThread(() =>
+        {
+            if (!parent.AcceptsLoad(loadId) || parent.Overflowed)
+                return;
+
+            if (parent.Children.Count >= MaxChildrenPerFolder)
+            {
+                parent.Overflowed = true;
+                parent.Children.Add(new ObjectExplorerNode(
+                    owner: this,
+                    parent: parent,
+                    connection: null,
+                    kind: ObjectExplorerNodeKind.Unknown,
+                    folderKind: ObjectExplorerFolderKind.None,
+                    nodeKey: "__more_items__",
+                    text: MoreItemsText,
+                    labelKey: "ObjectExplorerMoreItems",
+                    hasLazyChildren: false,
+                    supportsFiltering: false,
+                    isExpanded: false));
+                parent.CancelActiveToken();
+                return;
+            }
+
+            parent.Children.Add(CreateNodeFromDescriptor(parent, descriptor));
+        });
+    }
+
+    private void CompleteFolderLoadSuccess(ObjectExplorerNode node, long loadId)
+    {
+        if (!node.AcceptsLoad(loadId))
+            return;
+
+        var restore = node.EndLoad(completed: true, partial: false);
+        ActiveLoadCount--;
+
+        if (node.Children.Count == 0)
+        {
+            node.SetExpandedSilently(false);
+            if (restore?.RestoreSelection == true && ReferenceEquals(SelectedNode, restore.FallbackSelectionNode))
+                SelectedNode = restore.FallbackSelectionNode;
+            return;
+        }
+
+        if (restore != null)
+            ApplyRefreshRestore(node, restore);
+    }
+
+    private void CompleteFolderLoadCanceled(ObjectExplorerNode node, long loadId)
+    {
+        if (!node.AcceptsLoad(loadId))
+            return;
+
+        if (node.Overflowed)
+        {
+            CompleteFolderLoadSuccess(node, loadId);
+            return;
+        }
+
+        var partial = node.Children.Count > 0;
+        node.EndLoad(completed: false, partial: partial);
+        ActiveLoadCount--;
+        if (!partial)
+            node.SetExpandedSilently(false);
+    }
+
+    private void CompleteFolderLoadFailed(ObjectExplorerNode node, long loadId, Exception error)
+    {
+        if (!node.AcceptsLoad(loadId))
+            return;
+
+        var partial = node.Children.Count > 0;
+        node.EndLoad(completed: false, partial: partial);
+        ActiveLoadCount--;
+        if (!partial)
+            node.SetExpandedSilently(false);
+        LoadFailed?.Invoke(node, error);
+    }
+
+    private ObjectExplorerNode CreateNodeFromDescriptor(ObjectExplorerNode parent, ObjectExplorerNodeDescriptor descriptor)
+    {
+        var text = descriptor.LabelKey != null
+            ? ResolveText(_localize, descriptor.LabelKey, descriptor.Text)
+            : descriptor.Text;
+
+        var node = new ObjectExplorerNode(
+            owner: this,
+            parent: parent,
+            connection: null,
+            kind: descriptor.Kind,
+            folderKind: descriptor.FolderKind,
+            nodeKey: string.IsNullOrEmpty(descriptor.Key) ? descriptor.Text : descriptor.Key,
+            text: text,
+            labelKey: descriptor.LabelKey,
+            hasLazyChildren: descriptor.HasLazyChildren,
+            supportsFiltering: descriptor.SupportsFiltering,
+            isExpanded: false,
+            databaseName: descriptor.DatabaseName ?? parent.DatabaseName,
+            schemaName: descriptor.SchemaName ?? parent.SchemaName,
+            objectName: descriptor.ObjectName ?? parent.ObjectName,
+            objectId: descriptor.ObjectId ?? parent.ObjectId);
+
+        if (descriptor.StaticChildren != null)
+        {
+            foreach (var child in descriptor.StaticChildren)
+                node.Children.Add(CreateNodeFromDescriptor(node, child));
+        }
+
+        return node;
+    }
+
+    private void CancelSubtreeLoads(ObjectExplorerNode node)
+    {
+        foreach (var child in node.Children)
+            CancelSubtreeLoads(child);
+
+        if (node.StopActiveLoad(out _))
+            ActiveLoadCount--;
+    }
+
+    private RefreshRestoreState CaptureRefreshState(ObjectExplorerNode node)
+    {
+        var expanded = CaptureExpandedBranches(node);
+        var selectedPath = CaptureRelativeSelectedPath(node);
+        return new RefreshRestoreState
+        {
+            Expanded = expanded,
+            SelectedPath = selectedPath,
+            FallbackSelectionNode = node,
+            RestoreSelection = selectedPath is { Count: > 0 }
+        };
+    }
+
+    private static Dictionary<string, ExpandedBranch> CaptureExpandedBranches(ObjectExplorerNode parent)
+    {
+        var map = new Dictionary<string, ExpandedBranch>(StringComparer.Ordinal);
+        foreach (var child in parent.Children)
+        {
+            if (!child.IsExpanded)
+                continue;
+            var branch = new ExpandedBranch();
+            foreach (var grandChild in CaptureExpandedBranches(child))
+                branch.Children[grandChild.Key] = grandChild.Value;
+            map[child.NodeKey] = branch;
+        }
+        return map;
+    }
+
+    private List<string>? CaptureRelativeSelectedPath(ObjectExplorerNode ancestor)
+    {
+        if (_selectedNode == null || ReferenceEquals(_selectedNode, ancestor))
+            return null;
+
+        var path = new List<string>();
+        var current = _selectedNode;
+        while (current != null && !ReferenceEquals(current, ancestor))
+        {
+            path.Add(current.NodeKey);
+            current = current.Parent;
+        }
+
+        if (!ReferenceEquals(current, ancestor))
+            return null;
+
+        path.Reverse();
+        return path;
+    }
+
+    private void ApplyRefreshRestore(ObjectExplorerNode parent, RefreshRestoreState restore)
+    {
+        var canRestoreSelection = restore.RestoreSelection &&
+            ReferenceEquals(SelectedNode, restore.FallbackSelectionNode);
+        var selectedNextKey = canRestoreSelection && restore.SelectedPath is { Count: > 0 }
+            ? restore.SelectedPath[0]
+            : null;
+        var matchedSelectionKey = false;
+
+        foreach (var child in parent.Children.ToArray())
+        {
+            var isSelectedStep = selectedNextKey != null &&
+                string.Equals(child.NodeKey, selectedNextKey, StringComparison.Ordinal);
+            List<string>? remainingSelectedPath = null;
+            if (isSelectedStep)
+            {
+                matchedSelectionKey = true;
+                if (restore.SelectedPath!.Count == 1)
+                    SelectedNode = child;
+                else
+                    remainingSelectedPath = restore.SelectedPath.Skip(1).ToList();
+            }
+
+            if (!restore.Expanded.TryGetValue(child.NodeKey, out var branch))
+                continue;
+
+            var childRestore = new RefreshRestoreState
+            {
+                Expanded = branch.Children,
+                SelectedPath = remainingSelectedPath,
+                FallbackSelectionNode = restore.FallbackSelectionNode,
+                RestoreSelection = remainingSelectedPath is { Count: > 0 }
+            };
+
+            if (child.HasLazyChildren)
+            {
+                child.SetExpandedSilently(true);
+                if (child.NeedsLoadOnExpand)
+                    _ = StartFolderLoadAsync(child, isRefresh: false, restore: childRestore);
+                else
+                    ApplyRefreshRestore(child, childRestore);
+            }
+            else if (child.ShowExpander)
+            {
+                child.SetExpandedSilently(true);
+                ApplyRefreshRestore(child, childRestore);
+            }
+        }
+
+        if (canRestoreSelection && !matchedSelectionKey && restore.FallbackSelectionNode != null)
+            SelectedNode = restore.FallbackSelectionNode;
+    }
+
+    private void RunOnModelThread(Action action)
+    {
+        if (Dispatch != null)
+            Dispatch(action);
+        else
+            action();
+    }
+
     private bool Contains(ObjectExplorerNode node)
     {
-        var root = node.ServerRoot;
-        return Roots.Contains(root);
+        var current = node;
+        while (current.Parent is { } parent)
+        {
+            if (!parent.Children.Contains(current))
+                return false;
+            current = parent;
+        }
+        return Roots.Contains(current);
     }
 
     private void NotifySelectionChanged()
@@ -306,4 +1029,17 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+
+    internal sealed class RefreshRestoreState
+    {
+        public required Dictionary<string, ExpandedBranch> Expanded { get; init; }
+        public IReadOnlyList<string>? SelectedPath { get; init; }
+        public ObjectExplorerNode? FallbackSelectionNode { get; init; }
+        public bool RestoreSelection { get; init; }
+    }
+
+    internal sealed class ExpandedBranch
+    {
+        public Dictionary<string, ExpandedBranch> Children { get; } = new(StringComparer.Ordinal);
+    }
 }
