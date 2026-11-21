@@ -185,6 +185,12 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
         var loading = true;
         await RunAsync(async token =>
         {
+            if (!_workflow.HasChanges)
+            {
+                Close();
+                return;
+            }
+
             // Load unvisited pages before validating their values. Preserve page controls and unsaved edits.
             for (var index = 0; index < _pages.Length; index++)
             {

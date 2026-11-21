@@ -15,6 +15,8 @@ public sealed class TaskDialogWorkflow<TSession>(
     Func<bool> hasChanges,
     Action? refresh = null) where TSession : IAsyncDisposable
 {
+    public bool HasChanges => hasChanges();
+
     public Task<TaskDialogSession<TSession>> OpenAsync(CancellationToken cancellationToken) => open(cancellationToken);
 
     public TaskDialogValidation? Validate(IEnumerable<Func<string?>> validators)
@@ -33,7 +35,7 @@ public sealed class TaskDialogWorkflow<TSession>(
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!session.CanAlter || !hasChanges())
+        if (!session.CanAlter || !HasChanges)
             return;
 
         await apply(session.Connection, progress, cancellationToken);

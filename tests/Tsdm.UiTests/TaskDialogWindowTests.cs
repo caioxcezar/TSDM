@@ -80,6 +80,37 @@ public class TaskDialogWindowTests
     }
 
     [AvaloniaFact]
+    public async Task DLG002_7_3_OkWithoutChangesClosesWithoutLoadingValidatingOrApplying()
+    {
+        var loads = 0;
+        var validations = 0;
+        using var fixture = new Fixture(pages:
+        [
+            new("General", new TextBlock(), Validate: () =>
+            {
+                validations++;
+                return "Enter a value.";
+            }),
+            new("Options", new TextBlock(), (_, _) =>
+            {
+                loads++;
+                return Task.CompletedTask;
+            })
+        ], hasChanges: false);
+        await IdleAsync();
+
+        Click(Find<Button>(fixture.Window, "TaskOK"));
+        await IdleAsync();
+
+        Assert.Equal(0, loads);
+        Assert.Equal(0, validations);
+        Assert.Equal(0, fixture.Applies);
+        Assert.Equal(0, fixture.Refreshes);
+        Assert.False(fixture.Window.IsVisible);
+        Assert.True(fixture.Connection.Disposed);
+    }
+
+    [AvaloniaFact]
     public async Task DLG002_7_CancelClosesWithoutApplyingAndDisposesTheConnection()
     {
         var edit = new TextBox { Text = "Original value" };
@@ -179,7 +210,7 @@ public class TaskDialogWindowTests
     private sealed class Fixture : IDisposable
     {
         public Fixture(bool canAlter = true, TaskDialogPage<FakeConnection>[]? pages = null,
-            Func<IProgress<int>, CancellationToken, Task>? apply = null)
+            Func<IProgress<int>, CancellationToken, Task>? apply = null, bool hasChanges = true)
         {
             var workflow = new TaskDialogWorkflow<FakeConnection>(
                 _ => Task.FromResult(new TaskDialogSession<FakeConnection>(Connection, Facts, canAlter)),
@@ -187,7 +218,7 @@ public class TaskDialogWindowTests
                 {
                     Applies++;
                     return apply?.Invoke(progress, token) ?? Task.CompletedTask;
-                }, () => true, () => Refreshes++);
+                }, () => hasChanges, () => Refreshes++);
             Window = new TaskDialogWindow<FakeConnection>("Sample task", Facts.Server, Facts.Login,
                 pages ?? [new("General", new TextBlock())], workflow);
             Owner.Show();
