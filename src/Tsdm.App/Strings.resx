@@ -518,6 +518,18 @@
     <value>Remember password</value>
     <comment>Label for the checkbox that stores the password in the keyring.</comment>
   </data>
+  <data name="ConnectionKeyringUnavailable" xml:space="preserve">
+    <value>No keyring service available</value>
+    <comment>Tooltip for Remember password when the desktop keyring is unavailable.</comment>
+  </data>
+  <data name="ConnectionKeyringItem" xml:space="preserve">
+    <value>TSDM connection password</value>
+    <comment>Label shown for a saved password in the desktop keyring.</comment>
+  </data>
+  <data name="ConnectionKeyringWriteFailed" xml:space="preserve">
+    <value>Connected, but the saved password could not be updated in the keyring.</value>
+    <comment>Message shown when the database connection succeeds but storing or removing the saved password fails.</comment>
+  </data>
   <data name="ConnectionEncryption" xml:space="preserve">
     <value>Encryption:</value>
     <comment>Label for connection encryption.</comment>

@@ -22,7 +22,7 @@ internal sealed class ConnectDialog : Window
 
     public ConnectDialog(Localizer language,
         Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>> openConnection,
-        ConnectionHistory? history = null)
+        ConnectionHistory? history = null, IConnectionPasswordStore? passwordStore = null)
     {
         Bind(TitleProperty, LocExtension.Bind(language, "ConnectDialogTitle"));
         Width = 520;
@@ -81,6 +81,7 @@ internal sealed class ConnectDialog : Window
         password.CuttingToClipboard += (_, e) => e.Handled = true;
         var remember = new CheckBox { Name = "RememberPassword", IsEnabled = false };
         remember.Bind(ContentProperty, LocExtension.Bind(language, "ConnectionRememberPassword"));
+        ToolTip.SetShowOnDisabled(remember, true);
 
         var encryption = new ComboBox { Name = "Encryption" };
         AddChoice(encryption, "ConnectionMandatory").Tag = ConnectionEncryption.Mandatory;
@@ -204,13 +205,97 @@ internal sealed class ConnectDialog : Window
         var loginInputs = new Dictionary<ConnectionAuthentication, string?>();
         var passwordInputs = new Dictionary<ConnectionAuthentication, string?>();
         ConnectionAuthentication? previousMode = null;
+        ConnectionPasswordKey? passwordKey = null;
+        CancellationTokenSource? keyringLookup = null;
+        Task<bool>? keyringAvailability = null;
+        bool? keyringAvailable = null;
+        string? prefilledPassword = null;
+        var rememberChanges = 0;
+        var updatingIdentity = false;
+
+        remember.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == ToggleButton.IsCheckedProperty)
+                rememberChanges++;
+        };
+
+        string LoginName(ConnectionAuthentication mode) =>
+            (mode == ConnectionAuthentication.SqlLogin ? login.Text : login.Text?.Trim()) ?? "";
+
+        ConnectionPasswordKey? CurrentPasswordKey()
+        {
+            var mode = SelectedAuthentication();
+            if (!AcceptsPassword(mode) || string.IsNullOrWhiteSpace(server.Text) ||
+                string.IsNullOrWhiteSpace(LoginName(mode!.Value)))
+                return null;
+
+            return ConnectionPasswordKey.Create(server.Text, mode.Value, LoginName(mode.Value));
+        }
+
+        void UpdateRemember()
+        {
+            var acceptsPassword = AcceptsPassword(SelectedAuthentication());
+            remember.IsEnabled = acceptsPassword && keyringAvailable == true;
+            ToolTip.SetTip(remember, acceptsPassword && keyringAvailable == false
+                ? language["ConnectionKeyringUnavailable"] : null);
+        }
+
+        void UpdatePasswordKey(bool preserveDraft = false)
+        {
+            if (passwordStore is null || updatingIdentity || CurrentPasswordKey() == passwordKey)
+                return;
+
+            var clearPassword = passwordKey.HasValue && !preserveDraft;
+            passwordKey = CurrentPasswordKey();
+            prefilledPassword = null;
+            remember.IsChecked = false;
+            if (clearPassword)
+                password.Text = null;
+            LoadPassword();
+        }
+
+        async void LoadPassword(bool opening = false)
+        {
+            keyringLookup?.Cancel();
+            if (passwordStore is null || keyringAvailable != true || passwordKey is not { } key)
+                return;
+
+            using var lookup = new CancellationTokenSource();
+            keyringLookup = lookup;
+            var draft = password.Text;
+            var changesAtLookup = rememberChanges;
+            var saved = await passwordStore.ReadAsync(key, lookup.Token);
+            if (ReferenceEquals(keyringLookup, lookup))
+                keyringLookup = null;
+            if (lookup.IsCancellationRequested || !IsVisible || saved is null)
+                return;
+
+            if (attempt != null)
+                return;
+            if (string.IsNullOrEmpty(draft) && string.IsNullOrEmpty(password.Text))
+            {
+                prefilledPassword = saved;
+                password.Text = saved;
+                if (rememberChanges == changesAtLookup)
+                    remember.IsChecked = true;
+                if (opening && password.IsFocused)
+                {
+                    server.Focus();
+                    server.SelectAll();
+                }
+            }
+            UpdateConnect();
+        }
+
         authentication.SelectionChanged += (_, _) =>
         {
+            var recalling = updatingIdentity;
+            updatingIdentity = true;
             if (previousMode is { } previous)
             {
                 loginInputs[previous] = login.Text;
                 if (AcceptsPassword(previous))
-                    passwordInputs[previous] = password.Text;
+                    passwordInputs[previous] = password.Text == prefilledPassword ? null : password.Text;
             }
 
             loginError.IsVisible = false;
@@ -228,9 +313,22 @@ internal sealed class ConnectDialog : Window
             login.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, loginKey));
             login.IsEnabled = mode.HasValue;
             password.IsEnabled = AcceptsPassword(mode);
+            updatingIdentity = recalling;
+            UpdatePasswordKey(preserveDraft: true);
+            UpdateRemember();
             UpdateConnect();
         };
         authentication.SelectedItem = sqlChoice;
+        server.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == TextBox.TextProperty)
+                UpdatePasswordKey();
+        };
+        login.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == TextBox.TextProperty)
+                UpdatePasswordKey();
+        };
         server.TextChanged += (_, _) => UpdateConnect();
         login.TextChanged += (_, _) =>
         {
@@ -244,7 +342,8 @@ internal sealed class ConnectDialog : Window
         if (history?.Entries.FirstOrDefault() is { } latest)
             Recall(latest);
 
-        Opened += (_, _) =>
+        Closed += (_, _) => keyringLookup?.Cancel();
+        Opened += async (_, _) =>
         {
             if (recalled != null && password.IsEnabled && string.IsNullOrEmpty(password.Text))
                 password.Focus();
@@ -252,6 +351,15 @@ internal sealed class ConnectDialog : Window
             {
                 server.Focus();
                 server.SelectAll();
+            }
+
+            if (passwordStore is null)
+                return;
+            keyringAvailable = await (keyringAvailability ??= passwordStore.IsAvailableAsync());
+            if (IsVisible)
+            {
+                UpdateRemember();
+                LoadPassword(opening: true);
             }
         };
 
@@ -337,6 +445,7 @@ internal sealed class ConnectDialog : Window
 
         void Recall(ConnectionProfile profile)
         {
+            updatingIdentity = true;
             recalled = profile;
             server.Text = profile.Server;
             authentication.SelectedItem = authentication.Items.OfType<ComboBoxItem>()
@@ -345,10 +454,17 @@ internal sealed class ConnectDialog : Window
             passwordInputs.Clear();
             login.Text = profile.Login;
             password.Text = null;
+            prefilledPassword = null;
+            remember.IsChecked = false;
             encryption.SelectedItem = encryption.Items.OfType<ComboBoxItem>()
                 .First(item => Equals(item.Tag, profile.Encryption));
             trust.IsChecked = profile.Encryption != ConnectionEncryption.Strict && profile.TrustServerCertificate;
             host.Text = profile.HostNameInCertificate;
+            updatingIdentity = false;
+            if (CurrentPasswordKey() == passwordKey)
+                LoadPassword();
+            else
+                UpdatePasswordKey();
             UpdateConnect();
         }
 
@@ -364,29 +480,34 @@ internal sealed class ConnectDialog : Window
                 return;
             }
 
-            var userName = mode == ConnectionAuthentication.SqlLogin ? login.Text : login.Text?.Trim();
+            var userName = LoginName(mode);
             var serverName = server.Text!.Trim();
             var defaults = recalled != null && string.Equals(recalled.Server, serverName, StringComparison.OrdinalIgnoreCase)
                 ? recalled : new ConnectionProfile(serverName, "");
             var profile = defaults with
             {
                 Server = serverName,
-                Login = userName ?? "",
+                Login = userName,
                 Authentication = mode,
                 Encryption = SelectedEncryption(),
                 TrustServerCertificate = trust.IsChecked == true,
                 HostNameInCertificate = host.IsEnabled ? host.Text?.Trim() ?? "" : ""
             };
+            var submittedPassword = AcceptsPassword(mode) ? password.Text ?? "" : "";
+            var rememberPassword = remember.IsChecked == true;
+            var submittedKey = CurrentPasswordKey();
             using var cancellation = new CancellationTokenSource();
             attempt = cancellation;
             Closed += CancelRequest;
             TextBox? focusAfterAttempt = null;
+            var connected = false;
             try
             {
                 SetBusy(true);
-                if (await TryOpen(profile, allowTrustPrompt: true))
-                    Close();
-
+                var persistPassword = passwordStore is not null && submittedKey.HasValue &&
+                    await (keyringAvailability ??= passwordStore.IsAvailableAsync()).WaitAsync(cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                connected = await TryOpen(profile, allowTrustPrompt: true, persistPassword);
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
@@ -396,9 +517,17 @@ internal sealed class ConnectDialog : Window
             {
                 Closed -= CancelRequest;
                 attempt = null;
-                SetBusy(false);
-                if (IsVisible)
-                    focusAfterAttempt?.Focus();
+                if (connected)
+                {
+                    if (IsVisible)
+                        Close(true);
+                }
+                else
+                {
+                    SetBusy(false);
+                    if (IsVisible)
+                        focusAfterAttempt?.Focus();
+                }
             }
 
             void CancelRequest(object? sender, EventArgs args) => cancellation.Cancel();
@@ -418,14 +547,31 @@ internal sealed class ConnectDialog : Window
                 UpdateConnect();
             }
 
-            async Task<bool> TryOpen(ConnectionProfile candidate, bool allowTrustPrompt)
+            async Task<bool> TryOpen(ConnectionProfile candidate, bool allowTrustPrompt, bool persistPassword)
             {
                 try
                 {
-                    var opened = await openConnection(candidate, AcceptsPassword(mode) ? password.Text ?? "" : "",
+                    var opened = await openConnection(candidate, submittedPassword,
                         ShowDeviceCode, cancellation.Token);
                     if (!opened || cancellation.IsCancellationRequested || !IsVisible)
                         return false;
+                    if (persistPassword && passwordStore is not null && submittedKey is { } key)
+                    {
+                        keyringLookup?.Cancel();
+                        var saved = await passwordStore.SaveAsync(key, rememberPassword ? submittedPassword : null,
+                            language["ConnectionKeyringItem"], cancellation.Token).WaitAsync(cancellation.Token);
+                        cancellation.Token.ThrowIfCancellationRequested();
+                        if (!IsVisible)
+                            return false;
+                        history?.Record(candidate);
+                        if (!saved)
+                        {
+                            SetBusy(false);
+                            await new ErrorDialog(language["ConnectDialogTitle"],
+                                language["ConnectionKeyringWriteFailed"], []).ShowDialog(this);
+                        }
+                        return true;
+                    }
                     history?.Record(candidate);
                     return true;
                 }
@@ -460,7 +606,7 @@ internal sealed class ConnectDialog : Window
                         trust.IsChecked = true;
                         SetBusy(true);
                         return await TryOpen(candidate with { TrustServerCertificate = true, HostNameInCertificate = "" },
-                            allowTrustPrompt: false);
+                            allowTrustPrompt: false, persistPassword);
                     }
                     return false;
                 }

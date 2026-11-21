@@ -405,12 +405,16 @@ public class ConnectDialogTests
         }
     }
 
-    [AvaloniaFact]
-    public async Task DLG001_11_CancelDuringSqlConnectRestoresFormWithinOneSecond()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG001_11_CancelDuringSqlConnectRestoresFormWithinOneSecond(bool lookupPending)
     {
         var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var profile = new ConnectionProfile("db.example", "sql-user");
-        var dialog = CreateDialog(async (_, _, _, token) =>
+        var lookup = new TaskCompletionSource<string?>();
+        var store = lookupPending ? new TestPasswordStore { PendingRead = lookup.Task } : null;
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language, async (_, _, _, token) =>
         {
             try
             {
@@ -421,7 +425,7 @@ public class ConnectDialogTests
             {
                 canceled.TrySetResult();
             }
-        });
+        }, passwordStore: store);
         var owner = new Window();
         owner.Show();
         try
@@ -451,6 +455,7 @@ public class ConnectDialogTests
         }
         finally
         {
+            lookup.TrySetResult(null);
             owner.Close();
         }
     }
@@ -641,6 +646,340 @@ public class ConnectDialogTests
     }
 
     [AvaloniaFact]
+    public async Task DLG001_08_RememberedPasswordRoundTripsWithoutEnteringConnectionHistory()
+    {
+        using var config = new TemporaryHistory();
+        var store = new TestPasswordStore();
+        var owner = new Window();
+        owner.Show();
+        var succeed = false;
+        string? submitted = null;
+        try
+        {
+            var dialog = OpenDialog();
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "db.example", "alice", "fixture-password");
+            var remember = Find<CheckBox>(dialog, "RememberPassword");
+            Assert.True(remember.IsEnabled);
+            remember.IsChecked = true;
+            Click(Find<Button>(dialog, "Connect"));
+            Assert.Equal(0, store.Writes);
+            succeed = true;
+            Click(Find<Button>(dialog, "Connect"));
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(1, store.Writes);
+            Assert.Equal("fixture-password", submitted);
+            Assert.DoesNotContain("fixture-password", config.ReadJson(), StringComparison.Ordinal);
+
+            dialog = OpenDialog();
+            dismissed = dialog.ShowDialog(owner);
+            var password = Find<TextBox>(dialog, "Password");
+            remember = Find<CheckBox>(dialog, "RememberPassword");
+            var login = Find<TextBox>(dialog, "Login");
+            Assert.Equal("fixture-password", password.Text);
+            Assert.True(remember.IsChecked);
+            login.Text = "bob";
+            Assert.Null(password.Text);
+            Assert.False(remember.IsChecked);
+            login.Text = "alice";
+            Assert.Equal("fixture-password", password.Text);
+            remember.IsChecked = false;
+            Click(Find<Button>(dialog, "Connect"));
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(2, store.Writes);
+            Assert.Empty(store.Secrets);
+
+            dialog = OpenDialog();
+            dismissed = dialog.ShowDialog(owner);
+            Assert.Null(Find<TextBox>(dialog, "Password").Text);
+            Assert.False(Find<CheckBox>(dialog, "RememberPassword").IsChecked);
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+
+        ConnectDialog OpenDialog() => new(((DesktopApp)Application.Current!).Language, (_, value, _, _) =>
+        {
+            submitted = value;
+            return Task.FromResult(succeed);
+        }, config.Open(), store);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, null)]
+    [InlineData(true, "saved-password")]
+    [InlineData(true, null)]
+    public async Task DLG001_08_UncheckedConnectionClearsSecretWithPendingLookup(bool lookupFinishesFirst, string? lookupResult)
+    {
+        var lookup = new TaskCompletionSource<string?>();
+        var connection = new TaskCompletionSource<bool>();
+        var store = new TestPasswordStore { PendingRead = lookup.Task };
+        var key = ConnectionPasswordKey.Create("db.example", ConnectionAuthentication.SqlLogin, "alice");
+        store.Secrets[key] = "saved-password";
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language, (_, password, _, _) =>
+        {
+            Assert.Equal("typed-password", password);
+            return connection.Task;
+        }, passwordStore: store);
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "db.example", "alice", "typed-password");
+            Assert.False(Find<CheckBox>(dialog, "RememberPassword").IsChecked);
+            Click(Find<Button>(dialog, "Connect"));
+            Assert.Equal(0, store.Writes);
+            if (lookupFinishesFirst)
+                lookup.SetResult(lookupResult);
+            connection.SetResult(true);
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(5));
+            if (!lookupFinishesFirst)
+                Assert.False(lookup.Task.IsCompleted);
+            Assert.Equal(1, store.Writes);
+            Assert.Empty(store.Secrets);
+        }
+        finally
+        {
+            lookup.TrySetResult(null);
+            owner.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG001_08_ConnectWithPendingKeyringProbeCanClearOrCancel(bool cancelAttempt)
+    {
+        var probe = new TaskCompletionSource<bool>();
+        var store = new TestPasswordStore { PendingProbe = probe.Task };
+        var key = ConnectionPasswordKey.Create("db.example", ConnectionAuthentication.SqlLogin, "alice");
+        store.Secrets[key] = "saved-password";
+        var opens = 0;
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language, (_, password, _, _) =>
+        {
+            opens++;
+            Assert.Equal("typed-password", password);
+            return Task.FromResult(true);
+        }, passwordStore: store);
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "db.example", "alice", "typed-password");
+            var connect = Find<Button>(dialog, "Connect");
+            var cancel = Find<Button>(dialog, "Cancel");
+            Assert.False(Find<CheckBox>(dialog, "RememberPassword").IsChecked);
+            Click(connect);
+            Assert.Equal(0, opens);
+            Assert.True(cancel.IsEnabled);
+            if (cancelAttempt)
+            {
+                Click(cancel);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background).GetTask()
+                    .WaitAsync(TimeSpan.FromSeconds(1));
+                Assert.True(connect.IsEnabled);
+                Assert.False(probe.Task.IsCompleted);
+                Assert.Equal(0, opens);
+                Assert.Equal(0, store.Writes);
+                Click(cancel);
+            }
+            else
+            {
+                probe.SetResult(true);
+            }
+
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(5));
+            if (!cancelAttempt)
+            {
+                Assert.Equal(1, opens);
+                Assert.Equal(1, store.Writes);
+                Assert.Empty(store.Secrets);
+            }
+        }
+        finally
+        {
+            probe.TrySetResult(false);
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG001_08_PendingLookupPreservesExplicitUncheckedChoice()
+    {
+        var lookup = new TaskCompletionSource<string?>();
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+            (_, _, _, _) => Task.FromResult(false), passwordStore: new TestPasswordStore { PendingRead = lookup.Task });
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "db.example", "alice", "");
+            var remember = Find<CheckBox>(dialog, "RememberPassword");
+            Assert.True(remember.IsEnabled);
+            remember.IsChecked = true;
+            remember.IsChecked = false;
+            lookup.SetResult("saved-password");
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.Equal("saved-password", Find<TextBox>(dialog, "Password").Text);
+            Assert.False(remember.IsChecked);
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG001_08_DelayedLookupWithTypedPasswordPreservesRememberChoice(bool explicitRemember)
+    {
+        var lookup = new TaskCompletionSource<string?>();
+        var store = new TestPasswordStore { PendingRead = lookup.Task };
+        var key = ConnectionPasswordKey.Create("db.example", ConnectionAuthentication.SqlLogin, "alice");
+        store.Secrets[key] = "saved-password";
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language, (_, password, _, _) =>
+        {
+            Assert.Equal("replacement-password", password);
+            return Task.FromResult(true);
+        }, passwordStore: store);
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "db.example", "alice", "replacement-password");
+            var remember = Find<CheckBox>(dialog, "RememberPassword");
+            Assert.True(remember.IsEnabled);
+            if (explicitRemember)
+                remember.IsChecked = true;
+            lookup.SetResult("saved-password");
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.Equal("replacement-password", Find<TextBox>(dialog, "Password").Text);
+            Assert.Equal(explicitRemember, remember.IsChecked);
+
+            Click(Find<Button>(dialog, "Connect"));
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(1, store.Writes);
+            if (explicitRemember)
+                Assert.Equal("replacement-password", store.Secrets[key]);
+            else
+                Assert.Empty(store.Secrets);
+        }
+        finally
+        {
+            lookup.TrySetResult(null);
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG001_11_CancelDuringPendingKeyringSaveRestoresFormWithinOneSecond()
+    {
+        using var config = new TemporaryHistory();
+        var save = new TaskCompletionSource<bool>();
+        var store = new TestPasswordStore { PendingSave = save.Task };
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+            (_, _, _, _) => Task.FromResult(true), config.Open(), store);
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog<bool>(owner);
+            await FillSqlLogin(dialog, "db.example", "alice", "fixture-password");
+            Find<CheckBox>(dialog, "RememberPassword").IsChecked = true;
+            var connect = Find<Button>(dialog, "Connect");
+            var cancel = Find<Button>(dialog, "Cancel");
+            var progress = Find<StackPanel>(dialog, "ConnectionProgress");
+
+            Click(connect);
+            Assert.Equal(1, store.Writes);
+            Assert.True(progress.IsVisible);
+            Assert.False(connect.IsEnabled);
+            Assert.True(cancel.IsEnabled);
+            Assert.False(store.LastSaveToken.IsCancellationRequested);
+
+            Click(cancel);
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background).GetTask()
+                .WaitAsync(TimeSpan.FromSeconds(1));
+            Assert.True(store.LastSaveToken.IsCancellationRequested);
+            Assert.True(dialog.IsVisible);
+            Assert.True(connect.IsEnabled);
+            Assert.False(progress.IsVisible);
+            Assert.False(save.Task.IsCompleted);
+            Assert.Empty(config.Open().Entries);
+
+            Click(cancel);
+            Assert.False(await dismissed.WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+        finally
+        {
+            save.TrySetResult(false);
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG001_08_UnavailableKeyringDisablesRememberWithTooltip()
+    {
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+            (_, _, _, _) => Task.FromResult(false), passwordStore: new TestPasswordStore { Available = false });
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            var remember = Find<CheckBox>(dialog, "RememberPassword");
+            Assert.False(remember.IsEnabled);
+            Assert.Equal("No keyring service available", ToolTip.GetTip(remember));
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    private sealed class TestPasswordStore : IConnectionPasswordStore
+    {
+        public bool Available { get; init; } = true;
+        public Task<bool>? PendingProbe { get; init; }
+        public Task<string?>? PendingRead { get; init; }
+        public Task<bool>? PendingSave { get; init; }
+        public CancellationToken LastSaveToken { get; private set; }
+        public Dictionary<ConnectionPasswordKey, string> Secrets { get; } = new();
+        public int Writes { get; private set; }
+
+        public Task<bool> IsAvailableAsync() => PendingProbe ?? Task.FromResult(Available);
+
+        public Task<string?> ReadAsync(ConnectionPasswordKey key, CancellationToken cancellationToken) =>
+            PendingRead ?? Task.FromResult(Secrets.GetValueOrDefault(key));
+
+        public Task<bool> SaveAsync(ConnectionPasswordKey key, string? password, string label,
+            CancellationToken cancellationToken = default)
+        {
+            Writes++;
+            LastSaveToken = cancellationToken;
+            if (PendingSave is not null)
+                return PendingSave;
+            if (password is null)
+                Secrets.Remove(key);
+            else
+                Secrets[key] = password;
+            return Task.FromResult(true);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task DLG001_07_DeleteRemovesHighlightedEntryFromPersistedHistory()
     {
         using var config = new TemporaryHistory();
@@ -688,6 +1027,8 @@ public class ConnectDialogTests
         private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory();
 
         public ConnectionHistory Open() => new(new AppPaths(_directory.FullName, "", "", ""), _ => { });
+
+        public string ReadJson() => File.ReadAllText(Path.Combine(_directory.FullName, "connections.json"));
 
         public void Dispose() => _directory.Delete(recursive: true);
     }
