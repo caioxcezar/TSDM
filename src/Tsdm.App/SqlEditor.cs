@@ -256,7 +256,7 @@ internal sealed class SqlEditor : TextEditor
         var start = Math.Max(line.Offset, CaretOffset - 6);
         var end = Math.Min(line.EndOffset, CaretOffset + 6);
         if (SqlDelimiterMatcher.MayHaveCompletedDelimiter(Document.GetText(start, end - start), CaretOffset - start))
-            _delimiterHighlight.Show(SqlDelimiterMatcher.Find(Text, CaretOffset, _batchSeparator));
+            _delimiterHighlight.Show(SqlDelimiterMatcher.FindAtTypedCharacter(Text, CaretOffset - 1, _batchSeparator));
     }
 
     private void JumpToDelimiter(object? sender, KeyEventArgs e)

@@ -22,6 +22,39 @@ namespace Tsdm.UiTests;
 
 public class SqlEditorTests(ITestOutputHelper output)
 {
+    [AvaloniaFact]
+    public void QE002_8_TypingAdjacentOpeningParenthesis_HighlightsCompletedOuterPair()
+    {
+        var (window, editor) = ShowFocusedEditor("SELECT (1))");
+        try
+        {
+            editor.CaretOffset = 7;
+            window.KeyTextInput("(");
+            Assert.Equal("SELECT ((1))", editor.Text);
+            Assert.Equal(8, editor.CaretOffset);
+            var pair = Assert.IsType<SqlDelimiterPair>(editor.HighlightedDelimiters);
+            Assert.Equal((7, 11), (pair.Opening.Start, pair.Closing.Start));
+
+            window.KeyPress(Key.OemCloseBrackets, RawInputModifiers.Control, PhysicalKey.BracketRight, "]");
+            Assert.Equal(10, editor.CaretOffset);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE002_8_TypingUnmatchedParenthesis_DoesNotHighlightAdjacentPair()
+    {
+        var (window, editor) = ShowFocusedEditor("SELECT (1)");
+        try
+        {
+            editor.CaretOffset = editor.Document.TextLength;
+            window.KeyTextInput("(");
+            Assert.Equal("SELECT (1)(", editor.Text);
+            Assert.Null(editor.HighlightedDelimiters);
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaTheory]
     [InlineData("BEGIN\nSELECT 1;\nEN", "D", 18, 16)]
     [InlineData("BEIN\nSELECT 1;\nEND", "G", 2, 16)]

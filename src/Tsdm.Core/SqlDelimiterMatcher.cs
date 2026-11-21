@@ -2,10 +2,13 @@ namespace Tsdm.Core;
 
 public readonly record struct SqlDelimiter(int Start, int Length, SqlToken? Qualifier = null)
 {
+    internal bool Contains(int offset) =>
+        offset >= Start && offset < Start + Length ||
+        Qualifier is { } qualifier && offset >= qualifier.Start && offset < qualifier.End;
+
     internal int CaretAffinity(int offset)
     {
-        if (offset >= Start && offset < Start + Length ||
-            Qualifier is { } qualifier && offset >= qualifier.Start && offset < qualifier.End)
+        if (Contains(offset))
             return 2;
         return offset == Start + Length || offset == Qualifier?.End ? 1 : 0;
     }
@@ -23,6 +26,13 @@ public readonly record struct SqlDelimiterPair(SqlDelimiter Opening, SqlDelimite
 public static class SqlDelimiterMatcher
 {
     private enum Kind { Other, Batch, Left, Right, Begin, End, Try, Catch, Case, NonBlock }
+
+    /// <summary>Finds the pair whose delimiter contains the character just typed.</summary>
+    public static SqlDelimiterPair? FindAtTypedCharacter(string text, int offset, string separator)
+    {
+        return Find(text, offset, separator) is { } pair &&
+            (pair.Opening.Contains(offset) || pair.Closing.Contains(offset)) ? pair : null;
+    }
 
     /// <summary>Checks whether typing could have completed a delimiter before scanning the script.</summary>
     public static bool MayHaveCompletedDelimiter(ReadOnlySpan<char> line, int column)
