@@ -119,13 +119,30 @@ public class BatchTests
     }
 
     [Fact]
-    public async Task QE003_FiveSecondExecutionTimeout_StopsWaitAndPreservesSession()
+    public async Task QE003_FiveSecondExecutionTimeout_StopsBlockedBatchAndPreservesSession()
     {
+        // SQL Server can end WAITFOR early under worker pressure. Hold a lock until the client times out.
+        using var blocker = await OpenFixture(15417);
+        using var transaction = blocker.BeginTransaction();
+        using var acquire = blocker.CreateCommand();
+        acquire.Transaction = transaction;
+        var resource = $"TSDM_ExecutionTimeout_{Guid.NewGuid():N}";
+        acquire.CommandText = $"""
+            DECLARE @result int;
+            EXEC @result = sys.sp_getapplock @Resource = N'{resource}',
+                @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;
+            SELECT @result;
+            """;
+        Assert.Equal(0, await acquire.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+
         using var connection = await OpenFixture(15417, executionTimeoutSeconds: 5);
         var sessionId = connection.ClientConnectionId;
         List<BatchEvent> events = [];
         var timer = Stopwatch.StartNew();
-        var result = await SqlBatchExecutor.ExecuteAsync(connection, "WAITFOR DELAY '00:00:10'", events.Add, TestContext.Current.CancellationToken);
+        var result = await SqlBatchExecutor.ExecuteAsync(connection, $"""
+            EXEC sys.sp_getapplock @Resource = N'{resource}',
+                @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 30000;
+            """, events.Add, TestContext.Current.CancellationToken);
         Assert.InRange(timer.Elapsed, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(9));
         Assert.Equal(new BatchResult(BatchOutcome.TimedOut, true), result);
         Assert.Contains(events.OfType<Diagnostic>(), item => item.Number == -2
