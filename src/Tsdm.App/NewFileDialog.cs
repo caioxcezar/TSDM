@@ -91,7 +91,9 @@ internal sealed class NewFileDialog : Window
         };
 
         AddHandler(KeyDownEvent, HandleDialogKeyDown, RoutingStrategies.Tunnel);
-        Opened += (_, _) => TemplateList.Focus();
+        // Focus the selected item, not the list, so the first arrow key moves off it.
+        Opened += (_, _) =>
+            (TemplateList.ContainerFromIndex(TemplateList.SelectedIndex) ?? (Control)TemplateList).Focus();
     }
 
     public ListBox TemplateList { get; }
