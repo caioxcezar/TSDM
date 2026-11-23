@@ -34,6 +34,10 @@ public sealed class SettingsStore
 
     public static readonly Setting<ToolbarPlacement?> StandardToolbarPlacement = new("environment.standardToolbarPlacement", null);
 
+    /// <summary>Standard toolbar buttons unchecked in Add or Remove Buttons (SH-003 §5 control 12),
+    /// as command names.</summary>
+    public static readonly Setting<string[]> StandardToolbarRemovedButtons = new("environment.standardToolbarRemovedButtons", []);
+
     public static readonly Setting<string> Language = new("environment.language", "system");
 
     public static readonly Setting<bool> ConnectDialogOptionsExpanded = new("connection.connectDialog.optionsExpanded", false);
