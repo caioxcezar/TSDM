@@ -117,6 +117,32 @@ public class ObjectExplorerSessionTests
         Assert.Equal(BatchOutcome.Succeeded, secondResult.Outcome);
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task SH003_06_QuerySessionFromDatabaseNodeStartsInThatDatabase(int port)
+    {
+        await using var explorerSession = await Open(port);
+        await using var defaultQuery = await explorerSession.OpenQuerySessionAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("master", defaultQuery.Database);
+
+        await using var msdbQuery = await explorerSession.OpenQuerySessionAsync("msdb", TestContext.Current.CancellationToken);
+        Assert.Equal("msdb", msdbQuery.Database);
+        string? current = null;
+        var result = await msdbQuery.ExecuteAsync("SELECT DB_NAME();", batchEvent =>
+        {
+            if (batchEvent is BatchEvent.Row row)
+                current = row.Cells[0];
+        }, TestContext.Current.CancellationToken);
+        Assert.Equal(BatchOutcome.Succeeded, result.Outcome);
+        Assert.Equal("msdb", current);
+
+        // A sibling (New Query from that editor) keeps the database.
+        await using var sibling = await msdbQuery.OpenSiblingAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("msdb", sibling.Database);
+    }
+
     [Fact]
     public async Task OE001_9_DisconnectingObjectExplorerLeavesOpenQuerySessionsConnected()
     {
