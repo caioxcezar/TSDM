@@ -306,6 +306,35 @@ public class KeyBindingEngineTests
     }
 
     [AvaloniaFact]
+    public void SH007_10_NewFileDialogDownEnterOpensFocusedTextFile()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            Update(window);
+            Press(window, Key.N, RawInputModifiers.Control | RawInputModifiers.Alt, PhysicalKey.N, "n");
+            var dialog = Assert.Single(window.OwnedWindows.OfType<NewFileDialog>());
+            Dispatcher.UIThread.RunJobs();
+
+            // Keyboard only, as the AppImage smoke drives it: Down selects Text File, Enter opens it.
+            dialog.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            dialog.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(NewFileKind.TextFile, dialog.SelectedKind);
+            dialog.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Update(window);
+
+            Assert.Empty(window.OwnedWindows.OfType<NewFileDialog>());
+            var textTab = Assert.IsType<Document>(FindDock(window).ActiveDockable);
+            Assert.Equal("TextFile1.txt", textTab.Title);
+            var editor = Assert.IsType<SqlEditor>(textTab.Content);
+            Assert.True(editor.TextArea.IsKeyboardFocusWithin);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void SH007_11_MenuKeyOpensSameContextMenuAsRightClickOnFocusedTreeNode()
     {
         var querySession = new FakeQuerySession();
@@ -512,6 +541,9 @@ public class KeyBindingEngineTests
 
         public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IQuerySession>(querySession);
+
+        public Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default) =>
+            OpenQuerySessionAsync(cancellationToken);
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

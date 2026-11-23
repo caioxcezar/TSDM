@@ -31,18 +31,18 @@ over. Tooltips were observed on version 22.12 on 2026-11-19 (capture M-TB-STANDA
 
 | # | Control | Type | Tooltip / label | Default | Enabled when | Behavior |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Navigate Backward | split button | Navigate Backward (Ctrl+-) | disabled | navigation history has a previous entry | Click: go back. Arrow: list of recent locations. |
+| 1 | Navigate Backward | split button | Navigate Backward (Ctrl+-) | disabled | navigation history has a previous entry | Click: go back. Arrow: list of recent locations (navigation history, QE-002). |
 | 2 | Navigate Forward | button | Navigate Forward (Ctrl+Shift+-) | disabled | history has a next entry | Go forward. |
 | 3 | Open File | split button | Open File (Ctrl+O) | enabled | always | Click: File ▸ Open ▸ File... Arrow: the File ▸ Open submenu (TSDM's items, SH-002). |
 | 4 | Save | button | Save `<name>` (Ctrl+S) | disabled | active document savable | File ▸ Save. |
 | 5 | Save All | button | Save All (Ctrl+Shift+S) | disabled | any document open | File ▸ Save All. |
 | 6 | New Query | button with text | `New Query` — tooltip New Query (Ctrl+N) | enabled | always | Opens a query editor of the type of the current connection, with the same authentication (documented). Connection used, in order: active editor's connection; server of the node selected in Object Explorer (database context from the node, or the login's default database for a server node); otherwise DLG-001. |
-| 7 | Database Engine Query | button | Database Engine Query | enabled | always | Opens a new query editor and DLG-001 for its connection (documented button; File ▸ New ▸ Database Engine Query). |
-| 8 | Undo | split button | Undo (Ctrl+Z) | disabled | undo history | Arrow lists undo steps; choosing step *n* undoes *n* steps. |
-| 9 | Redo | split button | Redo (Ctrl+Y) | disabled | redo history | Same for redo. |
+| 7 | Database Engine Query | button | Database Engine Query | enabled | always | Opens a new query editor and DLG-001 for its connection (documented button; File ▸ New ▸ Database Engine Query). Canceling DLG-001 opens no editor †. |
+| 8 | Undo | split button | Undo (Ctrl+Z) | disabled | undo history | Arrow lists undo steps; choosing step *n* undoes *n* steps. TSDM labels the entries `Undo 1 action`, `Undo n actions` and lists at most 50 †. |
+| 9 | Redo | split button | Redo (Ctrl+Y) | disabled | redo history | Same for redo (`Redo 1 action`, `Redo n actions` †). |
 | 10 | Activity Monitor | button | Activity Monitor (Ctrl+Alt+A) | enabled | P2-002 implemented | Opens Activity Monitor for the OE-selected server; if none, DLG-001. Hidden in phase 1. |
 | 11 | *(not carried over)* | — | — | — | — | The reference's button here is `Start Window` (opens the start window launcher). TSDM has no start window (out-of-scope.md), so the button is omitted. |
-| 12 | Overflow | menu button `…` | — | — | always | Lists hidden buttons, then `Add or Remove Buttons ▸`: a check list of this toolbar's buttons with icons and shortcuts. TSDM lists its own buttons from this table; the reference's `Customize...` and `Reset Toolbar` entries map to TSDM's single `Reset Toolbar`. |
+| 12 | Overflow | menu button `…` | — | — | always | Lists hidden buttons, then `Add or Remove Buttons ▸`: a check list of this toolbar's buttons with icons and shortcuts. TSDM lists its own buttons from this table; the reference's `Customize...` and `Reset Toolbar` entries map to TSDM's single `Reset Toolbar`. Unchecked buttons leave both the toolbar and the overflow list and persist in `environment.standardToolbarRemovedButtons`; Reset Toolbar restores every button and the default position †. |
 
 ## 6. Menus & context menus
 - Right-click on the toolbar: toolbar visibility list (SH-001 §6).

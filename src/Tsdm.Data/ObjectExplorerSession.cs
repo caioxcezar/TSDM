@@ -10,6 +10,10 @@ namespace Tsdm.Data;
 public interface IServerSession : IObjectExplorerConnection
 {
     Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Opens a query session whose current database is <paramref name="database"/>
+    /// (New Query from an Object Explorer database node, SH-003 §7 Behavior 4).</summary>
+    Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default);
 }
 
 public sealed class ObjectExplorerSession : IServerSession
@@ -673,6 +677,26 @@ public sealed class ObjectExplorerSession : IServerSession
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         return await QuerySession.OpenAsync(Profile.Server, _openQuery, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(database);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return await QuerySession.OpenAsync(Profile.Server, async token =>
+        {
+            var connection = await _openQuery(token).ConfigureAwait(false);
+            try
+            {
+                await connection.ChangeDatabaseAsync(database, token).ConfigureAwait(false);
+                return connection;
+            }
+            catch
+            {
+                await connection.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Opens a dedicated connection for one task dialog using the server's connection parameters.

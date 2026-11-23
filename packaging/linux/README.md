@@ -31,8 +31,9 @@ xvfb-run -a -s '-screen 0 3200x2200x24' dbus-run-session -- \
 ```
 
 The smoke test checks the loaded .NET and ICU libraries, the window width at
-100%, 150% and 200% Avalonia scaling, the AT-SPI frame and Connect button, and
-Unicode clipboard transfer in both directions between xclip and the SQL editor.
+100%, 150% and 200% Avalonia scaling, the AT-SPI frame and New Query toolbar
+button, and Unicode clipboard transfer in both directions between xclip and a new text
+file editor (File > New > File, Text File).
 
 For desktop verification:
 
@@ -40,11 +41,11 @@ For desktop verification:
    to 100%, 150% and 200% in the desktop settings and relaunch at each scale.
    Check that labels are readable, controls respond at the visible pointer
    location, and menus and the Connect dialog fit on the display.
-2. Open a query with Ctrl+N. Paste `SELECT N'Olá 日本語';` from a separate text
-   editor, select and copy it in TSDM, then paste back into the external editor.
+2. Open a text file with Ctrl+Alt+N and choose Text File. Paste
+   `SELECT N'Olá 日本語';` from a separate text editor, select and copy it in TSDM, then paste back into the external editor.
    Compare the full text. Results-grid TSV and header copying are tracked in R-06.
 3. Start Orca on that desktop and enable speech. Launch the AppImage. Focus the
-   Connect button with Tab and listen for its name and button role. Press Enter
-   and listen for the dialog title, then Tab through the fields and listen for
-   their names. Use Escape to return to the shell and verify focus returns.
+   New Query toolbar button with Tab and listen for its name and button role.
+   Press Enter and listen for the Connect dialog title, then Tab through the
+   fields and listen for their names. Use Escape to return to the shell and verify focus returns.
    Record the desktop, display backend, Orca version and any missing announcement.
