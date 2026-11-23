@@ -58,6 +58,11 @@ None.
    when a connection drops.
 4. The application status bar never shows server or database information; that belongs to
    QE-007.
+5. While a chord is pending or just failed, its message replaces the other state texts; when
+   the chord ends the bar returns to the message underneath (for example an active incremental
+   search). A file saved during a search ends the search text and shows `Item(s) Saved`.
+6. Opening the notification panel marks every notification read and removes the badge;
+   `Clear all` removes them from the list.
 
 ## 8. Keyboard shortcuts
 None.

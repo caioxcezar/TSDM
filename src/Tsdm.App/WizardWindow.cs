@@ -30,12 +30,17 @@ public sealed class WizardWindow : Window
     private readonly Button _finish;
     private readonly Button _cancel;
     private CancellationTokenSource? _run;
+
+    /// <summary>Whether the wizard has focus when its run finishes (SH-005 §7 rule 3). Replaceable
+    /// for headless tests.</summary>
+    internal Func<bool> HasFocusOnFinish { get; set; }
     private bool _confirming;
 
     public WizardWindow(string title, IEnumerable<WizardPage> pages, string executionTitle,
         Func<IProgress<WizardProgress>, CancellationToken, Task> execute, Uri? executionHelp = null)
     {
         Title = title;
+        HasFocusOnFinish = () => IsActive;
         Width = 740;
         Height = 640;
         MinWidth = 540;
@@ -226,6 +231,9 @@ public sealed class WizardWindow : Window
             _run = null;
             _execution.Complete(run.IsCancellationRequested);
             RefreshValidation();
+            if (!run.IsCancellationRequested && Owner is MainWindow main)
+                main.Notifications.AddIfUnfocused(HasFocusOnFinish(), Title ?? string.Empty,
+                    _language[_execution.HasErrors ? "WizardNotificationFailed" : "WizardNotificationSucceeded"]);
         }
 
         if (run.IsCancellationRequested)

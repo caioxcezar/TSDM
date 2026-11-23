@@ -161,8 +161,11 @@ jobs:
           packaging/linux/build-appimage.sh "$tool" "$image"
           xvfb-run -a -s '-screen 0 3200x2200x24' dbus-run-session -- packaging/linux/smoke-appimage.sh "$image"
       - name: Upload the Linux AppImage
+        # The smoke test above gates the job; a full artifact storage quota must not fail CI.
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: TSDM-x86_64-AppImage
           path: ${{ runner.temp }}/TSDM-x86_64.AppImage
           if-no-files-found: error
+          retention-days: 7

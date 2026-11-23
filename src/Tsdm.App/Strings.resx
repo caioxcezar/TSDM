@@ -786,6 +786,42 @@
     <value>The key combination ({0}, {1}) is not a command.</value>
     <comment>Application status when the second keystroke of a chord is not bound (SH-005, OQ-005). {0} and {1} are the formatted first and second keystrokes.</comment>
   </data>
+  <data name="IncrementalSearchStatus" xml:space="preserve">
+    <value>Incremental Search: {0}</value>
+    <comment>Application status while incremental search is active (SH-005 §7). {0} is the typed search text.</comment>
+  </data>
+  <data name="IncrementalSearchNotFoundStatus" xml:space="preserve">
+    <value>Incremental Search: {0} (not found)</value>
+    <comment>Application status when incremental search finds no match (SH-005 §7). {0} is the typed search text.</comment>
+  </data>
+  <data name="ItemsSavedStatus" xml:space="preserve">
+    <value>Item(s) Saved</value>
+    <comment>Application status shown for a few seconds after a file is saved (SH-005 §7, OQ-005).</comment>
+  </data>
+  <data name="StatusBarNotifications" xml:space="preserve">
+    <value>Notifications</value>
+    <comment>Accessible name, tooltip and panel heading for the status bar notification bell.</comment>
+  </data>
+  <data name="StatusBarNotificationsUnread" xml:space="preserve">
+    <value>Notifications, {0} unread</value>
+    <comment>Accessible name for the status bar notification bell when it shows a badge. {0} is the unread count.</comment>
+  </data>
+  <data name="NotificationsClearAll" xml:space="preserve">
+    <value>Clear all</value>
+    <comment>Link in the notification panel that removes every notification.</comment>
+  </data>
+  <data name="NotificationsEmpty" xml:space="preserve">
+    <value>No notifications</value>
+    <comment>Placeholder in the notification panel when it is empty.</comment>
+  </data>
+  <data name="WizardNotificationSucceeded" xml:space="preserve">
+    <value>The operation completed successfully.</value>
+    <comment>Notification text when a wizard finishes without errors while its window is not focused.</comment>
+  </data>
+  <data name="WizardNotificationFailed" xml:space="preserve">
+    <value>The operation completed with errors.</value>
+    <comment>Notification text when a wizard finishes with errors while its window is not focused.</comment>
+  </data>
   <data name="QueryWindowTitle" xml:space="preserve">
     <value>{0} - {1}.{2} - {3}</value>
     <comment>Window title for a saved query. Arguments: document name, server, database, product.</comment>
