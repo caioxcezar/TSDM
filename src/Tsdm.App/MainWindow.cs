@@ -50,6 +50,14 @@ public sealed class MainWindow : Window
 
     internal string StatusText => _statusText;
 
+    /// <summary>Application status bar state text (SH-005 §7).</summary>
+    public ShellStatus Status { get; } = new();
+
+    /// <summary>Notifications behind the status bar bell (SH-005 §5).</summary>
+    public NotificationCenter Notifications { get; } = new();
+
+    internal ShellStatusBar StatusBar { get; private set; } = null!;
+
     internal bool IsPresenterMode { get; private set; }
 
     internal static readonly AttachedProperty<QueryWindowTitle?> QueryTitleProperty =
@@ -193,22 +201,50 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(toolbar);
 
-        TextBlock? statusTextBlock = null;
-        if (settings?.Get(SettingsStore.ShowStatusBar) != false)
+        // SH-005: the bar always exists so "Show status bar" can hide and show it immediately.
+        var statusBar = new ShellStatusBar(language, Notifications);
+        StatusBar = statusBar;
+        DockPanel.SetDock(statusBar, Avalonia.Controls.Dock.Bottom);
+        shell.Children.Add(statusBar);
+        void ApplyStatusBarVisibility() =>
+            statusBar.IsVisible = settings?.Get(SettingsStore.ShowStatusBar) ?? SettingsStore.ShowStatusBar.DefaultValue;
+        void StatusBarSettingChanged(object? sender, string? key)
         {
-            statusTextBlock = new TextBlock { Name = "StatusBarText", VerticalAlignment = VerticalAlignment.Center };
-            var status = new Border { Classes = { "appStatusBar" }, Child = statusTextBlock };
-            DockPanel.SetDock(status, Avalonia.Controls.Dock.Bottom);
-            shell.Children.Add(status);
+            if (key is not null && key != SettingsStore.ShowStatusBar.Key)
+                return;
+            if (Dispatcher.UIThread.CheckAccess())
+                ApplyStatusBarVisibility();
+            else
+                Dispatcher.UIThread.Post(ApplyStatusBarVisibility);
+        }
+        ApplyStatusBarVisibility();
+        if (settings != null)
+        {
+            settings.Changed += StatusBarSettingChanged;
+            Closed += (_, _) => settings.Changed -= StatusBarSettingChanged;
         }
         void UpdateStatus()
         {
-            _statusText = KeyStrokeAdapter.FormatStatus(language, KeyEngine.Status);
-            if (statusTextBlock != null)
-                statusTextBlock.Text = _statusText;
+            _statusText = ShellStatusBar.Format(language, KeyEngine.Status, Status.Message);
+            statusBar.Text = _statusText;
         }
         void KeyStatusChanged(object? sender, KeyBindingStatus status) => UpdateStatus();
+        void ShellStatusChanged(object? sender, EventArgs e)
+        {
+            if (Dispatcher.UIThread.CheckAccess())
+                UpdateStatus();
+            else
+                Dispatcher.UIThread.Post(UpdateStatus);
+        }
         KeyEngine.StatusChanged += KeyStatusChanged;
+        Status.Changed += ShellStatusChanged;
+        void StatusLanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => UpdateStatus();
+        language.PropertyChanged += StatusLanguageChanged;
+        Closed += (_, _) =>
+        {
+            language.PropertyChanged -= StatusLanguageChanged;
+            Status.Dispose();
+        };
         UpdateStatus();
 
         shell.Children.Add(host);

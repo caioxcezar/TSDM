@@ -584,6 +584,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             editor.ChangeBar.MarkSaved();
             UpdateTitle();
             UpdateModified();
+            (owner as MainWindow)?.Status.ShowItemsSaved();
             return !tab.IsModified;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

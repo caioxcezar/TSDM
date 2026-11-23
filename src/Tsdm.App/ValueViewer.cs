@@ -104,6 +104,7 @@ internal sealed class ValueViewer : TextEditor
             }
             _file = file;
             _tab.Title = file.Name;
+            (_owner as MainWindow)?.Status.ShowItemsSaved();
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

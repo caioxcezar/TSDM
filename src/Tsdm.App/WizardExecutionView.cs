@@ -76,6 +76,8 @@ internal sealed class WizardExecutionView : Grid
         _rows[update.ActionId] = (index, name, result, action);
     }
 
+    public bool HasErrors => _rows.Values.Any(row => row.Value.Status == WizardActionStatus.Error);
+
     public void ShowFailure(Exception exception) =>
         Update(new WizardProgress(100, Guid.NewGuid().ToString(),
             new WizardAction(_language["WizardExecution"], WizardActionStatus.Error, [new(exception.Message)])));
