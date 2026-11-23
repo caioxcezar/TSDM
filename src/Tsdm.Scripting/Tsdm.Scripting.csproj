@@ -7,5 +7,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Microsoft.SqlServer.SqlManagementObjects" />
+    <ProjectReference Include="../Tsdm.Core/Tsdm.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
 using Microsoft.SqlServer.Management.Sdk.Sfc;
 using Microsoft.SqlServer.Management.Smo;
+using Tsdm.Core;
 
 namespace Tsdm.Scripting;
 
@@ -25,5 +26,13 @@ public static class SmoScripter
             }
         };
         return scripter.EnumScript(objects);
+    }
+
+    /// <summary>Scripts <paramref name="objects"/> with the user's Object Explorer ▸ Scripting
+    /// options (OE-006 §7.2) and joins the batches with the batch separator.</summary>
+    public static string Script(Server server, Urn[] objects, ScriptingSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return ScriptAssembler.Join(ScriptBatches(server, objects, ScriptingOptionsMapper.ToSmo(settings, server)), settings);
     }
 }

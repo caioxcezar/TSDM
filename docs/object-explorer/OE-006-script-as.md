@@ -88,6 +88,15 @@ Use SQL Server Management Objects (SMO) on Linux for supported object definition
    source (true). Captured defaults (O: SQL Server Object Explorer ▸ Scripting) correct two values
    the earlier draft had wrong: **Script indexes is false** and **Generate SET ANSI PADDING
    commands is false** by default.
+   Each option is stored as a boolean `objectExplorer.scripting.<name>` key in `settings.json`
+   (only non-default values are written) and maps to one SMO `ScriptingOptions` flag. The
+   negatively named SMO flags are inverted: Include collation → `NoCollation`, Include IDENTITY
+   property → `NoIdentities`, Script file groups → `NoFileGroup`, Script partition schemes →
+   `NoTablePartitioningSchemes` and `NoIndexPartitioningSchemes`, Script view columns →
+   `NoViewColumns`, Include enabling VarDecimal compression → `NoVardecimal`. Script USE
+   `<database>` maps to `IncludeDatabaseContext` and Check for object existence to
+   `IncludeIfNotExists`. Match script settings to source targets the source server's version,
+   edition and engine type.
 3. **Multi-object scripting** is available from OED (OE-008): the same menu acts on all selected
    objects of one type and concatenates their scripts in selection order, separated by `GO`.
 4. Errors (object dropped meanwhile, no VIEW DEFINITION permission, encrypted module): error box
@@ -141,8 +150,10 @@ GO
 SET QUOTED_IDENTIFIER ON
 GO
 ```
-The header format is TSDM's own wording of an "object, type, script date" comment; the date
-uses the user's locale.
+SMO writes the header comment when Include descriptive headers is on, in its "object, type,
+script date" form, and the date follows SMO's formatting. With Delimit individual statements on,
+each batch is followed by a line holding the batch separator (QE-008, default `GO`); with it off,
+batches are separated only by a blank line.
 
 **Table — CREATE To**
 ```sql
