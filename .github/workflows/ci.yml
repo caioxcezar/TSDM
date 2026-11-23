@@ -166,3 +166,4 @@ jobs:
           name: TSDM-x86_64-AppImage
           path: ${{ runner.temp }}/TSDM-x86_64.AppImage
           if-no-files-found: error
+          retention-days: 7
