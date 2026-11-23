@@ -21,10 +21,14 @@ namespace Tsdm.UiTests;
 
 public class MainWindowTests
 {
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure(() => new DesktopApp(null, language: new Localizer(
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        // Most UI tests only need an editor; SH-003 tests opt back into DLG-001 per window.
+        MainWindow.OpenDisconnectedNewQueryByDefault = true;
+        return AppBuilder.Configure(() => new DesktopApp(null, language: new Localizer(
                 CultureInfo.GetCultureInfo("en"), viewResources: [LocalizationTests.FixtureStrings, DesktopApp.AppStrings])))
             .UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    }
 
     [AvaloniaFact]
     public void SH001_EmptyWindow_DisplaysOnlyTsdmBranding()
@@ -328,6 +332,9 @@ public class MainWindowTests
 
         public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IQuerySession>(new FakeStartupQuerySession(Profile.Server, Profile.Login, 51));
+
+        public Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default) =>
+            OpenQuerySessionAsync(cancellationToken);
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

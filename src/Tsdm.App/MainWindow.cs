@@ -26,6 +26,14 @@ public sealed class MainWindow : Window
     /// Explorer, or null when none is connected.</summary>
     internal Func<CancellationToken, Task<IQuerySession>>? ServerConnection { get; set; }
 
+    /// <summary>Test seam: when true, New Query with no active editor connection, Object Explorer
+    /// server or <see cref="ServerConnection"/> opens a disconnected editor instead of DLG-001 (SH-003 control 6).
+    /// UI tests that only need an editor set <see cref="OpenDisconnectedNewQueryByDefault"/>.</summary>
+    internal bool OpenDisconnectedNewQuery { get; set; } = OpenDisconnectedNewQueryByDefault;
+
+    /// <summary>Initial <see cref="OpenDisconnectedNewQuery"/> for new windows; false in the product.</summary>
+    internal static bool OpenDisconnectedNewQueryByDefault { get; set; }
+
     /// <summary>Opens an Object Explorer server session from DLG-001 input. Replaceable so tests
     /// can connect servers without a live SQL Server instance.</summary>
     internal OpenExplorerSessionHandler? OpenExplorerSession { get; set; }
@@ -194,6 +202,12 @@ public sealed class MainWindow : Window
         Commands.Global.Register("CloseToolWindow", () => CloseFocusedToolWindow(), () => CanCloseFocusedToolWindow());
         Commands.Global.Register("DockMenu", () => OpenFocusedToolDockMenu(), () => CanCloseFocusedToolWindow());
         var toolbar = new ShellToolbar(language, Commands, settings);
+        toolbar.ActiveEditor = () => activeDocument switch
+        {
+            Document { Content: QueryDocumentView view } => view.Editor,
+            Document { Content: SqlEditor editor } => editor,
+            _ => null
+        };
         var menuBar = new ShellMenu(language, app, Commands, toolbar);
         DockPanel.SetDock(menuBar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(menuBar);
@@ -257,6 +271,14 @@ public sealed class MainWindow : Window
         if (documents != null)
         {
             Commands.Global.Register("NewQuery", async () => await OpenNewQueryAsync());
+            // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
+            Commands.Global.Register("DatabaseEngineQuery", async () =>
+            {
+                if (await ConnectQuery() is { } connected)
+                    OpenQuery(connected);
+            });
+            Commands.Global.Register("SaveAll", async () => await SaveAllAsync(),
+                () => documents.VisibleDockables?.OfType<Document>().Any() == true);
             Commands.Global.Register("NewFile", async () => await OpenNewFileDialogAsync());
             Commands.Global.Register("CloseDocument", () => factory.CloseDockable(documents.ActiveDockable!),
                 () => documents.ActiveDockable is Document);
@@ -396,15 +418,28 @@ public sealed class MainWindow : Window
             if (documents == null)
                 return;
 
-            // SH-003 control 6: the active editor's connection, then the selected OE server, then the shell fallback.
+            // SH-003 control 6: the active editor's connection, then the selected OE server (with the
+            // database of a database node, else the login's default), then DLG-001.
             var source = (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Session;
             var explorerServer = Explorer.SelectedServer as IServerSession;
+            var database = Explorer.SelectedNode?.DatabaseName;
             IQuerySession? session;
+            if (source == null && explorerServer == null && ServerConnection == null)
+            {
+                if (OpenDisconnectedNewQuery)
+                    OpenQuery(null);
+                // SH-003 §7 Behavior 5: canceling DLG-001 opens no editor.
+                else if (await ConnectQuery() is { } connected)
+                    OpenQuery(connected);
+                return;
+            }
+
             try
             {
                 session = source != null ? await source.OpenSiblingAsync()
-                    : explorerServer != null ? await explorerServer.OpenQuerySessionAsync(CancellationToken.None)
-                    : ServerConnection != null ? await ServerConnection(CancellationToken.None) : null;
+                    : explorerServer == null ? await ServerConnection!(CancellationToken.None)
+                    : !string.IsNullOrEmpty(database) ? await explorerServer.OpenQuerySessionAsync(database, CancellationToken.None)
+                    : await explorerServer.OpenQuerySessionAsync(CancellationToken.None);
             }
             catch (Exception error) when (error is DbException or CertificateValidationException
                 or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException)
@@ -414,6 +449,20 @@ public sealed class MainWindow : Window
                 return;
             }
             OpenQuery(session);
+        }
+
+        // SH-002 File ▸ Save All: saves every modified document; stops if one save is canceled.
+        async Task SaveAllAsync()
+        {
+            foreach (var document in documents?.VisibleDockables?.OfType<Document>().ToArray() ?? [])
+            {
+                if (!document.IsModified)
+                    continue;
+                var saved = document.GetValue(QueryDocument.StateProperty) is { } query ? await query.SaveAsync()
+                    : document.Content is not ValueViewer viewer || await viewer.SaveAsync();
+                if (!saved)
+                    return;
+            }
         }
 
         async Task OpenNewFileDialogAsync()
@@ -694,8 +743,9 @@ public sealed class MainWindow : Window
             var focusScope = focusPath.Select(control => control.GetValue(CommandScopeProperty))
                 .FirstOrDefault(scope => scope != null);
             Commands.SetContext(focusScope, document?.GetValue(CommandScopeProperty));
-            menuBar.UpdateContext(document?.GetValue(QueryDocument.StateProperty)?.FileName ?? document?.Title,
-                query, designer, editorActive, editorFocused);
+            var documentName = document?.GetValue(QueryDocument.StateProperty)?.FileName ?? document?.Title;
+            menuBar.UpdateContext(documentName, query, designer, editorActive, editorFocused);
+            toolbar.UpdateContext(documentName);
         }
 
         Control? documentFocus = null;

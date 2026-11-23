@@ -1,4 +1,5 @@
 <Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:dock="using:Dock.Avalonia.Controls"
         xmlns:edit="using:AvaloniaEdit"
         xmlns:app="using:Tsdm.App">
@@ -170,6 +171,42 @@
   <Style Selector="Button.explorerToolButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.standardToolButton, SplitButton.standardToolButton">
+    <Setter Property="MinWidth" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.standardToolButton:pointerover, SplitButton.standardToolButton:pointerover">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+  </Style>
+  <Style Selector="Button.standardToolButton:disabled, SplitButton.standardToolButton:disabled">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
+  <Style Selector="Button.standardToolButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="SplitButton.standardToolButton">
+    <Style.Resources>
+      <SolidColorBrush x:Key="SplitButtonBackground" Color="Transparent" />
+      <SolidColorBrush x:Key="SplitButtonBackgroundDisabled" Color="Transparent" />
+      <SolidColorBrush x:Key="SplitButtonBorderBrush" Color="Transparent" />
+      <SolidColorBrush x:Key="SplitButtonBorderBrushDisabled" Color="Transparent" />
+    </Style.Resources>
+  </Style>
+  <Style Selector="Border.toolbarSeparator">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Margin" Value="4,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource BorderBrush}" />
   </Style>
   <Style Selector="Border.appStatusBar">
     <Setter Property="Height" Value="22" />

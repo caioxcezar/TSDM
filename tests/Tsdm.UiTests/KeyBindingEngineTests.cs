@@ -513,6 +513,9 @@ public class KeyBindingEngineTests
         public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IQuerySession>(querySession);
 
+        public Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default) =>
+            OpenQuerySessionAsync(cancellationToken);
+
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 

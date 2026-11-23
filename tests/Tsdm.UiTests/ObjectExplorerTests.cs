@@ -1077,6 +1077,9 @@ public class ObjectExplorerTests
             return Task.FromResult<IQuerySession>(new FakeQuerySession(Profile.Server, Profile.Login, _nextSpid++));
         }
 
+        public Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default) =>
+            OpenQuerySessionAsync(cancellationToken);
+
         public ValueTask DisposeAsync()
         {
             Disposed = true;
@@ -1157,6 +1160,9 @@ public class ObjectExplorerTests
 
         public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IQuerySession>(new FakeQuerySession(Profile.Server, Profile.Login, _nextSpid++));
+
+        public Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default) =>
+            OpenQuerySessionAsync(cancellationToken);
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
@@ -1243,6 +1249,9 @@ public class ObjectExplorerTests
 
         public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IQuerySession>(new CatalogQuerySession(Profile.Server, Profile.Login, _nextSpid++, _tables));
+
+        public Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default) =>
+            OpenQuerySessionAsync(cancellationToken);
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
@@ -1352,6 +1361,9 @@ public class ObjectExplorerTests
 
         public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IQuerySession>(new FakeQuerySession(Profile.Server, Profile.Login, _nextSpid++));
+
+        public Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default) =>
+            OpenQuerySessionAsync(cancellationToken);
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

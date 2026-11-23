@@ -750,10 +750,6 @@
     <value>Cannot connect to {0}.</value>
     <comment>Connection error heading. {0} is the server address.</comment>
   </data>
-  <data name="ConnectAction" xml:space="preserve">
-    <value>Connect…</value>
-    <comment>Button on the Standard toolbar that opens the connection dialog.</comment>
-  </data>
   <data name="StandardToolbar" xml:space="preserve">
     <value>Standard toolbar</value>
     <comment>Accessible name of the main window toolbar.</comment>
@@ -769,6 +765,38 @@
   <data name="ToolbarOverflow" xml:space="preserve">
     <value>More toolbar commands</value>
     <comment>Accessible name and tooltip for the toolbar overflow button.</comment>
+  </data>
+  <data name="ToolbarOpenFile" xml:space="preserve">
+    <value>Open File</value>
+    <comment>Standard toolbar tooltip for the button that opens a file.</comment>
+  </data>
+  <data name="ToolbarTooltipShortcut" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>Toolbar tooltip with a shortcut. {0} is the command name, {1} the key combination.</comment>
+  </data>
+  <data name="ToolbarAddRemoveButtons" xml:space="preserve">
+    <value>Add or Remove Buttons</value>
+    <comment>Toolbar overflow submenu that shows or hides individual buttons.</comment>
+  </data>
+  <data name="ToolbarReset" xml:space="preserve">
+    <value>Reset Toolbar</value>
+    <comment>Command in Add or Remove Buttons that restores the default toolbar buttons and position.</comment>
+  </data>
+  <data name="UndoStepsOne" xml:space="preserve">
+    <value>Undo 1 action</value>
+    <comment>Undo drop-down entry that undoes the most recent step.</comment>
+  </data>
+  <data name="UndoStepsMany" xml:space="preserve">
+    <value>Undo {0} actions</value>
+    <comment>Undo drop-down entry. {0} is the number of steps undone (2 or more).</comment>
+  </data>
+  <data name="RedoStepsOne" xml:space="preserve">
+    <value>Redo 1 action</value>
+    <comment>Redo drop-down entry that redoes the next step.</comment>
+  </data>
+  <data name="RedoStepsMany" xml:space="preserve">
+    <value>Redo {0} actions</value>
+    <comment>Redo drop-down entry. {0} is the number of steps redone (2 or more).</comment>
   </data>
   <data name="ToolbarSettingsWriteError" xml:space="preserve">
     <value>Could not save toolbar settings: {0}</value>
