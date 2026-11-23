@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that the packaged main window and Connect button are exposed on AT-SPI."""
+"""Check that the packaged main window and New Query toolbar button are exposed on AT-SPI."""
 import sys
 import time
 
@@ -29,12 +29,12 @@ while time.monotonic() < deadline:
             for node in descendants(app):
                 if node.get_role() != Atspi.Role.FRAME or node.get_name() != "TSDM":
                     continue
-                if any(child.get_role() == Atspi.Role.PUSH_BUTTON and child.get_name() == "Connect…"
+                if any(child.get_role() == Atspi.Role.PUSH_BUTTON and child.get_name() == "New Query"
                        for child in descendants(node)):
-                    print("AT-SPI exposes the TSDM frame and Connect button.")
+                    print("AT-SPI exposes the TSDM frame and New Query button.")
                     sys.exit(0)
         except GLib.Error:
             continue
     time.sleep(0.25)
 
-sys.exit("AT-SPI did not expose the TSDM frame and Connect button.")
+sys.exit("AT-SPI did not expose the TSDM frame and New Query button.")
