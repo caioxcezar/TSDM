@@ -1,0 +1,138 @@
+using System.Collections.ObjectModel;
+
+namespace Tsdm.Core;
+
+public enum ShellStatusKind
+{
+    Ready,
+    IncrementalSearch,
+    ItemsSaved
+}
+
+/// <summary>Structured application state text (SH-005 §7). Formatting into localized text
+/// happens in the UI layer.</summary>
+public readonly record struct ShellStatusMessage(ShellStatusKind Kind, string? SearchText = null, bool NotFound = false)
+{
+    public static readonly ShellStatusMessage Ready = new(ShellStatusKind.Ready);
+}
+
+/// <summary>Owns the application status bar state text (SH-005 §7). Background work keeps the
+/// text at <c>Ready</c>; only incremental search and saves change it here. Chord messages come
+/// from <see cref="KeyBindingEngine.Status"/> and take precedence over this message.</summary>
+public sealed class ShellStatus : IDisposable
+{
+    /// <summary>How long <c>Item(s) Saved</c> stays before reverting to <c>Ready</c>
+    /// (SH-005 §7, OQ-005).</summary>
+    public static readonly TimeSpan SavedMessageDuration = TimeSpan.FromSeconds(5);
+
+    private readonly TimeProvider _time;
+    private ITimer? _revert;
+
+    public ShellStatus(TimeProvider? time = null) => _time = time ?? TimeProvider.System;
+
+    public ShellStatusMessage Message { get; private set; } = ShellStatusMessage.Ready;
+
+    public event EventHandler? Changed;
+
+    /// <summary>Shows <c>Incremental Search: text</c>, with <c>(not found)</c> on a miss.</summary>
+    public void ShowIncrementalSearch(string text, bool found) =>
+        Set(new ShellStatusMessage(ShellStatusKind.IncrementalSearch, text ?? string.Empty, !found));
+
+    /// <summary>Returns to <c>Ready</c> when incremental search ends.</summary>
+    public void EndIncrementalSearch()
+    {
+        if (Message.Kind == ShellStatusKind.IncrementalSearch)
+            Set(ShellStatusMessage.Ready);
+    }
+
+    /// <summary>Shows <c>Item(s) Saved</c> for <see cref="SavedMessageDuration"/>.</summary>
+    public void ShowItemsSaved()
+    {
+        Set(new ShellStatusMessage(ShellStatusKind.ItemsSaved));
+        _revert = _time.CreateTimer(_ => RevertSaved(), null, SavedMessageDuration, Timeout.InfiniteTimeSpan);
+    }
+
+    public void Reset() => Set(ShellStatusMessage.Ready);
+
+    public void Dispose() => CancelRevert();
+
+    private void RevertSaved()
+    {
+        if (Message.Kind == ShellStatusKind.ItemsSaved)
+            Set(ShellStatusMessage.Ready);
+    }
+
+    private void Set(ShellStatusMessage message)
+    {
+        CancelRevert();
+        if (Message == message)
+            return;
+        Message = message;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void CancelRevert()
+    {
+        _revert?.Dispose();
+        _revert = null;
+    }
+}
+
+/// <summary>An in-app background event shown in the status bar notification panel (SH-005 §5).</summary>
+public sealed record AppNotification(DateTimeOffset Time, string Title, string Message);
+
+/// <summary>Notifications listed behind the status bar bell, newest first, with an unread badge
+/// count (SH-005 §5, §7 rule 3).</summary>
+public sealed class NotificationCenter
+{
+    private readonly TimeProvider _time;
+    private readonly ObservableCollection<AppNotification> _items = [];
+
+    public NotificationCenter(TimeProvider? time = null)
+    {
+        _time = time ?? TimeProvider.System;
+        Items = new ReadOnlyObservableCollection<AppNotification>(_items);
+    }
+
+    public ReadOnlyObservableCollection<AppNotification> Items { get; }
+
+    public int UnreadCount { get; private set; }
+
+    public event EventHandler? Changed;
+
+    public AppNotification Add(string title, string message)
+    {
+        var notification = new AppNotification(_time.GetLocalNow(), title, message);
+        _items.Insert(0, notification);
+        UnreadCount++;
+        Changed?.Invoke(this, EventArgs.Empty);
+        return notification;
+    }
+
+    /// <summary>Adds a notification only when the window that owns the finished task is not
+    /// focused (SH-005 §7 rule 3). Returns whether one was added.</summary>
+    public bool AddIfUnfocused(bool ownerFocused, string title, string message)
+    {
+        if (ownerFocused)
+            return false;
+        Add(title, message);
+        return true;
+    }
+
+    public void MarkAllRead()
+    {
+        if (UnreadCount == 0)
+            return;
+        UnreadCount = 0;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void ClearAll()
+    {
+        if (_items.Count == 0 && UnreadCount == 0)
+            return;
+        _items.Clear();
+        UnreadCount = 0;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+}
