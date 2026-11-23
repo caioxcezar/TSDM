@@ -51,11 +51,20 @@ internal sealed class ShellStatusBar : Border
         {
             Name = "StatusBarNotifications",
             Classes = { "statusBarButton" },
+            // The badge overlaps the bell's top-right corner but stays inside the button, so the
+            // status bar never clips it.
             Content = new Panel
             {
                 Children =
                 {
-                    new PathIcon { Width = 13, Height = 13, Data = Geometry.Parse(BellGlyph) },
+                    new PathIcon
+                    {
+                        Width = 13,
+                        Height = 13,
+                        Data = Geometry.Parse(BellGlyph),
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Bottom
+                    },
                     _badge
                 }
             },

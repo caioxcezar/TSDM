@@ -177,23 +177,22 @@
     <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
   </Style>
   <Style Selector="Border.appStatusBar Button.statusBarButton">
-    <Setter Property="Padding" Value="4,0,10,0" />
+    <Setter Property="Padding" Value="4,0,6,0" />
     <Setter Property="MinHeight" Value="0" />
-    <Setter Property="Height" Value="20" />
-    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
   <Style Selector="Border.notificationBadge">
     <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="CornerRadius" Value="7" />
-    <Setter Property="MinWidth" Value="14" />
-    <Setter Property="Height" Value="14" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="MinWidth" Value="12" />
+    <Setter Property="Height" Value="12" />
     <Setter Property="Padding" Value="3,0" />
-    <Setter Property="Margin" Value="0,-3,-10,0" />
+    <Setter Property="Margin" Value="8,0,0,0" />
   </Style>
   <Style Selector="Border.notificationBadge > TextBlock">
-    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontSize" Value="9" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="White" />
     <Setter Property="HorizontalAlignment" Value="Center" />

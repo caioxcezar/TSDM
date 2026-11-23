@@ -169,6 +169,40 @@ public class StatusBarTests
         finally { window.Close(); }
     }
 
+    [AvaloniaTheory]
+    [InlineData(1, "1")]
+    [InlineData(150, "99+")]
+    public void SH005_4_BadgeFitsInsideStatusBar(int count, string expected)
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            for (var i = 0; i < count; i++)
+                window.Notifications.Add("Generate Scripts", "The operation completed successfully.");
+            Update(window);
+            Assert.Equal(expected, Find<TextBlock>(window, "NotificationBadgeText").Text);
+            var bar = Find<ShellStatusBar>(window, "AppStatusBar");
+            var badge = Find<Border>(window, "NotificationBadge");
+            var topLeft = badge.TranslatePoint(default, bar)!.Value;
+            var bottomRight = badge.TranslatePoint(new Point(badge.Bounds.Width, badge.Bounds.Height), bar)!.Value;
+            Assert.InRange(topLeft.Y, 0, bar.Bounds.Height);
+            Assert.InRange(bottomRight.Y, 0, bar.Bounds.Height);
+            Assert.InRange(topLeft.X, 0, bar.Bounds.Width);
+            Assert.InRange(bottomRight.X, 0, bar.Bounds.Width);
+            // Nothing between the badge and the bar clips it.
+            foreach (var ancestor in badge.GetVisualAncestors().OfType<Visual>().TakeWhile(v => v != bar))
+            {
+                var a = badge.TranslatePoint(default, ancestor)!.Value;
+                Assert.True(a.Y >= 0 && a.Y + badge.Bounds.Height <= ancestor.Bounds.Height + 0.01,
+                    $"Badge overflows {ancestor.GetType().Name} vertically.");
+                Assert.True(a.X >= 0 && a.X + badge.Bounds.Width <= ancestor.Bounds.Width + 0.01,
+                    $"Badge overflows {ancestor.GetType().Name} horizontally.");
+            }
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaFact]
     public async Task SH005_4_WizardFinishingWhileFocusedAddsNoNotification()
     {
