@@ -7,4 +7,5 @@
   <Project Path="tests/Tsdm.IntegrationTests/Tsdm.IntegrationTests.csproj" />
   <Project Path="tests/Tsdm.UiTests/Tsdm.UiTests.csproj" />
   <Project Path="tests/Tsdm.Core.Tests/Tsdm.Core.Tests.csproj" />
+  <Project Path="tests/Tsdm.Scripting.Tests/Tsdm.Scripting.Tests.csproj" />
 </Solution>
