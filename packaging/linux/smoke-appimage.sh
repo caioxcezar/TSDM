@@ -53,7 +53,20 @@ sleep 0.2
 # disconnected text file (same editor control) from File > New > File instead.
 xdotool windowfocus --sync "$window" key ctrl+alt+n
 new_file_dialog=$(timeout 30 xdotool search --sync --onlyvisible --all --pid "$launcher" --name '^New File$')
-xdotool windowfocus --sync "$new_file_dialog" key Down Return
+xdotool windowfocus --sync "$new_file_dialog"
+sleep 0.3
+xdotool key Down Return
+for attempt in {1..50}; do
+    if ! xdotool search --onlyvisible --all --pid "$launcher" --name '^New File$' >/dev/null 2>&1; then break; fi
+    sleep 0.1
+done
+if xdotool search --onlyvisible --all --pid "$launcher" --name '^New File$' >/dev/null 2>&1; then
+    printf 'New File dialog did not close after Down, Return.\n' >&2
+    false
+fi
+# Xvfb has no window manager, so closing the modal does not hand X focus back
+# to its owner. Refocus the main window; Avalonia restores the editor's focus.
+xdotool windowfocus --sync "$window"
 sleep 0.5
 xclip -quiet -selection clipboard -in < expected.txt >clipboard.log 2>&1 &
 clipboard_pid=$!
@@ -61,7 +74,10 @@ for attempt in {1..20}; do
     if timeout 2 xclip -selection clipboard -target UTF8_STRING -out 2>/dev/null | cmp -s expected.txt; then break; fi
     sleep 0.1
 done
-timeout 2 xclip -selection clipboard -target UTF8_STRING -out | cmp expected.txt
+if ! timeout 2 xclip -selection clipboard -target UTF8_STRING -out | cmp expected.txt; then
+    printf 'xclip did not take clipboard ownership of the test text.\n' >&2
+    false
+fi
 xdotool key ctrl+v
 # The paste is asynchronous. Keep its owner alive while the editor requests UTF-8.
 sleep 0.5
@@ -73,7 +89,10 @@ for attempt in {1..20}; do
     if timeout 2 xclip -selection clipboard -target UTF8_STRING -out 2>/dev/null | cmp -s expected.txt; then break; fi
     sleep 0.1
 done
-timeout 2 xclip -selection clipboard -target UTF8_STRING -out | cmp expected.txt
+if ! timeout 2 xclip -selection clipboard -target UTF8_STRING -out | cmp expected.txt; then
+    printf 'Copy from the text editor did not return the pasted text.\n' >&2
+    false
+fi
 kill "$launcher"
 wait "$launcher" 2>/dev/null || true
 launcher=
