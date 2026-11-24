@@ -291,6 +291,17 @@ internal sealed class ShellToolbar : Border
         Save(SettingsStore.StandardToolbarRemovedButtons, _removed);
     }
 
+    /// <summary>Restores the default SH-001 toolbar visibility and position.</summary>
+    internal void ResetLayout()
+    {
+        _secondRow = false;
+        _offset = 0;
+        SetVisible(true);
+        ApplyPlacement();
+        Save(SettingsStore.ShowStandardToolbar, true);
+        Save(SettingsStore.StandardToolbarPlacement, null);
+    }
+
     private void ResetToolbar()
     {
         _removed = [];

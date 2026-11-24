@@ -2382,4 +2382,16 @@
     <value>Filter Settings</value>
     <comment>Object Explorer Filter submenu item that opens the Filter Settings dialog (OE-004).</comment>
   </data>
+  <data name="ResetWindowLayoutConfirm" xml:space="preserve">
+    <value>Are you sure you want to restore the default window layout for the environment?</value>
+    <comment>Confirmation prompt shown by Window -&gt; Reset Window Layout (SH-006).</comment>
+  </data>
+  <data name="ResetWindowLayoutYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Confirm button in the Reset Window Layout dialog (SH-006).</comment>
+  </data>
+  <data name="ResetWindowLayoutNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Cancel button in the Reset Window Layout dialog (SH-006).</comment>
+  </data>
 </root>

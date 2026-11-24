@@ -31,6 +31,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     private bool _pinningGroup;
     private const string HiddenToolsKey = "tsdmHiddenTools";
 
+    internal const double DefaultExplorerWidth = 300;
+    internal const double DefaultWindowWidth = 1280;
     private const string ExplorerId = "Object Explorer";
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
@@ -546,14 +548,19 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         pane.Proportion = fraction;
     }
 
-    public override IRootDock CreateLayout()
+    public override IRootDock CreateLayout() => CreateLayout(DefaultWindowWidth);
+
+    internal IRootDock CreateLayout(double workspaceWidth)
     {
+        var proportion = double.IsFinite(workspaceWidth) && workspaceWidth > 0
+            ? Math.Clamp(DefaultExplorerWidth / workspaceWidth, 0.1, 0.5)
+            : DefaultExplorerWidth / DefaultWindowWidth;
         var explorer = new Tool { Id = ExplorerId };
         var left = new ToolDock
         {
             Id = "explorer-dock",
             Alignment = Alignment.Left,
-            Proportion = 300d / 1280,
+            Proportion = proportion,
             ActiveDockable = explorer,
             VisibleDockables = CreateList<IDockable>(explorer)
         };
@@ -568,6 +575,85 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         root.ActiveDockable = panes;
         root.VisibleDockables = CreateList<IDockable>(panes);
         return root;
+    }
+
+    internal (IRootDock Layout, DocumentDock Documents) ResetLayout(IRootDock current, double workspaceWidth, Action detachHost)
+    {
+        var openDocuments = new List<Document>();
+        Document? activeDocument = null;
+        CollectOpenDocuments(current, openDocuments, ref activeDocument);
+        if (current.Windows != null)
+        {
+            foreach (var floating in current.Windows)
+            {
+                if (floating.Layout is { } floatingLayout)
+                    CollectOpenDocuments(floatingLayout, openDocuments, ref activeDocument);
+            }
+        }
+
+        HidePreviewingDockables(current);
+        if (current.Windows != null)
+        {
+            foreach (var floating in current.Windows.ToArray())
+            {
+                if (floating.Host != null)
+                    floating.Host.IsTracked = false;
+                floating.Exit();
+            }
+        }
+
+        detachHost();
+
+        if (FindTool(current, ExplorerId) is { } oldExplorer)
+            oldExplorer.Content = null;
+        foreach (var document in openDocuments)
+        {
+            if (document.Owner is IDock owner)
+                owner.VisibleDockables?.Remove(document);
+            document.Owner = null;
+        }
+
+        _toolLocations.Clear();
+        _pinnedFrom.Clear();
+        _hiddenAutoHide.Clear();
+
+        var next = CreateLayout(workspaceWidth);
+        BindContent(next);
+        var documents = (DocumentDock)FindDockable(next, d => d.Id == "documents")!;
+        foreach (var document in openDocuments)
+            AddDockable(documents, document);
+        if (activeDocument != null && openDocuments.Contains(activeDocument))
+            SetActiveDockable(activeDocument);
+        else if (openDocuments.Count > 0)
+            SetActiveDockable(openDocuments[0]);
+
+        return (next, documents);
+    }
+
+    private static void CollectOpenDocuments(IDock dock, List<Document> documents, ref Document? activeDocument)
+    {
+        if (dock is IDocumentDock documentDock)
+        {
+            if (documentDock.ActiveDockable is Document active && active is not ITool)
+                activeDocument ??= active;
+            if (documentDock.VisibleDockables != null)
+            {
+                foreach (var item in documentDock.VisibleDockables)
+                {
+                    if (item is Document document && document is not ITool && !documents.Contains(document))
+                        documents.Add(document);
+                }
+            }
+            return;
+        }
+
+        if (dock.VisibleDockables == null)
+            return;
+        foreach (var child in dock.VisibleDockables)
+        {
+            if (child is IDock nested)
+                CollectOpenDocuments(nested, documents, ref activeDocument);
+        }
     }
 
     public RootDock Restore(string json)

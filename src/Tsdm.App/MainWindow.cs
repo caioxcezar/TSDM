@@ -273,6 +273,8 @@ public sealed class MainWindow : Window
         Content = shell;
 
         var documents = (DocumentDock?)factory.FindDockable(layout, dockable => dockable.Id == "documents");
+        var resettingLayout = false;
+        Commands.Global.Register("ResetWindowLayout", async () => await ResetWindowLayoutAsync());
         var queryNumber = 0;
         var textFileNumber = 0;
         var viewerNumber = 0;
@@ -890,10 +892,18 @@ public sealed class MainWindow : Window
         };
         Closing += (_, e) =>
         {
-            if (e.Cancel || store == null)
+            if (e.Cancel)
+                return;
+            SaveLayout();
+        };
+
+        void SaveLayout()
+        {
+            if (store == null)
                 return;
             try
             {
+                factory.HidePreviewingDockables(layout);
                 if (layout.Windows != null)
                 {
                     foreach (var floating in layout.Windows)
@@ -905,7 +915,91 @@ public sealed class MainWindow : Window
             {
                 Console.Error.WriteLine(language.Format("LayoutSaveError", ex.Message));
             }
-        };
+        }
+
+        async Task ResetWindowLayoutAsync()
+        {
+            if (resettingLayout)
+                return;
+
+            resettingLayout = true;
+            try
+            {
+                var confirmed = await ConfirmResetWindowLayoutAsync();
+                if (!confirmed)
+                    return;
+
+                var workspaceWidth = host.Bounds.Width;
+                if (documents != null)
+                    documents.PropertyChanged -= DocumentSelectionChanged;
+                var (nextLayout, nextDocuments) = factory.ResetLayout(layout, workspaceWidth, () => host.Layout = null);
+                layout = nextLayout;
+                documents = nextDocuments;
+                documents.PropertyChanged += DocumentSelectionChanged;
+                host.Layout = layout;
+                toolbar.ResetLayout();
+                UpdateTitle();
+                Commands.Refresh();
+                store?.Reset();
+                SaveLayout();
+            }
+            finally
+            {
+                resettingLayout = false;
+            }
+        }
+
+        Task<bool> ConfirmResetWindowLayoutAsync()
+        {
+            var message = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+            message.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ResetWindowLayoutConfirm"));
+            var yes = new Button
+            {
+                Name = "Yes",
+                MinWidth = 80,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                IsDefault = true
+            };
+            yes.Classes.Add("accent");
+            yes.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "ResetWindowLayoutYes"));
+            var no = new Button
+            {
+                Name = "No",
+                MinWidth = 80,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                IsCancel = true
+            };
+            no.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "ResetWindowLayoutNo"));
+            var dialog = new Window
+            {
+                Name = "ResetWindowLayoutDialog",
+                Width = 420,
+                SizeToContent = SizeToContent.Height,
+                CanResize = false,
+                ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Content = new StackPanel
+                {
+                    Margin = new Thickness(16),
+                    Spacing = 16,
+                    Children =
+                    {
+                        message,
+                        new StackPanel
+                        {
+                            Orientation = Avalonia.Layout.Orientation.Horizontal,
+                            HorizontalAlignment = HorizontalAlignment.Right,
+                            Spacing = 8,
+                            Children = { yes, no }
+                        }
+                    }
+                }
+            };
+            dialog.Bind(TitleProperty, LocExtension.Bind(language, "ResetWindowLayout"));
+            yes.Click += (_, _) => dialog.Close(true);
+            no.Click += (_, _) => dialog.Close(false);
+            return dialog.ShowDialog<bool>(this);
+        }
 
         void RegisterHelpLink(string command, string address)
         {
