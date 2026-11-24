@@ -1,6 +1,7 @@
 using System.Text.Json;
 using IToolDock = Dock.Model.Controls.IToolDock;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -23,10 +24,10 @@ public class DockLayoutTests : IDisposable
     private readonly string _directory = Directory.CreateTempSubdirectory().FullName;
     private string LayoutFile => Path.Combine(_directory, "window-layout.json");
 
-    private MainWindow OpenWindow()
+    private MainWindow OpenWindow(SettingsStore? settings = null)
     {
         var paths = new AppPaths(_directory, _directory, _directory, _directory);
-        var window = new MainWindow(new WindowLayoutStore(paths, _ => { }));
+        var window = new MainWindow(new WindowLayoutStore(paths, _ => { }), settings);
         window.Show();
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
@@ -505,6 +506,223 @@ public class DockLayoutTests : IDisposable
         File.WriteAllText(LayoutFile, newer);
         OpenWindow().Close();
         Assert.Equal(newer, File.ReadAllText(LayoutFile));
+    }
+
+    [AvaloniaFact]
+    public void SH006_5_PushpinCollapsesToolToEdgeTabAndHoverSlidesOverDocumentWell()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var root = Assert.IsType<RootDock>(host.Layout);
+            var explorer = Assert.IsType<Tool>(host.Factory!.FindDockable(root, d => d.Id == "Object Explorer"));
+
+            var pin = Assert.Single(host.GetVisualDescendants().OfType<Button>(),
+                b => b.Name == "PART_PinButton" && b.IsEffectivelyVisible);
+            Assert.Equal("Auto Hide", AutomationProperties.GetName(pin));
+            Assert.Equal("Auto Hide", ToolTip.GetTip(pin));
+
+            var pinCenter = pin.TranslatePoint(new Point(pin.Bounds.Width / 2, pin.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(pinCenter);
+            window.MouseDown(pinCenter, MouseButton.Left);
+            window.MouseUp(pinCenter, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.Same(explorer, Assert.Single(root.LeftPinnedDockables!));
+            var docControl = Assert.Single(host.GetVisualDescendants().OfType<DocumentDockControl>());
+            var collapsedDocWidth = docControl.Bounds.Width;
+
+            var edgeTab = Assert.Single(host.GetVisualDescendants().OfType<ToolPinItemControl>(),
+                tab => tab.IsEffectivelyVisible);
+            var tabCenter = edgeTab.TranslatePoint(new Point(edgeTab.Bounds.Width / 2, edgeTab.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(tabCenter);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.Same(explorer, root.PinnedDock?.ActiveDockable);
+            var overlay = Assert.Single(host.GetVisualDescendants().OfType<PinnedDockControl>(),
+                c => c.IsEffectivelyVisible);
+            Assert.True(overlay.Bounds.Width > 0);
+            Assert.Equal(collapsedDocWidth, docControl.Bounds.Width, precision: 1);
+
+            window.MouseMove(new Point(window.Bounds.Width - 40, window.Bounds.Height / 2));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(root.PinnedDock);
+
+            window.MouseMove(tabCenter);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.Same(explorer, root.PinnedDock?.ActiveDockable);
+
+            var flyoutPin = Assert.Single(overlay.GetVisualDescendants().OfType<Button>(),
+                b => b.Name == "PART_PinButton" && b.IsEffectivelyVisible);
+            var flyoutPinCenter = flyoutPin.TranslatePoint(new Point(flyoutPin.Bounds.Width / 2, flyoutPin.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(flyoutPinCenter);
+            window.MouseDown(flyoutPinCenter, MouseButton.Left);
+            window.MouseUp(flyoutPinCenter, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.Empty(root.LeftPinnedDockables!);
+            Assert.Contains(explorer, Assert.IsType<ToolDock>(explorer.Owner).VisibleDockables!);
+            Assert.True(docControl.Bounds.Width < collapsedDocWidth);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SH006_7_AutoHideGroupBehaviorRespectsActiveToolOnlyOption(bool activeOnly)
+    {
+        var paths = new AppPaths(_directory, _directory, _directory, _directory);
+        var settings = new SettingsStore(paths, _ => { });
+        settings.Set(SettingsStore.AutoHideAffectsActiveToolOnly, activeOnly);
+
+        var window = OpenWindow(settings);
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var root = Assert.IsType<RootDock>(host.Layout);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(root, d => d.Id == "Object Explorer"));
+            var pane = Assert.IsType<ToolDock>(explorer.Owner);
+            var sibling = new Tool { Id = "Properties", Title = "Properties", Content = new TextBlock { Text = "Props" } };
+            factory.AddDockable(pane, sibling);
+            factory.SetActiveDockable(explorer);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var pin = Assert.Single(host.GetVisualDescendants().OfType<Button>(),
+                b => b.Name == "PART_PinButton" && b.IsEffectivelyVisible);
+            var center = pin.TranslatePoint(new Point(pin.Bounds.Width / 2, pin.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(center);
+            window.MouseDown(center, MouseButton.Left);
+            window.MouseUp(center, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            if (activeOnly)
+            {
+                Assert.Same(explorer, Assert.Single(root.LeftPinnedDockables!));
+                Assert.Same(sibling, Assert.Single(pane.VisibleDockables!));
+            }
+            else
+            {
+                Assert.Equal(2, root.LeftPinnedDockables!.Count);
+                Assert.Contains(explorer, root.LeftPinnedDockables);
+                Assert.Contains(sibling, root.LeftPinnedDockables);
+                Assert.Empty(pane.VisibleDockables!);
+
+                factory.PreviewPinnedDockable(sibling);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                factory.PinDockable(sibling);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                Assert.Empty(root.LeftPinnedDockables);
+                Assert.Equal(2, pane.VisibleDockables!.Count);
+                Assert.Same(sibling, pane.ActiveDockable);
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SH006_7_AutoHideAllCollapsesAllDockedToolsAndSkipsFloatingAndDocumentTools()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var root = Assert.IsType<RootDock>(host.Layout);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(root, d => d.Id == "Object Explorer"));
+            var documents = Assert.IsType<DocumentDock>(factory.FindDockable(root, d => d.Id == "documents"));
+
+            var rightTool = new Tool { Id = "RightTool", Title = "Right Tool", Content = new TextBlock { Text = "Right" } };
+            var rightPane = new ToolDock
+            {
+                Id = "right-dock",
+                Alignment = Alignment.Right,
+                Proportion = 0.2,
+                ActiveDockable = rightTool,
+                VisibleDockables = factory.CreateList<IDockable>(rightTool)
+            };
+            factory.SplitToDock(documents, rightPane, DockOperation.Right);
+
+            var floatingTool = new Tool { Id = "FloatingTool", Title = "Floating Tool", Content = new TextBlock { Text = "Float" } };
+            var tempPane = new ToolDock
+            {
+                Id = "temp-dock",
+                Alignment = Alignment.Bottom,
+                ActiveDockable = floatingTool,
+                VisibleDockables = factory.CreateList<IDockable>(floatingTool)
+            };
+            factory.SplitToDock(documents, tempPane, DockOperation.Bottom);
+            factory.FloatDockable(floatingTool);
+
+            var tabbedTool = new Tool { Id = "TabbedTool", Title = "Tabbed Tool", Content = new TextBlock { Text = "Tab" } };
+            factory.AddDockable(documents, tabbedTool);
+
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
+            var windowMenu = Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == "WindowMenu");
+            var autoHideAll = Assert.Single(windowMenu.Items.OfType<MenuItem>(), item => item.Name == "AutoHideAll");
+            Assert.True(autoHideAll.Command!.CanExecute(null));
+
+            autoHideAll.Command.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.Same(explorer, Assert.Single(root.LeftPinnedDockables!));
+            Assert.Same(rightTool, Assert.Single(root.RightPinnedDockables!));
+            Assert.Single(root.Windows!);
+            Assert.False(factory.IsDockablePinned(floatingTool));
+            Assert.Contains(tabbedTool, documents.VisibleDockables!);
+            Assert.False(factory.IsDockablePinned(tabbedTool));
+            Assert.False(autoHideAll.Command.CanExecute(null));
+
+            factory.UnpinDockable(explorer);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(autoHideAll.Command.CanExecute(null));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SH002_WindowAutoHideTracksFocusedDockedTool()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var root = Assert.IsType<RootDock>(host.Layout);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(root, d => d.Id == "Object Explorer"));
+            var tree = Assert.IsType<ObjectExplorerView>(explorer.Content).Tree;
+
+            var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
+            var windowMenu = Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == "WindowMenu");
+            var autoHide = Assert.Single(windowMenu.Items.OfType<MenuItem>(), item => item.Name == "AutoHide");
+
+            Assert.True(tree.Focus());
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(autoHide.Command!.CanExecute(null));
+
+            autoHide.Command.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.Same(explorer, Assert.Single(root.LeftPinnedDockables!));
+            Assert.False(autoHide.Command.CanExecute(null));
+        }
+        finally { window.Close(); }
     }
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
