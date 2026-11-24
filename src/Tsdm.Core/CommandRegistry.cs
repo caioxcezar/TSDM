@@ -28,6 +28,8 @@ public sealed class CommandScope
     }
 
     internal Handler? Find(string name) => _handlers.GetValueOrDefault(name);
+
+    internal IEnumerable<string> Names => _handlers.Keys;
 }
 
 /// <summary>Shared command bindings for a window. Access and update on the UI thread.</summary>
@@ -75,6 +77,18 @@ public sealed class CommandRegistry
             yield return _focused;
         if (_document != null && _document != Global && _document != _focused)
             yield return _document;
+    }
+
+    /// <summary>Returns all command names known to this registry (referenced or registered).</summary>
+    public IReadOnlyCollection<string> GetKnownCommandNames()
+    {
+        var names = new HashSet<string>(_commands.Keys, StringComparer.Ordinal);
+        names.UnionWith(Global.Names);
+        if (_document != null)
+            names.UnionWith(_document.Names);
+        if (_focused != null)
+            names.UnionWith(_focused.Names);
+        return names;
     }
 
     /// <summary>Requery bindings when application state used by an enabled predicate changes.</summary>

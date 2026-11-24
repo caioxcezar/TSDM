@@ -279,6 +279,12 @@ public sealed class KeyBindingMap
 {
     public const string DefaultScheme = "Default";
 
+    private static readonly HashSet<string> NonRebindableCommands = new(StringComparer.Ordinal)
+    {
+        // SH-007 §7.1: Presenter mode toggle is not rebindable.
+        "PresenterMode"
+    };
+
     private readonly List<KeyBindingEntry> _entries = [];
 
     public string SchemeName => DefaultScheme;
@@ -287,6 +293,9 @@ public sealed class KeyBindingMap
 
     /// <summary>Raised whenever bindings are added, removed or reset.</summary>
     public event EventHandler? Changed;
+
+    public static bool IsRebindable(string command) =>
+        !string.IsNullOrWhiteSpace(command) && !NonRebindableCommands.Contains(command);
 
     public void Add(string command, KeyChord chord, string scope = KeyBindingScopes.Global,
         bool optionalSecondControl = true)
@@ -301,8 +310,46 @@ public sealed class KeyBindingMap
         bool optionalSecondControl = true) =>
         Add(command, KeyChord.Parse(chord), scope, optionalSecondControl);
 
+    /// <summary>Assigns <paramref name="chord"/> in <paramref name="scope"/> to <paramref name="command"/>,
+    /// placing it first so menus and tooltips display the newly assigned binding (SH-007 §7 rule 7).</summary>
+    public bool Assign(string command, KeyChord chord, string scope = KeyBindingScopes.Global,
+        bool replaceConflicts = true, bool optionalSecondControl = true)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(command);
+        ArgumentException.ThrowIfNullOrWhiteSpace(scope);
+        if (!IsRebindable(command))
+            return false;
+
+        if (replaceConflicts)
+        {
+            var conflictingNonRebindable = _entries.Any(entry =>
+                entry.Chord == chord &&
+                string.Equals(entry.Scope, scope, StringComparison.Ordinal) &&
+                !string.Equals(entry.Command, command, StringComparison.Ordinal) &&
+                !IsRebindable(entry.Command));
+            if (conflictingNonRebindable)
+                return false;
+
+            _entries.RemoveAll(entry =>
+                entry.Chord == chord &&
+                string.Equals(entry.Scope, scope, StringComparison.Ordinal) &&
+                !string.Equals(entry.Command, command, StringComparison.Ordinal));
+        }
+
+        _entries.RemoveAll(entry =>
+            string.Equals(entry.Command, command, StringComparison.Ordinal) &&
+            entry.Chord == chord &&
+            string.Equals(entry.Scope, scope, StringComparison.Ordinal));
+
+        _entries.Insert(0, new KeyBindingEntry(command, chord, scope, optionalSecondControl));
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
     public bool Remove(string command, KeyChord chord, string scope)
     {
+        if (!IsRebindable(command))
+            return false;
         var removed = _entries.RemoveAll(entry =>
             string.Equals(entry.Command, command, StringComparison.Ordinal) &&
             entry.Chord == chord &&
@@ -333,9 +380,21 @@ public sealed class KeyBindingMap
     public IReadOnlyList<KeyBindingEntry> GetBindingsForCommand(string command) =>
         [.. _entries.Where(entry => string.Equals(entry.Command, command, StringComparison.Ordinal))];
 
+    public KeyBindingEntry? GetPrimaryBinding(string command) =>
+        _entries.FirstOrDefault(entry => string.Equals(entry.Command, command, StringComparison.Ordinal));
+
+    public string? GetDisplayShortcut(string command) =>
+        GetPrimaryBinding(command)?.Chord.Format();
+
     public IReadOnlyList<KeyBindingEntry> GetBindingsForChord(KeyChord chord, string? scope = null) =>
         [.. _entries.Where(entry => entry.Chord == chord &&
             (scope == null || string.Equals(entry.Scope, scope, StringComparison.Ordinal)))];
+
+    public IReadOnlyList<KeyBindingEntry> GetConflictingBindings(KeyChord chord, string scope, string targetCommand) =>
+        [.. _entries.Where(entry =>
+            entry.Chord == chord &&
+            string.Equals(entry.Scope, scope, StringComparison.Ordinal) &&
+            !string.Equals(entry.Command, targetCommand, StringComparison.Ordinal))];
 
     /// <summary>Resolves a single-key binding by checking <paramref name="activeScopes"/> from
     /// most specific to least specific.</summary>
@@ -550,6 +609,11 @@ public sealed class KeyBindingEngine
 public static class DefaultKeyBindings
 {
     public static IReadOnlyList<KeyBindingEntry> Entries { get; } = CreateDefaults();
+
+    public static IReadOnlySet<string> Commands { get; } =
+        new HashSet<string>(Entries.Select(entry => entry.Command), StringComparer.Ordinal);
+
+    public static bool HasCommand(string command) => Commands.Contains(command);
 
     public static KeyBindingMap CreateMap()
     {
