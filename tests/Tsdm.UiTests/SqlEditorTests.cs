@@ -204,7 +204,7 @@ public class SqlEditorTests(ITestOutputHelper output)
             foreach (var name in names)
                 Assert.True(window.Commands[name].CanExecute(null), name);
 
-            var view = Assert.IsType<QueryDocumentView>(editor.Parent);
+            var view = Assert.IsType<QueryDocumentView>(editor.FindAncestorOfType<QueryDocumentView>());
             view.ResultsVisible = true;
             view.ResultsPane.ShowTabs(new ResultTabLayout(ResultTab.Messages, ResultTab.Messages));
             Dispatcher.UIThread.RunJobs();

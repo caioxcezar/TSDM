@@ -237,7 +237,7 @@ public class OptionsDocumentTests
                 if (setting.DescriptionKey != null)
                     AssertNoForbiddenTerms(language[setting.DescriptionKey], setting.Key, forbidden);
                 foreach (var choice in setting.Choices)
-                    AssertNoForbiddenTerms(language[choice.LabelKey], $"{setting.Key}:{choice.Value}", forbidden);
+                    AssertNoForbiddenTerms(choice.LabelKey != null ? language[choice.LabelKey] : choice.Value, $"{setting.Key}:{choice.Value}", forbidden);
             }
         }
     }
@@ -442,6 +442,234 @@ public class OptionsDocumentTests
             });
             Update(window);
             Assert.Same(queryTab, dock.ActiveDockable);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void DLG010_02_EnvironmentGeneralAndVisualExperienceShowVersion22Items()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings);
+        window.Show();
+        try
+        {
+            window.Commands["Options"].Execute(null);
+            Update(window);
+
+            var view = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(FindDock(window).ActiveDockable).Content);
+            view.SelectCategory(OptionsCatalog.EnvironmentId);
+            Update(window);
+
+            var controlNames = view.GetVisualDescendants().OfType<Control>()
+                .Select(c => c.Name)
+                .Where(n => !string.IsNullOrEmpty(n))
+                .ToHashSet(StringComparer.Ordinal);
+
+            Assert.Contains($"Setting_{SettingsStore.WindowMenuItemsCount.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.RecentFilesCount.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.ShowStatusBar.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.CloseAffectsActiveToolOnly.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.AutoHideAffectsActiveToolOnly.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.Startup.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.Theme.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.SystemLightTheme.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.SystemDarkTheme.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.EditorAppearance.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.UseHighContrast.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.TitleCaseMenuBar.Key}", controlNames);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void DLG010_EnvironmentGeneral_RecentFilesCountAndCloseAffectsActiveToolOnlyApplyImmediately()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings);
+        window.Show();
+        try
+        {
+            for (var i = 1; i <= 5; i++)
+                window.RecentFiles.Add($"/tmp/query{i}.sql");
+            Update(window);
+
+            var menu = window.GetVisualDescendants().OfType<ShellMenu>().Single();
+            var fileMenu = menu.GetVisualDescendants().OfType<MenuItem>().First(m => m.Name == "FileMenu");
+            var recentMenu = fileMenu.Items.OfType<MenuItem>().Single(m => m.Name == "RecentFiles");
+            Assert.Equal(5, recentMenu.Items.Count);
+
+            settings.Set(SettingsStore.RecentFilesCount, 2);
+            Update(window);
+            Assert.Equal(2, recentMenu.Items.Count);
+
+            // Verify Close button affects active tool window only = false hides all tools in the same pane.
+            var dockControl = window.GetVisualDescendants().OfType<DockControl>().Single();
+            var factory = (ShellDockFactory)dockControl.Factory!;
+            var root = dockControl.Layout!;
+            var explorer = factory.FindDockable(root, d => d.Id == "Object Explorer")!;
+            var pane = Assert.IsAssignableFrom<Dock.Model.Controls.IToolDock>(explorer.Owner);
+            var secondTool = new Tool { Id = "SecondTool", Title = "Second Tool" };
+            factory.AddDockable(pane, secondTool);
+            Update(window);
+            Assert.Equal(2, pane.VisibleDockables!.Count);
+
+            settings.Set(SettingsStore.CloseAffectsActiveToolOnly, false);
+            factory.HideDockable(explorer);
+            Update(window);
+
+            Assert.True(explorer.DockingState.HasFlag(Dock.Model.Core.DockingWindowState.Hidden));
+            Assert.True(secondTool.DockingState.HasFlag(Dock.Model.Core.DockingWindowState.Hidden));
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void DLG010_VisualExperience_ThemeEditorAppearanceAndTitleCaseMenuBarApplyImmediately()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings) { OpenDisconnectedNewQuery = true };
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            Update(window);
+
+            var queryView = Assert.IsType<QueryDocumentView>(Assert.IsType<Document>(FindDock(window).ActiveDockable).Content);
+            Assert.Equal(ThemeVariant.Default, queryView.EditorThemeScope.RequestedThemeVariant);
+
+            settings.Set(SettingsStore.Theme, "Dark");
+            settings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.Light);
+            settings.Set(SettingsStore.TitleCaseMenuBar, false);
+            Update(window);
+
+            Assert.Equal(ThemeVariant.Dark, window.RequestedThemeVariant);
+            Assert.Equal(ThemeVariant.Light, queryView.EditorThemeScope.RequestedThemeVariant);
+
+            var fileMenu = window.GetVisualDescendants().OfType<MenuItem>().First(m => m.Name == "FileMenu");
+            Assert.Equal("_FILE", fileMenu.Header?.ToString());
+
+            // Tools -> Editor Appearance command updates setting and editor scope immediately.
+            window.Commands["EditorDark"].Execute(null);
+            Update(window);
+            Assert.Equal(EditorAppearanceOption.Dark, settings.Get(SettingsStore.EditorAppearance));
+            Assert.Equal(ThemeVariant.Dark, queryView.EditorThemeScope.RequestedThemeVariant);
+
+            settings.Set(SettingsStore.TitleCaseMenuBar, true);
+            Update(window);
+            Assert.Equal("_File", fileMenu.Header?.ToString());
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void DLG010_ConnectionDialog_AutoSelectMostRecentControlsConnectDialogRecall()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var history = new ConnectionHistory(paths, _ => { });
+        history.Record(new ConnectionProfile("srv-recent", "sa")
+        {
+            Authentication = ConnectionAuthentication.SqlLogin,
+            Encryption = ConnectionEncryption.Mandatory,
+            TrustServerCertificate = true
+        });
+        var language = new Localizer(CultureInfo.GetCultureInfo("en-US"), viewResources: DesktopApp.AppStrings);
+
+        settings.Set(SettingsStore.AutoSelectMostRecentConnection, false);
+        var noRecallDialog = new ConnectDialog(language, (_, _, _, _) => Task.FromResult(false), history, settings: settings);
+        noRecallDialog.Show();
+        try
+        {
+            Update(noRecallDialog);
+            var serverBox = noRecallDialog.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "ServerName");
+            Assert.True(string.IsNullOrEmpty(serverBox.Text));
+        }
+        finally
+        {
+            noRecallDialog.Close();
+        }
+
+        settings.Set(SettingsStore.AutoSelectMostRecentConnection, true);
+        var recallDialog = new ConnectDialog(language, (_, _, _, _) => Task.FromResult(false), history, settings: settings);
+        recallDialog.Show();
+        try
+        {
+            Update(recallDialog);
+            var serverBox = recallDialog.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "ServerName");
+            Assert.Equal("srv-recent", serverBox.Text);
+        }
+        finally
+        {
+            recallDialog.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void DLG010_EnvironmentTabsAndWindows_TabStylesAndSkipLayoutConfirmationApplyImmediately()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings) { OpenDisconnectedNewQuery = true };
+        window.Show();
+        try
+        {
+            window.Commands["Options"].Execute(null);
+            Update(window);
+
+            var optionsView = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(FindDock(window).ActiveDockable).Content);
+            optionsView.SelectCategory(OptionsCatalog.EnvironmentTabsId);
+            Update(window);
+
+            var tabSortingCombo = optionsView.GetVisualDescendants().OfType<ComboBox>()
+                .Single(c => c.Name == $"Setting_{SettingsStore.DocumentTabSorting.Key}");
+            Assert.False(tabSortingCombo.IsEnabled);
+
+            settings.Set(SettingsStore.DocumentTabLayout, DocumentTabLayoutOption.Left);
+            Update(window);
+            Assert.True(tabSortingCombo.IsEnabled);
+
+            settings.Set(SettingsStore.BoldSelectedTab, false);
+            settings.Set(SettingsStore.MinimumTabWidth, 80);
+            settings.Set(SettingsStore.MaximumTabWidth, 260);
+            settings.Set(SettingsStore.ShowCloseButtonOnTabs, false);
+            Update(window);
+
+            Assert.Equal(FontWeight.Normal, window.Resources["DocumentTabSelectedFontWeight"]);
+            Assert.Equal(80d, window.Resources["DocumentTabMinWidth"]);
+            Assert.Equal(260d, window.Resources["DocumentTabMaxWidth"]);
+            Assert.Contains("hideTabCloseButton", window.Classes);
+
+            // Skip confirmation when applying custom window layout bypasses the confirmation dialog on ResetWindowLayout.
+            settings.Set(SettingsStore.SkipLayoutConfirmation, true);
+            window.Commands["ResetWindowLayout"].Execute(null);
+            Update(window);
+            Assert.DoesNotContain(window.OwnedWindows, owned => owned.Name == "ResetWindowLayoutDialog");
         }
         finally
         {

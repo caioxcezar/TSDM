@@ -208,7 +208,7 @@ public class EditorDocumentTests
             Assert.Equal(string.Empty, editor.Text);
 
             // Undo and Redo belong to the document, so they stay available when focus leaves the editor.
-            var view = Assert.IsType<QueryDocumentView>(editor.Parent);
+            var view = Assert.IsType<QueryDocumentView>(editor.FindAncestorOfType<QueryDocumentView>());
             var output = view.Output;
             view.ResultsVisible = true;
             view.ResultsPane.ShowTabs(new ResultTabLayout(ResultTab.Messages, ResultTab.Messages));
