@@ -24,7 +24,7 @@
   <Style Selector="dock|DocumentTabStripItem">
     <Setter Property="MinWidth" Value="60" />
     <Setter Property="MaxWidth" Value="215" />
-    <Setter Property="ToolTip.Tip" Value="{ReflectionBinding Title}" />
+    <Setter Property="app:DocumentTabActions.UseDocumentTooltip" Value="True" />
     <Setter Property="app:ToolPositionMenu.UseOnToolTabs" Value="True" />
   </Style>
   <Style Selector="dock|DocumentTabStripItem:selected">

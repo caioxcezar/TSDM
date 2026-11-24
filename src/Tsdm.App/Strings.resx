@@ -2750,4 +2750,24 @@
     <value>TSDM could not save the user settings file.</value>
     <comment>Error dialog message when saving settings.json fails due to I/O error (DLG-010).</comment>
   </data>
+  <data name="OpenFileTitle" xml:space="preserve">
+    <value>Open File</value>
+    <comment>Title of the Open File picker dialog (QE-001).</comment>
+  </data>
+  <data name="OpenFileFailed" xml:space="preserve">
+    <value>Could not open the file.</value>
+    <comment>Heading of the error dialog shown when reading a file fails (QE-001).</comment>
+  </data>
+  <data name="SaveTextFileFailed" xml:space="preserve">
+    <value>Could not save the text document.</value>
+    <comment>Heading of the error dialog shown when saving a plain text file fails (QE-001).</comment>
+  </data>
+  <data name="TextFiles" xml:space="preserve">
+    <value>Text Files (*.txt)</value>
+    <comment>Plain text file filter label.</comment>
+  </data>
+  <data name="LargeFileWarning" xml:space="preserve">
+    <value>{0} is larger than 10 MB. IntelliSense and outlining are disabled for this file.</value>
+    <comment>Notification shown when opening a file larger than 10 MB (QE-001). {0} is the file name.</comment>
+  </data>
 </root>

@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Platform.Storage;
 using Dock.Model.Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -69,6 +70,23 @@ public sealed class MainWindow : Window
 
     internal bool IsPresenterMode { get; private set; }
 
+    /// <summary>Opens a file picker for File ▸ Open commands. Replaceable in tests.</summary>
+    internal Func<FilePickerOpenOptions, Task<IReadOnlyList<IStorageFile>>> PickOpenFiles { get; set; }
+
+    /// <summary>Optional save file picker override for document Save/Save As commands in tests.</summary>
+    internal Func<FilePickerSaveOptions, Task<IStorageFile?>>? PickSaveFile { get; set; }
+
+    internal static readonly AttachedProperty<string?> CanonicalPathProperty =
+        AvaloniaProperty.RegisterAttached<MainWindow, Document, string?>("CanonicalPath");
+
+    public static readonly AttachedProperty<string?> DocumentTooltipProperty =
+        AvaloniaProperty.RegisterAttached<MainWindow, Document, string?>("DocumentTooltip");
+
+    public static string? GetDocumentTooltip(Document document) => document.GetValue(DocumentTooltipProperty);
+
+    public static void SetDocumentTooltip(Document document, string? value) =>
+        document.SetValue(DocumentTooltipProperty, value);
+
     internal static readonly AttachedProperty<QueryWindowTitle?> QueryTitleProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, Document, QueryWindowTitle?>("QueryTitle");
 
@@ -95,6 +113,7 @@ public sealed class MainWindow : Window
     public MainWindow(WindowLayoutStore? store = null, SettingsStore? settings = null,
         ConnectionHistory? history = null, bool runStartup = false)
     {
+        PickOpenFiles = StorageProvider.OpenFilePickerAsync;
         KeyEngine = new KeyBindingEngine(KeyMap, Commands);
         KeyMap.ResetToDefaults();
         var app = Application.Current as DesktopApp;
@@ -288,7 +307,10 @@ public sealed class MainWindow : Window
         Commands.Global.Register("ResetWindowLayout", async () => await ResetWindowLayoutAsync());
         var queryNumber = 0;
         var textFileNumber = 0;
+        var openedFileNumber = 0;
         var viewerNumber = 0;
+        var lastFileDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "TSDM");
         var lastOptionsCategoryId = OptionsCatalog.EnvironmentGeneralId;
         Document? previousDocument = null;
         if (documents != null)
@@ -301,6 +323,9 @@ public sealed class MainWindow : Window
                 if (await ConnectQuery() is { } connected)
                     OpenQuery(connected);
             });
+            Commands.Global.Register("OpenFile", async () => await OpenFilesFromPickerAsync(OpenConnectionMode.Auto));
+            Commands.Global.Register("OpenFileNewConnection", async () => await OpenFilesFromPickerAsync(OpenConnectionMode.NewConnection));
+            Commands.Global.Register("OpenFileDisconnected", async () => await OpenFilesFromPickerAsync(OpenConnectionMode.Disconnected));
             Commands.Global.Register("SaveAll", async () => await SaveAllAsync(),
                 () => documents.VisibleDockables?.OfType<Document>().Any() == true);
             Commands.Global.Register("NewFile", async () => await OpenNewFileDialogAsync());
@@ -318,6 +343,16 @@ public sealed class MainWindow : Window
                 () => (documents.VisibleDockables?.Count ?? 0) > 0);
             menuBar.ActiveDestination = () =>
                 (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Destination;
+            DragDrop.SetAllowDrop(this, true);
+            AddHandler(DragDrop.DropEvent, async (_, args) =>
+            {
+                var dropped = args.DataTransfer.TryGetFiles()?.OfType<IStorageFile>().ToArray();
+                if (dropped is { Length: > 0 })
+                {
+                    args.Handled = true;
+                    await OpenStorageFilesAsync(dropped, OpenConnectionMode.Auto);
+                }
+            });
             host.AddHandler(PointerPressedEvent, (_, args) =>
             {
                 if (args.GetCurrentPoint(host).Properties.PointerUpdateKind == PointerUpdateKind.MiddleButtonPressed &&
@@ -330,22 +365,31 @@ public sealed class MainWindow : Window
             }, RoutingStrategies.Tunnel);
         }
 
-        void OpenQuery(IQuerySession? session)
+        void OpenQuery(IQuerySession? session, IStorageFile? file = null, DecodedTextFile? decoded = null)
         {
-            var number = ++queryNumber;
+            var number = file == null ? ++queryNumber : 0;
             var view = new QueryDocumentView(language, optionsSettings);
             var editor = view.Editor;
             view.ResultsPane.JsonInTextAsLink = optionsSettings.Get(SettingsStore.DisplayJsonAsHyperlink);
             view.ResultsPane.LinkActivated += (_, request) => OpenValueViewer(request);
             var query = new Document
             {
-                Id = FormattableString.Invariant($"query-{number}"),
+                Id = file == null
+                    ? FormattableString.Invariant($"query-{number}")
+                    : FormattableString.Invariant($"query-file-{++openedFileNumber}"),
                 Content = view
             };
             var commands = new CommandScope();
             query.SetValue(CommandScopeProperty, commands);
-            new QueryDocument(this, language, query, view, session, optionsSettings)
-                .Initialize(number, commands, Commands.Refresh, ConnectQuery);
+            var queryDoc = new QueryDocument(this, language, query, view, session, optionsSettings)
+            {
+                PickFile = options => (PickSaveFile ?? StorageProvider.SaveFilePickerAsync)(options),
+                GetInitialFolder = GetInitialFolderAsync,
+                FileSaved = RememberFileDirectory
+            };
+            queryDoc.Initialize(number, commands, Commands.Refresh, ConnectQuery);
+            if (file != null && decoded != null)
+                queryDoc.LoadFile(file, decoded);
             editor.KeyDown += async (_, args) =>
             {
                 if (args.Key != Key.F1 || args.KeyModifiers != KeyModifiers.None
@@ -571,10 +615,129 @@ public sealed class MainWindow : Window
                 if (!document.IsModified)
                     continue;
                 var saved = document.GetValue(QueryDocument.StateProperty) is { } query ? await query.SaveAsync()
+                    : document.GetValue(PlainTextDocument.StateProperty) is { } textDoc ? await textDoc.SaveAsync()
                     : document.GetValue(SettingsJsonEditor.StateProperty) is { } jsonEditor ? await jsonEditor.SaveAsync()
                     : document.Content is not ValueViewer viewer || await viewer.SaveAsync();
                 if (!saved)
                     return;
+            }
+        }
+
+        async Task<IStorageFolder?> GetInitialFolderAsync() =>
+            !string.IsNullOrWhiteSpace(lastFileDirectory) && Directory.Exists(lastFileDirectory)
+                ? await StorageProvider.TryGetFolderFromPathAsync(lastFileDirectory)
+                : null;
+
+        void RememberFileDirectory(string? filePath)
+        {
+            if (Path.GetDirectoryName(filePath) is { Length: > 0 } directory)
+                lastFileDirectory = directory;
+        }
+
+        async Task OpenFilesFromPickerAsync(OpenConnectionMode mode)
+        {
+            if (documents == null)
+                return;
+            var files = await PickOpenFiles(new FilePickerOpenOptions
+            {
+                Title = language["OpenFileTitle"],
+                AllowMultiple = true,
+                SuggestedStartLocation = await GetInitialFolderAsync(),
+                FileTypeFilter =
+                [
+                    new FilePickerFileType(language["SqlFiles"]) { Patterns = ["*.sql"] },
+                    new FilePickerFileType(language["AllFiles"]) { Patterns = ["*"] }
+                ]
+            });
+            if (files.Count == 0)
+                return;
+            await OpenStorageFilesAsync(files, mode);
+        }
+
+        async Task OpenStorageFilesAsync(IReadOnlyList<IStorageFile> files, OpenConnectionMode mode)
+        {
+            if (documents == null)
+                return;
+
+            foreach (var file in files)
+            {
+                var localPath = file.TryGetLocalPath();
+                var canonical = !string.IsNullOrWhiteSpace(localPath)
+                    ? CanonicalFilePath.Resolve(localPath)
+                    : file.Path.AbsoluteUri;
+
+                var existing = documents.VisibleDockables?.OfType<Document>()
+                    .FirstOrDefault(doc => CanonicalFilePath.Comparer.Equals(doc.GetValue(CanonicalPathProperty), canonical));
+                if (existing != null)
+                {
+                    factory.SetActiveDockable(existing);
+                    if (existing.Content is QueryDocumentView { Editor: var existingSql })
+                        existingSql.TextArea.Focus();
+                    else if (existing.Content is AvaloniaEdit.TextEditor existingText)
+                        existingText.TextArea.Focus();
+                    continue;
+                }
+
+                DecodedTextFile decoded;
+                long fileSize;
+                try
+                {
+                    await using var stream = await file.OpenReadAsync();
+                    fileSize = stream.CanSeek ? stream.Length : 0;
+                    decoded = await TextFileCodec.ReadAsync(stream);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    await new ErrorDialog(language["OpenFileTitle"], language["OpenFileFailed"],
+                        [new OperationError(ex.Message)]).ShowDialog(this);
+                    continue;
+                }
+
+                if (fileSize > TextFileCodec.LargeFileWarningBytes)
+                    Notifications.Add(language["OpenFileTitle"], language.Format("LargeFileWarning", file.Name));
+
+                RememberFileDirectory(localPath);
+
+                if (Path.GetExtension(file.Name).Equals(".sql", StringComparison.OrdinalIgnoreCase))
+                {
+                    var session = await ResolveOpenSqlConnectionAsync(mode);
+                    OpenQuery(session, file, decoded);
+                }
+                else
+                {
+                    OpenTextFile(file, decoded);
+                }
+            }
+        }
+
+        async Task<IQuerySession?> ResolveOpenSqlConnectionAsync(OpenConnectionMode mode)
+        {
+            if (mode == OpenConnectionMode.Disconnected)
+                return null;
+            if (mode == OpenConnectionMode.NewConnection)
+                return await ConnectQuery();
+
+            // QE-001 §7 Opening files 2: reuse active editor or OE-selected server; else show DLG-001;
+            // if canceled, open disconnected †.
+            var source = (documents?.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Session;
+            var explorerServer = Explorer.SelectedServer as IServerSession;
+            var database = Explorer.SelectedNode?.DatabaseName;
+            if (source == null && explorerServer == null && ServerConnection == null)
+                return OpenDisconnectedNewQuery ? null : await ConnectQuery();
+
+            try
+            {
+                return source != null ? await source.OpenSiblingAsync()
+                    : explorerServer == null ? await ServerConnection!(CancellationToken.None)
+                    : !string.IsNullOrEmpty(database) ? await explorerServer.OpenQuerySessionAsync(database, CancellationToken.None)
+                    : await explorerServer.OpenQuerySessionAsync(CancellationToken.None);
+            }
+            catch (Exception error) when (error is DbException or CertificateValidationException
+                or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException)
+            {
+                await new ErrorDialog(language["OpenFileTitle"], language["NewQueryConnectError"],
+                    OperationErrors.Capture(error)).ShowDialog(this);
+                return null;
             }
         }
 
@@ -590,23 +753,32 @@ public sealed class MainWindow : Window
                 OpenTextFile();
         }
 
-        void OpenTextFile()
+        void OpenTextFile(IStorageFile? file = null, DecodedTextFile? decoded = null)
         {
             if (documents == null)
                 return;
 
-            var number = ++textFileNumber;
+            var number = file == null ? ++textFileNumber : 0;
             var editor = new SqlEditor(language, settings ?? app?.Settings) { SyntaxHighlighting = null };
             editor.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "TextEditorName"));
             var tab = new Document
             {
-                Id = FormattableString.Invariant($"text-{number}"),
-                Title = language.Format("TextFileTab", number),
+                Id = file == null
+                    ? FormattableString.Invariant($"text-{number}")
+                    : FormattableString.Invariant($"text-file-{++openedFileNumber}"),
                 Content = editor
             };
             var docCommands = new CommandScope();
             tab.SetValue(CommandScopeProperty, docCommands);
-            editor.RegisterCommands(new CommandScope(), docCommands, Commands.Refresh);
+            var textDoc = new PlainTextDocument(this, language, tab, editor)
+            {
+                PickFile = options => (PickSaveFile ?? StorageProvider.SaveFilePickerAsync)(options),
+                GetInitialFolder = GetInitialFolderAsync,
+                FileSaved = RememberFileDirectory
+            };
+            textDoc.Initialize(number, docCommands, Commands.Refresh);
+            if (file != null && decoded != null)
+                textDoc.LoadFile(file, decoded);
             if (factory.InsertNewTabsToRight)
                 factory.AddDockable(documents, tab);
             else
@@ -885,7 +1057,9 @@ public sealed class MainWindow : Window
             var focusScope = focusPath.Select(control => control.GetValue(CommandScopeProperty))
                 .FirstOrDefault(scope => scope != null);
             Commands.SetContext(focusScope, document?.GetValue(CommandScopeProperty));
-            var documentName = document?.GetValue(QueryDocument.StateProperty)?.FileName ?? document?.Title;
+            var documentName = document?.GetValue(QueryDocument.StateProperty)?.FileName
+                ?? document?.GetValue(PlainTextDocument.StateProperty)?.FileName
+                ?? document?.Title;
             menuBar.UpdateContext(documentName, query, designer, editorActive, editorFocused);
             toolbar.UpdateContext(documentName);
         }
@@ -1333,5 +1507,12 @@ public sealed class MainWindow : Window
             if (WindowState == WindowState.Normal && size.Width >= MinWidth && size.Height >= MinHeight)
                 normal = new WindowPlacement(size.Width, size.Height, Position.X, Position.Y, false);
         }
+    }
+
+    private enum OpenConnectionMode
+    {
+        Auto,
+        NewConnection,
+        Disconnected
     }
 }

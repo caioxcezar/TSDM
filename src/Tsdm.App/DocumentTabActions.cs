@@ -11,6 +11,44 @@ namespace Tsdm.App;
 
 public sealed class DocumentTabActions : StackPanel
 {
+    public static readonly AttachedProperty<bool> UseDocumentTooltipProperty =
+        AvaloniaProperty.RegisterAttached<DocumentTabActions, Control, bool>("UseDocumentTooltip");
+
+    static DocumentTabActions()
+    {
+        UseDocumentTooltipProperty.Changed.AddClassHandler<Control>((control, args) =>
+        {
+            if (args.NewValue is not true)
+                return;
+            Document? current = null;
+            void UpdateTip() => ToolTip.SetTip(control, current == null
+                ? null
+                : MainWindow.GetDocumentTooltip(current) is { Length: > 0 } path ? path : current.Title);
+            void OnDocumentPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+            {
+                if (e.Property == MainWindow.DocumentTooltipProperty || e.Property == Document.TitleProperty)
+                    UpdateTip();
+            }
+            void Attach(Document? next)
+            {
+                if (current != null)
+                    current.PropertyChanged -= OnDocumentPropertyChanged;
+                current = next;
+                if (current != null)
+                    current.PropertyChanged += OnDocumentPropertyChanged;
+                UpdateTip();
+            }
+            control.DataContextChanged += (_, _) => Attach(control.DataContext as Document);
+            control.DetachedFromVisualTree += (_, _) => Attach(null);
+            control.AttachedToVisualTree += (_, _) => Attach(control.DataContext as Document);
+            Attach(control.DataContext as Document);
+        });
+    }
+
+    public static bool GetUseDocumentTooltip(Control control) => control.GetValue(UseDocumentTooltipProperty);
+
+    public static void SetUseDocumentTooltip(Control control, bool value) =>
+        control.SetValue(UseDocumentTooltipProperty, value);
     public DocumentTabActions()
     {
         Orientation = Orientation.Horizontal;
