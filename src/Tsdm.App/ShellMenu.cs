@@ -332,7 +332,7 @@ internal sealed partial class ShellMenu : Border
             item.ToggleType = MenuItemToggleType.Radio;
             item.GroupName = "ResultsTo";
             item.Tag = destination;
-            item.Icon = CreateFramedIcon(key);
+            item.Icon = CreateFramedQueryIcon(key);
             return item;
         }
 
@@ -340,7 +340,7 @@ internal sealed partial class ShellMenu : Border
         {
             var item = Action(key, gesture);
             item.ToggleType = MenuItemToggleType.CheckBox;
-            item.Icon = CreateFramedIcon(key);
+            item.Icon = CreateFramedQueryIcon(key);
             return item;
         }
 
@@ -350,29 +350,31 @@ internal sealed partial class ShellMenu : Border
             if (key is not ("SaveDocument" or "SaveDocumentAs" or "GoToLine"))
                 item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(language, key));
             item.InputGesture = gesture == null ? null : KeyGesture.Parse(gesture);
-            if (QueryIconGeometry.ContainsKey(key))
-                item.Icon = CreateQueryIcon(key);
+            if (TryCreateQueryIcon(key) is { } icon)
+                item.Icon = icon;
             return item;
         }
-
-        static Control CreateQueryIcon(string key)
-        {
-            var path = new Avalonia.Controls.Shapes.Path
-            {
-                Data = Geometry.Parse(QueryIconGeometry[key]),
-                Classes = { "menuIcon" }
-            };
-            if (key == "ExecuteQuery")
-                path.Classes.Add("accent");
-            return path;
-        }
-
-        static Border CreateFramedIcon(string key) => new()
-        {
-            Classes = { "menuIconFrame" },
-            Child = CreateQueryIcon(key)
-        };
     }
+
+    internal static Control? TryCreateQueryIcon(string key)
+    {
+        if (!QueryIconGeometry.TryGetValue(key, out var data))
+            return null;
+        var path = new Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse(data),
+            Classes = { "menuIcon" }
+        };
+        if (key == "ExecuteQuery")
+            path.Classes.Add("accent");
+        return path;
+    }
+
+    internal static Border CreateFramedQueryIcon(string key) => new()
+    {
+        Classes = { "menuIconFrame" },
+        Child = TryCreateQueryIcon(key)
+    };
 
     /// <summary>Destination of the active query editor, or null without one.</summary>
     internal Func<ResultDestination?> ActiveDestination { get; set; } = () => null;

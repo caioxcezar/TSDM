@@ -387,7 +387,7 @@ public sealed class MainWindow : Window
                 GetInitialFolder = GetInitialFolderAsync,
                 FileSaved = RememberFileDirectory
             };
-            queryDoc.Initialize(number, commands, Commands.Refresh, ConnectQuery);
+            queryDoc.Initialize(number, commands, Commands, ConnectQuery);
             if (file != null && decoded != null)
                 queryDoc.LoadFile(file, decoded);
             editor.KeyDown += async (_, args) =>
@@ -532,8 +532,9 @@ public sealed class MainWindow : Window
 
         AddHandler(GotFocusEvent, (_, args) =>
         {
-            if (args.Source is Control control && control is not MenuItem and not Menu
-                && control.FindAncestorOfType<MenuItem>() == null)
+            if (args.Source is Control control && control is not MenuItem and not MenuBase
+                && control.FindAncestorOfType<MenuItem>() == null
+                && control.FindAncestorOfType<ContextMenu>() == null)
             {
                 focusedControl = control;
                 UpdateMenu();

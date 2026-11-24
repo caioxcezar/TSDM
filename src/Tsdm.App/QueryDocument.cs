@@ -59,6 +59,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private CancellationTokenSource? _execution;
     private Task _running = Task.CompletedTask;
     private Action _refreshCommands = () => { };
+    private QueryEditorContextMenu? _contextMenu;
     internal bool IsSaving { get; private set; }
 
     internal static readonly AttachedProperty<QueryDocument?> StateProperty =
@@ -101,11 +102,11 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
     /// <param name="connect">Shows DLG-001 for this editor and returns the attached session,
     /// or null when the user cancels.</param>
-    internal void Initialize(int number, CommandScope commands, Action refreshCommands,
+    internal void Initialize(int number, CommandScope commands, CommandRegistry registry,
         Func<Task<IQuerySession?>>? connect = null)
     {
         _number = number;
-        _refreshCommands = refreshCommands;
+        _refreshCommands = registry.Refresh;
         if (connect != null)
             _connect = connect;
         tab.SetValue(StateProperty, this);
@@ -114,7 +115,10 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         language.PropertyChanged += LanguageChanged;
         UpdateTitle();
         editor.TextChanged += (_, _) => UpdateModified();
-        editor.RegisterCommands(new CommandScope(), commands, refreshCommands);
+        editor.RegisterCommands(new CommandScope(), commands, registry.Refresh);
+        _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination);
+        editor.ContextMenu = _contextMenu;
+        DestinationChanged += SyncContextMenuDestination;
         commands.Register("SaveDocument", async () => await SaveAsync());
         commands.Register("SaveDocumentAs", async () => await SaveAsync(saveAs: true));
         commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => !IsExecuting && !_preparing && !IsClosed);
@@ -532,6 +536,10 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             return;
         _gate.Close();
         language.PropertyChanged -= LanguageChanged;
+        DestinationChanged -= SyncContextMenuDestination;
+        if (ReferenceEquals(editor.ContextMenu, _contextMenu))
+            editor.ContextMenu = null;
+        _contextMenu = null;
         _gridRefresh.Stop();
         if (_execution is { } execution)
             await execution.CancelAsync();
@@ -550,6 +558,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         if (args.PropertyName == "Item[]")
             UpdateTitle();
     }
+
+    private void SyncContextMenuDestination(object? sender, EventArgs args) => _contextMenu?.SyncState();
 
     private void UpdateTitle()
     {
