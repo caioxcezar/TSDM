@@ -102,6 +102,11 @@ public sealed class MainWindow : Window
     internal static readonly AttachedProperty<string?> KeyScopeProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, AvaloniaObject, string?>("KeyScope");
 
+    /// <summary>Marks a control (such as the Keyboard Options shortcut capture box) as capturing
+    /// raw keystrokes so the shell's shortcut dispatcher ignores them.</summary>
+    internal static readonly AttachedProperty<bool> IsShortcutCaptureProperty =
+        AvaloniaProperty.RegisterAttached<MainWindow, Control, bool>("IsShortcutCapture");
+
     internal System.Collections.ObjectModel.ObservableCollection<string> RecentFiles { get; } = [];
 
     private readonly SecretServicePasswordStore _passwordStore = new();
@@ -247,14 +252,14 @@ public sealed class MainWindow : Window
         Commands.Global.Register("DockMenu", () => OpenFocusedToolDockMenu(), () => CanCloseFocusedToolWindow());
         Commands.Global.Register("AutoHide", AutoHideFocusedToolWindow, CanAutoHideFocusedToolWindow);
         Commands.Global.Register("AutoHideAll", () => factory.AutoHideAll(layout), () => factory.HasDockedTools(layout));
-        var toolbar = new ShellToolbar(language, Commands, settings);
+        var toolbar = new ShellToolbar(language, Commands, settings, KeyMap);
         toolbar.ActiveEditor = () => activeDocument switch
         {
             Document { Content: QueryDocumentView view } => view.Editor,
             Document { Content: SqlEditor editor } => editor,
             _ => null
         };
-        var menuBar = new ShellMenu(language, app, Commands, toolbar);
+        var menuBar = new ShellMenu(language, app, Commands, toolbar, KeyMap);
         menuBar.ActiveEditorAppearance = () => optionsSettings.Get(SettingsStore.EditorAppearance);
         Commands.Global.Register("MatchTheme", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.MatchTheme));
         Commands.Global.Register("EditorLight", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.Light));
@@ -274,6 +279,8 @@ public sealed class MainWindow : Window
         shell.Children.Add(statusBar);
         void ApplyEnvironmentSettings(string? key)
         {
+            if (key is null || key == SettingsStore.KeyboardBindings.Key)
+                KeyboardOptions.ApplyFromSettings(KeyMap, optionsSettings);
             if (key is null || key == SettingsStore.ShowStatusBar.Key)
                 statusBar.IsVisible = optionsSettings.Get(SettingsStore.ShowStatusBar);
             if (key is null || key == SettingsStore.RecentFilesCount.Key)
@@ -429,7 +436,7 @@ public sealed class MainWindow : Window
             };
             var commands = new CommandScope();
             query.SetValue(CommandScopeProperty, commands);
-            var queryDoc = new QueryDocument(this, language, query, view, session, optionsSettings)
+            var queryDoc = new QueryDocument(this, language, query, view, session, optionsSettings, KeyMap)
             {
                 PickFile = options => (PickSaveFile ?? StorageProvider.SaveFilePickerAsync)(options),
                 GetInitialFolder = GetInitialFolderAsync,
@@ -512,6 +519,8 @@ public sealed class MainWindow : Window
                 this,
                 language,
                 optionsSettings,
+                KeyMap,
+                Commands,
                 lastOptionsCategoryId,
                 OpenSettingsJson,
                 () => _ = Launcher.LaunchUriAsync(new Uri(project + "/blob/main/docs/dialogs/DLG-010-options.md")),
@@ -1026,6 +1035,13 @@ public sealed class MainWindow : Window
             _suppressedTextSymbol = null;
             var source = e.Source as Control;
             if (source is Menu or MenuItem || source?.FindAncestorOfType<MenuItem>() != null)
+            {
+                CancelPendingChord();
+                return false;
+            }
+
+            if (source != null && source.GetSelfAndVisualAncestors().OfType<Control>()
+                .Any(control => control.GetValue(IsShortcutCaptureProperty)))
             {
                 CancelPendingChord();
                 return false;

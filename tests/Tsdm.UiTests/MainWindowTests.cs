@@ -25,9 +25,12 @@ public class MainWindowTests
     {
         // Most UI tests only need an editor; SH-003 tests opt back into DLG-001 per window.
         MainWindow.OpenDisconnectedNewQueryByDefault = true;
-        return AppBuilder.Configure(() => new DesktopApp(null, language: new Localizer(
-                CultureInfo.GetCultureInfo("en"), viewResources: [LocalizationTests.FixtureStrings, DesktopApp.AppStrings])))
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions());
+        var useSkia = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TSDM_USE_SKIA"));
+        var builder = AppBuilder.Configure(() => new DesktopApp(null, language: new Localizer(
+                CultureInfo.GetCultureInfo("en"), viewResources: [LocalizationTests.FixtureStrings, DesktopApp.AppStrings])));
+        if (useSkia)
+            builder = builder.UseSkia();
+        return builder.UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = !useSkia });
     }
 
     [AvaloniaFact]

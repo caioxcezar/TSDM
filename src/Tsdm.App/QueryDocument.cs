@@ -15,7 +15,7 @@ using Tsdm.Data;
 namespace Tsdm.App;
 
 internal sealed class QueryDocument(Window owner, Localizer language, Document tab, QueryDocumentView view,
-    IQuerySession? session, SettingsStore? settings = null)
+    IQuerySession? session, SettingsStore? settings = null, KeyBindingMap? keyMap = null)
 {
     private readonly SqlEditor editor = view.Editor;
     /// <summary>Destination of new editors; DLG-010 "Default destination for results" (QE-006 §7).</summary>
@@ -62,6 +62,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private Task _running = Task.CompletedTask;
     private Action _refreshCommands = () => { };
     private QueryEditorContextMenu? _contextMenu;
+    private IReadOnlyDictionary<string, string> _queryShortcuts = new Dictionary<string, string>(StringComparer.Ordinal);
     internal bool IsSaving { get; private set; }
 
     internal static readonly AttachedProperty<QueryDocument?> StateProperty =
@@ -131,9 +132,12 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         UpdateConnectionStatusBar(Session != null ? language["QueryConnectedStatus"] : language["QueryDisconnectedStatus"]);
         editor.TextChanged += (_, _) => UpdateModified();
         editor.RegisterCommands(new CommandScope(), commands, registry.Refresh);
-        _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination);
+        _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination, keyMap);
         editor.ContextMenu = _contextMenu;
         DestinationChanged += SyncContextMenuDestination;
+        // DLG-010 §5 / SH-007 §7 rule 4: snapshot Query Shortcuts at editor creation so changes
+        // apply only to newly opened editors.
+        _queryShortcuts = QueryShortcutCatalog.Snapshot(settings);
         commands.Register("SaveDocument", async () => await SaveAsync());
         commands.Register("SaveDocumentAs", async () => await SaveAsync(saveAs: true));
         commands.Register("ConnectQuery", async () => await ConnectFromMenuAsync(),
@@ -143,6 +147,13 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         commands.Register("ChangeConnection", async () => await ChangeConnectionAsync(),
             () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => !IsExecuting && !_preparing && !IsClosed);
+        foreach (var slot in QueryShortcutCatalog.Slots)
+        {
+            var commandName = slot.CommandName;
+            commands.Register(commandName, async () => await ExecuteQueryShortcutAsync(commandName),
+                () => !IsExecuting && !_preparing && !IsClosed &&
+                      !string.IsNullOrWhiteSpace(_queryShortcuts.GetValueOrDefault(commandName)));
+        }
         commands.Register("ShowResultsPane", () => view.ResultsVisible = !view.ResultsVisible, () => _hasRun);
         commands.Register("NextPane", ToggleEditorAndResultsFocus, () => view.ResultsVisible);
         commands.Register("PreviousPane", ToggleEditorAndResultsFocus, () => view.ResultsVisible);
@@ -182,9 +193,25 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     /// The returned task completes when the execution has finished.</summary>
     internal async Task ExecuteAsync()
     {
+        var (sql, firstLine) = CaptureText();
+        await ExecuteSqlAsync(sql, firstLine);
+    }
+
+    internal async Task ExecuteQueryShortcutAsync(string commandName)
+    {
+        if (!_queryShortcuts.TryGetValue(commandName, out var configured) || string.IsNullOrWhiteSpace(configured))
+            return;
+        var selected = editor.TextArea.Selection.IsEmpty ? null : editor.TextArea.Selection.GetText();
+        var batch = QueryShortcutCatalog.BuildBatch(configured, selected);
+        if (string.IsNullOrWhiteSpace(batch))
+            return;
+        await ExecuteSqlAsync(batch, 1);
+    }
+
+    private async Task ExecuteSqlAsync(string sql, int firstLine)
+    {
         if (IsExecuting || _preparing || IsClosed)
             return;
-        var (sql, firstLine) = CaptureText();
         if (Session == null && !await ConnectAsync())
             return;
         var destination = Destination;

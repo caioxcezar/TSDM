@@ -9,6 +9,8 @@ internal sealed class QueryEditorContextMenu : ContextMenu
 {
     private readonly MenuItem _resultsTo;
     private readonly Func<ResultDestination> _getDestination;
+    private readonly KeyBindingMap? _keyMap;
+    private readonly List<(MenuItem Item, string Command, KeyGesture? FallbackGesture)> _shortcutItems = [];
 
     protected override Type StyleKeyOverride => typeof(ContextMenu);
 
@@ -16,9 +18,11 @@ internal sealed class QueryEditorContextMenu : ContextMenu
         Localizer language,
         CommandRegistry commands,
         SqlEditor editor,
-        Func<ResultDestination> getDestination)
+        Func<ResultDestination> getDestination,
+        KeyBindingMap? keyMap = null)
     {
         _getDestination = getDestination;
+        _keyMap = keyMap;
 
         var connection = Branch("QueryConnectionMenu",
             Action("ConnectQuery"),
@@ -109,14 +113,16 @@ internal sealed class QueryEditorContextMenu : ContextMenu
         {
             var item = new MenuItem { Name = key, Command = commands[key] };
             item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(language, key));
-            item.InputGesture = gesture == null ? null : KeyGesture.Parse(gesture);
+            var fallback = gesture == null ? null : KeyGesture.Parse(gesture);
+            item.InputGesture = fallback;
+            _shortcutItems.Add((item, key, fallback));
             if (ShellMenu.TryCreateQueryIcon(key) is { } icon)
                 item.Icon = icon;
             return item;
         }
     }
 
-    /// <summary>Synchronizes the Results To radio checkmarks and icon frames with the editor's destination.</summary>
+    /// <summary>Synchronizes the Results To radio checkmarks, icon frames and shortcuts.</summary>
     internal void SyncState()
     {
         var current = _getDestination();
@@ -126,6 +132,12 @@ internal sealed class QueryEditorContextMenu : ContextMenu
             item.IsChecked = selected;
             if (item.Icon is Border frame)
                 frame.Classes.Set("selected", selected);
+        }
+
+        if (_keyMap != null)
+        {
+            foreach (var (item, command, fallback) in _shortcutItems)
+                item.InputGesture = KeyStrokeAdapter.ResolveMenuGesture(_keyMap, command, fallback);
         }
     }
 }

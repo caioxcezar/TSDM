@@ -41,6 +41,7 @@ internal sealed class ShellToolbar : Border
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
     private readonly SettingsStore? _settings;
+    private readonly KeyBindingMap? _keyMap;
     private readonly ToolbarStrip _strip;
     private readonly Entry[] _entries;
     private readonly MenuItem _addRemove;
@@ -53,11 +54,13 @@ internal sealed class ShellToolbar : Border
     /// <summary>The active document's editor, for the Undo and Redo step lists.</summary>
     public Func<SqlEditor?>? ActiveEditor { get; set; }
 
-    public ShellToolbar(Localizer language, CommandRegistry commands, SettingsStore? settings)
+    public ShellToolbar(Localizer language, CommandRegistry commands, SettingsStore? settings,
+        KeyBindingMap? keyMap = null)
     {
         _language = language;
         _commands = commands;
         _settings = settings;
+        _keyMap = keyMap;
         var placement = settings?.Get(SettingsStore.StandardToolbarPlacement);
         _secondRow = placement?.SecondRow ?? false;
         _offset = double.IsFinite(placement?.Offset ?? 0) ? Math.Max(0, placement?.Offset ?? 0) : 0;
@@ -133,8 +136,24 @@ internal sealed class ShellToolbar : Border
         foreach (var item in CreateVisibilityItems())
             ContextMenu.Items.Add(item);
 
-        AttachedToVisualTree += (_, _) => language.PropertyChanged += LanguageChanged;
-        DetachedFromVisualTree += (_, _) => language.PropertyChanged -= LanguageChanged;
+        if (_keyMap != null)
+            _keyMap.Changed += KeyMapChanged;
+        AttachedToVisualTree += (_, _) =>
+        {
+            language.PropertyChanged += LanguageChanged;
+            if (_keyMap != null)
+            {
+                _keyMap.Changed -= KeyMapChanged;
+                _keyMap.Changed += KeyMapChanged;
+                UpdateTexts();
+            }
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            language.PropertyChanged -= LanguageChanged;
+            if (_keyMap != null)
+                _keyMap.Changed -= KeyMapChanged;
+        };
     }
 
     public MenuItem[] CreateVisibilityItems() =>
@@ -263,7 +282,9 @@ internal sealed class ShellToolbar : Border
             : _language[spec.LabelKey];
 
     private string Tooltip(ToolbarButton spec) =>
-        spec.Shortcut == null ? Label(spec) : _language.Format("ToolbarTooltipShortcut", Label(spec), spec.Shortcut);
+        KeyStrokeAdapter.FormatToolbarTooltip(_language, _keyMap, Label(spec), spec.Command, spec.Shortcut);
+
+    private void KeyMapChanged(object? sender, EventArgs e) => UpdateTexts();
 
     private void UpdateTexts()
     {

@@ -25,6 +25,108 @@ internal static class KeyStrokeAdapter
         return new KeyStroke(MapKeyName(e.Key), modifiers);
     }
 
+    /// <summary>Converts a single-step <see cref="KeyChord"/> to an Avalonia <see cref="KeyGesture"/>
+    /// for menu shortcut display. Two-step chords return null because Avalonia menus only display
+    /// single-keystroke gestures.</summary>
+    internal static KeyGesture? ToKeyGesture(KeyChord? chord)
+    {
+        if (chord is not { IsTwoStep: false } single)
+            return null;
+        return ToKeyGesture(single.First);
+    }
+
+    internal static KeyGesture? ToKeyGesture(KeyStroke stroke)
+    {
+        if (!TryMapAvaloniaKey(stroke.Key, out var key))
+            return null;
+
+        var modifiers = KeyModifiers.None;
+        if (stroke.Modifiers.HasFlag(KeyModifier.Control))
+            modifiers |= KeyModifiers.Control;
+        if (stroke.Modifiers.HasFlag(KeyModifier.Shift))
+            modifiers |= KeyModifiers.Shift;
+        if (stroke.Modifiers.HasFlag(KeyModifier.Alt))
+            modifiers |= KeyModifiers.Alt;
+        if (stroke.Modifiers.HasFlag(KeyModifier.Meta))
+            modifiers |= KeyModifiers.Meta;
+
+        return new KeyGesture(key, modifiers);
+    }
+
+    /// <summary>Resolves the current menu <see cref="KeyGesture"/> for <paramref name="command"/> from
+    /// <paramref name="keyMap"/>, falling back to <paramref name="fallback"/> for commands not in
+    /// <see cref="DefaultKeyBindings"/>.</summary>
+    internal static KeyGesture? ResolveMenuGesture(KeyBindingMap? keyMap, string command, KeyGesture? fallback)
+    {
+        if (keyMap == null)
+            return fallback;
+        if (keyMap.GetPrimaryBinding(command) is { } primary)
+            return ToKeyGesture(primary.Chord);
+        return DefaultKeyBindings.HasCommand(command) ? null : fallback;
+    }
+
+    /// <summary>Formats a toolbar button tooltip with its live shortcut from <paramref name="keyMap"/>
+    /// (SH-007 #7). Shared by the Standard toolbar and future toolbars such as Q-15.</summary>
+    internal static string FormatToolbarTooltip(
+        Localizer language,
+        KeyBindingMap? keyMap,
+        string label,
+        string command,
+        string? fallbackShortcut = null)
+    {
+        var shortcut = keyMap == null
+            ? fallbackShortcut
+            : keyMap.GetDisplayShortcut(command) ?? (DefaultKeyBindings.HasCommand(command) ? null : fallbackShortcut);
+        return string.IsNullOrEmpty(shortcut)
+            ? label
+            : language.Format("ToolbarTooltipShortcut", label, shortcut);
+    }
+
+    private static bool TryMapAvaloniaKey(string keyName, out Key key)
+    {
+        switch (keyName)
+        {
+            case "Enter":
+                key = Key.Enter;
+                return true;
+            case "Back":
+                key = Key.Back;
+                return true;
+            case "OemBackslash":
+                key = Key.OemBackslash;
+                return true;
+            case "OemQuestion":
+                key = Key.OemQuestion;
+                return true;
+            case "OemOpenBrackets":
+                key = Key.OemOpenBrackets;
+                return true;
+            case "OemCloseBrackets":
+                key = Key.OemCloseBrackets;
+                return true;
+            case "OemMinus":
+                key = Key.OemMinus;
+                return true;
+            case "OemPlus":
+                key = Key.OemPlus;
+                return true;
+            case "OemComma":
+                key = Key.OemComma;
+                return true;
+            case "OemPeriod":
+                key = Key.OemPeriod;
+                return true;
+            case "OemSemicolon":
+                key = Key.OemSemicolon;
+                return true;
+            case "OemTilde":
+                key = Key.OemTilde;
+                return true;
+            default:
+                return Enum.TryParse(keyName, ignoreCase: true, out key) && key != Key.None;
+        }
+    }
+
     internal static string FormatStatus(Localizer language, KeyBindingStatus status) => status.Kind switch
     {
         KeyBindingStatusKind.WaitingForChord when status.FirstKey is { } first =>

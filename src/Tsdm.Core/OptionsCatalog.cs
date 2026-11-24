@@ -238,13 +238,15 @@ public sealed class OptionsCategory(
     string titleKey,
     IReadOnlyList<OptionsCategory>? children = null,
     IReadOnlyList<OptionsSettingDescriptor>? settings = null,
-    Func<SettingsStore, bool>? hasCustomModifications = null)
+    Func<SettingsStore, bool>? hasCustomModifications = null,
+    IReadOnlyList<string>? searchTermKeys = null)
 {
     public string Id { get; } = id;
     public string TitleKey { get; } = titleKey;
     public IReadOnlyList<OptionsCategory> Children { get; } = children ?? [];
     public IReadOnlyList<OptionsSettingDescriptor> Settings { get; } = settings ?? [];
     public Func<SettingsStore, bool>? HasCustomModifications { get; } = hasCustomModifications;
+    public IReadOnlyList<string> SearchTermKeys { get; } = searchTermKeys ?? [];
 }
 
 /// <summary>A filtered view of an <see cref="OptionsCategory"/> tree produced by search or filter mode.</summary>
@@ -268,6 +270,7 @@ public static class OptionsCatalog
     public const string EnvironmentStartupId = "environment.general.startup";
     public const string EnvironmentVisualExperienceId = "environment.visualExperience";
     public const string EnvironmentFontsAndColorsId = "environment.fontsAndColors";
+    public const string EnvironmentKeyboardId = "environment.keyboard";
     public const string EnvironmentTabsId = "environment.tabs";
     public const string EnvironmentWindowsId = "environment.windows";
     public const string ConnectionDialogId = "connectionDialog";
@@ -379,7 +382,16 @@ public static class OptionsCatalog
                             EnvironmentFontsAndColorsId,
                             "OptionsPageFontsAndColors",
                             hasCustomModifications: FontsAndColorsCatalog.HasAnyModification),
-                        new OptionsCategory("environment.keyboard", "OptionsPageKeyboard"),
+                        new OptionsCategory(
+                            EnvironmentKeyboardId,
+                            "OptionsPageKeyboard",
+                            hasCustomModifications: KeyboardOptions.HasAnyModification,
+                            searchTermKeys:
+                            [
+                                "KeyboardQueryShortcutsHeading",
+                                "KeyboardExecuteWithoutAdditionalOptions",
+                                "KeyboardSchemeLabel"
+                            ]),
                         new OptionsCategory(
                             EnvironmentTabsId,
                             "OptionsPageTabs",
@@ -697,7 +709,8 @@ public static class OptionsCatalog
         var hasTerm = term.Length > 0;
         var titleMatches = hasTerm &&
             category.Id != AllSettingsId &&
-            localize(category.TitleKey).Contains(term, StringComparison.OrdinalIgnoreCase);
+            (localize(category.TitleKey).Contains(term, StringComparison.OrdinalIgnoreCase) ||
+             category.SearchTermKeys.Any(key => localize(key).Contains(term, StringComparison.OrdinalIgnoreCase)));
         var includeByTitle = ancestorMatchedTitle || titleMatches;
 
         var matchedSettings = new List<OptionsSettingDescriptor>();

@@ -28,6 +28,8 @@ internal sealed class OptionsDocumentView : UserControl
     private readonly Window _owner;
     private readonly Localizer _language;
     private readonly SettingsStore _settings;
+    private readonly KeyBindingMap _keyMap;
+    private readonly CommandRegistry _commands;
     private readonly OptionsCategory _catalog;
     private readonly Action _openJson;
     private readonly Action _openDocs;
@@ -54,6 +56,8 @@ internal sealed class OptionsDocumentView : UserControl
         Window owner,
         Localizer language,
         SettingsStore settings,
+        KeyBindingMap keyMap,
+        CommandRegistry commands,
         string initialCategoryId,
         Action openJson,
         Action openDocs,
@@ -62,6 +66,8 @@ internal sealed class OptionsDocumentView : UserControl
         _owner = owner;
         _language = language;
         _settings = settings;
+        _keyMap = keyMap;
+        _commands = commands;
         var availableThemes = (Application.Current as DesktopApp)?.Palettes.Select(p => p.Name).ToArray();
         _catalog = OptionsCatalog.BuildDefault(availableThemes);
         _selectedCategoryId = OptionsCatalog.FindCategory(_catalog, initialCategoryId)?.Id
@@ -480,6 +486,12 @@ internal sealed class OptionsDocumentView : UserControl
                 var fontsView = new FontsAndColorsView(_language, _settings, ex => _ = ShowWriteErrorAsync(ex));
                 _refreshRowBindings.Add(fontsView.RefreshFromSettings);
                 sectionPanel.Children.Add(fontsView);
+            }
+            else if (string.Equals(section.Category.Id, OptionsCatalog.EnvironmentKeyboardId, StringComparison.Ordinal))
+            {
+                var keyboardView = new KeyboardOptionsView(_owner, _language, _settings, _keyMap, _commands, ex => _ = ShowWriteErrorAsync(ex));
+                _refreshRowBindings.Add(keyboardView.RefreshFromSettings);
+                sectionPanel.Children.Add(keyboardView);
             }
             else if (section.Settings.Count == 0)
             {

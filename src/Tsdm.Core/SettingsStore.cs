@@ -139,6 +139,18 @@ public sealed class SettingsStore
     /// <summary>DLG-010 Environment ▸ Windows "Skip confirmation when applying custom window layout" (default off).</summary>
     public static readonly Setting<bool> SkipLayoutConfirmation = new("environment.windows.skipLayoutConfirmation", false);
 
+    /// <summary>DLG-010 Environment ▸ Keyboard custom key-binding overrides (null = Default scheme).</summary>
+    public static readonly Setting<KeyBindingOverrides?> KeyboardBindings =
+        new("environment.keyboard.bindings", null);
+
+    /// <summary>DLG-010 Environment ▸ Keyboard ▸ Query Shortcuts overrides keyed by shortcut text (e.g. <c>Ctrl+3</c>).</summary>
+    public static readonly Setting<Dictionary<string, string>> QueryShortcuts =
+        new("environment.keyboard.queryShortcuts", []);
+
+    /// <summary>DLG-010 Environment ▸ Keyboard ▸ Query Shortcuts "Execute stored procedure shortcuts without additional execution options" (default off).</summary>
+    public static readonly Setting<bool> ExecuteQueryShortcutsWithoutAdditionalOptions =
+        new("environment.keyboard.executeQueryShortcutsWithoutAdditionalOptions", false);
+
     public static readonly Setting<WindowPlacement?> MainWindowPlacement = new("environment.mainWindowPlacement", null);
 
     public static readonly Setting<bool> ShowStandardToolbar = new("environment.showStandardToolbar", true);
