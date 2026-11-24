@@ -651,4 +651,82 @@ public class ObjectExplorerSessionTests
                 CancellationToken.None);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE002_2_ServerSecurityLoadsLoginsServerRolesAndCredentialsFromSqlServer(int port)
+    {
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(TestContext.Current.CancellationToken);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var enabledLogin = $"tsdm_o10_enabled_{suffix}";
+        var disabledLogin = $"tsdm_o10_disabled_{suffix}";
+        var customRole = $"tsdm_o10_role_{suffix}";
+        var credential = $"tsdm_o10_cred_{suffix}";
+        var password = $"Tsdm!{Guid.NewGuid():N}";
+
+        try
+        {
+            await ExecuteOkAsync(query, $"""
+                CREATE LOGIN [{enabledLogin}] WITH PASSWORD = N'{password}', CHECK_POLICY = OFF;
+                CREATE LOGIN [{disabledLogin}] WITH PASSWORD = N'{password}', CHECK_POLICY = OFF;
+                ALTER LOGIN [{disabledLogin}] DISABLE;
+                CREATE SERVER ROLE [{customRole}];
+                CREATE CREDENTIAL [{credential}] WITH IDENTITY = N'tsdm_identity', SECRET = N'{password}';
+                """);
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+
+            Assert.Equal(
+                ["Databases", "Security", "Server Objects", "Management"],
+                root.Children.Select(child => child.Text));
+
+            var security = root.Children[1];
+            await model.ExpandNodeAsync(security);
+            Assert.Equal(["Logins", "Server Roles", "Credentials"], security.Children.Select(child => child.Text));
+
+            var loginsFolder = security.Children[0];
+            await model.ExpandNodeAsync(loginsFolder);
+            var loginNames = loginsFolder.Children.Select(child => child.Text).ToArray();
+            Assert.Equal(loginNames.OrderBy(name => name, StringComparer.OrdinalIgnoreCase), loginNames);
+
+            var enabledNode = Assert.Single(loginsFolder.Children, child => child.Text == enabledLogin);
+            Assert.Equal(ObjectExplorerNodeKind.Login, enabledNode.Kind);
+            Assert.Null(enabledNode.DatabaseName);
+            Assert.False(enabledNode.ShowExpander);
+
+            var disabledNode = Assert.Single(loginsFolder.Children, child => child.Text == disabledLogin);
+            Assert.Equal(ObjectExplorerNodeKind.DisabledLogin, disabledNode.Kind);
+            Assert.Null(disabledNode.DatabaseName);
+
+            var rolesFolder = security.Children[1];
+            await model.ExpandNodeAsync(rolesFolder);
+            var roleNames = rolesFolder.Children.Select(child => child.Text).ToArray();
+            Assert.Equal(roleNames.OrderBy(name => name, StringComparer.OrdinalIgnoreCase), roleNames);
+            Assert.Contains(rolesFolder.Children, child => child.Text == "sysadmin" && child.Kind == ObjectExplorerNodeKind.Role);
+            Assert.Contains(rolesFolder.Children, child => child.Text == customRole && child.Kind == ObjectExplorerNodeKind.Role);
+
+            var credentialsFolder = security.Children[2];
+            await model.ExpandNodeAsync(credentialsFolder);
+            var credentialNames = credentialsFolder.Children.Select(child => child.Text).ToArray();
+            Assert.Equal(credentialNames.OrderBy(name => name, StringComparer.OrdinalIgnoreCase), credentialNames);
+            var credNode = Assert.Single(credentialsFolder.Children, child => child.Text == credential);
+            Assert.Equal(ObjectExplorerNodeKind.Credential, credNode.Kind);
+            Assert.Null(credNode.DatabaseName);
+            Assert.False(credNode.ShowExpander);
+        }
+        finally
+        {
+            await query.ExecuteAsync($"""
+                IF EXISTS (SELECT 1 FROM sys.credentials WHERE name = N'{credential}') DROP CREDENTIAL [{credential}];
+                IF EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'{customRole}' AND type = 'R') DROP SERVER ROLE [{customRole}];
+                IF SUSER_ID(N'{disabledLogin}') IS NOT NULL DROP LOGIN [{disabledLogin}];
+                IF SUSER_ID(N'{enabledLogin}') IS NOT NULL DROP LOGIN [{enabledLogin}];
+                """, _ => { }, CancellationToken.None);
+        }
+    }
 }
