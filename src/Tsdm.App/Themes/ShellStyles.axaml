@@ -390,4 +390,46 @@
   <Style Selector="Button.optionsLinkButton:pointerover">
     <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
   </Style>
+  <Style Selector="Border.fontsColorsTable">
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="Border.fontsColorsTableHeader">
+    <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="Border.fontsColorsRow">
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="Border.fontsColorsRow:pointerover">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+  </Style>
+  <Style Selector="Border.fontsColorsSwatch">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+  <Style Selector="Border.fontsColorsPreview">
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="MinHeight" Value="24" />
+  </Style>
+  <Style Selector="Button.fontsColorsPaletteSwatch">
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+  <Style Selector="TextBlock.fontsColorsChevron">
+    <Setter Property="FontSize" Value="10" />
+  </Style>
+  <Style Selector="TextBlock.fontsColorsLinkIndicator">
+    <Setter Property="FontSize" Value="11" />
+  </Style>
 </Styles>

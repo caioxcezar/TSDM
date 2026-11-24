@@ -65,7 +65,20 @@ public sealed class SettingsStore
     /// <summary>Per-theme Text Editor syntax color overrides keyed by category name
     /// (for example <c>Keyword</c>, <c>Comment</c>, <c>LineNumber</c>; DLG-010 §5).</summary>
     public static Setting<Dictionary<string, SyntaxColorOverride>> EditorColors(string themeName) =>
-        new("environment.fontsAndColors.textEditor." + themeName, []);
+        FontsAndColorsColors(FontsAndColorsCatalog.TextEditorId, themeName);
+
+    /// <summary>Per-category font family override for Environment ▸ Fonts and Colors (DLG-010 §5).
+    /// Empty string means the category's default font.</summary>
+    public static Setting<string> FontsAndColorsFontFamily(string categoryId) =>
+        new(FontsAndColorsCatalog.SettingPrefix + categoryId + ".fontFamily", string.Empty);
+
+    /// <summary>Per-category font size in points (6–24) for Environment ▸ Fonts and Colors (DLG-010 §5).</summary>
+    public static Setting<int> FontsAndColorsFontSize(string categoryId, int defaultSize) =>
+        new(FontsAndColorsCatalog.SettingPrefix + categoryId + ".fontSize", defaultSize);
+
+    /// <summary>Per-category, per-theme display item color/style overrides for Environment ▸ Fonts and Colors (DLG-010 §5).</summary>
+    public static Setting<Dictionary<string, SyntaxColorOverride>> FontsAndColorsColors(string categoryId, string themeName) =>
+        new(FontsAndColorsCatalog.SettingPrefix + categoryId + "." + themeName, []);
 
     /// <summary>DLG-010 Languages ▸ Transact-SQL ▸ General "Line numbers" (QE-002 §5, default on).</summary>
     public static readonly Setting<bool> EditorLineNumbers = new("textEditor.transactSql.lineNumbers", true);
@@ -158,6 +171,17 @@ public sealed class SettingsStore
     }
 
     public T Get<T>(Setting<T> setting) => Get(_values, setting);
+
+    /// <summary>Returns true if any persisted non-default setting key starts with <paramref name="prefix"/>.</summary>
+    public bool HasKeyPrefix(string prefix)
+    {
+        foreach (var entry in _values)
+        {
+            if (entry.Key.StartsWith(prefix, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
 
     private static T Get<T>(JsonObject values, Setting<T> setting)
     {

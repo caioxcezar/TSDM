@@ -4,6 +4,8 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
@@ -237,6 +239,170 @@ public class OptionsDocumentTests
                 foreach (var choice in setting.Choices)
                     AssertNoForbiddenTerms(language[choice.LabelKey], $"{setting.Key}:{choice.Value}", forbidden);
             }
+        }
+    }
+
+    [AvaloniaFact]
+    public void DLG010_06_ChangingTextEditorFontSizeUpdatesOpenEditorsImmediately()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings)
+        {
+            OpenDisconnectedNewQuery = true,
+            RequestedThemeVariant = ThemeVariant.Light
+        };
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            window.Commands["NewQuery"].Execute(null);
+            Update(window);
+
+            var dock = FindDock(window);
+            var queryTabs = dock.VisibleDockables!.OfType<Document>().ToArray();
+            Assert.Equal(2, queryTabs.Length);
+            var editorAt100 = Assert.IsType<QueryDocumentView>(queryTabs[0].Content).Editor;
+            var editorAt150 = Assert.IsType<QueryDocumentView>(queryTabs[1].Content).Editor;
+            editorAt150.ZoomPercent = 150;
+            Update(window);
+
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(10), editorAt100.FontSize, precision: 3);
+            Assert.Equal(EditorZoom.ScaleFontSize(FontsAndColorsCatalog.PointsToDips(10), 150), editorAt150.FontSize, precision: 3);
+
+            window.Commands["Options"].Execute(null);
+            Update(window);
+
+            var optionsView = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(dock.ActiveDockable).Content);
+            optionsView.SelectCategory(OptionsCatalog.EnvironmentFontsAndColorsId);
+            Update(window);
+
+            var fontsView = Assert.Single(optionsView.GetVisualDescendants().OfType<FontsAndColorsView>());
+            Assert.Equal("Showing settings for the Light theme", fontsView.ThemeCaptionText);
+            Assert.Equal(10, fontsView.SizeCombo.SelectedItem);
+            Assert.False(fontsView.ResetCategoryButton.IsEnabled);
+
+            // Changing the Text Editor font size updates all open editors immediately.
+            fontsView.SizeCombo.SelectedItem = 14;
+            Update(window);
+
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(14), editorAt100.FontSize, precision: 3);
+            Assert.Equal(EditorZoom.ScaleFontSize(FontsAndColorsCatalog.PointsToDips(14), 150), editorAt150.FontSize, precision: 3);
+            Assert.True(fontsView.ResetCategoryButton.IsEnabled);
+
+            // Reset category to defaults restores 10 pt immediately.
+            fontsView.ResetCategoryButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Update(window);
+
+            Assert.Equal(10, fontsView.SizeCombo.SelectedItem);
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(10), editorAt100.FontSize, precision: 3);
+            Assert.Equal(EditorZoom.ScaleFontSize(FontsAndColorsCatalog.PointsToDips(10), 150), editorAt150.FontSize, precision: 3);
+            Assert.False(fontsView.ResetCategoryButton.IsEnabled);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void DLG010_07_ChangingKeywordColorUpdatesSyntaxColoringImmediatelyAndUseDefaultsRestoresIt()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings)
+        {
+            OpenDisconnectedNewQuery = true,
+            RequestedThemeVariant = ThemeVariant.Light
+        };
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            Update(window);
+
+            var dock = FindDock(window);
+            var queryTab = Assert.IsType<Document>(dock.ActiveDockable);
+            var editor = Assert.IsType<QueryDocumentView>(queryTab.Content).Editor;
+            editor.Text = "SELECT 1";
+            Update(window);
+
+            var highlighter = editor.Highlighter;
+            Assert.NotNull(highlighter);
+            var initialColor = Assert.IsAssignableFrom<ISolidColorBrush>(
+                highlighter.HighlightLine(1).Sections[0].Color.Foreground!.GetBrush(null)).Color;
+            Assert.Equal(Color.Parse("#0000FF"), initialColor);
+
+            window.Commands["Options"].Execute(null);
+            Update(window);
+
+            var optionsView = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(dock.ActiveDockable).Content);
+            optionsView.SelectCategory(OptionsCatalog.EnvironmentFontsAndColorsId);
+            Update(window);
+
+            var fontsView = Assert.Single(optionsView.GetVisualDescendants().OfType<FontsAndColorsView>());
+            fontsView.ItemSearchBox.Text = "Keyword";
+            Update(window);
+
+            var fgButton = Assert.Single(fontsView.GetVisualDescendants().OfType<Button>(), b => b.Name == "Fg_Keyword");
+            var flyout = Assert.IsType<Flyout>(fgButton.Flyout);
+            var flyoutRoot = Assert.IsAssignableFrom<Control>(flyout.Content);
+            var purpleSwatch = Assert.Single(
+                flyoutRoot.GetVisualDescendants().Concat(EnumerateLogicalControls(flyoutRoot)).OfType<Button>().Distinct(),
+                b => b.Name == "Fg_Keyword_Swatch_800080");
+            purpleSwatch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Update(window);
+
+            var styleCombo = Assert.Single(fontsView.GetVisualDescendants().OfType<ComboBox>(), c => c.Name == "Style_Keyword");
+            styleCombo.SelectedIndex = 1;
+            Update(window);
+
+            var updatedSection = highlighter.HighlightLine(1).Sections[0].Color;
+            var updatedColor = Assert.IsAssignableFrom<ISolidColorBrush>(updatedSection.Foreground!.GetBrush(null)).Color;
+            Assert.Equal(Color.Parse("#800080"), updatedColor);
+            Assert.Equal(FontWeight.Bold, updatedSection.FontWeight);
+            Assert.True(fontsView.ResetCategoryButton.IsEnabled);
+
+            // Reset category to defaults restores the Light theme keyword color immediately.
+            fontsView.ResetCategoryButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Update(window);
+
+            var restoredSection = highlighter.HighlightLine(1).Sections[0].Color;
+            var restoredColor = Assert.IsAssignableFrom<ISolidColorBrush>(restoredSection.Foreground!.GetBrush(null)).Color;
+            Assert.Equal(Color.Parse("#0000FF"), restoredColor);
+            Assert.Null(restoredSection.FontWeight);
+            Assert.False(fontsView.ResetCategoryButton.IsEnabled);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static IEnumerable<Control> EnumerateLogicalControls(Control root)
+    {
+        yield return root;
+        if (root is Panel panel)
+        {
+            foreach (var child in panel.Children)
+            {
+                foreach (var nested in EnumerateLogicalControls(child))
+                    yield return nested;
+            }
+        }
+        else if (root is ContentControl { Content: Control childControl })
+        {
+            foreach (var nested in EnumerateLogicalControls(childControl))
+                yield return nested;
+        }
+        else if (root is Decorator { Child: Control decoratorChild })
+        {
+            foreach (var nested in EnumerateLogicalControls(decoratorChild))
+                yield return nested;
         }
     }
 
