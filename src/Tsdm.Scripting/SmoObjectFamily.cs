@@ -79,6 +79,46 @@ public static class SmoObjectFamilyMetadata
         };
     }
 
+    /// <summary>Returns whether <paramref name="action"/> is enabled for <paramref name="family"/>
+    /// according to the OE-006 §5 availability matrix.</summary>
+    public static bool IsTemplateActionSupported(
+        SmoObjectFamily family,
+        SmoTemplateAction action,
+        bool isSystemObject = false,
+        bool isIndexStatistic = false)
+    {
+        if (family == SmoObjectFamily.Statistics && isIndexStatistic)
+            return false;
+
+        if (isSystemObject)
+        {
+            return action switch
+            {
+                SmoTemplateAction.Select => family is
+                    SmoObjectFamily.Table or
+                    SmoObjectFamily.View or
+                    SmoObjectFamily.ScalarFunction or
+                    SmoObjectFamily.TableValuedFunction,
+                SmoTemplateAction.Execute => family == SmoObjectFamily.StoredProcedure,
+                _ => false
+            };
+        }
+
+        return action switch
+        {
+            SmoTemplateAction.Select => family is
+                SmoObjectFamily.Table or
+                SmoObjectFamily.View or
+                SmoObjectFamily.ScalarFunction or
+                SmoObjectFamily.TableValuedFunction,
+            SmoTemplateAction.Insert or SmoTemplateAction.Update or SmoTemplateAction.Delete => family is
+                SmoObjectFamily.Table or
+                SmoObjectFamily.View,
+            SmoTemplateAction.Execute => family == SmoObjectFamily.StoredProcedure,
+            _ => false
+        };
+    }
+
     /// <summary>Returns the OE-006 §5 display type name used in menus and error headers.</summary>
     public static string GetDisplayTypeName(SmoObjectFamily family) => family switch
     {
