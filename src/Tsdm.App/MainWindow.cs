@@ -104,6 +104,7 @@ public sealed class MainWindow : Window
         Classes.Add("mainShell");
 
         AvaloniaObject? activeDocument = null;
+        QueryDocument? activeQuery = null;
         Control? focusedControl = null;
         var chordFallbackTimer = new DispatcherTimer();
         chordFallbackTimer.Tick += (_, _) =>
@@ -508,6 +509,8 @@ public sealed class MainWindow : Window
                 documents.PropertyChanged -= DocumentSelectionChanged;
             if (activeDocument != null)
                 activeDocument.PropertyChanged -= DocumentTitleChanged;
+            if (activeQuery != null)
+                activeQuery.DestinationChanged -= QueryDestinationChanged;
         };
 
         if (settings != null)
@@ -833,6 +836,8 @@ public sealed class MainWindow : Window
             }
         }
 
+        void QueryDestinationChanged(object? sender, EventArgs args) => menuBar.SyncQueryState();
+
         void UpdateTitle()
         {
             var selected = documents?.ActiveDockable as AvaloniaObject;
@@ -844,9 +849,14 @@ public sealed class MainWindow : Window
                     lastOptionsCategoryId = prevOptions.SelectedCategoryId;
                 if (activeDocument != null)
                     activeDocument.PropertyChanged -= DocumentTitleChanged;
+                if (activeQuery != null)
+                    activeQuery.DestinationChanged -= QueryDestinationChanged;
                 activeDocument = selected;
+                activeQuery = (activeDocument as Document)?.GetValue(QueryDocument.StateProperty);
                 if (activeDocument != null)
                     activeDocument.PropertyChanged += DocumentTitleChanged;
+                if (activeQuery != null)
+                    activeQuery.DestinationChanged += QueryDestinationChanged;
             }
 
             UpdateMenu();
@@ -864,7 +874,8 @@ public sealed class MainWindow : Window
         {
             var document = activeDocument as Document;
             var designer = document?.GetValue(IsTableDesignerProperty) == true;
-            var query = !designer && document?.GetValue(QueryTitleProperty) != null;
+            var query = !designer && (document?.GetValue(QueryDocument.StateProperty) != null
+                || document?.GetValue(QueryTitleProperty) != null);
             var focusPath = TopLevel.GetTopLevel(focusedControl) == this
                 ? focusedControl!.GetSelfAndVisualAncestors().OfType<Control>().ToArray()
                 : [];

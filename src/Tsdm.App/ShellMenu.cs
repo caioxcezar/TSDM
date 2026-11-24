@@ -1,14 +1,32 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 using Tsdm.Core;
 
 namespace Tsdm.App;
 
 internal sealed partial class ShellMenu : Border
 {
+    // Original stroke icons on a 14x14 grid for Query menu items (SH-002 §5, §6).
+    private static readonly Dictionary<string, string> QueryIconGeometry = new(StringComparer.Ordinal)
+    {
+        ["ExecuteQuery"] = "M3.5,2.5 L11.5,7 L3.5,11.5 Z",
+        ["CancelQuery"] = "M3.5,3.5 H10.5 V10.5 H3.5 Z",
+        ["ParseQuery"] = "M2.5,7.5 L5.5,10.5 L11.5,3.5",
+        ["IntelliSenseEnabled"] = "M7,2 A3.5,3.5 0 1 0 7,9 V11 M5.5,12.5 H8.5",
+        ["ActualPlan"] = "M2,2.5 H5 V5.5 H2 Z M9,2.5 H12 V5.5 H9 Z M5.5,8.5 H8.5 V11.5 H5.5 Z M5,4 H9 M7,4 V8.5",
+        ["LiveStatistics"] = "M1.5,7.5 H4 L5.5,3.5 L8,11 L10,6 L12.5,7.5",
+        ["ClientStatistics"] = "M2.5,11.5 V7 M6.5,11.5 V3.5 M10.5,11.5 V5.5 M1.5,11.5 H12.5",
+        ["SqlCmdMode"] = "M2.5,4 L6,7 L2.5,10 M7.5,10 H12",
+        ["ResultsText"] = "M2,3 H12 M2,6.5 H10 M2,10 H12 M2,13 H8",
+        ["ResultsGrid"] = "M2,2 H12 V12 H2 Z M2,5.5 H12 M2,9 H12 M5.5,2 V12 M9,2 V12",
+        ["ResultsFile"] = "M3,1.5 H9 L12,4.5 V12.5 H3 Z M9,1.5 V4.5 H12 M5,7.5 H10 M5,10 H8.5"
+    };
+
     private readonly Localizer _language;
     private readonly MenuItem _query;
+    private readonly MenuItem _resultsTo;
     private readonly MenuItem _designer;
     private readonly MenuItem _save;
     private readonly MenuItem _saveAs;
@@ -190,13 +208,9 @@ internal sealed partial class ShellMenu : Border
             Destination("ResultsText", "Ctrl+T", ResultDestination.Text),
             Destination("ResultsGrid", "Ctrl+D", ResultDestination.Grid),
             Destination("ResultsFile", "Ctrl+Shift+F", ResultDestination.File));
-        // QE-006 §6: the active editor's destination is checked.
-        resultsTo.SubmenuOpened += (_, _) =>
-        {
-            var current = ActiveDestination();
-            foreach (var item in resultsTo.Items.OfType<MenuItem>())
-                item.IsChecked = item.Tag is ResultDestination destination && destination == current;
-        };
+        _resultsTo = resultsTo;
+        // QE-006 §6 / SH-002 §6: the active editor's destination is marked.
+        resultsTo.SubmenuOpened += (_, _) => SyncQueryState();
         var queryMenu = Branch("QueryMenu",
             Branch("QueryConnectionMenu",
                 Action("ConnectQuery"),
@@ -211,14 +225,14 @@ internal sealed partial class ShellMenu : Border
             Action("CancelQuery", "Alt+Pause"),
             Action("ParseQuery", "Ctrl+F5"),
             Action("EstimatedPlan", "Ctrl+L"),
-            Action("IntelliSenseEnabled"),
+            ToggleAction("IntelliSenseEnabled"),
             new Separator(),
-            Action("ActualPlan", "Ctrl+M"),
-            Action("LiveStatistics"),
-            Action("ClientStatistics", "Shift+Alt+S"),
+            ToggleAction("ActualPlan", "Ctrl+M"),
+            ToggleAction("LiveStatistics"),
+            ToggleAction("ClientStatistics", "Shift+Alt+S"),
             Action("ResetClientStatistics"),
             new Separator(),
-            Action("SqlCmdMode"),
+            ToggleAction("SqlCmdMode"),
             new Separator(),
             resultsTo,
             new Separator(),
@@ -318,6 +332,15 @@ internal sealed partial class ShellMenu : Border
             item.ToggleType = MenuItemToggleType.Radio;
             item.GroupName = "ResultsTo";
             item.Tag = destination;
+            item.Icon = CreateFramedIcon(key);
+            return item;
+        }
+
+        MenuItem ToggleAction(string key, string? gesture = null)
+        {
+            var item = Action(key, gesture);
+            item.ToggleType = MenuItemToggleType.CheckBox;
+            item.Icon = CreateFramedIcon(key);
             return item;
         }
 
@@ -327,12 +350,45 @@ internal sealed partial class ShellMenu : Border
             if (key is not ("SaveDocument" or "SaveDocumentAs" or "GoToLine"))
                 item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(language, key));
             item.InputGesture = gesture == null ? null : KeyGesture.Parse(gesture);
+            if (QueryIconGeometry.ContainsKey(key))
+                item.Icon = CreateQueryIcon(key);
             return item;
         }
+
+        static Control CreateQueryIcon(string key)
+        {
+            var path = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse(QueryIconGeometry[key]),
+                Classes = { "menuIcon" }
+            };
+            if (key == "ExecuteQuery")
+                path.Classes.Add("accent");
+            return path;
+        }
+
+        static Border CreateFramedIcon(string key) => new()
+        {
+            Classes = { "menuIconFrame" },
+            Child = CreateQueryIcon(key)
+        };
     }
 
     /// <summary>Destination of the active query editor, or null without one.</summary>
     internal Func<ResultDestination?> ActiveDestination { get; set; } = () => null;
+
+    /// <summary>Synchronizes Query menu toggle and Results To states with the active editor.</summary>
+    internal void SyncQueryState()
+    {
+        var current = ActiveDestination();
+        foreach (var item in _resultsTo.Items.OfType<MenuItem>())
+        {
+            var selected = item.Tag is ResultDestination destination && destination == current;
+            item.IsChecked = selected;
+            if (item.Icon is Border frame)
+                frame.Classes.Set("selected", selected);
+        }
+    }
 
     internal void UpdateContext(string? documentName, bool query, bool designer, bool editorActive, bool editorFocused)
     {
@@ -345,6 +401,7 @@ internal sealed partial class ShellMenu : Border
             ? _language["SaveDocument"] : _language.Format("SaveDocumentNamed", EscapeAccessKey(documentName));
         _saveAs.Header = string.IsNullOrEmpty(documentName)
             ? _language["SaveDocumentAs"] : _language.Format("SaveDocumentAsNamed", EscapeAccessKey(documentName));
+        SyncQueryState();
     }
 
     internal void SetRecentFiles(IEnumerable<string> paths)
