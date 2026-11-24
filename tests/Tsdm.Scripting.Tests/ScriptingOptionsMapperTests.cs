@@ -79,4 +79,27 @@ public class ScriptingOptionsMapperTests
         var options = ScriptingOptionsMapper.ToSmo(ScriptingSettings.Default with { ScriptUseDatabase = false });
         Assert.False(options.IncludeDatabaseContext);
     }
+
+    [Fact]
+    public void O27_CreateOptionsDisableDropsAndDropOptionsEnableDrops()
+    {
+        var create = ScriptingOptionsMapper.ToSmo(ScriptingSettings.Default);
+        Assert.False(create.ScriptDrops);
+        Assert.True(create.ScriptSchema);
+
+        var drop = ScriptingOptionsMapper.ToSmoDrop(ScriptingSettings.Default);
+        Assert.True(drop.ScriptDrops);
+        Assert.True(drop.ScriptSchema);
+        Assert.False(drop.IncludeIfNotExists);
+        Assert.True(drop.IncludeDatabaseContext);
+
+        var guardedDrop = ScriptingOptionsMapper.ToSmoDrop(ScriptingSettings.Default with
+        {
+            CheckObjectExistence = true,
+            ScriptUseDatabase = false
+        });
+        Assert.True(guardedDrop.ScriptDrops);
+        Assert.True(guardedDrop.IncludeIfNotExists);
+        Assert.False(guardedDrop.IncludeDatabaseContext);
+    }
 }
