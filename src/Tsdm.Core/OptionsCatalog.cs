@@ -170,12 +170,14 @@ public sealed class OptionsCategory(
     string id,
     string titleKey,
     IReadOnlyList<OptionsCategory>? children = null,
-    IReadOnlyList<OptionsSettingDescriptor>? settings = null)
+    IReadOnlyList<OptionsSettingDescriptor>? settings = null,
+    Func<SettingsStore, bool>? hasCustomModifications = null)
 {
     public string Id { get; } = id;
     public string TitleKey { get; } = titleKey;
     public IReadOnlyList<OptionsCategory> Children { get; } = children ?? [];
     public IReadOnlyList<OptionsSettingDescriptor> Settings { get; } = settings ?? [];
+    public Func<SettingsStore, bool>? HasCustomModifications { get; } = hasCustomModifications;
 }
 
 /// <summary>A filtered view of an <see cref="OptionsCategory"/> tree produced by search or filter mode.</summary>
@@ -195,6 +197,7 @@ public static class OptionsCatalog
 {
     public const string AllSettingsId = "all";
     public const string EnvironmentGeneralId = "environment.general";
+    public const string EnvironmentFontsAndColorsId = "environment.fontsAndColors";
 
     public static OptionsCategory BuildDefault() =>
         new(
@@ -240,7 +243,10 @@ public static class OptionsCatalog
                         new OptionsCategory("environment.visualExperience", "OptionsPageVisualExperience"),
                         new OptionsCategory("environment.autoRecover", "OptionsPageAutoRecover"),
                         new OptionsCategory("environment.documents", "OptionsPageDocuments"),
-                        new OptionsCategory("environment.fontsAndColors", "OptionsPageFontsAndColors"),
+                        new OptionsCategory(
+                            EnvironmentFontsAndColorsId,
+                            "OptionsPageFontsAndColors",
+                            hasCustomModifications: FontsAndColorsCatalog.HasAnyModification),
                         new OptionsCategory("environment.keyboard", "OptionsPageKeyboard"),
                         new OptionsCategory(
                             "environment.tabs",
@@ -432,9 +438,13 @@ public static class OptionsCatalog
             return new OptionsFilteredCategory(category, matchedChildren, matchedSettings);
 
         if (mode == OptionsFilterMode.Modified)
-            return matchedSettings.Count > 0 || matchedChildren.Count > 0
+        {
+            var customModified = category.HasCustomModifications != null && settings != null &&
+                category.HasCustomModifications(settings) && (!hasTerm || includeByTitle);
+            return customModified || matchedSettings.Count > 0 || matchedChildren.Count > 0
                 ? new OptionsFilteredCategory(category, matchedChildren, matchedSettings)
                 : null;
+        }
 
         if (!hasTerm || includeByTitle || matchedSettings.Count > 0 || matchedChildren.Count > 0)
             return new OptionsFilteredCategory(category, matchedChildren, matchedSettings);
