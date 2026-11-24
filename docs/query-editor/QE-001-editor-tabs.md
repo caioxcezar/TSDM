@@ -85,36 +85,37 @@ keeps the custom name (22.8 fix).
 
 ## 6. Menus & context menus
 
-### Editor context menu (order and shortcuts from the reference screenshot)
+### Editor context menu (order and shortcuts from C-EDITOR)
 | # | Item | Shortcut | In TSDM |
 | --- | --- | --- | --- |
 | 1 | Cut | Ctrl+X | ✓ |
 | 2 | Copy | Ctrl+C | ✓ |
 | 3 | Paste | Ctrl+V | ✓ |
 | --- | | | |
-| 4 | Insert Snippet... | Ctrl+K, Ctrl+X | P2-007 (disabled before) |
-| 5 | Surround With... | Ctrl+K, Ctrl+S | P2-007 (disabled before) |
+| 4 | Format SQL | Ctrl+K, Ctrl+Q | P2-018 (version 22.7+; C-EDITOR places it above Insert Snippet after the out-of-scope AI items) |
 | --- | | | |
-| 6 | Connection ▸ | | ✓ Connect, Disconnect, Disconnect All Queries, Change Connection... |
-| 7 | Open Server in Object Explorer | Alt+F8 | ✓ |
+| 5 | Insert Snippet... | Ctrl+K, Ctrl+X | P2-007 (disabled before) |
+| 6 | Surround With... | Ctrl+K, Ctrl+S | P2-007 (disabled before) |
 | --- | | | |
-| 8 | Execute | F5 | ✓ |
-| 9 | Display Estimated Execution Plan | Ctrl+L | P2-001 |
-| 10 | IntelliSense Enabled | Ctrl+B, Ctrl+I | ✓ (check) |
-| — | Trace Query in Profiler | Ctrl+Alt+P | dropped |
-| — | Analyze Query in Tuning Advisor | | dropped |
+| 7 | Connection ▸ | | ✓ Connect..., Disconnect, Disconnect All Queries, Change Connection... (M-QUERY-CONNECTION-QE) |
+| 8 | Open Server in Object Explorer | Alt+F8 | ✓ |
+| --- | | | |
+| 9 | Execute | F5 | ✓ (C-EDITOR displays `Alt+X`; F5, Ctrl+E and Alt+X all execute per SH-007) |
+| 10 | Display Estimated Execution Plan | Ctrl+L | P2-001 |
+| 11 | IntelliSense Enabled | Ctrl+B, Ctrl+I | ✓ (toggle) |
+| — | Trace Query in SQL Server Profiler | Ctrl+Alt+P | dropped |
+| — | Analyze Query in Database Engine Tuning Advisor | | dropped |
 | — | Design Query in Editor... | Ctrl+Shift+Q | dropped |
 | --- | | | |
-| 11 | Include Actual Execution Plan | Ctrl+M | P2-001 (check) |
-| 12 | Include Live Query Statistics | | P2-001 (check) |
-| 13 | Include Client Statistics | Shift+Alt+S | ✓ (check) |
+| 12 | Include Actual Execution Plan | Ctrl+M | P2-001 (toggle) |
+| 13 | Include Live Query Statistics | | P2-001 (toggle) |
+| 14 | Include Client Statistics | Shift+Alt+S | ✓ (toggle) |
 | --- | | | |
-| 13a | Format SQL | Ctrl+K, Ctrl+Q | P2-018 (version 22.7+) |
-| 14 | Results ▸ | | ✓ Results to Grid, Results to Text, Results to File (version 22 page calls the submenu `Results`; the older screenshot shows `Results To`) |
+| 15 | Results To ▸ | | ✓ Results to Text (Ctrl+T), Results to Grid (Ctrl+D), Results to File (Ctrl+Shift+F) (M-QUERY-RESULTSTO-QE, QE-006 §6) |
 | --- | | | |
-| 15 | Properties Window | F4 | ✓ |
+| 16 | Properties Window | F4 | ✓ |
 | --- | | | |
-| 16 | Query Options... | | ✓ |
+| 17 | Query Options... | | ✓ |
 
 ### Tab context menu
 SH-006 §6.
@@ -232,7 +233,7 @@ Shift+F6 (cycle panes), Shift+Alt+Enter (full screen), Ctrl+wheel (zoom), F4.
 SH-001, SH-004, SH-006, QE-002, QE-003, QE-005, QE-006, QE-007, DLG-001, DLG-010.
 
 ## 13. Sources
-- Reference captures (version 22.12): `docs/reference-captures/messages.md` MSG-CLOSE-MODIFIED; `context-menus.md` SHELL-QE-OPEN, C-TAB; `results-grid.md` G-Q1-RESULT-LEFT, G-Q3-EXECUTING; `table-designer.md` T-SAVEPROMPT.
+- Reference captures (version 22.12): `docs/reference-captures/messages.md` MSG-CLOSE-MODIFIED; `context-menus.md` C-EDITOR, SHELL-QE-OPEN, C-TAB; `menus.md` M-QUERY-CONNECTION-QE, M-QUERY-RESULTSTO-QE; `results-grid.md` G-Q1-RESULT-LEFT, G-Q3-EXECUTING; `table-designer.md` T-SAVEPROMPT.
 - https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio (screenshots `new-query.png`, `context-menu.png`, `context-menu-connections.png`, `context-menu-results.png`)
 - https://learn.microsoft.com/ssms/scripting/open-an-editor-sql-server-management-studio
 - https://learn.microsoft.com/ssms/scripting/manage-the-editor-and-view-mode
