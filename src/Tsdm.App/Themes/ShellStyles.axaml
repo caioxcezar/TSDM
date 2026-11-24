@@ -44,7 +44,7 @@
     <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
   </Style>
 
-  <Style Selector=":is(edit|TextEditor).sqlEditor, :is(edit|TextEditor).valueViewer">
+  <Style Selector=":is(edit|TextEditor).sqlEditor, :is(edit|TextEditor).valueViewer, :is(edit|TextEditor).settingsJsonEditor">
     <Setter Property="FontFamily" Value="{DynamicResource EditorFont}" />
     <Setter Property="FontSize" Value="{DynamicResource EditorFontSize}" />
     <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
@@ -106,7 +106,7 @@
     <Setter Property="LinkForeground" Value="{DynamicResource LinkCellBrush}" />
   </Style>
 
-  <Style Selector=":is(Control).sqlEditor, :is(Control).resultsGrid, :is(Control).resultsText, :is(Control).messagesText, :is(Control).valueViewer">
+  <Style Selector=":is(Control).sqlEditor, :is(Control).resultsGrid, :is(Control).resultsText, :is(Control).messagesText, :is(Control).valueViewer, :is(Control).settingsJsonEditor">
     <Setter Property="FlowDirection" Value="LeftToRight" />
   </Style>
 
@@ -290,5 +290,70 @@
   </Style>
   <Style Selector="Border.themeSwatchInset">
     <Setter Property="Margin" Value="{DynamicResource ThemeSwatchInset}" />
+  </Style>
+  <Style Selector="Border.optionsHeader">
+    <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="Border.optionsSidebar">
+    <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
+  </Style>
+  <Style Selector="TreeView.optionsTree">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Border.optionsDivider">
+    <Setter Property="Background" Value="{DynamicResource BorderBrush}" />
+  </Style>
+  <Style Selector="ScrollViewer.optionsPage">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="TextBlock.optionsBreadcrumb">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.optionsSectionHeader">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="Margin" Value="0,6,0,0" />
+  </Style>
+  <Style Selector="TextBlock.optionsSettingLabel">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="TextBlock.optionsSettingDescription, TextBlock.optionsMuted">
+    <Setter Property="Foreground" Value="{DynamicResource PropertyGridReadOnlyBrush}" />
+  </Style>
+  <Style Selector="TextBlock.optionsValidationError">
+    <Setter Property="Foreground" Value="{DynamicResource ErrorIconBrush}" />
+  </Style>
+  <Style Selector="Border.optionsSettingRow">
+    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Border.optionsSettingRow:pointerover">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+  </Style>
+  <Style Selector="Button.optionsGearButton">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
+  <Style Selector="Border.optionsSettingRow:pointerover Button.optionsGearButton, Button.optionsGearButton:pointerover, Button.optionsGearButton:focus-visible">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Path.optionsGearIcon">
+    <Setter Property="Fill" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="Button.optionsLinkButton">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="2,2" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  </Style>
+  <Style Selector="Button.optionsLinkButton:pointerover">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
   </Style>
 </Styles>

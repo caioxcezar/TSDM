@@ -156,38 +156,73 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             return false;
         if (dockable is not Document document || document == _approvedClose)
             return true;
-        if (document.GetValue(QueryDocument.StateProperty) is not { } query)
-            return true;
-        if (query.IsSaving || _pendingClose.Contains(document))
-            return false;
-        if (!document.IsModified)
-            return true;
-
-        _pendingClose.Add(document);
-        Dispatcher.UIThread.Post(async () =>
+        if (document.GetValue(QueryDocument.StateProperty) is { } query)
         {
-            try
+            if (query.IsSaving || _pendingClose.Contains(document))
+                return false;
+            if (!document.IsModified)
+                return true;
+
+            _pendingClose.Add(document);
+            Dispatcher.UIThread.Post(async () =>
             {
-                if (await query.ConfirmCloseAsync() && document.Owner is IDock)
+                try
                 {
-                    _approvedClose = document;
-                    CloseDockable(document);
+                    if (await query.ConfirmCloseAsync() && document.Owner is IDock)
+                    {
+                        _approvedClose = document;
+                        CloseDockable(document);
+                    }
                 }
-            }
-            finally
+                finally
+                {
+                    _approvedClose = null;
+                    _pendingClose.Remove(document);
+                }
+            });
+            return false;
+        }
+        if (document.GetValue(SettingsJsonEditor.StateProperty) is { } jsonEditor)
+        {
+            if (jsonEditor.IsSaving || _pendingClose.Contains(document))
+                return false;
+            if (!document.IsModified)
+                return true;
+
+            _pendingClose.Add(document);
+            Dispatcher.UIThread.Post(async () =>
             {
-                _approvedClose = null;
-                _pendingClose.Remove(document);
-            }
-        });
-        return false;
+                try
+                {
+                    if (await jsonEditor.ConfirmCloseAsync() && document.Owner is IDock)
+                    {
+                        _approvedClose = document;
+                        CloseDockable(document);
+                    }
+                }
+                finally
+                {
+                    _approvedClose = null;
+                    _pendingClose.Remove(document);
+                }
+            });
+            return false;
+        }
+        return true;
     }
 
     public override void OnDockableClosed(IDockable? dockable)
     {
         base.OnDockableClosed(dockable);
-        if (dockable is Document document && document.GetValue(QueryDocument.StateProperty) is { } query)
-            _ = query.CloseAsync();
+        if (dockable is Document document)
+        {
+            if (document.GetValue(QueryDocument.StateProperty) is { } query)
+                _ = query.CloseAsync();
+            if (document.GetValue(SettingsJsonEditor.StateProperty) is { } jsonEditor)
+                jsonEditor.Close();
+            if (document.Content is OptionsDocumentView options)
+                options.Close();
+        }
     }
 
     internal event Action? ToolReturned;

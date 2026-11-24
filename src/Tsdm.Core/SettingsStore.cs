@@ -76,6 +76,9 @@ public sealed class SettingsStore
     private static readonly JsonSerializerOptions Format = new() { WriteIndented = true };
     private JsonObject _values = new();
 
+    /// <summary>Full path to the backing settings JSON file.</summary>
+    public string FilePath => _file;
+
     /// <summary>Raised after a setting is updated (with the setting key) or after <see cref="Reload"/>
     /// (with null) so open editors and tool windows apply changes immediately.</summary>
     public event EventHandler<string?>? Changed;
@@ -84,6 +87,70 @@ public sealed class SettingsStore
     {
         using var lease = OpenLock();
         _values = ReadOverrides();
+        Changed?.Invoke(this, null);
+    }
+
+    /// <summary>Reads the raw JSON text of <see cref="FilePath"/>, or an empty JSON object if the
+    /// file does not exist yet.</summary>
+    public string ReadRawJson()
+    {
+        using var lease = OpenLock();
+        return File.Exists(_file) ? File.ReadAllText(_file) : "{}\n";
+    }
+
+    /// <summary>Validates that <paramref name="json"/> is a valid JSON object without duplicate
+    /// properties.</summary>
+    public static bool TryValidateJsonObject(string json, out string? error)
+    {
+        try
+        {
+            if (JsonNode.Parse(json, documentOptions: new() { AllowDuplicateProperties = false }) is JsonObject)
+            {
+                error = null;
+                return true;
+            }
+
+            error = Localizer.CoreText("SettingsObject");
+            return false;
+        }
+        catch (JsonException ex)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
+
+    /// <summary>Validates and writes raw JSON text to <see cref="FilePath"/>, then updates the
+    /// in-memory values and notifies listeners.</summary>
+    public void SaveRawJson(string json)
+    {
+        var parsed = JsonNode.Parse(json, documentOptions: new() { AllowDuplicateProperties = false }) as JsonObject
+            ?? throw new JsonException(Localizer.CoreText("SettingsObject"));
+
+        using var lease = OpenLock();
+        var temporary = _file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, json);
+            File.Move(temporary, _file, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+
+        _values = parsed;
+        Changed?.Invoke(this, null);
+    }
+
+    /// <summary>Deletes the user settings file and restores all settings to their defaults
+    /// (DLG-010 §7).</summary>
+    public void ResetAll()
+    {
+        using var lease = OpenLock();
+        if (File.Exists(_file))
+            File.Delete(_file);
+        _values = new JsonObject();
         Changed?.Invoke(this, null);
     }
 

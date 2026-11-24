@@ -1,0 +1,507 @@
+using System.Globalization;
+
+namespace Tsdm.Core;
+
+/// <summary>Filter drop-down modes in the unified Options tab (DLG-010 §4).</summary>
+public enum OptionsFilterMode
+{
+    AllSettings,
+    Modified
+}
+
+/// <summary>Editor control kind for an Options setting row.</summary>
+public enum OptionsEditorKind
+{
+    Boolean,
+    Integer,
+    Choice,
+    Text
+}
+
+/// <summary>An option in a choice (drop-down) setting.</summary>
+public sealed record OptionsChoiceOption(string Value, string LabelKey);
+
+/// <summary>Describes a single setting displayed in the unified Options tab (DLG-010).</summary>
+public sealed class OptionsSettingDescriptor
+{
+    private readonly Func<SettingsStore, object?> _read;
+    private readonly Func<SettingsStore, object?, string?> _write;
+    private readonly Func<SettingsStore, bool> _isModified;
+    private readonly Action<SettingsStore> _reset;
+
+    private OptionsSettingDescriptor(
+        string key,
+        string labelKey,
+        string? descriptionKey,
+        OptionsEditorKind kind,
+        IReadOnlyList<OptionsChoiceOption> choices,
+        int? minValue,
+        int? maxValue,
+        Func<SettingsStore, object?> read,
+        Func<SettingsStore, object?, string?> write,
+        Func<SettingsStore, bool> isModified,
+        Action<SettingsStore> reset)
+    {
+        Key = key;
+        LabelKey = labelKey;
+        DescriptionKey = descriptionKey;
+        Kind = kind;
+        Choices = choices;
+        MinValue = minValue;
+        MaxValue = maxValue;
+        _read = read;
+        _write = write;
+        _isModified = isModified;
+        _reset = reset;
+    }
+
+    public string Key { get; }
+    public string LabelKey { get; }
+    public string? DescriptionKey { get; }
+    public OptionsEditorKind Kind { get; }
+    public IReadOnlyList<OptionsChoiceOption> Choices { get; }
+    public int? MinValue { get; }
+    public int? MaxValue { get; }
+
+    public object? ReadValue(SettingsStore settings) => _read(settings);
+
+    /// <summary>Validates and writes <paramref name="value"/> to <paramref name="settings"/>.
+    /// Returns a localization key for a validation error, or null on success.</summary>
+    public string? WriteValue(SettingsStore settings, object? value) => _write(settings, value);
+
+    public bool IsModified(SettingsStore settings) => _isModified(settings);
+
+    public void ResetToDefault(SettingsStore settings) => _reset(settings);
+
+    public static OptionsSettingDescriptor Boolean(Setting<bool> setting, string labelKey, string? descriptionKey = null) =>
+        new(
+            setting.Key,
+            labelKey,
+            descriptionKey,
+            OptionsEditorKind.Boolean,
+            [],
+            null,
+            null,
+            store => store.Get(setting),
+            (store, value) =>
+            {
+                if (value is not bool flag)
+                    return "OptionsInvalidBoolean";
+                store.Set(setting, flag);
+                return null;
+            },
+            store => store.Get(setting) != setting.DefaultValue,
+            store => store.Set(setting, setting.DefaultValue));
+
+    public static OptionsSettingDescriptor Integer(Setting<int> setting, string labelKey, int minValue, int maxValue,
+        string? descriptionKey = null) =>
+        new(
+            setting.Key,
+            labelKey,
+            descriptionKey,
+            OptionsEditorKind.Integer,
+            [],
+            minValue,
+            maxValue,
+            store => store.Get(setting),
+            (store, value) =>
+            {
+                int parsed;
+                if (value is int number)
+                    parsed = number;
+                else if (value is string text && int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var fromText))
+                    parsed = fromText;
+                else
+                    return "OptionsInvalidInteger";
+
+                if (parsed < minValue || parsed > maxValue)
+                    return "OptionsIntegerOutOfRange";
+
+                store.Set(setting, parsed);
+                return null;
+            },
+            store => store.Get(setting) != setting.DefaultValue,
+            store => store.Set(setting, setting.DefaultValue));
+
+    public static OptionsSettingDescriptor Choice<TEnum>(Setting<TEnum> setting, string labelKey,
+        IReadOnlyList<OptionsChoiceOption> choices, string? descriptionKey = null) where TEnum : struct, Enum =>
+        new(
+            setting.Key,
+            labelKey,
+            descriptionKey,
+            OptionsEditorKind.Choice,
+            choices,
+            null,
+            null,
+            store => store.Get(setting).ToString(),
+            (store, value) =>
+            {
+                if (value is not string text || !Enum.TryParse<TEnum>(text, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
+                    return "OptionsInvalidChoice";
+                store.Set(setting, parsed);
+                return null;
+            },
+            store => !EqualityComparer<TEnum>.Default.Equals(store.Get(setting), setting.DefaultValue),
+            store => store.Set(setting, setting.DefaultValue));
+
+    public static OptionsSettingDescriptor Text(Setting<string> setting, string labelKey, string? descriptionKey = null) =>
+        new(
+            setting.Key,
+            labelKey,
+            descriptionKey,
+            OptionsEditorKind.Text,
+            [],
+            null,
+            null,
+            store => store.Get(setting),
+            (store, value) =>
+            {
+                if (value is not string text)
+                    return "OptionsInvalidText";
+                store.Set(setting, text);
+                return null;
+            },
+            store => !string.Equals(store.Get(setting), setting.DefaultValue, StringComparison.Ordinal),
+            store => store.Set(setting, setting.DefaultValue));
+}
+
+/// <summary>A category node in the Options tree (DLG-010 §4).</summary>
+public sealed class OptionsCategory(
+    string id,
+    string titleKey,
+    IReadOnlyList<OptionsCategory>? children = null,
+    IReadOnlyList<OptionsSettingDescriptor>? settings = null)
+{
+    public string Id { get; } = id;
+    public string TitleKey { get; } = titleKey;
+    public IReadOnlyList<OptionsCategory> Children { get; } = children ?? [];
+    public IReadOnlyList<OptionsSettingDescriptor> Settings { get; } = settings ?? [];
+}
+
+/// <summary>A filtered view of an <see cref="OptionsCategory"/> tree produced by search or filter mode.</summary>
+public sealed record OptionsFilteredCategory(
+    OptionsCategory Category,
+    IReadOnlyList<OptionsFilteredCategory> Children,
+    IReadOnlyList<OptionsSettingDescriptor> Settings);
+
+/// <summary>A section rendered on the right-hand scrolling Options page.</summary>
+public sealed record OptionsPageSection(
+    OptionsCategory Category,
+    string Breadcrumb,
+    IReadOnlyList<OptionsSettingDescriptor> Settings);
+
+/// <summary>Builds and searches the unified Options category tree (DLG-010 §4, §7).</summary>
+public static class OptionsCatalog
+{
+    public const string AllSettingsId = "all";
+    public const string EnvironmentGeneralId = "environment.general";
+
+    public static OptionsCategory BuildDefault() =>
+        new(
+            AllSettingsId,
+            "OptionsAllSettings",
+            [
+                new OptionsCategory(
+                    "environment",
+                    "OptionsGroupEnvironment",
+                    [
+                        new OptionsCategory(
+                            EnvironmentGeneralId,
+                            "OptionsPageGeneral",
+                            [
+                                new OptionsCategory(
+                                    "environment.general.startup",
+                                    "OptionsPageStartup",
+                                    settings:
+                                    [
+                                        OptionsSettingDescriptor.Choice(
+                                            SettingsStore.Startup,
+                                            "OptionsSettingStartup",
+                                            [
+                                                new OptionsChoiceOption(nameof(StartupOption.OpenObjectExplorer), "OptionsStartupOpenObjectExplorer"),
+                                                new OptionsChoiceOption(nameof(StartupOption.OpenNewQueryWindow), "OptionsStartupOpenNewQueryWindow"),
+                                                new OptionsChoiceOption(nameof(StartupOption.OpenObjectExplorerAndQueryWindow), "OptionsStartupOpenObjectExplorerAndQueryWindow"),
+                                                new OptionsChoiceOption(nameof(StartupOption.OpenObjectExplorerAndActivityMonitor), "OptionsStartupOpenObjectExplorerAndActivityMonitor"),
+                                                new OptionsChoiceOption(nameof(StartupOption.EmptyEnvironment), "OptionsStartupEmptyEnvironment")
+                                            ],
+                                            "OptionsSettingStartupDescription")
+                                    ])
+                            ],
+                            [
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.ShowStatusBar,
+                                    "OptionsSettingShowStatusBar",
+                                    "OptionsSettingShowStatusBarDescription"),
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.AutoHideAffectsActiveToolOnly,
+                                    "OptionsSettingAutoHideActiveOnly",
+                                    "OptionsSettingAutoHideActiveOnlyDescription")
+                            ]),
+                        new OptionsCategory("environment.visualExperience", "OptionsPageVisualExperience"),
+                        new OptionsCategory("environment.autoRecover", "OptionsPageAutoRecover"),
+                        new OptionsCategory("environment.documents", "OptionsPageDocuments"),
+                        new OptionsCategory("environment.fontsAndColors", "OptionsPageFontsAndColors"),
+                        new OptionsCategory("environment.keyboard", "OptionsPageKeyboard"),
+                        new OptionsCategory(
+                            "environment.tabs",
+                            "OptionsPageTabs",
+                            settings:
+                            [
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.InsertNewTabsToRight,
+                                    "OptionsSettingInsertNewTabsToRight",
+                                    "OptionsSettingInsertNewTabsToRightDescription")
+                            ]),
+                        new OptionsCategory("environment.windows", "OptionsPageWindows")
+                    ]),
+                new OptionsCategory(
+                    "textEditor",
+                    "OptionsGroupTextEditor",
+                    [
+                        new OptionsCategory(
+                            "textEditor.general",
+                            "OptionsPageGeneral",
+                            settings:
+                            [
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.EditorShowWhitespace,
+                                    "OptionsSettingShowWhitespace",
+                                    "OptionsSettingShowWhitespaceDescription")
+                            ]),
+                        new OptionsCategory(
+                            "textEditor.transactSql",
+                            "OptionsPageTransactSql",
+                            [
+                                new OptionsCategory(
+                                    "textEditor.transactSql.general",
+                                    "OptionsPageGeneral",
+                                    settings:
+                                    [
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.EditorLineNumbers,
+                                            "OptionsSettingLineNumbers",
+                                            "OptionsSettingLineNumbersDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.EditorWordWrap,
+                                            "OptionsSettingWordWrap",
+                                            "OptionsSettingWordWrapDescription")
+                                    ]),
+                                new OptionsCategory("textEditor.transactSql.scrollBars", "OptionsPageScrollBars"),
+                                new OptionsCategory("textEditor.transactSql.tabs", "OptionsPageTabs"),
+                                new OptionsCategory("textEditor.transactSql.intelliSense", "OptionsPageIntelliSense")
+                            ]),
+                        new OptionsCategory("textEditor.editorTabAndStatusBar", "OptionsPageEditorTabAndStatusBar"),
+                        new OptionsCategory("textEditor.fileDefaults", "OptionsPageFileDefaults")
+                    ]),
+                new OptionsCategory(
+                    "queryExecution",
+                    "OptionsGroupQueryExecution",
+                    [
+                        new OptionsCategory("queryExecution.general", "OptionsPageGeneral"),
+                        new OptionsCategory("queryExecution.advanced", "OptionsPageAdvanced"),
+                        new OptionsCategory("queryExecution.ansi", "OptionsPageAnsi")
+                    ]),
+                new OptionsCategory(
+                    "queryResults",
+                    "OptionsGroupQueryResults",
+                    [
+                        new OptionsCategory(
+                            "queryResults.general",
+                            "OptionsPageGeneral",
+                            settings:
+                            [
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.ShowCompletionTime,
+                                    "OptionsSettingShowCompletionTime",
+                                    "OptionsSettingShowCompletionTimeDescription"),
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.SuppressProviderMessageHeaders,
+                                    "OptionsSettingSuppressProviderHeaders",
+                                    "OptionsSettingSuppressProviderHeadersDescription")
+                            ]),
+                        new OptionsCategory(
+                            "queryResults.grid",
+                            "OptionsPageResultsToGrid",
+                            settings:
+                            [
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.DisplayJsonAsHyperlink,
+                                    "OptionsSettingDisplayJsonAsHyperlink",
+                                    "OptionsSettingDisplayJsonAsHyperlinkDescription")
+                            ]),
+                        new OptionsCategory("queryResults.text", "OptionsPageResultsToText"),
+                        new OptionsCategory("queryResults.multiserver", "OptionsPageMultiserverResults")
+                    ]),
+                new OptionsCategory(
+                    "objectExplorer",
+                    "OptionsGroupObjectExplorer",
+                    [
+                        new OptionsCategory("objectExplorer.general", "OptionsPageGeneral"),
+                        new OptionsCategory("objectExplorer.commands", "OptionsPageCommands"),
+                        new OptionsCategory("objectExplorer.scripting", "OptionsPageScripting")
+                    ]),
+                new OptionsCategory(
+                    "designers",
+                    "OptionsGroupDesigners",
+                    [
+                        new OptionsCategory("designers.tableOptions", "OptionsPageTableOptions")
+                    ]),
+                new OptionsCategory("connectionDialog", "OptionsGroupConnectionDialog"),
+                new OptionsCategory("outputWindow", "OptionsGroupOutputWindow"),
+                new OptionsCategory(
+                    "sqlFormatter",
+                    "OptionsGroupSqlFormatter",
+                    [
+                        new OptionsCategory("sqlFormatter.alignment", "OptionsPageAlignment"),
+                        new OptionsCategory("sqlFormatter.formatting", "OptionsPageFormatting"),
+                        new OptionsCategory("sqlFormatter.general", "OptionsPageGeneral"),
+                        new OptionsCategory("sqlFormatter.indentation", "OptionsPageIndentation"),
+                        new OptionsCategory("sqlFormatter.multiline", "OptionsPageMultiline"),
+                        new OptionsCategory("sqlFormatter.newLine", "OptionsPageNewLine"),
+                        new OptionsCategory("sqlFormatter.spacing", "OptionsPageSpacing")
+                    ])
+            ]);
+
+    public static OptionsCategory? FindCategory(OptionsCategory root, string id)
+    {
+        if (string.Equals(root.Id, id, StringComparison.Ordinal))
+            return root;
+        foreach (var child in root.Children)
+        {
+            if (FindCategory(child, id) is { } found)
+                return found;
+        }
+        return null;
+    }
+
+    public static OptionsFilteredCategory? FindFilteredCategory(OptionsFilteredCategory root, string id)
+    {
+        if (string.Equals(root.Category.Id, id, StringComparison.Ordinal))
+            return root;
+        foreach (var child in root.Children)
+        {
+            if (FindFilteredCategory(child, id) is { } found)
+                return found;
+        }
+        return null;
+    }
+
+    public static OptionsFilteredCategory FilterTree(
+        OptionsCategory root,
+        string? query,
+        OptionsFilterMode mode,
+        SettingsStore? settings,
+        Func<string, string> localize)
+    {
+        var term = query?.Trim() ?? string.Empty;
+        return FilterNode(root, term, mode, settings, localize, ancestorMatchedTitle: false)
+            ?? new OptionsFilteredCategory(root, [], []);
+    }
+
+    private static OptionsFilteredCategory? FilterNode(
+        OptionsCategory category,
+        string term,
+        OptionsFilterMode mode,
+        SettingsStore? settings,
+        Func<string, string> localize,
+        bool ancestorMatchedTitle)
+    {
+        var hasTerm = term.Length > 0;
+        var titleMatches = hasTerm &&
+            category.Id != AllSettingsId &&
+            localize(category.TitleKey).Contains(term, StringComparison.OrdinalIgnoreCase);
+        var includeByTitle = ancestorMatchedTitle || titleMatches;
+
+        var matchedSettings = new List<OptionsSettingDescriptor>();
+        foreach (var setting in category.Settings)
+        {
+            if (mode == OptionsFilterMode.Modified && (settings == null || !setting.IsModified(settings)))
+                continue;
+            if (!hasTerm || includeByTitle || SettingMatches(setting, term, localize))
+                matchedSettings.Add(setting);
+        }
+
+        var matchedChildren = new List<OptionsFilteredCategory>();
+        foreach (var child in category.Children)
+        {
+            if (FilterNode(child, term, mode, settings, localize, includeByTitle) is { } filteredChild)
+                matchedChildren.Add(filteredChild);
+        }
+
+        if (category.Id == AllSettingsId)
+            return new OptionsFilteredCategory(category, matchedChildren, matchedSettings);
+
+        if (mode == OptionsFilterMode.Modified)
+            return matchedSettings.Count > 0 || matchedChildren.Count > 0
+                ? new OptionsFilteredCategory(category, matchedChildren, matchedSettings)
+                : null;
+
+        if (!hasTerm || includeByTitle || matchedSettings.Count > 0 || matchedChildren.Count > 0)
+            return new OptionsFilteredCategory(category, matchedChildren, matchedSettings);
+
+        return null;
+    }
+
+    private static bool SettingMatches(OptionsSettingDescriptor setting, string term, Func<string, string> localize)
+    {
+        if (localize(setting.LabelKey).Contains(term, StringComparison.OrdinalIgnoreCase))
+            return true;
+        return setting.DescriptionKey != null &&
+            localize(setting.DescriptionKey).Contains(term, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string GetBreadcrumb(OptionsCategory root, string categoryId, Func<string, string> localize)
+    {
+        var path = new List<string>();
+        if (!TryBuildPath(root, categoryId, localize, path))
+            return localize(root.TitleKey);
+        return string.Join(" > ", path);
+    }
+
+    private static bool TryBuildPath(OptionsCategory current, string targetId, Func<string, string> localize, List<string> path)
+    {
+        path.Add(localize(current.TitleKey));
+        if (string.Equals(current.Id, targetId, StringComparison.Ordinal))
+            return true;
+        foreach (var child in current.Children)
+        {
+            if (TryBuildPath(child, targetId, localize, path))
+                return true;
+        }
+        path.RemoveAt(path.Count - 1);
+        return false;
+    }
+
+    public static IReadOnlyList<OptionsPageSection> FlattenSections(
+        OptionsCategory fullRoot,
+        OptionsFilteredCategory selected,
+        Func<string, string> localize)
+    {
+        var sections = new List<OptionsPageSection>();
+        CollectSections(fullRoot, selected, localize, sections);
+        return sections;
+    }
+
+    private static void CollectSections(
+        OptionsCategory fullRoot,
+        OptionsFilteredCategory node,
+        Func<string, string> localize,
+        List<OptionsPageSection> sections)
+    {
+        if (node.Category.Id != AllSettingsId && (node.Settings.Count > 0 || node.Children.Count == 0))
+            sections.Add(new OptionsPageSection(node.Category, GetBreadcrumb(fullRoot, node.Category.Id, localize), node.Settings));
+
+        foreach (var child in node.Children)
+            CollectSections(fullRoot, child, localize, sections);
+    }
+
+    public static IEnumerable<OptionsCategory> EnumerateAllCategories(OptionsCategory root)
+    {
+        yield return root;
+        foreach (var child in root.Children)
+        {
+            foreach (var descendant in EnumerateAllCategories(child))
+                yield return descendant;
+        }
+    }
+}

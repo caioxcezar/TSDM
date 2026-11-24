@@ -112,7 +112,20 @@ public sealed class MainWindow : Window
             KeyEngine.CompletePendingFallback();
         };
 
-        var factory = new ShellDockFactory(language, Commands, Explorer, HandleShortcutKeyDown) { Settings = settings };
+        DirectoryInfo? ephemeralSettingsDirectory = null;
+        var optionsSettings = settings ?? app?.Settings;
+        if (optionsSettings == null)
+        {
+            ephemeralSettingsDirectory = Directory.CreateTempSubdirectory("tsdm-options-");
+            var ephemeralPaths = new AppPaths(
+                ephemeralSettingsDirectory.FullName,
+                ephemeralSettingsDirectory.FullName,
+                ephemeralSettingsDirectory.FullName,
+                ephemeralSettingsDirectory.FullName);
+            optionsSettings = new SettingsStore(ephemeralPaths, _ => { });
+        }
+
+        var factory = new ShellDockFactory(language, Commands, Explorer, HandleShortcutKeyDown) { Settings = optionsSettings };
         var layout = factory.CreateLayout();
         try
         {
@@ -229,7 +242,7 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(statusBar, Avalonia.Controls.Dock.Bottom);
         shell.Children.Add(statusBar);
         void ApplyStatusBarVisibility() =>
-            statusBar.IsVisible = settings?.Get(SettingsStore.ShowStatusBar) ?? SettingsStore.ShowStatusBar.DefaultValue;
+            statusBar.IsVisible = optionsSettings.Get(SettingsStore.ShowStatusBar);
         void StatusBarSettingChanged(object? sender, string? key)
         {
             if (key is not null && key != SettingsStore.ShowStatusBar.Key)
@@ -240,11 +253,8 @@ public sealed class MainWindow : Window
                 Dispatcher.UIThread.Post(ApplyStatusBarVisibility);
         }
         ApplyStatusBarVisibility();
-        if (settings != null)
-        {
-            settings.Changed += StatusBarSettingChanged;
-            Closed += (_, _) => settings.Changed -= StatusBarSettingChanged;
-        }
+        optionsSettings.Changed += StatusBarSettingChanged;
+        Closed += (_, _) => optionsSettings.Changed -= StatusBarSettingChanged;
         void UpdateStatus()
         {
             _statusText = ShellStatusBar.Format(language, KeyEngine.Status, Status.Message);
@@ -278,8 +288,11 @@ public sealed class MainWindow : Window
         var queryNumber = 0;
         var textFileNumber = 0;
         var viewerNumber = 0;
+        var lastOptionsCategoryId = OptionsCatalog.EnvironmentGeneralId;
+        Document? previousDocument = null;
         if (documents != null)
         {
+            Commands.Global.Register("Options", OpenOptions);
             Commands.Global.Register("NewQuery", async () => await OpenNewQueryAsync());
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
             Commands.Global.Register("DatabaseEngineQuery", async () =>
@@ -319,10 +332,9 @@ public sealed class MainWindow : Window
         void OpenQuery(IQuerySession? session)
         {
             var number = ++queryNumber;
-            var view = new QueryDocumentView(language, settings ?? app?.Settings);
+            var view = new QueryDocumentView(language, optionsSettings);
             var editor = view.Editor;
-            view.ResultsPane.JsonInTextAsLink = settings?.Get(SettingsStore.DisplayJsonAsHyperlink)
-                ?? SettingsStore.DisplayJsonAsHyperlink.DefaultValue;
+            view.ResultsPane.JsonInTextAsLink = optionsSettings.Get(SettingsStore.DisplayJsonAsHyperlink);
             view.ResultsPane.LinkActivated += (_, request) => OpenValueViewer(request);
             var query = new Document
             {
@@ -331,7 +343,7 @@ public sealed class MainWindow : Window
             };
             var commands = new CommandScope();
             query.SetValue(CommandScopeProperty, commands);
-            new QueryDocument(this, language, query, view, session, settings)
+            new QueryDocument(this, language, query, view, session, optionsSettings)
                 .Initialize(number, commands, Commands.Refresh, ConnectQuery);
             editor.KeyDown += async (_, args) =>
             {
@@ -383,6 +395,93 @@ public sealed class MainWindow : Window
             {
                 viewer.Loaded -= FocusViewer;
                 viewer.TextArea.Focus();
+            }
+        }
+
+        // DLG-010 §4, §7: Tools ▸ Options opens or activates a single Options document tab on the last category.
+        void OpenOptions()
+        {
+            if (documents == null)
+                return;
+
+            if (documents.VisibleDockables?.OfType<Document>().FirstOrDefault(doc => doc.Id == "options") is { } existing)
+            {
+                factory.SetActiveDockable(existing);
+                return;
+            }
+
+            if (documents.ActiveDockable is Document current && current.Id != "options")
+                previousDocument = current;
+
+            var optionsView = new OptionsDocumentView(
+                this,
+                language,
+                optionsSettings,
+                lastOptionsCategoryId,
+                OpenSettingsJson,
+                () => _ = Launcher.LaunchUriAsync(new Uri(project + "/blob/main/docs/dialogs/DLG-010-options.md")),
+                ReturnFromOptions);
+            var tab = new Document
+            {
+                Id = "options",
+                Content = optionsView
+            };
+            factory.BindTitle(tab, "OptionsTabTitle");
+            if (factory.InsertNewTabsToRight)
+                factory.AddDockable(documents, tab);
+            else
+                factory.InsertDockable(documents, tab, 0);
+            factory.SetActiveDockable(tab);
+        }
+
+        void OpenSettingsJson()
+        {
+            if (documents == null)
+                return;
+
+            if (documents.VisibleDockables?.OfType<Document>().FirstOrDefault(doc => doc.Id == "settings-json") is { } existing)
+            {
+                factory.SetActiveDockable(existing);
+                if (existing.Content is SettingsJsonEditor existingEditor)
+                    existingEditor.TextArea.Focus();
+                return;
+            }
+
+            var tab = new Document
+            {
+                Id = "settings-json",
+                Title = Path.GetFileName(optionsSettings.FilePath)
+            };
+            var jsonEditor = new SettingsJsonEditor(this, language, tab, optionsSettings);
+            tab.Content = jsonEditor;
+            var docCommands = new CommandScope();
+            tab.SetValue(CommandScopeProperty, docCommands);
+            jsonEditor.RegisterCommands(docCommands, Commands.Refresh);
+            if (factory.InsertNewTabsToRight)
+                factory.AddDockable(documents, tab);
+            else
+                factory.InsertDockable(documents, tab, 0);
+            factory.SetActiveDockable(tab);
+            jsonEditor.Loaded += FocusJsonEditor;
+
+            void FocusJsonEditor(object? sender, RoutedEventArgs args)
+            {
+                jsonEditor.Loaded -= FocusJsonEditor;
+                jsonEditor.TextArea.Focus();
+            }
+        }
+
+        void ReturnFromOptions()
+        {
+            if (documents == null)
+                return;
+            if (previousDocument != null && documents.VisibleDockables?.Contains(previousDocument) == true)
+            {
+                factory.SetActiveDockable(previousDocument);
+                if (previousDocument.Content is QueryDocumentView { Editor: var prevSql })
+                    prevSql.TextArea.Focus();
+                else if (previousDocument.Content is AvaloniaEdit.TextEditor prevEditor)
+                    prevEditor.TextArea.Focus();
             }
         }
 
@@ -469,6 +568,7 @@ public sealed class MainWindow : Window
                 if (!document.IsModified)
                     continue;
                 var saved = document.GetValue(QueryDocument.StateProperty) is { } query ? await query.SaveAsync()
+                    : document.GetValue(SettingsJsonEditor.StateProperty) is { } jsonEditor ? await jsonEditor.SaveAsync()
                     : document.Content is not ValueViewer viewer || await viewer.SaveAsync();
                 if (!saved)
                     return;
@@ -738,6 +838,10 @@ public sealed class MainWindow : Window
             var selected = documents?.ActiveDockable as AvaloniaObject;
             if (selected != activeDocument)
             {
+                if (activeDocument is Document prevDoc && prevDoc.Id != "options")
+                    previousDocument = prevDoc;
+                if (activeDocument is Document { Content: OptionsDocumentView prevOptions })
+                    lastOptionsCategoryId = prevOptions.SelectedCategoryId;
                 if (activeDocument != null)
                     activeDocument.PropertyChanged -= DocumentTitleChanged;
                 activeDocument = selected;
@@ -876,6 +980,11 @@ public sealed class MainWindow : Window
                 e.Handled = true;
             }
         };
+        factory.DockableClosed += (_, e) =>
+        {
+            if (e.Dockable is Document { Content: OptionsDocumentView closedOptions })
+                lastOptionsCategoryId = closedOptions.SelectedCategoryId;
+        };
         Closed += (_, _) =>
         {
             Explorer.PropertyChanged -= ExplorerStateChanged;
@@ -883,11 +992,26 @@ public sealed class MainWindow : Window
             Explorer.StopAll();
             layout.ExitWindows.Execute(null);
             foreach (var document in documents?.VisibleDockables?.OfType<Document>() ?? [])
+            {
                 _ = document.GetValue(QueryDocument.StateProperty)?.CloseAsync();
+                document.GetValue(SettingsJsonEditor.StateProperty)?.Close();
+                if (document.Content is OptionsDocumentView optionsView)
+                    optionsView.Close();
+            }
             foreach (var root in Explorer.Roots.ToArray())
             {
                 if (root.Connection is { } connection)
                     _ = DisposeQuietlyAsync(connection);
+            }
+            if (ephemeralSettingsDirectory != null)
+            {
+                try
+                {
+                    ephemeralSettingsDirectory.Delete(recursive: true);
+                }
+                catch (IOException)
+                {
+                }
             }
         };
         Closing += (_, e) =>
