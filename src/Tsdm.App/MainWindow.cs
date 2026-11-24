@@ -165,7 +165,12 @@ public sealed class MainWindow : Window
             _suppressNextTextInput = false;
             _suppressedTextSymbol = null;
         }, RoutingStrategies.Tunnel);
-        AddHandler(PointerPressedEvent, (_, _) => CancelPendingChord(), RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            CancelPendingChord();
+            if (!e.Handled && ShellDockFactory.HandleCaptionDoubleClick(e))
+                e.Handled = true;
+        }, RoutingStrategies.Tunnel);
         Deactivated += (_, _) => CancelPendingChord();
         var previousWindowState = WindowState.Normal;
         Commands.Global.Register("FullScreen", () =>
@@ -861,7 +866,7 @@ public sealed class MainWindow : Window
 
         host.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+            if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && !host.IsDraggingDock)
             {
                 hoveredTool = null;
                 factory.HidePreviewingDockables(layout);

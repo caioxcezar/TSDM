@@ -69,9 +69,22 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         }
     }
 
+    public override IToolDock CreateToolDock()
+    {
+        var dock = base.CreateToolDock();
+        if (string.IsNullOrEmpty(dock.Id))
+            dock.Id = $"tool-dock-{Guid.NewGuid():N}";
+        return dock;
+    }
+
     public override IDockWindow? CreateWindowFrom(IDockable dockable)
     {
         var source = dockable.Owner as IToolDock;
+        if (source != null && FindRoot(source) == _main && source.Alignment != Alignment.Unset)
+        {
+            var id = string.IsNullOrEmpty(source.Id) ? $"tool-dock-{Guid.NewGuid():N}" : source.Id;
+            _toolLocations[dockable] = (id, source.Alignment, source.Proportion);
+        }
         var window = base.CreateWindowFrom(dockable);
         if (window != null && window.Layout?.ActiveDockable is IToolDock pane &&
             (ReferenceEquals(_explicitlyFloatingTool, dockable) ||
@@ -192,9 +205,12 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             return;
 
         var window = FindRoot(tool)?.Window;
-        var location = source is IToolDock toolDock
-            ? (toolDock.Id, toolDock.Alignment, toolDock.Proportion)
-            : _toolLocations.GetValueOrDefault(tool, ("explorer-dock", Alignment.Left, 300d / 1280));
+        var location = _toolLocations.TryGetValue(tool, out var saved)
+            ? saved
+            : source is IToolDock toolDock && toolDock.Alignment != Alignment.Unset
+                ? (string.IsNullOrEmpty(toolDock.Id) ? $"tool-dock-{Guid.NewGuid():N}" : toolDock.Id,
+                    toolDock.Alignment, toolDock.Proportion)
+                : ("explorer-dock", Alignment.Left, 300d / 1280);
         var (id, alignment, proportion) = location;
         var pane = FindDockable(main, d => d is IToolDock && d.Id == id && FindRoot(d) == main) as IToolDock;
         if (pane == null)
@@ -226,6 +242,42 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         // Removing the last tool closes the host and raises WindowRemoved.
         if (window?.Host != null && FindRoot(tool) == main)
             ToolReturned?.Invoke();
+    }
+
+    internal bool ToggleToolFloat(IDockable tool)
+    {
+        if (tool is not ITool)
+            return false;
+        if (tool.DockingState.HasFlag(DockingWindowState.Floating))
+        {
+            DockToolInMainWindow(tool);
+            return true;
+        }
+        if (IsDockablePinned(tool) || tool.DockingState.HasFlag(DockingWindowState.Document))
+            return false;
+        FloatDockable(tool);
+        return true;
+    }
+
+    internal static bool HandleCaptionDoubleClick(PointerPressedEventArgs e)
+    {
+        if (e.ClickCount != 2 || e.Source is not Control source)
+            return false;
+        if (e.GetCurrentPoint(source).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed)
+            return false;
+        if (source.FindAncestorOfType<Button>(includeSelf: true) != null)
+            return false;
+        if (source.FindAncestorOfType<ToolChromeControl>(includeSelf: true) is not { } chrome)
+            return false;
+        if (!source.GetSelfAndVisualAncestors().OfType<Control>().Any(c => c.Name == "PART_Grip"))
+            return false;
+        if ((chrome.DataContext as IDock)?.ActiveDockable is not ITool { Factory: ShellDockFactory factory } tool)
+            return false;
+        if (factory.IsDockablePinned(tool) || tool.DockingState.HasFlag(DockingWindowState.Document))
+            return false;
+
+        Dispatcher.UIThread.Post(() => factory.ToggleToolFloat(tool), DispatcherPriority.Input);
+        return true;
     }
 
     internal void TabTool(IDockable tool)

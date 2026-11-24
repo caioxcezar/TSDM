@@ -725,5 +725,286 @@ public class DockLayoutTests : IDisposable
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public void SH006_1_ExplorerDragsToLeftRightAndBottomEdgesWithLivePreview()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var root = Assert.IsType<RootDock>(host.Layout);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(root, d => d.Id == "Object Explorer"));
+
+            DragExplorerToGlobalEdge(window, host, DockOperation.Right, "PART_RightIndicator");
+            Assert.False(host.IsDraggingDock);
+            var rightPane = Assert.IsAssignableFrom<IToolDock>(explorer.Owner);
+            Assert.Equal(Alignment.Right, rightPane.Alignment);
+            Assert.False(string.IsNullOrEmpty(rightPane.Id));
+            AssertExplorerPositionRelativeToDocuments(host, Alignment.Right);
+
+            DragExplorerToGlobalEdge(window, host, DockOperation.Bottom, "PART_BottomIndicator");
+            Assert.False(host.IsDraggingDock);
+            var bottomPane = Assert.IsAssignableFrom<IToolDock>(explorer.Owner);
+            Assert.Equal(Alignment.Bottom, bottomPane.Alignment);
+            Assert.False(string.IsNullOrEmpty(bottomPane.Id));
+            AssertExplorerPositionRelativeToDocuments(host, Alignment.Bottom);
+
+            DragExplorerToGlobalEdge(window, host, DockOperation.Left, "PART_LeftIndicator");
+            Assert.False(host.IsDraggingDock);
+            var leftPane = Assert.IsAssignableFrom<IToolDock>(explorer.Owner);
+            Assert.Equal(Alignment.Left, leftPane.Alignment);
+            Assert.False(string.IsNullOrEmpty(leftPane.Id));
+            AssertExplorerPositionRelativeToDocuments(host, Alignment.Left);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SH006_7_EscapeDuringDragCancelsAndKeepsOriginalDock()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var root = Assert.IsType<RootDock>(host.Layout);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(root, d => d.Id == "Object Explorer"));
+            var tree = Assert.IsType<ObjectExplorerView>(explorer.Content).Tree;
+            tree.Focusable = true;
+            Assert.True(tree.Focus());
+
+            BeginExplorerDragOverWorkspace(window, host);
+            var globalTarget = Assert.Single(window.GetVisualDescendants().OfType<GlobalDockTarget>());
+            var rightSelector = Assert.IsAssignableFrom<Control>(globalTarget.GetSelector(DockOperation.Right));
+            var dropPoint = CenterIn(rightSelector, window);
+            window.MouseMove(dropPoint, RawInputModifiers.LeftMouseButton);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.True(host.IsDraggingDock);
+            AssertTranslucentPreviewActive(globalTarget, "PART_RightIndicator");
+
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.False(host.IsDraggingDock);
+            Assert.Equal("explorer-dock", explorer.Owner!.Id);
+            Assert.Equal(Alignment.Left, Assert.IsAssignableFrom<IToolDock>(explorer.Owner).Alignment);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SH006_7_DragOntoAnotherToolCenterTabsThemTogether()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var root = Assert.IsType<RootDock>(host.Layout);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(root, d => d.Id == "Object Explorer"));
+            var documents = Assert.IsType<DocumentDock>(factory.FindDockable(root, d => d.Id == "documents"));
+
+            var properties = new Tool { Id = "Properties", Title = "Properties", Content = new TextBlock { Text = "Props" } };
+            var rightPane = new ToolDock
+            {
+                Id = "properties-dock",
+                Alignment = Alignment.Right,
+                Proportion = 0.25,
+                ActiveDockable = properties,
+                VisibleDockables = factory.CreateList<IDockable>(properties)
+            };
+            factory.SplitToDock(documents, rightPane, DockOperation.Right);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var propertiesChrome = Assert.Single(host.GetVisualDescendants().OfType<ToolChromeControl>(),
+                c => c.IsEffectivelyVisible && (c.DataContext as IDock)?.ActiveDockable == properties);
+            var explorerView = Assert.Single(host.GetVisualDescendants().OfType<ObjectExplorerView>());
+            var start = propertiesChrome.TranslatePoint(new Point(40, 10), window)!.Value;
+            var overExplorer = CenterIn(explorerView, window);
+
+            window.MouseMove(start);
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(overExplorer, RawInputModifiers.LeftMouseButton);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.True(host.IsDraggingDock);
+            var localTarget = Assert.Single(window.GetVisualDescendants().OfType<DockTarget>(), t => t.IsEffectivelyVisible);
+            var centerSelector = Assert.IsAssignableFrom<Control>(localTarget.GetSelector(DockOperation.Fill));
+            Assert.True(centerSelector.IsEffectivelyVisible);
+            var centerPoint = CenterIn(centerSelector, window);
+            window.MouseMove(centerPoint, RawInputModifiers.LeftMouseButton);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            AssertTranslucentPreviewActive(localTarget, "PART_CenterIndicator");
+
+            window.MouseUp(centerPoint, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.False(host.IsDraggingDock);
+            var sharedPane = Assert.IsAssignableFrom<IToolDock>(explorer.Owner);
+            Assert.Same(sharedPane, properties.Owner);
+            Assert.Equal(2, sharedPane.VisibleDockables!.Count);
+            var tabs = host.GetVisualDescendants().OfType<ToolTabStripItem>().Where(t => t.IsEffectivelyVisible).ToArray();
+            Assert.Equal(2, tabs.Length);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SH006_7_ReleasingDragOutsideTargetsFloatsTool()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var root = Assert.IsType<RootDock>(host.Layout);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(root, d => d.Id == "Object Explorer"));
+
+            var openSpot = host.TranslatePoint(new Point(host.Bounds.Width * 0.72, host.Bounds.Height * 0.2), window)!.Value;
+            BeginExplorerDragOverWorkspace(window, host, openSpot);
+            Assert.True(host.IsDraggingDock);
+
+            window.MouseUp(openSpot, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.False(host.IsDraggingDock);
+            Assert.Single(root.Windows!);
+            Assert.True(explorer.DockingState.HasFlag(DockingWindowState.Floating));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SH006_5_CaptionDoubleClickTogglesFloatAndLastDock()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var root = Assert.IsType<RootDock>(host.Layout);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(root, d => d.Id == "Object Explorer"));
+
+            DragExplorerToGlobalEdge(window, host, DockOperation.Bottom, "PART_BottomIndicator");
+            Assert.Equal(Alignment.Bottom, Assert.IsAssignableFrom<IToolDock>(explorer.Owner).Alignment);
+
+            var dockedChrome = Assert.Single(host.GetVisualDescendants().OfType<ToolChromeControl>(), c => c.IsEffectivelyVisible);
+            var dockedGrip = Assert.Single(dockedChrome.GetVisualDescendants().OfType<Control>(), c => c.Name == "PART_Grip");
+            var dockedPoint = dockedGrip.TranslatePoint(new Point(40, dockedGrip.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(dockedPoint);
+            window.MouseDown(dockedPoint, MouseButton.Left);
+            window.MouseUp(dockedPoint, MouseButton.Left);
+            window.MouseDown(dockedPoint, MouseButton.Left);
+            window.MouseUp(dockedPoint, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var floating = Assert.IsType<FloatingToolWindow>(Assert.Single(root.Windows!).Host);
+            Assert.True(explorer.DockingState.HasFlag(DockingWindowState.Floating));
+            floating.UpdateLayout();
+
+            var floatingChrome = Assert.Single(floating.GetVisualDescendants().OfType<ToolChromeControl>(), c => c.IsEffectivelyVisible);
+            var floatingGrip = Assert.Single(floatingChrome.GetVisualDescendants().OfType<Control>(), c => c.Name == "PART_Grip");
+            var floatingPoint = floatingGrip.TranslatePoint(new Point(40, floatingGrip.Bounds.Height / 2), floating)!.Value;
+            floating.MouseMove(floatingPoint);
+            floating.MouseDown(floatingPoint, MouseButton.Left);
+            floating.MouseUp(floatingPoint, MouseButton.Left);
+            floating.MouseDown(floatingPoint, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.Empty(root.Windows!);
+            Assert.False(floating.IsVisible);
+            Assert.Equal(Alignment.Bottom, Assert.IsAssignableFrom<IToolDock>(explorer.Owner).Alignment);
+        }
+        finally { window.Close(); }
+    }
+
+    private static void BeginExplorerDragOverWorkspace(Window window, DockControl host, Point? workspacePoint = null)
+    {
+        var chrome = Assert.Single(host.GetVisualDescendants().OfType<ToolChromeControl>(), c => c.IsEffectivelyVisible);
+        var start = chrome.TranslatePoint(new Point(50, 10), window)!.Value;
+        var documents = Assert.Single(host.GetVisualDescendants().OfType<DocumentDockControl>());
+        var overWorkspace = workspacePoint ?? CenterIn(documents, window);
+        window.MouseMove(start);
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(overWorkspace, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+    }
+
+    private static void DragExplorerToGlobalEdge(Window window, DockControl host, DockOperation edge, string expectedIndicator)
+    {
+        BeginExplorerDragOverWorkspace(window, host);
+        Assert.True(host.IsDraggingDock);
+
+        var localTarget = Assert.Single(window.GetVisualDescendants().OfType<DockTarget>(), t => t.IsEffectivelyVisible);
+        foreach (var op in new[] { DockOperation.Left, DockOperation.Right, DockOperation.Top, DockOperation.Bottom, DockOperation.Fill })
+            Assert.True(localTarget.GetSelector(op)?.IsEffectivelyVisible);
+
+        var globalTarget = Assert.Single(window.GetVisualDescendants().OfType<GlobalDockTarget>(), t => t.IsEffectivelyVisible);
+        foreach (var op in new[] { DockOperation.Left, DockOperation.Right, DockOperation.Top, DockOperation.Bottom })
+            Assert.True(globalTarget.GetSelector(op)?.IsEffectivelyVisible);
+
+        var selector = Assert.IsAssignableFrom<Control>(globalTarget.GetSelector(edge));
+        var dropPoint = CenterIn(selector, window);
+        window.MouseMove(dropPoint, RawInputModifiers.LeftMouseButton);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        AssertTranslucentPreviewActive(globalTarget, expectedIndicator);
+
+        window.MouseUp(dropPoint, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+    }
+
+    private static void AssertTranslucentPreviewActive(DockTargetBase target, string activeIndicatorName)
+    {
+        var indicators = target.GetVisualDescendants().OfType<Panel>()
+            .Where(p => p.Name is "PART_LeftIndicator" or "PART_RightIndicator" or "PART_TopIndicator"
+                or "PART_BottomIndicator" or "PART_CenterIndicator")
+            .ToArray();
+        var active = Assert.Single(indicators, p => p.Name == activeIndicatorName);
+        Assert.True(active.IsEffectivelyVisible);
+        Assert.InRange(active.Opacity, 0.05, 0.95);
+        Assert.True(active.Bounds.Width > 0 && active.Bounds.Height > 0);
+        foreach (var other in indicators.Where(p => p.Name != activeIndicatorName))
+            Assert.Equal(0, other.Opacity);
+    }
+
+    private static void AssertExplorerPositionRelativeToDocuments(DockControl host, Alignment expectedEdge)
+    {
+        var explorer = Assert.Single(host.GetVisualDescendants().OfType<ObjectExplorerView>());
+        var documents = Assert.Single(host.GetVisualDescendants().OfType<DocumentDockControl>());
+        var explorerOrigin = explorer.TranslatePoint(new Point(), host)!.Value;
+        var documentsOrigin = documents.TranslatePoint(new Point(), host)!.Value;
+        switch (expectedEdge)
+        {
+            case Alignment.Left:
+                Assert.True(explorerOrigin.X < documentsOrigin.X);
+                break;
+            case Alignment.Right:
+                Assert.True(explorerOrigin.X > documentsOrigin.X);
+                break;
+            case Alignment.Bottom:
+                Assert.True(explorerOrigin.Y > documentsOrigin.Y);
+                break;
+        }
+    }
+
+    private static Point CenterIn(Control control, Visual relativeTo) =>
+        control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), relativeTo)!.Value;
+
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 }

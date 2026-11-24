@@ -16,6 +16,11 @@ internal sealed class FloatingToolWindow : HostWindow, IHostWindow
             if (!e.Handled && (handleShortcut?.Invoke(e) == true || ToolPositionMenu.HandleShortcut(e)))
                 e.Handled = true;
         }, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (!e.Handled && ShellDockFactory.HandleCaptionDoubleClick(e))
+                e.Handled = true;
+        }, RoutingStrategies.Tunnel);
     }
 
     void IHostWindow.SetPosition(double x, double y)
