@@ -118,6 +118,8 @@ internal sealed class ShellStatusBar : Border
                 message.NotFound ? "IncrementalSearchNotFoundStatus" : "IncrementalSearchStatus",
                 message.SearchText ?? string.Empty),
             ShellStatusKind.ItemsSaved => language["ItemsSavedStatus"],
+            ShellStatusKind.ScriptingObject => language.Format("ScriptAsStatusScripting", message.SearchText ?? string.Empty),
+            ShellStatusKind.ScriptCopied => language["ScriptAsStatusCopied"],
             _ => language["ReadyStatus"]
         };
     }

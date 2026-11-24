@@ -28,6 +28,7 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <ProjectReference Include="../Tsdm.Core/Tsdm.Core.csproj" />
     <ProjectReference Include="../Tsdm.Data/Tsdm.Data.csproj" />
+    <ProjectReference Include="../Tsdm.Scripting/Tsdm.Scripting.csproj" />
     <InternalsVisibleTo Include="Tsdm.UiTests" />
   </ItemGroup>
 </Project>

@@ -17,7 +17,8 @@ A two-level submenu on object context menus (OE-004), exactly as in the referenc
 
 ```
 Script Table as ▸  CREATE To          ▸  New Query Editor Window
-                   ALTER To           ▸  File ...
+                   ALTER To           ▸  ───────────────────────
+                   CREATE OR ALTER To ▸  File ...
                    DROP To            ▸  Clipboard
                    DROP And CREATE To ▸
                    ─────────────────
@@ -265,7 +266,7 @@ written from scratch, using `<Name, sysname, default>` placeholders.
 - Clipboard target uses the desktop clipboard (not the X11 primary selection).
 
 ## 11. Acceptance criteria
-- [ ] A table's Script Table as menu lists CREATE To, ALTER To (disabled), DROP To, DROP And CREATE To, ---, SELECT To, INSERT To, UPDATE To, DELETE To, ---, EXECUTE To (disabled).
+- [ ] A table's Script Table as menu lists CREATE To, ALTER To (disabled), CREATE OR ALTER To (disabled), DROP To, DROP And CREATE To, ---, SELECT To, INSERT To, UPDATE To, DELETE To, ---, EXECUTE To (disabled).
 - [ ] Each enabled entry offers New Query Editor Window, File ..., Clipboard.
 - [ ] CREATE To ▸ New Query Editor Window opens a connected editor whose text starts with `USE [<db>]` / `GO` and contains a `CREATE TABLE` statement that recreates the table when run on an empty database (columns, types, nullability, identity, primary key, defaults).
 - [ ] Equivalence test: for a fixture database, scripting every table, view, procedure and function with CREATE To, running the script on an empty database, and comparing catalog metadata shows no differences.

@@ -3942,4 +3942,156 @@
     <value>Verbose</value>
     <comment>Output Window trace level choice (DLG-010).</comment>
   </data>
+  <data name="ObjectExplorerScriptAs" xml:space="preserve">
+    <value>Script {0} as</value>
+    <comment>Object Explorer context menu Script As submenu header (OE-006). {0} is the object type display name.</comment>
+  </data>
+  <data name="ScriptAsCreateTo" xml:space="preserve">
+    <value>CREATE To</value>
+    <comment>Script As submenu action (OE-006).</comment>
+  </data>
+  <data name="ScriptAsAlterTo" xml:space="preserve">
+    <value>ALTER To</value>
+    <comment>Script As submenu action (OE-006).</comment>
+  </data>
+  <data name="ScriptAsCreateOrAlterTo" xml:space="preserve">
+    <value>CREATE OR ALTER To</value>
+    <comment>Script As submenu action (OE-006).</comment>
+  </data>
+  <data name="ScriptAsDropTo" xml:space="preserve">
+    <value>DROP To</value>
+    <comment>Script As submenu action (OE-006).</comment>
+  </data>
+  <data name="ScriptAsDropAndCreateTo" xml:space="preserve">
+    <value>DROP And CREATE To</value>
+    <comment>Script As submenu action (OE-006).</comment>
+  </data>
+  <data name="ScriptAsSelectTo" xml:space="preserve">
+    <value>SELECT To</value>
+    <comment>Script As submenu action (OE-006).</comment>
+  </data>
+  <data name="ScriptAsInsertTo" xml:space="preserve">
+    <value>INSERT To</value>
+    <comment>Script As submenu action (OE-006).</comment>
+  </data>
+  <data name="ScriptAsUpdateTo" xml:space="preserve">
+    <value>UPDATE To</value>
+    <comment>Script As submenu action (OE-006).</comment>
+  </data>
+  <data name="ScriptAsDeleteTo" xml:space="preserve">
+    <value>DELETE To</value>
+    <comment>Script As submenu action (OE-006).</comment>
+  </data>
+  <data name="ScriptAsExecuteTo" xml:space="preserve">
+    <value>EXECUTE To</value>
+    <comment>Script As submenu action (OE-006).</comment>
+  </data>
+  <data name="ScriptAsTargetNewQueryEditorWindow" xml:space="preserve">
+    <value>New Query Editor Window</value>
+    <comment>Script As target menu item (OE-006).</comment>
+  </data>
+  <data name="ScriptAsTargetFile" xml:space="preserve">
+    <value>File ...</value>
+    <comment>Script As target menu item with space before ellipsis per reference capture (OE-006).</comment>
+  </data>
+  <data name="ScriptAsTargetClipboard" xml:space="preserve">
+    <value>Clipboard</value>
+    <comment>Script As target menu item (OE-006).</comment>
+  </data>
+  <data name="ScriptAsStatusScripting" xml:space="preserve">
+    <value>Scripting {0}...</value>
+    <comment>Status bar message while generating a script in the background (OE-006). {0} is the object display name.</comment>
+  </data>
+  <data name="ScriptAsStatusCopied" xml:space="preserve">
+    <value>Script copied to clipboard</value>
+    <comment>Status bar message after copying a generated script to the clipboard (OE-006).</comment>
+  </data>
+  <data name="ScriptAsSaveTitle" xml:space="preserve">
+    <value>Save Script</value>
+    <comment>Save file dialog title for Script As to File (OE-006).</comment>
+  </data>
+  <data name="ScriptAsErrorTitle" xml:space="preserve">
+    <value>Script Object</value>
+    <comment>Error dialog title when Script As fails (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeTable" xml:space="preserve">
+    <value>Table</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeView" xml:space="preserve">
+    <value>View</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeStoredProcedure" xml:space="preserve">
+    <value>Stored Procedure</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeFunction" xml:space="preserve">
+    <value>Function</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeTrigger" xml:space="preserve">
+    <value>Trigger</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeLogin" xml:space="preserve">
+    <value>Login</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeIndex" xml:space="preserve">
+    <value>Index</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeKey" xml:space="preserve">
+    <value>Key</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeConstraint" xml:space="preserve">
+    <value>Constraint</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeStatistics" xml:space="preserve">
+    <value>Statistics</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeSynonym" xml:space="preserve">
+    <value>Synonym</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeSequence" xml:space="preserve">
+    <value>Sequence</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeType" xml:space="preserve">
+    <value>Type</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeSchema" xml:space="preserve">
+    <value>Schema</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeDatabaseRole" xml:space="preserve">
+    <value>Database Role</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeServerRole" xml:space="preserve">
+    <value>Server Role</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeUser" xml:space="preserve">
+    <value>User</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeSession" xml:space="preserve">
+    <value>Session</value>
+    <comment>Object type display name for Script As (OE-006).</comment>
+  </data>
+  <data name="ScriptObjectTypeObject" xml:space="preserve">
+    <value>Object</value>
+    <comment>Fallback object type display name for Script As (OE-006).</comment>
+  </data>
 </root>

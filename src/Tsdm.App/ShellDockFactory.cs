@@ -133,6 +133,20 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     }
 
     internal SettingsStore? Settings { get; init; }
+
+    internal Func<ObjectExplorerNode, ScriptAsRequest, ScriptAsAction, ScriptAsTarget, Task>? ScriptRequested
+    {
+        get => _scriptRequested;
+        set
+        {
+            if (_explorerView != null && _scriptRequested != null)
+                _explorerView.ScriptRequested -= _scriptRequested;
+            _scriptRequested = value;
+            if (_explorerView != null && _scriptRequested != null)
+                _explorerView.ScriptRequested += _scriptRequested;
+        }
+    }
+    private Func<ObjectExplorerNode, ScriptAsRequest, ScriptAsAction, ScriptAsTarget, Task>? _scriptRequested;
     private bool _insertNewTabsToRight;
     internal bool InsertNewTabsToRight
     {
@@ -780,7 +794,12 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
 
     private void BindExplorer(Tool explorer)
     {
-        _explorerView ??= new ObjectExplorerView(_language, _commands, _explorer, Settings);
+        if (_explorerView == null)
+        {
+            _explorerView = new ObjectExplorerView(_language, _commands, _explorer, Settings);
+            if (ScriptRequested != null)
+                _explorerView.ScriptRequested += ScriptRequested;
+        }
         BindTitle(explorer, "ObjectExplorer");
         explorer.Content = _explorerView;
     }

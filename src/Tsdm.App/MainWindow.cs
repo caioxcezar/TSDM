@@ -5,6 +5,7 @@ using System.Data.Common;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
@@ -16,6 +17,7 @@ using Dock.Model.Controls;
 using Dock.Model.Core;
 using Tsdm.Core;
 using Tsdm.Data;
+using Tsdm.Scripting;
 
 namespace Tsdm.App;
 
@@ -75,6 +77,12 @@ public sealed class MainWindow : Window
 
     /// <summary>Optional save file picker override for document Save/Save As commands in tests.</summary>
     internal Func<FilePickerSaveOptions, Task<IStorageFile?>>? PickSaveFile { get; set; }
+
+    /// <summary>Optional script generator override for Object Explorer Script As in tests.</summary>
+    internal Func<ObjectExplorerNode, ScriptAsRequest, ScriptAsAction, ScriptingSettings, CancellationToken, Task<string>>? GenerateObjectScript { get; set; }
+
+    /// <summary>Optional clipboard writer override for Script As to Clipboard in tests.</summary>
+    internal Func<string, Task>? CopyToClipboard { get; set; }
 
     internal static readonly AttachedProperty<string?> CanonicalPathProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, Document, string?>("CanonicalPath");
@@ -709,6 +717,7 @@ public sealed class MainWindow : Window
             }
             OpenQuery(session, initialText: sql);
         };
+        factory.ScriptRequested = ExecuteScriptAsAsync;
 
         bool HasConnectedQueryEditor() =>
             documents?.VisibleDockables?.OfType<Document>()
@@ -1502,6 +1511,145 @@ public sealed class MainWindow : Window
 
             if (_openScriptQuery != null)
                 await _openScriptQuery(sql, null);
+        }
+
+        async Task ExecuteScriptAsAsync(
+            ObjectExplorerNode node,
+            ScriptAsRequest request,
+            ScriptAsAction action,
+            ScriptAsTarget target)
+        {
+            Status.ShowScriptingObject(request.DisplayName);
+            string sql;
+            try
+            {
+                var scriptSettings = ScriptingSettings.FromSettings(optionsSettings);
+                if (GenerateObjectScript != null)
+                {
+                    sql = await GenerateObjectScript(node, request, action, scriptSettings, CancellationToken.None);
+                }
+                else
+                {
+                    if (node.ServerRoot.Connection is not IServerSession serverSession)
+                        throw new InvalidOperationException(language["NewQueryConnectError"]);
+
+                    sql = await ObjectExplorerScriptRunner.GenerateAsync(
+                        serverSession.OpenScriptingConnectionAsync,
+                        request,
+                        action,
+                        scriptSettings,
+                        CancellationToken.None);
+                }
+            }
+            catch (SmoScriptingException error)
+            {
+                Status.Reset();
+                await new ErrorDialog(
+                    language["ScriptAsErrorTitle"],
+                    error.Header,
+                    [new OperationError(error.Reason)]).ShowDialog(this);
+                return;
+            }
+            catch (Exception error) when (error is DbException or CertificateValidationException
+                or EntraSignInException or KerberosAuthenticationException or InvalidOperationException
+                or NotSupportedException or IOException)
+            {
+                Status.Reset();
+                var header = Localizer.CoreText(
+                    "ScriptFailedHeader",
+                    language[ScriptAsMenuBuilder.GetTypeLabelKey(request.ObjectType)],
+                    request.DisplayName);
+                await new ErrorDialog(
+                    language["ScriptAsErrorTitle"],
+                    header,
+                    OperationErrors.Capture(error)).ShowDialog(this);
+                return;
+            }
+
+            switch (target)
+            {
+                case ScriptAsTarget.NewQueryEditorWindow:
+                    {
+                        Status.Reset();
+                        if (documents == null)
+                            return;
+
+                        IQuerySession? session = null;
+                        if (node.ServerRoot.Connection is IServerSession serverSession)
+                        {
+                            try
+                            {
+                                session = !string.IsNullOrWhiteSpace(request.DatabaseName)
+                                    ? await serverSession.OpenQuerySessionAsync(request.DatabaseName, CancellationToken.None)
+                                    : await serverSession.OpenQuerySessionAsync(CancellationToken.None);
+                            }
+                            catch (Exception error) when (error is DbException or CertificateValidationException
+                                or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException)
+                            {
+                                await new ErrorDialog(
+                                    language["ScriptAsErrorTitle"],
+                                    language["NewQueryConnectError"],
+                                    OperationErrors.Capture(error)).ShowDialog(this);
+                                return;
+                            }
+                        }
+                        else if (!OpenDisconnectedNewQuery)
+                        {
+                            await new ErrorDialog(
+                                language["ScriptAsErrorTitle"],
+                                language["NewQueryConnectError"],
+                                [new OperationError(language["NewQueryConnectError"])]).ShowDialog(this);
+                            return;
+                        }
+
+                        OpenQuery(session, initialText: sql);
+                        break;
+                    }
+
+                case ScriptAsTarget.File:
+                    {
+                        Status.Reset();
+                        var picker = PickSaveFile ?? StorageProvider.SaveFilePickerAsync;
+                        var file = await picker(new FilePickerSaveOptions
+                        {
+                            Title = language["ScriptAsSaveTitle"],
+                            SuggestedFileName = ScriptAsMenuBuilder.SuggestFileName(request),
+                            DefaultExtension = "sql",
+                            SuggestedStartLocation = await GetInitialFolderAsync(),
+                            FileTypeChoices =
+                            [
+                                new FilePickerFileType(language["SqlFiles"]) { Patterns = ["*.sql"] }
+                            ]
+                        });
+                        if (file is null)
+                            return;
+
+                        try
+                        {
+                            await using var stream = await file.OpenWriteAsync();
+                            await TextFileCodec.WriteAsync(stream, sql, TextFileFormat.Default, preserveExistingLineEndings: false);
+                            RememberFileDirectory(file.TryGetLocalPath());
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        {
+                            await new ErrorDialog(
+                                language["ScriptAsSaveTitle"],
+                                language["SaveFileFailed"],
+                                [new OperationError(ex.Message)]).ShowDialog(this);
+                        }
+                        break;
+                    }
+
+                case ScriptAsTarget.Clipboard:
+                    {
+                        if (CopyToClipboard != null)
+                            await CopyToClipboard(sql);
+                        else if (Clipboard is { } clipboard)
+                            await clipboard.SetTextAsync(sql);
+                        Status.ShowScriptCopied();
+                        break;
+                    }
+            }
         }
 
         async void ExplorerLoadFailed(ObjectExplorerNode node, Exception error)
