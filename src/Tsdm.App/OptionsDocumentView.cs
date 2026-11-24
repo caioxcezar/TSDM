@@ -474,7 +474,13 @@ internal sealed class OptionsDocumentView : UserControl
                 });
             }
 
-            if (section.Settings.Count == 0)
+            if (string.Equals(section.Category.Id, OptionsCatalog.EnvironmentFontsAndColorsId, StringComparison.Ordinal))
+            {
+                var fontsView = new FontsAndColorsView(_language, _settings, ex => _ = ShowWriteErrorAsync(ex));
+                _refreshRowBindings.Add(fontsView.RefreshFromSettings);
+                sectionPanel.Children.Add(fontsView);
+            }
+            else if (section.Settings.Count == 0)
             {
                 sectionPanel.Children.Add(new TextBlock
                 {

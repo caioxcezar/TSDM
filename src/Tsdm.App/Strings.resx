@@ -2822,4 +2822,284 @@
     <value>Could not commit the uncommitted transactions.</value>
     <comment>Error heading when COMMIT TRANSACTION fails before disconnecting (QE-005 §7).</comment>
   </data>
+  <data name="FontsColorsShowSettingsFor" xml:space="preserve">
+    <value>Show settings for:</value>
+    <comment>Category drop-down label in Options -&gt; Environment -&gt; Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsThemeCaption" xml:space="preserve">
+    <value>Showing settings for the {0} theme</value>
+    <comment>Caption indicating which theme's colors are being edited (DLG-010 §5). {0} is the theme name.</comment>
+  </data>
+  <data name="FontsColorsFont" xml:space="preserve">
+    <value>Font:</value>
+    <comment>Font family drop-down label in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsSize" xml:space="preserve">
+    <value>Size:</value>
+    <comment>Font size drop-down label in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsDisplayItems" xml:space="preserve">
+    <value>Display items:</value>
+    <comment>Display items search box label in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsSearchItems" xml:space="preserve">
+    <value>Search items</value>
+    <comment>Placeholder text for the Display items search box in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsColumnItem" xml:space="preserve">
+    <value>Item</value>
+    <comment>Column header in the Fonts and Colors display items table (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsColumnForeground" xml:space="preserve">
+    <value>Foreground</value>
+    <comment>Column header in the Fonts and Colors display items table (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsColumnBackground" xml:space="preserve">
+    <value>Background</value>
+    <comment>Column header in the Fonts and Colors display items table (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsColumnFontStyle" xml:space="preserve">
+    <value>Font style</value>
+    <comment>Column header in the Fonts and Colors display items table (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsColumnPreview" xml:space="preserve">
+    <value>Preview</value>
+    <comment>Column header in the Fonts and Colors display items table (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsStyleNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Normal font style option in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsStyleBold" xml:space="preserve">
+    <value>Bold</value>
+    <comment>Bold font style option in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsResetCategory" xml:space="preserve">
+    <value>Reset category to defaults</value>
+    <comment>Button to restore the current Fonts and Colors category to defaults (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsResetAllCategories" xml:space="preserve">
+    <value>Reset all categories to defaults</value>
+    <comment>Button to restore all Fonts and Colors categories to defaults (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsDefaultColor" xml:space="preserve">
+    <value>Default</value>
+    <comment>Option in color picker flyout to restore an item's default theme color (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsCustomHex" xml:space="preserve">
+    <value>Custom hex color</value>
+    <comment>Accessible name for the custom hex color input in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsApply" xml:space="preserve">
+    <value>Apply</value>
+    <comment>Button to apply a custom hex color in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsInvalidHex" xml:space="preserve">
+    <value>Enter a valid hex color (for example #800080).</value>
+    <comment>Validation message for an invalid hex color in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsForegroundFor" xml:space="preserve">
+    <value>Foreground color for {0}</value>
+    <comment>Accessible name for a display item's foreground color picker (DLG-010 §5). {0} is the item name.</comment>
+  </data>
+  <data name="FontsColorsBackgroundFor" xml:space="preserve">
+    <value>Background color for {0}</value>
+    <comment>Accessible name for a display item's background color picker (DLG-010 §5). {0} is the item name.</comment>
+  </data>
+  <data name="FontsColorsFontStyleFor" xml:space="preserve">
+    <value>Font style for {0}</value>
+    <comment>Accessible name for a display item's font style selector (DLG-010 §5). {0} is the item name.</comment>
+  </data>
+  <data name="FontsColorsCategoryTextEditor" xml:space="preserve">
+    <value>Text Editor</value>
+    <comment>Show settings for category in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsCategoryPrinter" xml:space="preserve">
+    <value>Printer</value>
+    <comment>Show settings for category in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsCategoryAllTextToolWindows" xml:space="preserve">
+    <value>[All Text Tool Windows]</value>
+    <comment>Show settings for category in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsCategoryOutputWindow" xml:space="preserve">
+    <value>Output Window</value>
+    <comment>Show settings for category in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsCategoryGridResults" xml:space="preserve">
+    <value>Grid Results</value>
+    <comment>Show settings for category in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsCategoryTextResults" xml:space="preserve">
+    <value>Text Results</value>
+    <comment>Show settings for category in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemPlainText" xml:space="preserve">
+    <value>Plain Text</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemSelectedText" xml:space="preserve">
+    <value>Selected Text</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemInactiveSelectedText" xml:space="preserve">
+    <value>Inactive Selected Text</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemIndicatorMargin" xml:space="preserve">
+    <value>Indicator Margin</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemLineNumber" xml:space="preserve">
+    <value>Line Number</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemVisibleWhiteSpace" xml:space="preserve">
+    <value>Visible White Space</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemActiveStatement" xml:space="preserve">
+    <value>Active Statement</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemComment" xml:space="preserve">
+    <value>Comment</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemKeyword" xml:space="preserve">
+    <value>Keyword</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemNumber" xml:space="preserve">
+    <value>Number</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemOperator" xml:space="preserve">
+    <value>Operator</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemString" xml:space="preserve">
+    <value>String</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemSqlSystemFunction" xml:space="preserve">
+    <value>SQL System Function</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemSqlStoredProcedure" xml:space="preserve">
+    <value>SQL Stored Procedure</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemSqlSystemTable" xml:space="preserve">
+    <value>SQL System Table</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemQuotedIdentifier" xml:space="preserve">
+    <value>Quoted Identifier</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemVariable" xml:space="preserve">
+    <value>Variable</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemSqlCmdCommand" xml:space="preserve">
+    <value>SQLCMD Command</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemTemplateParameter" xml:space="preserve">
+    <value>Template Parameter</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemError" xml:space="preserve">
+    <value>Error</value>
+    <comment>Display item in Fonts and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemNullValue" xml:space="preserve">
+    <value>NULL Value</value>
+    <comment>Display item in Fonts and Colors for Grid Results (DLG-010 §5).</comment>
+  </data>
+  <data name="FontsColorsItemHyperlink" xml:space="preserve">
+    <value>Hyperlink</value>
+    <comment>Display item in Fonts and Colors for Grid Results (DLG-010 §5).</comment>
+  </data>
+  <data name="ColorBlack" xml:space="preserve">
+    <value>Black</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorWhite" xml:space="preserve">
+    <value>White</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorMaroon" xml:space="preserve">
+    <value>Maroon</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorDarkGreen" xml:space="preserve">
+    <value>Dark Green</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorOlive" xml:space="preserve">
+    <value>Olive</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorNavy" xml:space="preserve">
+    <value>Navy</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorPurple" xml:space="preserve">
+    <value>Purple</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorTeal" xml:space="preserve">
+    <value>Teal</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorSilver" xml:space="preserve">
+    <value>Silver</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorGray" xml:space="preserve">
+    <value>Gray</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorRed" xml:space="preserve">
+    <value>Red</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorGreen" xml:space="preserve">
+    <value>Green</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorYellow" xml:space="preserve">
+    <value>Yellow</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorBlue" xml:space="preserve">
+    <value>Blue</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorMagenta" xml:space="preserve">
+    <value>Magenta</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorCyan" xml:space="preserve">
+    <value>Cyan</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorCornflowerBlue" xml:space="preserve">
+    <value>Cornflower Blue</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorCoral" xml:space="preserve">
+    <value>Coral</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorLightYellow" xml:space="preserve">
+    <value>Light Yellow</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
+  <data name="ColorDarkSlate" xml:space="preserve">
+    <value>Dark Slate</value>
+    <comment>Color swatch name in Fonts and Colors.</comment>
+  </data>
 </root>

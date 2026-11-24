@@ -76,6 +76,9 @@ internal sealed class SqlEditor : TextEditor
         RemoveConflictingKeyBindings();
 
         ApplyOptions(EditorOptions.FromSettings(_settings));
+        RefreshTypography();
+        if (_settings != null)
+            SubscribeToSettings(_settings, this);
         TextArea.TextEntering += BeginTyping;
         TextArea.TextEntered += CompleteTyping;
         ActualThemeVariantChanged += (_, _) => RefreshHighlighting();
@@ -222,6 +225,23 @@ internal sealed class SqlEditor : TextEditor
         var palette = ResolvePalette();
         if (palette.LineNumberBrush != null)
             LineNumbersForeground = palette.LineNumberBrush;
+        if (palette.PlainTextForegroundBrush != null)
+            Foreground = palette.PlainTextForegroundBrush;
+        else
+            ClearValue(ForegroundProperty);
+        if (palette.PlainTextBackgroundBrush != null)
+            Background = palette.PlainTextBackgroundBrush;
+        else
+            ClearValue(BackgroundProperty);
+        if (palette.PlainTextBold is { } bold)
+            FontWeight = bold ? FontWeight.Bold : FontWeight.Normal;
+        else
+            ClearValue(FontWeightProperty);
+        if (palette.SelectedTextBackgroundBrush != null)
+            TextArea.SelectionBrush = palette.SelectedTextBackgroundBrush;
+        else
+            TextArea.ClearValue(TextArea.SelectionBrushProperty);
+
         _colorizer.UpdatePalette(palette);
         if (Application.Current!.TryGetResource("SqlDelimiterBrush", ActualThemeVariant, out var brush))
         {
@@ -432,16 +452,22 @@ internal sealed class SqlEditor : TextEditor
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        if (_settings != null)
-            _settings.Changed += OnSettingsChanged;
+        RefreshTypography();
         RefreshHighlighting();
     }
 
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    private static void SubscribeToSettings(SettingsStore settings, SqlEditor editor)
     {
-        if (_settings != null)
-            _settings.Changed -= OnSettingsChanged;
-        base.OnDetachedFromVisualTree(e);
+        var weak = new WeakReference<SqlEditor>(editor);
+        EventHandler<string?>? handler = null;
+        handler = (sender, key) =>
+        {
+            if (weak.TryGetTarget(out var target))
+                target.OnSettingsChanged(sender, key);
+            else
+                settings.Changed -= handler;
+        };
+        settings.Changed += handler;
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -463,14 +489,23 @@ internal sealed class SqlEditor : TextEditor
         }
         else if (change.Property == ZoomPercentProperty)
         {
-            UpdateZoomFontSize();
+            RefreshTypography();
         }
     }
 
-    private void UpdateZoomFontSize()
+    internal void RefreshTypography()
     {
         var baseFontSize = EditorZoom.DefaultFontSizeDip;
-        if (Application.Current?.TryGetResource("EditorFontSize", ActualThemeVariant, out var resource) == true &&
+        if (_settings != null)
+        {
+            var configuredPoints = FontsAndColorsCatalog.GetEffectiveFontSize(_settings, FontsAndColorsCatalog.TextEditor);
+            baseFontSize = FontsAndColorsCatalog.PointsToDips(configuredPoints);
+            if (FontsAndColorsCatalog.GetCustomFontFamily(_settings, FontsAndColorsCatalog.TextEditor) is { } customFamily)
+                FontFamily = new FontFamily(customFamily);
+            else
+                ClearValue(FontFamilyProperty);
+        }
+        else if (Application.Current?.TryGetResource("EditorFontSize", ActualThemeVariant, out var resource) == true &&
             resource is double configured && configured > 0)
         {
             baseFontSize = configured;
@@ -500,7 +535,10 @@ internal sealed class SqlEditor : TextEditor
         void Apply()
         {
             if (refreshColors)
+            {
+                RefreshTypography();
                 RefreshHighlighting();
+            }
             if (refreshOptions && _settings != null)
                 ApplyOptions(EditorOptions.WithSettings(_settings));
         }

@@ -21,15 +21,27 @@ internal sealed class SqlColorPalette
         Dictionary<SqlTokenKind, HighlightingColor> namedColors,
         Dictionary<SqlTokenKind, HighlightingColor> emittedColors,
         Dictionary<string, HighlightingColor> byName,
-        IBrush? lineNumberBrush)
+        IBrush? lineNumberBrush,
+        IBrush? plainTextForegroundBrush,
+        IBrush? plainTextBackgroundBrush,
+        bool? plainTextBold,
+        IBrush? selectedTextBackgroundBrush)
     {
         _namedColors = namedColors;
         _emittedColors = emittedColors;
         _byName = byName;
         LineNumberBrush = lineNumberBrush;
+        PlainTextForegroundBrush = plainTextForegroundBrush;
+        PlainTextBackgroundBrush = plainTextBackgroundBrush;
+        PlainTextBold = plainTextBold;
+        SelectedTextBackgroundBrush = selectedTextBackgroundBrush;
     }
 
     public IBrush? LineNumberBrush { get; }
+    public IBrush? PlainTextForegroundBrush { get; }
+    public IBrush? PlainTextBackgroundBrush { get; }
+    public bool? PlainTextBold { get; }
+    public IBrush? SelectedTextBackgroundBrush { get; }
 
     public HighlightingColor? GetEmittedColor(SqlTokenKind kind) =>
         _emittedColors.TryGetValue(kind, out var color) ? color : null;
@@ -66,7 +78,16 @@ internal sealed class SqlColorPalette
         byName["LineNumber"] = lineNumberColor;
         var lineNumberBrush = lineNumberColor.Foreground?.GetBrush(null) ?? lineNumberDefault;
 
-        return new SqlColorPalette(named, emitted, byName, lineNumberBrush);
+        var plainTextOverride = GetOverride(overrides, "PlainText");
+        var plainTextFg = ParseOverrideBrush(plainTextOverride?.Foreground);
+        var plainTextBg = ParseOverrideBrush(plainTextOverride?.Background);
+        var plainTextBold = plainTextOverride?.Bold;
+
+        var selectedTextOverride = GetOverride(overrides, "SelectedText");
+        var selectedTextBg = ParseOverrideBrush(selectedTextOverride?.Background);
+
+        return new SqlColorPalette(named, emitted, byName, lineNumberBrush,
+            plainTextFg, plainTextBg, plainTextBold, selectedTextBg);
 
         void Add(SqlTokenKind kind, string name, string foregroundKey, string? backgroundKey, bool emitByDefault)
         {
@@ -137,6 +158,11 @@ internal sealed class SqlColorPalette
 
     private static SyntaxColorOverride? GetOverride(Dictionary<string, SyntaxColorOverride> overrides, string name) =>
         overrides.TryGetValue(name, out var value) ? value : null;
+
+    private static IBrush? ParseOverrideBrush(string? hex) =>
+        !string.IsNullOrWhiteSpace(hex) && Color.TryParse(hex, out var color)
+            ? new SolidColorBrush(color).ToImmutable()
+            : null;
 
     private static ISolidColorBrush? ResolveBrush(IResourceHost host, ThemeVariant variant, string key)
     {
