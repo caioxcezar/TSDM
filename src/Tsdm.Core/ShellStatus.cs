@@ -6,7 +6,9 @@ public enum ShellStatusKind
 {
     Ready,
     IncrementalSearch,
-    ItemsSaved
+    ItemsSaved,
+    ScriptingObject,
+    ScriptCopied
 }
 
 /// <summary>Structured application state text (SH-005 §7). Formatting into localized text
@@ -52,6 +54,17 @@ public sealed class ShellStatus : IDisposable
         _revert = _time.CreateTimer(_ => RevertSaved(), null, SavedMessageDuration, Timeout.InfiniteTimeSpan);
     }
 
+    /// <summary>Shows <c>Scripting &lt;object&gt;...</c> while Script As runs in the background (OE-006 §7.1).</summary>
+    public void ShowScriptingObject(string objectName) =>
+        Set(new ShellStatusMessage(ShellStatusKind.ScriptingObject, objectName ?? string.Empty));
+
+    /// <summary>Shows <c>Script copied to clipboard</c> for <see cref="SavedMessageDuration"/> (OE-006 §6 †).</summary>
+    public void ShowScriptCopied()
+    {
+        Set(new ShellStatusMessage(ShellStatusKind.ScriptCopied));
+        _revert = _time.CreateTimer(_ => RevertTransient(), null, SavedMessageDuration, Timeout.InfiniteTimeSpan);
+    }
+
     public void Reset() => Set(ShellStatusMessage.Ready);
 
     public void Dispose() => CancelRevert();
@@ -59,6 +72,12 @@ public sealed class ShellStatus : IDisposable
     private void RevertSaved()
     {
         if (Message.Kind == ShellStatusKind.ItemsSaved)
+            Set(ShellStatusMessage.Ready);
+    }
+
+    private void RevertTransient()
+    {
+        if (Message.Kind == ShellStatusKind.ScriptCopied)
             Set(ShellStatusMessage.Ready);
     }
 
