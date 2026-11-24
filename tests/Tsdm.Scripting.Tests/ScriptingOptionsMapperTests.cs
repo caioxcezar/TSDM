@@ -102,4 +102,39 @@ public class ScriptingOptionsMapperTests
         Assert.True(guardedDrop.IncludeIfNotExists);
         Assert.False(guardedDrop.IncludeDatabaseContext);
     }
+
+    [Fact]
+    public void O28_TableExtrasDefaultsAndExplicitTogglesMapToSmoFlags()
+    {
+        var defaults = ScriptingOptionsMapper.ToSmo(ScriptingSettings.Default);
+        Assert.False(defaults.Indexes);
+        Assert.True(defaults.DriForeignKeys);
+        Assert.True(defaults.SchemaQualifyForeignKeysReferences);
+        Assert.False(defaults.Triggers);
+        Assert.True(defaults.ExtendedProperties);
+
+        var enabledAll = ScriptingOptionsMapper.ToSmo(ScriptingSettings.Default with
+        {
+            ScriptIndexes = true,
+            ScriptForeignKeys = true,
+            ScriptTriggers = true,
+            ScriptExtendedProperties = true
+        });
+        Assert.True(enabledAll.Indexes);
+        Assert.True(enabledAll.DriForeignKeys);
+        Assert.True(enabledAll.Triggers);
+        Assert.True(enabledAll.ExtendedProperties);
+
+        var disabledAll = ScriptingOptionsMapper.ToSmo(ScriptingSettings.Default with
+        {
+            ScriptIndexes = false,
+            ScriptForeignKeys = false,
+            ScriptTriggers = false,
+            ScriptExtendedProperties = false
+        });
+        Assert.False(disabledAll.Indexes);
+        Assert.False(disabledAll.DriForeignKeys);
+        Assert.False(disabledAll.Triggers);
+        Assert.False(disabledAll.ExtendedProperties);
+    }
 }
