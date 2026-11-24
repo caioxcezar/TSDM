@@ -14,6 +14,11 @@ public interface IServerSession : IObjectExplorerConnection
     /// <summary>Opens a query session whose current database is <paramref name="database"/>
     /// (New Query from an Object Explorer database node, SH-003 §7 Behavior 4).</summary>
     Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default);
+
+    /// <summary>Opens a dedicated SQL connection for SMO scripting (OE-006 §7). The caller owns
+    /// and disposes the returned connection.</summary>
+    Task<SqlConnection> OpenScriptingConnectionAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Scripting connection is not supported by this session.");
 }
 
 public sealed class ObjectExplorerSession : IServerSession
@@ -698,6 +703,12 @@ public sealed class ObjectExplorerSession : IServerSession
                 throw;
             }
         }, cancellationToken, profile).ConfigureAwait(false);
+    }
+
+    public Task<SqlConnection> OpenScriptingConnectionAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _openQuery(cancellationToken);
     }
 
     /// <summary>Opens a dedicated connection for one task dialog using the server's connection parameters.

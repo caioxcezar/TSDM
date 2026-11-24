@@ -45,6 +45,8 @@ internal sealed class ObjectExplorerView : DockPanel
 
     internal ObjectExplorerNode? ContextMenuNode { get; private set; }
 
+    internal event Func<ObjectExplorerNode, ScriptAsRequest, ScriptAsAction, ScriptAsTarget, Task>? ScriptRequested;
+
     public ObjectExplorerView(Localizer language, CommandRegistry commands, ObjectExplorerModel model, SettingsStore? settings = null)
     {
         _language = language;
@@ -334,6 +336,8 @@ internal sealed class ObjectExplorerView : DockPanel
             case ObjectExplorerFolderKind.Database:
                 items.Add(Item("ObjectExplorerNewDatabase", "NewDatabase"));
                 items.Add(Item("ObjectExplorerNewQuery", "NewQuery"));
+                if (CreateScriptAsSubmenu(node) is { } dbScriptAs)
+                    items.Add(dbScriptAs);
                 items.Add(new Separator());
                 if (node.Kind != ObjectExplorerNodeKind.SystemDatabase)
                 {
@@ -373,6 +377,8 @@ internal sealed class ObjectExplorerView : DockPanel
 
                     items.Add(selectTopItem);
                     items.Add(editTopItem);
+                    if (CreateScriptAsSubmenu(node) is { } tabularScriptAs)
+                        items.Add(tabularScriptAs);
                     items.Add(new Separator());
                     items.Add(Item("ObjectExplorerRename", "Rename"));
                     items.Add(Item("ObjectExplorerDelete", "Delete"));
@@ -382,6 +388,11 @@ internal sealed class ObjectExplorerView : DockPanel
                     break;
                 }
             default:
+                if (CreateScriptAsSubmenu(node) is { } objectScriptAs)
+                {
+                    items.Add(objectScriptAs);
+                    items.Add(new Separator());
+                }
                 if (node.SupportsFiltering)
                 {
                     items.Add(CreateFilterSubmenu());
@@ -394,6 +405,71 @@ internal sealed class ObjectExplorerView : DockPanel
         }
 
         return items;
+
+        MenuItem? CreateScriptAsSubmenu(ObjectExplorerNode targetNode)
+        {
+            if (ScriptAsMenuBuilder.BuildMenu(targetNode) is not { } menu)
+                return null;
+
+            var typeName = _language[menu.TypeLabelKey];
+            var scriptMenu = new MenuItem
+            {
+                Name = "ObjectExplorerScriptAs",
+                Header = _language.Format("ObjectExplorerScriptAs", typeName),
+                IsEnabled = menu.IsEnabled
+            };
+
+            foreach (var entry in menu.Entries)
+            {
+                var actionItem = new MenuItem
+                {
+                    Name = $"ScriptAs_{entry.Action}",
+                    Header = _language[entry.LabelKey],
+                    IsEnabled = entry.IsEnabled
+                };
+
+                if (entry.IsEnabled)
+                {
+                    actionItem.Items.Add(CreateTargetItem(
+                        targetNode, menu.Request, entry.Action, ScriptAsTarget.NewQueryEditorWindow,
+                        "ScriptAsTargetNewQueryEditorWindow",
+                        "M2 4 H14 V12 H2 Z M2 6.5 H14"));
+                    actionItem.Items.Add(new Separator());
+                    actionItem.Items.Add(CreateTargetItem(
+                        targetNode, menu.Request, entry.Action, ScriptAsTarget.File,
+                        "ScriptAsTargetFile",
+                        "M3 2 H11 L13 4 V14 H3 Z M5 2 V6 H10 V2 M5 9 H11 V14 H5 Z"));
+                    actionItem.Items.Add(CreateTargetItem(
+                        targetNode, menu.Request, entry.Action, ScriptAsTarget.Clipboard,
+                        "ScriptAsTargetClipboard",
+                        "M5 2 H11 V4 H13 V14 H3 V4 H5 Z M6 1.5 H10 V3.5 H6 Z"));
+                }
+
+                scriptMenu.Items.Add(actionItem);
+                if (entry.SeparatorAfter)
+                    scriptMenu.Items.Add(new Separator());
+            }
+
+            return scriptMenu;
+        }
+
+        MenuItem CreateTargetItem(
+            ObjectExplorerNode targetNode,
+            ScriptAsRequest request,
+            ScriptAsAction action,
+            ScriptAsTarget target,
+            string labelKey,
+            string iconGeometry)
+        {
+            var targetItem = new MenuItem
+            {
+                Name = $"ScriptAs_{action}_{target}",
+                Header = _language[labelKey],
+                Icon = new PathIcon { Width = 14, Height = 14, Data = Geometry.Parse(iconGeometry) }
+            };
+            targetItem.Click += (_, _) => _ = ScriptRequested?.Invoke(targetNode, request, action, target);
+            return targetItem;
+        }
 
         MenuItem CreateFilterSubmenu()
         {
