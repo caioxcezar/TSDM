@@ -748,7 +748,8 @@ internal sealed class ConnectDialog : Window
         history?.Reload();
         if (initialProfile != null)
             Recall(initialProfile);
-        else if (history?.Entries.FirstOrDefault() is { } latest)
+        else if ((settings?.Get(SettingsStore.AutoSelectMostRecentConnection) ?? SettingsStore.AutoSelectMostRecentConnection.DefaultValue) &&
+            history?.Entries.FirstOrDefault() is { } latest)
             Recall(latest);
 
         Closed += (_, _) =>

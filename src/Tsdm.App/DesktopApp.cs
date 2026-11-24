@@ -42,7 +42,6 @@ public sealed class DesktopApp : Application
 
     private IReadOnlyList<ShellPalette> _palettes = [];
     private ThemeVariant _selectedTheme = ThemeVariant.Default;
-    private static readonly Setting<string> ThemeSetting = new("environment.theme", string.Empty);
 
     public override void Initialize()
     {
@@ -74,9 +73,53 @@ public sealed class DesktopApp : Application
         _palettes = ThemeCatalog.Load(Path.Combine(AppContext.BaseDirectory, "Themes", "Palettes"), Language);
         foreach (var palette in _palettes)
             Resources.ThemeDictionaries.Add(palette.Variant, palette.Resources);
-        _selectedTheme = _palettes.FirstOrDefault(palette => palette.Name == Settings?.Get(ThemeSetting))?.Variant
-            ?? ThemeVariant.Default;
-        RequestedThemeVariant = _selectedTheme;
+        ApplyThemeFromSettings();
+        if (Settings != null)
+            Settings.Changed += OnSettingsChanged;
+    }
+
+    private void OnSettingsChanged(object? sender, string? key)
+    {
+        if (key is not null &&
+            key != SettingsStore.Theme.Key &&
+            key != SettingsStore.SystemLightTheme.Key &&
+            key != SettingsStore.SystemDarkTheme.Key)
+            return;
+
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+            ApplyThemeFromSettings();
+        else
+            Avalonia.Threading.Dispatcher.UIThread.Post(ApplyThemeFromSettings);
+    }
+
+    private void ApplyThemeFromSettings()
+    {
+        var configured = Settings?.Get(SettingsStore.Theme);
+        if (!string.IsNullOrEmpty(configured))
+        {
+            _selectedTheme = _palettes.FirstOrDefault(palette =>
+                string.Equals(palette.Name, configured, StringComparison.OrdinalIgnoreCase))?.Variant
+                ?? ThemeVariant.Default;
+            RequestedThemeVariant = _selectedTheme;
+            return;
+        }
+
+        _selectedTheme = ThemeVariant.Default;
+        var systemDark = PlatformSettings?.GetColorValues().ThemeVariant == Avalonia.Platform.PlatformThemeVariant.Dark;
+        var systemName = systemDark
+            ? Settings?.Get(SettingsStore.SystemDarkTheme)
+            : Settings?.Get(SettingsStore.SystemLightTheme);
+        var defaultForSystem = systemDark ? "Dark" : "Light";
+        if (!string.IsNullOrEmpty(systemName) &&
+            !string.Equals(systemName, defaultForSystem, StringComparison.OrdinalIgnoreCase) &&
+            _palettes.FirstOrDefault(palette =>
+                string.Equals(palette.Name, systemName, StringComparison.OrdinalIgnoreCase)) is { } customSystem)
+        {
+            RequestedThemeVariant = customSystem.Variant;
+            return;
+        }
+
+        RequestedThemeVariant = ThemeVariant.Default;
     }
 
     private void UpdateControlStrings()
@@ -124,7 +167,7 @@ public sealed class DesktopApp : Application
         RequestedThemeVariant = variant;
         try
         {
-            Settings?.Set(ThemeSetting, variant == ThemeVariant.Default ? string.Empty : variant.Key.ToString()!);
+            Settings?.Set(SettingsStore.Theme, variant == ThemeVariant.Default ? string.Empty : variant.Key.ToString()!);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

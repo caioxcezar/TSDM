@@ -29,6 +29,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     private readonly Dictionary<IDockable, IToolDock> _pinnedFrom = [];
     private readonly HashSet<IDockable> _hiddenAutoHide = [];
     private bool _pinningGroup;
+    private bool _closingGroup;
     private const string HiddenToolsKey = "tsdmHiddenTools";
 
     internal const double DefaultExplorerWidth = 300;
@@ -106,7 +107,10 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         if (window.Id != NativeToolWindowId)
             return GetHostWindow(window.Id);
 
-        window.OwnerMode = DockWindowOwnerMode.None;
+        var ownerSetting = Settings?.Get(SettingsStore.FloatingWindowOwner) ?? SettingsStore.FloatingWindowOwner.DefaultValue;
+        window.OwnerMode = ownerSetting == FloatingWindowOwnerOption.None
+            ? DockWindowOwnerMode.None
+            : DockWindowOwnerMode.ParentWindow;
         var title = (window.Layout?.ActiveDockable as IDock)?.ActiveDockable?.Title;
         window.Title = _language.Format("ToolWindowTitle", title ?? _language["ProductName"]);
         return new FloatingToolWindow(_handleShortcut);
@@ -493,6 +497,10 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             .OfType<IList<IDockable>>()
             .SelectMany(list => list);
 
+    internal bool CloseAffectsActiveToolOnly =>
+        Settings?.Get(SettingsStore.CloseAffectsActiveToolOnly)
+        ?? SettingsStore.CloseAffectsActiveToolOnly.DefaultValue;
+
     public override void HideDockable(IDockable tool) => HideTool(tool, closeHost: true);
 
     private void HideTool(IDockable tool, bool closeHost)
@@ -500,6 +508,22 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         if (tool is not ITool)
         {
             base.HideDockable(tool);
+            return;
+        }
+
+        if (!_closingGroup && !CloseAffectsActiveToolOnly &&
+            tool.Owner is IToolDock sourcePane && sourcePane.VisibleDockables is { Count: > 1 })
+        {
+            _closingGroup = true;
+            try
+            {
+                foreach (var sibling in sourcePane.VisibleDockables.OfType<ITool>().ToArray())
+                    HideTool(sibling, closeHost);
+            }
+            finally
+            {
+                _closingGroup = false;
+            }
             return;
         }
 

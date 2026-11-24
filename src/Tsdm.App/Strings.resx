@@ -3102,4 +3102,228 @@
     <value>Dark Slate</value>
     <comment>Color swatch name in Fonts and Colors.</comment>
   </data>
+  <data name="OptionsSettingWindowMenuItems" xml:space="preserve">
+    <value>Items to show in Window menu</value>
+    <comment>Options setting label in Environment -&gt; General (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingRecentFilesCount" xml:space="preserve">
+    <value>Items to show in recently used files list</value>
+    <comment>Options setting label in Environment -&gt; General (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingCloseActiveOnly" xml:space="preserve">
+    <value>Close button affects active tool window only</value>
+    <comment>Options setting label in Environment -&gt; General (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingCloseActiveOnlyDescription" xml:space="preserve">
+    <value>When unchecked, closing a docked tool window closes all tool windows in the same tabbed pane.</value>
+    <comment>Options setting description in Environment -&gt; General (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingColorTheme" xml:space="preserve">
+    <value>Color theme</value>
+    <comment>Options setting label in Environment -&gt; Visual Experience (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingSystemLightTheme" xml:space="preserve">
+    <value>System light theme</value>
+    <comment>Options setting label in Environment -&gt; Visual Experience (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingSystemDarkTheme" xml:space="preserve">
+    <value>System dark theme</value>
+    <comment>Options setting label in Environment -&gt; Visual Experience (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingEditorAppearance" xml:space="preserve">
+    <value>Editor appearance</value>
+    <comment>Options setting label in Environment -&gt; Visual Experience (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingUseHighContrast" xml:space="preserve">
+    <value>Use system high contrast settings</value>
+    <comment>Options setting label in Environment -&gt; Visual Experience (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingUseHighContrastDescription" xml:space="preserve">
+    <value>Follow the desktop high-contrast theme preference when enabled.</value>
+    <comment>Options setting description in Environment -&gt; Visual Experience (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingTitleCaseMenuBar" xml:space="preserve">
+    <value>Apply title case styling to menu bar</value>
+    <comment>Options setting label in Environment -&gt; Visual Experience (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingConnectionExperience" xml:space="preserve">
+    <value>Connection Experience</value>
+    <comment>Options setting label in Connection Dialog (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingConnectionExperienceDescription" xml:space="preserve">
+    <value>Classic is active until the modern connection dialog is available.</value>
+    <comment>Options setting description in Connection Dialog (DLG-010).</comment>
+  </data>
+  <data name="OptionsConnectionExperienceClassic" xml:space="preserve">
+    <value>Classic</value>
+    <comment>Choice option for Connection Experience (DLG-010).</comment>
+  </data>
+  <data name="OptionsConnectionExperienceModern" xml:space="preserve">
+    <value>Modern</value>
+    <comment>Choice option for Connection Experience (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingConnectionDialogLayout" xml:space="preserve">
+    <value>Layout</value>
+    <comment>Options setting label in Connection Dialog (DLG-010).</comment>
+  </data>
+  <data name="OptionsConnectionLayoutVertical" xml:space="preserve">
+    <value>Vertical</value>
+    <comment>Choice option for Connection Dialog Layout (DLG-010).</comment>
+  </data>
+  <data name="OptionsConnectionLayoutHorizontal" xml:space="preserve">
+    <value>Horizontal</value>
+    <comment>Choice option for Connection Dialog Layout (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingAutoSelectMostRecent" xml:space="preserve">
+    <value>Automatically select the most recent connection</value>
+    <comment>Options setting label in Connection Dialog (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageDocumentTabs" xml:space="preserve">
+    <value>Document Tabs</value>
+    <comment>Options subcategory title under Environment -&gt; Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsPagePinnedTabs" xml:space="preserve">
+    <value>Pinned Tabs</value>
+    <comment>Options subcategory title under Environment -&gt; Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageToolWindowTabs" xml:space="preserve">
+    <value>Tool Window Tabs</value>
+    <comment>Options subcategory title under Environment -&gt; Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingTabLayout" xml:space="preserve">
+    <value>Tab layout</value>
+    <comment>Options setting label in Environment -&gt; Tabs -&gt; Document Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsTabLayoutTop" xml:space="preserve">
+    <value>Top</value>
+    <comment>Choice option for Tab layout (DLG-010).</comment>
+  </data>
+  <data name="OptionsTabLayoutLeft" xml:space="preserve">
+    <value>Left</value>
+    <comment>Choice option for Tab layout (DLG-010).</comment>
+  </data>
+  <data name="OptionsTabLayoutRight" xml:space="preserve">
+    <value>Right</value>
+    <comment>Choice option for Tab layout (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingTabSorting" xml:space="preserve">
+    <value>Tab Sorting</value>
+    <comment>Options setting label in Environment -&gt; Tabs -&gt; Document Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsTabSortingAlphabetical" xml:space="preserve">
+    <value>Alphabetical</value>
+    <comment>Choice option for Tab Sorting (DLG-010).</comment>
+  </data>
+  <data name="OptionsTabSortingNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Choice option for Tab Sorting (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingShowTabsInMultipleRows" xml:space="preserve">
+    <value>Show tabs in multiple rows</value>
+    <comment>Options setting label in Environment -&gt; Tabs -&gt; Document Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingToggleMultipleRowsWithWheel" xml:space="preserve">
+    <value>Toggle multiple rows with mouse wheel</value>
+    <comment>Options setting label in Environment -&gt; Tabs -&gt; Document Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingItalicInvisibleTabs" xml:space="preserve">
+    <value>Show invisible tabs in italic in tab dropdown menu</value>
+    <comment>Options setting label in Environment -&gt; Tabs -&gt; Document Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingPinnedTabsSeparateRow" xml:space="preserve">
+    <value>Show pinned tabs in a separate row</value>
+    <comment>Options setting label in Environment -&gt; Tabs -&gt; Document Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingBoldSelectedTab" xml:space="preserve">
+    <value>Bold text on selected tabs</value>
+    <comment>Options setting label in Environment -&gt; Tabs -&gt; Document Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingMinimumTabWidth" xml:space="preserve">
+    <value>Minimum tab width</value>
+    <comment>Options setting label in Environment -&gt; Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingMaximumTabWidth" xml:space="preserve">
+    <value>Maximum tab width</value>
+    <comment>Options setting label in Environment -&gt; Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingShowCloseButtonOnTabs" xml:space="preserve">
+    <value>Show Close button on document tabs</value>
+    <comment>Options setting label in Environment -&gt; Tabs -&gt; Document Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingShowCloseButtonInWell" xml:space="preserve">
+    <value>Show Close button in the document well</value>
+    <comment>Options setting label in Environment -&gt; Tabs -&gt; Document Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingDirtyIndicator" xml:space="preserve">
+    <value>Dirty indicator</value>
+    <comment>Options setting label in Environment -&gt; Tabs -&gt; Document Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsDirtyIndicatorDefault" xml:space="preserve">
+    <value>Default</value>
+    <comment>Choice option for Dirty indicator (DLG-010).</comment>
+  </data>
+  <data name="OptionsDirtyIndicatorDot" xml:space="preserve">
+    <value>Dot</value>
+    <comment>Choice option for Dirty indicator (DLG-010).</comment>
+  </data>
+  <data name="OptionsDirtyIndicatorNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Choice option for Dirty indicator (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingTabColorization" xml:space="preserve">
+    <value>Tab colorization method</value>
+    <comment>Options setting label in Environment -&gt; Tabs -&gt; Document Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsTabColorizationNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Choice option for Tab colorization method (DLG-010).</comment>
+  </data>
+  <data name="OptionsTabColorizationByConnection" xml:space="preserve">
+    <value>By connection</value>
+    <comment>Choice option for Tab colorization method (DLG-010).</comment>
+  </data>
+  <data name="OptionsTabColorizationByDatabase" xml:space="preserve">
+    <value>By database</value>
+    <comment>Choice option for Tab colorization method (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingShowPinButtonOnUnpinned" xml:space="preserve">
+    <value>Show Pin button on unpinned tabs</value>
+    <comment>Options setting label in Environment -&gt; Tabs -&gt; Pinned Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingMaintainPinStatus" xml:space="preserve">
+    <value>Maintain pin status if document is removed from well</value>
+    <comment>Options setting label in Environment -&gt; Tabs -&gt; Pinned Tabs (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingFloatingWindowOwner" xml:space="preserve">
+    <value>These floating windows are owned by the main window</value>
+    <comment>Options setting label in Environment -&gt; Windows (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingFloatingWindowOwnerDescription" xml:space="preserve">
+    <value>Floating windows that are owned by the main window do not appear in the taskbar, hide when the main window minimizes, and stay above the main window.</value>
+    <comment>Options setting description in Environment -&gt; Windows (DLG-010).</comment>
+  </data>
+  <data name="OptionsFloatingOwnerToolWindows" xml:space="preserve">
+    <value>Tool Windows</value>
+    <comment>Choice option for Floating window owner mode (DLG-010).</comment>
+  </data>
+  <data name="OptionsFloatingOwnerAll" xml:space="preserve">
+    <value>All</value>
+    <comment>Choice option for Floating window owner mode (DLG-010).</comment>
+  </data>
+  <data name="OptionsFloatingOwnerNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Choice option for Floating window owner mode (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingKeepAutoHideFlyoutOpen" xml:space="preserve">
+    <value>Keep the auto-hide flyout open when it loses focus</value>
+    <comment>Options setting label in Environment -&gt; Windows (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingShowAutoHiddenOnMouseOver" xml:space="preserve">
+    <value>Show auto-hidden windows on mouse over</value>
+    <comment>Options setting label in Environment -&gt; Windows (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingSkipLayoutConfirmation" xml:space="preserve">
+    <value>Skip confirmation when applying custom window layout</value>
+    <comment>Options setting label in Environment -&gt; Windows (DLG-010).</comment>
+  </data>
 </root>
