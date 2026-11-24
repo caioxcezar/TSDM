@@ -66,4 +66,24 @@
     <value>Kerberos service principal name (SPN) lookup failed. Use the server host name that matches the registered SPN {0}.</value>
     <comment>Connection error when Kerberos SPN lookup fails during integrated authentication (DLG-001). {0} is the expected MSSQLSvc/&lt;fqdn&gt;:&lt;port&gt; SPN.</comment>
   </data>
+  <data name="ScriptFailedHeader" xml:space="preserve">
+    <value>Script failed for {0} '{1}'.</value>
+    <comment>Scripting error header (OE-006). {0} is the object type name and {1} is the object name.</comment>
+  </data>
+  <data name="ScriptFailedWithReason" xml:space="preserve">
+    <value>Script failed for {0} '{1}'. {2}</value>
+    <comment>Scripting error message with reason (OE-006). {0} is the object type name, {1} is the object name, and {2} is the failure reason.</comment>
+  </data>
+  <data name="ScriptErrorEncrypted" xml:space="preserve">
+    <value>The text is encrypted.</value>
+    <comment>Scripting failure reason when a SQL module was created WITH ENCRYPTION (OE-006).</comment>
+  </data>
+  <data name="ScriptErrorObjectNotFound" xml:space="preserve">
+    <value>The object was not found.</value>
+    <comment>Scripting failure reason when the selected object no longer exists on the server (OE-006).</comment>
+  </data>
+  <data name="ScriptErrorActionNotSupported" xml:space="preserve">
+    <value>Action '{0}' is not supported for {1}.</value>
+    <comment>Error when an unsupported DDL scripting action is requested for an object family (OE-006). {0} is the action and {1} is the object type name.</comment>
+  </data>
 </root>
