@@ -860,6 +860,18 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         UpdateModified();
     }
 
+    /// <summary>Loads generated script text into a new unsaved editor without marking it modified
+    /// (OE-006 §6, DLG-002 §7.4).</summary>
+    internal void LoadScript(string sql)
+    {
+        editor.Text = sql;
+        _savedText = editor.Text;
+        editor.ChangeBar.Reset();
+        editor.Document.UndoStack.ClearAll();
+        UpdateTitle();
+        UpdateModified();
+    }
+
     internal async Task<bool> SaveAsync(bool saveAs = false)
     {
         if (IsSaving)

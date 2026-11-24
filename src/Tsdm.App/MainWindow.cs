@@ -105,10 +105,15 @@ public sealed class MainWindow : Window
     internal System.Collections.ObjectModel.ObservableCollection<string> RecentFiles { get; } = [];
 
     private readonly SecretServicePasswordStore _passwordStore = new();
+    private Func<string, IQuerySession?, Task>? _openScriptQuery;
     private string _statusText = string.Empty;
     private bool _suppressNextTextInput;
     private string? _suppressedTextSymbol;
     internal IKerberosTicketCache KerberosTicketCache { get; set; } = GssApiKerberosTicketCache.Default;
+
+    /// <summary>Opens a new unsaved query editor pre-populated with generated SQL text (DLG-002 §7.4, OE-006 §6).</summary>
+    internal Task OpenScriptQueryAsync(string sql, IQuerySession? session = null) =>
+        _openScriptQuery?.Invoke(sql, session) ?? Task.CompletedTask;
 
     public MainWindow(WindowLayoutStore? store = null, SettingsStore? settings = null,
         ConnectionHistory? history = null, bool runStartup = false)
@@ -367,7 +372,8 @@ public sealed class MainWindow : Window
             }, RoutingStrategies.Tunnel);
         }
 
-        void OpenQuery(IQuerySession? session, IStorageFile? file = null, DecodedTextFile? decoded = null)
+        void OpenQuery(IQuerySession? session, IStorageFile? file = null, DecodedTextFile? decoded = null,
+            string? initialText = null)
         {
             var number = file == null ? ++queryNumber : 0;
             var view = new QueryDocumentView(language, optionsSettings);
@@ -392,6 +398,8 @@ public sealed class MainWindow : Window
             queryDoc.Initialize(number, commands, Commands, ConnectQuery);
             if (file != null && decoded != null)
                 queryDoc.LoadFile(file, decoded);
+            else if (initialText != null)
+                queryDoc.LoadScript(initialText);
             editor.KeyDown += async (_, args) =>
             {
                 if (args.Key != Key.F1 || args.KeyModifiers != KeyModifiers.None
@@ -620,6 +628,37 @@ public sealed class MainWindow : Window
             }
             OpenQuery(session);
         }
+
+        _openScriptQuery = async (sql, session) =>
+        {
+            if (documents == null)
+                return;
+            if (session == null && !OpenDisconnectedNewQuery)
+            {
+                var source = (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Session;
+                var explorerServer = Explorer.SelectedServer as IServerSession;
+                var database = Explorer.SelectedNode?.DatabaseName;
+                try
+                {
+                    if (source != null)
+                        session = await source.OpenSiblingAsync();
+                    else if (explorerServer != null)
+                        session = !string.IsNullOrEmpty(database)
+                            ? await explorerServer.OpenQuerySessionAsync(database, CancellationToken.None)
+                            : await explorerServer.OpenQuerySessionAsync(CancellationToken.None);
+                    else if (ServerConnection != null)
+                        session = await ServerConnection(CancellationToken.None);
+                }
+                catch (Exception error) when (error is DbException or CertificateValidationException
+                    or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException)
+                {
+                    await new ErrorDialog(language["TaskScript"], language["NewQueryConnectError"],
+                        OperationErrors.Capture(error)).ShowDialog(this);
+                    return;
+                }
+            }
+            OpenQuery(session, initialText: sql);
+        };
 
         bool HasConnectedQueryEditor() =>
             documents?.VisibleDockables?.OfType<Document>()

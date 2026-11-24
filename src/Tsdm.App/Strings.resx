@@ -2274,6 +2274,26 @@
     <value>Script</value>
     <comment>Task dialog toolbar command for generating a SQL script.</comment>
   </data>
+  <data name="TaskScriptToNewQueryWindow" xml:space="preserve">
+    <value>Script Action to New Query Window</value>
+    <comment>Task dialog Script menu item that opens the generated SQL in a new query editor (DLG-002 §6).</comment>
+  </data>
+  <data name="TaskScriptToFile" xml:space="preserve">
+    <value>Script Action to File</value>
+    <comment>Task dialog Script menu item that saves the generated SQL to a .sql file (DLG-002 §6).</comment>
+  </data>
+  <data name="TaskScriptToClipboard" xml:space="preserve">
+    <value>Script Action to Clipboard</value>
+    <comment>Task dialog Script menu item that copies the generated SQL to the clipboard (DLG-002 §6).</comment>
+  </data>
+  <data name="TaskNoActionToScript" xml:space="preserve">
+    <value>There is no action to be scripted.</value>
+    <comment>Task dialog status when Script is invoked with no pending changes (DLG-002 §7.4 †, OQ-048).</comment>
+  </data>
+  <data name="TaskSaveScriptTitle" xml:space="preserve">
+    <value>Save Script</value>
+    <comment>File picker title when saving a task dialog script to a file.</comment>
+  </data>
   <data name="TaskExecuting" xml:space="preserve">
     <value>Executing…</value>
     <comment>Task dialog status while an operation reports no percentage.</comment>
