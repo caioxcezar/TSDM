@@ -26,7 +26,9 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     private IDockable? _explicitlyFloatingTool;
     private IRootDock? _main;
     private readonly Dictionary<IDockable, (string Id, Alignment Edge, double Proportion)> _toolLocations = [];
+    private readonly Dictionary<IDockable, IToolDock> _pinnedFrom = [];
     private readonly HashSet<IDockable> _hiddenAutoHide = [];
+    private bool _pinningGroup;
     private const string HiddenToolsKey = "tsdmHiddenTools";
 
     private const string ExplorerId = "Object Explorer";
@@ -45,7 +47,12 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         _explorer = explorer;
         _handleShortcut = handleShortcut;
         HideToolsOnClose = true;
-        DockableUnpinned += (_, e) => Dispatcher.UIThread.Post(() => RestoreUnpinnedSize(e.Dockable));
+        DockableUnpinned += (_, e) =>
+        {
+            if (e.Dockable != null)
+                _pinnedFrom.Remove(e.Dockable);
+            Dispatcher.UIThread.Post(() => RestoreUnpinnedSize(e.Dockable));
+        };
     }
 
     public override void FloatDockable(IDockable dockable, DockWindowOptions? options)
@@ -234,11 +241,142 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         MoveDockable(source, documents, tool, documents.VisibleDockables?.LastOrDefault());
     }
 
+    internal bool AutoHideAffectsActiveToolOnly =>
+        Settings?.Get(SettingsStore.AutoHideAffectsActiveToolOnly)
+        ?? SettingsStore.AutoHideAffectsActiveToolOnly.DefaultValue;
+
+    public override void PinDockable(IDockable dockable)
+    {
+        if (_pinningGroup || AutoHideAffectsActiveToolOnly || dockable is not ITool)
+        {
+            base.PinDockable(dockable);
+            return;
+        }
+
+        _pinningGroup = true;
+        try
+        {
+            if (IsDockablePinned(dockable))
+            {
+                var pane = _pinnedFrom.GetValueOrDefault(dockable)
+                    ?? dockable.OriginalOwner as IToolDock
+                    ?? dockable.Owner as IToolDock;
+                var root = FindRoot(dockable) ?? _main;
+                var siblings = pane != null && root != null
+                    ? GetPinnedDockables(root)
+                        .Where(d => d is ITool && ReferenceEquals(
+                            _pinnedFrom.GetValueOrDefault(d) ?? d.OriginalOwner ?? d.Owner, pane))
+                        .ToArray()
+                    : [dockable];
+                if (siblings.Length == 0)
+                    siblings = [dockable];
+                foreach (var sibling in siblings)
+                {
+                    if (IsDockablePinned(sibling))
+                        base.UnpinDockable(sibling);
+                    _pinnedFrom.Remove(sibling);
+                }
+                if (pane != null && pane.VisibleDockables?.Contains(dockable) == true)
+                    pane.ActiveDockable = dockable;
+                return;
+            }
+
+            if (dockable.Owner is IToolDock source && source.VisibleDockables is { Count: > 1 })
+            {
+                var siblings = source.VisibleDockables.OfType<ITool>().Where(tool => tool.CanPin).ToArray();
+                foreach (var sibling in siblings)
+                {
+                    if (!IsDockablePinned(sibling))
+                    {
+                        _pinnedFrom[sibling] = source;
+                        base.PinDockable(sibling);
+                    }
+                }
+                return;
+            }
+
+            if (dockable.Owner is IToolDock singleSource)
+                _pinnedFrom[dockable] = singleSource;
+            base.PinDockable(dockable);
+        }
+        finally
+        {
+            _pinningGroup = false;
+        }
+    }
+
     internal void AutoHideTool(IDockable tool)
     {
+        if (IsDockablePinned(tool))
+            return;
         DockToolInMainWindow(tool);
         PinDockable(tool);
     }
+
+    internal bool HasDockedTools(IRootDock root) => GetDockedTools(root).Count > 0;
+
+    internal bool AutoHideAll(IRootDock root)
+    {
+        var tools = GetDockedTools(root);
+        if (tools.Count == 0)
+            return false;
+
+        HidePreviewingDockables(root);
+        _pinningGroup = true;
+        try
+        {
+            foreach (var tool in tools)
+            {
+                if (!IsDockablePinned(tool))
+                {
+                    if (tool.Owner is IToolDock source)
+                        _pinnedFrom[tool] = source;
+                    base.PinDockable(tool);
+                }
+            }
+        }
+        finally
+        {
+            _pinningGroup = false;
+        }
+        return true;
+    }
+
+    private List<ITool> GetDockedTools(IRootDock root)
+    {
+        var tools = new List<ITool>();
+        CollectDockedTools(root, tools);
+        return tools;
+    }
+
+    private void CollectDockedTools(IDock dock, List<ITool> tools)
+    {
+        if (dock.VisibleDockables == null)
+            return;
+
+        foreach (var child in dock.VisibleDockables)
+        {
+            if (child is IToolDock toolDock)
+            {
+                if (toolDock.VisibleDockables == null)
+                    continue;
+                foreach (var item in toolDock.VisibleDockables)
+                {
+                    if (item is ITool tool && tool.CanPin && !IsDockablePinned(tool))
+                        tools.Add(tool);
+                }
+            }
+            else if (child is IDock nested and not IDocumentDock)
+            {
+                CollectDockedTools(nested, tools);
+            }
+        }
+    }
+
+    private static IEnumerable<IDockable> GetPinnedDockables(IRootDock root) =>
+        new[] { root.LeftPinnedDockables, root.RightPinnedDockables, root.TopPinnedDockables, root.BottomPinnedDockables }
+            .OfType<IList<IDockable>>()
+            .SelectMany(list => list);
 
     public override void HideDockable(IDockable tool) => HideTool(tool, closeHost: true);
 
@@ -333,8 +471,23 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             return;
         parent.GetVisibleBounds(out _, out _, out var width, out var height);
         tool.GetPinnedBounds(out _, out _, out var toolWidth, out var toolHeight);
+        if ((parent.Orientation == Orientation.Horizontal ? toolWidth : toolHeight) <= 0 && pane.VisibleDockables != null)
+        {
+            foreach (var sibling in pane.VisibleDockables)
+            {
+                sibling.GetPinnedBounds(out _, out _, out var w, out var h);
+                if ((parent.Orientation == Orientation.Horizontal ? w : h) > 0)
+                {
+                    toolWidth = w;
+                    toolHeight = h;
+                    break;
+                }
+            }
+        }
         var fraction = parent.Orientation == Orientation.Horizontal ? toolWidth / width : toolHeight / height;
-        if (fraction is not (> 0 and < 1) || parent.VisibleDockables == null)
+        if (fraction is not (> 0 and < 1))
+            fraction = 300d / 1280;
+        if (parent.VisibleDockables == null)
             return;
         foreach (var sibling in parent.VisibleDockables.Where(d => d != pane && d.Proportion > 0))
             sibling.Proportion *= 1 - fraction;

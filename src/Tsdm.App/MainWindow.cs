@@ -11,6 +11,7 @@ using Dock.Model.Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
+using Dock.Model.Controls;
 using Dock.Model.Core;
 using Tsdm.Core;
 using Tsdm.Data;
@@ -201,6 +202,8 @@ public sealed class MainWindow : Window
         Commands.Global.Register("ContextMenu", OpenFocusedContextMenu);
         Commands.Global.Register("CloseToolWindow", () => CloseFocusedToolWindow(), () => CanCloseFocusedToolWindow());
         Commands.Global.Register("DockMenu", () => OpenFocusedToolDockMenu(), () => CanCloseFocusedToolWindow());
+        Commands.Global.Register("AutoHide", AutoHideFocusedToolWindow, CanAutoHideFocusedToolWindow);
+        Commands.Global.Register("AutoHideAll", () => factory.AutoHideAll(layout), () => factory.HasDockedTools(layout));
         var toolbar = new ShellToolbar(language, Commands, settings);
         toolbar.ActiveEditor = () => activeDocument switch
         {
@@ -554,6 +557,23 @@ public sealed class MainWindow : Window
                 ToolPositionMenu.OpenMenu(control);
         }
 
+        ITool? FocusedDockedTool() =>
+            CurrentFocusTarget() is { } control &&
+            ToolPositionMenu.FindFocusedTool(control) is { CanPin: true } tool &&
+            factory.FindRoot(tool) == layout &&
+            tool.Owner is IToolDock &&
+            !factory.IsDockablePinned(tool)
+                ? tool
+                : null;
+
+        bool CanAutoHideFocusedToolWindow() => FocusedDockedTool() != null;
+
+        void AutoHideFocusedToolWindow()
+        {
+            if (FocusedDockedTool() is { } tool)
+                factory.AutoHideTool(tool);
+        }
+
         void OpenFocusedContextMenu()
         {
             if (CurrentFocusTarget() is not { } target)
@@ -796,6 +816,16 @@ public sealed class MainWindow : Window
             if (e.Window?.Id == ShellDockFactory.NativeToolWindowId)
                 RequestToolReturnFocus();
         };
+        void RefreshDockCommands(object? sender, EventArgs e) => Commands.Refresh();
+        factory.DockablePinned += RefreshDockCommands;
+        factory.DockableUnpinned += RefreshDockCommands;
+        factory.DockableAdded += RefreshDockCommands;
+        factory.DockableRemoved += RefreshDockCommands;
+        factory.DockableMoved += RefreshDockCommands;
+        factory.DockableHidden += RefreshDockCommands;
+        factory.DockableRestored += RefreshDockCommands;
+        factory.WindowOpened += RefreshDockCommands;
+        factory.WindowRemoved += RefreshDockCommands;
         factory.DockablePinned += (_, _) => Dispatcher.UIThread.Post(FocusDocument, DispatcherPriority.Input);
         IDockable? hoveredTool = null;
         var pointerOverAutoHide = false;
@@ -833,6 +863,7 @@ public sealed class MainWindow : Window
         {
             if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
             {
+                hoveredTool = null;
                 factory.HidePreviewingDockables(layout);
                 FocusDocument();
                 e.Handled = true;
