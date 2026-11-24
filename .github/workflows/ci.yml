@@ -82,6 +82,7 @@ jobs:
           wait_for_server() {
             local server="$1"
             local deadline=$((SECONDS + 120))
+            local restarts=0
             until timeout 5 docker compose -f spikes/f01/compose.yaml --profile tls exec -T "$server" sh -ec '
               sqlcmd=/opt/mssql-tools18/bin/sqlcmd
               if [ ! -x "$sqlcmd" ]; then
@@ -92,6 +93,13 @@ jobs:
               if (( SECONDS >= deadline )); then
                 echo "::error::$server did not accept an authenticated query"
                 return 1
+              fi
+              local cid
+              cid=$(docker compose -f spikes/f01/compose.yaml --profile tls ps -a -q "$server" 2>/dev/null || true)
+              if [[ -n "$cid" ]] && [[ "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null || true)" != "true" ]] && (( restarts < 3 )); then
+                restarts=$((restarts + 1))
+                echo "::warning::$server exited during startup; recreating container (attempt $restarts/3)"
+                docker compose -f spikes/f01/compose.yaml --profile tls up -d --no-deps --force-recreate "$server" >/dev/null 2>&1 || true
               fi
               sleep 2
             done
