@@ -4,9 +4,11 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Tsdm.Core;
 using Tsdm.Data;
 
@@ -33,10 +35,20 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
     private readonly HyperlinkButton _help = new() { Name = "TaskHelp" };
     private readonly HyperlinkButton _details = new() { Name = "TaskConnectionDetails", IsEnabled = false };
     private readonly HyperlinkButton _stop = new() { Name = "TaskStop", IsVisible = false };
+    private readonly SplitButton _script = new() { Name = "TaskScript", IsEnabled = false };
     private readonly Button _ok;
     private TaskDialogSession<TSession>? _session;
     private CancellationTokenSource? _operation;
     private bool _closed;
+
+    /// <summary>Optional handler for Script Action to New Query Window; defaults to opening a query editor on the owner MainWindow.</summary>
+    public Func<string, CancellationToken, Task>? OpenScriptInQueryWindow { get; set; }
+
+    /// <summary>Optional save file picker override for Script Action to File; defaults to StorageProvider.SaveFilePickerAsync.</summary>
+    public Func<FilePickerSaveOptions, Task<IStorageFile?>>? PickScriptFile { get; set; }
+
+    /// <summary>Optional clipboard override for Script Action to Clipboard; defaults to the window clipboard.</summary>
+    public Func<string, Task>? CopyScriptToClipboard { get; set; }
 
     public TaskDialogWindow(string title, string server, string login,
         IEnumerable<TaskDialogPage<TSession>> pages, TaskDialogWorkflow<TSession> workflow, Uri helpUri,
@@ -96,8 +108,36 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
         var cancel = MakeButton("TaskCancel", "WizardCancel");
         cancel.IsCancel = true;
         cancel.Click += (_, _) => Close();
-        var script = new SplitButton { Name = "TaskScript", IsEnabled = false };
-        script.Bind(ContentProperty, LocExtension.Bind(_language, "TaskScript"));
+
+        var scriptLabel = Label("TaskScript");
+        _script.Content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            Children =
+            {
+                new PathIcon { Width = 14, Height = 14, Data = Geometry.Parse("M4 2 H14 L18 6 V20 H4 Z M14 2 V6 H18 M7 10 H15 M7 14 H13") },
+                scriptLabel
+            }
+        };
+        _script.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "TaskScript"));
+        _script.Click += async (_, _) => await ScriptAsync(TaskDialogScriptTarget.NewQueryWindow);
+        _script.Flyout = new MenuFlyout
+        {
+            Placement = PlacementMode.BottomEdgeAlignedLeft,
+            Items =
+            {
+                ScriptMenuItem("TaskScriptNewQuery", "TaskScriptToNewQueryWindow",
+                    "M4 2 H14 L18 6 V20 H4 Z M14 2 V6 H18 M11 10 V16 M8 13 H14",
+                    TaskDialogScriptTarget.NewQueryWindow),
+                ScriptMenuItem("TaskScriptFile", "TaskScriptToFile",
+                    "M4 3 H16 L20 7 V20 H4 Z M7 3 V9 H15 V3 M8 14 H16 V20 H8 Z",
+                    TaskDialogScriptTarget.File),
+                ScriptMenuItem("TaskScriptClipboard", "TaskScriptToClipboard",
+                    "M8 3 H16 V6 H8 Z M6 5 H4 V21 H20 V5 H18 M8 11 H16 M8 15 H14",
+                    TaskDialogScriptTarget.Clipboard)
+            }
+        };
 
         var sidebar = new Grid { Name = "TaskSidebar", RowDefinitions = new RowDefinitions("*,Auto,Auto") };
         AddRow(sidebar, Panel("TaskSelectPage", _list), 0);
@@ -121,7 +161,7 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
             Orientation = Orientation.Horizontal,
             Spacing = 8,
             Margin = new Thickness(12, 8),
-            Children = { script, _help }
+            Children = { _script, _help }
         }, 0);
         _validation.Margin = new Thickness(12, 0, 12, 8);
         AddRow(right, _validation, 1);
@@ -143,6 +183,23 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
         AddRow(layout, footer, 1);
         Content = layout;
 
+        KeyDown += async (_, args) =>
+        {
+            if (!_script.IsEnabled || args.KeyModifiers != (KeyModifiers.Control | KeyModifiers.Shift))
+                return;
+            TaskDialogScriptTarget? target = args.Key switch
+            {
+                Key.N => TaskDialogScriptTarget.NewQueryWindow,
+                Key.F => TaskDialogScriptTarget.File,
+                Key.C => TaskDialogScriptTarget.Clipboard,
+                _ => null
+            };
+            if (target is null)
+                return;
+
+            args.Handled = true;
+            await ScriptAsync(target.Value);
+        };
         Opened += async (_, _) => await RunAsync(async token =>
         {
             _session = await _workflow.OpenAsync(token);
@@ -241,7 +298,98 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
             focusInvalid?.Invoke();
     }
 
-    private async Task RunAsync(Func<CancellationToken, Task> run, Func<bool> closeOnError)
+    private async Task ScriptAsync(TaskDialogScriptTarget target)
+    {
+        if (_operation is not null || _session is not { } session || !_workflow.CanScript)
+            return;
+
+        Action? focusInvalid = null;
+        string? finalStatus = null;
+        await RunAsync(async token =>
+        {
+            var hasChanges = _workflow.HasChanges;
+            if (hasChanges)
+            {
+                for (var index = 0; index < _pages.Length; index++)
+                {
+                    if (_loaded[index])
+                        continue;
+                    if (_pages[index].Load is { } load)
+                        await load(session.Connection, token);
+                    token.ThrowIfCancellationRequested();
+                    _loaded[index] = true;
+                }
+
+                var invalid = _workflow.Validate(_pages.Select((page, index) =>
+                    (_loaded[index] || page.Load is null ? page.Validate : null) ?? (() => null)));
+                if (invalid is not null)
+                {
+                    _list.SelectedIndex = invalid.PageIndex;
+                    await ShowPageAsync(session, token);
+                    _validation.Text = invalid.Message;
+                    _validation.IsVisible = true;
+                    focusInvalid = _pages[invalid.PageIndex].FocusInvalid;
+                    return;
+                }
+            }
+
+            _validation.IsVisible = false;
+            var result = await _workflow.GenerateScriptAsync(session, token);
+            token.ThrowIfCancellationRequested();
+            if (!result.HasAction)
+            {
+                finalStatus = _language["TaskNoActionToScript"];
+                return;
+            }
+
+            await DeliverScriptAsync(target, result.Sql, token);
+        }, closeOnError: () => false, statusAfter: () => finalStatus);
+
+        if (!_closed)
+            focusInvalid?.Invoke();
+    }
+
+    private async Task DeliverScriptAsync(TaskDialogScriptTarget target, string sql, CancellationToken token)
+    {
+        switch (target)
+        {
+            case TaskDialogScriptTarget.NewQueryWindow:
+                if (OpenScriptInQueryWindow is { } openQuery)
+                    await openQuery(sql, token);
+                else if (Owner is MainWindow mainWindow)
+                    await mainWindow.OpenScriptQueryAsync(sql);
+                break;
+
+            case TaskDialogScriptTarget.File:
+                var picker = PickScriptFile ?? StorageProvider.SaveFilePickerAsync;
+                var file = await picker(new FilePickerSaveOptions
+                {
+                    Title = _language["TaskSaveScriptTitle"],
+                    SuggestedFileName = TaskDialogScriptFileName.Suggest(Title),
+                    DefaultExtension = "sql",
+                    FileTypeChoices =
+                    [
+                        new FilePickerFileType(_language["SqlFiles"]) { Patterns = ["*.sql"] },
+                        new FilePickerFileType(_language["AllFiles"]) { Patterns = ["*"] }
+                    ]
+                });
+                if (file is null)
+                    return;
+                await using (var stream = await file.OpenWriteAsync())
+                    await TextFileCodec.WriteAsync(stream, sql, TextFileFormat.Default, false);
+                break;
+
+            case TaskDialogScriptTarget.Clipboard:
+                if (CopyScriptToClipboard is { } copy)
+                    await copy(sql);
+                else if (Clipboard is { } clipboard)
+                    await clipboard.SetTextAsync(sql);
+                break;
+        }
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task> run, Func<bool> closeOnError,
+        Func<string?>? statusAfter = null)
     {
         using var operation = new CancellationTokenSource();
         _operation = operation;
@@ -271,7 +419,7 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
             if (_closed)
                 await DisposeSessionAsync();
             else
-                SetBusy(false, failed);
+                SetBusy(false, failed, failed ? null : statusAfter?.Invoke());
         }
     }
 
@@ -284,18 +432,31 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
         }
     }
 
-    private void SetBusy(bool busy, bool failed = false)
+    private void SetBusy(bool busy, bool failed = false, string? statusText = null)
     {
         _list.IsEnabled = !busy;
         _page.IsEnabled = !busy;
         _details.IsEnabled = !busy && _session is not null;
+        _script.IsEnabled = !busy && _session is not null && _workflow.CanScript;
         _ok.IsEnabled = !busy && _session is { CanAlter: true };
         _progress.IsVisible = busy;
         _progress.IsIndeterminate = busy;
         _progress.Value = 0;
         if (!busy)
             _stop.IsVisible = false;
-        _status.Text = _language[busy ? "TaskExecuting" : failed ? "TaskError" : "ReadyStatus"];
+        _status.Text = statusText ?? _language[busy ? "TaskExecuting" : failed ? "TaskError" : "ReadyStatus"];
+    }
+
+    private MenuItem ScriptMenuItem(string name, string textKey, string iconGeometry, TaskDialogScriptTarget target)
+    {
+        var item = new MenuItem
+        {
+            Name = name,
+            Icon = new PathIcon { Width = 14, Height = 14, Data = Geometry.Parse(iconGeometry) }
+        };
+        item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, textKey));
+        item.Click += async (_, _) => await ScriptAsync(target);
+        return item;
     }
 
     private void SetConnection(TaskDialogConnection connection)

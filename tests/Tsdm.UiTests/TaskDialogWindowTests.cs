@@ -1,9 +1,15 @@
+using System.Text;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Dock.Model.Avalonia.Controls;
 using Tsdm.App;
 using Tsdm.Core;
 using Xunit;
@@ -250,6 +256,277 @@ public class TaskDialogWindowTests
         Assert.False(fixture.Window.IsVisible);
     }
 
+    [AvaloniaFact]
+    public async Task DLG002_2_ScriptToNewQueryWindow_OpensEditorWithSqlAndLeavesDialogOpenUnapplied()
+    {
+        var tracker = new TaskDialogChangeTracker();
+        tracker.SetInitial("Recovery", "FULL");
+        var recovery = new TextBox { Text = "FULL" };
+        recovery.TextChanged += (_, _) => tracker.SetValue("Recovery", recovery.Text);
+
+        var owner = new MainWindow { OpenDisconnectedNewQuery = true };
+        using var fixture = new Fixture(
+            owner: owner,
+            pages: [new("Options", recovery)],
+            changes: tracker,
+            script: (_, _) => Task.FromResult<string?>($"ALTER DATABASE [Sales] SET RECOVERY {recovery.Text};"));
+        await IdleAsync();
+
+        recovery.Text = "SIMPLE";
+        await IdleAsync();
+        Assert.True(tracker.HasChanges);
+        var scriptButton = Find<SplitButton>(fixture.Window, "TaskScript");
+        Assert.True(scriptButton.IsEnabled);
+
+        var menu = Assert.IsType<MenuFlyout>(scriptButton.Flyout);
+        var toNewQuery = Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == "TaskScriptNewQuery");
+        toNewQuery.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        await IdleAsync();
+
+        var editor = Assert.Single(owner.GetVisualDescendants().OfType<SqlEditor>());
+        Assert.Equal("ALTER DATABASE [Sales] SET RECOVERY SIMPLE;", editor.Text);
+        Assert.True(fixture.Window.IsVisible);
+        Assert.Equal(0, fixture.Applies);
+        Assert.Equal(0, fixture.Refreshes);
+        Assert.False(fixture.Connection.Disposed);
+
+        // Clicking the primary SplitButton area also triggers Script Action to New Query Window.
+        recovery.Text = "BULK_LOGGED";
+        scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+        await IdleAsync();
+
+        var editors = owner.GetVisualDescendants().OfType<SqlEditor>().ToList();
+        Assert.Contains(editors, item => item.Text == "ALTER DATABASE [Sales] SET RECOVERY BULK_LOGGED;");
+        Assert.True(fixture.Window.IsVisible);
+        Assert.Equal(0, fixture.Applies);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG002_3_ScriptToClipboard_PutsSameSqlOnClipboardAndLeavesDialogOpenUnapplied()
+    {
+        var tracker = new TaskDialogChangeTracker();
+        tracker.SetInitial("MaxMemory", "2147483647");
+        var memory = new TextBox { Text = "2147483647" };
+        memory.TextChanged += (_, _) => tracker.SetValue("MaxMemory", memory.Text);
+
+        string? queryWindowSql = null;
+        using var fixture = new Fixture(
+            pages: [new("Memory", memory)],
+            changes: tracker,
+            script: (_, _) => Task.FromResult<string?>($"EXEC sp_configure N'max server memory (MB)', {memory.Text};\nRECONFIGURE;"));
+        fixture.Window.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            queryWindowSql = sql;
+            return Task.CompletedTask;
+        };
+        await IdleAsync();
+
+        memory.Text = "4096";
+        await IdleAsync();
+        Assert.True(tracker.HasChanges);
+        var scriptButton = Find<SplitButton>(fixture.Window, "TaskScript");
+        var menu = Assert.IsType<MenuFlyout>(scriptButton.Flyout);
+        var toNewQuery = Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == "TaskScriptNewQuery");
+        var toClipboard = Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == "TaskScriptClipboard");
+
+        toNewQuery.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        await IdleAsync();
+        toClipboard.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        await IdleAsync();
+
+        var clipboardSql = await fixture.Window.Clipboard!.TryGetTextAsync();
+        Assert.Equal("EXEC sp_configure N'max server memory (MB)', 4096;\nRECONFIGURE;", queryWindowSql);
+        Assert.Equal(queryWindowSql, clipboardSql);
+        Assert.True(fixture.Window.IsVisible);
+        Assert.Equal(0, fixture.Applies);
+        Assert.Equal(0, fixture.Refreshes);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG002_6_ScriptToFile_WritesSameSqlAndLeavesDialogOpenUnapplied()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("tsdm-dlg002-file-");
+        var targetPath = Path.Combine(tempDir.FullName, "script.sql");
+        File.WriteAllBytes(targetPath, []);
+        try
+        {
+            var tracker = new TaskDialogChangeTracker();
+            tracker.SetInitial("Name", "Sales");
+            var name = new TextBox { Text = "Sales" };
+            name.TextChanged += (_, _) => tracker.SetValue("Name", name.Text);
+
+            FilePickerSaveOptions? capturedOptions = null;
+            using var fixture = new Fixture(
+                pages: [new("General", name)],
+                changes: tracker,
+                script: (_, _) => Task.FromResult<string?>($"CREATE DATABASE [{name.Text}];"));
+            fixture.Window.PickScriptFile = async options =>
+            {
+                capturedOptions = options;
+                return await fixture.Window.StorageProvider.TryGetFileFromPathAsync(targetPath);
+            };
+            await IdleAsync();
+
+            name.Text = "Reporting";
+            await IdleAsync();
+            Assert.True(tracker.HasChanges);
+            var menu = Assert.IsType<MenuFlyout>(Find<SplitButton>(fixture.Window, "TaskScript").Flyout);
+            var toFile = Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == "TaskScriptFile");
+            toFile.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await IdleAsync();
+
+            Assert.NotNull(capturedOptions);
+            Assert.Equal("Sample task.sql", capturedOptions.SuggestedFileName);
+            var bytes = await File.ReadAllBytesAsync(targetPath);
+            Assert.True(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF);
+            Assert.Equal("CREATE DATABASE [Reporting];", Encoding.UTF8.GetString(bytes[3..]));
+            Assert.True(fixture.Window.IsVisible);
+            Assert.Equal(0, fixture.Applies);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG002_6_ScriptMenuListsThreeTargetsWithIconsAndShortcutsWork()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("tsdm-dlg002-shortcuts-");
+        var targetPath = Path.Combine(tempDir.FullName, "shortcut.sql");
+        File.WriteAllBytes(targetPath, []);
+        try
+        {
+            var delivered = new List<(string Target, string Sql)>();
+            using var fixture = new Fixture(
+                hasChanges: true,
+                script: (_, _) => Task.FromResult<string?>("SELECT 42;"));
+            fixture.Window.OpenScriptInQueryWindow = (sql, _) =>
+            {
+                delivered.Add(("NewQuery", sql));
+                return Task.CompletedTask;
+            };
+            fixture.Window.PickScriptFile = async _ =>
+            {
+                delivered.Add(("File", "picked"));
+                return await fixture.Window.StorageProvider.TryGetFileFromPathAsync(targetPath);
+            };
+            fixture.Window.CopyScriptToClipboard = sql =>
+            {
+                delivered.Add(("Clipboard", sql));
+                return Task.CompletedTask;
+            };
+            await IdleAsync();
+
+            var scriptButton = Find<SplitButton>(fixture.Window, "TaskScript");
+            var menu = Assert.IsType<MenuFlyout>(scriptButton.Flyout);
+            var items = menu.Items.OfType<MenuItem>().ToList();
+            Assert.Equal(
+                new[] { "Script Action to New Query Window", "Script Action to File", "Script Action to Clipboard" },
+                items.Select(item => item.Header?.ToString()));
+            Assert.All(items, item => Assert.IsType<PathIcon>(item.Icon));
+
+            fixture.Window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.N,
+                KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift
+            });
+            await IdleAsync();
+            fixture.Window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.F,
+                KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift
+            });
+            await IdleAsync();
+            fixture.Window.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.C,
+                KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift
+            });
+            await IdleAsync();
+
+            Assert.Equal([("NewQuery", "SELECT 42;"), ("File", "picked"), ("Clipboard", "SELECT 42;")], delivered);
+            var bytes = await File.ReadAllBytesAsync(targetPath);
+            Assert.Equal("SELECT 42;", Encoding.UTF8.GetString(bytes[3..]));
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG002_7_4_ScriptWithNoChangesShowsStatusWithoutOpeningOrCopying()
+    {
+        var opened = 0;
+        var copied = 0;
+        using var fixture = new Fixture(
+            hasChanges: false,
+            script: (_, _) => Task.FromResult<string?>("SELECT 1;"));
+        fixture.Window.OpenScriptInQueryWindow = (_, _) =>
+        {
+            opened++;
+            return Task.CompletedTask;
+        };
+        fixture.Window.CopyScriptToClipboard = _ =>
+        {
+            copied++;
+            return Task.CompletedTask;
+        };
+        await IdleAsync();
+
+        Find<SplitButton>(fixture.Window, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+        await IdleAsync();
+
+        Assert.Equal("There is no action to be scripted.", Find<TextBlock>(fixture.Window, "TaskStatus").Text);
+        Assert.Equal(0, opened);
+        Assert.Equal(0, copied);
+        Assert.True(fixture.Window.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG002_5_ScriptDisabledWhenDialogCannotGenerateSql()
+    {
+        using var fixture = new Fixture(script: null);
+        await IdleAsync();
+
+        Assert.False(Find<SplitButton>(fixture.Window, "TaskScript").IsEnabled);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG002_ScriptWithInvalidInputSelectsOffendingPageWithoutScripting()
+    {
+        var invalid = new TextBox();
+        var scriptCalls = 0;
+        using var fixture = new Fixture(
+            pages:
+            [
+                new("General", new TextBlock()),
+                new("Options", invalid, Validate: () => string.IsNullOrEmpty(invalid.Text) ? "Enter a value." : null,
+                    FocusInvalid: () => invalid.Focus())
+            ],
+            hasChanges: true,
+            script: (_, _) =>
+            {
+                scriptCalls++;
+                return Task.FromResult<string?>("SELECT 1;");
+            });
+        await IdleAsync();
+
+        Find<SplitButton>(fixture.Window, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+        await IdleAsync();
+
+        Assert.Equal(1, Find<ListBox>(fixture.Window, "TaskPages").SelectedIndex);
+        Assert.Same(invalid, fixture.Window.FocusManager!.GetFocusedElement());
+        Assert.Equal("Enter a value.", Find<TextBlock>(fixture.Window, "TaskValidation").Text);
+        Assert.Equal(0, scriptCalls);
+        Assert.Equal(0, fixture.Applies);
+        Assert.True(fixture.Window.IsVisible);
+    }
+
     private static async Task IdleAsync() =>
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
 
@@ -268,15 +545,27 @@ public class TaskDialogWindowTests
     private sealed class Fixture : IDisposable
     {
         public Fixture(bool canAlter = true, TaskDialogPage<FakeConnection>[]? pages = null,
-            Func<IProgress<int>, CancellationToken, Task>? apply = null, bool hasChanges = true)
+            Func<IProgress<int>, CancellationToken, Task>? apply = null, bool hasChanges = true,
+            TaskDialogChangeTracker? changes = null,
+            Func<FakeConnection, CancellationToken, Task<string?>>? script = null,
+            Window? owner = null)
         {
-            var workflow = new TaskDialogWorkflow<FakeConnection>(
-                _ => Task.FromResult(new TaskDialogSession<FakeConnection>(Connection, Facts, canAlter)),
-                (_, progress, token) =>
-                {
-                    Applies++;
-                    return apply?.Invoke(progress, token) ?? Task.CompletedTask;
-                }, () => hasChanges, () => Refreshes++);
+            var workflow = changes is not null
+                ? new TaskDialogWorkflow<FakeConnection>(
+                    _ => Task.FromResult(new TaskDialogSession<FakeConnection>(Connection, Facts, canAlter)),
+                    (_, progress, token) =>
+                    {
+                        Applies++;
+                        return apply?.Invoke(progress, token) ?? Task.CompletedTask;
+                    }, changes, () => Refreshes++, script)
+                : new TaskDialogWorkflow<FakeConnection>(
+                    _ => Task.FromResult(new TaskDialogSession<FakeConnection>(Connection, Facts, canAlter)),
+                    (_, progress, token) =>
+                    {
+                        Applies++;
+                        return apply?.Invoke(progress, token) ?? Task.CompletedTask;
+                    }, () => hasChanges, () => Refreshes++, script);
+            Owner = owner ?? new Window { Content = new Button() };
             Window = new TaskDialogWindow<FakeConnection>("Sample task", Facts.Server, Facts.Login,
                 pages ?? [new("General", new TextBlock())], workflow, DialogHelp);
             Owner.Show();
@@ -284,7 +573,7 @@ public class TaskDialogWindowTests
         }
 
         public FakeConnection Connection { get; } = new();
-        public Window Owner { get; } = new() { Content = new Button() };
+        public Window Owner { get; }
         public TaskDialogWindow<FakeConnection> Window { get; }
         public int Applies { get; private set; }
         public int Refreshes { get; private set; }
