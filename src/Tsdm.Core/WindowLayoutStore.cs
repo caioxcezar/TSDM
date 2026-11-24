@@ -45,6 +45,8 @@ public sealed class WindowLayoutStore(AppPaths paths, Action<string> report)
         }
     }
 
+    public void Reset() => _preserveFile = false;
+
     public void Save(string layout)
     {
         if (_preserveFile)
