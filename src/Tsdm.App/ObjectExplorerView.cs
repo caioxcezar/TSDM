@@ -34,6 +34,7 @@ internal sealed class ObjectExplorerView : DockPanel
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
     private readonly ObjectExplorerModel _model;
+    private readonly SettingsStore? _settings;
     private readonly Button _filterButton;
     private readonly Avalonia.Controls.Shapes.Path _stopIcon;
     private readonly Border _minimumVersionBanner;
@@ -44,11 +45,12 @@ internal sealed class ObjectExplorerView : DockPanel
 
     internal ObjectExplorerNode? ContextMenuNode { get; private set; }
 
-    public ObjectExplorerView(Localizer language, CommandRegistry commands, ObjectExplorerModel model)
+    public ObjectExplorerView(Localizer language, CommandRegistry commands, ObjectExplorerModel model, SettingsStore? settings = null)
     {
         _language = language;
         _commands = commands;
         _model = model;
+        _settings = settings;
         Name = "ObjectExplorerView";
 
         var connectMenuItem = new MenuItem
@@ -342,6 +344,43 @@ internal sealed class ObjectExplorerView : DockPanel
                 items.Add(Item("Refresh", "RefreshObjectExplorer"));
                 items.Add(Item("ObjectExplorerProperties", "NodeProperties"));
                 break;
+            case ObjectExplorerFolderKind.Table:
+            case ObjectExplorerFolderKind.View:
+                {
+                    var selectLimit = _settings?.Get(SettingsStore.ObjectExplorerSelectTopRows)
+                        ?? SettingsStore.ObjectExplorerSelectTopRows.DefaultValue;
+                    var editLimit = _settings?.Get(SettingsStore.ObjectExplorerEditTopRows)
+                        ?? SettingsStore.ObjectExplorerEditTopRows.DefaultValue;
+
+                    var selectTopItem = new MenuItem
+                    {
+                        Name = "ObjectExplorerSelectTopRows",
+                        Header = ObjectExplorerCommands.FormatSelectTopMenuLabel(
+                            selectLimit,
+                            key => _language[key],
+                            (key, args) => _language.Format(key, args)),
+                        Command = _commands["SelectTopRows"]
+                    };
+                    var editTopItem = new MenuItem
+                    {
+                        Name = "ObjectExplorerEditTopRows",
+                        Header = ObjectExplorerCommands.FormatEditTopMenuLabel(
+                            editLimit,
+                            key => _language[key],
+                            (key, args) => _language.Format(key, args)),
+                        Command = _commands["EditTopRows"]
+                    };
+
+                    items.Add(selectTopItem);
+                    items.Add(editTopItem);
+                    items.Add(new Separator());
+                    items.Add(Item("ObjectExplorerRename", "Rename"));
+                    items.Add(Item("ObjectExplorerDelete", "Delete"));
+                    items.Add(new Separator());
+                    items.Add(Item("Refresh", "RefreshObjectExplorer"));
+                    items.Add(Item("ObjectExplorerProperties", "NodeProperties"));
+                    break;
+                }
             default:
                 if (node.SupportsFiltering)
                 {
