@@ -35,6 +35,25 @@ public class QuerySessionTests
         await using var sibling = await session.OpenSiblingAsync(TestContext.Current.CancellationToken);
         Assert.Equal("fixture", sibling.Server);
         Assert.Equal("sa", sibling.Login);
+        Assert.Equal("tempdb", sibling.Database);
         Assert.NotEqual(session.Spid, sibling.Spid);
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE005_OpenTransactionsCountAndCommitWorkOnLiveSession(int port)
+    {
+        await using var session = await Open(port);
+        var ct = TestContext.Current.CancellationToken;
+        Assert.Equal(0, await session.GetOpenTransactionCountAsync(ct));
+
+        var begin = await session.ExecuteAsync("BEGIN TRANSACTION;", _ => { }, ct);
+        Assert.Equal(BatchOutcome.Succeeded, begin.Outcome);
+        Assert.Equal(1, await session.GetOpenTransactionCountAsync(ct));
+
+        await session.CommitTransactionsAsync(ct);
+        Assert.Equal(0, await session.GetOpenTransactionCountAsync(ct));
     }
 }

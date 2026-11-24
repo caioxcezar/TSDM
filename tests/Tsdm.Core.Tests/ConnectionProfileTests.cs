@@ -120,6 +120,32 @@ public class ConnectionProfileTests
         Assert.Equal(expected, ConnectionProfile.FormatKerberosSpn(server));
     }
 
+    [Theory]
+    [InlineData("#1b5e20", "#1B5E20")]
+    [InlineData(" #FFaabb ", "#FFAABB")]
+    [InlineData("#80123456", "#123456")]
+    [InlineData("123456", "#123456")]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData("#12345", null)]
+    [InlineData("#ZZZZZZ", null)]
+    public void QE005_NormalizeCustomColorValidatesHexStrings(string? input, string? expected)
+    {
+        Assert.Equal(expected, ConnectionProfile.NormalizeCustomColor(input));
+    }
+
+    [Theory]
+    [InlineData("#FFFFFF", true)]
+    [InlineData("#FFF176", true)]
+    [InlineData("#F5E9A8", true)]
+    [InlineData("#000000", false)]
+    [InlineData("#1B5E20", false)]
+    [InlineData("#B71C1C", false)]
+    public void QE005_PrefersDarkForegroundMatchesLuminance(string hex, bool expectedDark)
+    {
+        Assert.Equal(expectedDark, ConnectionProfile.PrefersDarkForeground(hex));
+    }
+
     [Fact]
     public void C09_ConnectionHistoryPersistsKerberosAuthentication()
     {
