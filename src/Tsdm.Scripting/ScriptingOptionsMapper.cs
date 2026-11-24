@@ -28,6 +28,29 @@ public static class ScriptingOptionsMapper
         return options;
     }
 
+    /// <summary>Builds SMO options for ALTER scripts on SQL modules (OE-006 §7.5, §7.6, §9).
+    /// When <paramref name="forModify"/> is true, "Check for object existence" is cleared so
+    /// Modify targets in-place editing without existence guards or DROP statements.</summary>
+    public static ScriptingOptions ToSmoAlter(
+        ScriptingSettings settings,
+        Server? source = null,
+        bool forModify = false)
+    {
+        var options = ToSmo(settings, source);
+        options.ScriptForAlter = true;
+        if (forModify)
+            options.IncludeIfNotExists = false;
+        return options;
+    }
+
+    /// <summary>Builds SMO options for CREATE OR ALTER scripts on SQL modules (OE-006 §5).</summary>
+    public static ScriptingOptions ToSmoCreateOrAlter(ScriptingSettings settings, Server? source = null)
+    {
+        var options = ToSmo(settings, source);
+        options.ScriptForCreateOrAlter = true;
+        return options;
+    }
+
     private static void Apply(ScriptingSettings settings, ScriptingOptions options)
     {
         // General scripting options
