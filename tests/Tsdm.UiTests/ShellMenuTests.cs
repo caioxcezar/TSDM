@@ -5,11 +5,13 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia.Controls;
 using Tsdm.App;
 using Tsdm.Core;
+using Tsdm.Data;
 using Xunit;
 
 namespace Tsdm.UiTests;
@@ -207,6 +209,281 @@ public class ShellMenuTests
         {
             window.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public void SH002_QueryMenuVisibilityTracksDisconnectedConnectedOptionsAndClose()
+    {
+        var window = new MainWindow { OpenDisconnectedNewQuery = true };
+        window.Show();
+        try
+        {
+            var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var dock = Assert.IsType<DocumentDock>(host.Factory!.FindDockable(host.Layout!, item => item.Id == "documents"));
+
+            // No document: Query is hidden.
+            Assert.Equal(["File", "Edit", "View", "Tools", "Window", "Help"], VisibleMenuNames(menu));
+
+            // Disconnected query editor: Query is visible between View and Tools.
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            var queryTab = Assert.IsType<Document>(dock.ActiveDockable);
+            Assert.Equal(["File", "Edit", "View", "Query", "Tools", "Window", "Help"], VisibleMenuNames(menu));
+
+            // Options tab active: Query is hidden (SH-002 §4).
+            window.Commands["Options"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["File", "Edit", "View", "Tools", "Window", "Help"], VisibleMenuNames(menu));
+
+            // Returning to query editor shows Query again.
+            host.Factory.SetActiveDockable(queryTab);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["File", "Edit", "View", "Query", "Tools", "Window", "Help"], VisibleMenuNames(menu));
+
+            // Closing the query editor hides Query again.
+            window.Commands["CloseDocument"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["File", "Edit", "View", "Tools", "Window", "Help"], VisibleMenuNames(menu));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void SH002_QueryMenuShowsExactItemsSeparatorsShortcutsAndToggles()
+    {
+        var window = new MainWindow { OpenDisconnectedNewQuery = true };
+        window.Show();
+        try
+        {
+            var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+
+            var query = Find(menu, "QueryMenu");
+            Assert.True(query.IsVisible);
+            Assert.Equal([
+                "Connection", "---",
+                "Open Server in Object Explorer", "Specify Values for Template Parameters...", "---",
+                "Execute", "Cancel Executing Query", "Parse", "Display Estimated Execution Plan", "IntelliSense Enabled", "---",
+                "Include Actual Execution Plan", "Include Live Query Statistics", "Include Client Statistics", "Reset Client Statistics", "---",
+                "SQLCMD Mode", "---",
+                "Results To", "---",
+                "Query Options..."
+            ], VisibleMenuNames(query));
+
+            var connection = Find(query, "QueryConnectionMenu");
+            Assert.Equal(["Connect...", "Disconnect", "Disconnect All Queries", "Change Connection..."],
+                VisibleMenuNames(connection));
+
+            Assert.Equal(new KeyGesture(Key.F8, KeyModifiers.Alt), Find(query, "OpenServerInExplorer").InputGesture);
+            Assert.Equal(new KeyGesture(Key.M, KeyModifiers.Control | KeyModifiers.Shift), Find(query, "TemplateParameters").InputGesture);
+            Assert.Equal(new KeyGesture(Key.F5), Find(query, "ExecuteQuery").InputGesture);
+            Assert.Equal(new KeyGesture(Key.Pause, KeyModifiers.Alt), Find(query, "CancelQuery").InputGesture);
+            Assert.Equal(new KeyGesture(Key.F5, KeyModifiers.Control), Find(query, "ParseQuery").InputGesture);
+            Assert.Equal(new KeyGesture(Key.L, KeyModifiers.Control), Find(query, "EstimatedPlan").InputGesture);
+            Assert.Equal(new KeyGesture(Key.M, KeyModifiers.Control), Find(query, "ActualPlan").InputGesture);
+            Assert.Equal(new KeyGesture(Key.S, KeyModifiers.Shift | KeyModifiers.Alt), Find(query, "ClientStatistics").InputGesture);
+
+            string[] toggles = ["IntelliSenseEnabled", "ActualPlan", "LiveStatistics", "ClientStatistics", "SqlCmdMode"];
+            foreach (var key in toggles)
+            {
+                var item = Find(query, key);
+                Assert.Equal(MenuItemToggleType.CheckBox, item.ToggleType);
+                var frame = Assert.IsType<Border>(item.Icon);
+                Assert.Contains("menuIconFrame", frame.Classes);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void SH002_3_ResultsToListsTextGridFileWithSingleMarkedSelectionMatchingActiveEditor()
+    {
+        var window = new MainWindow { OpenDisconnectedNewQuery = true };
+        window.Show();
+        try
+        {
+            var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var dock = Assert.IsType<DocumentDock>(host.Factory!.FindDockable(host.Layout!, item => item.Id == "documents"));
+
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            var first = Assert.IsType<Document>(dock.ActiveDockable);
+
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            var second = Assert.IsType<Document>(dock.ActiveDockable);
+
+            var resultsTo = Find(Find(menu, "QueryMenu"), "ResultsToMenu");
+            Assert.Equal(["Results to Text", "Results to Grid", "Results to File"], VisibleMenuNames(resultsTo));
+            Assert.Equal(new KeyGesture(Key.T, KeyModifiers.Control), Find(resultsTo, "ResultsText").InputGesture);
+            Assert.Equal(new KeyGesture(Key.D, KeyModifiers.Control), Find(resultsTo, "ResultsGrid").InputGesture);
+            Assert.Equal(new KeyGesture(Key.F, KeyModifiers.Control | KeyModifiers.Shift), Find(resultsTo, "ResultsFile").InputGesture);
+            Assert.All(resultsTo.Items.OfType<MenuItem>(), item => Assert.Equal(MenuItemToggleType.Radio, item.ToggleType));
+
+            // Default destination on active editor (second) is Grid; exactly one is marked.
+            AssertMarkedDestination(resultsTo, "ResultsGrid");
+
+            // Choosing Results to Text via the menu updates only the active editor (second).
+            Find(resultsTo, "ResultsText").Command!.Execute(null);
+            Assert.Equal(ResultDestination.Text, second.GetValue(QueryDocument.StateProperty)!.Destination);
+            Assert.Equal(ResultDestination.Grid, first.GetValue(QueryDocument.StateProperty)!.Destination);
+            AssertMarkedDestination(resultsTo, "ResultsText");
+
+            // Switching to first immediately updates Results To to match first (Grid).
+            host.Factory.SetActiveDockable(first);
+            Dispatcher.UIThread.RunJobs();
+            AssertMarkedDestination(resultsTo, "ResultsGrid");
+
+            // Choosing Results to File via the shared command (as shortcuts and the SQL Editor toolbar do)
+            // updates only first and immediately updates Results To.
+            window.Commands["ResultsFile"].Execute(null);
+            Assert.Equal(ResultDestination.File, first.GetValue(QueryDocument.StateProperty)!.Destination);
+            Assert.Equal(ResultDestination.Text, second.GetValue(QueryDocument.StateProperty)!.Destination);
+            AssertMarkedDestination(resultsTo, "ResultsFile");
+
+            // Switching back to second restores Text marking.
+            host.Factory.SetActiveDockable(second);
+            Dispatcher.UIThread.RunJobs();
+            AssertMarkedDestination(resultsTo, "ResultsText");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task SH002_QueryCommandsRouteToActiveQueryEditor()
+    {
+        var firstStarted = new TaskCompletionSource();
+        var firstCanceled = new TaskCompletionSource();
+        var firstSession = new StubQuerySession
+        {
+            OnExecute = async (_, token) =>
+            {
+                firstStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    firstCanceled.TrySetResult();
+                    throw;
+                }
+            }
+        };
+        var secondExecuted = false;
+        var secondSession = new StubQuerySession
+        {
+            OnExecute = (_, _) =>
+            {
+                secondExecuted = true;
+                return Task.CompletedTask;
+            }
+        };
+        firstSession.Sibling = secondSession;
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(firstSession) };
+        window.Show();
+        try
+        {
+            var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var dock = Assert.IsType<DocumentDock>(host.Factory!.FindDockable(host.Layout!, item => item.Id == "documents"));
+
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            var first = Assert.IsType<Document>(dock.ActiveDockable);
+            Assert.IsType<QueryDocumentView>(first.Content).Editor.Text = "SELECT 1;";
+
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            var second = Assert.IsType<Document>(dock.ActiveDockable);
+            Assert.IsType<QueryDocumentView>(second.Content).Editor.Text = "SELECT 2;";
+
+            var query = Find(menu, "QueryMenu");
+            var execute = Find(query, "ExecuteQuery");
+            var cancel = Find(query, "CancelQuery");
+
+            // Activate first and invoke Execute from the Query menu.
+            host.Factory.SetActiveDockable(first);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(execute.Command!.CanExecute(null));
+            Assert.False(cancel.Command!.CanExecute(null));
+            execute.Command.Execute(null);
+            await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Dispatcher.UIThread.RunJobs();
+
+            // First is executing: Cancel is enabled and Execute is disabled; second was not run.
+            Assert.False(secondExecuted);
+            Assert.False(execute.Command.CanExecute(null));
+            Assert.True(cancel.Command.CanExecute(null));
+
+            // Switching to second reflects second's idle state.
+            host.Factory.SetActiveDockable(second);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(execute.Command.CanExecute(null));
+            Assert.False(cancel.Command.CanExecute(null));
+
+            // Switching back to first and invoking Cancel from the Query menu cancels first.
+            host.Factory.SetActiveDockable(first);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(cancel.Command.CanExecute(null));
+            cancel.Command.Execute(null);
+            await firstCanceled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Dispatcher.UIThread.RunJobs();
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void AssertMarkedDestination(MenuItem resultsTo, string expectedName)
+    {
+        var items = resultsTo.Items.OfType<MenuItem>().ToArray();
+        Assert.Equal(3, items.Length);
+        var checkedItems = items.Where(item => item.IsChecked).ToArray();
+        Assert.Equal(expectedName, Assert.Single(checkedItems).Name);
+        foreach (var item in items)
+        {
+            var frame = Assert.IsType<Border>(item.Icon);
+            Assert.Contains("menuIconFrame", frame.Classes);
+            Assert.Equal(item.Name == expectedName, frame.Classes.Contains("selected"));
+        }
+    }
+
+    private sealed class StubQuerySession : IQuerySession
+    {
+        public string Server => "stub-server";
+        public string Database => "master";
+        public string Login => "sa";
+        public int Spid => 52;
+        public IQuerySession? Sibling { get; set; }
+        public Func<Action<BatchEvent>, CancellationToken, Task>? OnExecute { get; init; }
+
+        public async Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
+            CancellationToken cancellationToken = default)
+        {
+            if (OnExecute != null)
+                await OnExecute(receive, cancellationToken);
+            receive(new BatchEvent.BatchEnd(true));
+            return new BatchResult(BatchOutcome.Succeeded, true);
+        }
+
+        public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Sibling ?? this);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private static void WithWindow(Action<MainWindow, Menu> test)
