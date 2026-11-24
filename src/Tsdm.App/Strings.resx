@@ -3326,4 +3326,112 @@
     <value>Skip confirmation when applying custom window layout</value>
     <comment>Options setting label in Environment -&gt; Windows (DLG-010).</comment>
   </data>
+  <data name="KeyboardSchemeLabel" xml:space="preserve">
+    <value>Apply the following additional keyboard mapping scheme:</value>
+    <comment>Options Keyboard page scheme drop-down label (DLG-010).</comment>
+  </data>
+  <data name="KeyboardSchemeDefault" xml:space="preserve">
+    <value>(Default)</value>
+    <comment>Default keyboard mapping scheme name (DLG-010).</comment>
+  </data>
+  <data name="KeyboardResetButton" xml:space="preserve">
+    <value>Reset</value>
+    <comment>Button that restores all default keyboard bindings (DLG-010, SH-007).</comment>
+  </data>
+  <data name="KeyboardShowCommandsContaining" xml:space="preserve">
+    <value>Show commands containing:</value>
+    <comment>Filter box label for the Keyboard page command list (DLG-010).</comment>
+  </data>
+  <data name="KeyboardCommandListName" xml:space="preserve">
+    <value>Commands</value>
+    <comment>Accessibility name for the Keyboard page command list (DLG-010).</comment>
+  </data>
+  <data name="KeyboardShortcutsForSelected" xml:space="preserve">
+    <value>Shortcuts for selected command:</value>
+    <comment>Drop-down label showing existing bindings for the selected command (DLG-010).</comment>
+  </data>
+  <data name="KeyboardRemoveButton" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Button that removes the selected shortcut binding (DLG-010).</comment>
+  </data>
+  <data name="KeyboardUseNewShortcutIn" xml:space="preserve">
+    <value>Use new shortcut in:</value>
+    <comment>Scope drop-down label on the Keyboard options page (DLG-010).</comment>
+  </data>
+  <data name="KeyboardScopeGlobal" xml:space="preserve">
+    <value>Global</value>
+    <comment>Keyboard binding scope label for global shortcuts (DLG-010).</comment>
+  </data>
+  <data name="KeyboardScopeQueryEditor" xml:space="preserve">
+    <value>Query Editor</value>
+    <comment>Keyboard binding scope label for query editor shortcuts (SH-007).</comment>
+  </data>
+  <data name="KeyboardScopeTextEditor" xml:space="preserve">
+    <value>Text Editor</value>
+    <comment>Keyboard binding scope label for text editor shortcuts (DLG-010).</comment>
+  </data>
+  <data name="KeyboardScopeResultsGrid" xml:space="preserve">
+    <value>Results Grid</value>
+    <comment>Keyboard binding scope label for results grid shortcuts (DLG-010).</comment>
+  </data>
+  <data name="KeyboardScopeObjectExplorer" xml:space="preserve">
+    <value>Object Explorer</value>
+    <comment>Keyboard binding scope label for Object Explorer shortcuts (DLG-010).</comment>
+  </data>
+  <data name="KeyboardScopeDocument" xml:space="preserve">
+    <value>Document</value>
+    <comment>Keyboard binding scope label for document-level shortcuts (SH-007).</comment>
+  </data>
+  <data name="KeyboardPressShortcutKeys" xml:space="preserve">
+    <value>Press shortcut keys:</value>
+    <comment>Label for the shortcut key capture box on the Keyboard page (DLG-010).</comment>
+  </data>
+  <data name="KeyboardPressShortcutPlaceholder" xml:space="preserve">
+    <value>Press a shortcut key or chord</value>
+    <comment>Placeholder text for the shortcut capture box on the Keyboard page (DLG-010).</comment>
+  </data>
+  <data name="KeyboardAssignButton" xml:space="preserve">
+    <value>Assign</value>
+    <comment>Button that assigns the captured shortcut to the selected command (DLG-010).</comment>
+  </data>
+  <data name="KeyboardShortcutCurrentlyUsedBy" xml:space="preserve">
+    <value>Shortcut currently used by:</value>
+    <comment>Read-only drop-down listing commands using the captured shortcut (DLG-010).</comment>
+  </data>
+  <data name="KeyboardReassignConfirm" xml:space="preserve">
+    <value>The shortcut {0} is currently assigned to {1}. Reassign it to {2}?</value>
+    <comment>Confirmation prompt when reassigning an already-used shortcut (SH-007).</comment>
+  </data>
+  <data name="KeyboardLinuxDesktopConflictsNote" xml:space="preserve">
+    <value>Desktop shortcut note: Linux desktop environments often reserve Alt+F4, Alt+F7/Alt+F8, Ctrl+Alt+T, Ctrl+Alt+L, Ctrl+Alt+Down, and Alt+F1/Alt+F2. When the desktop intercepts a key, the command remains available from the menu bar.</value>
+    <comment>Linux desktop shortcut conflict note on the Keyboard options page (DLG-010 §10, SH-007 §10).</comment>
+  </data>
+  <data name="KeyboardQueryShortcutsHeading" xml:space="preserve">
+    <value>Query Shortcuts</value>
+    <comment>Sub-section heading for Query Shortcuts on the Keyboard options page (DLG-010).</comment>
+  </data>
+  <data name="KeyboardQueryShortcutsColumnShortcut" xml:space="preserve">
+    <value>Shortcut</value>
+    <comment>First column header of the Query Shortcuts grid (DLG-010).</comment>
+  </data>
+  <data name="KeyboardQueryShortcutsColumnStoredProcedure" xml:space="preserve">
+    <value>Stored Procedure</value>
+    <comment>Second column header of the Query Shortcuts grid (DLG-010).</comment>
+  </data>
+  <data name="KeyboardQueryShortcutsEdit" xml:space="preserve">
+    <value>Edit</value>
+    <comment>Button under the Query Shortcuts grid to edit the selected row (DLG-010).</comment>
+  </data>
+  <data name="KeyboardQueryShortcutEditFor" xml:space="preserve">
+    <value>Stored procedure for {0}</value>
+    <comment>Accessibility name for inline Query Shortcut text box (DLG-010).</comment>
+  </data>
+  <data name="KeyboardExecuteWithoutAdditionalOptions" xml:space="preserve">
+    <value>Execute stored procedure shortcuts without additional execution options</value>
+    <comment>Check box under Query Shortcuts on the Keyboard options page (DLG-010).</comment>
+  </data>
+  <data name="KeyboardQueryShortcutsApplyNote" xml:space="preserve">
+    <value>Query shortcut changes take effect in newly opened query windows.</value>
+    <comment>Informational note under Query Shortcuts on the Keyboard options page (DLG-010).</comment>
+  </data>
 </root>

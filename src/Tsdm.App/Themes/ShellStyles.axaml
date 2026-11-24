@@ -435,4 +435,13 @@
   <Style Selector="TextBlock.fontsColorsLinkIndicator">
     <Setter Property="FontSize" Value="11" />
   </Style>
+  <Style Selector="ListBox.keyboardCommandList">
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="Border.queryShortcutRow.selected">
+    <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
+  </Style>
 </Styles>

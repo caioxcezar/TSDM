@@ -41,16 +41,20 @@ internal sealed partial class ShellMenu : Border
     private readonly Separator _recentSeparator;
     private readonly MenuItem _editorAppearanceMenu;
     private readonly (MenuItem Item, string Key)[] _topLevelMenus;
+    private readonly List<(MenuItem Item, string Command, KeyGesture? FallbackGesture)> _shortcutItems = [];
     private readonly CommandRegistry _commands;
+    private readonly KeyBindingMap? _keyMap;
     private IReadOnlyList<string> _recentPaths = [];
     private int _maxRecentFiles = SettingsStore.RecentFilesCount.DefaultValue;
     private int _maxWindowMenuItems = SettingsStore.WindowMenuItemsCount.DefaultValue;
     private bool _useTitleCaseMenuBar = SettingsStore.TitleCaseMenuBar.DefaultValue;
 
-    internal ShellMenu(Localizer language, DesktopApp? app, CommandRegistry commands, ShellToolbar toolbar)
+    internal ShellMenu(Localizer language, DesktopApp? app, CommandRegistry commands, ShellToolbar toolbar,
+        KeyBindingMap? keyMap = null)
     {
         _language = language;
         _commands = commands;
+        _keyMap = keyMap;
         Classes.Add("menuBar");
         var save = Action("SaveDocument", "Ctrl+S");
         var saveAs = Action("SaveDocumentAs");
@@ -344,6 +348,12 @@ internal sealed partial class ShellMenu : Border
             Items = { fileMenu, editMenu, viewMenu, queryMenu, tableDesignerMenu, toolsMenu, windowMenu, helpMenu }
         };
         SetRecentFiles([]);
+        SyncShortcuts();
+        if (_keyMap != null)
+        {
+            _keyMap.Changed += OnKeyMapChanged;
+            DetachedFromVisualTree += (_, _) => _keyMap.Changed -= OnKeyMapChanged;
+        }
 
         MenuItem EditorAppearanceItem(string key, EditorAppearanceOption option)
         {
@@ -386,11 +396,24 @@ internal sealed partial class ShellMenu : Border
             var item = new MenuItem { Name = key, Command = commands[key] };
             if (key is not ("SaveDocument" or "SaveDocumentAs" or "GoToLine"))
                 item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(language, key));
-            item.InputGesture = gesture == null ? null : KeyGesture.Parse(gesture);
+            var fallback = gesture == null ? null : KeyGesture.Parse(gesture);
+            item.InputGesture = fallback;
+            _shortcutItems.Add((item, key, fallback));
             if (TryCreateQueryIcon(key) is { } icon)
                 item.Icon = icon;
             return item;
         }
+    }
+
+    private void OnKeyMapChanged(object? sender, EventArgs e) => SyncShortcuts();
+
+    /// <summary>Synchronizes menu item shortcut displays with the current <see cref="KeyBindingMap"/> (SH-007 #7).</summary>
+    internal void SyncShortcuts()
+    {
+        if (_keyMap == null)
+            return;
+        foreach (var (item, command, fallback) in _shortcutItems)
+            item.InputGesture = KeyStrokeAdapter.ResolveMenuGesture(_keyMap, command, fallback);
     }
 
     internal static Control? TryCreateQueryIcon(string key)
