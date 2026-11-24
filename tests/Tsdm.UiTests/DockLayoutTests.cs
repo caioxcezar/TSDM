@@ -1006,5 +1006,194 @@ public class DockLayoutTests : IDisposable
     private static Point CenterIn(Control control, Visual relativeTo) =>
         control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), relativeTo)!.Value;
 
+    [AvaloniaFact]
+    public async Task SH002_10_ResetWindowLayout_PromptCancelsOnNoAndPreservesCurrentLayout()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(host.Layout!, d => d.Id == "Object Explorer"));
+            var original = Assert.IsType<ToolDock>(explorer.Owner);
+            var documents = Assert.IsType<DocumentDock>(factory.FindDockable(host.Layout!, d => d.Id == "documents"));
+            var right = new ToolDock { Id = "custom-right", Alignment = Alignment.Right, Proportion = 0.4 };
+            factory.SplitToDock(documents, right, DockOperation.Right);
+            factory.MoveDockable(original, right, explorer, null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
+            var windowMenu = Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == "WindowMenu");
+            var resetItem = Assert.Single(windowMenu.Items.OfType<MenuItem>(), item => item.Name == "ResetWindowLayout");
+            Assert.True(resetItem.Command!.CanExecute(null));
+
+            resetItem.Command.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+
+            var dialog = Assert.Single(window.OwnedWindows, owned => owned.Name == "ResetWindowLayoutDialog");
+            Assert.Equal("Reset Window Layout", dialog.Title);
+            Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text == "Are you sure you want to restore the default window layout for the environment?");
+            var yes = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == "Yes");
+            var no = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == "No");
+            Assert.Equal("Yes", yes.Content);
+            Assert.Equal("No", no.Content);
+
+            no.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await WaitForOwnedDialogCloseAsync(window, dialog);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.Same(right, explorer.Owner);
+            Assert.Equal(Alignment.Right, Assert.IsAssignableFrom<IToolDock>(explorer.Owner).Alignment);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task SH006_9_ResetWindowLayout_RestoresDefaultExplorerLeftAt300PxToolbarAndKeepsOpenDocuments()
+    {
+        var paths = new AppPaths(_directory, _directory, _directory, _directory);
+        var settings = new SettingsStore(paths, _ => { });
+        settings.Set(SettingsStore.ShowStandardToolbar, false);
+        settings.Set(SettingsStore.StandardToolbarPlacement, new ToolbarPlacement(true, 120));
+
+        var window = OpenWindow(settings);
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(host.Layout!, d => d.Id == "Object Explorer"));
+            var originalView = Assert.IsType<ObjectExplorerView>(explorer.Content);
+            var documents = Assert.IsType<DocumentDock>(factory.FindDockable(host.Layout!, d => d.Id == "documents"));
+
+            window.Commands["NewQuery"].Execute(null);
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var openDocs = documents.VisibleDockables!.OfType<Document>().ToArray();
+            Assert.Equal(2, openDocs.Length);
+            var firstEditor = Assert.IsType<QueryDocumentView>(openDocs[0].Content).Editor;
+            firstEditor.Text = "SELECT 42;";
+            Assert.True(openDocs[0].IsModified);
+            factory.SetActiveDockable(openDocs[1]);
+
+            var right = new ToolDock { Id = "custom-right", Alignment = Alignment.Right, Proportion = 0.4 };
+            factory.SplitToDock(documents, right, DockOperation.Right);
+            factory.MoveDockable((IDock)explorer.Owner!, right, explorer, null);
+            var extra = new Tool { Id = "ExtraTool", Title = "Extra", Content = new TextBlock { Text = "Extra" } };
+            var bottom = new ToolDock
+            {
+                Id = "extra-bottom",
+                Alignment = Alignment.Bottom,
+                ActiveDockable = extra,
+                VisibleDockables = factory.CreateList<IDockable>(extra)
+            };
+            factory.SplitToDock(documents, bottom, DockOperation.Bottom);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            window.Commands["ResetWindowLayout"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            var dialog = Assert.Single(window.OwnedWindows, owned => owned.Name == "ResetWindowLayoutDialog");
+            var yes = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == "Yes");
+            yes.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await WaitForOwnedDialogCloseAsync(window, dialog);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var restoredExplorer = Assert.IsType<Tool>(factory.FindDockable(host.Layout!, d => d.Id == "Object Explorer"));
+            var explorerPane = Assert.IsType<ToolDock>(restoredExplorer.Owner);
+            Assert.Equal("explorer-dock", explorerPane.Id);
+            Assert.Equal(Alignment.Left, explorerPane.Alignment);
+            Assert.Same(originalView, restoredExplorer.Content);
+            Assert.Null(factory.FindDockable(host.Layout!, d => d.Id == "ExtraTool"));
+            Assert.InRange(originalView.Tree.Bounds.Width, 290, 310);
+            AssertExplorerPositionRelativeToDocuments(host, Alignment.Left);
+
+            var toolbarStrip = Assert.Single(window.GetVisualDescendants().OfType<Control>(),
+                control => AutomationProperties.GetName(control) == "Standard toolbar");
+            Assert.True(toolbarStrip.IsVisible);
+            Assert.True(settings.Get(SettingsStore.ShowStandardToolbar));
+            Assert.Null(settings.Get(SettingsStore.StandardToolbarPlacement));
+
+            var restoredDocs = Assert.IsType<DocumentDock>(factory.FindDockable(host.Layout!, d => d.Id == "documents"));
+            Assert.Equal(2, restoredDocs.VisibleDockables!.Count);
+            Assert.Same(openDocs[0], restoredDocs.VisibleDockables[0]);
+            Assert.Same(openDocs[1], restoredDocs.VisibleDockables[1]);
+            Assert.Same(openDocs[1], restoredDocs.ActiveDockable);
+            Assert.Equal("SELECT 42;", Assert.IsType<QueryDocumentView>(openDocs[0].Content).Editor.Text);
+            Assert.True(openDocs[0].IsModified);
+
+            window.Commands["CloseDocument"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Single(restoredDocs.VisibleDockables);
+            Assert.Same(openDocs[0], restoredDocs.ActiveDockable);
+        }
+        finally { window.Close(); }
+
+        var restarted = OpenWindow(settings);
+        try
+        {
+            var host = Assert.Single(restarted.GetVisualDescendants().OfType<DockControl>());
+            var explorer = Assert.IsType<Tool>(host.Factory!.FindDockable(host.Layout!, d => d.Id == "Object Explorer"));
+            var pane = Assert.IsType<ToolDock>(explorer.Owner);
+            Assert.Equal("explorer-dock", pane.Id);
+            Assert.Equal(Alignment.Left, pane.Alignment);
+            var tree = Assert.Single(host.GetVisualDescendants().OfType<TreeView>());
+            Assert.InRange(tree.Bounds.Width, 290, 310);
+            var docs = Assert.IsType<DocumentDock>(host.Factory.FindDockable(host.Layout!, d => d.Id == "documents"));
+            Assert.Empty(docs.VisibleDockables!);
+        }
+        finally { restarted.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task SH006_9_ResetWindowLayout_ClosesFloatingExplorerAndClearsAutoHide()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var root = Assert.IsType<RootDock>(host.Layout);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(root, d => d.Id == "Object Explorer"));
+            factory.FloatDockable(explorer);
+            Dispatcher.UIThread.RunJobs();
+            var floating = Assert.IsType<FloatingToolWindow>(Assert.Single(root.Windows!).Host);
+            Assert.True(floating.IsVisible);
+
+            window.Commands["ResetWindowLayout"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            var dialog = Assert.Single(window.OwnedWindows, owned => owned.Name == "ResetWindowLayoutDialog");
+            var yes = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), b => b.Name == "Yes");
+            yes.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await WaitForOwnedDialogCloseAsync(window, dialog);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            Assert.False(floating.IsVisible);
+            var nextRoot = Assert.IsType<RootDock>(host.Layout);
+            Assert.Empty(nextRoot.Windows ?? []);
+            Assert.Empty(nextRoot.LeftPinnedDockables ?? []);
+            var restored = Assert.IsType<Tool>(factory.FindDockable(nextRoot, d => d.Id == "Object Explorer"));
+            Assert.Equal(Alignment.Left, Assert.IsType<ToolDock>(restored.Owner).Alignment);
+            var tree = Assert.Single(host.GetVisualDescendants().OfType<TreeView>());
+            Assert.InRange(tree.Bounds.Width, 290, 310);
+        }
+        finally { window.Close(); }
+    }
+
+    private static async Task WaitForOwnedDialogCloseAsync(Window owner, Window dialog)
+    {
+        for (var i = 0; i < 100 && owner.OwnedWindows.Contains(dialog); i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10);
+        }
+        Assert.DoesNotContain(dialog, owner.OwnedWindows);
+    }
+
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 }
