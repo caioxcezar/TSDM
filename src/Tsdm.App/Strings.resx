@@ -2170,6 +2170,10 @@
     <value>Statistics</value>
     <comment>Statistics folder under a table or view in Object Explorer (OE-002).</comment>
   </data>
+  <data name="ObjectExplorerMinimumVersionBanner" xml:space="preserve">
+    <value>This server version is older than the minimum supported (14.0); some features may not work.</value>
+    <comment>Warning banner shown at the top of Object Explorer when connected to a SQL Server engine older than 14.0 (OE-002).</comment>
+  </data>
   <data name="WizardPrevious" xml:space="preserve">
     <value>&lt; _Previous</value>
     <comment>Moves to the previous wizard page. Underscore marks the access key.</comment>
