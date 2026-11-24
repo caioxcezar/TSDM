@@ -2034,6 +2034,18 @@
     <value>Management</value>
     <comment>Top-level Management folder under an Object Explorer server node (OE-002).</comment>
   </data>
+  <data name="ObjectExplorerLogins" xml:space="preserve">
+    <value>Logins</value>
+    <comment>Logins folder under server-level Security in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerServerRoles" xml:space="preserve">
+    <value>Server Roles</value>
+    <comment>Server Roles folder under server-level Security in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerCredentials" xml:space="preserve">
+    <value>Credentials</value>
+    <comment>Credentials folder under server-level Security in Object Explorer (OE-002).</comment>
+  </data>
   <data name="ObjectExplorerQueryFailed" xml:space="preserve">
     <value>Failed to retrieve data for this request.</value>
     <comment>Heading of the error box shown when an Object Explorer metadata query fails (OE-001).</comment>
