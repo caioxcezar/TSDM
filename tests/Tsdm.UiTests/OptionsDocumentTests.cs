@@ -1,0 +1,302 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Dock.Avalonia.Controls;
+using Dock.Model.Avalonia.Controls;
+using Tsdm.App;
+using Tsdm.Core;
+using Xunit;
+
+namespace Tsdm.UiTests;
+
+public class OptionsDocumentTests
+{
+    [AvaloniaFact]
+    public void DLG010_01_ToolsOptionsOpensDocumentTabWithRequiredControlsAndTreeGroups()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings);
+        window.Show();
+        try
+        {
+            window.Commands["Options"].Execute(null);
+            Update(window);
+
+            var dock = FindDock(window);
+            var tab = Assert.IsType<Document>(dock.ActiveDockable);
+            Assert.Equal("Options", tab.Title);
+            var view = Assert.IsType<OptionsDocumentView>(tab.Content);
+
+            Assert.Equal("Search Settings", view.SearchBox.PlaceholderText);
+            Assert.Contains("All Settings", view.FilterCombo.Items.Cast<object>().Select(item => item.ToString()));
+            Assert.Contains("user", view.AppliesToCombo.Items.Cast<object>().Select(item => item.ToString()));
+            Assert.Equal("Edit user settings as JSON", view.EditJsonButton.Content);
+
+            var rootItem = Assert.Single(view.CategoryTree.ItemsSource!.Cast<TreeViewItem>());
+            Assert.Equal("All Settings", rootItem.Header);
+            var groupTitles = rootItem.ItemsSource!.Cast<TreeViewItem>().Select(item => item.Header?.ToString() ?? string.Empty).ToArray();
+            Assert.Equal(
+                [
+                    "Environment",
+                    "Text Editor",
+                    "Query Execution",
+                    "Query Results",
+                    "Object Explorer",
+                    "Designers",
+                    "Connection Dialog",
+                    "Output Window",
+                    "SQL Formatter"
+                ],
+                groupTitles);
+
+            // Opening Options again activates the same tab instead of opening a duplicate.
+            window.Commands["Options"].Execute(null);
+            Update(window);
+            Assert.Single(dock.VisibleDockables!.OfType<Document>(), doc => doc.Id == "options");
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void DLG010_03_ChangingSettingAppliesImmediatelyAndSurvivesRestart()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        settings.Reload();
+
+        var firstWindow = new MainWindow(settings: settings);
+        firstWindow.Show();
+        try
+        {
+            Assert.True(firstWindow.StatusBar.IsVisible);
+            firstWindow.Commands["Options"].Execute(null);
+            Update(firstWindow);
+
+            var view = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(FindDock(firstWindow).ActiveDockable).Content);
+            var showStatusBar = view.GetVisualDescendants().OfType<CheckBox>()
+                .Single(box => box.Name == $"Setting_{SettingsStore.ShowStatusBar.Key}");
+            Assert.True(showStatusBar.IsChecked);
+
+            // Reset menu item is disabled while at default value.
+            var gearButton = view.GetVisualDescendants().OfType<Button>()
+                .Single(button => button.Name == $"Gear_{SettingsStore.ShowStatusBar.Key}");
+            var resetItem = Assert.Single(Assert.IsType<MenuFlyout>(gearButton.Flyout).Items.OfType<MenuItem>());
+            Assert.False(resetItem.IsEnabled);
+
+            // Toggling takes effect immediately without pressing any OK button.
+            showStatusBar.IsChecked = false;
+            Update(firstWindow);
+            Assert.False(firstWindow.StatusBar.IsVisible);
+            Assert.True(resetItem.IsEnabled);
+        }
+        finally
+        {
+            firstWindow.Close();
+        }
+
+        // Simulate restart with a fresh SettingsStore reading the same settings.json.
+        var restartedSettings = new SettingsStore(paths, _ => { });
+        restartedSettings.Reload();
+        var secondWindow = new MainWindow(settings: restartedSettings);
+        secondWindow.Show();
+        try
+        {
+            Assert.False(secondWindow.StatusBar.IsVisible);
+            secondWindow.Commands["Options"].Execute(null);
+            Update(secondWindow);
+
+            var view = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(FindDock(secondWindow).ActiveDockable).Content);
+            var showStatusBar = view.GetVisualDescendants().OfType<CheckBox>()
+                .Single(box => box.Name == $"Setting_{SettingsStore.ShowStatusBar.Key}");
+            Assert.False(showStatusBar.IsChecked);
+
+            // Gear menu Reset property to default value restores default immediately.
+            var gearButton = view.GetVisualDescendants().OfType<Button>()
+                .Single(button => button.Name == $"Gear_{SettingsStore.ShowStatusBar.Key}");
+            var resetItem = Assert.Single(Assert.IsType<MenuFlyout>(gearButton.Flyout).Items.OfType<MenuItem>());
+            Assert.True(resetItem.IsEnabled);
+            resetItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Update(secondWindow);
+            Assert.True(showStatusBar.IsChecked);
+            Assert.True(secondWindow.StatusBar.IsVisible);
+            Assert.False(resetItem.IsEnabled);
+        }
+        finally
+        {
+            secondWindow.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG010_04_EditUserSettingsAsJsonUpdatesOptionsPageOnSave()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        settings.Reload();
+
+        var window = new MainWindow(settings: settings);
+        window.Show();
+        try
+        {
+            window.Commands["Options"].Execute(null);
+            Update(window);
+
+            var dock = FindDock(window);
+            var optionsTab = Assert.IsType<Document>(dock.ActiveDockable);
+            var optionsView = Assert.IsType<OptionsDocumentView>(optionsTab.Content);
+            var showStatusBar = optionsView.GetVisualDescendants().OfType<CheckBox>()
+                .Single(box => box.Name == $"Setting_{SettingsStore.ShowStatusBar.Key}");
+            Assert.True(showStatusBar.IsChecked);
+
+            optionsView.EditJsonButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Update(window);
+
+            var jsonTab = Assert.IsType<Document>(dock.ActiveDockable);
+            Assert.Equal("settings.json", jsonTab.Title);
+            var jsonEditor = Assert.IsType<SettingsJsonEditor>(jsonTab.Content);
+
+            jsonEditor.Text = """{"environment.showStatusBar": false}""";
+            Update(window);
+            Assert.True(jsonTab.IsModified);
+
+            Assert.True(await jsonEditor.SaveAsync());
+            Update(window);
+
+            Assert.False(jsonTab.IsModified);
+            Assert.False(window.StatusBar.IsVisible);
+            Assert.False(showStatusBar.IsChecked);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void DLG010_12_TypingFontInSearchBoxNarrowsTreeToFontsAndColors()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings);
+        window.Show();
+        try
+        {
+            window.Commands["Options"].Execute(null);
+            Update(window);
+
+            var view = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(FindDock(window).ActiveDockable).Content);
+            view.SearchBox.Text = "font";
+            Update(window);
+
+            var rootItem = Assert.Single(view.CategoryTree.ItemsSource!.Cast<TreeViewItem>());
+            var envItem = Assert.Single(rootItem.ItemsSource!.Cast<TreeViewItem>());
+            Assert.Equal("Environment", envItem.Header);
+            var fontsItem = Assert.Single(envItem.ItemsSource!.Cast<TreeViewItem>());
+            Assert.Equal("Fonts and Colors", fontsItem.Header);
+            Assert.Equal("Search results for 'font'", view.BreadcrumbText);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void DLG010_13_NoOptionsPageMentionsPowerShellCloudServicesOrCompanionTool()
+    {
+        var language = new Localizer(CultureInfo.GetCultureInfo("en-US"), viewResources: DesktopApp.AppStrings);
+        var forbidden = new[] { "powershell", "azure", "cloud", "ssms", "management studio", "data studio", "copilot" };
+
+        foreach (var category in OptionsCatalog.EnumerateAllCategories(OptionsCatalog.BuildDefault()))
+        {
+            var title = language[category.TitleKey];
+            AssertNoForbiddenTerms(title, category.Id, forbidden);
+
+            foreach (var setting in category.Settings)
+            {
+                AssertNoForbiddenTerms(language[setting.LabelKey], setting.Key, forbidden);
+                if (setting.DescriptionKey != null)
+                    AssertNoForbiddenTerms(language[setting.DescriptionKey], setting.Key, forbidden);
+                foreach (var choice in setting.Choices)
+                    AssertNoForbiddenTerms(language[choice.LabelKey], $"{setting.Key}:{choice.Value}", forbidden);
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public void DLG010_Shortcuts_CtrlEFocusesSearchAndEscReturnsToPreviousDocument()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings) { OpenDisconnectedNewQuery = true };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            window.Commands["NewQuery"].Execute(null);
+            Update(window);
+            var queryTab = Assert.IsType<Document>(dock.ActiveDockable);
+
+            window.Commands["Options"].Execute(null);
+            Update(window);
+            var optionsTab = Assert.IsType<Document>(dock.ActiveDockable);
+            var optionsView = Assert.IsType<OptionsDocumentView>(optionsTab.Content);
+
+            optionsView.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.E,
+                KeyModifiers = KeyModifiers.Control
+            });
+            Update(window);
+            Assert.True(optionsView.SearchBox.IsFocused);
+
+            optionsView.RaiseEvent(new KeyEventArgs
+            {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.Escape
+            });
+            Update(window);
+            Assert.Same(queryTab, dock.ActiveDockable);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static void AssertNoForbiddenTerms(string text, string context, string[] forbidden)
+    {
+        foreach (var term in forbidden)
+            Assert.DoesNotContain(term, text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static DocumentDock FindDock(MainWindow window) =>
+        (DocumentDock)((ShellDockFactory)window.GetVisualDescendants().OfType<DockControl>().Single().Factory!)
+            .FindDockable(window.GetVisualDescendants().OfType<DockControl>().Single().Layout!, d => d.Id == "documents")!;
+
+    private static void Update(Window window)
+    {
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+    }
+}

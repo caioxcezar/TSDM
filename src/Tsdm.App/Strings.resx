@@ -2394,4 +2394,356 @@
     <value>No</value>
     <comment>Cancel button in the Reset Window Layout dialog (SH-006).</comment>
   </data>
+  <data name="OptionsTabTitle" xml:space="preserve">
+    <value>Options</value>
+    <comment>Document tab title for Tools -&gt; Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSearchWatermark" xml:space="preserve">
+    <value>Search Settings</value>
+    <comment>Placeholder and accessible name for the Options search box (DLG-010).</comment>
+  </data>
+  <data name="OptionsFilterLabel" xml:space="preserve">
+    <value>Filter:</value>
+    <comment>Label for the Filter drop-down in Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsFilterAllSettings" xml:space="preserve">
+    <value>All Settings</value>
+    <comment>Filter option showing all settings in Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsFilterModified" xml:space="preserve">
+    <value>Modified</value>
+    <comment>Filter option showing only modified settings in Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsAppliesToLabel" xml:space="preserve">
+    <value>Applies to:</value>
+    <comment>Label for the Applies to drop-down in Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsAppliesToUser" xml:space="preserve">
+    <value>user</value>
+    <comment>Scope value in the Options Applies to drop-down (DLG-010).</comment>
+  </data>
+  <data name="OptionsEditJson" xml:space="preserve">
+    <value>Edit user settings as JSON</value>
+    <comment>Button in Options that opens settings.json in an editor tab (DLG-010).</comment>
+  </data>
+  <data name="OptionsOpenDocs" xml:space="preserve">
+    <value>Open settings documentation</value>
+    <comment>Link at the bottom-left of the Options tab (DLG-010).</comment>
+  </data>
+  <data name="OptionsCategoriesName" xml:space="preserve">
+    <value>Options categories</value>
+    <comment>Accessible name for the Options category tree (DLG-010).</comment>
+  </data>
+  <data name="OptionsAllSettings" xml:space="preserve">
+    <value>All Settings</value>
+    <comment>Root node in the Options category tree (DLG-010).</comment>
+  </data>
+  <data name="OptionsGroupEnvironment" xml:space="preserve">
+    <value>Environment</value>
+    <comment>Top-level Options tree group (DLG-010).</comment>
+  </data>
+  <data name="OptionsGroupTextEditor" xml:space="preserve">
+    <value>Text Editor</value>
+    <comment>Top-level Options tree group (DLG-010).</comment>
+  </data>
+  <data name="OptionsGroupQueryExecution" xml:space="preserve">
+    <value>Query Execution</value>
+    <comment>Top-level Options tree group (DLG-010).</comment>
+  </data>
+  <data name="OptionsGroupQueryResults" xml:space="preserve">
+    <value>Query Results</value>
+    <comment>Top-level Options tree group (DLG-010).</comment>
+  </data>
+  <data name="OptionsGroupObjectExplorer" xml:space="preserve">
+    <value>Object Explorer</value>
+    <comment>Top-level Options tree group (DLG-010).</comment>
+  </data>
+  <data name="OptionsGroupDesigners" xml:space="preserve">
+    <value>Designers</value>
+    <comment>Top-level Options tree group (DLG-010).</comment>
+  </data>
+  <data name="OptionsGroupConnectionDialog" xml:space="preserve">
+    <value>Connection Dialog</value>
+    <comment>Top-level Options tree group (DLG-010).</comment>
+  </data>
+  <data name="OptionsGroupOutputWindow" xml:space="preserve">
+    <value>Output Window</value>
+    <comment>Top-level Options tree group (DLG-010).</comment>
+  </data>
+  <data name="OptionsGroupSqlFormatter" xml:space="preserve">
+    <value>SQL Formatter</value>
+    <comment>Top-level Options tree group (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageStartup" xml:space="preserve">
+    <value>Startup</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageVisualExperience" xml:space="preserve">
+    <value>Visual Experience</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageAutoRecover" xml:space="preserve">
+    <value>AutoRecover</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageDocuments" xml:space="preserve">
+    <value>Documents</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageFontsAndColors" xml:space="preserve">
+    <value>Fonts and Colors</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageKeyboard" xml:space="preserve">
+    <value>Keyboard</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageTabs" xml:space="preserve">
+    <value>Tabs</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageWindows" xml:space="preserve">
+    <value>Windows</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageTransactSql" xml:space="preserve">
+    <value>Transact-SQL</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageScrollBars" xml:space="preserve">
+    <value>Scroll Bars</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageIntelliSense" xml:space="preserve">
+    <value>IntelliSense</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageEditorTabAndStatusBar" xml:space="preserve">
+    <value>Editor Tab and Status Bar</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageFileDefaults" xml:space="preserve">
+    <value>File defaults</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageAdvanced" xml:space="preserve">
+    <value>Advanced</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageAnsi" xml:space="preserve">
+    <value>ANSI</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageResultsToGrid" xml:space="preserve">
+    <value>Results to Grid</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageResultsToText" xml:space="preserve">
+    <value>Results to Text</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageMultiserverResults" xml:space="preserve">
+    <value>Multiserver Results</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageCommands" xml:space="preserve">
+    <value>Commands</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageScripting" xml:space="preserve">
+    <value>Scripting</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageTableOptions" xml:space="preserve">
+    <value>Table Options</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageAlignment" xml:space="preserve">
+    <value>Alignment</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageFormatting" xml:space="preserve">
+    <value>Formatting</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageIndentation" xml:space="preserve">
+    <value>Indentation</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageMultiline" xml:space="preserve">
+    <value>Multiline</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageNewLine" xml:space="preserve">
+    <value>New Line</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageSpacing" xml:space="preserve">
+    <value>Spacing</value>
+    <comment>Options subcategory title (DLG-010).</comment>
+  </data>
+  <data name="OptionsSearchResultsHeading" xml:space="preserve">
+    <value>Search results for '{0}'</value>
+    <comment>Heading in the Options right pane when searching (DLG-010). {0} is the search query.</comment>
+  </data>
+  <data name="OptionsNoMatchingSettings" xml:space="preserve">
+    <value>No settings match the current search or filter.</value>
+    <comment>Empty state message in Options when search/filter yields no results (DLG-010).</comment>
+  </data>
+  <data name="OptionsNoSettingsOnPage" xml:space="preserve">
+    <value>No configurable settings are registered on this page yet.</value>
+    <comment>Placeholder message for Options categories whose dedicated pages land in follow-up issues (DLG-010).</comment>
+  </data>
+  <data name="OptionsResetPropertyToDefault" xml:space="preserve">
+    <value>Reset property to default value</value>
+    <comment>Menu item in the per-setting gear menu in Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingActions" xml:space="preserve">
+    <value>Setting actions for {0}</value>
+    <comment>Accessible name for a setting row's gear button in Options (DLG-010). {0} is the setting label.</comment>
+  </data>
+  <data name="OptionsResetAllSettings" xml:space="preserve">
+    <value>Reset All Settings</value>
+    <comment>Button at the bottom of Environment -&gt; General to reset all user settings (DLG-010).</comment>
+  </data>
+  <data name="OptionsResetAllConfirm" xml:space="preserve">
+    <value>Are you sure you want to reset all settings to their defaults? This deletes your user settings file.</value>
+    <comment>Confirmation prompt for Reset All Settings in Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingShowStatusBar" xml:space="preserve">
+    <value>Show status bar</value>
+    <comment>Environment -&gt; General setting label (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingShowStatusBarDescription" xml:space="preserve">
+    <value>Displays the status bar at the bottom of the window.</value>
+    <comment>Environment -&gt; General setting description (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingAutoHideActiveOnly" xml:space="preserve">
+    <value>Auto Hide button affects active tool window only</value>
+    <comment>Environment -&gt; General setting label (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingAutoHideActiveOnlyDescription" xml:space="preserve">
+    <value>When enabled, Auto Hide pins or unpins only the active tool window instead of its entire tab group.</value>
+    <comment>Environment -&gt; General setting description (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingStartup" xml:space="preserve">
+    <value>On startup, open</value>
+    <comment>Environment -&gt; General -&gt; Startup setting label (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingStartupDescription" xml:space="preserve">
+    <value>Choose what TSDM opens automatically when the application starts.</value>
+    <comment>Environment -&gt; General -&gt; Startup setting description (DLG-010).</comment>
+  </data>
+  <data name="OptionsStartupOpenObjectExplorer" xml:space="preserve">
+    <value>Open Object Explorer</value>
+    <comment>Startup option choice (DLG-010).</comment>
+  </data>
+  <data name="OptionsStartupOpenNewQueryWindow" xml:space="preserve">
+    <value>Open Query Window</value>
+    <comment>Startup option choice (DLG-010).</comment>
+  </data>
+  <data name="OptionsStartupOpenObjectExplorerAndQueryWindow" xml:space="preserve">
+    <value>Open Object Explorer and Query Window</value>
+    <comment>Startup option choice (DLG-010).</comment>
+  </data>
+  <data name="OptionsStartupOpenObjectExplorerAndActivityMonitor" xml:space="preserve">
+    <value>Open Object Explorer and Activity Monitor</value>
+    <comment>Startup option choice (DLG-010).</comment>
+  </data>
+  <data name="OptionsStartupEmptyEnvironment" xml:space="preserve">
+    <value>Open empty environment</value>
+    <comment>Startup option choice (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingInsertNewTabsToRight" xml:space="preserve">
+    <value>Insert new tabs to the right of existing tabs</value>
+    <comment>Environment -&gt; Tabs setting label (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingInsertNewTabsToRightDescription" xml:space="preserve">
+    <value>Places newly opened document tabs at the right end of the tab strip instead of the left.</value>
+    <comment>Environment -&gt; Tabs setting description (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingShowWhitespace" xml:space="preserve">
+    <value>Show whitespace</value>
+    <comment>Text Editor -&gt; General setting label (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingShowWhitespaceDescription" xml:space="preserve">
+    <value>Displays spaces and tabs as visible markers in text editors.</value>
+    <comment>Text Editor -&gt; General setting description (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingLineNumbers" xml:space="preserve">
+    <value>Line numbers</value>
+    <comment>Text Editor -&gt; Transact-SQL -&gt; General setting label (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingLineNumbersDescription" xml:space="preserve">
+    <value>Displays line numbers in the left margin of SQL editors.</value>
+    <comment>Text Editor -&gt; Transact-SQL -&gt; General setting description (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingWordWrap" xml:space="preserve">
+    <value>Word wrap</value>
+    <comment>Text Editor -&gt; Transact-SQL -&gt; General setting label (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingWordWrapDescription" xml:space="preserve">
+    <value>Wraps long lines in SQL editors so they fit within the viewport.</value>
+    <comment>Text Editor -&gt; Transact-SQL -&gt; General setting description (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingShowCompletionTime" xml:space="preserve">
+    <value>Show completion time</value>
+    <comment>Query Results -&gt; General setting label (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingShowCompletionTimeDescription" xml:space="preserve">
+    <value>Appends the completion timestamp to the Messages tab after query execution.</value>
+    <comment>Query Results -&gt; General setting description (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingSuppressProviderHeaders" xml:space="preserve">
+    <value>Suppress provider message headers</value>
+    <comment>Query Results -&gt; General setting label (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingSuppressProviderHeadersDescription" xml:space="preserve">
+    <value>Hides the SQL client provider prefix on diagnostic messages.</value>
+    <comment>Query Results -&gt; General setting description (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingDisplayJsonAsHyperlink" xml:space="preserve">
+    <value>Display JSON as hyperlink</value>
+    <comment>Query Results -&gt; Results to Grid setting label (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingDisplayJsonAsHyperlinkDescription" xml:space="preserve">
+    <value>Display JSON in text columns as a hyperlink that will open in a new editor when clicked.</value>
+    <comment>Query Results -&gt; Results to Grid setting description (DLG-010).</comment>
+  </data>
+  <data name="OptionsInvalidBoolean" xml:space="preserve">
+    <value>Expected a true or false value.</value>
+    <comment>Inline validation error for a boolean option (DLG-010).</comment>
+  </data>
+  <data name="OptionsInvalidInteger" xml:space="preserve">
+    <value>Enter a whole number.</value>
+    <comment>Inline validation error for an integer option (DLG-010).</comment>
+  </data>
+  <data name="OptionsIntegerOutOfRange" xml:space="preserve">
+    <value>Enter a value between {0} and {1}.</value>
+    <comment>Inline validation error for an out-of-range integer option (DLG-010). {0} is min and {1} is max.</comment>
+  </data>
+  <data name="OptionsInvalidChoice" xml:space="preserve">
+    <value>Select a valid option from the list.</value>
+    <comment>Inline validation error for a choice option (DLG-010).</comment>
+  </data>
+  <data name="OptionsInvalidText" xml:space="preserve">
+    <value>Enter a valid text value.</value>
+    <comment>Inline validation error for a text option (DLG-010).</comment>
+  </data>
+  <data name="SettingsJsonEditorName" xml:space="preserve">
+    <value>User settings JSON editor</value>
+    <comment>Accessible name for the settings.json editor tab (DLG-010).</comment>
+  </data>
+  <data name="OptionsJsonInvalidMessage" xml:space="preserve">
+    <value>The settings file must be a valid JSON object without duplicate keys.</value>
+    <comment>Error dialog message when saving invalid settings.json (DLG-010).</comment>
+  </data>
+  <data name="OptionsJsonSaveFailed" xml:space="preserve">
+    <value>TSDM could not save the user settings file.</value>
+    <comment>Error dialog message when saving settings.json fails due to I/O error (DLG-010).</comment>
+  </data>
 </root>
