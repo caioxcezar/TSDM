@@ -678,6 +678,249 @@ public class OptionsDocumentTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task DLG010_05_ChangingSelectTopRowsTo500UpdatesTableContextMenuLabelAndGeneratedScript()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings) { OpenDisconnectedNewQuery = true };
+        window.Show();
+        try
+        {
+            var (serverRoot, _) = window.Explorer.ConnectServer(new FakeTableExplorerConnection());
+            var databases = serverRoot.Children[0];
+            await window.Explorer.RefreshNodeAsync(databases);
+            Update(window);
+            var sales = Assert.Single(databases.Children, c => c.Text == "Sales");
+            await window.Explorer.RefreshNodeAsync(sales);
+            Update(window);
+            var tables = Assert.Single(sales.Children, c => c.Text == "Tables");
+            await window.Explorer.RefreshNodeAsync(tables);
+            Update(window);
+            var customers = Assert.Single(tables.Children, c => c.Text == "dbo.Customers");
+            await window.Explorer.RefreshNodeAsync(customers);
+            Update(window);
+            var columns = Assert.Single(customers.Children, c => c.FolderKind == ObjectExplorerFolderKind.Columns);
+            await window.Explorer.RefreshNodeAsync(columns);
+            Update(window);
+
+            window.Explorer.SelectedNode = customers;
+            Update(window);
+
+            var explorerView = window.GetVisualDescendants().OfType<ObjectExplorerView>().Single();
+            var defaultMenuItems = explorerView.BuildNodeContextMenuItems(customers).OfType<MenuItem>().ToArray();
+            var defaultSelectItem = Assert.Single(defaultMenuItems, item => item.Name == "ObjectExplorerSelectTopRows");
+            Assert.Equal("Select Top 1000 Rows", defaultSelectItem.Header);
+
+            // Change "Value for Select Top <n> Rows command" to 500 in Options.
+            window.Commands["Options"].Execute(null);
+            Update(window);
+            var dock = FindDock(window);
+            var optionsView = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(dock.ActiveDockable).Content);
+            optionsView.SelectCategory(OptionsCatalog.ObjectExplorerCommandsTableAndViewId);
+            Update(window);
+
+            var selectTopBox = optionsView.GetVisualDescendants().OfType<TextBox>()
+                .Single(box => box.Name == $"Setting_{SettingsStore.ObjectExplorerSelectTopRows.Key}");
+            Assert.Equal("1000", selectTopBox.Text);
+            selectTopBox.Text = "500";
+            Update(window);
+
+            var updatedMenuItems = explorerView.BuildNodeContextMenuItems(customers).OfType<MenuItem>().ToArray();
+            var updatedSelectItem = Assert.Single(updatedMenuItems, item => item.Name == "ObjectExplorerSelectTopRows");
+            Assert.Equal("Select Top 500 Rows", updatedSelectItem.Header);
+
+            // Executing Select Top 500 Rows opens a query editor with SELECT TOP (500) and the table's columns.
+            updatedSelectItem.Command!.Execute(null);
+            Update(window);
+
+            var queryTab = Assert.IsType<Document>(dock.ActiveDockable);
+            var queryView = Assert.IsType<QueryDocumentView>(queryTab.Content);
+            Assert.Contains("SELECT TOP (500) [CustomerId]", queryView.Editor.Text, StringComparison.Ordinal);
+            Assert.Contains(",[Name]", queryView.Editor.Text, StringComparison.Ordinal);
+            Assert.Contains("FROM [Sales].[dbo].[Customers]", queryView.Editor.Text, StringComparison.Ordinal);
+
+            // Setting the value to 0 changes the menu label to "Select All Rows" and omits TOP.
+            settings.Set(SettingsStore.ObjectExplorerSelectTopRows, 0);
+            Update(window);
+            var allRowsMenuItems = explorerView.BuildNodeContextMenuItems(customers).OfType<MenuItem>().ToArray();
+            var allRowsItem = Assert.Single(allRowsMenuItems, item => item.Name == "ObjectExplorerSelectTopRows");
+            Assert.Equal("Select All Rows", allRowsItem.Header);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void DLG010_10_ObjectExplorerScriptingPageListsDocumentedOptionsAndDefaults()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings);
+        window.Show();
+        try
+        {
+            window.Commands["Options"].Execute(null);
+            Update(window);
+
+            var optionsView = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(FindDock(window).ActiveDockable).Content);
+            optionsView.SelectCategory(OptionsCatalog.ObjectExplorerScriptingId);
+            Update(window);
+
+            var checkBoxes = optionsView.GetVisualDescendants().OfType<CheckBox>().ToDictionary(c => c.Name!, c => c);
+            foreach (var setting in ScriptingSettings.Settings)
+            {
+                var box = Assert.Contains($"Setting_{setting.Key}", checkBoxes);
+                Assert.Equal(setting.DefaultValue, box.IsChecked);
+            }
+
+            var matchSource = Assert.Contains($"Setting_{SettingsStore.ScriptingMatchSourceVersion.Key}", checkBoxes);
+            Assert.True(matchSource.IsChecked);
+            Assert.False(matchSource.IsEnabled);
+
+            var engineType = optionsView.GetVisualDescendants().OfType<ComboBox>()
+                .Single(c => c.Name == $"Setting_{SettingsStore.ScriptingDatabaseEngineType.Key}");
+            Assert.False(engineType.IsEnabled);
+
+            // Toggling options in the UI immediately updates ScriptingSettings.FromSettings.
+            checkBoxes["Setting_objectExplorer.scripting.scriptIndexes"].IsChecked = true;
+            checkBoxes["Setting_objectExplorer.scripting.scriptUseDatabase"].IsChecked = false;
+            Update(window);
+
+            var effective = ScriptingSettings.FromSettings(settings);
+            Assert.True(effective.ScriptIndexes);
+            Assert.False(effective.ScriptUseDatabase);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void DLG010_DesignersAndOutputWindowPagesRenderAndPersistSettings()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings);
+        window.Show();
+        try
+        {
+            window.Commands["Options"].Execute(null);
+            Update(window);
+
+            var optionsView = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(FindDock(window).ActiveDockable).Content);
+
+            optionsView.SelectCategory(OptionsCatalog.DesignersTableOptionsId);
+            Update(window);
+
+            var overrideBox = optionsView.GetVisualDescendants().OfType<CheckBox>()
+                .Single(b => b.Name == $"Setting_{SettingsStore.DesignerOverrideConnectionTimeout.Key}");
+            var timeoutBox = optionsView.GetVisualDescendants().OfType<TextBox>()
+                .Single(b => b.Name == $"Setting_{SettingsStore.DesignerTransactionTimeoutSeconds.Key}");
+            Assert.True(overrideBox.IsChecked);
+            Assert.Equal("30", timeoutBox.Text);
+            Assert.True(timeoutBox.IsEnabled);
+
+            overrideBox.IsChecked = false;
+            Update(window);
+            Assert.False(timeoutBox.IsEnabled);
+            Assert.False(settings.Get(SettingsStore.DesignerOverrideConnectionTimeout));
+
+            optionsView.SelectCategory(OptionsCatalog.OutputWindowId);
+            Update(window);
+
+            var oeLogBox = optionsView.GetVisualDescendants().OfType<CheckBox>()
+                .Single(b => b.Name == $"Setting_{SettingsStore.OutputWindowObjectExplorer.Key}");
+            var sqlClientBox = optionsView.GetVisualDescendants().OfType<CheckBox>()
+                .Single(b => b.Name == $"Setting_{SettingsStore.OutputWindowSqlClient.Key}");
+            var metadataCombo = optionsView.GetVisualDescendants().OfType<ComboBox>()
+                .Single(c => c.Name == $"Setting_{SettingsStore.OutputWindowMetadataQueries.Key}");
+
+            Assert.True(oeLogBox.IsChecked);
+            Assert.False(sqlClientBox.IsChecked);
+            Assert.Equal("None", metadataCombo.SelectedItem?.ToString());
+
+            sqlClientBox.IsChecked = true;
+            metadataCombo.SelectedIndex = 4; // Information
+            Update(window);
+
+            Assert.True(settings.Get(SettingsStore.OutputWindowSqlClient));
+            Assert.Equal(OutputLogLevelOption.Information, settings.Get(SettingsStore.OutputWindowMetadataQueries));
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private sealed class FakeTableExplorerConnection : IObjectExplorerConnection
+    {
+        public ConnectionProfile Profile { get; } = new("srv01", "sa");
+
+        public ServerFacts Facts { get; } = new("srv01", "16.0.4135", "sa");
+
+        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(Facts);
+
+        public Task LoadChildrenAsync(
+            ObjectExplorerNode node,
+            Action<ObjectExplorerNodeDescriptor> onChild,
+            CancellationToken cancellationToken)
+        {
+            IReadOnlyList<ObjectExplorerNodeDescriptor> result = node.FolderKind switch
+            {
+                ObjectExplorerFolderKind.Databases =>
+                [
+                    new ObjectExplorerNodeDescriptor(
+                        "Db:Sales",
+                        "Sales",
+                        ObjectExplorerNodeKind.Database,
+                        ObjectExplorerFolderKind.Database,
+                        HasLazyChildren: true,
+                        DatabaseName: "Sales")
+                ],
+                ObjectExplorerFolderKind.Database =>
+                [
+                    new ObjectExplorerNodeDescriptor(
+                        "Folder:Tables",
+                        "Tables",
+                        ObjectExplorerNodeKind.Folder,
+                        ObjectExplorerFolderKind.Tables,
+                        HasLazyChildren: true,
+                        DatabaseName: node.DatabaseName)
+                ],
+                ObjectExplorerFolderKind.Tables =>
+                [
+                    ObjectExplorerTablesAndViews.CreateTableNode(
+                        node.DatabaseName!,
+                        new TableCatalogEntry("dbo", "Customers", 101, IsMsShipped: false))
+                ],
+                ObjectExplorerFolderKind.Table =>
+                    ObjectExplorerTablesAndViews.CreateTableChildFolders(node.DatabaseName!, node.SchemaName, node.ObjectName, node.ObjectId),
+                ObjectExplorerFolderKind.Columns =>
+                [
+                    new ObjectExplorerNodeDescriptor("Col:CustomerId", "CustomerId (PK, int, not null)", ObjectExplorerNodeKind.Column, DatabaseName: node.DatabaseName, SchemaName: node.SchemaName, ObjectName: "CustomerId"),
+                    new ObjectExplorerNodeDescriptor("Col:Name", "Name (nvarchar(100), not null)", ObjectExplorerNodeKind.Column, DatabaseName: node.DatabaseName, SchemaName: node.SchemaName, ObjectName: "Name")
+                ],
+                _ => []
+            };
+            foreach (var item in result)
+                onChild(item);
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     private static void AssertNoForbiddenTerms(string text, string context, string[] forbidden)
     {
         foreach (var term in forbidden)

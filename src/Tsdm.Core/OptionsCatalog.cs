@@ -273,7 +273,32 @@ public static class OptionsCatalog
     public const string EnvironmentKeyboardId = "environment.keyboard";
     public const string EnvironmentTabsId = "environment.tabs";
     public const string EnvironmentWindowsId = "environment.windows";
+    public const string ObjectExplorerId = "objectExplorer";
+    public const string ObjectExplorerGeneralId = "objectExplorer.general";
+    public const string ObjectExplorerCommandsId = "objectExplorer.commands";
+    public const string ObjectExplorerCommandsDragDropId = "objectExplorer.commands.dragDrop";
+    public const string ObjectExplorerCommandsRenameId = "objectExplorer.commands.renameOptions";
+    public const string ObjectExplorerCommandsTableAndViewId = "objectExplorer.commands.tableAndViewOptions";
+    public const string ObjectExplorerCommandsTaskDialogsId = "objectExplorer.commands.taskDialogs";
+    public const string ObjectExplorerScriptingId = "objectExplorer.scripting";
+    public const string ObjectExplorerScriptingGeneralId = "objectExplorer.scripting.general";
+    public const string ObjectExplorerScriptingObjectId = "objectExplorer.scripting.object";
+    public const string ObjectExplorerScriptingTableAndViewId = "objectExplorer.scripting.tableAndView";
+    public const string ObjectExplorerScriptingVersionId = "objectExplorer.scripting.version";
+    public const string DesignersId = "designers";
+    public const string DesignersTableOptionsId = "designers.tableOptions";
     public const string ConnectionDialogId = "connectionDialog";
+    public const string OutputWindowId = "outputWindow";
+
+    private static readonly OptionsChoiceOption[] OutputLogLevelChoices =
+    [
+        new(nameof(OutputLogLevelOption.None), "OptionsOutputLevelNone"),
+        new(nameof(OutputLogLevelOption.Critical), "OptionsOutputLevelCritical"),
+        new(nameof(OutputLogLevelOption.Error), "OptionsOutputLevelError"),
+        new(nameof(OutputLogLevelOption.Warning), "OptionsOutputLevelWarning"),
+        new(nameof(OutputLogLevelOption.Information), "OptionsOutputLevelInformation"),
+        new(nameof(OutputLogLevelOption.Verbose), "OptionsOutputLevelVerbose")
+    ];
 
     private static readonly string[] DefaultThemeNames = ["Light", "Dark"];
 
@@ -608,18 +633,307 @@ public static class OptionsCatalog
                         new OptionsCategory("queryResults.multiserver", "OptionsPageMultiserverResults")
                     ]),
                 new OptionsCategory(
-                    "objectExplorer",
+                    ObjectExplorerId,
                     "OptionsGroupObjectExplorer",
                     [
-                        new OptionsCategory("objectExplorer.general", "OptionsPageGeneral"),
-                        new OptionsCategory("objectExplorer.commands", "OptionsPageCommands"),
-                        new OptionsCategory("objectExplorer.scripting", "OptionsPageScripting")
+                        new OptionsCategory(
+                            ObjectExplorerGeneralId,
+                            "OptionsPageGeneral",
+                            settings:
+                            [
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.ObjectExplorerGroupBySchema,
+                                    "OptionsSettingOeGroupBySchema",
+                                    "OptionsSettingOeGroupBySchemaDescription"),
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.ObjectExplorerHideSystemObjects,
+                                    "OptionsSettingOeHideSystemObjects",
+                                    "OptionsSettingOeHideSystemObjectsDescription")
+                            ]),
+                        new OptionsCategory(
+                            ObjectExplorerCommandsId,
+                            "OptionsPageCommands",
+                            [
+                                new OptionsCategory(
+                                    ObjectExplorerCommandsDragDropId,
+                                    "OptionsPageOeDragDrop",
+                                    settings:
+                                    [
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.ObjectExplorerDragPrependSchema,
+                                            "OptionsSettingOeDragPrependSchema",
+                                            "OptionsSettingOeDragPrependSchemaDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.ObjectExplorerDragSurroundBrackets,
+                                            "OptionsSettingOeDragSurroundBrackets",
+                                            "OptionsSettingOeDragSurroundBracketsDescription")
+                                    ]),
+                                new OptionsCategory(
+                                    ObjectExplorerCommandsRenameId,
+                                    "OptionsPageOeRenameOptions",
+                                    settings:
+                                    [
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.ObjectExplorerPromptRenameSchemaObjects,
+                                            "OptionsSettingOePromptRenameSchemaObjects",
+                                            "OptionsSettingOePromptRenameSchemaObjectsDescription")
+                                    ]),
+                                new OptionsCategory(
+                                    ObjectExplorerCommandsTableAndViewId,
+                                    "OptionsPageOeTableAndViewOptions",
+                                    settings:
+                                    [
+                                        OptionsSettingDescriptor.Integer(
+                                            SettingsStore.ObjectExplorerEditTopRows,
+                                            "OptionsSettingOeEditTopRows",
+                                            0,
+                                            ObjectExplorerCommands.MaxTopRowsLimit,
+                                            "OptionsSettingOeEditTopRowsDescription"),
+                                        OptionsSettingDescriptor.Integer(
+                                            SettingsStore.ObjectExplorerSelectTopRows,
+                                            "OptionsSettingOeSelectTopRows",
+                                            0,
+                                            ObjectExplorerCommands.MaxTopRowsLimit,
+                                            "OptionsSettingOeSelectTopRowsDescription")
+                                    ]),
+                                new OptionsCategory(
+                                    ObjectExplorerCommandsTaskDialogsId,
+                                    "OptionsPageOeTaskDialogs",
+                                    settings:
+                                    [
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.ObjectExplorerRememberTaskDialogPosition,
+                                            "OptionsSettingOeRememberTaskDialogPosition",
+                                            "OptionsSettingOeRememberTaskDialogPositionDescription")
+                                    ])
+                            ]),
+                        new OptionsCategory(
+                            ObjectExplorerScriptingId,
+                            "OptionsPageScripting",
+                            [
+                                new OptionsCategory(
+                                    ObjectExplorerScriptingGeneralId,
+                                    "OptionsPageOeScriptingGeneral",
+                                    settings:
+                                    [
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("delimitStatements"),
+                                            "OptionsSettingScriptDelimitStatements",
+                                            "OptionsSettingScriptDelimitStatementsDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("includeHeaders"),
+                                            "OptionsSettingScriptIncludeHeaders",
+                                            "OptionsSettingScriptIncludeHeadersDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("includeVarDecimal"),
+                                            "OptionsSettingScriptIncludeVarDecimal",
+                                            "OptionsSettingScriptIncludeVarDecimalDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("includeScriptingParametersHeader"),
+                                            "OptionsSettingScriptIncludeParametersHeader",
+                                            "OptionsSettingScriptIncludeParametersHeaderDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptChangeTracking"),
+                                            "OptionsSettingScriptChangeTracking",
+                                            "OptionsSettingScriptChangeTrackingDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptFullTextCatalogs"),
+                                            "OptionsSettingScriptFullTextCatalogs",
+                                            "OptionsSettingScriptFullTextCatalogsDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptUseDatabase"),
+                                            "OptionsSettingScriptUseDatabase",
+                                            "OptionsSettingScriptUseDatabaseDescription")
+                                    ]),
+                                new OptionsCategory(
+                                    ObjectExplorerScriptingObjectId,
+                                    "OptionsPageOeScriptingObject",
+                                    settings:
+                                    [
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("checkObjectExistence"),
+                                            "OptionsSettingScriptCheckObjectExistence",
+                                            "OptionsSettingScriptCheckObjectExistenceDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptDependentObjects"),
+                                            "OptionsSettingScriptDependentObjects",
+                                            "OptionsSettingScriptDependentObjectsDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("schemaQualify"),
+                                            "OptionsSettingScriptSchemaQualify",
+                                            "OptionsSettingScriptSchemaQualifyDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptDataCompression"),
+                                            "OptionsSettingScriptDataCompression",
+                                            "OptionsSettingScriptDataCompressionDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptExtendedProperties"),
+                                            "OptionsSettingScriptExtendedProperties",
+                                            "OptionsSettingScriptExtendedPropertiesDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptOwner"),
+                                            "OptionsSettingScriptOwner",
+                                            "OptionsSettingScriptOwnerDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptPermissions"),
+                                            "OptionsSettingScriptPermissions",
+                                            "OptionsSettingScriptPermissionsDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptXmlCompression"),
+                                            "OptionsSettingScriptXmlCompression",
+                                            "OptionsSettingScriptXmlCompressionDescription")
+                                    ]),
+                                new OptionsCategory(
+                                    ObjectExplorerScriptingTableAndViewId,
+                                    "OptionsPageOeScriptingTableAndView",
+                                    settings:
+                                    [
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("convertUserDefinedTypesToBaseTypes"),
+                                            "OptionsSettingScriptConvertUdt",
+                                            "OptionsSettingScriptConvertUdtDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("generateAnsiPadding"),
+                                            "OptionsSettingScriptGenerateAnsiPadding",
+                                            "OptionsSettingScriptGenerateAnsiPaddingDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("includeCollation"),
+                                            "OptionsSettingScriptIncludeCollation",
+                                            "OptionsSettingScriptIncludeCollationDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("includeDriSystemNames"),
+                                            "OptionsSettingScriptIncludeDriSystemNames",
+                                            "OptionsSettingScriptIncludeDriSystemNamesDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("includeIdentity"),
+                                            "OptionsSettingScriptIncludeIdentity",
+                                            "OptionsSettingScriptIncludeIdentityDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("schemaQualifyForeignKeyReferences"),
+                                            "OptionsSettingScriptSchemaQualifyFk",
+                                            "OptionsSettingScriptSchemaQualifyFkDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptBoundDefaultsAndRules"),
+                                            "OptionsSettingScriptBoundDefaultsAndRules",
+                                            "OptionsSettingScriptBoundDefaultsAndRulesDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptCheckConstraints"),
+                                            "OptionsSettingScriptCheckConstraints",
+                                            "OptionsSettingScriptCheckConstraintsDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptDefaults"),
+                                            "OptionsSettingScriptDefaults",
+                                            "OptionsSettingScriptDefaultsDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptFileGroups"),
+                                            "OptionsSettingScriptFileGroups",
+                                            "OptionsSettingScriptFileGroupsDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptForeignKeys"),
+                                            "OptionsSettingScriptForeignKeys",
+                                            "OptionsSettingScriptForeignKeysDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptFullTextIndexes"),
+                                            "OptionsSettingScriptFullTextIndexes",
+                                            "OptionsSettingScriptFullTextIndexesDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptIndexes"),
+                                            "OptionsSettingScriptIndexes",
+                                            "OptionsSettingScriptIndexesDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptPartitionSchemes"),
+                                            "OptionsSettingScriptPartitionSchemes",
+                                            "OptionsSettingScriptPartitionSchemesDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptPrimaryKeys"),
+                                            "OptionsSettingScriptPrimaryKeys",
+                                            "OptionsSettingScriptPrimaryKeysDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptStatistics"),
+                                            "OptionsSettingScriptStatistics",
+                                            "OptionsSettingScriptStatisticsDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptTriggers"),
+                                            "OptionsSettingScriptTriggers",
+                                            "OptionsSettingScriptTriggersDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptUniqueKeys"),
+                                            "OptionsSettingScriptUniqueKeys",
+                                            "OptionsSettingScriptUniqueKeysDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            ScriptingSettings.SettingFor("scriptViewColumns"),
+                                            "OptionsSettingScriptViewColumns",
+                                            "OptionsSettingScriptViewColumnsDescription")
+                                    ]),
+                                new OptionsCategory(
+                                    ObjectExplorerScriptingVersionId,
+                                    "OptionsPageOeScriptingVersion",
+                                    settings:
+                                    [
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.ScriptingMatchSourceVersion,
+                                            "OptionsSettingScriptMatchSourceVersion",
+                                            "OptionsSettingScriptMatchSourceVersionDescription",
+                                            isEnabled: _ => false),
+                                        OptionsSettingDescriptor.StringChoice(
+                                            SettingsStore.ScriptingDatabaseEngineType,
+                                            "OptionsSettingScriptEngineType",
+                                            [new OptionsChoiceOption("Standalone SQL Server", null)],
+                                            "OptionsSettingScriptEngineTypeDescription",
+                                            isIndented: true,
+                                            isEnabled: _ => false),
+                                        OptionsSettingDescriptor.StringChoice(
+                                            SettingsStore.ScriptingDatabaseEngineEdition,
+                                            "OptionsSettingScriptEngineEdition",
+                                            [new OptionsChoiceOption("SQL Server Standard Edition", null)],
+                                            "OptionsSettingScriptEngineEditionDescription",
+                                            isIndented: true,
+                                            isEnabled: _ => false),
+                                        OptionsSettingDescriptor.StringChoice(
+                                            SettingsStore.ScriptingServerVersion,
+                                            "OptionsSettingScriptServerVersion",
+                                            [new OptionsChoiceOption("SQL Server 2025", null)],
+                                            "OptionsSettingScriptServerVersionDescription",
+                                            isIndented: true,
+                                            isEnabled: _ => false)
+                                    ])
+                            ])
                     ]),
                 new OptionsCategory(
-                    "designers",
+                    DesignersId,
                     "OptionsGroupDesigners",
                     [
-                        new OptionsCategory("designers.tableOptions", "OptionsPageTableOptions")
+                        new OptionsCategory(
+                            DesignersTableOptionsId,
+                            "OptionsPageTableOptions",
+                            settings:
+                            [
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.DesignerOverrideConnectionTimeout,
+                                    "OptionsSettingDesignerOverrideTimeout"),
+                                OptionsSettingDescriptor.Integer(
+                                    SettingsStore.DesignerTransactionTimeoutSeconds,
+                                    "OptionsSettingDesignerTransactionTimeout",
+                                    0,
+                                    65535,
+                                    isIndented: true,
+                                    isEnabled: store => store.Get(SettingsStore.DesignerOverrideConnectionTimeout)),
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.DesignerAutoGenerateChangeScripts,
+                                    "OptionsSettingDesignerAutoGenerateChangeScripts"),
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.DesignerWarnOnNullPrimaryKeys,
+                                    "OptionsSettingDesignerWarnNullPk"),
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.DesignerWarnAboutDifferenceDetection,
+                                    "OptionsSettingDesignerWarnDifferenceDetection"),
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.DesignerWarnAboutTablesAffected,
+                                    "OptionsSettingDesignerWarnTablesAffected"),
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.DesignerPreventSavingChangesRequiringTableRecreation,
+                                    "OptionsSettingDesignerPreventTableRecreation")
+                            ])
                     ]),
                 new OptionsCategory(
                     ConnectionDialogId,
@@ -646,7 +960,34 @@ public static class OptionsCatalog
                             SettingsStore.AutoSelectMostRecentConnection,
                             "OptionsSettingAutoSelectMostRecent")
                     ]),
-                new OptionsCategory("outputWindow", "OptionsGroupOutputWindow"),
+                new OptionsCategory(
+                    OutputWindowId,
+                    "OptionsGroupOutputWindow",
+                    settings:
+                    [
+                        OptionsSettingDescriptor.Boolean(
+                            SettingsStore.OutputWindowObjectExplorer,
+                            "OptionsSettingOutputObjectExplorer",
+                            "OptionsSettingOutputObjectExplorerDescription"),
+                        OptionsSettingDescriptor.Boolean(
+                            SettingsStore.OutputWindowSqlClient,
+                            "OptionsSettingOutputSqlClient",
+                            "OptionsSettingOutputSqlClientDescription"),
+                        OptionsSettingDescriptor.Boolean(
+                            SettingsStore.OutputWindowEntraInteractive,
+                            "OptionsSettingOutputEntraInteractive",
+                            "OptionsSettingOutputEntraInteractiveDescription"),
+                        OptionsSettingDescriptor.Choice(
+                            SettingsStore.OutputWindowMetadataQueries,
+                            "OptionsSettingOutputMetadataQueries",
+                            OutputLogLevelChoices,
+                            "OptionsSettingOutputMetadataQueriesDescription"),
+                        OptionsSettingDescriptor.Choice(
+                            SettingsStore.OutputWindowSqlParser,
+                            "OptionsSettingOutputSqlParser",
+                            OutputLogLevelChoices,
+                            "OptionsSettingOutputSqlParserDescription")
+                    ]),
                 new OptionsCategory(
                     "sqlFormatter",
                     "OptionsGroupSqlFormatter",

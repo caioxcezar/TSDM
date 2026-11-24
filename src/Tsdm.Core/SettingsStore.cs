@@ -209,6 +209,102 @@ public sealed class SettingsStore
     /// <summary>DLG-010 Text Editor ▸ General ▸ Display "Show whitespace" (QE-002 §7, default off).</summary>
     public static readonly Setting<bool> EditorShowWhitespace = new("textEditor.showWhitespace", false);
 
+    /// <summary>DLG-010 Object Explorer ▸ General "Group objects by schema" (default off).</summary>
+    public static readonly Setting<bool> ObjectExplorerGroupBySchema =
+        new("objectExplorer.general.groupBySchema", false);
+
+    /// <summary>DLG-010 Object Explorer ▸ General "Hide system objects in Object Explorer" (default off).</summary>
+    public static readonly Setting<bool> ObjectExplorerHideSystemObjects =
+        new("objectExplorer.general.hideSystemObjects", false);
+
+    /// <summary>DLG-010 Object Explorer ▸ Commands ▸ Drag/Drop "Prepend dragged object name with schema and period" (default on).</summary>
+    public static readonly Setting<bool> ObjectExplorerDragPrependSchema =
+        new("objectExplorer.commands.dragDrop.prependSchema", true);
+
+    /// <summary>DLG-010 Object Explorer ▸ Commands ▸ Drag/Drop "Surround object names with brackets when dragged" (default on).</summary>
+    public static readonly Setting<bool> ObjectExplorerDragSurroundBrackets =
+        new("objectExplorer.commands.dragDrop.surroundWithBrackets", true);
+
+    /// <summary>DLG-010 Object Explorer ▸ Commands ▸ Rename Options "Prompt to confirm the renaming of schema objects" (default on).</summary>
+    public static readonly Setting<bool> ObjectExplorerPromptRenameSchemaObjects =
+        new("objectExplorer.commands.rename.promptConfirm", true);
+
+    /// <summary>DLG-010 Object Explorer ▸ Commands ▸ Table and View Options "Value for Edit Top &lt;n&gt; Rows command" (default 200).</summary>
+    public static readonly Setting<int> ObjectExplorerEditTopRows =
+        new("objectExplorer.commands.editTopRows", 200);
+
+    /// <summary>DLG-010 Object Explorer ▸ Commands ▸ Table and View Options "Value for Select Top &lt;n&gt; Rows command" (default 1000).</summary>
+    public static readonly Setting<int> ObjectExplorerSelectTopRows =
+        new("objectExplorer.commands.selectTopRows", 1000);
+
+    /// <summary>DLG-010 Object Explorer ▸ Commands ▸ Task Dialogs "Remember task dialog position" (default off).</summary>
+    public static readonly Setting<bool> ObjectExplorerRememberTaskDialogPosition =
+        new("objectExplorer.commands.rememberTaskDialogPosition", false);
+
+    /// <summary>DLG-010 Object Explorer ▸ Scripting ▸ Version options "Match script settings to source" (fixed true in TSDM).</summary>
+    public static readonly Setting<bool> ScriptingMatchSourceVersion =
+        new("objectExplorer.scripting.matchSourceVersion", true);
+
+    /// <summary>DLG-010 Object Explorer ▸ Scripting ▸ Version options "Script for database engine type" (disabled in TSDM).</summary>
+    public static readonly Setting<string> ScriptingDatabaseEngineType =
+        new("objectExplorer.scripting.databaseEngineType", "Standalone SQL Server");
+
+    /// <summary>DLG-010 Object Explorer ▸ Scripting ▸ Version options "Script for database engine edition" (disabled in TSDM).</summary>
+    public static readonly Setting<string> ScriptingDatabaseEngineEdition =
+        new("objectExplorer.scripting.databaseEngineEdition", "SQL Server Standard Edition");
+
+    /// <summary>DLG-010 Object Explorer ▸ Scripting ▸ Version options "Script for server version" (disabled in TSDM).</summary>
+    public static readonly Setting<string> ScriptingServerVersion =
+        new("objectExplorer.scripting.serverVersion", "SQL Server 2025");
+
+    /// <summary>DLG-010 Designers ▸ Table Options "Override connection string time-out value for table designer updates" (default on).</summary>
+    public static readonly Setting<bool> DesignerOverrideConnectionTimeout =
+        new("designers.tableOptions.overrideConnectionTimeout", true);
+
+    /// <summary>DLG-010 Designers ▸ Table Options "Transaction time-out after (seconds)" (default 30).</summary>
+    public static readonly Setting<int> DesignerTransactionTimeoutSeconds =
+        new("designers.tableOptions.transactionTimeoutSeconds", 30);
+
+    /// <summary>DLG-010 Designers ▸ Table Options "Auto generate change scripts" (default off).</summary>
+    public static readonly Setting<bool> DesignerAutoGenerateChangeScripts =
+        new("designers.tableOptions.autoGenerateChangeScripts", false);
+
+    /// <summary>DLG-010 Designers ▸ Table Options "Warn on null primary keys" (default off).</summary>
+    public static readonly Setting<bool> DesignerWarnOnNullPrimaryKeys =
+        new("designers.tableOptions.warnOnNullPrimaryKeys", false);
+
+    /// <summary>DLG-010 Designers ▸ Table Options "Warn about difference detection" (default on).</summary>
+    public static readonly Setting<bool> DesignerWarnAboutDifferenceDetection =
+        new("designers.tableOptions.warnAboutDifferenceDetection", true);
+
+    /// <summary>DLG-010 Designers ▸ Table Options "Warn about tables affected" (default on).</summary>
+    public static readonly Setting<bool> DesignerWarnAboutTablesAffected =
+        new("designers.tableOptions.warnAboutTablesAffected", true);
+
+    /// <summary>DLG-010 Designers ▸ Table Options "Prevent saving changes that require table re-creation" (default on).</summary>
+    public static readonly Setting<bool> DesignerPreventSavingChangesRequiringTableRecreation =
+        new("designers.tableOptions.preventSavingChangesRequiringTableRecreation", true);
+
+    /// <summary>DLG-010 Output Window "Object Explorer" logging channel (default on).</summary>
+    public static readonly Setting<bool> OutputWindowObjectExplorer =
+        new("outputWindow.objectExplorer", true);
+
+    /// <summary>DLG-010 Output Window "SQL Client" logging channel (default off; takes effect after restart).</summary>
+    public static readonly Setting<bool> OutputWindowSqlClient =
+        new("outputWindow.sqlClient", false);
+
+    /// <summary>DLG-010 Output Window "Microsoft Entra Interactive authentication" logging channel (default off).</summary>
+    public static readonly Setting<bool> OutputWindowEntraInteractive =
+        new("outputWindow.entraInteractive", false);
+
+    /// <summary>DLG-010 Output Window "Metadata queries" (SMO) trace level (default None).</summary>
+    public static readonly Setting<OutputLogLevelOption> OutputWindowMetadataQueries =
+        new("outputWindow.metadataQueries", OutputLogLevelOption.None);
+
+    /// <summary>DLG-010 Output Window "SQL Parser" trace level (default None).</summary>
+    public static readonly Setting<OutputLogLevelOption> OutputWindowSqlParser =
+        new("outputWindow.sqlParser", OutputLogLevelOption.None);
+
     private static readonly JsonSerializerOptions Format = new() { WriteIndented = true };
     private JsonObject _values = new();
 

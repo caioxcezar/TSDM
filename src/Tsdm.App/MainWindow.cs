@@ -184,6 +184,7 @@ public sealed class MainWindow : Window
         Commands.Global.Register("DisconnectObjectExplorer", DisconnectExplorerServer, () => Explorer.CanDisconnect);
         Commands.Global.Register("StopObjectExplorer", Explorer.StopAll, () => Explorer.CanStop);
         Commands.Global.Register("RefreshObjectExplorer", RefreshExplorerNode, () => Explorer.CanRefresh);
+        Commands.Global.Register("SelectTopRows", () => _ = SelectTopRowsForSelectedNodeAsync(), CanSelectTopRows);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", Close);
@@ -1473,6 +1474,34 @@ public sealed class MainWindow : Window
             if (Explorer.SelectedNode is not { } node)
                 return;
             await Explorer.RefreshNodeAsync(node);
+        }
+
+        bool CanSelectTopRows() =>
+            Explorer.SelectedNode is { FolderKind: ObjectExplorerFolderKind.Table or ObjectExplorerFolderKind.View, ObjectName: { Length: > 0 } };
+
+        async Task SelectTopRowsForSelectedNodeAsync()
+        {
+            if (Explorer.SelectedNode is not { FolderKind: ObjectExplorerFolderKind.Table or ObjectExplorerFolderKind.View, ObjectName: { Length: > 0 } } node)
+                return;
+
+            var columns = node.Children
+                .FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Columns)?
+                .Children
+                .Select(column => column.ObjectName)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Cast<string>()
+                .ToArray();
+
+            var rowLimit = optionsSettings.Get(SettingsStore.ObjectExplorerSelectTopRows);
+            var sql = ObjectExplorerCommands.BuildSelectTopScript(
+                node.DatabaseName,
+                node.SchemaName,
+                node.ObjectName,
+                columns,
+                rowLimit);
+
+            if (_openScriptQuery != null)
+                await _openScriptQuery(sql, null);
         }
 
         async void ExplorerLoadFailed(ObjectExplorerNode node, Exception error)

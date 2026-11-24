@@ -237,5 +237,176 @@ public sealed class OptionsCatalogTests : IDisposable
         Assert.Equal("Harbor", store.Get(SettingsStore.Theme));
     }
 
+    [Fact]
+    public void DLG010_05_SelectTopAndEditTopLabelsAndScriptsFollowConfiguredRowLimit()
+    {
+        static string Localize(string key) => key switch
+        {
+            "ObjectExplorerSelectAllRows" => "Select All Rows",
+            "ObjectExplorerEditAllRows" => "Edit All Rows",
+            _ => key
+        };
+
+        static string Format(string key, object[] args) => key switch
+        {
+            "ObjectExplorerSelectTopRows" => $"Select Top {args[0]} Rows",
+            "ObjectExplorerEditTopRows" => $"Edit Top {args[0]} Rows",
+            _ => key
+        };
+
+        Assert.Equal("Select Top 1000 Rows", ObjectExplorerCommands.FormatSelectTopMenuLabel(1000, Localize, Format));
+        Assert.Equal("Select Top 500 Rows", ObjectExplorerCommands.FormatSelectTopMenuLabel(500, Localize, Format));
+        Assert.Equal("Select All Rows", ObjectExplorerCommands.FormatSelectTopMenuLabel(0, Localize, Format));
+
+        Assert.Equal("Edit Top 200 Rows", ObjectExplorerCommands.FormatEditTopMenuLabel(200, Localize, Format));
+        Assert.Equal("Edit Top 50 Rows", ObjectExplorerCommands.FormatEditTopMenuLabel(50, Localize, Format));
+        Assert.Equal("Edit All Rows", ObjectExplorerCommands.FormatEditTopMenuLabel(0, Localize, Format));
+
+        var script500 = ObjectExplorerCommands.BuildSelectTopScript(
+            "Sales",
+            "dbo",
+            "Customers",
+            ["CustomerId", "Name"],
+            500);
+        Assert.Contains("SELECT TOP (500) [CustomerId]", script500, StringComparison.Ordinal);
+        Assert.Contains(",[Name]", script500, StringComparison.Ordinal);
+        Assert.Contains("FROM [Sales].[dbo].[Customers]", script500, StringComparison.Ordinal);
+
+        var scriptAll = ObjectExplorerCommands.BuildSelectTopScript(
+            "Sales",
+            "dbo",
+            "Customers",
+            ["CustomerId"],
+            0);
+        Assert.DoesNotContain("TOP (", scriptAll, StringComparison.Ordinal);
+        Assert.Contains("SELECT [CustomerId]", scriptAll, StringComparison.Ordinal);
+
+        var scriptStar = ObjectExplorerCommands.BuildSelectTopScript("Sales", "dbo", "My]Table", [], 500);
+        Assert.Contains("SELECT TOP (500) *", scriptStar, StringComparison.Ordinal);
+        Assert.Contains("FROM [Sales].[dbo].[My]]Table]", scriptStar, StringComparison.Ordinal);
+
+        Assert.Equal("[dbo].[Customers]", ObjectExplorerCommands.FormatDraggedObjectName("dbo", "Customers", true, true));
+        Assert.Equal("dbo.Customers", ObjectExplorerCommands.FormatDraggedObjectName("dbo", "Customers", true, false));
+        Assert.Equal("Customers", ObjectExplorerCommands.FormatDraggedObjectName("dbo", "Customers", false, false));
+        Assert.Equal("[Order Details]", ObjectExplorerCommands.FormatDraggedObjectName("dbo", "Order Details", false, false));
+    }
+
+    [Fact]
+    public void DLG010_10_ObjectExplorerScriptingListsAllDocumentedOptionsWithDefaults()
+    {
+        var store = CreateStore();
+        var root = OptionsCatalog.BuildDefault();
+        var scripting = OptionsCatalog.FindCategory(root, OptionsCatalog.ObjectExplorerScriptingId);
+        Assert.NotNull(scripting);
+
+        Assert.Equal(
+            [
+                OptionsCatalog.ObjectExplorerScriptingGeneralId,
+                OptionsCatalog.ObjectExplorerScriptingObjectId,
+                OptionsCatalog.ObjectExplorerScriptingTableAndViewId,
+                OptionsCatalog.ObjectExplorerScriptingVersionId
+            ],
+            scripting.Children.Select(c => c.Id).ToArray());
+
+        var general = scripting.Children[0];
+        var objectOpts = scripting.Children[1];
+        var tableView = scripting.Children[2];
+        var version = scripting.Children[3];
+
+        Assert.Equal(7, general.Settings.Count);
+        Assert.Equal(8, objectOpts.Settings.Count);
+        Assert.Equal(19, tableView.Settings.Count);
+        Assert.Equal(4, version.Settings.Count);
+
+        var catalogScriptingDescriptors = general.Settings
+            .Concat(objectOpts.Settings)
+            .Concat(tableView.Settings)
+            .ToArray();
+        Assert.Equal(34, catalogScriptingDescriptors.Length);
+        Assert.Equal(
+            ScriptingSettings.Settings.Select(s => s.Key).ToArray(),
+            catalogScriptingDescriptors.Select(d => d.Key).ToArray());
+
+        foreach (var setting in ScriptingSettings.Settings)
+        {
+            var descriptor = catalogScriptingDescriptors.Single(d => d.Key == setting.Key);
+            Assert.Equal(setting.DefaultValue, descriptor.ReadValue(store));
+            Assert.False(descriptor.IsModified(store));
+        }
+
+        // Changing a scripting descriptor propagates to ScriptingSettings.FromSettings.
+        var scriptIndexes = tableView.Settings.Single(d => d.Key == "objectExplorer.scripting.scriptIndexes");
+        Assert.Null(scriptIndexes.WriteValue(store, true));
+        Assert.True(ScriptingSettings.FromSettings(store).ScriptIndexes);
+
+        // Version options: Match script settings to source is true and all 4 are disabled in TSDM.
+        Assert.Equal(true, version.Settings[0].ReadValue(store));
+        Assert.All(version.Settings, descriptor => Assert.False(descriptor.IsEnabled(store)));
+        Assert.True(version.Settings[1].IsIndented);
+        Assert.True(version.Settings[2].IsIndented);
+        Assert.True(version.Settings[3].IsIndented);
+    }
+
+    [Fact]
+    public void DLG010_ObjectExplorerCommandsDesignersAndOutputWindowContainDocumentedSettingsAndDefaults()
+    {
+        var store = CreateStore();
+        var root = OptionsCatalog.BuildDefault();
+
+        var oeGeneral = OptionsCatalog.FindCategory(root, OptionsCatalog.ObjectExplorerGeneralId)!;
+        Assert.Equal(
+            [SettingsStore.ObjectExplorerGroupBySchema.Key, SettingsStore.ObjectExplorerHideSystemObjects.Key],
+            oeGeneral.Settings.Select(s => s.Key).ToArray());
+        Assert.False(store.Get(SettingsStore.ObjectExplorerGroupBySchema));
+        Assert.False(store.Get(SettingsStore.ObjectExplorerHideSystemObjects));
+
+        var oeCommands = OptionsCatalog.FindCategory(root, OptionsCatalog.ObjectExplorerCommandsId)!;
+        Assert.Equal(
+            [
+                OptionsCatalog.ObjectExplorerCommandsDragDropId,
+                OptionsCatalog.ObjectExplorerCommandsRenameId,
+                OptionsCatalog.ObjectExplorerCommandsTableAndViewId,
+                OptionsCatalog.ObjectExplorerCommandsTaskDialogsId
+            ],
+            oeCommands.Children.Select(c => c.Id).ToArray());
+        Assert.True(store.Get(SettingsStore.ObjectExplorerDragPrependSchema));
+        Assert.True(store.Get(SettingsStore.ObjectExplorerDragSurroundBrackets));
+        Assert.True(store.Get(SettingsStore.ObjectExplorerPromptRenameSchemaObjects));
+        Assert.Equal(200, store.Get(SettingsStore.ObjectExplorerEditTopRows));
+        Assert.Equal(1000, store.Get(SettingsStore.ObjectExplorerSelectTopRows));
+        Assert.False(store.Get(SettingsStore.ObjectExplorerRememberTaskDialogPosition));
+
+        var tableViewOpts = OptionsCatalog.FindCategory(root, OptionsCatalog.ObjectExplorerCommandsTableAndViewId)!;
+        var selectTopDescriptor = tableViewOpts.Settings.Single(s => s.Key == SettingsStore.ObjectExplorerSelectTopRows.Key);
+        Assert.Equal("OptionsIntegerOutOfRange", selectTopDescriptor.WriteValue(store, "-1"));
+        Assert.Null(selectTopDescriptor.WriteValue(store, "500"));
+        Assert.Equal(500, store.Get(SettingsStore.ObjectExplorerSelectTopRows));
+
+        var designersTable = OptionsCatalog.FindCategory(root, OptionsCatalog.DesignersTableOptionsId)!;
+        Assert.Equal(7, designersTable.Settings.Count);
+        var txTimeout = designersTable.Settings.Single(s => s.Key == SettingsStore.DesignerTransactionTimeoutSeconds.Key);
+        Assert.True(txTimeout.IsIndented);
+        Assert.True(txTimeout.IsEnabled(store));
+        Assert.Equal(30, store.Get(SettingsStore.DesignerTransactionTimeoutSeconds));
+        store.Set(SettingsStore.DesignerOverrideConnectionTimeout, false);
+        Assert.False(txTimeout.IsEnabled(store));
+
+        var outputWindow = OptionsCatalog.FindCategory(root, OptionsCatalog.OutputWindowId)!;
+        Assert.Equal(
+            [
+                SettingsStore.OutputWindowObjectExplorer.Key,
+                SettingsStore.OutputWindowSqlClient.Key,
+                SettingsStore.OutputWindowEntraInteractive.Key,
+                SettingsStore.OutputWindowMetadataQueries.Key,
+                SettingsStore.OutputWindowSqlParser.Key
+            ],
+            outputWindow.Settings.Select(s => s.Key).ToArray());
+        Assert.True(store.Get(SettingsStore.OutputWindowObjectExplorer));
+        Assert.False(store.Get(SettingsStore.OutputWindowSqlClient));
+        Assert.False(store.Get(SettingsStore.OutputWindowEntraInteractive));
+        Assert.Equal(OutputLogLevelOption.None, store.Get(SettingsStore.OutputWindowMetadataQueries));
+        Assert.Equal(OutputLogLevelOption.None, store.Get(SettingsStore.OutputWindowSqlParser));
+    }
+
     public void Dispose() => _home.Delete(true);
 }

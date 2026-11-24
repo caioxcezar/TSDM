@@ -3434,4 +3434,512 @@
     <value>Query shortcut changes take effect in newly opened query windows.</value>
     <comment>Informational note under Query Shortcuts on the Keyboard options page (DLG-010).</comment>
   </data>
+  <data name="ObjectExplorerSelectTopRows" xml:space="preserve">
+    <value>Select Top {0} Rows</value>
+    <comment>Table and view context menu item showing the configured Select Top row limit (OE-004, OE-007, DLG-010).</comment>
+  </data>
+  <data name="ObjectExplorerSelectAllRows" xml:space="preserve">
+    <value>Select All Rows</value>
+    <comment>Table and view context menu item when the Select Top row limit is 0 (OE-007, DLG-010).</comment>
+  </data>
+  <data name="ObjectExplorerEditTopRows" xml:space="preserve">
+    <value>Edit Top {0} Rows</value>
+    <comment>Table and view context menu item showing the configured Edit Top row limit (OE-004, OE-007, DLG-010).</comment>
+  </data>
+  <data name="ObjectExplorerEditAllRows" xml:space="preserve">
+    <value>Edit All Rows</value>
+    <comment>Table and view context menu item when the Edit Top row limit is 0 (OE-007, DLG-010).</comment>
+  </data>
+  <data name="OptionsPageOeDragDrop" xml:space="preserve">
+    <value>Drag/Drop</value>
+    <comment>Options subcategory under Object Explorer &gt; Commands (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageOeRenameOptions" xml:space="preserve">
+    <value>Rename Options</value>
+    <comment>Options subcategory under Object Explorer &gt; Commands (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageOeTableAndViewOptions" xml:space="preserve">
+    <value>Table and View Options</value>
+    <comment>Options subcategory under Object Explorer &gt; Commands (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageOeTaskDialogs" xml:space="preserve">
+    <value>Task Dialogs</value>
+    <comment>Options subcategory under Object Explorer &gt; Commands (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageOeScriptingGeneral" xml:space="preserve">
+    <value>General scripting options</value>
+    <comment>Options subcategory under Object Explorer &gt; Scripting (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageOeScriptingObject" xml:space="preserve">
+    <value>Object scripting options</value>
+    <comment>Options subcategory under Object Explorer &gt; Scripting (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageOeScriptingTableAndView" xml:space="preserve">
+    <value>Table and view options</value>
+    <comment>Options subcategory under Object Explorer &gt; Scripting (DLG-010).</comment>
+  </data>
+  <data name="OptionsPageOeScriptingVersion" xml:space="preserve">
+    <value>Version options</value>
+    <comment>Options subcategory under Object Explorer &gt; Scripting (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOeGroupBySchema" xml:space="preserve">
+    <value>Group objects by schema</value>
+    <comment>Options setting under Object Explorer &gt; General (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOeGroupBySchemaDescription" xml:space="preserve">
+    <value>Sets the default Object Explorer grouping behavior. When enabled, database objects are organized under their owning schema.</value>
+    <comment>Description for Group objects by schema (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOeHideSystemObjects" xml:space="preserve">
+    <value>Hide system objects in Object Explorer</value>
+    <comment>Options setting under Object Explorer &gt; General (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOeHideSystemObjectsDescription" xml:space="preserve">
+    <value>Hides system databases, system tables, and system views on the next Object Explorer connection.</value>
+    <comment>Description for Hide system objects in Object Explorer (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOeDragPrependSchema" xml:space="preserve">
+    <value>Prepend dragged object name with schema and period</value>
+    <comment>Options setting under Object Explorer &gt; Commands &gt; Drag/Drop (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOeDragPrependSchemaDescription" xml:space="preserve">
+    <value>When dragging object names from the Object Explorer tree, include the schema in the name.</value>
+    <comment>Description for Prepend dragged object name with schema and period (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOeDragSurroundBrackets" xml:space="preserve">
+    <value>Surround object names with brackets when dragged</value>
+    <comment>Options setting under Object Explorer &gt; Commands &gt; Drag/Drop (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOeDragSurroundBracketsDescription" xml:space="preserve">
+    <value>When dragging object names from the Object Explorer tree, bracket-escape the names. Names with spaces or closing square brackets will always be escaped regardless of this setting.</value>
+    <comment>Description for Surround object names with brackets when dragged (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOePromptRenameSchemaObjects" xml:space="preserve">
+    <value>Prompt to confirm the renaming of schema objects</value>
+    <comment>Options setting under Object Explorer &gt; Commands &gt; Rename Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOePromptRenameSchemaObjectsDescription" xml:space="preserve">
+    <value>When enabled, an attempt to rename an object using the Object Explorer tree node prompts for confirmation.</value>
+    <comment>Description for Prompt to confirm the renaming of schema objects (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOeEditTopRows" xml:space="preserve">
+    <value>Value for Edit Top &lt;n&gt; Rows command</value>
+    <comment>Options setting under Object Explorer &gt; Commands &gt; Table and View Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOeEditTopRowsDescription" xml:space="preserve">
+    <value>Specifies the number of returned rows using the TOP clause for the Edit command. Specifying a value of 0 returns all rows.</value>
+    <comment>Description for Value for Edit Top Rows command (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOeSelectTopRows" xml:space="preserve">
+    <value>Value for Select Top &lt;n&gt; Rows command</value>
+    <comment>Options setting under Object Explorer &gt; Commands &gt; Table and View Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOeSelectTopRowsDescription" xml:space="preserve">
+    <value>Specifies the number of returned rows using the TOP clause for the Select command. Specifying a value of 0 returns all rows.</value>
+    <comment>Description for Value for Select Top Rows command (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOeRememberTaskDialogPosition" xml:space="preserve">
+    <value>Remember task dialog position</value>
+    <comment>Options setting under Object Explorer &gt; Commands &gt; Task Dialogs (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOeRememberTaskDialogPositionDescription" xml:space="preserve">
+    <value>Remember the position of a task dialog or property sheet when it closes. When it reopens, restore it to the remembered position.</value>
+    <comment>Description for Remember task dialog position (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptDelimitStatements" xml:space="preserve">
+    <value>Delimit individual statements</value>
+    <comment>Scripting option under General scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptDelimitStatementsDescription" xml:space="preserve">
+    <value>Separate individual Transact-SQL statements by using the batch separator.</value>
+    <comment>Description for Delimit individual statements (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptIncludeHeaders" xml:space="preserve">
+    <value>Include descriptive headers</value>
+    <comment>Scripting option under General scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptIncludeHeadersDescription" xml:space="preserve">
+    <value>Prefix scripts with a descriptive comment.</value>
+    <comment>Description for Include descriptive headers (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptIncludeVarDecimal" xml:space="preserve">
+    <value>Include enabling VarDecimal compression</value>
+    <comment>Scripting option under General scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptIncludeVarDecimalDescription" xml:space="preserve">
+    <value>Whether to script enabling VarDecimal compression.</value>
+    <comment>Description for Include enabling VarDecimal compression (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptIncludeParametersHeader" xml:space="preserve">
+    <value>Include scripting parameters header</value>
+    <comment>Scripting option under General scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptIncludeParametersHeaderDescription" xml:space="preserve">
+    <value>Prefix scripts with information about the scripting parameters used.</value>
+    <comment>Description for Include scripting parameters header (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptChangeTracking" xml:space="preserve">
+    <value>Script change tracking</value>
+    <comment>Scripting option under General scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptChangeTrackingDescription" xml:space="preserve">
+    <value>Include Change Tracking information.</value>
+    <comment>Description for Script change tracking (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptFullTextCatalogs" xml:space="preserve">
+    <value>Script full-text catalogs</value>
+    <comment>Scripting option under General scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptFullTextCatalogsDescription" xml:space="preserve">
+    <value>Include scripts for full-text catalogs.</value>
+    <comment>Description for Script full-text catalogs (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptUseDatabase" xml:space="preserve">
+    <value>Script USE &lt;database&gt;</value>
+    <comment>Scripting option under General scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptUseDatabaseDescription" xml:space="preserve">
+    <value>Include database context in generated scripts.</value>
+    <comment>Description for Script USE database (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptCheckObjectExistence" xml:space="preserve">
+    <value>Check for object existence</value>
+    <comment>Scripting option under Object scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptCheckObjectExistenceDescription" xml:space="preserve">
+    <value>Check that an object with the given name exists before dropping or altering or that an object with the given name does not exist before creating.</value>
+    <comment>Description for Check for object existence (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptDependentObjects" xml:space="preserve">
+    <value>Generate script for dependent objects</value>
+    <comment>Scripting option under Object scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptDependentObjectsDescription" xml:space="preserve">
+    <value>Include scripts for all dependent objects.</value>
+    <comment>Description for Generate script for dependent objects (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptSchemaQualify" xml:space="preserve">
+    <value>Schema qualify object names</value>
+    <comment>Scripting option under Object scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptSchemaQualifyDescription" xml:space="preserve">
+    <value>Prefix object names with the object schema.</value>
+    <comment>Description for Schema qualify object names (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptDataCompression" xml:space="preserve">
+    <value>Script Data Compression Options</value>
+    <comment>Scripting option under Object scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptDataCompressionDescription" xml:space="preserve">
+    <value>Include data compression options.</value>
+    <comment>Description for Script Data Compression Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptExtendedProperties" xml:space="preserve">
+    <value>Script extended properties</value>
+    <comment>Scripting option under Object scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptExtendedPropertiesDescription" xml:space="preserve">
+    <value>Include scripts to set extended properties.</value>
+    <comment>Description for Script extended properties (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptOwner" xml:space="preserve">
+    <value>Script owner</value>
+    <comment>Scripting option under Object scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptOwnerDescription" xml:space="preserve">
+    <value>Include scripts to set owner.</value>
+    <comment>Description for Script owner (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptPermissions" xml:space="preserve">
+    <value>Script permissions</value>
+    <comment>Scripting option under Object scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptPermissionsDescription" xml:space="preserve">
+    <value>Include scripts to set permissions.</value>
+    <comment>Description for Script permissions (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptXmlCompression" xml:space="preserve">
+    <value>Script XML Compression Options</value>
+    <comment>Scripting option under Object scripting options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptXmlCompressionDescription" xml:space="preserve">
+    <value>Include XML compression options.</value>
+    <comment>Description for Script XML Compression Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptConvertUdt" xml:space="preserve">
+    <value>Convert user-defined data types to base types</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptConvertUdtDescription" xml:space="preserve">
+    <value>Convert user-defined data types to their base types.</value>
+    <comment>Description for Convert user-defined data types to base types (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptGenerateAnsiPadding" xml:space="preserve">
+    <value>Generate SET ANSI PADDING commands</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptGenerateAnsiPaddingDescription" xml:space="preserve">
+    <value>Enclose CREATE TABLE statements in SET ANSI PADDING commands.</value>
+    <comment>Description for Generate SET ANSI PADDING commands (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptIncludeCollation" xml:space="preserve">
+    <value>Include collation</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptIncludeCollationDescription" xml:space="preserve">
+    <value>Include collation in column definitions.</value>
+    <comment>Description for Include collation (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptIncludeDriSystemNames" xml:space="preserve">
+    <value>Include DRI System Names</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptIncludeDriSystemNamesDescription" xml:space="preserve">
+    <value>Whether the system-generated constraint names that are used to enforce declarative referential integrity are included in the script.</value>
+    <comment>Description for Include DRI System Names (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptIncludeIdentity" xml:space="preserve">
+    <value>Include IDENTITY property</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptIncludeIdentityDescription" xml:space="preserve">
+    <value>Include definitions for IDENTITY seed and IDENTITY increment.</value>
+    <comment>Description for Include IDENTITY property (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptSchemaQualifyFk" xml:space="preserve">
+    <value>Schema qualify foreign key references</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptSchemaQualifyFkDescription" xml:space="preserve">
+    <value>Schema qualify table references for foreign key constraints.</value>
+    <comment>Description for Schema qualify foreign key references (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptBoundDefaultsAndRules" xml:space="preserve">
+    <value>Script bound defaults and rules</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptBoundDefaultsAndRulesDescription" xml:space="preserve">
+    <value>Include sp_bindefault and sp_bindrule binding stored procedure calls.</value>
+    <comment>Description for Script bound defaults and rules (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptCheckConstraints" xml:space="preserve">
+    <value>Script CHECK constraints</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptCheckConstraintsDescription" xml:space="preserve">
+    <value>Include CHECK constraints.</value>
+    <comment>Description for Script CHECK constraints (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptDefaults" xml:space="preserve">
+    <value>Script defaults</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptDefaultsDescription" xml:space="preserve">
+    <value>Include column default values.</value>
+    <comment>Description for Script defaults (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptFileGroups" xml:space="preserve">
+    <value>Script file groups</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptFileGroupsDescription" xml:space="preserve">
+    <value>Specify the ON &lt;filegroup&gt; clause for table definitions.</value>
+    <comment>Description for Script file groups (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptForeignKeys" xml:space="preserve">
+    <value>Script foreign keys</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptForeignKeysDescription" xml:space="preserve">
+    <value>Include scripts for FOREIGN KEY constraints.</value>
+    <comment>Description for Script foreign keys (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptFullTextIndexes" xml:space="preserve">
+    <value>Script full-text indexes</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptFullTextIndexesDescription" xml:space="preserve">
+    <value>Include scripts for full-text indexes.</value>
+    <comment>Description for Script full-text indexes (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptIndexes" xml:space="preserve">
+    <value>Script indexes</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptIndexesDescription" xml:space="preserve">
+    <value>Include scripts for indexes, excluding full-text indexes.</value>
+    <comment>Description for Script indexes (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptPartitionSchemes" xml:space="preserve">
+    <value>Script partition schemes</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptPartitionSchemesDescription" xml:space="preserve">
+    <value>Include scripts for table partitioning schemes.</value>
+    <comment>Description for Script partition schemes (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptPrimaryKeys" xml:space="preserve">
+    <value>Script primary keys</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptPrimaryKeysDescription" xml:space="preserve">
+    <value>Include PRIMARY KEY constraints.</value>
+    <comment>Description for Script primary keys (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptStatistics" xml:space="preserve">
+    <value>Script statistics</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptStatisticsDescription" xml:space="preserve">
+    <value>Include scripts for user defined statistics.</value>
+    <comment>Description for Script statistics (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptTriggers" xml:space="preserve">
+    <value>Script triggers</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptTriggersDescription" xml:space="preserve">
+    <value>Include triggers.</value>
+    <comment>Description for Script triggers (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptUniqueKeys" xml:space="preserve">
+    <value>Script unique keys</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptUniqueKeysDescription" xml:space="preserve">
+    <value>Include UNIQUE constraints.</value>
+    <comment>Description for Script unique keys (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptViewColumns" xml:space="preserve">
+    <value>Script view columns</value>
+    <comment>Scripting option under Table and view options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptViewColumnsDescription" xml:space="preserve">
+    <value>Declare view columns in view headers.</value>
+    <comment>Description for Script view columns (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptMatchSourceVersion" xml:space="preserve">
+    <value>Match script settings to source</value>
+    <comment>Scripting option under Version options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptMatchSourceVersionDescription" xml:space="preserve">
+    <value>Match script settings to the connected source server version.</value>
+    <comment>Description for Match script settings to source (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptEngineType" xml:space="preserve">
+    <value>Script for database engine type</value>
+    <comment>Disabled scripting option under Version options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptEngineTypeDescription" xml:space="preserve">
+    <value>The database engine type of SQL Server for which the script will be generated.</value>
+    <comment>Description for Script for database engine type (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptEngineEdition" xml:space="preserve">
+    <value>Script for database engine edition</value>
+    <comment>Disabled scripting option under Version options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptEngineEditionDescription" xml:space="preserve">
+    <value>The database engine edition for which the script will be generated.</value>
+    <comment>Description for Script for database engine edition (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptServerVersion" xml:space="preserve">
+    <value>Script for server version</value>
+    <comment>Disabled scripting option under Version options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingScriptServerVersionDescription" xml:space="preserve">
+    <value>The version of SQL Server for which the script will be generated.</value>
+    <comment>Description for Script for server version (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingDesignerOverrideTimeout" xml:space="preserve">
+    <value>Override connection string time-out value for table designer updates</value>
+    <comment>Options setting under Designers &gt; Table Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingDesignerTransactionTimeout" xml:space="preserve">
+    <value>Transaction time-out after (seconds)</value>
+    <comment>Options setting under Designers &gt; Table Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingDesignerAutoGenerateChangeScripts" xml:space="preserve">
+    <value>Auto generate change scripts</value>
+    <comment>Options setting under Designers &gt; Table Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingDesignerWarnNullPk" xml:space="preserve">
+    <value>Warn on null primary keys</value>
+    <comment>Options setting under Designers &gt; Table Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingDesignerWarnDifferenceDetection" xml:space="preserve">
+    <value>Warn about difference detection</value>
+    <comment>Options setting under Designers &gt; Table Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingDesignerWarnTablesAffected" xml:space="preserve">
+    <value>Warn about tables affected</value>
+    <comment>Options setting under Designers &gt; Table Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingDesignerPreventTableRecreation" xml:space="preserve">
+    <value>Prevent saving changes that require table re-creation</value>
+    <comment>Options setting under Designers &gt; Table Options (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOutputObjectExplorer" xml:space="preserve">
+    <value>Object Explorer</value>
+    <comment>Options setting under Output Window (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOutputObjectExplorerDescription" xml:space="preserve">
+    <value>Include Object Explorer logging in the Output window.</value>
+    <comment>Description for Output Window Object Explorer logging (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOutputSqlClient" xml:space="preserve">
+    <value>SQL Client</value>
+    <comment>Options setting under Output Window (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOutputSqlClientDescription" xml:space="preserve">
+    <value>Include SQL Client logging in the Output window. Changing this setting takes effect after restarting TSDM.</value>
+    <comment>Description for Output Window SQL Client logging (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOutputEntraInteractive" xml:space="preserve">
+    <value>Microsoft Entra Interactive authentication</value>
+    <comment>Options setting under Output Window (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOutputEntraInteractiveDescription" xml:space="preserve">
+    <value>Include Microsoft Entra Interactive authentication logging in the Output window.</value>
+    <comment>Description for Output Window Microsoft Entra Interactive logging (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOutputMetadataQueries" xml:space="preserve">
+    <value>Metadata queries</value>
+    <comment>Options setting under Output Window for SMO/metadata traces (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOutputMetadataQueriesDescription" xml:space="preserve">
+    <value>Include traces from schema object enumeration and T-SQL script generation.</value>
+    <comment>Description for Output Window Metadata queries trace level (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOutputSqlParser" xml:space="preserve">
+    <value>SQL Parser</value>
+    <comment>Options setting under Output Window for SQL Parser traces (DLG-010).</comment>
+  </data>
+  <data name="OptionsSettingOutputSqlParserDescription" xml:space="preserve">
+    <value>Include traces from the SQL Parser library used for IntelliSense.</value>
+    <comment>Description for Output Window SQL Parser trace level (DLG-010).</comment>
+  </data>
+  <data name="OptionsOutputLevelNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Output Window trace level choice (DLG-010).</comment>
+  </data>
+  <data name="OptionsOutputLevelCritical" xml:space="preserve">
+    <value>Critical</value>
+    <comment>Output Window trace level choice (DLG-010).</comment>
+  </data>
+  <data name="OptionsOutputLevelError" xml:space="preserve">
+    <value>Error</value>
+    <comment>Output Window trace level choice (DLG-010).</comment>
+  </data>
+  <data name="OptionsOutputLevelWarning" xml:space="preserve">
+    <value>Warning</value>
+    <comment>Output Window trace level choice (DLG-010).</comment>
+  </data>
+  <data name="OptionsOutputLevelInformation" xml:space="preserve">
+    <value>Information</value>
+    <comment>Output Window trace level choice (DLG-010).</comment>
+  </data>
+  <data name="OptionsOutputLevelVerbose" xml:space="preserve">
+    <value>Verbose</value>
+    <comment>Output Window trace level choice (DLG-010).</comment>
+  </data>
 </root>

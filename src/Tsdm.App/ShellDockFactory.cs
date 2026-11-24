@@ -780,7 +780,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
 
     private void BindExplorer(Tool explorer)
     {
-        _explorerView ??= new ObjectExplorerView(_language, _commands, _explorer);
+        _explorerView ??= new ObjectExplorerView(_language, _commands, _explorer, Settings);
         BindTitle(explorer, "ObjectExplorer");
         explorer.Content = _explorerView;
     }

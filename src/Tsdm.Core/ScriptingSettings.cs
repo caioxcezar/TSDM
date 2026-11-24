@@ -102,6 +102,13 @@ public sealed record ScriptingSettings
     public static IReadOnlyList<Setting<bool>> Settings { get; } =
         Array.ConvertAll(Options, o => new Setting<bool>(KeyPrefix + o.Name, o.Get(Default)));
 
+    private static readonly Dictionary<string, Setting<bool>> SettingsByName =
+        Options.Select((option, index) => (option.Name, Setting: Settings[index]))
+            .ToDictionary(pair => pair.Name, pair => pair.Setting, StringComparer.Ordinal);
+
+    /// <summary>Returns the <see cref="Setting{T}"/> for the given option suffix name.</summary>
+    public static Setting<bool> SettingFor(string name) => SettingsByName[name];
+
     public static ScriptingSettings FromSettings(SettingsStore? settings)
     {
         if (settings == null)
