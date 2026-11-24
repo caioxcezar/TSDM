@@ -317,6 +317,8 @@ public sealed class MainWindow : Window
         {
             Commands.Global.Register("Options", OpenOptions);
             Commands.Global.Register("NewQuery", async () => await OpenNewQueryAsync());
+            Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
+                HasConnectedQueryEditor);
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
             Commands.Global.Register("DatabaseEngineQuery", async () =>
             {
@@ -575,8 +577,10 @@ public sealed class MainWindow : Window
             if (documents == null)
                 return;
 
-            // SH-003 control 6: the active editor's connection, then the selected OE server (with the
-            // database of a database node, else the login's default), then DLG-001.
+            // SH-003 control 6 / QE-005 §7: when invoked from Object Explorer (e.g. a server or
+            // database node), use that OE server and database; otherwise use the active editor's
+            // connection, then the selected OE server, then DLG-001.
+            var explorerFocused = CurrentFocusTarget()?.FindAncestorOfType<ObjectExplorerView>(includeSelf: true) != null;
             var source = (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Session;
             var explorerServer = Explorer.SelectedServer as IServerSession;
             var database = Explorer.SelectedNode?.DatabaseName;
@@ -593,10 +597,19 @@ public sealed class MainWindow : Window
 
             try
             {
-                session = source != null ? await source.OpenSiblingAsync()
-                    : explorerServer == null ? await ServerConnection!(CancellationToken.None)
-                    : !string.IsNullOrEmpty(database) ? await explorerServer.OpenQuerySessionAsync(database, CancellationToken.None)
-                    : await explorerServer.OpenQuerySessionAsync(CancellationToken.None);
+                if (explorerFocused && explorerServer != null)
+                {
+                    session = !string.IsNullOrEmpty(database)
+                        ? await explorerServer.OpenQuerySessionAsync(database, CancellationToken.None)
+                        : await explorerServer.OpenQuerySessionAsync(CancellationToken.None);
+                }
+                else
+                {
+                    session = source != null ? await source.OpenSiblingAsync()
+                        : explorerServer == null ? await ServerConnection!(CancellationToken.None)
+                        : !string.IsNullOrEmpty(database) ? await explorerServer.OpenQuerySessionAsync(database, CancellationToken.None)
+                        : await explorerServer.OpenQuerySessionAsync(CancellationToken.None);
+                }
             }
             catch (Exception error) when (error is DbException or CertificateValidationException
                 or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException)
@@ -606,6 +619,21 @@ public sealed class MainWindow : Window
                 return;
             }
             OpenQuery(session);
+        }
+
+        bool HasConnectedQueryEditor() =>
+            documents?.VisibleDockables?.OfType<Document>()
+                .Any(doc => doc.GetValue(QueryDocument.StateProperty)?.Session != null) == true;
+
+        // QE-005 §5, §7: disconnects every idle query editor; executing editors are skipped †; Object Explorer stays connected.
+        async Task DisconnectAllQueriesAsync()
+        {
+            foreach (var document in documents?.VisibleDockables?.OfType<Document>().ToArray() ?? [])
+            {
+                if (document.GetValue(QueryDocument.StateProperty) is { Session: not null, IsExecuting: false, IsPreparing: false, IsClosed: false } query)
+                    await query.DisconnectAsync();
+            }
+            Commands.Refresh();
         }
 
         // SH-002 File ▸ Save All: saves every modified document; stops if one save is canceled.
@@ -1423,7 +1451,7 @@ public sealed class MainWindow : Window
                 : SqlConnections.OpenAsync(profile, password, token, pooled);
 
         // DLG-001 §7 Connecting 4: an editor attaches the connection; Object Explorer is unchanged.
-        async Task<IQuerySession?> ConnectQuery()
+        async Task<IQuerySession?> ConnectQuery(ConnectionProfile? initialProfile = null)
         {
             IQuerySession? attached = null;
             var open = OpenQuerySession ?? (OpenExplorerSession != null
@@ -1433,7 +1461,7 @@ public sealed class MainWindow : Window
                     return await explorerSession.OpenQuerySessionAsync(token);
                 })
                 : async (profile, password, showDeviceCode, token) =>
-                    await QuerySession.OpenAsync(profile.Server, Opener(profile, password, showDeviceCode), token));
+                    await QuerySession.OpenAsync(profile.Server, Opener(profile, password, showDeviceCode), token, profile));
             var connected = await new ConnectDialog(language, async (profile, password, showDeviceCode, token) =>
             {
                 if (attached is not null)
@@ -1451,7 +1479,7 @@ public sealed class MainWindow : Window
                 attached = session;
                 return true;
             }, history: history, passwordStore: _passwordStore, settings: settings ?? app?.Settings,
-                kerberosTicketCache: KerberosTicketCache).ShowDialog<bool>(this);
+                kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile).ShowDialog<bool>(this);
             if (!connected && attached is not null)
             {
                 await DisposeQuietlyAsync(attached);

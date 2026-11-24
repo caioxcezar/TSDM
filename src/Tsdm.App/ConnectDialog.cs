@@ -24,7 +24,8 @@ internal sealed class ConnectDialog : Window
     public ConnectDialog(Localizer language,
         Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>> openConnection,
         ConnectionHistory? history = null, IConnectionPasswordStore? passwordStore = null,
-        SettingsStore? settings = null, IKerberosTicketCache? kerberosTicketCache = null)
+        SettingsStore? settings = null, IKerberosTicketCache? kerberosTicketCache = null,
+        ConnectionProfile? initialProfile = null)
     {
         var ticketCache = kerberosTicketCache ?? GssApiKerberosTicketCache.Default;
         Bind(TitleProperty, LocExtension.Bind(language, "ConnectDialogTitle"));
@@ -195,6 +196,15 @@ internal sealed class ConnectDialog : Window
             Name = "CustomColorPreview",
             Classes = { "connectionColorSwatch" }
         };
+        string? selectedCustomColor = null;
+        void ApplyCustomColor(string? hex)
+        {
+            selectedCustomColor = ConnectionProfile.NormalizeCustomColor(hex);
+            useCustomColor.IsChecked = selectedCustomColor != null;
+            customColorPreview.Background = selectedCustomColor != null && Color.TryParse(selectedCustomColor, out var parsed)
+                ? new SolidColorBrush(parsed)
+                : null;
+        }
         useCustomColor.IsCheckedChanged += (_, _) => selectCustomColor.IsEnabled = useCustomColor.IsChecked == true;
 
         var resetAll = CreateButton("ResetAll", "ConnectionResetAll");
@@ -422,7 +432,7 @@ internal sealed class ConnectDialog : Window
             SetInteger(packetSize, ConnectionProfile.DefaultPacketSize);
             SetInteger(connectionTimeout, ConnectionProfile.DefaultConnectionTimeoutSeconds);
             SetInteger(executionTimeout, ConnectionProfile.DefaultExecutionTimeoutSeconds);
-            useCustomColor.IsChecked = false;
+            ApplyCustomColor(null);
         }
 
         resetAll.Click += (_, _) => ResetConnectionProperties();
@@ -736,7 +746,9 @@ internal sealed class ConnectDialog : Window
         password.TextChanged += (_, _) => UpdateConnect();
         ConnectionProfile? recalled = null;
         history?.Reload();
-        if (history?.Entries.FirstOrDefault() is { } latest)
+        if (initialProfile != null)
+            Recall(initialProfile);
+        else if (history?.Entries.FirstOrDefault() is { } latest)
             Recall(latest);
 
         Closed += (_, _) =>
@@ -879,7 +891,7 @@ internal sealed class ConnectDialog : Window
             SetInteger(packetSize, ConnectionProfile.NormalizePacketSize(profile.PacketSize));
             SetInteger(connectionTimeout, ConnectionProfile.NormalizeTimeout(profile.ConnectionTimeoutSeconds));
             SetInteger(executionTimeout, ConnectionProfile.NormalizeTimeout(profile.ExecutionTimeoutSeconds));
-            useCustomColor.IsChecked = false;
+            ApplyCustomColor(profile.CustomColor);
             updatingIdentity = false;
             if (CurrentPasswordKey() == passwordKey)
                 LoadPassword();
@@ -923,7 +935,8 @@ internal sealed class ConnectDialog : Window
                 ConnectionTimeoutSeconds = ReadInteger(connectionTimeout, ConnectionProfile.DefaultConnectionTimeoutSeconds,
                     ConnectionProfile.MinimumTimeoutSeconds, ConnectionProfile.MaximumTimeoutSeconds),
                 ExecutionTimeoutSeconds = ReadInteger(executionTimeout, ConnectionProfile.DefaultExecutionTimeoutSeconds,
-                    ConnectionProfile.MinimumTimeoutSeconds, ConnectionProfile.MaximumTimeoutSeconds)
+                    ConnectionProfile.MinimumTimeoutSeconds, ConnectionProfile.MaximumTimeoutSeconds),
+                CustomColor = useCustomColor.IsChecked == true ? selectedCustomColor : null
             };
             var submittedPassword = AcceptsPassword(mode) ? password.Text ?? "" : "";
             var rememberPassword = remember.IsChecked == true;

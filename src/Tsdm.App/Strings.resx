@@ -2770,4 +2770,36 @@
     <value>{0} is larger than 10 MB. IntelliSense and outlining are disabled for this file.</value>
     <comment>Notification shown when opening a file larger than 10 MB (QE-001). {0} is the file name.</comment>
   </data>
+  <data name="QueryConnectedStatus" xml:space="preserve">
+    <value>Connected. (1/1)</value>
+    <comment>Query editor status bar text when connected and idle before any run (QE-007 §5, SHELL-QE-OPEN).</comment>
+  </data>
+  <data name="QueryDisconnectedStatus" xml:space="preserve">
+    <value>Disconnected.</value>
+    <comment>Query editor status bar text when disconnected (QE-005 §7, QE-007 §5, OQ-005).</comment>
+  </data>
+  <data name="QueryStatusLoginFormat" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>Query editor status bar login panel (QE-007 §5). {0} is the login name, {1} is the SPID.</comment>
+  </data>
+  <data name="QueryStatusBarName" xml:space="preserve">
+    <value>Query editor status bar</value>
+    <comment>Accessible name for the query editor status bar (QE-007).</comment>
+  </data>
+  <data name="UncommittedTransactionsPrompt" xml:space="preserve">
+    <value>There are uncommitted transactions. Do you wish to commit these transactions before closing the window?</value>
+    <comment>Confirmation shown when disconnecting or closing a query connection with @@TRANCOUNT &gt; 0 (QE-001 §7, QE-005 §7, OQ-036).</comment>
+  </data>
+  <data name="UncommittedTransactionsYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Commits open transactions before disconnecting or closing a query connection (QE-001 §7, OQ-036).</comment>
+  </data>
+  <data name="UncommittedTransactionsNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Disconnects or closes without committing open transactions (QE-001 §7, OQ-036).</comment>
+  </data>
+  <data name="CommitTransactionsFailed" xml:space="preserve">
+    <value>Could not commit the uncommitted transactions.</value>
+    <comment>Error heading when COMMIT TRANSACTION fails before disconnecting (QE-005 §7).</comment>
+  </data>
 </root>

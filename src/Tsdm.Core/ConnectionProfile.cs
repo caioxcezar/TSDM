@@ -35,6 +35,44 @@ public sealed record ConnectionProfile(string Server, string Login)
     public int PacketSize { get; init; } = DefaultPacketSize;
     public int ConnectionTimeoutSeconds { get; init; } = DefaultConnectionTimeoutSeconds;
     public int ExecutionTimeoutSeconds { get; init; } = DefaultExecutionTimeoutSeconds;
+    /// <summary>Optional per-connection status bar color as <c>#RRGGBB</c> (DLG-001 §5, QE-007 §7).</summary>
+    public string? CustomColor { get; init; }
+
+    public static string? NormalizeCustomColor(string? value)
+    {
+        var trimmed = value?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+            return null;
+        if (trimmed[0] == '#')
+            trimmed = trimmed[1..];
+        if (trimmed.Length == 8)
+            trimmed = trimmed[2..];
+        if (trimmed.Length != 6)
+            return null;
+        for (var i = 0; i < 6; i++)
+        {
+            if (!Uri.IsHexDigit(trimmed[i]))
+                return null;
+        }
+        return "#" + trimmed.ToUpperInvariant();
+    }
+
+    /// <summary>Returns true when dark text (black) gives better contrast than white on
+    /// <paramref name="hexColor"/> (WCAG relative luminance, QE-007 §4).</summary>
+    public static bool PrefersDarkForeground(string hexColor)
+    {
+        var normalized = NormalizeCustomColor(hexColor);
+        if (normalized == null)
+            return true;
+        var r = Convert.ToByte(normalized.Substring(1, 2), 16) / 255.0;
+        var g = Convert.ToByte(normalized.Substring(3, 2), 16) / 255.0;
+        var b = Convert.ToByte(normalized.Substring(5, 2), 16) / 255.0;
+        var luminance = 0.2126 * Linearize(r) + 0.7152 * Linearize(g) + 0.0722 * Linearize(b);
+        return luminance > 0.179;
+
+        static double Linearize(double channel) =>
+            channel <= 0.03928 ? channel / 12.92 : Math.Pow((channel + 0.055) / 1.055, 2.4);
+    }
 
     public static string NormalizeDatabase(string? value, string? localizedDefault = null)
     {

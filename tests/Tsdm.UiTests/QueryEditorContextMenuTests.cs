@@ -179,22 +179,19 @@ public class QueryEditorContextMenuTests
             AssertMarkedDestination(resultsTo, "ResultsFile");
             window.Commands["ResultsGrid"].Execute(null);
 
-            // Connection-state predicates registered on the document scope drive Connection items.
-            var isConnected = false;
-            var docScope = queryTab.GetValue(MainWindow.CommandScopeProperty)!;
-            docScope.Register("ConnectQuery", () => isConnected = true, () => !isConnected);
-            docScope.Register("DisconnectQuery", () => isConnected = false, () => isConnected);
-            docScope.Register("OpenServerInExplorer", () => { }, () => isConnected);
-
+            // Connection-state predicates drive Connection items.
             var connection = Find(contextMenu, "QueryConnectionMenu");
-            Assert.True(Find(connection, "ConnectQuery").Command!.CanExecute(null));
-            Assert.False(Find(connection, "DisconnectQuery").Command!.CanExecute(null));
-            Assert.False(Find(contextMenu, "OpenServerInExplorer").Command!.CanExecute(null));
-
-            Find(connection, "ConnectQuery").Command!.Execute(null);
-            window.Commands.Refresh();
             Assert.False(Find(connection, "ConnectQuery").Command!.CanExecute(null));
             Assert.True(Find(connection, "DisconnectQuery").Command!.CanExecute(null));
+            Assert.True(Find(connection, "DisconnectAllQueries").Command!.CanExecute(null));
+            Assert.True(Find(connection, "ChangeConnection").Command!.CanExecute(null));
+
+            var openInExplorerAllowed = false;
+            var docScope = queryTab.GetValue(MainWindow.CommandScopeProperty)!;
+            docScope.Register("OpenServerInExplorer", () => { }, () => openInExplorerAllowed);
+            Assert.False(Find(contextMenu, "OpenServerInExplorer").Command!.CanExecute(null));
+            openInExplorerAllowed = true;
+            window.Commands.Refresh();
             Assert.True(Find(contextMenu, "OpenServerInExplorer").Command!.CanExecute(null));
 
             // Execute disables while running and re-enables on completion.
@@ -203,11 +200,15 @@ public class QueryEditorContextMenuTests
             await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Dispatcher.UIThread.RunJobs();
             Assert.False(execute.Command.CanExecute(null));
+            Assert.False(Find(connection, "DisconnectQuery").Command!.CanExecute(null));
+            Assert.False(Find(connection, "ChangeConnection").Command!.CanExecute(null));
             Assert.False(Find(resultsTo, "ResultsText").Command!.CanExecute(null));
 
             release.TrySetResult();
             await WaitUntilAsync(() => !queryDoc.IsExecuting);
             Assert.True(execute.Command.CanExecute(null));
+            Assert.True(Find(connection, "DisconnectQuery").Command!.CanExecute(null));
+            Assert.True(Find(connection, "ChangeConnection").Command!.CanExecute(null));
             Assert.True(Find(resultsTo, "ResultsText").Command!.CanExecute(null));
         }
         finally
