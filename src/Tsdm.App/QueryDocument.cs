@@ -35,6 +35,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private readonly DispatcherTimer _gridRefresh = new() { Interval = GridRefreshInterval };
     private string _savedText = string.Empty;
     private IStorageFile? _file;
+    private string? _filePath;
+    private TextFileFormat _format = TextFileFormat.Default;
     private int _number;
     private bool _hasRun;
     private bool _preparing;
@@ -65,6 +67,12 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     internal Func<IStorageFile, Task<Stream>> OpenReportStream { get; set; } = file => file.OpenWriteAsync();
     internal Func<FilePickerSaveOptions, Task<IStorageFile?>> PickFile { get; set; } =
         owner.StorageProvider.SaveFilePickerAsync;
+    internal Func<Task<IStorageFolder?>> GetInitialFolder { get; set; } =
+        () => Task.FromResult<IStorageFolder?>(null);
+    internal Action<string>? FileSaved { get; set; }
+
+    internal TextFileFormat FileFormat => _format;
+    internal string? FilePath => _filePath;
 
     internal IQuerySession? Session { get; private set; } = session;
     internal bool IsExecuting { get; private set; }
@@ -558,6 +566,22 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             : null);
     }
 
+    /// <summary>Loads an opened file into this query editor, preserving its detected encoding
+    /// and line endings (QE-001 §7 Opening files 3).</summary>
+    internal void LoadFile(IStorageFile file, DecodedTextFile decoded)
+    {
+        _file = file;
+        _filePath = file.TryGetLocalPath();
+        _format = decoded.Format;
+        editor.Text = decoded.Text;
+        _savedText = editor.Text;
+        editor.ChangeBar.Reset();
+        editor.Document.UndoStack.ClearAll();
+        UpdateFileMetadata();
+        UpdateTitle();
+        UpdateModified();
+    }
+
     internal async Task<bool> SaveAsync(bool saveAs = false)
     {
         if (IsSaving)
@@ -572,6 +596,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                 {
                     Title = language["SaveQueryAs"],
                     SuggestedFileName = FileName,
+                    SuggestedStartLocation = await GetInitialFolder(),
                     DefaultExtension = "sql",
                     FileTypeChoices =
                     [
@@ -584,20 +609,22 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             }
 
             var text = editor.Text;
+            var preserveLineEndings = _format.HasMixedLineEndings
+                && string.Equals(text, _savedText, StringComparison.Ordinal);
             await using (var stream = await file.OpenWriteAsync())
-            {
-                if (stream.CanSeek)
-                    stream.SetLength(0);
-                await using var writer = new StreamWriter(stream, new UTF8Encoding(true), leaveOpen: true);
-                await writer.WriteAsync(text.ReplaceLineEndings("\n"));
-            }
+                await TextFileCodec.WriteAsync(stream, text, _format, preserveLineEndings);
 
             _file = file;
+            _filePath = file.TryGetLocalPath();
+            if (_filePath != null)
+                FileSaved?.Invoke(_filePath);
             _savedText = text;
             editor.ChangeBar.MarkSaved();
+            UpdateFileMetadata();
             UpdateTitle();
             UpdateModified();
             (owner as MainWindow)?.Status.ShowItemsSaved();
+            _refreshCommands();
             return !tab.IsModified;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -610,6 +637,15 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         {
             IsSaving = false;
         }
+    }
+
+    private void UpdateFileMetadata()
+    {
+        var canonical = !string.IsNullOrWhiteSpace(_filePath)
+            ? CanonicalFilePath.Resolve(_filePath)
+            : _file?.Path.AbsoluteUri;
+        tab.SetValue(MainWindow.CanonicalPathProperty, canonical);
+        tab.SetValue(MainWindow.DocumentTooltipProperty, _filePath);
     }
 
     internal async Task<bool> ConfirmCloseAsync()
