@@ -38,6 +38,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private int _number;
     private bool _hasRun;
     private bool _preparing;
+    private ResultDestination _destination = DefaultDestination;
     private ResultDestination _runDestination;
     private int _resultSets;
     private bool _runErrors;
@@ -71,8 +72,20 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     /// <summary>Messages tab text.</summary>
     internal string Output => _pane.MessagesText;
 
+    internal event EventHandler? DestinationChanged;
+
     /// <summary>Destination the next execution uses (QE-006 §5 Result destination).</summary>
-    internal ResultDestination Destination { get; set; } = DefaultDestination;
+    internal ResultDestination Destination
+    {
+        get => _destination;
+        set
+        {
+            if (_destination == value)
+                return;
+            _destination = value;
+            DestinationChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
     internal string? Status => view.Status.Text;
 
     /// <summary>File-name part of the tab title (QE-001 §4).</summary>
