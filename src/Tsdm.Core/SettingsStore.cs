@@ -23,6 +23,15 @@ public sealed class SettingsStore
 
     public static readonly Setting<bool> InsertNewTabsToRight = new("environment.tabs.insertNewTabsToRight", false);
 
+    /// <summary>DLG-010 Environment ▸ General "Items to show in Window menu" (default 10).</summary>
+    public static readonly Setting<int> WindowMenuItemsCount = new("environment.general.windowMenuItems", 10);
+
+    /// <summary>DLG-010 Environment ▸ General "Items to show in recently used files list" (default 10).</summary>
+    public static readonly Setting<int> RecentFilesCount = new("environment.general.recentFilesCount", 10);
+
+    /// <summary>DLG-010 Environment ▸ General "Close button affects active tool window only" (SH-006 §7, default on).</summary>
+    public static readonly Setting<bool> CloseAffectsActiveToolOnly = new("environment.general.closeAffectsActiveToolOnly", true);
+
     /// <summary>DLG-010 Environment ▸ General "Auto Hide button affects active tool window only" (SH-006 §7, default off).</summary>
     public static readonly Setting<bool> AutoHideAffectsActiveToolOnly = new("environment.general.autoHideAffectsActiveToolOnly", false);
 
@@ -30,6 +39,105 @@ public sealed class SettingsStore
     public static readonly Setting<StartupOption> Startup = new("environment.startup", StartupOption.OpenObjectExplorer);
 
     public static readonly Setting<bool> ShowStatusBar = new("environment.showStatusBar", true);
+
+    /// <summary>DLG-010 Environment ▸ Visual Experience "Color theme" (empty = Use system setting, SH-001 §7).</summary>
+    public static readonly Setting<string> Theme = new("environment.theme", string.Empty);
+
+    /// <summary>DLG-010 Environment ▸ Visual Experience "System light theme" (default Light, SH-001 §7).</summary>
+    public static readonly Setting<string> SystemLightTheme = new("environment.visualExperience.systemLightTheme", "Light");
+
+    /// <summary>DLG-010 Environment ▸ Visual Experience "System dark theme" (default Dark, SH-001 §7).</summary>
+    public static readonly Setting<string> SystemDarkTheme = new("environment.visualExperience.systemDarkTheme", "Dark");
+
+    /// <summary>DLG-010 Environment ▸ Visual Experience "Editor appearance" (default Match Theme, SH-001 §7).</summary>
+    public static readonly Setting<EditorAppearanceOption> EditorAppearance =
+        new("environment.visualExperience.editorAppearance", EditorAppearanceOption.MatchTheme);
+
+    /// <summary>DLG-010 Environment ▸ Visual Experience "Use system high contrast settings" (default on).</summary>
+    public static readonly Setting<bool> UseHighContrast = new("environment.visualExperience.useHighContrast", true);
+
+    /// <summary>DLG-010 Environment ▸ Visual Experience "Apply title case styling to menu bar" (default on).</summary>
+    public static readonly Setting<bool> TitleCaseMenuBar = new("environment.visualExperience.titleCaseMenuBar", true);
+
+    /// <summary>DLG-010 Connection Dialog "Connection Experience" (default Classic until P2-017).</summary>
+    public static readonly Setting<ConnectionExperienceOption> ConnectionExperience =
+        new("connectionDialog.experience", ConnectionExperienceOption.Classic);
+
+    /// <summary>DLG-010 Connection Dialog "Layout" (P2-017, default Vertical).</summary>
+    public static readonly Setting<ConnectionDialogLayoutOption> ConnectionDialogLayout =
+        new("connectionDialog.layout", ConnectionDialogLayoutOption.Vertical);
+
+    /// <summary>DLG-010 Connection Dialog "Automatically select the most recent connection" (default on).</summary>
+    public static readonly Setting<bool> AutoSelectMostRecentConnection =
+        new("connectionDialog.autoSelectMostRecent", true);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Document Tabs "Tab layout" (default Top).</summary>
+    public static readonly Setting<DocumentTabLayoutOption> DocumentTabLayout =
+        new("environment.tabs.tabLayout", DocumentTabLayoutOption.Top);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Document Tabs "Tab sorting" (default Alphabetical).</summary>
+    public static readonly Setting<DocumentTabSortingOption> DocumentTabSorting =
+        new("environment.tabs.tabSorting", DocumentTabSortingOption.Alphabetical);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Document Tabs "Show tabs in multiple rows" (default off).</summary>
+    public static readonly Setting<bool> ShowTabsInMultipleRows = new("environment.tabs.showInMultipleRows", false);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Document Tabs "Toggle multiple rows with mouse wheel" (default on).</summary>
+    public static readonly Setting<bool> ToggleMultipleRowsWithMouseWheel = new("environment.tabs.toggleMultipleRowsWithWheel", true);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Document Tabs "Show invisible tabs in italic in tab dropdown menu" (default off).</summary>
+    public static readonly Setting<bool> ItalicInvisibleTabs = new("environment.tabs.italicInvisibleTabs", false);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Document Tabs "Show pinned tabs in a separate row" (default off).</summary>
+    public static readonly Setting<bool> PinnedTabsSeparateRow = new("environment.tabs.pinnedTabsSeparateRow", false);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Document Tabs "Bold text on selected tabs" (default on).</summary>
+    public static readonly Setting<bool> BoldSelectedTab = new("environment.tabs.boldSelectedTab", true);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Document Tabs "Minimum tab width" (default 60).</summary>
+    public static readonly Setting<int> MinimumTabWidth = new("environment.tabs.minTabWidth", 60);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Document Tabs "Maximum tab width" (default 215).</summary>
+    public static readonly Setting<int> MaximumTabWidth = new("environment.tabs.maxTabWidth", 215);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Document Tabs "Show Close button on document tabs" (default on).</summary>
+    public static readonly Setting<bool> ShowCloseButtonOnTabs = new("environment.tabs.showCloseButtonOnTabs", true);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Document Tabs "Show Close button in the document well" (default off).</summary>
+    public static readonly Setting<bool> ShowCloseButtonInWell = new("environment.tabs.showCloseButtonInWell", false);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Document Tabs "Dirty indicator" (default Default).</summary>
+    public static readonly Setting<DocumentDirtyIndicatorOption> DirtyIndicator =
+        new("environment.tabs.dirtyIndicator", DocumentDirtyIndicatorOption.Default);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Document Tabs "Tab colorization method" (default None).</summary>
+    public static readonly Setting<DocumentTabColorizationOption> TabColorizationMethod =
+        new("environment.tabs.colorizationMethod", DocumentTabColorizationOption.None);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Pinned Tabs "Show Pin button on unpinned tabs" (default on).</summary>
+    public static readonly Setting<bool> ShowPinButtonOnUnpinnedTabs = new("environment.tabs.showPinButtonOnUnpinned", true);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Pinned Tabs "Maintain pin status if document is removed from well" (default off).</summary>
+    public static readonly Setting<bool> MaintainPinStatus = new("environment.tabs.maintainPinStatus", false);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Tool Window Tabs "Minimum tab width" (default 60).</summary>
+    public static readonly Setting<int> ToolWindowMinTabWidth = new("environment.tabs.toolWindowMinTabWidth", 60);
+
+    /// <summary>DLG-010 Environment ▸ Tabs ▸ Tool Window Tabs "Maximum tab width" (default 215).</summary>
+    public static readonly Setting<int> ToolWindowMaxTabWidth = new("environment.tabs.toolWindowMaxTabWidth", 215);
+
+    /// <summary>DLG-010 Environment ▸ Windows "These floating windows are owned by the main window" (default Tool Windows).</summary>
+    public static readonly Setting<FloatingWindowOwnerOption> FloatingWindowOwner =
+        new("environment.windows.floatingWindowOwner", FloatingWindowOwnerOption.ToolWindows);
+
+    /// <summary>DLG-010 Environment ▸ Windows "Keep the auto-hide flyout open when it loses focus" (default off).</summary>
+    public static readonly Setting<bool> KeepAutoHideFlyoutOpen = new("environment.windows.keepAutoHideFlyoutOpen", false);
+
+    /// <summary>DLG-010 Environment ▸ Windows "Show auto-hidden windows on mouse over" (default off).</summary>
+    public static readonly Setting<bool> ShowAutoHiddenOnMouseOver = new("environment.windows.showAutoHiddenOnMouseOver", false);
+
+    /// <summary>DLG-010 Environment ▸ Windows "Skip confirmation when applying custom window layout" (default off).</summary>
+    public static readonly Setting<bool> SkipLayoutConfirmation = new("environment.windows.skipLayoutConfirmation", false);
 
     public static readonly Setting<WindowPlacement?> MainWindowPlacement = new("environment.mainWindowPlacement", null);
 

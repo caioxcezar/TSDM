@@ -78,6 +78,9 @@
   <x:Double x:Key="DockHeaderHeight">25</x:Double>
   <x:Double x:Key="DockDocumentTabItemMinHeight">25</x:Double>
   <x:Double x:Key="DockDocumentTabItemMinWidth">60</x:Double>
+  <x:Double x:Key="DocumentTabMinWidth">60</x:Double>
+  <x:Double x:Key="DocumentTabMaxWidth">215</x:Double>
+  <FontWeight x:Key="DocumentTabSelectedFontWeight">Bold</FontWeight>
   <x:Double x:Key="DockToolTabItemMinHeight">22</x:Double>
   <x:Double x:Key="DockToolChromeDividerThickness">1</x:Double>
 

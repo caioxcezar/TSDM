@@ -22,13 +22,16 @@
     </Setter>
   </Style>
   <Style Selector="dock|DocumentTabStripItem">
-    <Setter Property="MinWidth" Value="60" />
-    <Setter Property="MaxWidth" Value="215" />
+    <Setter Property="MinWidth" Value="{DynamicResource DocumentTabMinWidth}" />
+    <Setter Property="MaxWidth" Value="{DynamicResource DocumentTabMaxWidth}" />
     <Setter Property="app:DocumentTabActions.UseDocumentTooltip" Value="True" />
     <Setter Property="app:ToolPositionMenu.UseOnToolTabs" Value="True" />
   </Style>
   <Style Selector="dock|DocumentTabStripItem:selected">
-    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontWeight" Value="{DynamicResource DocumentTabSelectedFontWeight}" />
+  </Style>
+  <Style Selector=":is(Window).hideTabCloseButton dock|DocumentTabStripItem /template/ Button#PART_CloseButton">
+    <Setter Property="IsVisible" Value="False" />
   </Style>
   <Style Selector=":is(Window)">
     <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />

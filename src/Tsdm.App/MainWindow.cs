@@ -255,6 +255,12 @@ public sealed class MainWindow : Window
             _ => null
         };
         var menuBar = new ShellMenu(language, app, Commands, toolbar);
+        menuBar.ActiveEditorAppearance = () => optionsSettings.Get(SettingsStore.EditorAppearance);
+        Commands.Global.Register("MatchTheme", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.MatchTheme));
+        Commands.Global.Register("EditorLight", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.Light));
+        Commands.Global.Register("EditorDark", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.Dark));
+        Commands.Global.Register("EditorLightContrast", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.LightHighContrast));
+        Commands.Global.Register("EditorDarkContrast", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.DarkHighContrast));
         DockPanel.SetDock(menuBar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(menuBar);
         RecentFiles.CollectionChanged += (_, _) => menuBar.SetRecentFiles(RecentFiles);
@@ -266,20 +272,54 @@ public sealed class MainWindow : Window
         StatusBar = statusBar;
         DockPanel.SetDock(statusBar, Avalonia.Controls.Dock.Bottom);
         shell.Children.Add(statusBar);
-        void ApplyStatusBarVisibility() =>
-            statusBar.IsVisible = optionsSettings.Get(SettingsStore.ShowStatusBar);
-        void StatusBarSettingChanged(object? sender, string? key)
+        void ApplyEnvironmentSettings(string? key)
         {
-            if (key is not null && key != SettingsStore.ShowStatusBar.Key)
-                return;
-            if (Dispatcher.UIThread.CheckAccess())
-                ApplyStatusBarVisibility();
-            else
-                Dispatcher.UIThread.Post(ApplyStatusBarVisibility);
+            if (key is null || key == SettingsStore.ShowStatusBar.Key)
+                statusBar.IsVisible = optionsSettings.Get(SettingsStore.ShowStatusBar);
+            if (key is null || key == SettingsStore.RecentFilesCount.Key)
+                menuBar.MaxRecentFiles = optionsSettings.Get(SettingsStore.RecentFilesCount);
+            if (key is null || key == SettingsStore.WindowMenuItemsCount.Key)
+                menuBar.MaxWindowMenuItems = optionsSettings.Get(SettingsStore.WindowMenuItemsCount);
+            if (key is null || key == SettingsStore.TitleCaseMenuBar.Key)
+                menuBar.UseTitleCaseMenuBar = optionsSettings.Get(SettingsStore.TitleCaseMenuBar);
+            if (key is null || key == SettingsStore.EditorAppearance.Key)
+                menuBar.SyncEditorAppearance();
+            if (key is null || key == SettingsStore.BoldSelectedTab.Key)
+                Resources["DocumentTabSelectedFontWeight"] = optionsSettings.Get(SettingsStore.BoldSelectedTab)
+                    ? Avalonia.Media.FontWeight.Bold
+                    : Avalonia.Media.FontWeight.Normal;
+            if (key is null || key == SettingsStore.MinimumTabWidth.Key)
+                Resources["DocumentTabMinWidth"] = (double)optionsSettings.Get(SettingsStore.MinimumTabWidth);
+            if (key is null || key == SettingsStore.MaximumTabWidth.Key)
+                Resources["DocumentTabMaxWidth"] = (double)optionsSettings.Get(SettingsStore.MaximumTabWidth);
+            if (key is null || key == SettingsStore.ShowCloseButtonOnTabs.Key)
+                Classes.Set("hideTabCloseButton", !optionsSettings.Get(SettingsStore.ShowCloseButtonOnTabs));
+            if ((key == SettingsStore.Theme.Key || key == SettingsStore.SystemLightTheme.Key || key == SettingsStore.SystemDarkTheme.Key ||
+                (key is null && !string.IsNullOrEmpty(optionsSettings.Get(SettingsStore.Theme)))) &&
+                (app == null || !ReferenceEquals(optionsSettings, app.Settings)))
+            {
+                var themeName = optionsSettings.Get(SettingsStore.Theme);
+                var matched = string.IsNullOrEmpty(themeName)
+                    ? Avalonia.Styling.ThemeVariant.Default
+                    : app?.Palettes.FirstOrDefault(p => string.Equals(p.Name, themeName, StringComparison.OrdinalIgnoreCase))?.Variant
+                        ?? (string.Equals(themeName, "Dark", StringComparison.OrdinalIgnoreCase)
+                            ? Avalonia.Styling.ThemeVariant.Dark
+                            : string.Equals(themeName, "Light", StringComparison.OrdinalIgnoreCase)
+                                ? Avalonia.Styling.ThemeVariant.Light
+                                : Avalonia.Styling.ThemeVariant.Default);
+                RequestedThemeVariant = matched;
+            }
         }
-        ApplyStatusBarVisibility();
-        optionsSettings.Changed += StatusBarSettingChanged;
-        Closed += (_, _) => optionsSettings.Changed -= StatusBarSettingChanged;
+        void EnvironmentSettingChanged(object? sender, string? key)
+        {
+            if (Dispatcher.UIThread.CheckAccess())
+                ApplyEnvironmentSettings(key);
+            else
+                Dispatcher.UIThread.Post(() => ApplyEnvironmentSettings(key));
+        }
+        ApplyEnvironmentSettings(null);
+        optionsSettings.Changed += EnvironmentSettingChanged;
+        Closed += (_, _) => optionsSettings.Changed -= EnvironmentSettingChanged;
         void UpdateStatus()
         {
             _statusText = ShellStatusBar.Format(language, KeyEngine.Status, Status.Message);
@@ -1302,7 +1342,8 @@ public sealed class MainWindow : Window
             resettingLayout = true;
             try
             {
-                var confirmed = await ConfirmResetWindowLayoutAsync();
+                var confirmed = optionsSettings.Get(SettingsStore.SkipLayoutConfirmation) ||
+                    await ConfirmResetWindowLayoutAsync();
                 if (!confirmed)
                     return;
 

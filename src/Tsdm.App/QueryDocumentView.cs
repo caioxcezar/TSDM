@@ -4,6 +4,8 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
 using Tsdm.Core;
 
 namespace Tsdm.App;
@@ -18,12 +20,23 @@ internal sealed class QueryDocumentView : Grid
     private GridLength _editorHeight = new(DefaultEditorShare, GridUnitType.Star);
     private GridLength _resultsHeight = new(DefaultResultsShare, GridUnitType.Star);
     private readonly TextBlock[] _statusPanels;
+    private readonly ThemeVariantScope _editorThemeScope;
+    private readonly SettingsStore? _settings;
     private IDisposable? _statusBarBackgroundBinding;
     private readonly List<IDisposable> _statusForegroundBindings = [];
 
     public QueryDocumentView(Localizer language, SettingsStore? settings = null)
     {
-        Editor = new SqlEditor(language, settings);
+        _settings = settings ?? (Application.Current as DesktopApp)?.Settings;
+        Editor = new SqlEditor(language, _settings);
+        _editorThemeScope = new ThemeVariantScope { Child = Editor };
+        ApplyEditorAppearance();
+        if (_settings != null)
+        {
+            AttachedToVisualTree += (_, _) => _settings.Changed += OnSettingsChanged;
+            DetachedFromVisualTree += (_, _) => _settings.Changed -= OnSettingsChanged;
+            _settings.Changed += OnSettingsChanged;
+        }
         RowDefinitions = new RowDefinitions("*,Auto,0,Auto");
         Splitter = new GridSplitter
         {
@@ -77,10 +90,33 @@ internal sealed class QueryDocumentView : Grid
         SetRow(Splitter, 1);
         SetRow(ResultsPane, 2);
         SetRow(StatusBar, 3);
-        Children.Add(Editor);
+        Children.Add(_editorThemeScope);
         Children.Add(Splitter);
         Children.Add(ResultsPane);
         Children.Add(StatusBar);
+    }
+
+    internal ThemeVariantScope EditorThemeScope => _editorThemeScope;
+
+    private void OnSettingsChanged(object? sender, string? key)
+    {
+        if (key is not null && key != SettingsStore.EditorAppearance.Key)
+            return;
+        if (Dispatcher.UIThread.CheckAccess())
+            ApplyEditorAppearance();
+        else
+            Dispatcher.UIThread.Post(ApplyEditorAppearance);
+    }
+
+    private void ApplyEditorAppearance()
+    {
+        var appearance = _settings?.Get(SettingsStore.EditorAppearance) ?? SettingsStore.EditorAppearance.DefaultValue;
+        _editorThemeScope.RequestedThemeVariant = appearance switch
+        {
+            EditorAppearanceOption.Light or EditorAppearanceOption.LightHighContrast => ThemeVariant.Light,
+            EditorAppearanceOption.Dark or EditorAppearanceOption.DarkHighContrast => ThemeVariant.Dark,
+            _ => ThemeVariant.Default
+        };
     }
 
     public SqlEditor Editor { get; }

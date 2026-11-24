@@ -39,7 +39,13 @@ internal sealed partial class ShellMenu : Border
     private readonly Separator _refreshSeparator;
     private readonly MenuItem _recent;
     private readonly Separator _recentSeparator;
+    private readonly MenuItem _editorAppearanceMenu;
+    private readonly (MenuItem Item, string Key)[] _topLevelMenus;
     private readonly CommandRegistry _commands;
+    private IReadOnlyList<string> _recentPaths = [];
+    private int _maxRecentFiles = SettingsStore.RecentFilesCount.DefaultValue;
+    private int _maxWindowMenuItems = SettingsStore.WindowMenuItemsCount.DefaultValue;
+    private bool _useTitleCaseMenuBar = SettingsStore.TitleCaseMenuBar.DefaultValue;
 
     internal ShellMenu(Localizer language, DesktopApp? app, CommandRegistry commands, ShellToolbar toolbar)
     {
@@ -253,16 +259,19 @@ internal sealed partial class ShellMenu : Border
             Action("SpatialIndexes"),
             new Separator(),
             Action("GenerateChangeScript"));
+        var editorAppearanceMenu = Branch("EditorAppearanceMenu",
+            EditorAppearanceItem("MatchTheme", EditorAppearanceOption.MatchTheme),
+            EditorAppearanceItem("EditorLight", EditorAppearanceOption.Light),
+            EditorAppearanceItem("EditorDark", EditorAppearanceOption.Dark),
+            EditorAppearanceItem("EditorLightContrast", EditorAppearanceOption.LightHighContrast),
+            EditorAppearanceItem("EditorDarkContrast", EditorAppearanceOption.DarkHighContrast));
+        _editorAppearanceMenu = editorAppearanceMenu;
+        editorAppearanceMenu.SubmenuOpened += (_, _) => SyncEditorAppearance();
         var toolsMenu = Branch("ToolsMenu",
             Action("SnippetsManager"),
             new Separator(),
             CreateThemeMenu(app, commands),
-            Branch("EditorAppearanceMenu",
-                Action("MatchTheme"),
-                Action("EditorLight"),
-                Action("EditorDark"),
-                Action("EditorLightContrast"),
-                Action("EditorDarkContrast")),
+            editorAppearanceMenu,
             Action("Options"));
         var windowMenu = Branch("WindowMenu",
             Action("NextPane", "F6"),
@@ -313,12 +322,37 @@ internal sealed partial class ShellMenu : Border
         _refreshSeparator = refreshSeparator;
         _recent = recent;
         _recentSeparator = recentSeparator;
+        _topLevelMenus =
+        [
+            (fileMenu, "FileMenu"),
+            (editMenu, "EditMenu"),
+            (viewMenu, "ViewMenu"),
+            (queryMenu, "QueryMenu"),
+            (tableDesignerMenu, "TableDesignerMenu"),
+            (toolsMenu, "ToolsMenu"),
+            (windowMenu, "WindowMenu"),
+            (helpMenu, "HelpMenu")
+        ];
+        _language.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == "Item[]")
+                ApplyMenuBarCasing();
+        };
         Child = new Menu
         {
             Classes = { "shell" },
             Items = { fileMenu, editMenu, viewMenu, queryMenu, tableDesignerMenu, toolsMenu, windowMenu, helpMenu }
         };
         SetRecentFiles([]);
+
+        MenuItem EditorAppearanceItem(string key, EditorAppearanceOption option)
+        {
+            var item = Action(key);
+            item.ToggleType = MenuItemToggleType.Radio;
+            item.GroupName = "EditorAppearance";
+            item.Tag = option;
+            return item;
+        }
 
         MenuItem Branch(string key, params Control[] children)
         {
@@ -409,10 +443,67 @@ internal sealed partial class ShellMenu : Border
         SyncQueryState();
     }
 
+    /// <summary>Active Editor appearance option for Tools ▸ Editor Appearance radio marks.</summary>
+    internal Func<EditorAppearanceOption> ActiveEditorAppearance { get; set; } =
+        () => SettingsStore.EditorAppearance.DefaultValue;
+
+    /// <summary>Maximum items shown in File ▸ Recent Files (DLG-010 Environment ▸ General).</summary>
+    internal int MaxRecentFiles
+    {
+        get => _maxRecentFiles;
+        set
+        {
+            var clamped = Math.Clamp(value, 1, 24);
+            if (_maxRecentFiles == clamped)
+                return;
+            _maxRecentFiles = clamped;
+            SetRecentFiles(_recentPaths);
+        }
+    }
+
+    /// <summary>Maximum items shown in Window menu (DLG-010 Environment ▸ General).</summary>
+    internal int MaxWindowMenuItems
+    {
+        get => _maxWindowMenuItems;
+        set => _maxWindowMenuItems = Math.Clamp(value, 1, 24);
+    }
+
+    /// <summary>Whether top-level menu bar headers use title case or all-caps (DLG-010 Visual Experience).</summary>
+    internal bool UseTitleCaseMenuBar
+    {
+        get => _useTitleCaseMenuBar;
+        set
+        {
+            if (_useTitleCaseMenuBar == value)
+                return;
+            _useTitleCaseMenuBar = value;
+            ApplyMenuBarCasing();
+        }
+    }
+
+    internal void SyncEditorAppearance()
+    {
+        var current = ActiveEditorAppearance();
+        foreach (var item in _editorAppearanceMenu.Items.OfType<MenuItem>())
+            item.IsChecked = item.Tag is EditorAppearanceOption option && option == current;
+    }
+
+    private void ApplyMenuBarCasing()
+    {
+        foreach (var (item, key) in _topLevelMenus)
+        {
+            if (_useTitleCaseMenuBar)
+                item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, key));
+            else
+                item.Header = _language[key].ToUpper(System.Globalization.CultureInfo.CurrentUICulture);
+        }
+    }
+
     internal void SetRecentFiles(IEnumerable<string> paths)
     {
+        _recentPaths = paths as IReadOnlyList<string> ?? paths.ToArray();
         _recent.Items.Clear();
-        foreach (var path in paths.Take(10))
+        foreach (var path in _recentPaths.Take(_maxRecentFiles))
         {
             _recent.Items.Add(new MenuItem
             {

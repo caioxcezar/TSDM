@@ -62,7 +62,8 @@ internal sealed class OptionsDocumentView : UserControl
         _owner = owner;
         _language = language;
         _settings = settings;
-        _catalog = OptionsCatalog.BuildDefault();
+        var availableThemes = (Application.Current as DesktopApp)?.Palettes.Select(p => p.Name).ToArray();
+        _catalog = OptionsCatalog.BuildDefault(availableThemes);
         _selectedCategoryId = OptionsCatalog.FindCategory(_catalog, initialCategoryId)?.Id
             ?? OptionsCatalog.EnvironmentGeneralId;
         _openJson = openJson;
@@ -568,6 +569,8 @@ internal sealed class OptionsDocumentView : UserControl
 
         var contentPanel = new StackPanel { Spacing = 4 };
 
+        var isEnabled = descriptor.IsEnabled(_settings);
+
         switch (descriptor.Kind)
         {
             case OptionsEditorKind.Boolean:
@@ -576,7 +579,8 @@ internal sealed class OptionsDocumentView : UserControl
                     {
                         Name = $"Setting_{descriptor.Key}",
                         Content = label,
-                        IsChecked = descriptor.ReadValue(_settings) is true
+                        IsChecked = descriptor.ReadValue(_settings) is true,
+                        IsEnabled = isEnabled
                     };
                     check.SetValue(AutomationProperties.NameProperty, label);
                     check.IsCheckedChanged += (_, _) =>
@@ -588,6 +592,7 @@ internal sealed class OptionsDocumentView : UserControl
                     _refreshRowBindings.Add(() =>
                     {
                         check.IsChecked = descriptor.ReadValue(_settings) is true;
+                        check.IsEnabled = descriptor.IsEnabled(_settings);
                         resetItem.IsEnabled = descriptor.IsModified(_settings);
                         errorText.IsVisible = false;
                     });
@@ -603,13 +608,15 @@ internal sealed class OptionsDocumentView : UserControl
                         TextWrapping = TextWrapping.Wrap
                     });
                     var choiceItems = descriptor.Choices
-                        .Select(choice => new ChoiceItem(choice.Value, _language[choice.LabelKey]))
+                        .Select(choice => new ChoiceItem(choice.Value, choice.LabelKey != null ? _language[choice.LabelKey] : choice.Value))
                         .ToArray();
                     var combo = new ComboBox
                     {
                         Name = $"Setting_{descriptor.Key}",
                         Width = 290,
-                        ItemsSource = choiceItems
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        ItemsSource = choiceItems,
+                        IsEnabled = isEnabled
                     };
                     combo.SetValue(AutomationProperties.NameProperty, label);
                     SelectChoice(combo, choiceItems, descriptor.ReadValue(_settings)?.ToString());
@@ -622,6 +629,7 @@ internal sealed class OptionsDocumentView : UserControl
                     _refreshRowBindings.Add(() =>
                     {
                         SelectChoice(combo, choiceItems, descriptor.ReadValue(_settings)?.ToString());
+                        combo.IsEnabled = descriptor.IsEnabled(_settings);
                         resetItem.IsEnabled = descriptor.IsModified(_settings);
                         errorText.IsVisible = false;
                     });
@@ -641,7 +649,9 @@ internal sealed class OptionsDocumentView : UserControl
                     {
                         Name = $"Setting_{descriptor.Key}",
                         Width = 290,
-                        Text = Convert.ToString(descriptor.ReadValue(_settings), CultureInfo.InvariantCulture) ?? string.Empty
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        Text = Convert.ToString(descriptor.ReadValue(_settings), CultureInfo.InvariantCulture) ?? string.Empty,
+                        IsEnabled = isEnabled
                     };
                     textBox.SetValue(AutomationProperties.NameProperty, label);
                     textBox.TextChanged += (_, _) =>
@@ -653,6 +663,7 @@ internal sealed class OptionsDocumentView : UserControl
                     _refreshRowBindings.Add(() =>
                     {
                         textBox.Text = Convert.ToString(descriptor.ReadValue(_settings), CultureInfo.InvariantCulture) ?? string.Empty;
+                        textBox.IsEnabled = descriptor.IsEnabled(_settings);
                         resetItem.IsEnabled = descriptor.IsModified(_settings);
                         errorText.IsVisible = false;
                     });
@@ -684,6 +695,7 @@ internal sealed class OptionsDocumentView : UserControl
         return new Border
         {
             Classes = { "optionsSettingRow" },
+            Margin = descriptor.IsIndented ? new Thickness(20, 0, 0, 0) : new Thickness(0),
             Padding = new Thickness(4, 6),
             Child = row
         };
@@ -712,6 +724,8 @@ internal sealed class OptionsDocumentView : UserControl
 
             errorText.IsVisible = false;
             resetItem.IsEnabled = descriptor.IsModified(_settings);
+            foreach (var refresh in _refreshRowBindings)
+                refresh();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

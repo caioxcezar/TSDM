@@ -18,8 +18,9 @@ public enum OptionsEditorKind
     Text
 }
 
-/// <summary>An option in a choice (drop-down) setting.</summary>
-public sealed record OptionsChoiceOption(string Value, string LabelKey);
+/// <summary>An option in a choice (drop-down) setting. When <see cref="LabelKey"/> is null,
+/// <see cref="Value"/> is displayed directly.</summary>
+public sealed record OptionsChoiceOption(string Value, string? LabelKey);
 
 /// <summary>Describes a single setting displayed in the unified Options tab (DLG-010).</summary>
 public sealed class OptionsSettingDescriptor
@@ -28,6 +29,7 @@ public sealed class OptionsSettingDescriptor
     private readonly Func<SettingsStore, object?, string?> _write;
     private readonly Func<SettingsStore, bool> _isModified;
     private readonly Action<SettingsStore> _reset;
+    private readonly Func<SettingsStore, bool>? _isEnabled;
 
     private OptionsSettingDescriptor(
         string key,
@@ -37,10 +39,12 @@ public sealed class OptionsSettingDescriptor
         IReadOnlyList<OptionsChoiceOption> choices,
         int? minValue,
         int? maxValue,
+        bool isIndented,
         Func<SettingsStore, object?> read,
         Func<SettingsStore, object?, string?> write,
         Func<SettingsStore, bool> isModified,
-        Action<SettingsStore> reset)
+        Action<SettingsStore> reset,
+        Func<SettingsStore, bool>? isEnabled)
     {
         Key = key;
         LabelKey = labelKey;
@@ -49,10 +53,12 @@ public sealed class OptionsSettingDescriptor
         Choices = choices;
         MinValue = minValue;
         MaxValue = maxValue;
+        IsIndented = isIndented;
         _read = read;
         _write = write;
         _isModified = isModified;
         _reset = reset;
+        _isEnabled = isEnabled;
     }
 
     public string Key { get; }
@@ -62,6 +68,7 @@ public sealed class OptionsSettingDescriptor
     public IReadOnlyList<OptionsChoiceOption> Choices { get; }
     public int? MinValue { get; }
     public int? MaxValue { get; }
+    public bool IsIndented { get; }
 
     public object? ReadValue(SettingsStore settings) => _read(settings);
 
@@ -71,9 +78,16 @@ public sealed class OptionsSettingDescriptor
 
     public bool IsModified(SettingsStore settings) => _isModified(settings);
 
+    public bool IsEnabled(SettingsStore settings) => _isEnabled?.Invoke(settings) ?? true;
+
     public void ResetToDefault(SettingsStore settings) => _reset(settings);
 
-    public static OptionsSettingDescriptor Boolean(Setting<bool> setting, string labelKey, string? descriptionKey = null) =>
+    public static OptionsSettingDescriptor Boolean(
+        Setting<bool> setting,
+        string labelKey,
+        string? descriptionKey = null,
+        bool isIndented = false,
+        Func<SettingsStore, bool>? isEnabled = null) =>
         new(
             setting.Key,
             labelKey,
@@ -82,6 +96,7 @@ public sealed class OptionsSettingDescriptor
             [],
             null,
             null,
+            isIndented,
             store => store.Get(setting),
             (store, value) =>
             {
@@ -91,10 +106,17 @@ public sealed class OptionsSettingDescriptor
                 return null;
             },
             store => store.Get(setting) != setting.DefaultValue,
-            store => store.Set(setting, setting.DefaultValue));
+            store => store.Set(setting, setting.DefaultValue),
+            isEnabled);
 
-    public static OptionsSettingDescriptor Integer(Setting<int> setting, string labelKey, int minValue, int maxValue,
-        string? descriptionKey = null) =>
+    public static OptionsSettingDescriptor Integer(
+        Setting<int> setting,
+        string labelKey,
+        int minValue,
+        int maxValue,
+        string? descriptionKey = null,
+        bool isIndented = false,
+        Func<SettingsStore, bool>? isEnabled = null) =>
         new(
             setting.Key,
             labelKey,
@@ -103,6 +125,7 @@ public sealed class OptionsSettingDescriptor
             [],
             minValue,
             maxValue,
+            isIndented,
             store => store.Get(setting),
             (store, value) =>
             {
@@ -121,10 +144,16 @@ public sealed class OptionsSettingDescriptor
                 return null;
             },
             store => store.Get(setting) != setting.DefaultValue,
-            store => store.Set(setting, setting.DefaultValue));
+            store => store.Set(setting, setting.DefaultValue),
+            isEnabled);
 
-    public static OptionsSettingDescriptor Choice<TEnum>(Setting<TEnum> setting, string labelKey,
-        IReadOnlyList<OptionsChoiceOption> choices, string? descriptionKey = null) where TEnum : struct, Enum =>
+    public static OptionsSettingDescriptor Choice<TEnum>(
+        Setting<TEnum> setting,
+        string labelKey,
+        IReadOnlyList<OptionsChoiceOption> choices,
+        string? descriptionKey = null,
+        bool isIndented = false,
+        Func<SettingsStore, bool>? isEnabled = null) where TEnum : struct, Enum =>
         new(
             setting.Key,
             labelKey,
@@ -133,6 +162,7 @@ public sealed class OptionsSettingDescriptor
             choices,
             null,
             null,
+            isIndented,
             store => store.Get(setting).ToString(),
             (store, value) =>
             {
@@ -142,9 +172,44 @@ public sealed class OptionsSettingDescriptor
                 return null;
             },
             store => !EqualityComparer<TEnum>.Default.Equals(store.Get(setting), setting.DefaultValue),
-            store => store.Set(setting, setting.DefaultValue));
+            store => store.Set(setting, setting.DefaultValue),
+            isEnabled);
 
-    public static OptionsSettingDescriptor Text(Setting<string> setting, string labelKey, string? descriptionKey = null) =>
+    public static OptionsSettingDescriptor StringChoice(
+        Setting<string> setting,
+        string labelKey,
+        IReadOnlyList<OptionsChoiceOption> choices,
+        string? descriptionKey = null,
+        bool isIndented = false,
+        Func<SettingsStore, bool>? isEnabled = null) =>
+        new(
+            setting.Key,
+            labelKey,
+            descriptionKey,
+            OptionsEditorKind.Choice,
+            choices,
+            null,
+            null,
+            isIndented,
+            store => store.Get(setting),
+            (store, value) =>
+            {
+                if (value is not string text || !choices.Any(c => string.Equals(c.Value, text, StringComparison.OrdinalIgnoreCase)))
+                    return "OptionsInvalidChoice";
+                var canonical = choices.First(c => string.Equals(c.Value, text, StringComparison.OrdinalIgnoreCase)).Value;
+                store.Set(setting, canonical);
+                return null;
+            },
+            store => !string.Equals(store.Get(setting), setting.DefaultValue, StringComparison.OrdinalIgnoreCase),
+            store => store.Set(setting, setting.DefaultValue),
+            isEnabled);
+
+    public static OptionsSettingDescriptor Text(
+        Setting<string> setting,
+        string labelKey,
+        string? descriptionKey = null,
+        bool isIndented = false,
+        Func<SettingsStore, bool>? isEnabled = null) =>
         new(
             setting.Key,
             labelKey,
@@ -153,6 +218,7 @@ public sealed class OptionsSettingDescriptor
             [],
             null,
             null,
+            isIndented,
             store => store.Get(setting),
             (store, value) =>
             {
@@ -162,7 +228,8 @@ public sealed class OptionsSettingDescriptor
                 return null;
             },
             store => !string.Equals(store.Get(setting), setting.DefaultValue, StringComparison.Ordinal),
-            store => store.Set(setting, setting.DefaultValue));
+            store => store.Set(setting, setting.DefaultValue),
+            isEnabled);
 }
 
 /// <summary>A category node in the Options tree (DLG-010 §4).</summary>
@@ -196,16 +263,33 @@ public sealed record OptionsPageSection(
 public static class OptionsCatalog
 {
     public const string AllSettingsId = "all";
+    public const string EnvironmentId = "environment";
     public const string EnvironmentGeneralId = "environment.general";
+    public const string EnvironmentStartupId = "environment.general.startup";
+    public const string EnvironmentVisualExperienceId = "environment.visualExperience";
     public const string EnvironmentFontsAndColorsId = "environment.fontsAndColors";
+    public const string EnvironmentTabsId = "environment.tabs";
+    public const string EnvironmentWindowsId = "environment.windows";
+    public const string ConnectionDialogId = "connectionDialog";
 
-    public static OptionsCategory BuildDefault() =>
-        new(
+    private static readonly string[] DefaultThemeNames = ["Light", "Dark"];
+
+    public static OptionsCategory BuildDefault(IReadOnlyList<string>? availableThemes = null)
+    {
+        var themeNames = availableThemes is { Count: > 0 } ? availableThemes : DefaultThemeNames;
+        var namedThemeChoices = themeNames
+            .Select(name => new OptionsChoiceOption(name, name is "Light" or "Dark" ? "Theme" + name : null))
+            .ToArray();
+        var colorThemeChoices = new[] { new OptionsChoiceOption(string.Empty, "SystemTheme") }
+            .Concat(namedThemeChoices)
+            .ToArray();
+
+        return new(
             AllSettingsId,
             "OptionsAllSettings",
             [
                 new OptionsCategory(
-                    "environment",
+                    EnvironmentId,
                     "OptionsGroupEnvironment",
                     [
                         new OptionsCategory(
@@ -213,7 +297,7 @@ public static class OptionsCatalog
                             "OptionsPageGeneral",
                             [
                                 new OptionsCategory(
-                                    "environment.general.startup",
+                                    EnvironmentStartupId,
                                     "OptionsPageStartup",
                                     settings:
                                     [
@@ -231,16 +315,64 @@ public static class OptionsCatalog
                                     ])
                             ],
                             [
+                                OptionsSettingDescriptor.Integer(
+                                    SettingsStore.WindowMenuItemsCount,
+                                    "OptionsSettingWindowMenuItems",
+                                    1,
+                                    24),
+                                OptionsSettingDescriptor.Integer(
+                                    SettingsStore.RecentFilesCount,
+                                    "OptionsSettingRecentFilesCount",
+                                    1,
+                                    24),
                                 OptionsSettingDescriptor.Boolean(
                                     SettingsStore.ShowStatusBar,
                                     "OptionsSettingShowStatusBar",
                                     "OptionsSettingShowStatusBarDescription"),
                                 OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.CloseAffectsActiveToolOnly,
+                                    "OptionsSettingCloseActiveOnly",
+                                    "OptionsSettingCloseActiveOnlyDescription"),
+                                OptionsSettingDescriptor.Boolean(
                                     SettingsStore.AutoHideAffectsActiveToolOnly,
                                     "OptionsSettingAutoHideActiveOnly",
                                     "OptionsSettingAutoHideActiveOnlyDescription")
                             ]),
-                        new OptionsCategory("environment.visualExperience", "OptionsPageVisualExperience"),
+                        new OptionsCategory(
+                            EnvironmentVisualExperienceId,
+                            "OptionsPageVisualExperience",
+                            settings:
+                            [
+                                OptionsSettingDescriptor.StringChoice(
+                                    SettingsStore.Theme,
+                                    "OptionsSettingColorTheme",
+                                    colorThemeChoices),
+                                OptionsSettingDescriptor.StringChoice(
+                                    SettingsStore.SystemLightTheme,
+                                    "OptionsSettingSystemLightTheme",
+                                    namedThemeChoices),
+                                OptionsSettingDescriptor.StringChoice(
+                                    SettingsStore.SystemDarkTheme,
+                                    "OptionsSettingSystemDarkTheme",
+                                    namedThemeChoices),
+                                OptionsSettingDescriptor.Choice(
+                                    SettingsStore.EditorAppearance,
+                                    "OptionsSettingEditorAppearance",
+                                    [
+                                        new OptionsChoiceOption(nameof(EditorAppearanceOption.MatchTheme), "MatchTheme"),
+                                        new OptionsChoiceOption(nameof(EditorAppearanceOption.Light), "EditorLight"),
+                                        new OptionsChoiceOption(nameof(EditorAppearanceOption.Dark), "EditorDark"),
+                                        new OptionsChoiceOption(nameof(EditorAppearanceOption.LightHighContrast), "EditorLightContrast"),
+                                        new OptionsChoiceOption(nameof(EditorAppearanceOption.DarkHighContrast), "EditorDarkContrast")
+                                    ]),
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.UseHighContrast,
+                                    "OptionsSettingUseHighContrast",
+                                    "OptionsSettingUseHighContrastDescription"),
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.TitleCaseMenuBar,
+                                    "OptionsSettingTitleCaseMenuBar")
+                            ]),
                         new OptionsCategory("environment.autoRecover", "OptionsPageAutoRecover"),
                         new OptionsCategory("environment.documents", "OptionsPageDocuments"),
                         new OptionsCategory(
@@ -249,16 +381,141 @@ public static class OptionsCatalog
                             hasCustomModifications: FontsAndColorsCatalog.HasAnyModification),
                         new OptionsCategory("environment.keyboard", "OptionsPageKeyboard"),
                         new OptionsCategory(
-                            "environment.tabs",
+                            EnvironmentTabsId,
                             "OptionsPageTabs",
+                            [
+                                new OptionsCategory(
+                                    "environment.tabs.documentTabs",
+                                    "OptionsPageDocumentTabs",
+                                    settings:
+                                    [
+                                        OptionsSettingDescriptor.Choice(
+                                            SettingsStore.DocumentTabLayout,
+                                            "OptionsSettingTabLayout",
+                                            [
+                                                new OptionsChoiceOption(nameof(DocumentTabLayoutOption.Top), "OptionsTabLayoutTop"),
+                                                new OptionsChoiceOption(nameof(DocumentTabLayoutOption.Left), "OptionsTabLayoutLeft"),
+                                                new OptionsChoiceOption(nameof(DocumentTabLayoutOption.Right), "OptionsTabLayoutRight")
+                                            ]),
+                                        OptionsSettingDescriptor.Choice(
+                                            SettingsStore.DocumentTabSorting,
+                                            "OptionsSettingTabSorting",
+                                            [
+                                                new OptionsChoiceOption(nameof(DocumentTabSortingOption.Alphabetical), "OptionsTabSortingAlphabetical"),
+                                                new OptionsChoiceOption(nameof(DocumentTabSortingOption.None), "OptionsTabSortingNone")
+                                            ],
+                                            isIndented: true,
+                                            isEnabled: store => store.Get(SettingsStore.DocumentTabLayout) != DocumentTabLayoutOption.Top),
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.InsertNewTabsToRight,
+                                            "OptionsSettingInsertNewTabsToRight",
+                                            "OptionsSettingInsertNewTabsToRightDescription",
+                                            isIndented: true),
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.ShowTabsInMultipleRows,
+                                            "OptionsSettingShowTabsInMultipleRows",
+                                            isIndented: true),
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.ToggleMultipleRowsWithMouseWheel,
+                                            "OptionsSettingToggleMultipleRowsWithWheel",
+                                            isIndented: true),
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.ItalicInvisibleTabs,
+                                            "OptionsSettingItalicInvisibleTabs",
+                                            isIndented: true),
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.PinnedTabsSeparateRow,
+                                            "OptionsSettingPinnedTabsSeparateRow",
+                                            isIndented: true),
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.BoldSelectedTab,
+                                            "OptionsSettingBoldSelectedTab"),
+                                        OptionsSettingDescriptor.Integer(
+                                            SettingsStore.MinimumTabWidth,
+                                            "OptionsSettingMinimumTabWidth",
+                                            20,
+                                            500),
+                                        OptionsSettingDescriptor.Integer(
+                                            SettingsStore.MaximumTabWidth,
+                                            "OptionsSettingMaximumTabWidth",
+                                            40,
+                                            600),
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.ShowCloseButtonOnTabs,
+                                            "OptionsSettingShowCloseButtonOnTabs"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.ShowCloseButtonInWell,
+                                            "OptionsSettingShowCloseButtonInWell"),
+                                        OptionsSettingDescriptor.Choice(
+                                            SettingsStore.DirtyIndicator,
+                                            "OptionsSettingDirtyIndicator",
+                                            [
+                                                new OptionsChoiceOption(nameof(DocumentDirtyIndicatorOption.Default), "OptionsDirtyIndicatorDefault"),
+                                                new OptionsChoiceOption(nameof(DocumentDirtyIndicatorOption.Dot), "OptionsDirtyIndicatorDot"),
+                                                new OptionsChoiceOption(nameof(DocumentDirtyIndicatorOption.None), "OptionsDirtyIndicatorNone")
+                                            ]),
+                                        OptionsSettingDescriptor.Choice(
+                                            SettingsStore.TabColorizationMethod,
+                                            "OptionsSettingTabColorization",
+                                            [
+                                                new OptionsChoiceOption(nameof(DocumentTabColorizationOption.None), "OptionsTabColorizationNone"),
+                                                new OptionsChoiceOption(nameof(DocumentTabColorizationOption.ByConnection), "OptionsTabColorizationByConnection"),
+                                                new OptionsChoiceOption(nameof(DocumentTabColorizationOption.ByDatabase), "OptionsTabColorizationByDatabase")
+                                            ])
+                                    ]),
+                                new OptionsCategory(
+                                    "environment.tabs.pinnedTabs",
+                                    "OptionsPagePinnedTabs",
+                                    settings:
+                                    [
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.ShowPinButtonOnUnpinnedTabs,
+                                            "OptionsSettingShowPinButtonOnUnpinned"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.MaintainPinStatus,
+                                            "OptionsSettingMaintainPinStatus")
+                                    ]),
+                                new OptionsCategory(
+                                    "environment.tabs.toolWindowTabs",
+                                    "OptionsPageToolWindowTabs",
+                                    settings:
+                                    [
+                                        OptionsSettingDescriptor.Integer(
+                                            SettingsStore.ToolWindowMinTabWidth,
+                                            "OptionsSettingMinimumTabWidth",
+                                            20,
+                                            500),
+                                        OptionsSettingDescriptor.Integer(
+                                            SettingsStore.ToolWindowMaxTabWidth,
+                                            "OptionsSettingMaximumTabWidth",
+                                            40,
+                                            600)
+                                    ])
+                            ]),
+                        new OptionsCategory(
+                            EnvironmentWindowsId,
+                            "OptionsPageWindows",
                             settings:
                             [
+                                OptionsSettingDescriptor.Choice(
+                                    SettingsStore.FloatingWindowOwner,
+                                    "OptionsSettingFloatingWindowOwner",
+                                    [
+                                        new OptionsChoiceOption(nameof(FloatingWindowOwnerOption.ToolWindows), "OptionsFloatingOwnerToolWindows"),
+                                        new OptionsChoiceOption(nameof(FloatingWindowOwnerOption.All), "OptionsFloatingOwnerAll"),
+                                        new OptionsChoiceOption(nameof(FloatingWindowOwnerOption.None), "OptionsFloatingOwnerNone")
+                                    ],
+                                    "OptionsSettingFloatingWindowOwnerDescription"),
                                 OptionsSettingDescriptor.Boolean(
-                                    SettingsStore.InsertNewTabsToRight,
-                                    "OptionsSettingInsertNewTabsToRight",
-                                    "OptionsSettingInsertNewTabsToRightDescription")
-                            ]),
-                        new OptionsCategory("environment.windows", "OptionsPageWindows")
+                                    SettingsStore.KeepAutoHideFlyoutOpen,
+                                    "OptionsSettingKeepAutoHideFlyoutOpen"),
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.ShowAutoHiddenOnMouseOver,
+                                    "OptionsSettingShowAutoHiddenOnMouseOver"),
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.SkipLayoutConfirmation,
+                                    "OptionsSettingSkipLayoutConfirmation")
+                            ])
                     ]),
                 new OptionsCategory(
                     "textEditor",
@@ -352,7 +609,31 @@ public static class OptionsCatalog
                     [
                         new OptionsCategory("designers.tableOptions", "OptionsPageTableOptions")
                     ]),
-                new OptionsCategory("connectionDialog", "OptionsGroupConnectionDialog"),
+                new OptionsCategory(
+                    ConnectionDialogId,
+                    "OptionsGroupConnectionDialog",
+                    settings:
+                    [
+                        OptionsSettingDescriptor.Choice(
+                            SettingsStore.ConnectionExperience,
+                            "OptionsSettingConnectionExperience",
+                            [
+                                new OptionsChoiceOption(nameof(ConnectionExperienceOption.Classic), "OptionsConnectionExperienceClassic"),
+                                new OptionsChoiceOption(nameof(ConnectionExperienceOption.Modern), "OptionsConnectionExperienceModern")
+                            ],
+                            "OptionsSettingConnectionExperienceDescription"),
+                        OptionsSettingDescriptor.Choice(
+                            SettingsStore.ConnectionDialogLayout,
+                            "OptionsSettingConnectionDialogLayout",
+                            [
+                                new OptionsChoiceOption(nameof(ConnectionDialogLayoutOption.Vertical), "OptionsConnectionLayoutVertical"),
+                                new OptionsChoiceOption(nameof(ConnectionDialogLayoutOption.Horizontal), "OptionsConnectionLayoutHorizontal")
+                            ],
+                            isEnabled: store => store.Get(SettingsStore.ConnectionExperience) == ConnectionExperienceOption.Modern),
+                        OptionsSettingDescriptor.Boolean(
+                            SettingsStore.AutoSelectMostRecentConnection,
+                            "OptionsSettingAutoSelectMostRecent")
+                    ]),
                 new OptionsCategory("outputWindow", "OptionsGroupOutputWindow"),
                 new OptionsCategory(
                     "sqlFormatter",
@@ -367,6 +648,7 @@ public static class OptionsCatalog
                         new OptionsCategory("sqlFormatter.spacing", "OptionsPageSpacing")
                     ])
             ]);
+    }
 
     public static OptionsCategory? FindCategory(OptionsCategory root, string id)
     {
