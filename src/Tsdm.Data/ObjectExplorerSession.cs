@@ -219,6 +219,29 @@ public sealed class ObjectExplorerSession : IServerSession
         SELECT name, type FROM sys.default_constraints WHERE parent_object_id = @id;
         """;
 
+    internal const string ServerLoginsSql = """
+        SELECT name,
+               principal_id,
+               type,
+               is_disabled
+        FROM sys.server_principals
+        WHERE type IN ('S', 'U', 'G', 'E', 'X', 'C', 'K');
+        """;
+
+    internal const string ServerRolesSql = """
+        SELECT name,
+               principal_id,
+               is_fixed_role
+        FROM sys.server_principals
+        WHERE type = 'R';
+        """;
+
+    internal const string CredentialsSql = """
+        SELECT name,
+               credential_id
+        FROM sys.credentials;
+        """;
+
     private readonly Func<CancellationToken, Task<SqlConnection>> _openPooled;
     private readonly Func<CancellationToken, Task<SqlConnection>> _openQuery;
     private string? _pooledConnectionString;
@@ -358,6 +381,28 @@ public sealed class ObjectExplorerSession : IServerSession
             ObjectExplorerFolderKind.Constraints =>
                 LoadObjectGroupAsync(node, ConstraintsSql, ReadNamedEntry, ObjectExplorerTableChildren.CreateNamedNodes,
                     onChild, cancellationToken),
+            ObjectExplorerFolderKind.Security => EmitStaticDescriptorsAsync(
+                ObjectExplorerServerSecurity.CreateSecurityChildFolders(),
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.Logins => LoadServerScopedGroupAsync(
+                ServerLoginsSql,
+                ReadServerLoginEntry,
+                ObjectExplorerServerSecurity.CreateLoginNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.ServerRoles => LoadServerScopedGroupAsync(
+                ServerRolesSql,
+                ReadServerRoleEntry,
+                ObjectExplorerServerSecurity.CreateServerRoleNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.Credentials => LoadServerScopedGroupAsync(
+                CredentialsSql,
+                ReadCredentialEntry,
+                ObjectExplorerServerSecurity.CreateCredentialNodes,
+                onChild,
+                cancellationToken),
             _ => Task.CompletedTask
         };
     }
@@ -523,13 +568,34 @@ public sealed class ObjectExplorerSession : IServerSession
         IsMsShipped: !reader.IsDBNull(3) && Convert.ToBoolean(reader.GetValue(3), CultureInfo.InvariantCulture),
         CreateDate: reader.IsDBNull(4) ? default : Convert.ToDateTime(reader.GetValue(4), CultureInfo.InvariantCulture));
 
-    private async Task LoadDatabaseGroupAsync(
-        string sql,
-        Func<IEnumerable<DatabaseCatalogEntry>, IReadOnlyList<ObjectExplorerNodeDescriptor>> buildDescriptors,
+    private static Task EmitStaticDescriptorsAsync(
+        IReadOnlyList<ObjectExplorerNodeDescriptor> descriptors,
         Action<ObjectExplorerNodeDescriptor> onChild,
         CancellationToken cancellationToken)
     {
-        var entries = await ReadDatabaseEntriesAsync(sql, cancellationToken).ConfigureAwait(false);
+        foreach (var descriptor in descriptors)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            onChild(descriptor);
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task LoadDatabaseGroupAsync(
+        string sql,
+        Func<IEnumerable<DatabaseCatalogEntry>, IReadOnlyList<ObjectExplorerNodeDescriptor>> buildDescriptors,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken) =>
+        LoadServerScopedGroupAsync(sql, ReadDatabaseEntry, buildDescriptors, onChild, cancellationToken);
+
+    private async Task LoadServerScopedGroupAsync<TEntry>(
+        string sql,
+        Func<SqlDataReader, TEntry> readEntry,
+        Func<IEnumerable<TEntry>, IReadOnlyList<ObjectExplorerNodeDescriptor>> buildDescriptors,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken)
+    {
+        var entries = await ReadServerScopedEntriesAsync(sql, readEntry, cancellationToken).ConfigureAwait(false);
         foreach (var descriptor in buildDescriptors(entries))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -537,8 +603,9 @@ public sealed class ObjectExplorerSession : IServerSession
         }
     }
 
-    private async Task<List<DatabaseCatalogEntry>> ReadDatabaseEntriesAsync(
+    private async Task<List<TEntry>> ReadServerScopedEntriesAsync<TEntry>(
         string sql,
+        Func<SqlDataReader, TEntry> readEntry,
         CancellationToken cancellationToken)
     {
         await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
@@ -560,11 +627,11 @@ public sealed class ObjectExplorerSession : IServerSession
         {
             cancellationToken.ThrowIfCancellationRequested();
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            var entries = new List<DatabaseCatalogEntry>();
+            var entries = new List<TEntry>();
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                entries.Add(ReadDatabaseEntry(reader));
+                entries.Add(readEntry(reader));
             }
             return entries;
         }
@@ -573,6 +640,21 @@ public sealed class ObjectExplorerSession : IServerSession
             throw new OperationCanceledException(cancellationToken);
         }
     }
+
+    private static ServerLoginCatalogEntry ReadServerLoginEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        PrincipalId: reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture),
+        Type: ReadString(reader, 2).Trim(),
+        IsDisabled: !reader.IsDBNull(3) && Convert.ToBoolean(reader.GetValue(3), CultureInfo.InvariantCulture));
+
+    private static ServerRoleCatalogEntry ReadServerRoleEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        PrincipalId: reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture),
+        IsFixedRole: !reader.IsDBNull(2) && Convert.ToBoolean(reader.GetValue(2), CultureInfo.InvariantCulture));
+
+    private static CredentialCatalogEntry ReadCredentialEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        CredentialId: reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture));
 
     private async Task LoadDatabaseChildrenAsync(
         ObjectExplorerNode node,

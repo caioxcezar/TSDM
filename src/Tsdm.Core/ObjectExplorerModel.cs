@@ -110,7 +110,10 @@ public enum ObjectExplorerFolderKind
     Constraints,
     Triggers,
     Indexes,
-    Statistics
+    Statistics,
+    Logins,
+    ServerRoles,
+    Credentials
 }
 
 /// <summary>One node in the Object Explorer tree (OE-001, OE-002).</summary>

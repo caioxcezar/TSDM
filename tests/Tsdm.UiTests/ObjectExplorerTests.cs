@@ -1025,6 +1025,124 @@ public class ObjectExplorerTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task OE002_2_ServerSecurityShowsLoginsServerRolesAndCredentialsPerServerRoot()
+    {
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) =>
+            {
+                if (string.Equals(profile.Server, "srv01", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Task.FromResult<IServerSession>(new DatabasesCatalogSession(
+                        profile,
+                        "16.0.4135",
+                        [],
+                        logins:
+                        [
+                            new("sa", 1, "S", IsDisabled: true),
+                            new("app_user", 10, "S", IsDisabled: false)
+                        ],
+                        serverRoles:
+                        [
+                            new("sysadmin", 3, IsFixedRole: true),
+                            new("AppAuditor", 20, IsFixedRole: false)
+                        ],
+                        credentials:
+                        [
+                            new("BackupCred", 1)
+                        ]));
+                }
+
+                return Task.FromResult<IServerSession>(new DatabasesCatalogSession(
+                    profile,
+                    "17.0.1000",
+                    [],
+                    logins: [new("srv02_login", 11, "S", IsDisabled: false)],
+                    serverRoles: [new("public", 2, IsFixedRole: true)],
+                    credentials: []));
+            }
+        };
+
+        window.Show();
+        Update(window);
+
+        try
+        {
+            var connectButton = FindButton(window, "ObjectExplorerConnect");
+            await ConnectViaButton(window, connectButton, "srv01", "sa", "secret");
+            await ConnectViaButton(window, connectButton, "srv02", "sa", "secret");
+
+            var root1 = window.Explorer.Roots[0];
+            var root2 = window.Explorer.Roots[1];
+
+            // OE-002 #2: Server root shows Databases, Security, Server Objects, Management in order.
+            Assert.Equal(
+                ["Databases", "Security", "Server Objects", "Management"],
+                root1.Children.Select(child => child.Text));
+
+            var security1 = root1.Children[1];
+            await window.Explorer.ExpandNodeAsync(security1);
+            Update(window);
+
+            Assert.Equal(["Logins", "Server Roles", "Credentials"],
+                security1.Children.Select(child => child.Text));
+
+            var logins1 = security1.Children[0];
+            var roles1 = security1.Children[1];
+            var credentials1 = security1.Children[2];
+
+            var tree = FindTree(window);
+            tree.SelectedItem = security1;
+            Update(window);
+            Assert.False(window.Explorer.CanFilter);
+
+            tree.SelectedItem = logins1;
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+
+            tree.SelectedItem = roles1;
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+
+            tree.SelectedItem = credentials1;
+            Update(window);
+            Assert.False(window.Explorer.CanFilter);
+
+            await window.Explorer.ExpandNodeAsync(logins1);
+            await window.Explorer.ExpandNodeAsync(roles1);
+            await window.Explorer.ExpandNodeAsync(credentials1);
+            Update(window);
+
+            Assert.Equal(["app_user", "sa"], logins1.Children.Select(child => child.Text));
+            Assert.Equal(ObjectExplorerNodeKind.Login, logins1.Children[0].Kind);
+            Assert.Equal(ObjectExplorerNodeKind.DisabledLogin, logins1.Children[1].Kind);
+            Assert.Equal(["AppAuditor", "sysadmin"], roles1.Children.Select(child => child.Text));
+            Assert.Equal(["BackupCred"], credentials1.Children.Select(child => child.Text));
+
+            Assert.NotNull(FindTreeItem(tree, logins1.Children[0]));
+            Assert.NotNull(FindTreeItem(tree, roles1.Children[0]));
+            Assert.NotNull(FindTreeItem(tree, credentials1.Children[0]));
+
+            // Second server root keeps its own security collections independently.
+            var security2 = root2.Children[1];
+            await window.Explorer.ExpandNodeAsync(security2);
+            await window.Explorer.ExpandNodeAsync(security2.Children[0]);
+            await window.Explorer.ExpandNodeAsync(security2.Children[1]);
+            await window.Explorer.ExpandNodeAsync(security2.Children[2]);
+            Update(window);
+
+            Assert.Equal(["srv02_login"], security2.Children[0].Children.Select(child => child.Text));
+            Assert.Equal(["public"], security2.Children[1].Children.Select(child => child.Text));
+            Assert.Empty(security2.Children[2].Children);
+            Assert.False(security2.Children[2].ShowExpander);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static Task ConnectViaButton(MainWindow window, Button button, string server, string login, string password) =>
         ConnectViaCommand(window, () => PressButton(window, button), server, login, password);
 
@@ -1359,6 +1477,9 @@ public class ObjectExplorerTests
         private readonly DatabaseCatalogEntry[] _catalog;
         private readonly TableCatalogEntry[] _tables;
         private readonly ViewCatalogEntry[] _views;
+        private readonly ServerLoginCatalogEntry[] _logins;
+        private readonly ServerRoleCatalogEntry[] _serverRoles;
+        private readonly CredentialCatalogEntry[] _credentials;
         private readonly HashSet<string> _inaccessible;
         private int _nextSpid = 81;
 
@@ -1368,13 +1489,19 @@ public class ObjectExplorerTests
             DatabaseCatalogEntry[] catalog,
             IEnumerable<string>? inaccessibleDatabases = null,
             TableCatalogEntry[]? tables = null,
-            ViewCatalogEntry[]? views = null)
+            ViewCatalogEntry[]? views = null,
+            ServerLoginCatalogEntry[]? logins = null,
+            ServerRoleCatalogEntry[]? serverRoles = null,
+            CredentialCatalogEntry[]? credentials = null)
         {
             Profile = profile;
             Facts = new ServerFacts(profile.Server, version, profile.Login, Database: "master");
             _catalog = catalog;
             _tables = tables ?? [];
             _views = views ?? [];
+            _logins = logins ?? [];
+            _serverRoles = serverRoles ?? [];
+            _credentials = credentials ?? [];
             _inaccessible = new HashSet<string>(inaccessibleDatabases ?? [], StringComparer.OrdinalIgnoreCase);
         }
 
@@ -1423,6 +1550,10 @@ public class ObjectExplorerTests
                     ObjectExplorerTablesAndViews.CreateTableChildFolders(db, node.SchemaName, node.ObjectName, node.ObjectId),
                 ObjectExplorerFolderKind.View when !string.IsNullOrEmpty(db) =>
                     ObjectExplorerTablesAndViews.CreateViewChildFolders(db, node.SchemaName, node.ObjectName, node.ObjectId),
+                ObjectExplorerFolderKind.Security => ObjectExplorerServerSecurity.CreateSecurityChildFolders(),
+                ObjectExplorerFolderKind.Logins => ObjectExplorerServerSecurity.CreateLoginNodes(_logins),
+                ObjectExplorerFolderKind.ServerRoles => ObjectExplorerServerSecurity.CreateServerRoleNodes(_serverRoles),
+                ObjectExplorerFolderKind.Credentials => ObjectExplorerServerSecurity.CreateCredentialNodes(_credentials),
                 _ => []
             };
 
