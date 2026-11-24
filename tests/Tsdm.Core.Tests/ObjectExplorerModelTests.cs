@@ -515,13 +515,74 @@ public class ObjectExplorerModelTests
         await secLoad;
     }
 
+    [Theory]
+    [InlineData("13.0.6300.2", true)]
+    [InlineData("12.0.2000.8", true)]
+    [InlineData("11.0.2100.60", true)]
+    [InlineData("14.0.3465.1", false)]
+    [InlineData("15.0.4382.1", false)]
+    [InlineData("16.0.4135.4", false)]
+    [InlineData("17.0.1000.0", false)]
+    [InlineData("", false)]
+    [InlineData("unknown", false)]
+    public void OE002_13_ServerFactsChecksMinimumSupportedEngineVersion(string productVersion, bool expectedBelowMinimum)
+    {
+        var facts = new ServerFacts("srv01", productVersion, "sa");
+        Assert.Equal(expectedBelowMinimum, facts.IsBelowMinimumSupportedVersion);
+    }
+
+    [Fact]
+    public async Task OE002_13_ConnectingTo13xEngineFlagsUnsupportedVersionWithoutAdaptingTreeAndUpdatesOnDisconnectAndRefresh()
+    {
+        var model = new ObjectExplorerModel();
+        var notifications = new List<string?>();
+        model.PropertyChanged += (_, args) => notifications.Add(args.PropertyName);
+
+        Assert.False(model.HasUnsupportedEngineVersion);
+
+        var supported = new StubServerConnection(new ServerFacts("srv14", "14.0.3465.1", "sa"));
+        model.ConnectServer(supported);
+        Assert.False(model.HasUnsupportedEngineVersion);
+
+        var legacy = new StubServerConnection(new ServerFacts("srv13", "13.0.6300.2", "sa"));
+        var (legacyRoot, added) = model.ConnectServer(legacy);
+        Assert.True(added);
+        Assert.True(legacyRoot.IsBelowMinimumSupportedVersion);
+        Assert.True(model.HasUnsupportedEngineVersion);
+        Assert.Contains(nameof(ObjectExplorerModel.HasUnsupportedEngineVersion), notifications);
+        Assert.Equal(["Databases", "Security", "Server Objects", "Management"],
+            legacyRoot.Children.Select(child => child.Text));
+
+        // Refreshing server facts to a supported version clears the flag.
+        notifications.Clear();
+        legacy.NextFacts = new ServerFacts("srv13", "14.0.1000.169", "sa");
+        await model.RefreshNodeAsync(legacyRoot);
+        Assert.False(legacyRoot.IsBelowMinimumSupportedVersion);
+        Assert.False(model.HasUnsupportedEngineVersion);
+        Assert.Contains(nameof(ObjectExplorerModel.HasUnsupportedEngineVersion), notifications);
+
+        // Refreshing back to 13.x re-enables the flag, and disconnecting clears it.
+        legacy.NextFacts = new ServerFacts("srv13", "13.0.5026.0", "sa");
+        await model.RefreshNodeAsync(legacyRoot);
+        Assert.True(model.HasUnsupportedEngineVersion);
+
+        model.SelectedNode = legacyRoot;
+        model.DisconnectSelected();
+        Assert.False(model.HasUnsupportedEngineVersion);
+    }
+
     private sealed class StubServerConnection(ServerFacts facts) : IObjectExplorerConnection
     {
         public ConnectionProfile Profile { get; } = new(facts.Server, facts.Login);
         public ServerFacts Facts { get; private set; } = facts;
+        public ServerFacts? NextFacts { get; set; }
 
-        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(Facts);
+        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default)
+        {
+            if (NextFacts != null)
+                Facts = NextFacts;
+            return Task.FromResult(Facts);
+        }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

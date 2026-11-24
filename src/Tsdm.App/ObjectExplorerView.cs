@@ -36,6 +36,7 @@ internal sealed class ObjectExplorerView : DockPanel
     private readonly ObjectExplorerModel _model;
     private readonly Button _filterButton;
     private readonly Avalonia.Controls.Shapes.Path _stopIcon;
+    private readonly Border _minimumVersionBanner;
     private readonly MenuFlyout _nodeContextMenu;
     private bool _syncingSelection;
 
@@ -139,6 +140,10 @@ internal sealed class ObjectExplorerView : DockPanel
         };
         SetDock(toolbar, DockSide.Top);
         Children.Add(toolbar);
+
+        _minimumVersionBanner = CreateMinimumVersionBanner(language, model.HasUnsupportedEngineVersion);
+        SetDock(_minimumVersionBanner, DockSide.Top);
+        Children.Add(_minimumVersionBanner);
 
         Tree = new TreeView
         {
@@ -252,6 +257,10 @@ internal sealed class ObjectExplorerView : DockPanel
             else if (args.PropertyName == nameof(ObjectExplorerModel.CanStop))
             {
                 UpdateStopIconAppearance();
+            }
+            else if (args.PropertyName == nameof(ObjectExplorerModel.HasUnsupportedEngineVersion))
+            {
+                _minimumVersionBanner.IsVisible = _model.HasUnsupportedEngineVersion;
             }
         };
 
@@ -524,5 +533,62 @@ internal sealed class ObjectExplorerView : DockPanel
         cross.Bind(Shape.StrokeProperty, new DynamicResourceExtension("ErrorIconBrush"));
 
         return new Canvas { Width = 16, Height = 16, Children = { plug, cross } };
+    }
+
+    private static Border CreateMinimumVersionBanner(Localizer language, bool isVisible)
+    {
+        var icon = CreateWarningIcon();
+        icon.VerticalAlignment = VerticalAlignment.Top;
+        icon.Margin = new Thickness(0, 1, 0, 0);
+
+        var text = new TextBlock
+        {
+            Name = "ObjectExplorerMinimumVersionBannerText",
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        text.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ObjectExplorerMinimumVersionBanner"));
+
+        var content = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            ColumnSpacing = 6
+        };
+        Grid.SetColumn(icon, 0);
+        Grid.SetColumn(text, 1);
+        content.Children.Add(icon);
+        content.Children.Add(text);
+
+        var banner = new Border
+        {
+            Name = "ObjectExplorerMinimumVersionBanner",
+            Classes = { "warningBanner" },
+            IsVisible = isVisible,
+            Child = content
+        };
+        banner.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ObjectExplorerMinimumVersionBanner"));
+        AutomationProperties.SetLiveSetting(banner, AutomationLiveSetting.Polite);
+        return banner;
+    }
+
+    private static Control CreateWarningIcon()
+    {
+        var triangle = new Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse("M8,1.5 L14.5,13.5 H1.5 Z"),
+            StrokeThickness = 1.4,
+            StrokeJoin = PenLineJoin.Round
+        };
+        triangle.Bind(Shape.StrokeProperty, new DynamicResourceExtension("WarningBannerIconBrush"));
+
+        var mark = new Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse("M8,5.5 V9.5 M8,11.3 V11.7"),
+            StrokeThickness = 1.5,
+            StrokeLineCap = PenLineCap.Round
+        };
+        mark.Bind(Shape.StrokeProperty, new DynamicResourceExtension("WarningBannerIconBrush"));
+
+        return new Canvas { Width = 16, Height = 16, Children = { triangle, mark } };
     }
 }

@@ -145,6 +145,12 @@
     <Setter Property="MinHeight" Value="26" />
     <Setter Property="Padding" Value="3,2" />
   </Style>
+  <Style Selector="Border.warningBanner">
+    <Setter Property="Background" Value="{DynamicResource WarningBannerBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WarningBannerBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
   <Style Selector="Button.explorerToolButton, DropDownButton.explorerToolButton">
     <Setter Property="MinWidth" Value="24" />
     <Setter Property="MinHeight" Value="22" />

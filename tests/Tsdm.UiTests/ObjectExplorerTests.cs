@@ -952,6 +952,79 @@ public class ObjectExplorerTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public async Task OE002_13_ConnectingTo13xEngineShowsMinimumVersionBanner()
+    {
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var originalTheme = app.SelectedTheme;
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) =>
+            {
+                var version = profile.Server.Contains("2016", StringComparison.Ordinal)
+                    ? "13.0.6300.2"
+                    : "14.0.3465.1";
+                return Task.FromResult<IServerSession>(new FakeServerSession(profile, version));
+            }
+        };
+        window.Show();
+        try
+        {
+            app.SelectTheme(Avalonia.Styling.ThemeVariant.Light);
+            Update(window);
+
+            var banner = Assert.Single(window.GetVisualDescendants().OfType<Border>(),
+                control => control.Name == "ObjectExplorerMinimumVersionBanner");
+            var bannerText = Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(),
+                control => control.Name == "ObjectExplorerMinimumVersionBannerText");
+            var tree = FindTree(window);
+            const string expectedMessage =
+                "This server version is older than the minimum supported (14.0); some features may not work.";
+
+            Assert.False(banner.IsVisible);
+            Assert.Equal(expectedMessage, bannerText.Text);
+            Assert.Equal(expectedMessage, AutomationProperties.GetName(banner));
+
+            // Supported 14.0 engine keeps the banner hidden.
+            var connectButton = FindButton(window, "ObjectExplorerConnect");
+            await ConnectViaButton(window, connectButton, "sql2017", "sa", "secret");
+            Assert.False(banner.IsVisible);
+
+            // Legacy 13.x engine succeeds without adapting folders and reveals the yellow banner above the tree.
+            await ConnectViaButton(window, connectButton, "sql2016", "sa", "secret");
+            Assert.True(banner.IsVisible);
+            Assert.Equal(2, window.Explorer.Roots.Count);
+            var legacyRoot = window.Explorer.Roots[1];
+            Assert.Equal("sql2016 (SQL Server 13.0.6300.2 - sa)", legacyRoot.Text);
+            Assert.Equal(["Databases", "Security", "Server Objects", "Management"],
+                legacyRoot.Children.Select(child => child.Text));
+
+            var bannerTop = banner.TranslatePoint(new Point(0, 0), window)!.Value.Y;
+            var treeTop = tree.TranslatePoint(new Point(0, 0), window)!.Value.Y;
+            Assert.True(bannerTop < treeTop, $"Expected banner ({bannerTop}) above tree ({treeTop}).");
+
+            var lightBackground = Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(banner.Background).Color;
+            app.SelectTheme(Avalonia.Styling.ThemeVariant.Dark);
+            Update(window);
+            var darkBackground = Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(banner.Background).Color;
+            Assert.NotEqual(lightBackground, darkBackground);
+
+            // Disconnecting the 13.x server hides the banner while the 14.0 server stays connected.
+            tree.SelectedItem = legacyRoot;
+            Update(window);
+            PressButton(window, FindButton(window, "ObjectExplorerDisconnect"));
+            Update(window);
+
+            Assert.Single(window.Explorer.Roots);
+            Assert.False(banner.IsVisible);
+        }
+        finally
+        {
+            window.Close();
+            app.SelectTheme(originalTheme);
+        }
+    }
+
     private static Task ConnectViaButton(MainWindow window, Button button, string server, string login, string password) =>
         ConnectViaCommand(window, () => PressButton(window, button), server, login, password);
 

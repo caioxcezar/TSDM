@@ -20,7 +20,13 @@ public sealed record ServerFacts(
 {
     public const string DefaultRootFormat = "{0} (SQL Server {1} - {2})";
 
+    /// <summary>OE-002 §7 Engine version: minimum supported SQL Server major version (SQL Server 2017).</summary>
+    public const int MinimumSupportedEngineMajorVersion = 14;
+
     public int? EngineMajorVersion => ParseEngineMajorVersion(ProductVersion);
+
+    /// <summary>True when the server reports a valid major version older than <see cref="MinimumSupportedEngineMajorVersion"/>.</summary>
+    public bool IsBelowMinimumSupportedVersion => EngineMajorVersion is < MinimumSupportedEngineMajorVersion;
 
     public string FormatRootLabel(string? format = null) =>
         string.Format(CultureInfo.InvariantCulture,
@@ -124,6 +130,7 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
     private CancellationTokenSource? _activeLoadCts;
     private ObjectExplorerModel.RefreshRestoreState? _pendingRestore;
     private bool _overflowed;
+    private bool _isBelowMinimumSupportedVersion;
 
     internal ObjectExplorerNode(
         ObjectExplorerModel? owner,
@@ -163,6 +170,7 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         SchemaName = schemaName;
         ObjectName = objectName;
         ObjectId = objectId;
+        _isBelowMinimumSupportedVersion = connection?.Facts.IsBelowMinimumSupportedVersion == true;
         Children.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowExpander));
     }
 
@@ -298,11 +306,14 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         set => _overflowed = value;
     }
 
+    public bool IsBelowMinimumSupportedVersion => _isBelowMinimumSupportedVersion;
+
     public void UpdateServerFacts(ServerFacts facts, string? serverNodeFormat = null)
     {
         ArgumentNullException.ThrowIfNull(facts);
         BaseText = facts.FormatRootLabel(serverNodeFormat);
         Kind = ObjectExplorerNodeKind.Server;
+        SetField(ref _isBelowMinimumSupportedVersion, facts.IsBelowMinimumSupportedVersion, nameof(IsBelowMinimumSupportedVersion));
     }
 
     public void MarkDisconnected() => Kind = ObjectExplorerNodeKind.DisconnectedServer;
@@ -488,6 +499,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
     private ObjectExplorerNode? _selectedNode;
     private int _activeLoadCount;
+    private bool _hasUnsupportedEngineVersion;
     private Func<string, string>? _localize;
     private string? _serverNodeFormat;
 
@@ -553,6 +565,9 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
     public bool CanRefresh => _selectedNode != null;
 
+    /// <summary>OE-002 §7 Engine version: true when any connected server is older than 14.0.</summary>
+    public bool HasUnsupportedEngineVersion => _hasUnsupportedEngineVersion;
+
     /// <summary>Adds a server root at the bottom of the tree, selects it, and expands it one level
     /// (OE-001 §7). When <see cref="ReuseExistingServerConnection"/> is enabled and the same
     /// server + login is already connected, selects the existing root instead.</summary>
@@ -607,6 +622,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         }
 
         Roots.Add(root);
+        UpdateUnsupportedEngineVersion();
         SelectedNode = root;
         return (root, true);
     }
@@ -621,6 +637,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
         CancelSubtreeLoads(root);
         Roots.Remove(root);
+        UpdateUnsupportedEngineVersion();
         SelectedNode = null;
         return root.Connection;
     }
@@ -751,6 +768,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
                 root.EndLoad(completed: true, partial: false);
                 ActiveLoadCount--;
                 root.UpdateServerFacts(facts, _serverNodeFormat);
+                UpdateUnsupportedEngineVersion();
             });
         }
         catch (OperationCanceledException)
@@ -1071,6 +1089,15 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             current = parent;
         }
         return Roots.Contains(current);
+    }
+
+    private void UpdateUnsupportedEngineVersion()
+    {
+        var hasUnsupported = Roots.Any(root => root.IsBelowMinimumSupportedVersion);
+        if (_hasUnsupportedEngineVersion == hasUnsupported)
+            return;
+        _hasUnsupportedEngineVersion = hasUnsupported;
+        OnPropertyChanged(nameof(HasUnsupportedEngineVersion));
     }
 
     private void NotifySelectionChanged()
