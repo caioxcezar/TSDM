@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.Data.SqlClient;
+using Tsdm.Core;
 
 namespace Tsdm.Data;
 
@@ -15,9 +16,19 @@ public interface IQuerySession : IAsyncDisposable
     /// <summary>Connected engine major version (for example 14 for SQL Server 2017, 17 for 2025),
     /// or null when unknown.</summary>
     int? EngineMajorVersion => null;
+    /// <summary>Connection parameters used to open this session, for pre-filling DLG-001 (QE-005 §7).</summary>
+    ConnectionProfile? Profile => null;
+    /// <summary>Optional custom status bar color (<c>#RRGGBB</c>) attached to this connection (QE-007 §7).</summary>
+    string? CustomColor => Profile?.CustomColor;
 
-    /// <summary>Opens another session with the same connection parameters.</summary>
+    /// <summary>Opens another session with the same connection parameters and current database.</summary>
     Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Returns the session's current <c>@@TRANCOUNT</c> (QE-005 §9).</summary>
+    Task<int> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+
+    /// <summary>Commits all open transactions on this session until <c>@@TRANCOUNT</c> is zero (QE-001 §9).</summary>
+    Task CommitTransactionsAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
         CancellationToken cancellationToken = default);
@@ -25,17 +36,21 @@ public interface IQuerySession : IAsyncDisposable
 
 public sealed class QuerySession : IQuerySession
 {
+    internal const string OpenTransactionCountSql = "SELECT @@TRANCOUNT;";
+    internal const string CommitOpenTransactionsSql = "WHILE @@TRANCOUNT > 0 COMMIT TRANSACTION;";
+
     private readonly Func<CancellationToken, Task<SqlConnection>> _open;
     private readonly SqlConnection _connection;
 
     private QuerySession(string server, Func<CancellationToken, Task<SqlConnection>> open,
-        SqlConnection connection, string login, int spid)
+        SqlConnection connection, string login, int spid, ConnectionProfile? profile)
     {
         Server = server;
         _open = open;
         _connection = connection;
         Login = login;
         Spid = spid;
+        Profile = profile;
         EngineMajorVersion = ParseEngineMajorVersion(connection.ServerVersion);
     }
 
@@ -44,6 +59,8 @@ public sealed class QuerySession : IQuerySession
     public int Spid { get; }
     public string Database => _connection.Database;
     public int? EngineMajorVersion { get; }
+    public ConnectionProfile? Profile { get; }
+    public string? CustomColor => Profile?.CustomColor;
 
     internal static int? ParseEngineMajorVersion(string? serverVersion)
     {
@@ -58,7 +75,8 @@ public sealed class QuerySession : IQuerySession
 
     /// <summary>Opens a session with <paramref name="open"/> and reads the DLG-001 §9 session facts.</summary>
     public static async Task<QuerySession> OpenAsync(string server,
-        Func<CancellationToken, Task<SqlConnection>> open, CancellationToken cancellationToken = default)
+        Func<CancellationToken, Task<SqlConnection>> open, CancellationToken cancellationToken = default,
+        ConnectionProfile? profile = null)
     {
         var connection = await open(cancellationToken).ConfigureAwait(false);
         try
@@ -69,7 +87,7 @@ public sealed class QuerySession : IQuerySession
             await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
             var spid = Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture);
             var login = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
-            return new QuerySession(server, open, connection, login, spid);
+            return new QuerySession(server, open, connection, login, spid, profile);
         }
         catch
         {
@@ -78,8 +96,44 @@ public sealed class QuerySession : IQuerySession
         }
     }
 
-    public async Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
-        await OpenAsync(Server, _open, cancellationToken).ConfigureAwait(false);
+    public async Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default)
+    {
+        var currentDatabase = Database;
+        var siblingProfile = Profile is { } existing && !string.IsNullOrEmpty(currentDatabase)
+            ? existing with { Database = currentDatabase }
+            : Profile;
+        return await OpenAsync(Server, async token =>
+        {
+            var connection = await _open(token).ConfigureAwait(false);
+            try
+            {
+                if (!string.IsNullOrEmpty(currentDatabase) &&
+                    !string.Equals(connection.Database, currentDatabase, StringComparison.OrdinalIgnoreCase))
+                    await connection.ChangeDatabaseAsync(currentDatabase, token).ConfigureAwait(false);
+                return connection;
+            }
+            catch
+            {
+                await connection.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
+        }, cancellationToken, siblingProfile).ConfigureAwait(false);
+    }
+
+    public async Task<int> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default)
+    {
+        await using var command = _connection.CreateCommand();
+        command.CommandText = OpenTransactionCountSql;
+        var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return result is null or DBNull ? 0 : Convert.ToInt32(result, CultureInfo.InvariantCulture);
+    }
+
+    public async Task CommitTransactionsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var command = _connection.CreateCommand();
+        command.CommandText = CommitOpenTransactionsSql;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
 
     public Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
         CancellationToken cancellationToken = default) =>

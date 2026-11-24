@@ -52,6 +52,9 @@ public sealed class SettingsStore
 
     public static readonly Setting<bool> SuppressProviderMessageHeaders = new("queryResults.suppressProviderMessageHeaders", true);
 
+    /// <summary>QE-001 §7 Closing 3 / QE-005 §7: check <c>@@TRANCOUNT</c> before closing or disconnecting a query connection (default on).</summary>
+    public static readonly Setting<bool> CheckOpenTransactionsOnClose = new("queryExecution.checkOpenTransactionsOnClose", true);
+
     public static readonly Setting<bool> PropertyGridDescription = new("propertyGrid.showDescription", true);
 
     public static readonly Setting<bool> PropertyGridCategorized = new("propertyGrid.categorized", true);

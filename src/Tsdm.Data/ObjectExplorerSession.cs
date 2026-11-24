@@ -676,13 +676,14 @@ public sealed class ObjectExplorerSession : IServerSession
     public async Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return await QuerySession.OpenAsync(Profile.Server, _openQuery, cancellationToken).ConfigureAwait(false);
+        return await QuerySession.OpenAsync(Profile.Server, _openQuery, cancellationToken, Profile).ConfigureAwait(false);
     }
 
     public async Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(database);
         ObjectDisposedException.ThrowIf(_disposed, this);
+        var profile = Profile with { Database = database };
         return await QuerySession.OpenAsync(Profile.Server, async token =>
         {
             var connection = await _openQuery(token).ConfigureAwait(false);
@@ -696,7 +697,7 @@ public sealed class ObjectExplorerSession : IServerSession
                 await connection.DisposeAsync().ConfigureAwait(false);
                 throw;
             }
-        }, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken, profile).ConfigureAwait(false);
     }
 
     /// <summary>Opens a dedicated connection for one task dialog using the server's connection parameters.
