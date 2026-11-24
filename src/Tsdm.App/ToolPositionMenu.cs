@@ -95,6 +95,9 @@ public sealed class ToolPositionMenu : MenuFlyout
     private static readonly KeyGesture CloseGesture = new(Key.Escape, KeyModifiers.Shift);
     private static readonly KeyGesture PositionGesture = new(Key.OemMinus, KeyModifiers.Alt);
 
+    internal static ITool? FindFocusedTool(Control control) =>
+        FindTool(control) as ITool;
+
     internal static bool CanHandleTool(Control control) =>
         FindTool(control) is ITool { Factory: ShellDockFactory };
 

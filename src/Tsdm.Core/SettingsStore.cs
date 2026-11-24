@@ -23,6 +23,9 @@ public sealed class SettingsStore
 
     public static readonly Setting<bool> InsertNewTabsToRight = new("environment.tabs.insertNewTabsToRight", false);
 
+    /// <summary>DLG-010 Environment ▸ General "Auto Hide button affects active tool window only" (SH-006 §7, default off).</summary>
+    public static readonly Setting<bool> AutoHideAffectsActiveToolOnly = new("environment.general.autoHideAffectsActiveToolOnly", false);
+
     /// <summary>SH-001 §7 Startup preference ("On startup, open", default Open Object Explorer).</summary>
     public static readonly Setting<StartupOption> Startup = new("environment.startup", StartupOption.OpenObjectExplorer);
 

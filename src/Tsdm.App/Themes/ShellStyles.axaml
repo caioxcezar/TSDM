@@ -112,12 +112,15 @@
 
   <Style Selector="Button#PART_PinButton">
     <Setter Property="AutomationProperties.Name" Value="{app:Loc AutoHide}" />
+    <Setter Property="ToolTip.Tip" Value="{app:Loc AutoHide}" />
   </Style>
   <Style Selector="Button#PART_MenuButton">
     <Setter Property="AutomationProperties.Name" Value="{app:Loc WindowPosition}" />
+    <Setter Property="ToolTip.Tip" Value="{app:Loc WindowPosition}" />
   </Style>
   <Style Selector="Button#PART_CloseButton">
     <Setter Property="AutomationProperties.Name" Value="{app:Loc Close}" />
+    <Setter Property="ToolTip.Tip" Value="{app:Loc Close}" />
   </Style>
 
   <Style Selector="Menu.shell">
