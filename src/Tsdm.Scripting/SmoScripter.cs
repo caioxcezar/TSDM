@@ -145,6 +145,120 @@ public static class SmoScripter
         }
     }
 
+    /// <summary>Scripts a database by name using the requested DDL action (OE-006 §5, §9).</summary>
+    public static string ScriptDatabase(
+        Server server,
+        string databaseName,
+        ScriptingSettings settings,
+        SmoDdlAction action = SmoDdlAction.Create)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return ScriptObject(
+            server,
+            new SmoObjectTarget(SmoObjectFamily.Database, databaseName, databaseName),
+            settings,
+            action);
+    }
+
+    /// <summary>Scripts a server login by name using the requested DDL action (OE-006 §5, §9).</summary>
+    public static string ScriptLogin(
+        Server server,
+        string loginName,
+        ScriptingSettings settings,
+        SmoDdlAction action = SmoDdlAction.Create)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentException.ThrowIfNullOrWhiteSpace(loginName);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return ScriptObject(
+            server,
+            new SmoObjectTarget(SmoObjectFamily.Login, string.Empty, loginName),
+            settings,
+            action);
+    }
+
+    /// <summary>Scripts a user-defined server role by name using the requested DDL action (OE-006 §5, §9).</summary>
+    public static string ScriptServerRole(
+        Server server,
+        string roleName,
+        ScriptingSettings settings,
+        SmoDdlAction action = SmoDdlAction.Create)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentException.ThrowIfNullOrWhiteSpace(roleName);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return ScriptObject(
+            server,
+            new SmoObjectTarget(SmoObjectFamily.ServerRole, string.Empty, roleName),
+            settings,
+            action);
+    }
+
+    /// <summary>Scripts a database user by database and user name using the requested DDL action (OE-006 §5, §9).</summary>
+    public static string ScriptUser(
+        Server server,
+        string databaseName,
+        string userName,
+        ScriptingSettings settings,
+        SmoDdlAction action = SmoDdlAction.Create)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(userName);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return ScriptObject(
+            server,
+            new SmoObjectTarget(SmoObjectFamily.User, databaseName, userName),
+            settings,
+            action);
+    }
+
+    /// <summary>Scripts a database role by database and role name using the requested DDL action (OE-006 §5, §9).</summary>
+    public static string ScriptDatabaseRole(
+        Server server,
+        string databaseName,
+        string roleName,
+        ScriptingSettings settings,
+        SmoDdlAction action = SmoDdlAction.Create)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(roleName);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return ScriptObject(
+            server,
+            new SmoObjectTarget(SmoObjectFamily.DatabaseRole, databaseName, roleName),
+            settings,
+            action);
+    }
+
+    /// <summary>Scripts a database schema by database and schema name using the requested DDL action (OE-006 §5, §9).</summary>
+    public static string ScriptSchema(
+        Server server,
+        string databaseName,
+        string schemaName,
+        ScriptingSettings settings,
+        SmoDdlAction action = SmoDdlAction.Create)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schemaName);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return ScriptObject(
+            server,
+            new SmoObjectTarget(SmoObjectFamily.Schema, databaseName, schemaName),
+            settings,
+            action);
+    }
+
     /// <summary>Scripts a table by database, schema and table name using the requested DDL action.</summary>
     public static string ScriptTable(
         Server server,
@@ -539,8 +653,31 @@ public static class SmoScripter
 
     private static (Urn Urn, bool IsEncrypted) ResolveTarget(Server server, SmoObjectTarget target)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(target.DatabaseName);
         ArgumentException.ThrowIfNullOrWhiteSpace(target.ObjectName);
+
+        switch (target.Family)
+        {
+            case SmoObjectFamily.Database:
+                {
+                    var db = server.Databases[target.ObjectName]
+                        ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+                    return (db.Urn, false);
+                }
+            case SmoObjectFamily.Login:
+                {
+                    var login = server.Logins[target.ObjectName]
+                        ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+                    return (login.Urn, false);
+                }
+            case SmoObjectFamily.ServerRole:
+                {
+                    var role = server.Roles[target.ObjectName]
+                        ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+                    return (role.Urn, false);
+                }
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.DatabaseName);
 
         var database = server.Databases[target.DatabaseName]
             ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
@@ -590,6 +727,24 @@ public static class SmoScripter
                     var trigger = database.Triggers[target.ObjectName]
                         ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
                     return (trigger.Urn, trigger.IsEncrypted);
+                }
+            case SmoObjectFamily.User:
+                {
+                    var user = database.Users[target.ObjectName]
+                        ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+                    return (user.Urn, false);
+                }
+            case SmoObjectFamily.DatabaseRole:
+                {
+                    var role = database.Roles[target.ObjectName]
+                        ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+                    return (role.Urn, false);
+                }
+            case SmoObjectFamily.Schema:
+                {
+                    var schema = database.Schemas[target.ObjectName]
+                        ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+                    return (schema.Urn, false);
                 }
             default:
                 throw new NotSupportedException(Localizer.CoreText(

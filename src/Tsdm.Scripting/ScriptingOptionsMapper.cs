@@ -69,6 +69,7 @@ public static class ScriptingOptionsMapper
         options.ExtendedProperties = settings.ScriptExtendedProperties;
         options.ScriptOwner = settings.ScriptOwner;
         options.Permissions = settings.ScriptPermissions;
+        options.IncludeDatabaseRoleMemberships = true;
         options.ScriptXmlCompression = settings.ScriptXmlCompression;
 
         // Table and view options
