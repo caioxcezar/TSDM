@@ -20,6 +20,14 @@ public static class ScriptingOptionsMapper
         return options;
     }
 
+    /// <summary>Builds SMO options for DROP scripts from <paramref name="settings"/>.</summary>
+    public static ScriptingOptions ToSmoDrop(ScriptingSettings settings, Server? source = null)
+    {
+        var options = ToSmo(settings, source);
+        options.ScriptDrops = true;
+        return options;
+    }
+
     private static void Apply(ScriptingSettings settings, ScriptingOptions options)
     {
         // General scripting options
