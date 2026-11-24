@@ -292,9 +292,237 @@ public static class SmoScripter
             forModify);
     }
 
+    /// <summary>Generates a DML or EXECUTE template for <paramref name="target"/> using SMO metadata
+    /// (OE-006 §5, §7, §9, §11 #7–#9).</summary>
+    public static string ScriptTemplate(
+        Server server,
+        SmoObjectTarget target,
+        ScriptingSettings settings,
+        SmoTemplateAction action)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        EnsureTemplateActionSupported(target.Family, action);
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.DatabaseName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.ObjectName);
+
+        var database = server.Databases[target.DatabaseName]
+            ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+
+        try
+        {
+            return target.Family switch
+            {
+                SmoObjectFamily.Table => ScriptTableTemplateCore(database, target, settings, action),
+                SmoObjectFamily.View => ScriptViewTemplateCore(database, target, settings, action),
+                SmoObjectFamily.StoredProcedure => ScriptProcedureExecuteCore(database, target, settings),
+                SmoObjectFamily.ScalarFunction or SmoObjectFamily.TableValuedFunction =>
+                    ScriptFunctionSelectCore(database, target, settings),
+                _ => throw new NotSupportedException(Localizer.CoreText(
+                    "ScriptErrorActionNotSupported",
+                    action,
+                    SmoObjectFamilyMetadata.GetDisplayTypeName(target.Family)))
+            };
+        }
+        catch (Exception ex) when (ex is not SmoScriptingException and not ArgumentException and not NotSupportedException)
+        {
+            throw SmoScriptingException.FromException(target.Family, target.DisplayName, ex);
+        }
+    }
+
+    /// <summary>Generates a SELECT, INSERT, UPDATE or DELETE template for a table from SMO metadata.</summary>
+    public static string ScriptTableTemplate(
+        Server server,
+        string databaseName,
+        string schemaName,
+        string tableName,
+        ScriptingSettings settings,
+        SmoTemplateAction action)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schemaName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tableName);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return ScriptTemplate(
+            server,
+            new SmoObjectTarget(SmoObjectFamily.Table, databaseName, tableName, schemaName),
+            settings,
+            action);
+    }
+
+    /// <summary>Generates a SELECT, INSERT, UPDATE or DELETE template for a view from SMO metadata.</summary>
+    public static string ScriptViewTemplate(
+        Server server,
+        string databaseName,
+        string schemaName,
+        string viewName,
+        ScriptingSettings settings,
+        SmoTemplateAction action)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schemaName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(viewName);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return ScriptTemplate(
+            server,
+            new SmoObjectTarget(SmoObjectFamily.View, databaseName, viewName, schemaName),
+            settings,
+            action);
+    }
+
+    /// <summary>Generates an EXECUTE template for a stored procedure from SMO metadata.</summary>
+    public static string ScriptStoredProcedureExecute(
+        Server server,
+        string databaseName,
+        string schemaName,
+        string procedureName,
+        ScriptingSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schemaName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(procedureName);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return ScriptTemplate(
+            server,
+            new SmoObjectTarget(SmoObjectFamily.StoredProcedure, databaseName, procedureName, schemaName),
+            settings,
+            SmoTemplateAction.Execute);
+    }
+
+    /// <summary>Generates a SELECT template for a scalar or table-valued function from SMO metadata.</summary>
+    public static string ScriptFunctionSelect(
+        Server server,
+        string databaseName,
+        string schemaName,
+        string functionName,
+        ScriptingSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schemaName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(functionName);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return ScriptTemplate(
+            server,
+            new SmoObjectTarget(SmoObjectFamily.ScalarFunction, databaseName, functionName, schemaName),
+            settings,
+            SmoTemplateAction.Select);
+    }
+
+    private static string ScriptTableTemplateCore(
+        Database database,
+        SmoObjectTarget target,
+        ScriptingSettings settings,
+        SmoTemplateAction action)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.SchemaName);
+        var table = database.Tables[target.ObjectName, target.SchemaName]
+            ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+
+        return ScriptTabularTemplate(database.Name, table.Schema, table.Name, table.Columns, settings, action);
+    }
+
+    private static string ScriptViewTemplateCore(
+        Database database,
+        SmoObjectTarget target,
+        ScriptingSettings settings,
+        SmoTemplateAction action)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.SchemaName);
+        var view = database.Views[target.ObjectName, target.SchemaName]
+            ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+
+        return ScriptTabularTemplate(database.Name, view.Schema, view.Name, view.Columns, settings, action);
+    }
+
+    private static string ScriptTabularTemplate(
+        string databaseName,
+        string schemaName,
+        string objectName,
+        ColumnCollection columns,
+        ScriptingSettings settings,
+        SmoTemplateAction action)
+    {
+        if (action == SmoTemplateAction.Delete)
+            return SmoTemplateGenerator.GenerateDelete(databaseName, schemaName, objectName, settings);
+
+        var extracted = ExtractColumns(columns);
+        return action switch
+        {
+            SmoTemplateAction.Select => SmoTemplateGenerator.GenerateSelect(databaseName, schemaName, objectName, extracted, settings),
+            SmoTemplateAction.Insert => SmoTemplateGenerator.GenerateInsert(databaseName, schemaName, objectName, extracted, settings),
+            SmoTemplateAction.Update => SmoTemplateGenerator.GenerateUpdate(databaseName, schemaName, objectName, extracted, settings),
+            _ => throw new ArgumentOutOfRangeException(nameof(action), action, "Unsupported tabular template action.")
+        };
+    }
+
+    private static string ScriptProcedureExecuteCore(
+        Database database,
+        SmoObjectTarget target,
+        ScriptingSettings settings)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.SchemaName);
+        var proc = database.StoredProcedures[target.ObjectName, target.SchemaName]
+            ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+
+        var parameters = new List<SmoTemplateParameter>(proc.Parameters.Count);
+        foreach (StoredProcedureParameter parameter in proc.Parameters)
+            parameters.Add(SmoTemplateGenerator.ExtractParameter(parameter));
+
+        return SmoTemplateGenerator.GenerateExecute(database.Name, proc.Schema, proc.Name, parameters, settings);
+    }
+
+    private static string ScriptFunctionSelectCore(
+        Database database,
+        SmoObjectTarget target,
+        ScriptingSettings settings)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.SchemaName);
+        var func = database.UserDefinedFunctions[target.ObjectName, target.SchemaName]
+            ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+
+        var parameters = new List<SmoTemplateParameter>(func.Parameters.Count);
+        foreach (UserDefinedFunctionParameter parameter in func.Parameters)
+            parameters.Add(SmoTemplateGenerator.ExtractParameter(parameter));
+
+        if (func.FunctionType == UserDefinedFunctionType.Scalar)
+            return SmoTemplateGenerator.GenerateSelectScalarFunction(database.Name, func.Schema, func.Name, parameters, settings);
+
+        var columns = ExtractColumns(func.Columns);
+        return SmoTemplateGenerator.GenerateSelectTableValuedFunction(database.Name, func.Schema, func.Name, columns, parameters, settings);
+    }
+
+    private static List<SmoTemplateColumn> ExtractColumns(ColumnCollection columns)
+    {
+        var extracted = new List<SmoTemplateColumn>(columns.Count);
+        foreach (Column column in columns)
+            extracted.Add(SmoTemplateGenerator.ExtractColumn(column));
+        return extracted;
+    }
+
     private static void EnsureActionSupported(SmoObjectFamily family, SmoDdlAction action)
     {
         if (!SmoObjectFamilyMetadata.IsDdlActionSupported(family, action))
+        {
+            throw new NotSupportedException(Localizer.CoreText(
+                "ScriptErrorActionNotSupported",
+                action,
+                SmoObjectFamilyMetadata.GetDisplayTypeName(family)));
+        }
+    }
+
+    private static void EnsureTemplateActionSupported(SmoObjectFamily family, SmoTemplateAction action)
+    {
+        if (!SmoObjectFamilyMetadata.IsTemplateActionSupported(family, action))
         {
             throw new NotSupportedException(Localizer.CoreText(
                 "ScriptErrorActionNotSupported",
