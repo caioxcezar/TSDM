@@ -55,7 +55,9 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private ResultGrid? _grid;
     private TextResultFormatter? _formatter;
     private StreamWriter? _report;
-    private Func<Task<IQuerySession?>> _connect = () => Task.FromResult<IQuerySession?>(null);
+    private Func<ConnectionProfile?, Task<IQuerySession?>> _connect = _ => Task.FromResult<IQuerySession?>(null);
+    private ConnectionProfile? _lastProfile;
+    private IReadOnlyList<string> _availableDatabases = [];
     private CancellationTokenSource? _execution;
     private Task _running = Task.CompletedTask;
     private Action _refreshCommands = () => { };
@@ -76,12 +78,19 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     internal string? FilePath => _filePath;
 
     internal IQuerySession? Session { get; private set; } = session;
+    internal ConnectionProfile? LastProfile => _lastProfile;
     internal bool IsExecuting { get; private set; }
+    internal bool IsPreparing => _preparing;
     internal bool IsClosed => _gate.IsClosed;
+    /// <summary>Selected database shown by the Available Databases selector, or null when disconnected (QE-005 §7).</summary>
+    internal string? SelectedDatabase => Session?.Database;
+    /// <summary>Databases cached for this editor's Available Databases selector; empty when disconnected (QE-005 §7).</summary>
+    internal IReadOnlyList<string> AvailableDatabases => _availableDatabases;
     /// <summary>Messages tab text.</summary>
     internal string Output => _pane.MessagesText;
 
     internal event EventHandler? DestinationChanged;
+    internal event EventHandler? ConnectionChanged;
 
     /// <summary>Destination the next execution uses (QE-006 §5 Result destination).</summary>
     internal ResultDestination Destination
@@ -100,10 +109,10 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     /// <summary>File-name part of the tab title (QE-001 §4).</summary>
     internal string FileName => _file?.Name ?? language.Format("SqlEditorTab", _number);
 
-    /// <param name="connect">Shows DLG-001 for this editor and returns the attached session,
-    /// or null when the user cancels.</param>
+    /// <param name="connect">Shows DLG-001 pre-filled with the editor's current or last profile and returns
+    /// the attached session, or null when the user cancels.</param>
     internal void Initialize(int number, CommandScope commands, CommandRegistry registry,
-        Func<Task<IQuerySession?>>? connect = null)
+        Func<ConnectionProfile?, Task<IQuerySession?>>? connect = null)
     {
         _number = number;
         _refreshCommands = registry.Refresh;
@@ -111,9 +120,15 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             _connect = connect;
         tab.SetValue(StateProperty, this);
         tab.SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.QueryEditor);
+        if (Session is { } initial)
+        {
+            RememberProfile(initial);
+            _availableDatabases = string.IsNullOrEmpty(initial.Database) ? [] : [initial.Database];
+        }
         editor.EngineMajorVersion = Session?.EngineMajorVersion;
         language.PropertyChanged += LanguageChanged;
         UpdateTitle();
+        UpdateConnectionStatusBar(Session != null ? language["QueryConnectedStatus"] : language["QueryDisconnectedStatus"]);
         editor.TextChanged += (_, _) => UpdateModified();
         editor.RegisterCommands(new CommandScope(), commands, registry.Refresh);
         _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination);
@@ -121,6 +136,12 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         DestinationChanged += SyncContextMenuDestination;
         commands.Register("SaveDocument", async () => await SaveAsync());
         commands.Register("SaveDocumentAs", async () => await SaveAsync(saveAs: true));
+        commands.Register("ConnectQuery", async () => await ConnectFromMenuAsync(),
+            () => Session == null && !IsExecuting && !_preparing && !IsClosed);
+        commands.Register("DisconnectQuery", async () => await DisconnectAsync(),
+            () => Session != null && !IsExecuting && !_preparing && !IsClosed);
+        commands.Register("ChangeConnection", async () => await ChangeConnectionAsync(),
+            () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ShowResultsPane", () => view.ResultsVisible = !view.ResultsVisible, () => _hasRun);
         commands.Register("NextPane", ToggleEditorAndResultsFocus, () => view.ResultsVisible);
@@ -214,6 +235,97 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             : (selection.GetText(), Math.Min(selection.StartPosition.Line, selection.EndPosition.Line));
     }
 
+    internal void SetAvailableDatabases(IReadOnlyList<string> databases)
+    {
+        _availableDatabases = databases;
+        ConnectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal async Task<bool> ConnectFromMenuAsync()
+    {
+        if (Session != null || IsExecuting || _preparing || IsClosed)
+            return false;
+        return await ConnectAsync();
+    }
+
+    /// <summary>Disconnects this editor's connection (QE-005 §7 Disconnect). Prompts when
+    /// <c>@@TRANCOUNT &gt; 0</c> and leaves the editor connected if the user cancels.</summary>
+    internal async Task<bool> DisconnectAsync()
+    {
+        if (Session is not { } current || IsExecuting || _preparing || IsClosed)
+            return false;
+
+        _preparing = true;
+        _refreshCommands();
+        try
+        {
+            if (!await ResolveOpenTransactionsAsync(current))
+                return false;
+            if (IsClosed)
+                return false;
+
+            Session = null;
+            editor.EngineMajorVersion = null;
+            _availableDatabases = [];
+            await DisposeSessionQuietlyAsync(current);
+            UpdateTitle();
+            UpdateConnectionStatusBar(language["QueryDisconnectedStatus"]);
+            ConnectionChanged?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        finally
+        {
+            _preparing = false;
+            _refreshCommands();
+        }
+    }
+
+    /// <summary>Opens DLG-001 pre-filled with this editor's current or last parameters and replaces
+    /// the connection on success while preserving editor text and results (QE-005 §7 Change Connection).</summary>
+    internal async Task<bool> ChangeConnectionAsync()
+    {
+        if (IsExecuting || _preparing || IsClosed)
+            return false;
+
+        _preparing = true;
+        _refreshCommands();
+        try
+        {
+            var initial = CurrentProfile();
+            var replacement = await _connect(initial);
+            if (replacement == null)
+                return false;
+            if (IsClosed)
+            {
+                await DisposeSessionQuietlyAsync(replacement);
+                return false;
+            }
+
+            if (Session is { } existing)
+            {
+                if (!await ResolveOpenTransactionsAsync(existing))
+                {
+                    await DisposeSessionQuietlyAsync(replacement);
+                    return false;
+                }
+                if (IsClosed)
+                {
+                    await DisposeSessionQuietlyAsync(replacement);
+                    return false;
+                }
+                await DisposeSessionQuietlyAsync(existing);
+            }
+
+            AttachSession(replacement);
+            return true;
+        }
+        finally
+        {
+            _preparing = false;
+            _refreshCommands();
+        }
+    }
+
     private async Task<bool> ConnectAsync()
     {
         _preparing = true;
@@ -221,7 +333,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         IQuerySession? connected;
         try
         {
-            connected = await _connect();
+            connected = await _connect(CurrentProfile());
         }
         finally
         {
@@ -232,13 +344,166 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             return false;
         if (IsClosed)
         {
-            await connected.DisposeAsync();
+            await DisposeSessionQuietlyAsync(connected);
             return false;
         }
-        Session = connected;
-        editor.EngineMajorVersion = connected.EngineMajorVersion;
-        UpdateTitle();
+        AttachSession(connected);
+        _refreshCommands();
         return true;
+    }
+
+    private void AttachSession(IQuerySession connected)
+    {
+        Session = connected;
+        RememberProfile(connected);
+        editor.EngineMajorVersion = connected.EngineMajorVersion;
+        _availableDatabases = string.IsNullOrEmpty(connected.Database) ? [] : [connected.Database];
+        UpdateTitle();
+        UpdateConnectionStatusBar(language["QueryConnectedStatus"]);
+        ConnectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private ConnectionProfile? CurrentProfile()
+    {
+        if (Session is { } current)
+        {
+            if (current.Profile is { } profile)
+                return string.IsNullOrEmpty(current.Database) ? profile : profile with { Database = current.Database };
+            return new ConnectionProfile(current.Server, current.Login)
+            {
+                Database = current.Database,
+                CustomColor = current.CustomColor
+            };
+        }
+        return _lastProfile;
+    }
+
+    private void RememberProfile(IQuerySession current)
+    {
+        _lastProfile = current.Profile is { } profile
+            ? (string.IsNullOrEmpty(current.Database) ? profile : profile with { Database = current.Database })
+            : new ConnectionProfile(current.Server, current.Login)
+            {
+                Database = current.Database,
+                CustomColor = current.CustomColor
+            };
+    }
+
+    private void UpdateConnectionStatusBar(string? statusText = null)
+    {
+        if (Session is { } current)
+        {
+            var loginDisplay = language.Format("QueryStatusLoginFormat", current.Login, current.Spid);
+            view.UpdateConnectionStatus(statusText, current.Server, loginDisplay, current.Database, current.CustomColor);
+        }
+        else
+        {
+            view.UpdateConnectionStatus(statusText, null, null, null, null);
+        }
+    }
+
+    private async Task<bool> ResolveOpenTransactionsAsync(IQuerySession current)
+    {
+        var checkOpenTransactions = settings?.Get(SettingsStore.CheckOpenTransactionsOnClose)
+            ?? SettingsStore.CheckOpenTransactionsOnClose.DefaultValue;
+        if (!checkOpenTransactions)
+            return true;
+
+        int openCount;
+        try
+        {
+            openCount = await current.GetOpenTransactionCountAsync();
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException or IOException)
+        {
+            // A broken connection cannot report or commit transactions; allow disconnecting.
+            return true;
+        }
+
+        if (openCount <= 0)
+            return true;
+
+        var choice = await PromptUncommittedTransactionsAsync();
+        if (choice == UncommittedTransactionChoice.Cancel)
+            return false;
+
+        if (choice == UncommittedTransactionChoice.Commit)
+        {
+            try
+            {
+                await current.CommitTransactionsAsync();
+            }
+            catch (Exception ex) when (ex is DbException or InvalidOperationException or IOException)
+            {
+                await new ErrorDialog(language["ProductName"], language["CommitTransactionsFailed"],
+                    OperationErrors.Capture(ex)).ShowDialog(owner);
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private Task<UncommittedTransactionChoice> PromptUncommittedTransactionsAsync()
+    {
+        var message = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        message.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "UncommittedTransactionsPrompt"));
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 8
+        };
+        var dialog = new Window
+        {
+            Name = "UncommittedTransactionsDialog",
+            Width = 440,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(16),
+                Spacing = 16,
+                Children = { message, actions }
+            }
+        };
+        dialog.Bind(Window.TitleProperty, LocExtension.Bind(language, "ProductName"));
+
+        var yes = AddButton("Yes", "UncommittedTransactionsYes", UncommittedTransactionChoice.Commit);
+        yes.IsDefault = true;
+        yes.Classes.Add("accent");
+        AddButton("No", "UncommittedTransactionsNo", UncommittedTransactionChoice.Rollback);
+        AddButton("Cancel", "ConnectionCancel", UncommittedTransactionChoice.Cancel).IsCancel = true;
+
+        return dialog.ShowDialog<UncommittedTransactionChoice>(owner);
+
+        Button AddButton(string name, string key, UncommittedTransactionChoice choice)
+        {
+            var button = new Button
+            {
+                Name = name,
+                MinWidth = 80,
+                HorizontalContentAlignment = HorizontalAlignment.Center
+            };
+            button.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, key));
+            button.Click += (_, _) => dialog.Close(choice);
+            actions.Children.Add(button);
+            return button;
+        }
+    }
+
+    private static async Task DisposeSessionQuietlyAsync(IQuerySession session)
+    {
+        try
+        {
+            await session.DisposeAsync();
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException or IOException)
+        {
+            // Disconnecting must not fail on a broken connection.
+        }
     }
 
     private async Task RunAsync(IQuerySession current, string sql, int firstLine, long run,
@@ -518,12 +783,15 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                 state = ResultRunState.Succeeded;
         }
         _pane.ShowTabs(ResultTabs.For(_runDestination, state, _resultSets));
-        view.Status.Text = language[state switch
+        var completionStatus = language[state switch
         {
             ResultRunState.Succeeded => "QuerySucceededStatus",
             ResultRunState.Canceled => "QueryCanceledStatus",
             _ => "QueryErrorsStatus"
         }];
+        if (Session is { } activeSession)
+            RememberProfile(activeSession);
+        UpdateConnectionStatusBar(completionStatus);
         UpdateTitle();
         _refreshCommands();
     }
@@ -706,4 +974,5 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private void UpdateModified() => tab.IsModified = !string.Equals(editor.Text, _savedText, StringComparison.Ordinal);
 
     private enum CloseChoice { Cancel, Save, Discard }
+    private enum UncommittedTransactionChoice { Cancel, Commit, Rollback }
 }

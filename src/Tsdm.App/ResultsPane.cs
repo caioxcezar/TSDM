@@ -56,9 +56,6 @@ internal sealed class ResultsPane : DockPanel
             Classes = { "resultTabs" },
             Items = { ResultsTab, MessagesTab }
         };
-        Status = new TextBlock { Name = "QueryStatus", Margin = new Thickness(4, 2) };
-        SetDock(Status, Avalonia.Controls.Dock.Bottom);
-        Children.Add(Status);
         Children.Add(Tabs);
         language.PropertyChanged += (_, args) =>
         {
@@ -73,7 +70,6 @@ internal sealed class ResultsPane : DockPanel
     public TabItem MessagesTab { get; }
     public MessageEditor Messages { get; }
     public TextEditor TextView { get; }
-    public TextBlock Status { get; }
 
     /// <summary>Grids of the current grid-mode run, top to bottom.</summary>
     public IReadOnlyList<ResultGrid> Grids => _gridList;

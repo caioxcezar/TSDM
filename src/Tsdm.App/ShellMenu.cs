@@ -11,6 +11,9 @@ internal sealed partial class ShellMenu : Border
     // Original stroke icons on a 14x14 grid for Query menu items (SH-002 §5, §6).
     private static readonly Dictionary<string, string> QueryIconGeometry = new(StringComparer.Ordinal)
     {
+        ["ConnectQuery"] = "M2,7 H5 M9,7 H12 M5,4.5 V9.5 M5,5.5 H8.5 V8.5 H5",
+        ["DisconnectQuery"] = "M2,7 H4.5 M9.5,7 H12 M4.5,4.5 V9.5 M9.5,4.5 V9.5 M5.5,3 L8.5,11",
+        ["ChangeConnection"] = "M2,5 H10.5 M8,2.5 L10.5,5 L8,7.5 M12,9 H3.5 M6,6.5 L3.5,9 L6,11.5",
         ["ExecuteQuery"] = "M3.5,2.5 L11.5,7 L3.5,11.5 Z",
         ["CancelQuery"] = "M3.5,3.5 H10.5 V10.5 H3.5 Z",
         ["ParseQuery"] = "M2.5,7.5 L5.5,10.5 L11.5,3.5",

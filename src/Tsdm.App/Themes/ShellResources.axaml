@@ -24,6 +24,9 @@
       <SolidColorBrush x:Key="WarningBannerBackgroundBrush" Color="#FFF4CE" />
       <SolidColorBrush x:Key="WarningBannerBorderBrush" Color="#D4A72C" />
       <SolidColorBrush x:Key="WarningBannerIconBrush" Color="#9A6700" />
+      <!-- QE-007 §4: default query editor status bar (pale yellow / Khaki). -->
+      <SolidColorBrush x:Key="EditorStatusBarDefaultBrush" Color="#F5E9A8" />
+      <SolidColorBrush x:Key="EditorStatusBarDefaultForegroundBrush" Color="#1F1F1F" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="ErrorIconBrush" Color="#FF8295" />
@@ -45,9 +48,14 @@
       <SolidColorBrush x:Key="WarningBannerBackgroundBrush" Color="#433519" />
       <SolidColorBrush x:Key="WarningBannerBorderBrush" Color="#8A6D29" />
       <SolidColorBrush x:Key="WarningBannerIconBrush" Color="#F0C64F" />
+      <!-- QE-007 §4: default query editor status bar, muted amber † (OQ-048). -->
+      <SolidColorBrush x:Key="EditorStatusBarDefaultBrush" Color="#594722" />
+      <SolidColorBrush x:Key="EditorStatusBarDefaultForegroundBrush" Color="#F5F5F5" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
   <Pen x:Key="EditorCurrentLineBorder" Brush="Transparent" Thickness="0" />
+  <SolidColorBrush x:Key="EditorStatusBarDarkTextBrush" Color="#000000" />
+  <SolidColorBrush x:Key="EditorStatusBarLightTextBrush" Color="#FFFFFF" />
   <x:Double x:Key="UiFontSize">12</x:Double>
   <x:Double x:Key="ProductBannerFontSize">28</x:Double>
   <x:Double x:Key="WizardTitleFontSize">22</x:Double>
