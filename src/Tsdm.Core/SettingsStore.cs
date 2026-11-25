@@ -172,6 +172,9 @@ public sealed class SettingsStore
 
     public static readonly Setting<bool> SuppressProviderMessageHeaders = new("queryResults.suppressProviderMessageHeaders", true);
 
+    /// <summary>QE-001 §7 Closing 2 / DLG-010: prompt to save unsaved T-SQL query windows on close (default on).</summary>
+    public static readonly Setting<bool> PromptToSaveUnsavedQueries = new("queryExecution.promptToSaveUnsavedQueries", true);
+
     /// <summary>QE-001 §7 Closing 3 / QE-005 §7: check <c>@@TRANCOUNT</c> before closing or disconnecting a query connection (default on).</summary>
     public static readonly Setting<bool> CheckOpenTransactionsOnClose = new("queryExecution.checkOpenTransactionsOnClose", true);
 

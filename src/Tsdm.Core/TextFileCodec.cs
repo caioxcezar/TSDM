@@ -51,6 +51,100 @@ public sealed record TextFileFormat(
     };
 }
 
+/// <summary>Line-ending selection in Advanced Save Options (QE-001 §7 Saving 2).</summary>
+public enum LineEndingOption
+{
+    CurrentSetting,
+    CrLf,
+    Cr,
+    Lf
+}
+
+/// <summary>An encoding choice presented in Advanced Save Options (QE-001 §7 Saving 2).</summary>
+public sealed record TextEncodingOption(TextFileEncoding Encoding, string DisplayName);
+
+/// <summary>Catalog of encodings offered by Advanced Save Options: UTF-8 (with/without signature),
+/// UTF-16 LE/BE, Windows-1252, and all other single-byte code pages provided by the runtime
+/// (QE-001 §7 Saving 2).</summary>
+public static class TextEncodingCatalog
+{
+    static TextEncodingCatalog() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
+    private static readonly Lazy<IReadOnlyList<TextEncodingOption>> Options = new(BuildOptions);
+
+    public static IReadOnlyList<TextEncodingOption> GetAvailableOptions() => Options.Value;
+
+    public static TextEncodingOption FindOrCreate(TextFileEncoding encoding)
+    {
+        foreach (var option in Options.Value)
+        {
+            if (option.Encoding == encoding)
+                return option;
+        }
+
+        try
+        {
+            var resolved = encoding.CreateEncoding();
+            return new TextEncodingOption(encoding, $"{resolved.EncodingName} - Codepage {encoding.CodePage}");
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            return new TextEncodingOption(encoding, $"Codepage {encoding.CodePage}");
+        }
+    }
+
+    /// <summary>Applies an Advanced Save Options selection to an existing file format.</summary>
+    public static TextFileFormat Apply(TextFileFormat current, TextFileEncoding encoding, LineEndingOption lineEnding)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        return lineEnding switch
+        {
+            LineEndingOption.CurrentSetting => current with { Encoding = encoding },
+            LineEndingOption.CrLf => new TextFileFormat(encoding, LineEndingStyle.CrLf, HasMixedLineEndings: false),
+            LineEndingOption.Cr => new TextFileFormat(encoding, LineEndingStyle.Cr, HasMixedLineEndings: false),
+            LineEndingOption.Lf => new TextFileFormat(encoding, LineEndingStyle.Lf, HasMixedLineEndings: false),
+            _ => current with { Encoding = encoding }
+        };
+    }
+
+    private static IReadOnlyList<TextEncodingOption> BuildOptions()
+    {
+        var list = new List<TextEncodingOption>
+        {
+            new(TextFileEncoding.Utf8Bom, "Unicode (UTF-8 with signature) - Codepage 65001"),
+            new(TextFileEncoding.Utf8, "Unicode (UTF-8 without signature) - Codepage 65001"),
+            new(TextFileEncoding.Utf16Le, "Unicode (UTF-16 LE) - Codepage 1200"),
+            new(TextFileEncoding.Utf16Be, "Unicode (UTF-16 BE) - Codepage 1201"),
+            new(TextFileEncoding.Windows1252, "Western European (Windows) - Codepage 1252")
+        };
+
+        var seen = new HashSet<int> { 65001, 1200, 1201, 1252 };
+        var extras = new List<TextEncodingOption>();
+        foreach (var info in Encoding.GetEncodings())
+        {
+            if (!seen.Add(info.CodePage))
+                continue;
+            try
+            {
+                var enc = info.GetEncoding();
+                if (!enc.IsSingleByte)
+                    continue;
+                extras.Add(new TextEncodingOption(
+                    new TextFileEncoding(info.CodePage, HasBom: false),
+                    $"{info.DisplayName} - Codepage {info.CodePage}"));
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+            {
+                // Skip encodings unavailable on this runtime.
+            }
+        }
+
+        extras.Sort((a, b) => string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase));
+        list.AddRange(extras);
+        return list;
+    }
+}
+
 /// <summary>Result of decoding raw file bytes into text and its detected format.</summary>
 public sealed record DecodedTextFile(string Text, TextFileFormat Format);
 
