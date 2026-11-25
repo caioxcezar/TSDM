@@ -2250,6 +2250,74 @@
     <value>Statistics</value>
     <comment>Statistics folder under a table or view in Object Explorer (OE-002).</comment>
   </data>
+  <data name="ObjectExplorerStoredProcedures" xml:space="preserve">
+    <value>Stored Procedures</value>
+    <comment>Stored Procedures folder under Programmability in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerSystemStoredProcedures" xml:space="preserve">
+    <value>System Stored Procedures</value>
+    <comment>System Stored Procedures subfolder under Stored Procedures in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerFunctions" xml:space="preserve">
+    <value>Functions</value>
+    <comment>Functions folder under Programmability in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerTableValuedFunctions" xml:space="preserve">
+    <value>Table-valued Functions</value>
+    <comment>Table-valued Functions folder under Functions in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerScalarValuedFunctions" xml:space="preserve">
+    <value>Scalar-valued Functions</value>
+    <comment>Scalar-valued Functions folder under Functions in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerAggregateFunctions" xml:space="preserve">
+    <value>Aggregate Functions</value>
+    <comment>Aggregate Functions folder under Functions in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerSystemFunctions" xml:space="preserve">
+    <value>System Functions</value>
+    <comment>System Functions folder under Functions in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseTriggers" xml:space="preserve">
+    <value>Database Triggers</value>
+    <comment>Database Triggers folder under Programmability in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerTypes" xml:space="preserve">
+    <value>Types</value>
+    <comment>Types folder under Programmability in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerSequences" xml:space="preserve">
+    <value>Sequences</value>
+    <comment>Sequences folder under Programmability in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerParameters" xml:space="preserve">
+    <value>Parameters</value>
+    <comment>Parameters folder under a stored procedure or function in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerParameterInputNoDefault" xml:space="preserve">
+    <value>{0} ({1}, Input, No default)</value>
+    <comment>Input parameter without a default value in Object Explorer. {0} is the parameter name and {1} is the SQL type (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerParameterInputDefault" xml:space="preserve">
+    <value>{0} ({1}, Input, Default)</value>
+    <comment>Input parameter with a default value in Object Explorer. {0} is the parameter name and {1} is the SQL type (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerParameterOutputNoDefault" xml:space="preserve">
+    <value>{0} ({1}, Input/Output, No default)</value>
+    <comment>Input/Output parameter without a default value in Object Explorer. {0} is the parameter name and {1} is the SQL type (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerParameterOutputDefault" xml:space="preserve">
+    <value>{0} ({1}, Input/Output, Default)</value>
+    <comment>Input/Output parameter with a default value in Object Explorer. {0} is the parameter name and {1} is the SQL type (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerProcedureReturnValue" xml:space="preserve">
+    <value>Returns integer</value>
+    <comment>Return value node under a stored procedure's Parameters folder in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerFunctionReturnValue" xml:space="preserve">
+    <value>Returns {0}</value>
+    <comment>Return value node under a function's Parameters folder in Object Explorer. {0} is the SQL return type (OE-002, OQ-010).</comment>
+  </data>
   <data name="ObjectExplorerMinimumVersionBanner" xml:space="preserve">
     <value>This server version is older than the minimum supported (14.0); some features may not work.</value>
     <comment>Warning banner shown at the top of Object Explorer when connected to a SQL Server engine older than 14.0 (OE-002).</comment>

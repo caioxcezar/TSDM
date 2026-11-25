@@ -220,6 +220,7 @@ public static class ScriptAsMenuBuilder
 
         var databaseName = ResolveDatabaseName(node);
         var (parentSchema, parentObject) = ResolveParentTableOrView(node);
+        var isSystemObject = node.Parent?.FolderKind == ObjectExplorerFolderKind.SystemStoredProcedures;
 
         return new ScriptAsRequest(
             mapped.Value,
@@ -227,7 +228,8 @@ public static class ScriptAsMenuBuilder
             ObjectName: objectName,
             SchemaName: node.SchemaName,
             ParentSchemaName: parentSchema,
-            ParentObjectName: parentObject);
+            ParentObjectName: parentObject,
+            IsSystemObject: isSystemObject);
     }
 
     public static ScriptAsMenu? BuildMenu(ObjectExplorerNode node) =>

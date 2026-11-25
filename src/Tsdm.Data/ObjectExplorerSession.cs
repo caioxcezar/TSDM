@@ -246,6 +246,87 @@ public sealed class ObjectExplorerSession : IServerSession
         FROM sys.credentials;
         """;
 
+    internal const string UserStoredProceduresSql = """
+        SELECT s.name,
+               p.name,
+               p.object_id,
+               p.is_ms_shipped,
+               p.create_date
+        FROM sys.procedures AS p
+        JOIN sys.schemas AS s ON s.schema_id = p.schema_id
+        WHERE p.is_ms_shipped = 0;
+        """;
+
+    internal const string SystemStoredProceduresSql = """
+        SELECT s.name,
+               o.name,
+               o.object_id,
+               o.is_ms_shipped,
+               o.create_date
+        FROM sys.all_objects AS o
+        JOIN sys.schemas AS s ON s.schema_id = o.schema_id
+        WHERE o.type IN ('P', 'PC', 'RF', 'X')
+          AND o.is_ms_shipped = 1;
+        """;
+
+    internal const string TableValuedFunctionsSql = """
+        SELECT s.name,
+               o.name,
+               o.object_id,
+               o.type,
+               o.is_ms_shipped,
+               o.create_date
+        FROM sys.objects AS o
+        JOIN sys.schemas AS s ON s.schema_id = o.schema_id
+        WHERE o.type IN ('IF', 'TF', 'FT')
+          AND o.is_ms_shipped = 0;
+        """;
+
+    internal const string ScalarValuedFunctionsSql = """
+        SELECT s.name,
+               o.name,
+               o.object_id,
+               o.type,
+               o.is_ms_shipped,
+               o.create_date
+        FROM sys.objects AS o
+        JOIN sys.schemas AS s ON s.schema_id = o.schema_id
+        WHERE o.type IN ('FN', 'FS')
+          AND o.is_ms_shipped = 0;
+        """;
+
+    internal const string AggregateFunctionsSql = """
+        SELECT s.name,
+               o.name,
+               o.object_id,
+               o.type,
+               o.is_ms_shipped,
+               o.create_date
+        FROM sys.objects AS o
+        JOIN sys.schemas AS s ON s.schema_id = o.schema_id
+        WHERE o.type = 'AF'
+          AND o.is_ms_shipped = 0;
+        """;
+
+    internal const string ParametersSql = """
+        SELECT p.name,
+               p.parameter_id,
+               t.name,
+               CASE WHEN t.is_user_defined = 1
+                    THEN QUOTENAME(SCHEMA_NAME(t.schema_id)) + N'.' + QUOTENAME(t.name) END,
+               p.max_length,
+               p.precision,
+               p.scale,
+               CAST(CASE WHEN p.xml_collection_id > 0 THEN 1 ELSE 0 END AS bit),
+               p.is_output,
+               p.has_default_value
+        FROM sys.all_parameters AS p
+        JOIN sys.types AS t ON t.user_type_id = p.user_type_id
+        WHERE p.object_id = @id
+        ORDER BY p.parameter_id;
+        SELECT OBJECT_DEFINITION(@id);
+        """;
+
     private readonly Func<CancellationToken, Task<SqlConnection>> _openPooled;
     private readonly Func<CancellationToken, Task<SqlConnection>> _openQuery;
     private string? _pooledConnectionString;
@@ -407,6 +488,60 @@ public sealed class ObjectExplorerSession : IServerSession
                 ObjectExplorerServerSecurity.CreateCredentialNodes,
                 onChild,
                 cancellationToken),
+            ObjectExplorerFolderKind.Programmability => EmitDatabaseStaticFoldersAsync(
+                node,
+                ObjectExplorerProgrammability.CreateProgrammabilityChildFolders,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.Functions => EmitDatabaseStaticFoldersAsync(
+                node,
+                ObjectExplorerProgrammability.CreateFunctionsChildFolders,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.StoredProcedures => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                UserStoredProceduresSql,
+                ReadStoredProcedureEntry,
+                ObjectExplorerProgrammability.CreateStoredProceduresFolderChildren,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.SystemStoredProcedures => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                SystemStoredProceduresSql,
+                ReadStoredProcedureEntry,
+                ObjectExplorerProgrammability.CreateSystemStoredProcedureNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.TableValuedFunctions => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                TableValuedFunctionsSql,
+                ReadFunctionEntry,
+                ObjectExplorerProgrammability.CreateTableValuedFunctionNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.ScalarValuedFunctions => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                ScalarValuedFunctionsSql,
+                ReadFunctionEntry,
+                ObjectExplorerProgrammability.CreateScalarValuedFunctionNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.AggregateFunctions => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                AggregateFunctionsSql,
+                ReadFunctionEntry,
+                ObjectExplorerProgrammability.CreateAggregateFunctionNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.StoredProcedure
+                or ObjectExplorerFolderKind.TableValuedFunction
+                or ObjectExplorerFolderKind.ScalarValuedFunction
+                or ObjectExplorerFolderKind.AggregateFunction => EmitObjectChildFoldersAsync(
+                node,
+                ObjectExplorerProgrammability.CreateRoutineChildFolders,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.Parameters => LoadParametersAsync(node, onChild, cancellationToken),
             _ => Task.CompletedTask
         };
     }
@@ -571,6 +706,102 @@ public sealed class ObjectExplorerSession : IServerSession
         ObjectId: reader.IsDBNull(2) ? 0 : Convert.ToInt32(reader.GetValue(2), CultureInfo.InvariantCulture),
         IsMsShipped: !reader.IsDBNull(3) && Convert.ToBoolean(reader.GetValue(3), CultureInfo.InvariantCulture),
         CreateDate: reader.IsDBNull(4) ? default : Convert.ToDateTime(reader.GetValue(4), CultureInfo.InvariantCulture));
+
+    private static StoredProcedureCatalogEntry ReadStoredProcedureEntry(SqlDataReader reader) => new(
+        SchemaName: ReadString(reader, 0),
+        Name: ReadString(reader, 1),
+        ObjectId: reader.IsDBNull(2) ? 0 : Convert.ToInt32(reader.GetValue(2), CultureInfo.InvariantCulture),
+        IsMsShipped: !reader.IsDBNull(3) && Convert.ToBoolean(reader.GetValue(3), CultureInfo.InvariantCulture),
+        CreateDate: reader.IsDBNull(4) ? default : Convert.ToDateTime(reader.GetValue(4), CultureInfo.InvariantCulture));
+
+    private static FunctionCatalogEntry ReadFunctionEntry(SqlDataReader reader) => new(
+        SchemaName: ReadString(reader, 0),
+        Name: ReadString(reader, 1),
+        ObjectId: reader.IsDBNull(2) ? 0 : Convert.ToInt32(reader.GetValue(2), CultureInfo.InvariantCulture),
+        Type: ReadString(reader, 3).Trim(),
+        IsMsShipped: !reader.IsDBNull(4) && Convert.ToBoolean(reader.GetValue(4), CultureInfo.InvariantCulture),
+        CreateDate: reader.IsDBNull(5) ? default : Convert.ToDateTime(reader.GetValue(5), CultureInfo.InvariantCulture));
+
+    private static ParameterCatalogEntry ReadParameterEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        ParameterId: reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture),
+        TypeName: ReadString(reader, 2),
+        QualifiedUserType: reader.IsDBNull(3) ? null : reader.GetString(3),
+        MaxLength: reader.IsDBNull(4) ? (short)0 : Convert.ToInt16(reader.GetValue(4), CultureInfo.InvariantCulture),
+        Precision: reader.IsDBNull(5) ? (byte)0 : Convert.ToByte(reader.GetValue(5), CultureInfo.InvariantCulture),
+        Scale: reader.IsDBNull(6) ? (byte)0 : Convert.ToByte(reader.GetValue(6), CultureInfo.InvariantCulture),
+        IsTypedXml: !reader.IsDBNull(7) && Convert.ToBoolean(reader.GetValue(7), CultureInfo.InvariantCulture),
+        IsOutput: !reader.IsDBNull(8) && Convert.ToBoolean(reader.GetValue(8), CultureInfo.InvariantCulture),
+        HasDefaultValue: !reader.IsDBNull(9) && Convert.ToBoolean(reader.GetValue(9), CultureInfo.InvariantCulture));
+
+    private static Task EmitDatabaseStaticFoldersAsync(
+        ObjectExplorerNode node,
+        Func<string, IReadOnlyList<ObjectExplorerNodeDescriptor>> buildFolders,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken)
+    {
+        var databaseName = node.DatabaseName;
+        if (string.IsNullOrWhiteSpace(databaseName))
+            return Task.CompletedTask;
+
+        return EmitStaticDescriptorsAsync(buildFolders(databaseName), onChild, cancellationToken);
+    }
+
+    private async Task LoadParametersAsync(
+        ObjectExplorerNode node,
+        Action<ObjectExplorerNodeDescriptor> onChild,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(node.DatabaseName) || node.ObjectId is not { } objectId)
+            return;
+
+        await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = BuildDatabaseScopedSql(node.DatabaseName, connection.Database, ParametersSql);
+        command.Parameters.Add("@id", SqlDbType.Int).Value = objectId;
+        using var cancelCommand = cancellationToken.Register(() =>
+        {
+            try
+            {
+                command.Cancel();
+            }
+            catch (Exception)
+            {
+                // Best-effort server cancel when Stop or Refresh invalidates the query.
+            }
+        });
+
+        var entries = new List<ParameterCatalogEntry>();
+        string? routineDefinition = null;
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                entries.Add(ReadParameterEntry(reader));
+            }
+
+            if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false) &&
+                await reader.ReadAsync(cancellationToken).ConfigureAwait(false) &&
+                !reader.IsDBNull(0))
+            {
+                routineDefinition = reader.GetString(0);
+            }
+        }
+        catch (SqlException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+
+        var parentKind = node.Parent?.FolderKind ?? ObjectExplorerFolderKind.None;
+        foreach (var descriptor in ObjectExplorerProgrammability.CreateParameters(entries, parentKind, routineDefinition))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            onChild(descriptor);
+        }
+    }
 
     private static Task EmitStaticDescriptorsAsync(
         IReadOnlyList<ObjectExplorerNodeDescriptor> descriptors,

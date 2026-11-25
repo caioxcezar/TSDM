@@ -50,20 +50,29 @@ public static class ObjectExplorerTableChildren
             SecondLabelFormatArgument: type);
     }
 
-    private static string FormatType(ColumnCatalogEntry column)
+    private static string FormatType(ColumnCatalogEntry column) =>
+        FormatType(column.TypeName, column.QualifiedUserType, column.MaxLength, column.Precision, column.Scale, column.IsTypedXml);
+
+    internal static string FormatType(
+        string typeName,
+        string? qualifiedUserType,
+        short maxLength,
+        byte precision,
+        byte scale,
+        bool isTypedXml)
     {
-        if (column.QualifiedUserType is { } userType)
+        if (qualifiedUserType is { } userType)
             return userType;
 
-        return column.TypeName switch
+        return typeName switch
         {
-            "nvarchar" or "nchar" => FormatLength(column.TypeName, column.MaxLength / 2, column.MaxLength == -1),
+            "nvarchar" or "nchar" => FormatLength(typeName, maxLength / 2, maxLength == -1),
             "varchar" or "char" or "varbinary" or "binary" =>
-                FormatLength(column.TypeName, column.MaxLength, column.MaxLength == -1),
-            "decimal" or "numeric" => FormattableString.Invariant($"{column.TypeName}({column.Precision},{column.Scale})"),
-            "datetime2" or "datetimeoffset" or "time" => FormattableString.Invariant($"{column.TypeName}({column.Scale})"),
-            "xml" when column.IsTypedXml => "XML(.)",
-            _ => column.TypeName
+                FormatLength(typeName, maxLength, maxLength == -1),
+            "decimal" or "numeric" => FormattableString.Invariant($"{typeName}({precision},{scale})"),
+            "datetime2" or "datetimeoffset" or "time" => FormattableString.Invariant($"{typeName}({scale})"),
+            "xml" when isTypedXml => "XML(.)",
+            _ => typeName
         };
     }
 
