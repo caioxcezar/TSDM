@@ -21,9 +21,9 @@ public class BatchScriptTests
     {
         await using var session = await Open(port);
         List<BatchEvent> events = [];
-        var outcome = await BatchScriptRunner.RunAsync(session, BatchSplitter.Split(script), events.Add, firstLine,
+        var result = await BatchScriptRunner.RunAsync(session, BatchSplitter.Split(script), events.Add, firstLine,
             TestContext.Current.CancellationToken);
-        return (outcome, events);
+        return (result.Outcome, events);
     }
 
     [Theory]

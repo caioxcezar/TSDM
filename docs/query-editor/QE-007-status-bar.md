@@ -49,17 +49,15 @@ location `Bottom` (default) or `Top`; default colors `Khaki` for single-server c
 | State | Icon | Text |
 | --- | --- | --- |
 | Connected, idle, nothing run yet | plug | `Connected. (1/1)` (SHELL-QE-OPEN; the counter is connected/total connections of the editor) |
-| Disconnected | unplugged | `Disconnected.` |
+| Disconnected | unplugged | `Disconnected.` † |
 | Connecting | spinner | `Connecting...` † |
 | Executing | spinner | `Executing query...` (G-Q3-EXECUTING) |
-| Cancel requested | spinner | `Cancelling query...` † (not observed; may not exist) |
+| Cancel requested | spinner | `Canceling query...` (G-Q6-CANCELLING) |
 | Success | green check | `Query executed successfully.` |
 | Errors | yellow warning triangle | `Query completed with errors.` (G-Q4-ERRORS) |
 | Canceled | red circle-x | `Query canceled.` (G-Q6-CANCELLED; the Messages tab says `Query was canceled by user.`) |
 
-Captured in version 22.12 except `Connecting...` and `Cancelling query...` (no intermediate
-cancel text was seen: the panel switched straight to `Query canceled.`), which stay
-`UNSPECIFIED (OQ-005)`.
+`Connecting...` and `Disconnected.` remain `UNSPECIFIED (OQ-005)`.
 
 ## 6. Menus & context menus
 None. Double-click on the Database panel opens the Available Databases list †. Double-click on
@@ -104,7 +102,7 @@ None.
 - [ ] While a query runs the state reads `Executing query...` and the elapsed time counts up each second.
 - [ ] After `SELECT` returning 4 rows the bar reads `Query executed successfully.` and `4 rows`.
 - [ ] After a batch with an error the state reads `Query completed with errors.`
-- [ ] After cancel the state reads `Query was canceled by user.`
+- [ ] While cancellation is in progress the state reads `Canceling query...`. After it finishes the state reads `Query canceled.`
 - [ ] After `USE msdb` the database panel shows `msdb`.
 - [ ] Connecting with a custom red color gives every editor opened from that server a red status bar with readable text.
 - [ ] An editor opened via File ▸ New ▸ Database Engine Query with a different color uses that color only for itself.
@@ -117,7 +115,7 @@ None.
 QE-001, QE-003, QE-005, DLG-001.
 
 ## 13. Sources
-- Reference captures (version 22.12): `docs/reference-captures/context-menus.md` SHELL-QE-OPEN; `results-grid.md` G-Q1, G-Q3-EXECUTING, G-Q3-RESULT, G-Q4-ERRORS, G-Q6-CANCELLED.
+- Reference captures (version 22.12): `docs/reference-captures/context-menus.md` SHELL-QE-OPEN; `results-grid.md` G-Q1, G-Q3-EXECUTING, G-Q3-RESULT, G-Q4-ERRORS, G-Q6-CANCELLING, G-Q6-CANCELLED.
 - https://learn.microsoft.com/ssms/scripting/status-bar-database-engine-query-editor
 - https://learn.microsoft.com/ssms/quickstarts/ssms-connect-query-sql-server (screenshot `query-results.png`)
 - https://learn.microsoft.com/ssms/f1-help/connect-to-server-connection-properties-page-database-engine (Use custom color)

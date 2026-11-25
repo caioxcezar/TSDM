@@ -61,6 +61,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private ConnectionProfile? _lastProfile;
     private IReadOnlyList<string> _availableDatabases = [];
     private CancellationTokenSource? _execution;
+    private Task? _cancelRequest;
     private Task _running = Task.CompletedTask;
     private Action _refreshCommands = () => { };
     private QueryEditorContextMenu? _contextMenu;
@@ -76,6 +77,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     internal Func<Task<IStorageFolder?>> GetInitialFolder { get; set; } =
         () => Task.FromResult<IStorageFolder?>(null);
     internal Action<string>? FileSaved { get; set; }
+    internal Action<Func<Task>> PostRunCompletion { get; set; } =
+        static complete => Dispatcher.UIThread.Post(async () => await complete());
 
     internal TextFileFormat FileFormat => _format;
     internal string? FilePath => _filePath;
@@ -183,11 +186,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         RegisterDestination("ResultsGrid", ResultDestination.Grid);
         RegisterDestination("ResultsFile", ResultDestination.File);
         _pane.Messages.EditorRequested += NavigateToEditor;
-        commands.Register("CancelQuery", async () =>
-        {
-            _userCancellationRequested = true;
-            await _execution!.CancelAsync();
-        }, () => IsExecuting);
+        commands.Register("CancelQuery", CancelExecution,
+            () => _execution != null && !_userCancellationRequested && !IsClosed);
         _gridRefresh.Tick += (_, _) => RefreshGrids();
 
         // A change applies to the next execution; results on screen stay as they are (QE-006 §7).
@@ -245,6 +245,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         }
         var run = _gate.Begin();
         var execution = _execution = new CancellationTokenSource();
+        _cancelRequest = null;
         IsExecuting = true;
         _hasRun = true;
         _runDestination = destination;
@@ -556,12 +557,17 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private async Task RunAsync(IQuerySession current, string sql, int firstLine, long run,
         CancellationTokenSource execution)
     {
-        BatchOutcome outcome;
+        BatchResult result;
         try
         {
             var cancellationToken = execution.Token;
-            outcome = await BatchScriptRunner.RunAsync(current, BatchSplitter.Split(sql), item =>
+            result = await BatchScriptRunner.RunAsync(current, BatchSplitter.Split(sql), item =>
                 Dispatcher.UIThread.Post(() => Receive(run, item, cancellationToken)), firstLine, cancellationToken);
+        }
+        catch (OperationCanceledException) when (execution.IsCancellationRequested)
+        {
+            // The session exited without reporting whether the connection is reusable.
+            result = new BatchResult(BatchOutcome.Canceled, false);
         }
         catch (Exception ex) when (ex is DbException or InvalidOperationException)
         {
@@ -572,11 +578,27 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                 _runErrors = true;
                 Message(ex.Message, isError: true);
             });
-            outcome = BatchOutcome.Failed;
+            result = new BatchResult(BatchOutcome.Failed, true);
         }
         // Posted after every event of this run, so the status is applied last.
-        Dispatcher.UIThread.Post(() => Finish(run, outcome));
+        PostRunCompletion(() => FinishRunAsync(run, execution, result));
     }
+
+    private void CancelExecution()
+    {
+        if (_execution is not { } execution || _userCancellationRequested || IsClosed)
+            return;
+        _userCancellationRequested = true;
+        _gate.Cancel();
+        _gridRefresh.Stop();
+        _pane.DiscardPendingText();
+        RequestExecutionStop(execution);
+        view.Status.Text = language["QueryCancellingStatus"];
+        _refreshCommands();
+    }
+
+    private Task RequestExecutionStop(CancellationTokenSource execution) =>
+        _cancelRequest ??= execution.CancelAsync();
 
     /// <summary>Shows the Save Results chooser and opens the chosen file (RS-003 §4, §7).
     /// Returns null when the user cancels or the file cannot be opened.</summary>
@@ -766,7 +788,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             _reportFailed = true;
             _pane.AppendMessage(ex.Message);
             CloseReport();
-            _execution?.Cancel();
+            if (_execution is { } execution)
+                RequestExecutionStop(execution);
         }
     }
 
@@ -791,10 +814,30 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         }
     }
 
-    private void Finish(long run, BatchOutcome outcome)
+    private async Task FinishRunAsync(long run, CancellationTokenSource execution, BatchResult result)
     {
-        if (!_gate.Accepts(run))
+        if (IsClosed || !ReferenceEquals(_execution, execution) ||
+            (!_gate.Accepts(run) && !_userCancellationRequested))
             return;
+        if (_cancelRequest is { } request)
+            await request;
+        if (IsClosed)
+            return;
+
+        _gate.Cancel();
+        _execution = null;
+        execution.Dispose();
+        if (!result.CanReuseConnection && Session is { } disconnected)
+        {
+            Session = null;
+            editor.EngineMajorVersion = null;
+            _availableDatabases = [];
+            await DisposeSessionQuietlyAsync(disconnected);
+            if (IsClosed)
+                return;
+            ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        }
+
         IsExecuting = false;
         _gridRefresh.Stop();
         if (_userCancellationRequested && !_reportFailed)
@@ -820,13 +863,16 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                 WriteText(new string('\n', Math.Max(0, 3 - _textTrailingBreaks)) + completion + "\n");
         }
         CloseReport();
-        _pane.Flush();
+        _pane.FlushTextOutput();
+        // The canceled run keeps the grid's last published row count until its store is disposed.
+        if (!_userCancellationRequested)
+            RefreshGrids();
         var state = ResultRunState.Failed;
         if (!_reportFailed)
         {
             if (_userCancellationRequested)
                 state = ResultRunState.Canceled;
-            else if (outcome == BatchOutcome.Succeeded && !_runErrors)
+            else if (result.Outcome == BatchOutcome.Succeeded && !_runErrors)
                 state = ResultRunState.Succeeded;
         }
         _pane.ShowTabs(ResultTabs.For(_runDestination, state, _resultSets));
@@ -834,6 +880,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         {
             ResultRunState.Succeeded => "QuerySucceededStatus",
             ResultRunState.Canceled => "QueryCanceledStatus",
+            _ when Session == null => "QueryDisconnectedStatus",
             _ => "QueryErrorsStatus"
         }];
         if (Session is { } activeSession)
@@ -857,9 +904,13 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             editor.ContextMenu = null;
         _contextMenu = null;
         _gridRefresh.Stop();
-        if (_execution is { } execution)
-            await execution.CancelAsync();
+        _pane.DiscardPendingText();
+        var execution = _execution;
+        if (execution != null)
+            await RequestExecutionStop(execution);
         await _running;
+        _execution = null;
+        execution?.Dispose();
         CloseReport();
         _pane.Close();
         if (Session is { } current)

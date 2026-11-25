@@ -440,7 +440,13 @@ public class ShellMenuTests
             Assert.True(cancel.Command.CanExecute(null));
             cancel.Command.Execute(null);
             await firstCanceled.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Dispatcher.UIThread.RunJobs();
+            var firstQuery = first.GetValue(QueryDocument.StateProperty)!;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (firstQuery.IsExecuting)
+                await Task.Delay(10, timeout.Token);
+            Assert.Equal("Query canceled.", firstQuery.Status);
+            Assert.Null(firstQuery.Session);
+            Assert.True(execute.Command.CanExecute(null));
         }
         finally
         {

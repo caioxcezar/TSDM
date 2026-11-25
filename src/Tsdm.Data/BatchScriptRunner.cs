@@ -9,8 +9,8 @@ public static class BatchScriptRunner
     /// Diagnostic lines are rewritten to editor lines, counting from
     /// <paramref name="firstLine"/>, the editor line on which the split text starts. A failed
     /// batch does not stop later batches; cancellation or a session that cannot be reused does.
-    /// Returns the most severe batch outcome.</summary>
-    public static async Task<BatchOutcome> RunAsync(IQuerySession session, IReadOnlyList<ScriptBatch> batches,
+    /// Returns the most severe batch outcome and whether the session can be reused.</summary>
+    public static async Task<BatchResult> RunAsync(IQuerySession session, IReadOnlyList<ScriptBatch> batches,
         Action<BatchEvent> receive, int firstLine = 1, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -25,7 +25,7 @@ public static class BatchScriptRunner
             for (int run = 0; run < batch.RepeatCount; run++)
             {
                 if (cancellationToken.IsCancellationRequested)
-                    return Worse(outcome, BatchOutcome.Canceled);
+                    return new BatchResult(Worse(outcome, BatchOutcome.Canceled), true);
                 var result = await session.ExecuteAsync(batch.Text, item => receive(item switch
                 {
                     BatchEvent.Diagnostic { Procedure: null or "", Line: > 0 } message => message with { Line = batch.EditorLine(message.Line, firstLine) },
@@ -33,12 +33,12 @@ public static class BatchScriptRunner
                 }), cancellationToken).ConfigureAwait(false);
                 outcome = Worse(outcome, result.Outcome);
                 if (result.Outcome is BatchOutcome.Canceled or BatchOutcome.ConnectionLost || !result.CanReuseConnection)
-                    return outcome;
+                    return new BatchResult(outcome, result.CanReuseConnection);
             }
             if (loop)
                 receive(new BatchEvent.LoopEnd(batch.RepeatCount));
         }
-        return outcome;
+        return new BatchResult(outcome, true);
     }
 
     private static BatchOutcome Worse(BatchOutcome current, BatchOutcome next) =>

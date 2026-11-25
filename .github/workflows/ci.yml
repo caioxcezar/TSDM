@@ -122,7 +122,7 @@ jobs:
             dotnet test --no-build tests/Tsdm.IntegrationTests
           SSL_CERT_FILE="$TSDM_TLS_BUNDLE" TSDM_STRICT_TLS_FIXTURE=1 \
             dotnet test --no-build tests/Tsdm.UiTests \
-            --filter "FullyQualifiedName~ConnectDialogTests.DLG001_10_WrongPasswordPreservesInputsAndFocusesPassword|FullyQualifiedName~ConnectDialogTests.C03_CertificatePromptRetriesOnlyWhenAccepted"
+            --filter "FullyQualifiedName~ConnectDialogTests.DLG001_10_WrongPasswordPreservesInputsAndFocusesPassword|FullyQualifiedName~ConnectDialogTests.C03_CertificatePromptRetriesOnlyWhenAccepted|FullyQualifiedName~QueryDocumentTests.QE003_CancelMenuStopsSqlServerWaitAndSkipsRemainingBatches"
       - name: Collect SQL fixture logs on failure
         if: failure() && env.MSSQL_SA_PASSWORD != ''
         run: docker compose -f spikes/f01/compose.yaml --profile tls logs --no-color
