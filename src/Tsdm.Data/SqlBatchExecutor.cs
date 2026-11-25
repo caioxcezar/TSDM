@@ -16,10 +16,14 @@ public static class SqlBatchExecutor
     /// the outcome and whether the same session can run another batch.</summary>
     public static Task<BatchResult> ExecuteAsync(SqlConnection connection, string sql,
         Action<BatchEvent> receive, CancellationToken cancellationToken = default) =>
-        Task.Run(() => Execute(connection, sql, receive, cancellationToken));
+        Task.Run(() => Execute(connection, sql, receive, cancellationToken, parseOnly: false));
+
+    internal static Task<BatchResult> ParseAsync(SqlConnection connection, string sql,
+        Action<BatchEvent> receive, CancellationToken cancellationToken) =>
+        Task.Run(() => Execute(connection, sql, receive, cancellationToken, parseOnly: true));
 
     private static async Task<BatchResult> Execute(SqlConnection connection, string sql,
-        Action<BatchEvent> receive, CancellationToken cancellationToken)
+        Action<BatchEvent> receive, CancellationToken cancellationToken, bool parseOnly)
     {
         var sessionId = connection.ClientConnectionId;
         using var command = connection.CreateCommand();
@@ -138,7 +142,7 @@ public static class SqlBatchExecutor
         bool canReuse = outcome switch
         {
             BatchOutcome.Canceled or BatchOutcome.TimedOut =>
-                await VerifySessionAsync(connection, sessionId).ConfigureAwait(false),
+                await VerifySessionAsync(connection, sessionId, parseOnly).ConfigureAwait(false),
             BatchOutcome.ConnectionLost => false,
             _ => connection.State == ConnectionState.Open && connection.ClientConnectionId == sessionId
         };
@@ -151,7 +155,7 @@ public static class SqlBatchExecutor
         return new BatchResult(outcome, canReuse);
     }
 
-    private static async Task<bool> VerifySessionAsync(SqlConnection connection, Guid sessionId)
+    private static async Task<bool> VerifySessionAsync(SqlConnection connection, Guid sessionId, bool parseOnly)
     {
         if (connection.State != ConnectionState.Open || connection.ClientConnectionId != sessionId) return false;
         using var probe = connection.CreateCommand();
@@ -159,6 +163,12 @@ public static class SqlBatchExecutor
         probe.CommandTimeout = 5;
         try
         {
+            if (parseOnly)
+            {
+                // The same probe can be parsed but will not return a row until cleanup.
+                await probe.ExecuteNonQueryAsync().ConfigureAwait(false);
+                return connection.ClientConnectionId == sessionId;
+            }
             return await probe.ExecuteScalarAsync().ConfigureAwait(false) is 1
                 && connection.ClientConnectionId == sessionId;
         }

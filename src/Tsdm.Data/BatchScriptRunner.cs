@@ -10,23 +10,31 @@ public static class BatchScriptRunner
     /// <paramref name="firstLine"/>, the editor line on which the split text starts. A failed
     /// batch does not stop later batches; cancellation or a session that cannot be reused does.
     /// Returns the most severe batch outcome and whether the session can be reused.</summary>
-    public static async Task<BatchResult> RunAsync(IQuerySession session, IReadOnlyList<ScriptBatch> batches,
+    public static Task<BatchResult> RunAsync(IQuerySession session, IReadOnlyList<ScriptBatch> batches,
         Action<BatchEvent> receive, int firstLine = 1, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(session);
+        return RunAsync(session.ExecuteAsync, batches, receive, firstLine, repeatBatches: true, cancellationToken);
+    }
+
+    internal static async Task<BatchResult> RunAsync(
+        Func<string, Action<BatchEvent>, CancellationToken, Task<BatchResult>> runBatch,
+        IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive, int firstLine,
+        bool repeatBatches, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(batches);
         ArgumentNullException.ThrowIfNull(receive);
         var outcome = BatchOutcome.Succeeded;
         foreach (var batch in batches)
         {
-            bool loop = batch.RepeatCount > 1;
-            if (loop)
-                receive(new BatchEvent.LoopStart(batch.RepeatCount));
-            for (int run = 0; run < batch.RepeatCount; run++)
+            int repeatCount = repeatBatches ? batch.RepeatCount : 1;
+            if (repeatCount > 1)
+                receive(new BatchEvent.LoopStart(repeatCount));
+            for (int run = 0; run < repeatCount; run++)
             {
                 if (cancellationToken.IsCancellationRequested)
                     return new BatchResult(Worse(outcome, BatchOutcome.Canceled), true);
-                var result = await session.ExecuteAsync(batch.Text, item => receive(item switch
+                var result = await runBatch(batch.Text, item => receive(item switch
                 {
                     BatchEvent.Diagnostic { Procedure: null or "", Line: > 0 } message => message with { Line = batch.EditorLine(message.Line, firstLine) },
                     _ => item
@@ -35,8 +43,8 @@ public static class BatchScriptRunner
                 if (result.Outcome is BatchOutcome.Canceled or BatchOutcome.ConnectionLost || !result.CanReuseConnection)
                     return new BatchResult(outcome, result.CanReuseConnection);
             }
-            if (loop)
-                receive(new BatchEvent.LoopEnd(batch.RepeatCount));
+            if (repeatCount > 1)
+                receive(new BatchEvent.LoopEnd(repeatCount));
         }
         return new BatchResult(outcome, true);
     }

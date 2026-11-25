@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using Microsoft.Data.SqlClient;
 using Tsdm.Core;
@@ -24,20 +25,26 @@ public interface IQuerySession : IAsyncDisposable
     /// <summary>Opens another session with the same connection parameters and current database.</summary>
     Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Returns the session's current <c>@@TRANCOUNT</c> (QE-005 §9).</summary>
-    Task<int> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+    /// <summary>Returns the session's current <c>@@TRANCOUNT</c>, or <see langword="null"/> when
+    /// the server did not return a count (for example under <c>SET NOEXEC ON</c>) (QE-005 §9).</summary>
+    Task<int?> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default) => Task.FromResult<int?>(0);
 
     /// <summary>Commits all open transactions on this session until <c>@@TRANCOUNT</c> is zero (QE-001 §9).</summary>
     Task CommitTransactionsAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Checks each batch's syntax on this session. Only diagnostics are published.</summary>
+    Task<BatchResult> ParseAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
+        int firstLine = 1, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
 }
 
 public sealed class QuerySession : IQuerySession
 {
     internal const string OpenTransactionCountSql = "SELECT @@TRANCOUNT;";
-    internal const string CommitOpenTransactionsSql = "WHILE @@TRANCOUNT > 0 COMMIT TRANSACTION;";
+    internal const string CommitOpenTransactionsSql = "SET PARSEONLY OFF; SET NOEXEC OFF; WHILE @@TRANCOUNT > 0 COMMIT TRANSACTION;";
 
     private readonly Func<CancellationToken, Task<SqlConnection>> _open;
     private readonly SqlConnection _connection;
@@ -120,12 +127,12 @@ public sealed class QuerySession : IQuerySession
         }, cancellationToken, siblingProfile).ConfigureAwait(false);
     }
 
-    public async Task<int> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default)
+    public async Task<int?> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default)
     {
         await using var command = _connection.CreateCommand();
         command.CommandText = OpenTransactionCountSql;
         var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-        return result is null or DBNull ? 0 : Convert.ToInt32(result, CultureInfo.InvariantCulture);
+        return result is null or DBNull ? null : Convert.ToInt32(result, CultureInfo.InvariantCulture);
     }
 
     public async Task CommitTransactionsAsync(CancellationToken cancellationToken = default)
@@ -138,6 +145,69 @@ public sealed class QuerySession : IQuerySession
     public Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
         CancellationToken cancellationToken = default) =>
         SqlBatchExecutor.ExecuteAsync(_connection, sql, receive, cancellationToken);
+
+    public async Task<BatchResult> ParseAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
+        int firstLine = 1, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(batches);
+        ArgumentNullException.ThrowIfNull(receive);
+        if (batches.Count == 0 || cancellationToken.IsCancellationRequested)
+            return new BatchResult(cancellationToken.IsCancellationRequested ? BatchOutcome.Canceled : BatchOutcome.Succeeded, true);
+
+        var resetSql = "SET PARSEONLY OFF;";
+        if (batches.Any(batch => batch.Text.Contains("QUOTED_IDENTIFIER", StringComparison.OrdinalIgnoreCase)))
+        {
+            // QUOTED_IDENTIFIER can change at parse time. Retain its effects across the
+            // checked batches, then restore the editor's original value.
+            using var command = _connection.CreateCommand();
+            command.CommandText = "SELECT CONVERT(int, SESSIONPROPERTY('QUOTED_IDENTIFIER'));";
+            if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is int quotedIdentifier)
+                resetSql += quotedIdentifier == 1 ? " SET QUOTED_IDENTIFIER ON;" : " SET QUOTED_IDENTIFIER OFF;";
+        }
+
+        bool reset = false;
+        BatchResult result;
+        try
+        {
+            result = await SqlBatchExecutor.ParseAsync(_connection, "SET PARSEONLY ON;", ReceiveDiagnostic,
+                cancellationToken).ConfigureAwait(false);
+            if (result is { Outcome: BatchOutcome.Succeeded, CanReuseConnection: true })
+                result = await BatchScriptRunner.RunAsync(ParseBatchAsync, batches, receive, firstLine,
+                    repeatBatches: false, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Use a fresh command without the run's cancellation token. A connection whose
+            // parse mode cannot be reset must never be handed back to the editor.
+            try
+            {
+                if (_connection.State == ConnectionState.Open)
+                {
+                    var cleanup = await ExecuteAsync(resetSql, ReceiveDiagnostic).ConfigureAwait(false);
+                    reset = cleanup is { Outcome: BatchOutcome.Succeeded, CanReuseConnection: true };
+                }
+            }
+            finally
+            {
+                if (!reset)
+                    await _connection.CloseAsync().ConfigureAwait(false);
+            }
+        }
+        return reset ? result : new BatchResult(BatchOutcome.ConnectionLost, false);
+
+        Task<BatchResult> ParseBatchAsync(string sql, Action<BatchEvent> publish, CancellationToken token) =>
+            SqlBatchExecutor.ParseAsync(_connection, SqlParseBatch.Prepare(sql), item =>
+            {
+                if (item is BatchEvent.Diagnostic)
+                    publish(item);
+            }, token);
+
+        void ReceiveDiagnostic(BatchEvent item)
+        {
+            if (item is BatchEvent.Diagnostic diagnostic)
+                receive(diagnostic with { Line = 0 });
+        }
+    }
 
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
 }

@@ -176,12 +176,13 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             return true;
         if (document.GetValue(QueryDocument.StateProperty) is { } query)
         {
-            if (query.IsSaving || _pendingClose.Contains(document))
+            if (query.IsSaving || query.IsPreparing || _pendingClose.Contains(document))
                 return false;
-            if (!query.RequiresSavePrompt)
+            if (!query.RequiresCloseConfirmation)
                 return true;
 
             _pendingClose.Add(document);
+            // Start close confirmation before queued output from a running query is displayed.
             Dispatcher.UIThread.Post(async () =>
             {
                 try
@@ -197,7 +198,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
                     _approvedClose = null;
                     _pendingClose.Remove(document);
                 }
-            });
+            }, DispatcherPriority.Send);
             return false;
         }
         if (document.GetValue(PlainTextDocument.StateProperty) is { } textDocument)
