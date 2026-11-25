@@ -178,7 +178,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         {
             if (query.IsSaving || _pendingClose.Contains(document))
                 return false;
-            if (!document.IsModified)
+            if (!query.RequiresSavePrompt)
                 return true;
 
             _pendingClose.Add(document);
@@ -262,6 +262,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         {
             if (document.GetValue(QueryDocument.StateProperty) is { } query)
                 _ = query.CloseAsync();
+            if (document.GetValue(PlainTextDocument.StateProperty) is { } textDocument)
+                textDocument.Close();
             if (document.GetValue(SettingsJsonEditor.StateProperty) is { } jsonEditor)
                 jsonEditor.Close();
             if (document.Content is OptionsDocumentView options)

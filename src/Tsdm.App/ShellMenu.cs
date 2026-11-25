@@ -33,6 +33,7 @@ internal sealed partial class ShellMenu : Border
     private readonly MenuItem _designer;
     private readonly MenuItem _save;
     private readonly MenuItem _saveAs;
+    private readonly MenuItem _advancedSaveOptions;
     private readonly MenuItem _goToLine;
     private readonly MenuItem _insertFileAsText;
     private readonly MenuItem _refresh;
@@ -58,6 +59,8 @@ internal sealed partial class ShellMenu : Border
         Classes.Add("menuBar");
         var save = Action("SaveDocument", "Ctrl+S");
         var saveAs = Action("SaveDocumentAs");
+        var advancedSaveOptions = Action("AdvancedSaveOptions");
+        advancedSaveOptions.IsVisible = false;
         var goToLine = Action("GoToLine", "Ctrl+G");
         var insertFileAsText = Action("InsertFileAsText");
         var refresh = Action("Refresh", "F5");
@@ -89,6 +92,7 @@ internal sealed partial class ShellMenu : Border
             new Separator(),
             save,
             saveAs,
+            advancedSaveOptions,
             Action("SaveAll", "Ctrl+Shift+S"),
             new Separator(),
             Action("PageSetup"),
@@ -320,6 +324,7 @@ internal sealed partial class ShellMenu : Border
         _designer = tableDesignerMenu;
         _save = save;
         _saveAs = saveAs;
+        _advancedSaveOptions = advancedSaveOptions;
         _goToLine = goToLine;
         _insertFileAsText = insertFileAsText;
         _refresh = refresh;
@@ -458,6 +463,7 @@ internal sealed partial class ShellMenu : Border
         _designer.IsVisible = designer;
         _refresh.IsVisible = _refreshSeparator.IsVisible = !editorFocused;
         _insertFileAsText.IsVisible = editorActive;
+        _advancedSaveOptions.IsVisible = editorActive;
         _goToLine.Header = _language[editorFocused ? "GoToLineWithEditor" : "GoToLine"];
         _save.Header = string.IsNullOrEmpty(documentName)
             ? _language["SaveDocument"] : _language.Format("SaveDocumentNamed", EscapeAccessKey(documentName));

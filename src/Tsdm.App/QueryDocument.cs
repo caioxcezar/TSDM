@@ -31,12 +31,14 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetEnvironmentVariable);
 
     private readonly QueryRunGate _gate = new();
+    private readonly DocumentFileWatcher _fileWatcher = new();
     private readonly ResultsPane _pane = view.ResultsPane;
     private readonly DispatcherTimer _gridRefresh = new() { Interval = GridRefreshInterval };
     private string _savedText = string.Empty;
     private IStorageFile? _file;
     private string? _filePath;
     private TextFileFormat _format = TextFileFormat.Default;
+    private TextFileFormat _savedFormat = TextFileFormat.Default;
     private int _number;
     private bool _hasRun;
     private bool _preparing;
@@ -77,6 +79,13 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
     internal TextFileFormat FileFormat => _format;
     internal string? FilePath => _filePath;
+    internal bool HasExternalFileChange => !IsClosed && !IsSaving && _fileWatcher.HasExternalChange();
+    internal string ExternalFileDisplayPath => _filePath ?? FileName;
+
+    /// <summary>True when closing this tab should show the Save Changes prompt (QE-001 §7 Closing 2).</summary>
+    internal bool RequiresSavePrompt => tab.IsModified
+        && (_file != null || (settings?.Get(SettingsStore.PromptToSaveUnsavedQueries)
+            ?? SettingsStore.PromptToSaveUnsavedQueries.DefaultValue));
 
     internal IQuerySession? Session { get; private set; } = session;
     internal ConnectionProfile? LastProfile => _lastProfile;
@@ -140,6 +149,14 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         _queryShortcuts = QueryShortcutCatalog.Snapshot(settings);
         commands.Register("SaveDocument", async () => await SaveAsync());
         commands.Register("SaveDocumentAs", async () => await SaveAsync(saveAs: true));
+        commands.Register("AdvancedSaveOptions", async () => await ShowAdvancedSaveOptionsAsync(), () => !IsSaving && !IsClosed);
+        commands.Register("CrLf", () => ApplyFormat(TextEncodingCatalog.Apply(_format, _format.Encoding, LineEndingOption.CrLf)));
+        commands.Register("Lf", () => ApplyFormat(TextEncodingCatalog.Apply(_format, _format.Encoding, LineEndingOption.Lf)));
+        commands.Register("Utf8Bom", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf8Bom }));
+        commands.Register("Utf8", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf8 }));
+        commands.Register("Utf16Le", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf16Le }));
+        commands.Register("Utf16Be", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf16Be }));
+        commands.Register("Windows1252", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Windows1252 }));
         commands.Register("ConnectQuery", async () => await ConnectFromMenuAsync(),
             () => Session == null && !IsExecuting && !_preparing && !IsClosed);
         commands.Register("DisconnectQuery", async () => await DisconnectAsync(),
@@ -830,6 +847,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         if (IsClosed)
             return;
         _gate.Close();
+        _fileWatcher.Dispose();
         language.PropertyChanged -= LanguageChanged;
         DestinationChanged -= SyncContextMenuDestination;
         if (ReferenceEquals(editor.ContextMenu, _contextMenu))
@@ -878,10 +896,12 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         _file = file;
         _filePath = file.TryGetLocalPath();
         _format = decoded.Format;
+        _savedFormat = _format;
         editor.Text = decoded.Text;
         _savedText = editor.Text;
         editor.ChangeBar.Reset();
         editor.Document.UndoStack.ClearAll();
+        _fileWatcher.Watch(_filePath);
         UpdateFileMetadata();
         UpdateTitle();
         UpdateModified();
@@ -893,10 +913,68 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     {
         editor.Text = sql;
         _savedText = editor.Text;
+        _savedFormat = _format;
         editor.ChangeBar.Reset();
         editor.Document.UndoStack.ClearAll();
         UpdateTitle();
         UpdateModified();
+    }
+
+    internal async Task<bool> ShowAdvancedSaveOptionsAsync()
+    {
+        if (IsSaving || IsClosed)
+            return false;
+        var result = await new AdvancedSaveOptionsDialog(language, _format)
+            .ShowDialog<AdvancedSaveOptionsResult?>(owner);
+        if (result == null)
+            return false;
+        ApplyFormat(TextEncodingCatalog.Apply(_format, result.Encoding, result.LineEnding));
+        return true;
+    }
+
+    internal void AcknowledgeExternalFileChange() => _fileWatcher.AcknowledgeCurrentDiskState();
+
+    internal async Task<bool> ReloadFromDiskAsync()
+    {
+        if (IsClosed || (_filePath == null && _file == null))
+            return false;
+
+        try
+        {
+            DecodedTextFile decoded;
+            if (!string.IsNullOrWhiteSpace(_filePath) && File.Exists(_filePath))
+            {
+                await using var stream = new FileStream(_filePath, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete);
+                decoded = await TextFileCodec.ReadAsync(stream);
+            }
+            else if (_file != null)
+            {
+                await using var stream = await _file.OpenReadAsync();
+                decoded = await TextFileCodec.ReadAsync(stream);
+            }
+            else
+            {
+                return false;
+            }
+
+            _format = decoded.Format;
+            _savedFormat = _format;
+            editor.Text = decoded.Text;
+            _savedText = editor.Text;
+            editor.ChangeBar.Reset();
+            _fileWatcher.AcknowledgeCurrentDiskState();
+            UpdateTitle();
+            UpdateModified();
+            _refreshCommands();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await new ErrorDialog(language["ProductName"], language["ExternalReloadFailed"],
+                [new OperationError(ex.Message)]).ShowDialog(owner);
+            return false;
+        }
     }
 
     internal async Task<bool> SaveAsync(bool saveAs = false)
@@ -904,6 +982,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         if (IsSaving)
             return false;
         IsSaving = true;
+        var selfWriteStarted = false;
+        string? writtenPath = _filePath;
         try
         {
             var file = _file;
@@ -928,14 +1008,18 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             var text = editor.Text;
             var preserveLineEndings = _format.HasMixedLineEndings
                 && string.Equals(text, _savedText, StringComparison.Ordinal);
+            _fileWatcher.BeginSelfWrite();
+            selfWriteStarted = true;
             await using (var stream = await file.OpenWriteAsync())
                 await TextFileCodec.WriteAsync(stream, text, _format, preserveLineEndings);
 
             _file = file;
             _filePath = file.TryGetLocalPath();
+            writtenPath = _filePath;
             if (_filePath != null)
                 FileSaved?.Invoke(_filePath);
             _savedText = text;
+            _savedFormat = _format;
             editor.ChangeBar.MarkSaved();
             UpdateFileMetadata();
             UpdateTitle();
@@ -952,8 +1036,17 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         }
         finally
         {
+            if (selfWriteStarted)
+                _fileWatcher.EndSelfWrite(writtenPath);
             IsSaving = false;
         }
+    }
+
+    private void ApplyFormat(TextFileFormat nextFormat)
+    {
+        _format = nextFormat;
+        UpdateModified();
+        _refreshCommands();
     }
 
     private void UpdateFileMetadata()
@@ -967,51 +1060,16 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
     internal async Task<bool> ConfirmCloseAsync()
     {
-        var dialog = new Window
-        {
-            Title = string.Empty,
-            Width = 427,
-            Height = 314,
-            CanResize = false,
-            ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
-        var content = new DockPanel { Margin = new Thickness(16) };
-        var heading = new TextBlock { Margin = new Thickness(0, 0, 0, 8) };
-        heading.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "SaveChangesPrompt"));
-        DockPanel.SetDock(heading, Avalonia.Controls.Dock.Top);
-        content.Children.Add(heading);
-        var actions = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Spacing = 8,
-            Margin = new Thickness(0, 12, 0, 0)
-        };
-        DockPanel.SetDock(actions, Avalonia.Controls.Dock.Bottom);
-        content.Children.Add(actions);
-        content.Children.Add(new ListBox { Items = { language.Format("ModifiedDocumentName", FileName) } });
-        var save = AddButton("SaveDocument", CloseChoice.Save);
-        save.IsDefault = true;
-        save.Classes.Add("accent");
-        AddButton("DontSave", CloseChoice.Discard);
-        AddButton("ConnectionCancel", CloseChoice.Cancel).IsCancel = true;
-        dialog.Content = content;
-        var choice = await dialog.ShowDialog<CloseChoice>(owner);
-        return choice == CloseChoice.Discard || choice == CloseChoice.Save && await SaveAsync();
+        if (!RequiresSavePrompt)
+            return true;
 
-        Button AddButton(string key, CloseChoice choice)
-        {
-            var button = new Button();
-            button.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, key));
-            button.Click += (_, _) => dialog.Close(choice);
-            actions.Children.Add(button);
-            return button;
-        }
+        var choice = await new SaveChangesDialog(language, [language.Format("ModifiedDocumentName", FileName)])
+            .ShowDialog<SaveChangesChoice>(owner);
+        return choice == SaveChangesChoice.Discard || choice == SaveChangesChoice.Save && await SaveAsync();
     }
 
-    private void UpdateModified() => tab.IsModified = !string.Equals(editor.Text, _savedText, StringComparison.Ordinal);
+    private void UpdateModified() =>
+        tab.IsModified = !string.Equals(editor.Text, _savedText, StringComparison.Ordinal) || _format != _savedFormat;
 
-    private enum CloseChoice { Cancel, Save, Discard }
     private enum UncommittedTransactionChoice { Cancel, Commit, Rollback }
 }

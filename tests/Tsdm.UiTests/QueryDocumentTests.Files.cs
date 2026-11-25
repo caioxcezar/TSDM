@@ -1,10 +1,13 @@
 using System.Text;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using Dock.Model.Avalonia.Controls;
 using Tsdm.App;
@@ -281,6 +284,302 @@ public partial class QueryDocumentTests
             window.Close();
             tempDir.Delete(recursive: true);
         }
+    }
+
+    [AvaloniaFact]
+    public async Task QE001_09_AdvancedSaveOptionsSavesUtf8WithoutSignatureAndLfEndings()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("tsdm-qe001-09-");
+        var filePath = Path.Combine(tempDir.FullName, "script.sql");
+        var utf8Bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+        var initialSql = "SELECT 1;\r\nSELECT N'café';\r\n";
+        await File.WriteAllBytesAsync(filePath, utf8Bom.GetPreamble().Concat(utf8Bom.GetBytes(initialSql)).ToArray());
+
+        var window = new MainWindow
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(new FakeQuerySession())
+        };
+        window.PickOpenFiles = async _ =>
+            [Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(filePath))];
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            window.Commands["OpenFile"].Execute(null);
+            await WaitUntilAsync(window, () => dock.ActiveDockable is Document);
+
+            var tab = Assert.IsType<Document>(dock.ActiveDockable);
+            var query = State(tab);
+            Assert.Equal(TextFileEncoding.Utf8Bom, query.FileFormat.Encoding);
+            Assert.Equal(LineEndingStyle.CrLf, query.FileFormat.LineEnding);
+            Assert.False(tab.IsModified);
+
+            var menuItem = window.GetLogicalDescendants().OfType<MenuItem>()
+                .First(m => m.Name == "AdvancedSaveOptions");
+            Assert.True(menuItem.IsVisible);
+            Assert.True(menuItem.Command!.CanExecute(null));
+
+            var optionsTask = query.ShowAdvancedSaveOptionsAsync();
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<AdvancedSaveOptionsDialog>().Any());
+            var dialog = Assert.Single(window.OwnedWindows.OfType<AdvancedSaveOptionsDialog>());
+
+            var encodingBox = Assert.Single(dialog.GetVisualDescendants().OfType<ComboBox>(),
+                c => c.Name == "EncodingComboBox");
+            var lineEndingsBox = Assert.Single(dialog.GetVisualDescendants().OfType<ComboBox>(),
+                c => c.Name == "LineEndingsComboBox");
+
+            // Select UTF-8 without signature (index 1) and Unix (LF) (index 3).
+            encodingBox.SelectedIndex = 1;
+            lineEndingsBox.SelectedIndex = 3;
+            var okButton = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(),
+                b => b.Name == "OkButton");
+            okButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
+            Assert.True(await optionsTask);
+            Update(window);
+
+            Assert.Equal(TextFileEncoding.Utf8, query.FileFormat.Encoding);
+            Assert.Equal(LineEndingStyle.Lf, query.FileFormat.LineEnding);
+            Assert.True(tab.IsModified);
+
+            Assert.True(await query.SaveAsync());
+            Update(window);
+            Assert.False(tab.IsModified);
+
+            var bytes = await File.ReadAllBytesAsync(filePath);
+            var expected = Encoding.UTF8.GetBytes("SELECT 1;\nSELECT N'café';\n");
+            Assert.Equal(expected, bytes);
+            Assert.False(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF);
+            Assert.DoesNotContain((byte)0x0D, bytes);
+            Assert.Contains((byte)0x0A, bytes);
+        }
+        finally
+        {
+            window.Close();
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task QE001_10_ClosingModifiedEditorShowsSavePromptAndCancelKeepsItOpen()
+    {
+        var window = new MainWindow
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(new FakeQuerySession())
+        };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var tab = OpenQuery(window, dock);
+            var editor = Assert.IsType<QueryDocumentView>(tab.Content).Editor;
+            editor.TextArea.Focus();
+            window.KeyTextInput("SELECT 1;");
+            Update(window);
+            Assert.True(tab.IsModified);
+
+            // Closing shows SaveChangesDialog; clicking Cancel keeps the tab open and modified.
+            dock.Factory!.CloseDockable(tab);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<SaveChangesDialog>().Any());
+            var dialog = Assert.Single(window.OwnedWindows.OfType<SaveChangesDialog>());
+            var heading = Assert.Single(dialog.GetVisualDescendants().OfType<TextBlock>(),
+                t => t.Name == "SaveChangesHeading");
+            Assert.Equal("Save changes to the following items?", heading.Text);
+            var list = Assert.Single(dialog.GetVisualDescendants().OfType<ListBox>(),
+                l => l.Name == "ModifiedDocumentsList");
+            Assert.Equal(["SQLQuery1.sql*"], list.ItemsSource!.Cast<string>().ToArray());
+
+            ClickDialogButton(dialog, "Cancel");
+            await WaitUntilAsync(window, () => !window.OwnedWindows.OfType<SaveChangesDialog>().Any());
+            Assert.Contains(tab, dock.VisibleDockables!);
+            Assert.True(tab.IsModified);
+
+            // Closing again and clicking Don't Save closes the tab without saving.
+            dock.Factory!.CloseDockable(tab);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<SaveChangesDialog>().Any());
+            var secondDialog = Assert.Single(window.OwnedWindows.OfType<SaveChangesDialog>());
+            ClickDialogButton(secondDialog, "DontSave");
+            await WaitUntilAsync(window, () => !dock.VisibleDockables!.Contains(tab));
+            Assert.Empty(dock.VisibleDockables!);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task QE001_PromptToSaveUnsavedQueriesOff_SkipsPromptForUnsavedButPromptsForSavedFile()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("tsdm-qe001-promptopt-");
+        var filePath = Path.Combine(tempDir.FullName, "saved.sql");
+        await File.WriteAllTextAsync(filePath, "SELECT 1;\n");
+        var settings = new SettingsStore(AppPaths.Resolve(tempDir.FullName, _ => null), _ => { });
+        settings.Set(SettingsStore.PromptToSaveUnsavedQueries, false);
+
+        var window = new MainWindow(settings: settings)
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(new FakeQuerySession())
+        };
+        window.PickOpenFiles = async _ =>
+            [Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(filePath))];
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var unsavedTab = OpenQuery(window, dock);
+            var unsavedEditor = Assert.IsType<QueryDocumentView>(unsavedTab.Content).Editor;
+            unsavedEditor.Text = "SELECT 42;";
+            Update(window);
+            Assert.True(unsavedTab.IsModified);
+
+            // Never-saved query closes immediately without prompt when the option is off.
+            dock.Factory!.CloseDockable(unsavedTab);
+            Update(window);
+            Assert.Empty(window.OwnedWindows.OfType<SaveChangesDialog>());
+            Assert.DoesNotContain(unsavedTab, dock.VisibleDockables!);
+
+            // File-backed query still prompts even when the option is off.
+            window.Commands["OpenFile"].Execute(null);
+            await WaitUntilAsync(window, () => dock.ActiveDockable is Document);
+            var savedTab = Assert.IsType<Document>(dock.ActiveDockable);
+            Assert.IsType<QueryDocumentView>(savedTab.Content).Editor.Text = "SELECT 99;";
+            Update(window);
+            Assert.True(savedTab.IsModified);
+
+            dock.Factory!.CloseDockable(savedTab);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<SaveChangesDialog>().Any());
+            var dialog = Assert.Single(window.OwnedWindows.OfType<SaveChangesDialog>());
+            ClickDialogButton(dialog, "DontSave");
+            await WaitUntilAsync(window, () => !dock.VisibleDockables!.Contains(savedTab));
+        }
+        finally
+        {
+            window.Close();
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task QE001_ExternalFileChange_SupportsYesNoYesToAllAndNoToAll()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("tsdm-qe001-ext-");
+        var firstPath = Path.Combine(tempDir.FullName, "first.sql");
+        var secondPath = Path.Combine(tempDir.FullName, "second.sql");
+        await File.WriteAllTextAsync(firstPath, "SELECT 1;\n");
+        await File.WriteAllTextAsync(secondPath, "SELECT 2;\n");
+
+        var nextPath = firstPath;
+        var window = new MainWindow
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(new FakeQuerySession())
+        };
+        window.PickOpenFiles = async _ =>
+            [Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(nextPath))];
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            window.Commands["OpenFile"].Execute(null);
+            await WaitUntilAsync(window, () => dock.VisibleDockables?.Count == 1);
+            var firstTab = Assert.IsType<Document>(dock.ActiveDockable);
+            var firstEditor = Assert.IsType<QueryDocumentView>(firstTab.Content).Editor;
+
+            nextPath = secondPath;
+            window.Commands["OpenFile"].Execute(null);
+            await WaitUntilAsync(window, () => dock.VisibleDockables?.Count == 2);
+            var secondTab = Assert.IsType<Document>(dock.ActiveDockable);
+            var secondEditor = Assert.IsType<QueryDocumentView>(secondTab.Content).Editor;
+
+            // External edit on first.sql -> choose No: buffer stays unchanged and is acknowledged.
+            await File.WriteAllTextAsync(firstPath, "SELECT 10;\n");
+            var checkNo = window.CheckExternalFileChangesAsync();
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ExternalFileReloadDialog>().Any());
+            var noDialog = Assert.Single(window.OwnedWindows.OfType<ExternalFileReloadDialog>());
+            ClickDialogButton(noDialog, "NoButton");
+            await checkNo;
+            Assert.Equal("SELECT 1;\n", firstEditor.Text);
+
+            // Re-checking without another disk edit does not prompt again.
+            await window.CheckExternalFileChangesAsync();
+            Assert.Empty(window.OwnedWindows.OfType<ExternalFileReloadDialog>());
+
+            // External edit on both files -> choose Yes to All: both reload after one prompt.
+            await File.WriteAllTextAsync(firstPath, "SELECT 100;\n");
+            await File.WriteAllTextAsync(secondPath, "SELECT 200;\n");
+            var checkYesAll = window.CheckExternalFileChangesAsync();
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ExternalFileReloadDialog>().Any());
+            var yesAllDialog = Assert.Single(window.OwnedWindows.OfType<ExternalFileReloadDialog>());
+            ClickDialogButton(yesAllDialog, "YesToAllButton");
+            await checkYesAll;
+            Assert.Equal("SELECT 100;\n", firstEditor.Text);
+            Assert.Equal("SELECT 200;\n", secondEditor.Text);
+            Assert.False(firstTab.IsModified);
+            Assert.False(secondTab.IsModified);
+
+            // External edit on both files -> choose No to All: neither reloads after one prompt.
+            await File.WriteAllTextAsync(firstPath, "SELECT 300;\n");
+            await File.WriteAllTextAsync(secondPath, "SELECT 400;\n");
+            var checkNoAll = window.CheckExternalFileChangesAsync();
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ExternalFileReloadDialog>().Any());
+            var noAllDialog = Assert.Single(window.OwnedWindows.OfType<ExternalFileReloadDialog>());
+            ClickDialogButton(noAllDialog, "NoToAllButton");
+            await checkNoAll;
+            Assert.Equal("SELECT 100;\n", firstEditor.Text);
+            Assert.Equal("SELECT 200;\n", secondEditor.Text);
+        }
+        finally
+        {
+            window.Close();
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void QE001_RendersAdvancedSaveOptionsDialogInLightAndDarkThemes()
+    {
+        var captureDir = Environment.GetEnvironmentVariable("TSDM_Q05_CAPTURE_DIR");
+        var language = new Localizer(System.Globalization.CultureInfo.InvariantCulture, null,
+            new System.Resources.ResourceManager("Tsdm.App.Strings", typeof(MainWindow).Assembly));
+        foreach (var (variant, fileName) in new[]
+                 {
+                     (ThemeVariant.Light, "Q-05-light.png"),
+                     (ThemeVariant.Dark, "Q-05-dark.png")
+                 })
+        {
+            var dialog = new AdvancedSaveOptionsDialog(language, TextFileFormat.Default)
+            {
+                RequestedThemeVariant = variant
+            };
+            dialog.Show();
+            try
+            {
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                dialog.UpdateLayout();
+                var width = Math.Max(1, (int)Math.Ceiling(dialog.Bounds.Width));
+                var height = Math.Max(1, (int)Math.Ceiling(dialog.Bounds.Height));
+                using var bitmap = new RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
+                bitmap.Render(dialog);
+                Assert.True(bitmap.PixelSize.Width > 0 && bitmap.PixelSize.Height > 0);
+
+                if (!string.IsNullOrWhiteSpace(captureDir))
+                {
+                    Directory.CreateDirectory(captureDir);
+                    bitmap.Save(Path.Combine(captureDir, fileName), new PngBitmapEncoderOptions());
+                }
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        }
+    }
+
+    private static void ClickDialogButton(Window dialog, string buttonName)
+    {
+        var button = Assert.Single(dialog.GetVisualDescendants().OfType<Button>(),
+            b => b.Name == buttonName);
+        button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
     }
 
     private static async Task WaitUntilAsync(MainWindow window, Func<bool> condition)

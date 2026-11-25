@@ -4106,4 +4106,76 @@
     <value>Object</value>
     <comment>Fallback object type display name for Script As (OE-006).</comment>
   </data>
+  <data name="DialogOk" xml:space="preserve">
+    <value>OK</value>
+    <comment>Standard OK button label in dialogs.</comment>
+  </data>
+  <data name="SaveChangesListName" xml:space="preserve">
+    <value>Modified documents</value>
+    <comment>Accessible name for the modified documents list in the Save Changes prompt (QE-001).</comment>
+  </data>
+  <data name="AdvancedSaveOptions" xml:space="preserve">
+    <value>Advanced Save Options...</value>
+    <comment>File menu item opening Advanced Save Options (QE-001).</comment>
+  </data>
+  <data name="AdvancedSaveOptionsTitle" xml:space="preserve">
+    <value>Advanced Save Options</value>
+    <comment>Title of the Advanced Save Options dialog (QE-001).</comment>
+  </data>
+  <data name="AdvancedSaveEncodingLabel" xml:space="preserve">
+    <value>Encoding:</value>
+    <comment>Label for the encoding selector in Advanced Save Options (QE-001).</comment>
+  </data>
+  <data name="AdvancedSaveEncodingName" xml:space="preserve">
+    <value>Encoding</value>
+    <comment>Accessible name for the encoding selector in Advanced Save Options (QE-001).</comment>
+  </data>
+  <data name="AdvancedSaveLineEndingsLabel" xml:space="preserve">
+    <value>Line endings:</value>
+    <comment>Label for the line endings selector in Advanced Save Options (QE-001).</comment>
+  </data>
+  <data name="AdvancedSaveLineEndingsName" xml:space="preserve">
+    <value>Line endings</value>
+    <comment>Accessible name for the line endings selector in Advanced Save Options (QE-001).</comment>
+  </data>
+  <data name="LineEndingCurrentSetting" xml:space="preserve">
+    <value>Current Setting</value>
+    <comment>Keep existing line ending style in Advanced Save Options (QE-001).</comment>
+  </data>
+  <data name="LineEndingWindows" xml:space="preserve">
+    <value>Windows (CR LF)</value>
+    <comment>CR LF line ending option in Advanced Save Options (QE-001).</comment>
+  </data>
+  <data name="LineEndingMacintosh" xml:space="preserve">
+    <value>Macintosh (CR)</value>
+    <comment>CR line ending option in Advanced Save Options (QE-001).</comment>
+  </data>
+  <data name="LineEndingUnix" xml:space="preserve">
+    <value>Unix (LF)</value>
+    <comment>LF line ending option in Advanced Save Options (QE-001).</comment>
+  </data>
+  <data name="ExternalFileModifiedPrompt" xml:space="preserve">
+    <value>This file has been modified outside of the source editor. Do you want to reload it?</value>
+    <comment>Prompt shown when an open file changes on disk outside TSDM (QE-001).</comment>
+  </data>
+  <data name="ExternalReloadYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Reload this externally modified file (QE-001).</comment>
+  </data>
+  <data name="ExternalReloadYesToAll" xml:space="preserve">
+    <value>Yes to All</value>
+    <comment>Reload all externally modified files (QE-001).</comment>
+  </data>
+  <data name="ExternalReloadNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Keep in-memory buffer for this externally modified file (QE-001).</comment>
+  </data>
+  <data name="ExternalReloadNoToAll" xml:space="preserve">
+    <value>No to All</value>
+    <comment>Keep in-memory buffers for all externally modified files (QE-001).</comment>
+  </data>
+  <data name="ExternalReloadFailed" xml:space="preserve">
+    <value>Could not reload the file from disk.</value>
+    <comment>Error message when reloading an externally modified file fails (QE-001).</comment>
+  </data>
 </root>

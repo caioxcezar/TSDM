@@ -84,6 +84,13 @@ public sealed class MainWindow : Window
     /// <summary>Optional clipboard writer override for Script As to Clipboard in tests.</summary>
     internal Func<string, Task>? CopyToClipboard { get; set; }
 
+    private Func<Task>? _checkExternalChanges;
+    private bool _checkingExternalChanges;
+
+    /// <summary>Checks open file-backed editors for external modifications and prompts to reload
+    /// (QE-001 §7 Opening files 6, §10).</summary>
+    internal Task CheckExternalFileChangesAsync() => _checkExternalChanges?.Invoke() ?? Task.CompletedTask;
+
     internal static readonly AttachedProperty<string?> CanonicalPathProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, Document, string?>("CanonicalPath");
 
@@ -1239,7 +1246,70 @@ public sealed class MainWindow : Window
             }, DispatcherPriority.Input);
         }
 
-        Activated += (_, _) => Dispatcher.UIThread.Post(RestoreToolReturnFocus, DispatcherPriority.Input);
+        _checkExternalChanges = CheckOpenDocumentsForExternalChangesAsync;
+        Activated += (_, _) =>
+        {
+            Dispatcher.UIThread.Post(RestoreToolReturnFocus, DispatcherPriority.Input);
+            Dispatcher.UIThread.Post(() => _ = CheckOpenDocumentsForExternalChangesAsync(), DispatcherPriority.Background);
+        };
+
+        async Task CheckOpenDocumentsForExternalChangesAsync()
+        {
+            if (_checkingExternalChanges || !IsVisible || documents == null)
+                return;
+            _checkingExternalChanges = true;
+            try
+            {
+                var changed = new List<(string DisplayPath, Func<Task<bool>> Reload, Action Acknowledge)>();
+                foreach (var doc in documents.VisibleDockables?.OfType<Document>().ToArray() ?? [])
+                {
+                    if (doc.GetValue(QueryDocument.StateProperty) is { HasExternalFileChange: true } query)
+                        changed.Add((query.ExternalFileDisplayPath, query.ReloadFromDiskAsync, query.AcknowledgeExternalFileChange));
+                    else if (doc.GetValue(PlainTextDocument.StateProperty) is { HasExternalFileChange: true } textDoc)
+                        changed.Add((textDoc.ExternalFileDisplayPath, textDoc.ReloadFromDiskAsync, textDoc.AcknowledgeExternalFileChange));
+                }
+
+                var yesToAll = false;
+                var noToAll = false;
+                foreach (var item in changed)
+                {
+                    if (yesToAll)
+                    {
+                        await item.Reload();
+                        continue;
+                    }
+                    if (noToAll)
+                    {
+                        item.Acknowledge();
+                        continue;
+                    }
+
+                    var choice = await new ExternalFileReloadDialog(language, item.DisplayPath)
+                        .ShowDialog<ExternalFileReloadChoice>(this);
+                    switch (choice)
+                    {
+                        case ExternalFileReloadChoice.Yes:
+                            await item.Reload();
+                            break;
+                        case ExternalFileReloadChoice.YesToAll:
+                            yesToAll = true;
+                            await item.Reload();
+                            break;
+                        case ExternalFileReloadChoice.NoToAll:
+                            noToAll = true;
+                            item.Acknowledge();
+                            break;
+                        default:
+                            item.Acknowledge();
+                            break;
+                    }
+                }
+            }
+            finally
+            {
+                _checkingExternalChanges = false;
+            }
+        }
         factory.ToolReturned += RequestToolReturnFocus;
         factory.WindowRemoved += (_, e) =>
         {

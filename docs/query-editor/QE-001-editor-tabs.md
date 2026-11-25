@@ -149,8 +149,9 @@ Discard all incoming results, messages and status updates for an execution as so
 1. Ctrl+S on an unsaved document opens **Save File As**: native file chooser, default name = tab
    file name, default folder = last used (initially `~/Documents/TSDM` †), type filter
    `SQL Files (*.sql)`, `All Files (*)`.
-2. The dialog has an **Encoding...** button † (the reference reaches it through a drop-down on
-   Save, "Save with Encoding") opening **Advanced Save Options**:
+2. **File ▸ Advanced Save Options...** (visible while a text or query editor is active; the
+   reference reaches it through a drop-down on Save, "Save with Encoding") opens **Advanced Save
+   Options**:
 
    ```
    +-- Advanced Save Options --------------------------- [X] +
@@ -162,7 +163,8 @@ Discard all incoming results, messages and status updates for an execution as so
    Encoding list: UTF-8 with signature, UTF-8 without signature, UTF-16 LE, UTF-16 BE, Western
    European (Windows-1252) and the other single-byte code pages the runtime provides. Line
    endings: `Current Setting`, `Windows (CR LF)`, `Macintosh (CR)`, `Unix (LF)` (the three
-   documented choices plus "keep").
+   documented choices plus "keep"). Confirming updates the document's encoding and line endings
+   and marks it modified so the next Save writes the new format.
 3. Defaults for new files: UTF-8 with signature †, line endings per Linux adaptation.
 4. Save failure (permissions, disk full): error box with the OS message; the document stays
    modified.
@@ -208,8 +210,9 @@ Shift+F6 (cycle panes), Shift+Alt+Enter (full screen), Ctrl+wheel (zoom), F4.
   endings for new files" in DLG-010 offer CR LF for teams sharing with Windows users.
 - **Paths** are case-sensitive; "already open" detection compares canonical paths (symlinks
   resolved).
-- **File chooser** is the toolkit/portal dialog, so there is no split Save button; hence the
-  separate Encoding... button.
+- **File chooser** is the toolkit/portal dialog, which cannot host a custom split Save or
+  Encoding button; TSDM exposes **File ▸ Advanced Save Options...** while a text or query editor
+  is active (and clicking the margin bar's Encoding cell in QE-002 opens the same dialog).
 - File-change detection uses inotify with a fallback to checking the modification time on
   activation.
 
