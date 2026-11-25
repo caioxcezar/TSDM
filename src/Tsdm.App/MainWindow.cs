@@ -81,6 +81,8 @@ public sealed class MainWindow : Window
     /// <summary>Optional script generator override for Object Explorer Script As in tests.</summary>
     internal Func<ObjectExplorerNode, ScriptAsRequest, ScriptAsAction, ScriptingSettings, CancellationToken, Task<string>>? GenerateObjectScript { get; set; }
 
+    internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<INewDatabaseSession>>>? OpenNewDatabaseSession { get; set; }
+
     /// <summary>Optional clipboard writer override for Script As to Clipboard in tests.</summary>
     internal Func<string, Task>? CopyToClipboard { get; set; }
 
@@ -199,6 +201,7 @@ public sealed class MainWindow : Window
         Commands.Global.Register("DisconnectObjectExplorer", DisconnectExplorerServer, () => Explorer.CanDisconnect);
         Commands.Global.Register("StopObjectExplorer", Explorer.StopAll, () => Explorer.CanStop);
         Commands.Global.Register("RefreshObjectExplorer", RefreshExplorerNode, () => Explorer.CanRefresh);
+        Commands.Global.Register("NewDatabase", OpenNewDatabaseDialog, CanOpenNewDatabase);
         Commands.Global.Register("SelectTopRows", () => _ = SelectTopRowsForSelectedNodeAsync(), CanSelectTopRows);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
@@ -1608,6 +1611,44 @@ public sealed class MainWindow : Window
 
         bool CanSelectTopRows() =>
             Explorer.SelectedNode is { FolderKind: ObjectExplorerFolderKind.Table or ObjectExplorerFolderKind.View, ObjectName: { Length: > 0 } };
+
+        bool CanOpenNewDatabase() =>
+            Explorer.SelectedNode is { FolderKind: ObjectExplorerFolderKind.Databases or ObjectExplorerFolderKind.Database } node &&
+            node.ServerRoot.Connection is not null;
+
+        void OpenNewDatabaseDialog()
+        {
+            if (Explorer.SelectedNode is not { FolderKind: ObjectExplorerFolderKind.Databases or ObjectExplorerFolderKind.Database } node ||
+                node.ServerRoot.Connection is not { } serverConnection)
+                return;
+
+            var serverRoot = node.ServerRoot;
+            var facts = serverConnection.Facts;
+
+            var dialog = NewDatabaseDialog.Create(
+                language,
+                facts.Server,
+                facts.Login,
+                openSession: token =>
+                {
+                    if (OpenNewDatabaseSession is { } customOpen)
+                        return customOpen(serverRoot, token);
+                    if (serverConnection is IServerSession serverSession)
+                        return serverSession.OpenNewDatabaseSessionAsync(token);
+                    throw new NotSupportedException(language["NewQueryConnectError"]);
+                },
+                onCreated: databaseName => _ = Explorer.RefreshAndSelectDatabaseAsync(serverRoot, databaseName));
+
+            dialog.OpenScriptInQueryWindow = async (sql, token) =>
+            {
+                IQuerySession? session = null;
+                if (serverConnection is IServerSession serverSession)
+                    session = await serverSession.OpenQuerySessionAsync(token);
+                await OpenScriptQueryAsync(sql, session);
+            };
+
+            dialog.Show(this);
+        }
 
         async Task SelectTopRowsForSelectedNodeAsync()
         {

@@ -4374,4 +4374,148 @@
     <value>Could not apply the selected query options to the active session.</value>
     <comment>Error dialog heading when sending SET statements for Query Options fails (QE-008).</comment>
   </data>
+  <data name="NewDatabaseTitle" xml:space="preserve">
+    <value>New Database</value>
+    <comment>Window title of the New Database task dialog (DLG-005).</comment>
+  </data>
+  <data name="NewDatabasePageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>General page title in the New Database task dialog (DLG-005).</comment>
+  </data>
+  <data name="NewDatabasePageOptions" xml:space="preserve">
+    <value>Options</value>
+    <comment>Options page title in the New Database task dialog (DLG-005).</comment>
+  </data>
+  <data name="NewDatabasePageFilegroups" xml:space="preserve">
+    <value>Filegroups</value>
+    <comment>Filegroups page title in the New Database task dialog (DLG-005).</comment>
+  </data>
+  <data name="NewDatabasePageExtendedProperties" xml:space="preserve">
+    <value>Extended Properties</value>
+    <comment>Extended Properties page title in the New Database task dialog (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseNameLabel" xml:space="preserve">
+    <value>Database name:</value>
+    <comment>Label for the database name input on the New Database General page (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseOwnerLabel" xml:space="preserve">
+    <value>Owner:</value>
+    <comment>Label for the database owner input on the New Database General page (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseUseFullText" xml:space="preserve">
+    <value>Use full-text indexing</value>
+    <comment>Disabled checked check box under Owner on the New Database General page (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseFilesLabel" xml:space="preserve">
+    <value>Database files:</value>
+    <comment>Caption above the files grid on the New Database General page (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseColLogicalName" xml:space="preserve">
+    <value>Logical Name</value>
+    <comment>Column header in the New Database files grid (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseColFileType" xml:space="preserve">
+    <value>File Type</value>
+    <comment>Column header in the New Database files grid (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseColFilegroup" xml:space="preserve">
+    <value>Filegroup</value>
+    <comment>Column header in the New Database files grid (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseColInitialSize" xml:space="preserve">
+    <value>Initial Size (MB)</value>
+    <comment>Column header in the New Database files grid (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseColAutogrowth" xml:space="preserve">
+    <value>Autogrowth / Maxsize</value>
+    <comment>Column header in the New Database files grid (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseColPath" xml:space="preserve">
+    <value>Path</value>
+    <comment>Column header in the New Database files grid (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseColFileName" xml:space="preserve">
+    <value>File Name</value>
+    <comment>Column header in the New Database files grid (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseFileTypeData" xml:space="preserve">
+    <value>Data</value>
+    <comment>Data file type option in the New Database files grid (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseFileTypeLog" xml:space="preserve">
+    <value>Log</value>
+    <comment>Log file type option in the New Database files grid (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseFileTypeFilestream" xml:space="preserve">
+    <value>Filestream Data</value>
+    <comment>Filestream Data file type option in the New Database files grid (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseFilegroupNotApplicable" xml:space="preserve">
+    <value>Not Applicable</value>
+    <comment>Filegroup display value for Log rows in the New Database files grid (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseAdd" xml:space="preserve">
+    <value>Add</value>
+    <comment>Button to append a data file row on the New Database General page (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseRemove" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Button to delete a selected user-added file row on the New Database General page (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseAutogrowthNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Autogrowth display string when autogrowth is disabled (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseAutogrowthByMb" xml:space="preserve">
+    <value>By {0} MB</value>
+    <comment>Autogrowth growth portion in megabytes (DLG-005). {0} is the growth in MB.</comment>
+  </data>
+  <data name="NewDatabaseAutogrowthByPercent" xml:space="preserve">
+    <value>By {0} percent</value>
+    <comment>Autogrowth growth portion in percent (DLG-005). {0} is the growth percentage.</comment>
+  </data>
+  <data name="NewDatabaseAutogrowthUnlimited" xml:space="preserve">
+    <value>Unlimited</value>
+    <comment>Autogrowth maxsize portion when file size is unlimited (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseAutogrowthLimited" xml:space="preserve">
+    <value>Limited to {0} MB</value>
+    <comment>Autogrowth maxsize portion when file size is capped (DLG-005). {0} is the limit in MB.</comment>
+  </data>
+  <data name="NewDatabaseValidationEmptyName" xml:space="preserve">
+    <value>Enter a database name.</value>
+    <comment>Validation message when Database name is empty on OK (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseValidationNameTooLong" xml:space="preserve">
+    <value>Database name must be at most {0} characters.</value>
+    <comment>Validation message when Database name exceeds 128 characters (DLG-005). {0} is the max length.</comment>
+  </data>
+  <data name="NewDatabaseValidationEmptyLogicalName" xml:space="preserve">
+    <value>Every database file must have a logical name.</value>
+    <comment>Validation message when a file row has an empty logical name (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseValidationDuplicateLogicalName" xml:space="preserve">
+    <value>Logical file name '{0}' is already used. Logical file names must be unique.</value>
+    <comment>Validation message when two file rows share a logical name (DLG-005). {0} is the duplicate logical name.</comment>
+  </data>
+  <data name="NewDatabaseValidationInitialSize" xml:space="preserve">
+    <value>Initial size must be at least {0} MB.</value>
+    <comment>Validation message when a file row's initial size is below its minimum (DLG-005). {0} is the minimum size in MB.</comment>
+  </data>
+  <data name="NewDatabaseValidationEmptyPath" xml:space="preserve">
+    <value>Every database file must specify a server folder path.</value>
+    <comment>Validation message when a file row has an empty server path (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseOptionsPlaceholder" xml:space="preserve">
+    <value>Database options inherit defaults from the model database. Configuring collation, recovery model, compatibility level, and database options will be added in a follow-up update.</value>
+    <comment>Placeholder text on the New Database Options page prior to D-13 (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseFilegroupsPlaceholder" xml:space="preserve">
+    <value>New databases start with the PRIMARY filegroup. Managing additional filegroups will be added in a follow-up update.</value>
+    <comment>Placeholder text on the New Database Filegroups page prior to D-13 (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseExtendedPropertiesPlaceholder" xml:space="preserve">
+    <value>Extended properties can be configured after creation.</value>
+    <comment>Placeholder text on the New Database Extended Properties page (DLG-005).</comment>
+  </data>
 </root>

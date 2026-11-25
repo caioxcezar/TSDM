@@ -701,6 +701,42 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         return tasks.Count == 0 ? Task.CompletedTask : Task.WhenAll(tasks);
     }
 
+    /// <summary>Expands and refreshes the Databases folder under <paramref name="serverRoot"/>,
+    /// then selects the database named <paramref name="databaseName"/> if present (DLG-005 §7.5).</summary>
+    public async Task RefreshAndSelectDatabaseAsync(ObjectExplorerNode serverRoot, string databaseName)
+    {
+        ArgumentNullException.ThrowIfNull(serverRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        if (!Contains(serverRoot))
+            return;
+
+        var databasesFolder = serverRoot.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+        if (databasesFolder == null)
+            return;
+
+        serverRoot.SetExpandedSilently(true);
+        databasesFolder.SetExpandedSilently(true);
+
+        var restore = new RefreshRestoreState
+        {
+            Expanded = CaptureExpandedBranches(databasesFolder),
+            SelectedPath = [$"Database:{databaseName}"],
+            FallbackSelectionNode = databasesFolder,
+            RestoreSelection = true
+        };
+        SelectedNode = databasesFolder;
+        await StartFolderLoadAsync(databasesFolder, isRefresh: true, restore: restore).ConfigureAwait(false);
+
+        RunOnModelThread(() =>
+        {
+            var match = databasesFolder.Children.FirstOrDefault(child =>
+                child.FolderKind == ObjectExplorerFolderKind.Database &&
+                string.Equals(child.DatabaseName, databaseName, StringComparison.OrdinalIgnoreCase));
+            if (match != null)
+                SelectedNode = match;
+        });
+    }
+
     /// <summary>Stops and invalidates the active load for one node (OE-001 §7).</summary>
     public void Stop(ObjectExplorerNode node)
     {

@@ -1,0 +1,218 @@
+using Tsdm.Core;
+using Xunit;
+
+namespace Tsdm.Core.Tests;
+
+public class NewDatabaseModelTests
+{
+    private static readonly NewDatabaseDefaults SampleDefaults = new(
+        PrimaryData: new NewDatabaseFileDefaults(
+            InitialSizeMb: 16,
+            Autogrowth: new DatabaseFileAutogrowth(Enabled: true, IsPercent: false, GrowthValue: 64, MaxSizeMb: null),
+            DefaultPath: "/var/opt/mssql/data"),
+        Log: new NewDatabaseFileDefaults(
+            InitialSizeMb: 8,
+            Autogrowth: new DatabaseFileAutogrowth(Enabled: true, IsPercent: true, GrowthValue: 10, MaxSizeMb: 2048),
+            DefaultPath: "/var/opt/mssql/log"),
+        DefaultDataPath: "/var/opt/mssql/data",
+        DefaultLogPath: "/var/opt/mssql/log",
+        ModelRecoveryModel: "FULL",
+        ModelCompatibilityLevel: 160,
+        ModelCollation: "SQL_Latin1_General_CP1_CI_AS");
+
+    [Fact]
+    public void DLG005_2_ApplyDefaultsPopulatesPrimaryDataAndLogRows()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+
+        Assert.Equal(2, model.Files.Count);
+
+        var dataRow = model.Files[0];
+        Assert.True(dataRow.IsInitialRow);
+        Assert.True(dataRow.IsPrimaryDataRow);
+        Assert.Equal(string.Empty, dataRow.LogicalName);
+        Assert.Equal(DatabaseFileType.Data, dataRow.FileType);
+        Assert.Equal("PRIMARY", dataRow.Filegroup);
+        Assert.Equal(16, dataRow.InitialSizeMb);
+        Assert.Equal(16, dataRow.MinInitialSizeMb);
+        Assert.Equal("By 64 MB, Unlimited", dataRow.AutogrowthDisplay);
+        Assert.Equal("/var/opt/mssql/data", dataRow.Path);
+        Assert.False(dataRow.CanEditFileType);
+
+        var logRow = model.Files[1];
+        Assert.True(logRow.IsInitialRow);
+        Assert.True(logRow.IsInitialLogRow);
+        Assert.Equal("_log", logRow.LogicalName);
+        Assert.Equal(DatabaseFileType.Log, logRow.FileType);
+        Assert.Null(logRow.Filegroup);
+        Assert.Equal(8, logRow.InitialSizeMb);
+        Assert.Equal("By 10 percent, Limited to 2048 MB", logRow.AutogrowthDisplay);
+        Assert.Equal("/var/opt/mssql/log", logRow.Path);
+        Assert.False(logRow.CanEditFileType);
+        Assert.False(logRow.CanEditFilegroup);
+    }
+
+    [Fact]
+    public void DLG005_3_TypingDatabaseNameSyncsLogicalNamesUntilManuallyEdited()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+
+        model.DatabaseName = "Shop";
+        Assert.Equal("Shop", model.Files[0].LogicalName);
+        Assert.Equal("Shop_log", model.Files[1].LogicalName);
+        Assert.Equal("Shop.mdf", model.Files[0].PlaceholderFileName);
+        Assert.Equal("Shop_log.ldf", model.Files[1].PlaceholderFileName);
+
+        // Manually editing the data row stops auto-sync for that row only.
+        model.Files[0].LogicalName = "ShopPrimary";
+        model.DatabaseName = "Store";
+        Assert.Equal("ShopPrimary", model.Files[0].LogicalName);
+        Assert.Equal("Store_log", model.Files[1].LogicalName);
+    }
+
+    [Fact]
+    public void DLG005_5_ValidateChecksRequiredAndUniqueFields()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+
+        Assert.Equal(NewDatabaseValidationErrorKind.EmptyDatabaseName, model.Validate()?.Kind);
+
+        model.DatabaseName = new string('a', NewDatabaseModel.MaxDatabaseNameLength + 1);
+        Assert.Equal(NewDatabaseValidationErrorKind.DatabaseNameTooLong, model.Validate()?.Kind);
+
+        model.DatabaseName = "Shop";
+        Assert.Null(model.Validate());
+
+        model.Files[0].LogicalName = " ";
+        var emptyLogical = model.Validate();
+        Assert.NotNull(emptyLogical);
+        Assert.Equal(NewDatabaseValidationErrorKind.EmptyLogicalName, emptyLogical.Kind);
+        Assert.Equal(0, emptyLogical.RowIndex);
+
+        model.Files[0].LogicalName = "Shop_log";
+        var duplicate = model.Validate();
+        Assert.NotNull(duplicate);
+        Assert.Equal(NewDatabaseValidationErrorKind.DuplicateLogicalName, duplicate.Kind);
+        Assert.Equal(1, duplicate.RowIndex);
+
+        model.Files[0].LogicalName = "Shop";
+        model.Files[0].InitialSizeMb = 4; // below model primary size (16)
+        var sizeError = model.Validate();
+        Assert.NotNull(sizeError);
+        Assert.Equal(NewDatabaseValidationErrorKind.InvalidInitialSize, sizeError.Kind);
+        Assert.Equal(16, sizeError.MinSizeMb);
+
+        model.Files[0].InitialSizeMb = 16;
+        model.Files[1].Path = "";
+        var pathError = model.Validate();
+        Assert.NotNull(pathError);
+        Assert.Equal(NewDatabaseValidationErrorKind.EmptyPath, pathError.Kind);
+        Assert.Equal(1, pathError.RowIndex);
+    }
+
+    [Fact]
+    public void DLG005_7_AddAppendsDataRowAndRemoveDeletesOnlyUserAddedRows()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+
+        Assert.False(model.CanRemoveSelectedFile);
+        Assert.False(model.RemoveSelectedFile());
+        Assert.Equal(2, model.Files.Count);
+
+        var added = model.AddFile();
+        Assert.Equal(3, model.Files.Count);
+        Assert.Same(added, model.SelectedFile);
+        Assert.Equal(DatabaseFileType.Data, added.FileType);
+        Assert.Equal("PRIMARY", added.Filegroup);
+        Assert.Equal(".ndf", added.DefaultExtension);
+        Assert.True(added.CanEditFileType);
+        Assert.True(model.CanRemoveSelectedFile);
+
+        // Selecting an initial row disables Remove and prevents deletion.
+        model.SelectedFile = model.Files[1];
+        Assert.False(model.CanRemoveSelectedFile);
+        Assert.False(model.RemoveSelectedFile());
+        Assert.Equal(3, model.Files.Count);
+
+        // Selecting the user-added row allows deletion.
+        model.SelectedFile = added;
+        Assert.True(model.RemoveSelectedFile());
+        Assert.Equal(2, model.Files.Count);
+        Assert.False(model.CanRemoveSelectedFile);
+    }
+
+    [Fact]
+    public void DLG005_7_SwitchingUserRowTypeUpdatesFilegroupAndDefaultPath()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+
+        var added = model.AddFile();
+        Assert.Equal("/var/opt/mssql/data", added.Path);
+        Assert.Equal("PRIMARY", added.Filegroup);
+
+        added.FileType = DatabaseFileType.Log;
+        Assert.Null(added.Filegroup);
+        Assert.Equal("/var/opt/mssql/log", added.Path);
+        Assert.Equal(".ldf", added.DefaultExtension);
+
+        added.FileType = DatabaseFileType.Data;
+        Assert.Equal("PRIMARY", added.Filegroup);
+        Assert.Equal("/var/opt/mssql/data", added.Path);
+        Assert.Equal(".ndf", added.DefaultExtension);
+    }
+
+    [Fact]
+    public void DLG005_10_BuildScriptGeneratesCreateDatabaseAndOptionalOwnerAuthorization()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales]1";
+
+        var defaultBatches = model.BuildBatches();
+        Assert.Single(defaultBatches);
+        Assert.Contains("CREATE DATABASE [Sales]]1]", defaultBatches[0], StringComparison.Ordinal);
+        Assert.Contains("CONTAINMENT = NONE", defaultBatches[0], StringComparison.Ordinal);
+        Assert.Contains("ON  PRIMARY", defaultBatches[0], StringComparison.Ordinal);
+        Assert.Contains("NAME = N'Sales]1', FILENAME = N'/var/opt/mssql/data/Sales]1.mdf' , SIZE = 16384KB , MAXSIZE = UNLIMITED, FILEGROWTH = 65536KB", defaultBatches[0], StringComparison.Ordinal);
+        Assert.Contains("LOG ON", defaultBatches[0], StringComparison.Ordinal);
+        Assert.Contains("NAME = N'Sales]1_log', FILENAME = N'/var/opt/mssql/log/Sales]1_log.ldf' , SIZE = 8192KB , MAXSIZE = 2GB, FILEGROWTH = 10%", defaultBatches[0], StringComparison.Ordinal);
+
+        model.Owner = "app_owner";
+        var withOwnerBatches = model.BuildBatches();
+        Assert.Equal(2, withOwnerBatches.Count);
+        Assert.Equal("ALTER AUTHORIZATION ON DATABASE::[Sales]]1] TO [app_owner];", withOwnerBatches[1]);
+
+        var script = model.BuildScript();
+        Assert.Contains("GO", script, StringComparison.Ordinal);
+        Assert.Contains("ALTER AUTHORIZATION ON DATABASE::[Sales]]1] TO [app_owner];", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DLG005_10_ComposeServerFilePathRespectsServerSeparator()
+    {
+        Assert.Equal("/var/opt/mssql/data/Shop.mdf",
+            NewDatabaseModel.ComposeServerFilePath("/var/opt/mssql/data", "Shop.mdf"));
+        Assert.Equal("/var/opt/mssql/data/Shop.mdf",
+            NewDatabaseModel.ComposeServerFilePath("/var/opt/mssql/data/", "Shop.mdf"));
+        Assert.Equal(@"C:\Program Files\MSSQL\DATA\Shop.mdf",
+            NewDatabaseModel.ComposeServerFilePath(@"C:\Program Files\MSSQL\DATA", "Shop.mdf"));
+        Assert.Equal(@"C:\Program Files\MSSQL\DATA\Shop.mdf",
+            NewDatabaseModel.ComposeServerFilePath(@"C:\Program Files\MSSQL\DATA\", "Shop.mdf"));
+    }
+
+    [Fact]
+    public void DLG005_AutogrowthFormatDisplayMatchesSpec()
+    {
+        Assert.Equal("By 64 MB, Unlimited",
+            new DatabaseFileAutogrowth(true, false, 64, null).FormatDisplay());
+        Assert.Equal("By 10 percent, Limited to 2048 MB",
+            new DatabaseFileAutogrowth(true, true, 10, 2048).FormatDisplay());
+        Assert.Equal("None",
+            new DatabaseFileAutogrowth(false, false, 0, null).FormatDisplay());
+    }
+}
