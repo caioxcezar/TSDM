@@ -10,6 +10,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
+using Dock.Controls.ProportionalStackPanel;
 using Dock.Model.Avalonia.Controls;
 using Tsdm.App;
 using Tsdm.Core;
@@ -77,6 +78,81 @@ public partial class QueryDocumentTests
         {
             window.Close();
             directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, "Q-40-narrow-light.png")]
+    [InlineData(true, "Q-40-narrow-dark.png")]
+    public void QE002_10_MarginFormatControlsStayReachableWhileResizingWithSelection(bool dark, string filename)
+    {
+        var window = new MainWindow
+        {
+            Width = 800,
+            Height = 500,
+            RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light
+        };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            view.Editor.Text = $"SELECT '{new string('x', 1000)}';";
+            view.Editor.Select(0, view.Editor.Document.TextLength);
+            Update(window);
+            var singleRowHeight = view.MarginBar.Bounds.Height;
+
+            var divider = Assert.Single(window.GetVisualDescendants().OfType<ProportionalStackPanelSplitter>());
+            var originalWidth = view.MarginBar.Bounds.Width;
+            ResizeEditorTo(397);
+
+            Assert.InRange(view.MarginBar.Bounds.Width, 394, 400);
+            var selection = MarginControl<TextBlock>(view, "MarginSelection");
+            Assert.True(selection.IsVisible);
+            Assert.Equal("(1010 chars, 1 lines)", selection.Text);
+
+            var lineEndings = MarginControl<Button>(view, "MarginLineEnding");
+            var encoding = MarginControl<Button>(view, "MarginEncoding");
+            Assert.Equal("LF", lineEndings.Content);
+            Assert.Equal("UTF-8 with BOM", encoding.Content);
+            var caret = MarginControl<TextBlock>(view, "MarginCaret");
+            var indentation = MarginControl<TextBlock>(view, "MarginIndentation");
+            foreach (var cell in new Control[] { caret, selection, indentation, lineEndings, encoding })
+            {
+                var topLeft = cell.TranslatePoint(default, view.MarginBar)!.Value;
+                var cellBounds = new Rect(topLeft, cell.Bounds.Size);
+                Assert.True(cellBounds.Width > 0 && cellBounds.Height > 0);
+                Assert.True(new Rect(view.MarginBar.Bounds.Size).Contains(cellBounds),
+                    $"{cell.Name} is clipped at {cellBounds} in a {view.MarginBar.Bounds.Size} margin.");
+            }
+            CaptureMargin(window, filename);
+
+            ClickMarginControl(window, lineEndings);
+            var flyout = Assert.IsType<MenuFlyout>(lineEndings.Flyout);
+            Assert.True(flyout.IsOpen);
+            flyout.Hide();
+            Update(window);
+            ClickMarginControl(window, encoding);
+            var dialog = Assert.Single(window.OwnedWindows.OfType<AdvancedSaveOptionsDialog>());
+            ClickDialogButton(dialog, "CancelButton");
+
+            ResizeEditorTo(originalWidth);
+            Assert.InRange(view.MarginBar.Bounds.Width, originalWidth - 2, originalWidth + 2);
+            Assert.Equal(singleRowHeight, view.MarginBar.Bounds.Height);
+
+            void ResizeEditorTo(double width)
+            {
+                var start = divider.TranslatePoint(divider.Bounds.Center - divider.Bounds.Position, window)!.Value;
+                var end = start + new Point(view.MarginBar.Bounds.Width - width, 0);
+                window.MouseDown(start, MouseButton.Left);
+                window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+                window.MouseUp(end, MouseButton.Left);
+                Update(window);
+            }
+        }
+        finally
+        {
+            window.Close();
         }
     }
 
@@ -164,7 +240,6 @@ public partial class QueryDocumentTests
     [AvaloniaFact]
     public async Task QE002_MarginRendersAboveResultsInBothThemes()
     {
-        var captureDir = Environment.GetEnvironmentVariable("TSDM_Q40_CAPTURE_DIR");
         foreach (var (variant, filename) in new[]
                  {
                      (ThemeVariant.Light, "Q-40-light.png"),
@@ -211,19 +286,25 @@ public partial class QueryDocumentTests
                 Assert.Equal(view.Splitter.Bounds.Top, marginBottom!.Value.Y, precision: 1);
                 Assert.Equal("Analysis unavailable", MarginControl<TextBlock>(view, "MarginIssues").Text);
 
-                if (!string.IsNullOrWhiteSpace(captureDir))
-                {
-                    using var bitmap = new RenderTargetBitmap(new PixelSize(1120, 730), new Vector(96, 96));
-                    bitmap.Render(window);
-                    Directory.CreateDirectory(captureDir);
-                    bitmap.Save(Path.Combine(captureDir, filename), new PngBitmapEncoderOptions());
-                }
+                CaptureMargin(window, filename);
             }
             finally
             {
                 window.Close();
             }
         }
+    }
+
+    private static void CaptureMargin(MainWindow window, string filename)
+    {
+        var captureDir = Environment.GetEnvironmentVariable("TSDM_Q40_CAPTURE_DIR");
+        if (string.IsNullOrWhiteSpace(captureDir))
+            return;
+
+        using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+        bitmap.Render(window);
+        Directory.CreateDirectory(captureDir);
+        bitmap.Save(Path.Combine(captureDir, filename), new PngBitmapEncoderOptions());
     }
 
     private static T MarginControl<T>(QueryDocumentView view, string name) where T : Control =>

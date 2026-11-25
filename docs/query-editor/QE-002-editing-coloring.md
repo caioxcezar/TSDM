@@ -22,9 +22,10 @@ does not apply. The current line is highlighted with a background tint and no bo
 (documented).
 
 ### 4.1 Editor margin bar (version 22)
-A 20 px strip at the bottom of each editor pane, above the results pane, from the version 22
-screenshots (`screenshot_20261116_004745.png`, `…004803.png`, `color-theme-options.png`,
-`Grid Results and GitHub Copilot.png`):
+The margin bar sits at the bottom of each editor pane, above the results pane. It is 20 px high
+when the cells fit on one row, as shown in the version 22 screenshots
+(`screenshot_20261116_004745.png`, `…004803.png`, `color-theme-options.png`,
+`Grid Results and GitHub Copilot.png`).
 
 ```
 | [100 % ▾] | ⊗ 6  ⚠ 0  ↑ ↓ | ◀━━━ horizontal scrollbar ━━━▶ | Ln: 11  Ch: 1 | (299 chars, 13 lines) | TABS | LF | UTF-8 |
@@ -43,7 +44,8 @@ screenshots (`screenshot_20261116_004745.png`, `…004803.png`, `color-theme-opt
 | Encoding | e.g. `UTF-8`, `Windows 1252` | Click opens Advanced Save Options (QE-001). |
 
 The issues cell displays `Analysis unavailable` until Q-35 supplies issue counts, navigation, and
-the Error List.
+the Error List. In a narrow editor, the caret, selection, indentation, line endings, and encoding
+cells wrap below the scrollbar row so the file-format controls remain visible and actionable.
 
 ## 5. Controls
 

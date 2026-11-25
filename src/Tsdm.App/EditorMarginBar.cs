@@ -100,17 +100,18 @@ internal sealed class EditorMarginBar : Border
         _lineEnding.Flyout = new MenuFlyout { Items = { _convertToCrLf, _convertToLf } };
         _encoding = MarginButton("MarginEncoding", "AdvancedSaveOptions");
 
-        var layout = new Grid
+        var tools = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto,Auto,Auto")
+            ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"),
+            Children = { _zoom, issues, _scrollBar }
         };
-        Control[] cells = [_zoom, issues, _scrollBar, caretCell, _selection, _indentation, _lineEnding, _encoding];
-        for (var i = 0; i < cells.Length; i++)
+        Grid.SetColumn(issues, 1);
+        Grid.SetColumn(_scrollBar, 2);
+        var details = new WrapPanel
         {
-            Grid.SetColumn(cells[i], i);
-            layout.Children.Add(cells[i]);
-        }
-        Child = layout;
+            Children = { caretCell, _selection, _indentation, _lineEnding, _encoding }
+        };
+        Child = new MarginLayout(tools, details);
 
         editor.PropertyChanged += (_, args) =>
         {
@@ -256,5 +257,50 @@ internal sealed class EditorMarginBar : Border
             1252 => _language["EditorMarginWindows1252"],
             _ => _format.Encoding.CreateEncoding().WebName
         };
+    }
+
+    private sealed class MarginLayout : Panel
+    {
+        private readonly Grid _tools;
+        private readonly WrapPanel _details;
+        private bool _stacked;
+
+        public MarginLayout(Grid tools, WrapPanel details)
+        {
+            _tools = tools;
+            _details = details;
+            Children.Add(tools);
+            Children.Add(details);
+        }
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            var naturalSize = new Size(double.PositiveInfinity, availableSize.Height);
+            _tools.Measure(naturalSize);
+            _details.Measure(naturalSize);
+            _stacked = _tools.DesiredSize.Width + _details.DesiredSize.Width > availableSize.Width;
+
+            if (_stacked)
+            {
+                _tools.Measure(availableSize);
+                _details.Measure(availableSize);
+                return new Size(Math.Max(_tools.DesiredSize.Width, _details.DesiredSize.Width),
+                    _tools.DesiredSize.Height + _details.DesiredSize.Height);
+            }
+
+            _tools.Measure(new Size(availableSize.Width - _details.DesiredSize.Width, availableSize.Height));
+            return new Size(_tools.DesiredSize.Width + _details.DesiredSize.Width,
+                Math.Max(_tools.DesiredSize.Height, _details.DesiredSize.Height));
+        }
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            var detailsWidth = Math.Min(_details.DesiredSize.Width, finalSize.Width);
+            var toolsHeight = _stacked ? Math.Min(_tools.DesiredSize.Height, finalSize.Height) : finalSize.Height;
+            var detailsTop = _stacked ? toolsHeight : 0;
+            _tools.Arrange(new Rect(0, 0, _stacked ? finalSize.Width : finalSize.Width - detailsWidth, toolsHeight));
+            _details.Arrange(new Rect(finalSize.Width - detailsWidth, detailsTop, detailsWidth, finalSize.Height - detailsTop));
+            return finalSize;
+        }
     }
 }
