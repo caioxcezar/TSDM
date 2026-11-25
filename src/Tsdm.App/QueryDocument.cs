@@ -72,6 +72,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private readonly QueryExecutionOptions _queryOptionDefaults = QueryExecutionOptions.FromDefaults(settings);
     private QueryExecutionOptions _queryOptions = QueryExecutionOptions.FromDefaults(settings);
     private bool _sessionOptionsPending;
+    private IntelliSenseMetadataCache? _metadataCache;
     internal bool IsSaving { get; private set; }
 
     internal static readonly AttachedProperty<QueryDocument?> StateProperty =
@@ -103,6 +104,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     internal QueryExecutionOptions QueryOptions => _queryOptions;
 
     internal IQuerySession? Session { get; private set; } = session;
+    internal IntelliSenseMetadataCache? MetadataCache => _metadataCache;
     internal ConnectionProfile? LastProfile => _lastProfile;
     internal bool IsExecuting { get; private set; }
     internal bool IsPreparing => _preparing;
@@ -155,6 +157,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             _sessionOptionsPending = true;
             _lastObservedDatabase = initial.Database;
             _databaseCache.Reset(initial.Database);
+            StartMetadataCache(initial);
         }
         view.DatabaseStatus.DoubleTapped += (_, _) => DatabaseSelectorRequested?.Invoke(this, EventArgs.Empty);
         editor.EngineMajorVersion = Session?.EngineMajorVersion;
@@ -394,6 +397,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             if (Session is { } active)
                 RememberProfile(active);
             _databaseCache.EnsureContains(database);
+            _metadataCache?.RequestDatabase(database);
             UpdateTitle();
             UpdateConnectionStatusBar();
             ConnectionChanged?.Invoke(this, EventArgs.Empty);
@@ -431,6 +435,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             editor.EngineMajorVersion = null;
             _lastObservedDatabase = null;
             _databaseCache.Clear();
+            await DisposeMetadataCacheAsync();
             await DisposeSessionQuietlyAsync(current);
             UpdateTitle();
             UpdateConnectionStatusBar(language["QueryDisconnectedStatus"]);
@@ -518,6 +523,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
     private async Task AttachSessionAsync(IQuerySession connected)
     {
+        await DisposeMetadataCacheAsync();
         Session = connected;
         RememberProfile(connected);
         connected.CommandTimeoutSeconds = _queryOptions.ExecutionTimeoutSeconds;
@@ -525,10 +531,27 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         editor.EngineMajorVersion = connected.EngineMajorVersion;
         _lastObservedDatabase = connected.Database;
         _databaseCache.Reset(connected.Database);
+        StartMetadataCache(connected);
         UpdateTitle();
         UpdateConnectionStatusBar(language["QueryConnectedStatus"]);
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
         await ApplySessionOptionsQuietlyAsync(connected, _queryOptions.BuildFullSessionSql());
+    }
+
+    private void StartMetadataCache(IQuerySession session)
+    {
+        if (session.CreateMetadataSource() is not { } source)
+            return;
+        _metadataCache = new IntelliSenseMetadataCache(source);
+        _metadataCache.RequestDatabase(session.Database);
+    }
+
+    private async Task DisposeMetadataCacheAsync()
+    {
+        var cache = _metadataCache;
+        _metadataCache = null;
+        if (cache != null)
+            await cache.DisposeAsync();
     }
 
     internal async Task<bool> ShowQueryOptionsAsync()
@@ -1044,6 +1067,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             editor.EngineMajorVersion = null;
             _lastObservedDatabase = null;
             _databaseCache.Clear();
+            await DisposeMetadataCacheAsync();
             await DisposeSessionQuietlyAsync(disconnected);
             if (IsClosed)
                 return;
@@ -1131,6 +1155,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         execution?.Dispose();
         CloseReport();
         _pane.Close();
+        await DisposeMetadataCacheAsync();
         if (Session is { } current)
         {
             Session = null;

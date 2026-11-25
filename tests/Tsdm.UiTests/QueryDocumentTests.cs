@@ -548,6 +548,7 @@ public partial class QueryDocumentTests
         public List<string> Sent { get; } = [];
         public List<string> AppliedOptionsSql { get; } = [];
         public int? CommandTimeoutSeconds { get; set; }
+        public IIntelliSenseMetadataSource? MetadataSource { get; init; }
         public bool Disposed { get; private set; }
         public int? OpenTransactions { get; set; } = 0;
         public int TransactionChecks { get; private set; }
@@ -558,6 +559,14 @@ public partial class QueryDocumentTests
 
         public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IQuerySession>(Sibling ?? new FakeQuerySession { Spid = Spid + 1, Database = Database });
+
+        public IIntelliSenseMetadataSource? CreateMetadataSource() => MetadataSource;
+
+        public Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken = default)
+        {
+            Database = database;
+            return Task.CompletedTask;
+        }
 
         public Task ApplyOptionsAsync(string sql, CancellationToken cancellationToken = default)
         {
