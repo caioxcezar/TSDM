@@ -546,6 +546,8 @@ public partial class QueryDocumentTests
         public Func<IReadOnlyList<ScriptBatch>, Action<BatchEvent>, int, CancellationToken, Task<BatchResult>>? RunParse { get; init; }
         public string? LastSql { get; private set; }
         public List<string> Sent { get; } = [];
+        public List<string> AppliedOptionsSql { get; } = [];
+        public int? CommandTimeoutSeconds { get; set; }
         public bool Disposed { get; private set; }
         public int? OpenTransactions { get; set; } = 0;
         public int TransactionChecks { get; private set; }
@@ -556,6 +558,13 @@ public partial class QueryDocumentTests
 
         public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IQuerySession>(Sibling ?? new FakeQuerySession { Spid = Spid + 1, Database = Database });
+
+        public Task ApplyOptionsAsync(string sql, CancellationToken cancellationToken = default)
+        {
+            if (!string.IsNullOrWhiteSpace(sql))
+                AppliedOptionsSql.Add(sql);
+            return Task.CompletedTask;
+        }
 
         public async Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
             CancellationToken cancellationToken = default)
