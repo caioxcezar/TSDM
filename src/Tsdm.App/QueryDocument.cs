@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Globalization;
 using System.Text;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
@@ -90,6 +91,11 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         && (_file != null || (settings?.Get(SettingsStore.PromptToSaveUnsavedQueries)
             ?? SettingsStore.PromptToSaveUnsavedQueries.DefaultValue));
 
+    internal bool RequiresCloseConfirmation => RequiresSavePrompt || Session != null && CheckOpenTransactions;
+
+    private bool CheckOpenTransactions => settings?.Get(SettingsStore.CheckOpenTransactionsOnClose)
+        ?? SettingsStore.CheckOpenTransactionsOnClose.DefaultValue;
+
     internal IQuerySession? Session { get; private set; } = session;
     internal ConnectionProfile? LastProfile => _lastProfile;
     internal bool IsExecuting { get; private set; }
@@ -170,6 +176,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         commands.Register("ChangeConnection", async () => await ChangeConnectionAsync(),
             () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => !IsExecuting && !_preparing && !IsClosed);
+        commands.Register("ParseQuery", async () => await ParseAsync(),
+            () => Session != null && !IsExecuting && !_preparing && !IsClosed);
         foreach (var slot in QueryShortcutCatalog.Slots)
         {
             var commandName = slot.CommandName;
@@ -217,6 +225,12 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         await ExecuteSqlAsync(sql, firstLine);
     }
 
+    private Task ParseAsync()
+    {
+        var (sql, firstLine) = CaptureText();
+        return ExecuteSqlAsync(sql, firstLine, parseOnly: true);
+    }
+
     internal async Task ExecuteQueryShortcutAsync(string commandName)
     {
         if (!_queryShortcuts.TryGetValue(commandName, out var configured) || string.IsNullOrWhiteSpace(configured))
@@ -228,13 +242,13 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         await ExecuteSqlAsync(batch, 1);
     }
 
-    private async Task ExecuteSqlAsync(string sql, int firstLine)
+    private async Task ExecuteSqlAsync(string sql, int firstLine, bool parseOnly = false)
     {
         if (IsExecuting || _preparing || IsClosed)
             return;
-        if (Session == null && !await ConnectAsync())
+        if (Session == null && (parseOnly || !await ConnectAsync()))
             return;
-        var destination = Destination;
+        var destination = parseOnly ? ResultDestination.Grid : Destination;
         StreamWriter? report = null;
         if (destination == ResultDestination.File && (report = await OpenReportAsync()) == null)
             return;
@@ -270,7 +284,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         _gridRefresh.Start();
         UpdateTitle();
         _refreshCommands();
-        await (_running = RunAsync(Session!, sql, firstLine, run, execution));
+        await (_running = RunAsync(Session!, sql, firstLine, run, execution, parseOnly));
     }
 
     /// <summary>The text Execute sends and the editor line it starts on (QE-003 §7 What text is
@@ -452,9 +466,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
     private async Task<bool> ResolveOpenTransactionsAsync(IQuerySession current)
     {
-        var checkOpenTransactions = settings?.Get(SettingsStore.CheckOpenTransactionsOnClose)
-            ?? SettingsStore.CheckOpenTransactionsOnClose.DefaultValue;
-        if (!checkOpenTransactions)
+        if (!CheckOpenTransactions)
             return true;
 
         int openCount;
@@ -518,6 +530,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             }
         };
         dialog.Bind(Window.TitleProperty, LocExtension.Bind(language, "ProductName"));
+        dialog.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "UncommittedTransactionsPrompt"));
 
         var yes = AddButton("Yes", "UncommittedTransactionsYes", UncommittedTransactionChoice.Commit);
         yes.IsDefault = true;
@@ -555,14 +568,19 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     }
 
     private async Task RunAsync(IQuerySession current, string sql, int firstLine, long run,
-        CancellationTokenSource execution)
+        CancellationTokenSource execution, bool parseOnly)
     {
         BatchResult result;
         try
         {
             var cancellationToken = execution.Token;
-            result = await BatchScriptRunner.RunAsync(current, BatchSplitter.Split(sql), item =>
-                Dispatcher.UIThread.Post(() => Receive(run, item, cancellationToken)), firstLine, cancellationToken);
+            var batches = BatchSplitter.Split(sql);
+            result = parseOnly
+                ? await current.ParseAsync(batches, PostEvent, firstLine, cancellationToken)
+                : await BatchScriptRunner.RunAsync(current, batches, PostEvent, firstLine, cancellationToken);
+
+            void PostEvent(BatchEvent item) =>
+                Dispatcher.UIThread.Post(() => Receive(run, item, cancellationToken));
         }
         catch (OperationCanceledException) when (execution.IsCancellationRequested)
         {
@@ -578,10 +596,10 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                 _runErrors = true;
                 Message(ex.Message, isError: true);
             });
-            result = new BatchResult(BatchOutcome.Failed, true);
+            result = new BatchResult(BatchOutcome.Failed, !parseOnly);
         }
         // Posted after every event of this run, so the status is applied last.
-        PostRunCompletion(() => FinishRunAsync(run, execution, result));
+        PostRunCompletion(() => FinishRunAsync(run, execution, result, parseOnly));
     }
 
     private void CancelExecution()
@@ -814,7 +832,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         }
     }
 
-    private async Task FinishRunAsync(long run, CancellationTokenSource execution, BatchResult result)
+    private async Task FinishRunAsync(long run, CancellationTokenSource execution, BatchResult result, bool parseOnly)
     {
         if (IsClosed || !ReferenceEquals(_execution, execution) ||
             (!_gate.Accepts(run) && !_userCancellationRequested))
@@ -852,6 +870,11 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             }
             else
                 Message(notice);
+        }
+        else if (parseOnly)
+        {
+            if (result.Outcome == BatchOutcome.Succeeded && !_runErrors)
+                Message(language["CommandsCompletedMessage"]);
         }
         else if (_showCompletionTime)
         {
@@ -1132,12 +1155,35 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
     internal async Task<bool> ConfirmCloseAsync()
     {
-        if (!RequiresSavePrompt)
-            return true;
+        _preparing = true;
+        _refreshCommands();
+        try
+        {
+            if (RequiresSavePrompt)
+            {
+                var choice = await new SaveChangesDialog(language, [language.Format("ModifiedDocumentName", FileName)])
+                    .ShowDialog<SaveChangesChoice>(owner);
+                if (choice != SaveChangesChoice.Discard && (choice != SaveChangesChoice.Save || !await SaveAsync()))
+                    return false;
+            }
 
-        var choice = await new SaveChangesDialog(language, [language.Format("ModifiedDocumentName", FileName)])
-            .ShowDialog<SaveChangesChoice>(owner);
-        return choice == SaveChangesChoice.Discard || choice == SaveChangesChoice.Save && await SaveAsync();
+            if (CheckOpenTransactions && Session != null)
+            {
+                if (IsExecuting)
+                {
+                    CancelExecution();
+                    await _running;
+                }
+                if (!IsClosed && Session is { } current)
+                    return await ResolveOpenTransactionsAsync(current);
+            }
+            return !IsClosed;
+        }
+        finally
+        {
+            _preparing = false;
+            _refreshCommands();
+        }
     }
 
     private void UpdateModified() =>

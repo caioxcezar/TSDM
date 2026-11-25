@@ -117,7 +117,8 @@ public static class SqlTokenizer
     /// <summary>Tokenizes one line into <paramref name="tokens"/> (cleared first) and returns the
     /// ending <see cref="SqlLexState"/>.</summary>
     public static SqlLexState TokenizeLine(ReadOnlySpan<char> line, SqlLexState startState,
-        SqlVocabulary vocabulary, List<SqlToken> tokens, string batchSeparator = BatchSplitter.DefaultSeparator)
+        SqlVocabulary vocabulary, List<SqlToken> tokens, string batchSeparator = BatchSplitter.DefaultSeparator,
+        bool recognizeTemplateParameters = true)
     {
         ArgumentNullException.ThrowIfNull(vocabulary);
         ArgumentNullException.ThrowIfNull(tokens);
@@ -219,7 +220,7 @@ public static class SqlTokenizer
                 continue;
             }
 
-            if (c == '<' && TryScanTemplateParameter(line, i, out var templateEnd))
+            if (recognizeTemplateParameters && c == '<' && TryScanTemplateParameter(line, i, out var templateEnd))
             {
                 tokens.Add(new SqlToken(i, templateEnd - i, SqlTokenKind.TemplateParameter));
                 i = templateEnd;

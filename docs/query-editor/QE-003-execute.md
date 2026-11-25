@@ -92,10 +92,13 @@ The first three were captured in version 22.12 (G-Q1, G-Q4-ERRORS, G-Q6-CANCELLE
 
 ### Parse (documented)
 1. Parses the selection or the whole text without executing: each batch is sent with
-   `SET PARSEONLY ON` in effect.
+   `SET PARSEONLY ON` in effect. A `GO n` batch is checked once.
 2. Results pane shows only the Messages tab with `Commands completed successfully.` or the
    syntax errors (RS-004 format). Double-clicking an error moves the caret to the line.
 3. Parse checks syntax only; missing objects are not reported.
+   At the start of a batch, TSDM flags unqualified `SELEC` as a misspelling of `SELECT`.
+   SQL Server otherwise accepts it as an implicit procedure call. Use `EXEC SELEC` for a
+   procedure with that name.
 4. Status text after parse: `Query executed successfully.` or `Query completed with errors.`
 
 ### Timeouts and limits
@@ -130,6 +133,8 @@ Alt+F1, Ctrl+0…9 query shortcuts (SH-007 §7.4).
 ## 9. SQL it runs
 - User batches, verbatim.
 - Parse: `SET PARSEONLY ON;` → each batch → `SET PARSEONLY OFF;` on the same session.
+  The check neutralizes any SET option in the input that would turn PARSEONLY off. It restores
+  the editor's QUOTED_IDENTIFIER setting after checking scripts that change it at parse time.
 - After each batch †: nothing extra is sent; database changes are detected from the protocol's
   environment-change notification, and `@@SPID`/login stay constant for the session.
 - Options batch at connect (QE-008).

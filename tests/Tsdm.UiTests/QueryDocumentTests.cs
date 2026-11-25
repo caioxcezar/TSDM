@@ -20,6 +20,8 @@ public partial class QueryDocumentTests
     [AvaloniaFact]
     public async Task QE001_ClosedRunningTabDropsLateOutputAndNewTabKeepsItsOwn()
     {
+        using var paths = new TemporaryMessageSettings();
+        paths.Store.Set(SettingsStore.CheckOpenTransactionsOnClose, false);
         var release = new TaskCompletionSource();
         var old = new FakeQuerySession
         {
@@ -43,7 +45,10 @@ public partial class QueryDocumentTests
             }
         };
         var sessions = new Queue<FakeQuerySession>([old, current]);
-        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(sessions.Dequeue()) };
+        var window = new MainWindow(null, paths.Store)
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(sessions.Dequeue())
+        };
         window.Show();
         try
         {
@@ -535,9 +540,13 @@ public partial class QueryDocumentTests
         public string Database { get; set; } = "Sales";
         public Func<Action<BatchEvent>, Task>? OnExecute { get; set; }
         public Func<Action<BatchEvent>, CancellationToken, Task<BatchResult>>? RunBatch { get; init; }
+        public Func<IReadOnlyList<ScriptBatch>, Action<BatchEvent>, int, CancellationToken, Task<BatchResult>>? RunParse { get; init; }
         public string? LastSql { get; private set; }
         public List<string> Sent { get; } = [];
         public bool Disposed { get; private set; }
+        public int OpenTransactions { get; set; }
+        public int TransactionChecks { get; private set; }
+        public bool Committed { get; private set; }
         public Task Executed => _executed.Task;
 
         public FakeQuerySession? Sibling { get; set; }
@@ -557,6 +566,24 @@ public partial class QueryDocumentTests
             receive(new BatchEvent.BatchEnd(true));
             _executed.TrySetResult();
             return new BatchResult(BatchOutcome.Succeeded, true);
+        }
+
+        public Task<BatchResult> ParseAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
+            int firstLine = 1, CancellationToken cancellationToken = default) =>
+            RunParse!(batches, receive, firstLine, cancellationToken);
+
+        public Task<int> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default)
+        {
+            TransactionChecks++;
+            return Task.FromResult(OpenTransactions);
+        }
+
+        public Task CommitTransactionsAsync(CancellationToken cancellationToken = default)
+        {
+            Assert.False(Disposed);
+            Committed = true;
+            OpenTransactions = 0;
+            return Task.CompletedTask;
         }
 
         public ValueTask DisposeAsync()
