@@ -1296,6 +1296,193 @@ public class ObjectExplorerTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task OE002_O09_DatabaseSecuritySynonymsAndStorageRenderInTree()
+    {
+        DatabaseCatalogEntry[] catalog =
+        [
+            new("Sales", 5, "ONLINE", IsReadOnly: false, "MULTI_USER")
+        ];
+        SynonymCatalogEntry[] synonyms =
+        [
+            new("Sales", "OrderAlias", 300),
+            new("dbo", "CustomerAlias", 301)
+        ];
+        FilegroupCatalogEntry[] filegroups =
+        [
+            new("PRIMARY", 1),
+            new("FG_Archive", 2)
+        ];
+        PartitionSchemeCatalogEntry[] partitionSchemes =
+        [
+            new("ps_OrderYear", 10)
+        ];
+        PartitionFunctionCatalogEntry[] partitionFunctions =
+        [
+            new("pf_OrderYear", 20)
+        ];
+        DatabaseUserCatalogEntry[] users =
+        [
+            new("dbo", 1, "S", HasConnect: true),
+            new("guest", 2, "S", HasConnect: false),
+            new("INFORMATION_SCHEMA", 3, "S", HasConnect: false),
+            new("sys", 4, "S", HasConnect: false),
+            new("sales_reader", 5, "S", HasConnect: true)
+        ];
+        DatabaseRoleCatalogEntry[] databaseRoles =
+        [
+            new("db_datareader", 16390, IsFixedRole: true),
+            new("db_owner", 16384, IsFixedRole: true),
+            new("SalesReporting", 16395, IsFixedRole: false)
+        ];
+        ApplicationRoleCatalogEntry[] applicationRoles =
+        [
+            new("SalesApp", 16400)
+        ];
+        SchemaCatalogEntry[] schemas =
+        [
+            new("dbo", 1, 1),
+            new("Sales", 5, 1)
+        ];
+
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                new DatabasesCatalogSession(
+                    profile,
+                    "16.0.4135",
+                    catalog,
+                    synonyms: synonyms,
+                    filegroups: filegroups,
+                    partitionSchemes: partitionSchemes,
+                    partitionFunctions: partitionFunctions,
+                    users: users,
+                    databaseRoles: databaseRoles,
+                    applicationRoles: applicationRoles,
+                    schemas: schemas))
+        };
+        window.Show();
+        try
+        {
+            Update(window);
+            var connectButton = FindButton(window, "ObjectExplorerConnect");
+            await ConnectViaButton(window, connectButton, "srv01", "sa", "secret");
+
+            var root = Assert.Single(window.Explorer.Roots);
+            var databases = root.Children[0];
+            await window.Explorer.ExpandNodeAsync(databases);
+            var sales = Assert.Single(databases.Children, child => child.DatabaseName == "Sales");
+            await window.Explorer.ExpandNodeAsync(sales);
+
+            var tree = FindTree(window);
+
+            // Synonyms: filterable folder with schema-qualified children A-Z.
+            var synonymsFolder = Assert.Single(sales.Children, child => child.FolderKind == ObjectExplorerFolderKind.Synonyms);
+            tree.SelectedItem = synonymsFolder;
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+            await window.Explorer.ExpandNodeAsync(synonymsFolder);
+            Assert.Equal(["dbo.CustomerAlias", "Sales.OrderAlias"],
+                synonymsFolder.Children.Select(child => child.Text));
+            Assert.All(synonymsFolder.Children, child => Assert.Equal(ObjectExplorerNodeKind.Synonym, child.Kind));
+
+            // Storage: non-filterable folder with Filegroups, Partition Schemes, Partition Functions.
+            var storageFolder = Assert.Single(sales.Children, child => child.FolderKind == ObjectExplorerFolderKind.Storage);
+            tree.SelectedItem = storageFolder;
+            Update(window);
+            Assert.False(window.Explorer.CanFilter);
+            await window.Explorer.ExpandNodeAsync(storageFolder);
+            Assert.Equal(["Filegroups", "Partition Schemes", "Partition Functions"],
+                storageFolder.Children.Select(child => child.Text));
+            await window.Explorer.ExpandNodeAsync(storageFolder.Children[0]);
+            await window.Explorer.ExpandNodeAsync(storageFolder.Children[1]);
+            await window.Explorer.ExpandNodeAsync(storageFolder.Children[2]);
+            Assert.Equal(["FG_Archive", "PRIMARY"], storageFolder.Children[0].Children.Select(child => child.Text));
+            Assert.Equal(["ps_OrderYear"], storageFolder.Children[1].Children.Select(child => child.Text));
+            Assert.Equal(["pf_OrderYear"], storageFolder.Children[2].Children.Select(child => child.Text));
+
+            // Database Security: Users, Roles (Database Roles, Application Roles), Schemas.
+            var securityFolder = Assert.Single(sales.Children, child => child.FolderKind == ObjectExplorerFolderKind.DatabaseSecurity);
+            tree.SelectedItem = securityFolder;
+            Update(window);
+            Assert.False(window.Explorer.CanFilter);
+            await window.Explorer.ExpandNodeAsync(securityFolder);
+            Assert.Equal(["Users", "Roles", "Schemas"],
+                securityFolder.Children.Select(child => child.Text));
+
+            var usersFolder = securityFolder.Children[0];
+            tree.SelectedItem = usersFolder;
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+            await window.Explorer.ExpandNodeAsync(usersFolder);
+            Assert.Equal(["dbo", "guest", "INFORMATION_SCHEMA", "sales_reader", "sys"],
+                usersFolder.Children.Select(child => child.Text));
+            Assert.Equal(ObjectExplorerNodeKind.User, usersFolder.Children[0].Kind);
+            Assert.Equal(ObjectExplorerNodeKind.DisabledUser, usersFolder.Children[1].Kind);
+            Assert.Equal(ObjectExplorerNodeKind.User, usersFolder.Children[3].Kind);
+
+            var rolesFolder = securityFolder.Children[1];
+            tree.SelectedItem = rolesFolder;
+            Update(window);
+            Assert.False(window.Explorer.CanFilter);
+            await window.Explorer.ExpandNodeAsync(rolesFolder);
+            Assert.Equal(["Database Roles", "Application Roles"],
+                rolesFolder.Children.Select(child => child.Text));
+
+            var dbRolesFolder = rolesFolder.Children[0];
+            var appRolesFolder = rolesFolder.Children[1];
+            tree.SelectedItem = dbRolesFolder;
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+            await window.Explorer.ExpandNodeAsync(dbRolesFolder);
+            await window.Explorer.ExpandNodeAsync(appRolesFolder);
+            Assert.Equal(["db_datareader", "db_owner", "SalesReporting"],
+                dbRolesFolder.Children.Select(child => child.Text));
+            Assert.Equal(["SalesApp"], appRolesFolder.Children.Select(child => child.Text));
+            Assert.Equal(ObjectExplorerNodeKind.ApplicationRole, appRolesFolder.Children[0].Kind);
+
+            var schemasFolder = securityFolder.Children[2];
+            tree.SelectedItem = schemasFolder;
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+            await window.Explorer.ExpandNodeAsync(schemasFolder);
+            Assert.Equal(["dbo", "Sales"], schemasFolder.Children.Select(child => child.Text));
+            Update(window);
+
+            Assert.NotNull(FindTreeItem(tree, synonymsFolder.Children[0]));
+            Assert.NotNull(FindTreeItem(tree, usersFolder.Children[1]));
+            Assert.NotNull(FindTreeItem(tree, schemasFolder.Children[1]));
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                Directory.CreateDirectory(captureDir);
+                window.Width = 960;
+                window.Height = 920;
+                var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+                if (host.Factory?.FindDockable(host.Layout!, item => item.Id == "explorerDock") is ToolDock explorerDock)
+                    explorerDock.Proportion = 0.50;
+                foreach (var (variant, fileName) in new[]
+                         {
+                             (ThemeVariant.Light, "O-09-light.png"),
+                             (ThemeVariant.Dark, "O-09-dark.png")
+                         })
+                {
+                    window.RequestedThemeVariant = variant;
+                    Update(window);
+                    Update(window);
+                    using var bitmap = new RenderTargetBitmap(new PixelSize(960, 920), new Vector(96, 96));
+                    bitmap.Render(window);
+                    bitmap.Save(Path.Combine(captureDir, fileName), new PngBitmapEncoderOptions());
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static Task ConnectViaButton(MainWindow window, Button button, string server, string login, string password) =>
         ConnectViaCommand(window, () => PressButton(window, button), server, login, password);
 
@@ -1636,6 +1823,14 @@ public class ObjectExplorerTests
         private readonly StoredProcedureCatalogEntry[] _procedures;
         private readonly FunctionCatalogEntry[] _functions;
         private readonly Dictionary<int, (ParameterCatalogEntry[] Entries, string? Definition)> _parameters;
+        private readonly SynonymCatalogEntry[] _synonyms;
+        private readonly FilegroupCatalogEntry[] _filegroups;
+        private readonly PartitionSchemeCatalogEntry[] _partitionSchemes;
+        private readonly PartitionFunctionCatalogEntry[] _partitionFunctions;
+        private readonly DatabaseUserCatalogEntry[] _users;
+        private readonly DatabaseRoleCatalogEntry[] _databaseRoles;
+        private readonly ApplicationRoleCatalogEntry[] _applicationRoles;
+        private readonly SchemaCatalogEntry[] _schemas;
         private readonly HashSet<string> _inaccessible;
         private int _nextSpid = 81;
 
@@ -1651,7 +1846,15 @@ public class ObjectExplorerTests
             CredentialCatalogEntry[]? credentials = null,
             StoredProcedureCatalogEntry[]? procedures = null,
             FunctionCatalogEntry[]? functions = null,
-            Dictionary<int, (ParameterCatalogEntry[] Entries, string? Definition)>? parameters = null)
+            Dictionary<int, (ParameterCatalogEntry[] Entries, string? Definition)>? parameters = null,
+            SynonymCatalogEntry[]? synonyms = null,
+            FilegroupCatalogEntry[]? filegroups = null,
+            PartitionSchemeCatalogEntry[]? partitionSchemes = null,
+            PartitionFunctionCatalogEntry[]? partitionFunctions = null,
+            DatabaseUserCatalogEntry[]? users = null,
+            DatabaseRoleCatalogEntry[]? databaseRoles = null,
+            ApplicationRoleCatalogEntry[]? applicationRoles = null,
+            SchemaCatalogEntry[]? schemas = null)
         {
             Profile = profile;
             Facts = new ServerFacts(profile.Server, version, profile.Login, Database: "master");
@@ -1664,6 +1867,14 @@ public class ObjectExplorerTests
             _procedures = procedures ?? [];
             _functions = functions ?? [];
             _parameters = parameters ?? [];
+            _synonyms = synonyms ?? [];
+            _filegroups = filegroups ?? [];
+            _partitionSchemes = partitionSchemes ?? [];
+            _partitionFunctions = partitionFunctions ?? [];
+            _users = users ?? [];
+            _databaseRoles = databaseRoles ?? [];
+            _applicationRoles = applicationRoles ?? [];
+            _schemas = schemas ?? [];
             _inaccessible = new HashSet<string>(inaccessibleDatabases ?? [], StringComparer.OrdinalIgnoreCase);
         }
 
@@ -1737,6 +1948,28 @@ public class ObjectExplorerTests
                     ObjectExplorerProgrammability.CreateRoutineChildFolders(db, node.SchemaName, node.ObjectName, node.ObjectId),
                 ObjectExplorerFolderKind.Parameters when node.ObjectId is { } id && _parameters.TryGetValue(id, out var paramData) =>
                     ObjectExplorerProgrammability.CreateParameters(paramData.Entries, node.Parent?.FolderKind ?? ObjectExplorerFolderKind.None, paramData.Definition),
+                ObjectExplorerFolderKind.Synonyms when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabaseSecuritySynonymsStorage.CreateSynonymNodes(db, _synonyms),
+                ObjectExplorerFolderKind.Storage when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabaseSecuritySynonymsStorage.CreateStorageChildFolders(db),
+                ObjectExplorerFolderKind.Filegroups when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabaseSecuritySynonymsStorage.CreateFilegroupNodes(db, _filegroups),
+                ObjectExplorerFolderKind.PartitionSchemes when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabaseSecuritySynonymsStorage.CreatePartitionSchemeNodes(db, _partitionSchemes),
+                ObjectExplorerFolderKind.PartitionFunctions when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabaseSecuritySynonymsStorage.CreatePartitionFunctionNodes(db, _partitionFunctions),
+                ObjectExplorerFolderKind.DatabaseSecurity when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabaseSecuritySynonymsStorage.CreateDatabaseSecurityChildFolders(db),
+                ObjectExplorerFolderKind.Users when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabaseSecuritySynonymsStorage.CreateUserNodes(db, _users),
+                ObjectExplorerFolderKind.Roles when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabaseSecuritySynonymsStorage.CreateRolesChildFolders(db),
+                ObjectExplorerFolderKind.DatabaseRoles when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabaseSecuritySynonymsStorage.CreateDatabaseRoleNodes(db, _databaseRoles),
+                ObjectExplorerFolderKind.ApplicationRoles when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabaseSecuritySynonymsStorage.CreateApplicationRoleNodes(db, _applicationRoles),
+                ObjectExplorerFolderKind.Schemas when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabaseSecuritySynonymsStorage.CreateSchemaNodes(db, _schemas),
                 _ => []
             };
 

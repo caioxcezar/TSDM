@@ -921,4 +921,124 @@ public class ObjectExplorerSessionTests
             await DropDatabaseQuietlyAsync(query, database);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE002_O09_DatabaseSecuritySynonymsAndStorageLoadFromSqlServer(int port)
+    {
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(TestContext.Current.CancellationToken);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var database = $"TsdmO09_{suffix}";
+        var login = $"tsdm_o09_login_{suffix}";
+        var deniedLogin = $"tsdm_o09_denied_{suffix}";
+        var password = $"Tsdm!{Guid.NewGuid():N}";
+
+        try
+        {
+            await ExecuteOkAsync(query, $"CREATE LOGIN [{login}] WITH PASSWORD = N'{password}', CHECK_POLICY = OFF;");
+            await ExecuteOkAsync(query, $"CREATE LOGIN [{deniedLogin}] WITH PASSWORD = N'{password}', CHECK_POLICY = OFF;");
+            await ExecuteOkAsync(query, $"CREATE DATABASE [{database}];");
+            await ExecuteOkAsync(query, $"ALTER DATABASE [{database}] ADD FILEGROUP [FG_Archive];");
+            await ExecuteOkAsync(query, $"""
+                USE [{database}];
+                EXEC(N'CREATE SCHEMA [Sales];');
+                CREATE TABLE dbo.Customer (Id int NOT NULL PRIMARY KEY);
+                CREATE SYNONYM dbo.CustomerAlias FOR dbo.Customer;
+                CREATE SYNONYM [Sales].AlphaAlias FOR dbo.Customer;
+                CREATE PARTITION FUNCTION pf_OrderYear (int) AS RANGE RIGHT FOR VALUES (2024, 2025);
+                CREATE PARTITION SCHEME ps_OrderYear AS PARTITION pf_OrderYear ALL TO ([PRIMARY]);
+                CREATE USER [sales_reader] FOR LOGIN [{login}];
+                CREATE USER [denied_user] FOR LOGIN [{deniedLogin}];
+                DENY CONNECT TO [denied_user];
+                CREATE USER [revoked_user] WITHOUT LOGIN;
+                REVOKE CONNECT FROM [revoked_user];
+                CREATE ROLE [SalesReporting];
+                CREATE APPLICATION ROLE [SalesApp] WITH PASSWORD = N'{password}';
+                """);
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var databases = root.Children[0];
+            await model.ExpandNodeAsync(databases);
+            var dbNode = Assert.Single(databases.Children, child => child.DatabaseName == database);
+            await model.ExpandNodeAsync(dbNode);
+
+            // Synonyms: schema-qualified A-Z.
+            var synonyms = Assert.Single(dbNode.Children, child => child.FolderKind == ObjectExplorerFolderKind.Synonyms);
+            await model.ExpandNodeAsync(synonyms);
+            Assert.Equal(["dbo.CustomerAlias", "Sales.AlphaAlias"],
+                synonyms.Children.Select(child => child.Text));
+            Assert.All(synonyms.Children, child => Assert.Equal(ObjectExplorerNodeKind.Synonym, child.Kind));
+
+            // Storage: Filegroups, Partition Schemes, Partition Functions.
+            var storage = Assert.Single(dbNode.Children, child => child.FolderKind == ObjectExplorerFolderKind.Storage);
+            await model.ExpandNodeAsync(storage);
+            Assert.Equal(["Filegroups", "Partition Schemes", "Partition Functions"],
+                storage.Children.Select(child => child.Text));
+
+            await model.ExpandNodeAsync(storage.Children[0]);
+            Assert.Equal(["FG_Archive", "PRIMARY"],
+                storage.Children[0].Children.Select(child => child.Text));
+            Assert.All(storage.Children[0].Children, child => Assert.Equal(ObjectExplorerNodeKind.Filegroup, child.Kind));
+
+            await model.ExpandNodeAsync(storage.Children[1]);
+            Assert.Equal(["ps_OrderYear"], storage.Children[1].Children.Select(child => child.Text));
+            Assert.Equal(ObjectExplorerNodeKind.PartitionScheme, storage.Children[1].Children[0].Kind);
+
+            await model.ExpandNodeAsync(storage.Children[2]);
+            Assert.Equal(["pf_OrderYear"], storage.Children[2].Children.Select(child => child.Text));
+            Assert.Equal(ObjectExplorerNodeKind.PartitionFunction, storage.Children[2].Children[0].Kind);
+
+            // Database Security: Users, Roles, Schemas.
+            var security = Assert.Single(dbNode.Children, child => child.FolderKind == ObjectExplorerFolderKind.DatabaseSecurity);
+            await model.ExpandNodeAsync(security);
+            Assert.Equal(["Users", "Roles", "Schemas"], security.Children.Select(child => child.Text));
+
+            var usersFolder = security.Children[0];
+            await model.ExpandNodeAsync(usersFolder);
+            var usersByName = usersFolder.Children.ToDictionary(child => child.Text);
+            Assert.Equal(ObjectExplorerNodeKind.User, usersByName["dbo"].Kind);
+            Assert.Equal(ObjectExplorerNodeKind.User, usersByName["sales_reader"].Kind);
+            Assert.Equal(ObjectExplorerNodeKind.DisabledUser, usersByName["guest"].Kind);
+            Assert.Equal(ObjectExplorerNodeKind.DisabledUser, usersByName["INFORMATION_SCHEMA"].Kind);
+            Assert.Equal(ObjectExplorerNodeKind.DisabledUser, usersByName["sys"].Kind);
+            Assert.Equal(ObjectExplorerNodeKind.DisabledUser, usersByName["revoked_user"].Kind);
+            Assert.Equal(ObjectExplorerNodeKind.DisabledUser, usersByName["denied_user"].Kind);
+            Assert.DoesNotContain("SalesReporting", usersByName.Keys);
+            Assert.DoesNotContain("SalesApp", usersByName.Keys);
+
+            var rolesFolder = security.Children[1];
+            await model.ExpandNodeAsync(rolesFolder);
+            Assert.Equal(["Database Roles", "Application Roles"],
+                rolesFolder.Children.Select(child => child.Text));
+
+            var dbRolesFolder = rolesFolder.Children[0];
+            await model.ExpandNodeAsync(dbRolesFolder);
+            Assert.Contains(dbRolesFolder.Children, child => child.Text == "db_owner" && child.Kind == ObjectExplorerNodeKind.Role);
+            Assert.Contains(dbRolesFolder.Children, child => child.Text == "SalesReporting" && child.Kind == ObjectExplorerNodeKind.Role);
+            Assert.DoesNotContain(dbRolesFolder.Children, child => child.Text == "SalesApp");
+
+            var appRolesFolder = rolesFolder.Children[1];
+            await model.ExpandNodeAsync(appRolesFolder);
+            var appRoleNode = Assert.Single(appRolesFolder.Children, child => child.Text == "SalesApp");
+            Assert.Equal(ObjectExplorerNodeKind.ApplicationRole, appRoleNode.Kind);
+
+            var schemasFolder = security.Children[2];
+            await model.ExpandNodeAsync(schemasFolder);
+            Assert.Contains(schemasFolder.Children, child => child.Text == "dbo" && child.Kind == ObjectExplorerNodeKind.Schema);
+            Assert.Contains(schemasFolder.Children, child => child.Text == "Sales" && child.Kind == ObjectExplorerNodeKind.Schema);
+            Assert.Contains(schemasFolder.Children, child => child.Text == "INFORMATION_SCHEMA" && child.Kind == ObjectExplorerNodeKind.Schema);
+        }
+        finally
+        {
+            await query.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+            await DropDatabaseQuietlyAsync(query, database);
+            await query.ExecuteAsync($"IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];", _ => { }, CancellationToken.None);
+            await query.ExecuteAsync($"IF SUSER_ID(N'{deniedLogin}') IS NOT NULL DROP LOGIN [{deniedLogin}];", _ => { }, CancellationToken.None);
+        }
+    }
 }
