@@ -172,6 +172,22 @@ public sealed class SettingsStore
 
     public static readonly Setting<bool> SuppressProviderMessageHeaders = new("queryResults.suppressProviderMessageHeaders", true);
 
+    /// <summary>QE-008 Execution ▸ General "SET ROWCOUNT" default (0 = all rows).</summary>
+    public static readonly Setting<int> QueryExecutionRowCount =
+        new("queryExecution.general.rowCount", QueryExecutionOptions.DefaultRowCount);
+
+    /// <summary>QE-008 Execution ▸ General "SET TEXTSIZE" default (2147483647 bytes).</summary>
+    public static readonly Setting<int> QueryExecutionTextSize =
+        new("queryExecution.general.textSize", QueryExecutionOptions.DefaultTextSize);
+
+    /// <summary>QE-008 Execution ▸ General "Execution time-out" default (0 = unlimited wait).</summary>
+    public static readonly Setting<int> QueryExecutionTimeoutSeconds =
+        new("queryExecution.general.executionTimeoutSeconds", QueryExecutionOptions.DefaultExecutionTimeoutSeconds);
+
+    /// <summary>QE-008 Execution ▸ General "Batch separator" default ("GO").</summary>
+    public static readonly Setting<string> QueryExecutionBatchSeparator =
+        new("queryExecution.general.batchSeparator", QueryExecutionOptions.DefaultBatchSeparator);
+
     /// <summary>QE-001 §7 Closing 2 / DLG-010: prompt to save unsaved T-SQL query windows on close (default on).</summary>
     public static readonly Setting<bool> PromptToSaveUnsavedQueries = new("queryExecution.promptToSaveUnsavedQueries", true);
 

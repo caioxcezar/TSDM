@@ -40,6 +40,12 @@ public interface IQuerySession : IAsyncDisposable
     Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
+    /// <summary>Optional per-editor execution time-out in seconds (0 = unlimited wait; QE-008 §5).</summary>
+    int? CommandTimeoutSeconds { get => null; set { } }
+
+    /// <summary>Applies session-scoped <c>SET</c> statements for this editor's Query Options (QE-008 §7, §9).</summary>
+    Task ApplyOptionsAsync(string sql, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
         CancellationToken cancellationToken = default);
 
@@ -179,9 +185,20 @@ public sealed class QuerySession : IQuerySession
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public int? CommandTimeoutSeconds { get; set; }
+
+    public async Task ApplyOptionsAsync(string sql, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sql))
+            return;
+        await using var command = _connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
         CancellationToken cancellationToken = default) =>
-        SqlBatchExecutor.ExecuteAsync(_connection, sql, receive, cancellationToken);
+        SqlBatchExecutor.ExecuteAsync(_connection, sql, receive, cancellationToken, CommandTimeoutSeconds);
 
     public async Task<BatchResult> ParseAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
         int firstLine = 1, CancellationToken cancellationToken = default)

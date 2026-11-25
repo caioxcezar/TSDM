@@ -15,20 +15,25 @@ public static class SqlBatchExecutor
     /// Events are delivered serially off the calling thread. The returned result describes
     /// the outcome and whether the same session can run another batch.</summary>
     public static Task<BatchResult> ExecuteAsync(SqlConnection connection, string sql,
-        Action<BatchEvent> receive, CancellationToken cancellationToken = default) =>
-        Task.Run(() => Execute(connection, sql, receive, cancellationToken, parseOnly: false));
+        Action<BatchEvent> receive, CancellationToken cancellationToken = default,
+        int? commandTimeoutSeconds = null) =>
+        Task.Run(() => Execute(connection, sql, receive, cancellationToken, parseOnly: false, commandTimeoutSeconds));
 
     internal static Task<BatchResult> ParseAsync(SqlConnection connection, string sql,
-        Action<BatchEvent> receive, CancellationToken cancellationToken) =>
-        Task.Run(() => Execute(connection, sql, receive, cancellationToken, parseOnly: true));
+        Action<BatchEvent> receive, CancellationToken cancellationToken,
+        int? commandTimeoutSeconds = null) =>
+        Task.Run(() => Execute(connection, sql, receive, cancellationToken, parseOnly: true, commandTimeoutSeconds));
 
     private static async Task<BatchResult> Execute(SqlConnection connection, string sql,
-        Action<BatchEvent> receive, CancellationToken cancellationToken, bool parseOnly)
+        Action<BatchEvent> receive, CancellationToken cancellationToken, bool parseOnly,
+        int? commandTimeoutSeconds)
     {
         var sessionId = connection.ClientConnectionId;
         var initialDatabase = connection.Database;
         using var command = connection.CreateCommand();
         command.CommandText = sql;
+        if (commandTimeoutSeconds.HasValue)
+            command.CommandTimeout = Math.Max(0, commandTimeoutSeconds.Value);
         int statement = 0;
         bool success = true;
         var outcome = BatchOutcome.Succeeded;

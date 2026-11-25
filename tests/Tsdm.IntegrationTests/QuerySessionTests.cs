@@ -254,4 +254,54 @@ public class QuerySessionTests
                 """, _ => { }, CancellationToken.None);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE008_3_SetRowCount5LimitsActiveSessionOnly(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var first = await Open(port);
+        await using var second = await first.OpenSiblingAsync(ct);
+
+        var modified = QueryExecutionOptions.Default with { RowCount = 5 };
+        var sql = modified.BuildChangedSessionSql(QueryExecutionOptions.Default);
+        Assert.Equal("SET ROWCOUNT 5;", sql);
+        await first.ApplyOptionsAsync(sql, ct);
+
+        List<BatchEvent> firstEvents = [];
+        var firstResult = await first.ExecuteAsync("SELECT * FROM sys.objects;", firstEvents.Add, ct);
+        Assert.Equal(BatchOutcome.Succeeded, firstResult.Outcome);
+        Assert.Equal(5, firstEvents.OfType<BatchEvent.Row>().Count());
+
+        List<BatchEvent> secondEvents = [];
+        var secondResult = await second.ExecuteAsync("SELECT * FROM sys.objects;", secondEvents.Add, ct);
+        Assert.Equal(BatchOutcome.Succeeded, secondResult.Outcome);
+        Assert.True(secondEvents.OfType<BatchEvent.Row>().Count() > 5);
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE008_4_CustomBatchSeparatorRunSplitsBatchesAndTreatsGoAsInvalidToken(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+
+        var split = BatchSplitter.Split("SELECT 1;\nRUN\nSELECT 2;", "RUN");
+        Assert.Equal(2, split.Count);
+        List<BatchEvent> runEvents = [];
+        var runResult = await BatchScriptRunner.RunAsync(session, split, runEvents.Add, cancellationToken: ct);
+        Assert.Equal(BatchOutcome.Succeeded, runResult.Outcome);
+        Assert.Equal(["1", "2"], runEvents.OfType<BatchEvent.Row>().Select(row => Assert.Single(row.Cells)));
+
+        var goSplit = BatchSplitter.Split("SELECT 1;\nGO\nSELECT 2;", "RUN");
+        Assert.Single(goSplit);
+        List<BatchEvent> goEvents = [];
+        var goResult = await BatchScriptRunner.RunAsync(session, goSplit, goEvents.Add, cancellationToken: ct);
+        Assert.Equal(BatchOutcome.Failed, goResult.Outcome);
+        Assert.Contains(goEvents.OfType<BatchEvent.Diagnostic>(), d => d.Number == 102);
+    }
 }

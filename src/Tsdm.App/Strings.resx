@@ -4270,4 +4270,108 @@
     <value>Could not load the list of available databases.</value>
     <comment>Error dialog heading when fetching available databases from the server fails (QE-005).</comment>
   </data>
+  <data name="QueryOptionsDialogTitle" xml:space="preserve">
+    <value>Query Options</value>
+    <comment>Title of the per-editor Query Options dialog (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsCategoriesName" xml:space="preserve">
+    <value>Query Options Categories</value>
+    <comment>Accessible name for the category tree in Query Options (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsNodeExecution" xml:space="preserve">
+    <value>Execution</value>
+    <comment>Top-level tree node in Query Options (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsNodeGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Execution &gt; General tree node in Query Options (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsNodeAdvanced" xml:space="preserve">
+    <value>Advanced</value>
+    <comment>Execution &gt; Advanced tree node in Query Options (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsNodeAnsi" xml:space="preserve">
+    <value>ANSI</value>
+    <comment>Execution &gt; ANSI tree node in Query Options (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsNodeResults" xml:space="preserve">
+    <value>Results</value>
+    <comment>Top-level tree node in Query Options (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsNodeGrid" xml:space="preserve">
+    <value>Grid</value>
+    <comment>Results &gt; Grid tree node in Query Options (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsNodeText" xml:space="preserve">
+    <value>Text</value>
+    <comment>Results &gt; Text tree node in Query Options (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsRowCountCaption" xml:space="preserve">
+    <value>Specify the maximum number of rows to return before the server stops processing your query.</value>
+    <comment>Caption above SET ROWCOUNT in Query Options Execution &gt; General (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsRowCountLabel" xml:space="preserve">
+    <value>SET ROWCOUNT:</value>
+    <comment>Label for SET ROWCOUNT in Query Options Execution &gt; General (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsTextSizeCaption" xml:space="preserve">
+    <value>Specify the maximum size of text and ntext data returned from a SELECT statement.</value>
+    <comment>Caption above SET TEXTSIZE in Query Options Execution &gt; General (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsTextSizeLabel" xml:space="preserve">
+    <value>SET TEXTSIZE:</value>
+    <comment>Label for SET TEXTSIZE in Query Options Execution &gt; General (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsExecutionTimeoutCaption" xml:space="preserve">
+    <value>An execution time-out of 0 indicates an unlimited wait (no time-out).</value>
+    <comment>Caption above Execution time-out in Query Options Execution &gt; General (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsExecutionTimeoutLabel" xml:space="preserve">
+    <value>Execution time-out:</value>
+    <comment>Label for Execution time-out in Query Options Execution &gt; General (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsBatchSeparatorCaption" xml:space="preserve">
+    <value>Specify a word or character that can be used to separate batches.</value>
+    <comment>Caption above Batch separator in Query Options Execution &gt; General (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsBatchSeparatorLabel" xml:space="preserve">
+    <value>Batch separator:</value>
+    <comment>Label for Batch separator in Query Options Execution &gt; General (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsCheckOpenTransactions" xml:space="preserve">
+    <value>Check for open transactions before closing T-SQL query windows</value>
+    <comment>Check box in Query Options Execution &gt; General (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsResetToDefault" xml:space="preserve">
+    <value>Reset to Default</value>
+    <comment>Button that resets the visible Query Options page to defaults (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsOk" xml:space="preserve">
+    <value>OK</value>
+    <comment>Accept button in Query Options dialog (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsCancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Cancel button in Query Options dialog (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsHelp" xml:space="preserve">
+    <value>Help</value>
+    <comment>Help button in Query Options dialog (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsBatchSeparatorEmpty" xml:space="preserve">
+    <value>Batch separator cannot be empty.</value>
+    <comment>Validation message when Batch separator is empty in Query Options (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsBatchSeparatorSpaces" xml:space="preserve">
+    <value>Batch separator cannot contain spaces.</value>
+    <comment>Validation message when Batch separator contains whitespace in Query Options (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsPageUnavailable" xml:space="preserve">
+    <value>Settings on this page are not yet configurable.</value>
+    <comment>Placeholder caption for Query Options pages scheduled for follow-up issues (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsApplyFailed" xml:space="preserve">
+    <value>Could not apply the selected query options to the active session.</value>
+    <comment>Error dialog heading when sending SET statements for Query Options fails (QE-008).</comment>
+  </data>
 </root>
