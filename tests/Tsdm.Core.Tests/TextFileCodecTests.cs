@@ -125,4 +125,38 @@ public class TextFileCodecTests
         Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);
         Assert.Equal("SELECT 1;\n", Encoding.UTF8.GetString(bytes[3..]));
     }
+
+    [Fact]
+    public void TextEncodingCatalog_ListsStandardEncodingsAndSingleByteCodePages()
+    {
+        var options = TextEncodingCatalog.GetAvailableOptions();
+
+        Assert.True(options.Count > 5);
+        Assert.Equal(TextFileEncoding.Utf8Bom, options[0].Encoding);
+        Assert.Equal(TextFileEncoding.Utf8, options[1].Encoding);
+        Assert.Equal(TextFileEncoding.Utf16Le, options[2].Encoding);
+        Assert.Equal(TextFileEncoding.Utf16Be, options[3].Encoding);
+        Assert.Equal(TextFileEncoding.Windows1252, options[4].Encoding);
+        Assert.Contains(options, o => o.Encoding.CodePage == 28591);
+    }
+
+    [Fact]
+    public void TextEncodingCatalog_Apply_PreservesOrReplacesLineEndingStyle()
+    {
+        var initial = new TextFileFormat(TextFileEncoding.Utf8Bom, LineEndingStyle.CrLf, HasMixedLineEndings: true);
+
+        var keepCurrent = TextEncodingCatalog.Apply(initial, TextFileEncoding.Utf8, LineEndingOption.CurrentSetting);
+        Assert.Equal(TextFileEncoding.Utf8, keepCurrent.Encoding);
+        Assert.Equal(LineEndingStyle.CrLf, keepCurrent.LineEnding);
+        Assert.True(keepCurrent.HasMixedLineEndings);
+
+        var unixLf = TextEncodingCatalog.Apply(initial, TextFileEncoding.Utf8, LineEndingOption.Lf);
+        Assert.Equal(TextFileEncoding.Utf8, unixLf.Encoding);
+        Assert.Equal(LineEndingStyle.Lf, unixLf.LineEnding);
+        Assert.False(unixLf.HasMixedLineEndings);
+
+        var encoded = TextFileCodec.Encode("SELECT 1;\r\nSELECT 2;\r\n", unixLf);
+        Assert.Equal("SELECT 1;\nSELECT 2;\n", Encoding.UTF8.GetString(encoded));
+        Assert.DoesNotContain((byte)0x0D, encoded);
+    }
 }
