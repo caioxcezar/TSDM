@@ -1,10 +1,14 @@
+using System.Diagnostics;
 using System.Globalization;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using Tsdm.App;
 using Tsdm.Core;
 using Tsdm.Data;
@@ -145,10 +149,15 @@ public partial class QueryDocumentTests
         finally { window.Close(); }
     }
 
-    [AvaloniaFact]
-    public async Task RS004_CancelPreservesDisplayedRowsAndAppendsNoticeWithoutCompletion()
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task QE003_CancelDropsQueuedEventsAndPreservesDisplayedRows(bool dark)
     {
         var batch = 0;
+        using var paths = new TemporaryMessageSettings();
+        var acknowledge = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Action<BatchEvent>? post = null;
         var session = new FakeQuerySession
         {
             RunBatch = async (receive, token) =>
@@ -161,13 +170,19 @@ public partial class QueryDocumentTests
                     receive(new BatchEvent.RowCount(0, 1));
                     return new BatchResult(BatchOutcome.Succeeded, true);
                 }
-                await Task.Delay(Timeout.InfiniteTimeSpan, token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-                receive(new BatchEvent.Row(0, ["2"]));
-                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "late message"));
+                post = receive;
+                await acknowledge.Task;
+                Assert.True(token.IsCancellationRequested);
                 return new BatchResult(BatchOutcome.Canceled, true);
             }
         };
-        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        var window = new MainWindow(null, paths.Store)
+        {
+            Width = 1120,
+            Height = 730,
+            RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light,
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
         window.Show();
         try
         {
@@ -183,8 +198,20 @@ public partial class QueryDocumentTests
             Assert.Equal(1, grid.RowCount);
             Assert.Equal(["1"], grid.Store.Read(0));
             Assert.Equal("\n(1 row affected)\n\n", query.Output);
-            Assert.True(window.Commands["CancelQuery"].CanExecute(null));
-            window.Commands["CancelQuery"].Execute(null);
+            var (execute, cancel) = QueryExecutionMenu(window);
+            Assert.False(execute.Command!.CanExecute(null));
+            Assert.True(cancel.Command!.CanExecute(null));
+            Assert.NotNull(post);
+            post(new BatchEvent.Row(0, ["2"]));
+            post(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "queued message"));
+            cancel.Command.Execute(null);
+            Update(window);
+            Assert.Equal("Cancelling query...", query.Status);
+            Assert.False(cancel.Command.CanExecute(null));
+            Assert.False(execute.Command.CanExecute(null));
+            Assert.Equal(1, grid.Store.Count);
+            Assert.DoesNotContain("queued message", query.Output, StringComparison.Ordinal);
+            acknowledge.SetResult();
             await execution.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Update(window);
 
@@ -195,8 +222,173 @@ public partial class QueryDocumentTests
             Assert.Equal(1, grid.RowCount);
             Assert.Equal(["1"], grid.Store.Read(0));
             Assert.Same(pane.MessagesTab, pane.Tabs.SelectedItem);
+            Assert.True(execute.Command.CanExecute(null));
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_Q11_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                Directory.CreateDirectory(captureDir);
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(Path.Combine(captureDir, dark ? "Q-11-dark.png" : "Q-11-light.png"),
+                    new PngBitmapEncoderOptions());
+            }
+        }
+        finally
+        {
+            acknowledge.TrySetResult();
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task QE003_QueuedCompletionCannotOverwriteCancellationOrClosedTab(bool close)
+    {
+        using var paths = new TemporaryMessageSettings();
+        Action<BatchEvent>? oldPost = null;
+        var session = new FakeQuerySession
+        {
+            OnExecute = post =>
+            {
+                string value = oldPost == null ? "old" : "new";
+                oldPost ??= post;
+                post(new BatchEvent.Columns(0, CustomerColumns));
+                post(new BatchEvent.Row(0, [value, value]));
+                post(new BatchEvent.Diagnostic(0, 0, 1, 1, null, value));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var query = State(tab);
+            tab.IsModified = false;
+            // The synchronous fake lets the provider finish before the dispatcher delivers any event.
+            var execution = query.ExecuteAsync();
+            Assert.True(execution.IsCompletedSuccessfully);
+            Assert.True(query.IsExecuting);
+            if (close)
+                window.Commands["CloseDocument"].Execute(null);
+            else
+                window.Commands["CancelQuery"].Execute(null);
+            Update(window);
+
+            Assert.Empty(Pane(tab).Grids);
+            if (close)
+            {
+                Assert.True(query.IsClosed);
+                Assert.True(session.Disposed);
+                Assert.Empty(query.Output);
+                Assert.NotEqual("Query executed successfully.", query.Status);
+                return;
+            }
+
+            Assert.Equal("Query canceled.", query.Status);
+            Assert.Equal("Query was canceled by user.\n", query.Output);
+            Assert.NotNull(oldPost);
+            // Queue a callback from the first execution before the next one takes ownership.
+            oldPost(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "stale message"));
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.Equal("Query executed successfully.", query.Status);
+            Assert.StartsWith("new\n", query.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("stale", query.Output, StringComparison.Ordinal);
+            var grid = Assert.Single(Pane(tab).Grids);
+            Assert.Equal(1, grid.RowCount);
+            Assert.Equal(["new", "new"], grid.Store.Read(0));
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE003_CancelMenuStopsSqlServerWaitAndSkipsRemainingBatches()
+    {
+        var password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL Server 2017 fixture and export MSSQL_SA_PASSWORD.");
+        var profile = new ConnectionProfile("127.0.0.1,15417", "sa") { TrustServerCertificate = true };
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await QuerySession.OpenAsync(profile.Server,
+            ct => SqlConnections.OpenAsync(profile, password!, ct), token, profile);
+        using var paths = new TemporaryMessageSettings();
+        var window = new MainWindow(null, paths.Store)
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var query = State(tab);
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text = """
+                RAISERROR ('waiting', 0, 1) WITH NOWAIT;
+                WAITFOR DELAY '00:01:00';
+                GO
+                PRINT 'should not execute';
+                """;
+            var (execute, cancel) = QueryExecutionMenu(window);
+            var execution = query.ExecuteAsync();
+            try
+            {
+                using var waiting = CancellationTokenSource.CreateLinkedTokenSource(token);
+                waiting.CancelAfter(TimeSpan.FromSeconds(5));
+                while (!query.Output.Contains("waiting", StringComparison.Ordinal))
+                    await Task.Delay(20, waiting.Token);
+                Assert.False(execute.Command!.CanExecute(null));
+                Assert.True(cancel.Command!.CanExecute(null));
+                var timer = Stopwatch.StartNew();
+                cancel.Command.Execute(null);
+                await execution.WaitAsync(TimeSpan.FromSeconds(5), token);
+                Update(window);
+                Assert.True(timer.Elapsed < TimeSpan.FromSeconds(5));
+                Assert.Equal("Query canceled.", query.Status);
+                Assert.Equal("waiting\nQuery was canceled by user.\n", query.Output);
+                Assert.Same(session, query.Session);
+            }
+            finally { await query.CloseAsync(); }
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task QE003_TimeoutShowsDiagnosticAndDropsUnusableSession(bool reusable)
+    {
+        using var paths = new TemporaryMessageSettings();
+        var session = new FakeQuerySession
+        {
+            RunBatch = (post, _) =>
+            {
+                post(new BatchEvent.Diagnostic(-2, 11, 0, 0, null, "Execution Timeout Expired."));
+                return Task.FromResult(new BatchResult(BatchOutcome.TimedOut, reusable));
+            }
+        };
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var query = State(tab);
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.Contains("Execution Timeout Expired.", query.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Query was canceled by user.", query.Output, StringComparison.Ordinal);
+            Assert.Equal(reusable ? "Query completed with errors." : "Disconnected.", query.Status);
+            Assert.Same(reusable ? session : null, query.Session);
+            Assert.Equal(!reusable, session.Disposed);
+        }
+        finally { window.Close(); }
+    }
+
+    private static (MenuItem Execute, MenuItem Cancel) QueryExecutionMenu(MainWindow window)
+    {
+        var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
+        var query = Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == "QueryMenu");
+        return (Assert.Single(query.Items.OfType<MenuItem>(), item => item.Name == "ExecuteQuery"),
+            Assert.Single(query.Items.OfType<MenuItem>(), item => item.Name == "CancelQuery"));
     }
 
     private sealed class TemporaryMessageSettings : IDisposable

@@ -13,7 +13,7 @@ public class BatchScriptRunnerTests
         var session = new FakeSession();
         var outcome = await BatchScriptRunner.RunAsync(session, BatchSplitter.Split("SELECT 1\nGO\nSELECT 2"),
             _ => { }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(BatchOutcome.Succeeded, outcome);
+        Assert.Equal(new BatchResult(BatchOutcome.Succeeded, true), outcome);
         Assert.Equal(["SELECT 1\n", "SELECT 2"], session.Sent);
     }
 
@@ -43,7 +43,7 @@ public class BatchScriptRunnerTests
         var outcome = await BatchScriptRunner.RunAsync(session,
             BatchSplitter.Split("SELECT 1\nGO\nPRINT 'a'\nSELEC 2\nGO\nSELECT 3"), events.Add, firstLine: 10,
             cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(BatchOutcome.Failed, outcome);
+        Assert.Equal(new BatchResult(BatchOutcome.Failed, true), outcome);
         Assert.Equal(3, session.Sent.Count);
         // Server line 2 of the batch starting on script line 3, run from editor line 10.
         Assert.Equal(13, Assert.Single(events.OfType<Diagnostic>()).Line);
@@ -51,6 +51,7 @@ public class BatchScriptRunnerTests
 
     [Theory]
     [InlineData(BatchOutcome.Canceled, true)]
+    [InlineData(BatchOutcome.Canceled, false)]
     [InlineData(BatchOutcome.ConnectionLost, false)]
     [InlineData(BatchOutcome.TimedOut, false)]
     public async Task CancelOrUnusableSessionStopsRemainingBatches(BatchOutcome first, bool reusable)
@@ -59,7 +60,7 @@ public class BatchScriptRunnerTests
         List<BatchEvent> events = [];
         var outcome = await BatchScriptRunner.RunAsync(session, BatchSplitter.Split("SELECT 1\nGO 2\nSELECT 2"),
             events.Add, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(first, outcome);
+        Assert.Equal(new BatchResult(first, reusable), outcome);
         Assert.Single(session.Sent);
         Assert.DoesNotContain(events, item => item is LoopEnd);
     }
@@ -73,7 +74,7 @@ public class BatchScriptRunnerTests
         };
         var outcome = await BatchScriptRunner.RunAsync(session, BatchSplitter.Split("WAITFOR DELAY '00:00:10'\nGO\nSELECT 2"),
             _ => { }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(BatchOutcome.TimedOut, outcome);
+        Assert.Equal(new BatchResult(BatchOutcome.TimedOut, true), outcome);
         Assert.Equal(2, session.Sent.Count);
     }
 
@@ -84,7 +85,7 @@ public class BatchScriptRunnerTests
         var session = new FakeSession { Respond = _ => { cancel.Cancel(); return (BatchOutcome.Succeeded, []); } };
         var outcome = await BatchScriptRunner.RunAsync(session, BatchSplitter.Split("SELECT 1\nGO\nSELECT 2"),
             _ => { }, cancellationToken: cancel.Token);
-        Assert.Equal(BatchOutcome.Canceled, outcome);
+        Assert.Equal(new BatchResult(BatchOutcome.Canceled, true), outcome);
         Assert.Single(session.Sent);
     }
 
