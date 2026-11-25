@@ -26,6 +26,7 @@ public static class SqlBatchExecutor
         Action<BatchEvent> receive, CancellationToken cancellationToken, bool parseOnly)
     {
         var sessionId = connection.ClientConnectionId;
+        var initialDatabase = connection.Database;
         using var command = connection.CreateCommand();
         command.CommandText = sql;
         int statement = 0;
@@ -151,6 +152,9 @@ public static class SqlBatchExecutor
             await connection.CloseAsync().ConfigureAwait(false);
             if (outcome is BatchOutcome.Succeeded or BatchOutcome.Failed) outcome = BatchOutcome.ConnectionLost;
         }
+        if (canReuse && !string.IsNullOrEmpty(connection.Database) &&
+            !string.Equals(connection.Database, initialDatabase, StringComparison.Ordinal))
+            Publish(new BatchEvent.DatabaseChanged(connection.Database));
         Publish(new BatchEvent.BatchEnd(outcome == BatchOutcome.Succeeded));
         return new BatchResult(outcome, canReuse);
     }
