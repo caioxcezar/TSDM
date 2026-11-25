@@ -46,6 +46,10 @@ public interface IQuerySession : IAsyncDisposable
     /// <summary>Applies session-scoped <c>SET</c> statements for this editor's Query Options (QE-008 §7, §9).</summary>
     Task ApplyOptionsAsync(string sql, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+    /// <summary>Creates a background metadata source using a separate connection with the same parameters
+    /// (QE-004 §7, §9), or <see langword="null"/> when unsupported.</summary>
+    IIntelliSenseMetadataSource? CreateMetadataSource() => null;
+
     Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
         CancellationToken cancellationToken = default);
 
@@ -195,6 +199,9 @@ public sealed class QuerySession : IQuerySession
         command.CommandText = sql;
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    public IIntelliSenseMetadataSource CreateMetadataSource() =>
+        new SqlIntelliSenseMetadataSource(_open, EngineMajorVersion);
 
     public Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
         CancellationToken cancellationToken = default) =>
