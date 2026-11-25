@@ -347,8 +347,9 @@ SELECT 2 AS after_wait;
 Screenshots: research/captures/G-Q6-CANCELLING.png, G-Q6-CANCELLED.png (local only)
 Cancelled with the toolbar stop button after 4 s (Alt+Break is the documented shortcut; the
 key could not be sent by the capture tool).
-- Status bar immediately after the click: red circle-x icon and `Query canceled.`; elapsed
-  `00:00:04`; `0 rows`. No intermediate "cancelling" text was seen.
+- G-Q6-CANCELLING shows a spinner and `Canceling query...` while cancellation is in progress.
+- G-Q6-CANCELLED shows the red circle-x icon and `Query canceled.` after cancellation finishes.
+  Both captures show `00:00:04` elapsed and `0 rows`.
 - Messages:
   ```
   Changed language setting to us_english.

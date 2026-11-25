@@ -207,11 +207,12 @@ public partial class QueryDocumentTests
             post(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "queued message"));
             cancel.Command.Execute(null);
             Update(window);
-            Assert.Equal("Cancelling query...", query.Status);
+            Assert.Equal("Canceling query...", query.Status);
             Assert.False(cancel.Command.CanExecute(null));
             Assert.False(execute.Command.CanExecute(null));
             Assert.Equal(1, grid.Store.Count);
             Assert.DoesNotContain("queued message", query.Output, StringComparison.Ordinal);
+            CaptureCancellationScreenshot(window, dark, "Q-11-canceling");
             acknowledge.SetResult();
             await execution.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Update(window);
@@ -224,15 +225,7 @@ public partial class QueryDocumentTests
             Assert.Equal(["1"], grid.Store.Read(0));
             Assert.Same(pane.MessagesTab, pane.Tabs.SelectedItem);
             Assert.True(execute.Command.CanExecute(null));
-            var captureDir = Environment.GetEnvironmentVariable("TSDM_Q11_CAPTURE_DIR");
-            if (!string.IsNullOrWhiteSpace(captureDir))
-            {
-                Directory.CreateDirectory(captureDir);
-                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
-                bitmap.Render(window);
-                bitmap.Save(Path.Combine(captureDir, dark ? "Q-11-dark.png" : "Q-11-light.png"),
-                    new PngBitmapEncoderOptions());
-            }
+            CaptureCancellationScreenshot(window, dark, "Q-11");
         }
         finally
         {
@@ -382,6 +375,8 @@ public partial class QueryDocumentTests
         paths.Store.Set(SettingsStore.ShowCompletionTime, false);
         Action<BatchEvent>? oldPost = null;
         CancellationToken oldToken = default;
+        var succeeded = new BatchResult(BatchOutcome.Succeeded, true);
+        var finishReplacement = new TaskCompletionSource<BatchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var session = new FakeQuerySession
         {
             RunBatch = (post, token) =>
@@ -391,16 +386,14 @@ public partial class QueryDocumentTests
                     oldPost = post;
                     oldToken = token;
                     post(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "old message"));
+                    return Task.FromResult(succeeded);
                 }
-                else
-                {
-                    post(new BatchEvent.Columns(0, CustomerColumns));
-                    post(new BatchEvent.Row(0, ["new", "new"]));
-                    oldPost(new BatchEvent.Row(0, ["stale", "stale"]));
-                    oldPost(new BatchEvent.Diagnostic(50000, 16, 1, 1, null, "stale error"));
-                    post(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "new message"));
-                }
-                return Task.FromResult(new BatchResult(BatchOutcome.Succeeded, true));
+                post(new BatchEvent.Columns(0, CustomerColumns));
+                post(new BatchEvent.Row(0, ["new", "new"]));
+                oldPost(new BatchEvent.Row(0, ["stale", "stale"]));
+                oldPost(new BatchEvent.Diagnostic(50000, 16, 1, 1, null, "stale error"));
+                post(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "new message"));
+                return finishReplacement.Task;
             }
         };
         var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
@@ -409,26 +402,47 @@ public partial class QueryDocumentTests
         {
             var tab = OpenSelect(window);
             var query = State(tab);
+            Func<Task>? oldCompletion = null;
+            var postCompletion = query.PostRunCompletion;
+            query.PostRunCompletion = complete =>
+            {
+                oldCompletion ??= complete;
+                postCompletion(complete);
+            };
             await query.ExecuteAsync();
             Update(window);
             Assert.Equal("Query executed successfully.", query.Status);
             Assert.Equal("old message\n", query.Output);
 
             Assert.NotNull(oldPost);
-            // Keep the completion event queued until the next run has started.
+            Assert.NotNull(oldCompletion);
             oldPost(new BatchEvent.BatchEnd(true));
-            await query.ExecuteAsync();
-            Update(window);
+            var replacement = query.ExecuteAsync();
+            Assert.Equal("Executing query...", query.Status);
+            // Replay the old run's actual status callback while the replacement is still running.
+            await Dispatcher.UIThread.InvokeAsync(oldCompletion);
 
             Assert.True(oldToken.CanBeCanceled);
             Assert.False(oldToken.IsCancellationRequested);
+            Assert.True(query.IsExecuting);
+            Assert.Equal("Executing query...", query.Status);
+            Assert.False(replacement.IsCompleted);
+
+            finishReplacement.SetResult(succeeded);
+            await replacement.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Update(window);
+            Assert.False(query.IsExecuting);
             Assert.Equal("Query executed successfully.", query.Status);
             Assert.Equal("new message\n", query.Output);
             var grid = Assert.Single(Pane(tab).Grids);
             Assert.Equal(1, grid.RowCount);
             Assert.Equal(["new", "new"], grid.Store.Read(0));
         }
-        finally { window.Close(); }
+        finally
+        {
+            finishReplacement.TrySetResult(succeeded);
+            window.Close();
+        }
     }
 
     [AvaloniaFact]
@@ -509,6 +523,18 @@ public partial class QueryDocumentTests
             Assert.Equal(!reusable, session.Disposed);
         }
         finally { window.Close(); }
+    }
+
+    private static void CaptureCancellationScreenshot(MainWindow window, bool dark, string fileName)
+    {
+        var captureDir = Environment.GetEnvironmentVariable("TSDM_Q11_CAPTURE_DIR");
+        if (string.IsNullOrWhiteSpace(captureDir))
+            return;
+        Directory.CreateDirectory(captureDir);
+        using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+        bitmap.Render(window);
+        var theme = dark ? "dark" : "light";
+        bitmap.Save(Path.Combine(captureDir, $"{fileName}-{theme}.png"), new PngBitmapEncoderOptions());
     }
 
     private static (MenuItem Execute, MenuItem Cancel) QueryExecutionMenu(MainWindow window)

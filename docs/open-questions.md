@@ -18,14 +18,14 @@ IDs are stable; never reuse one.
 | ID | Question | Why it matters |
 | --- | --- | --- |
 | OQ-021 | Table Designer behavior on Save: when re-creation is used and the post-save notifications. | DLG-008 §7. |
-| OQ-005 | Status texts not observed: `Connecting...`, cancel in progress, `Disconnected.`, save and chord messages. | SH-005, QE-003, QE-007. |
+| OQ-005 | Wording for connecting, disconnection, file save and keyboard chords. | SH-005, QE-003, QE-007. |
 
 ## Shell
 
 | ID | Spec | Question | Best guess in the spec | Why still open |
 | --- | --- | --- | --- | --- |
 | OQ-004 | SH-001 | Default window size, minimum size, default dock widths. | 1280×800, min 800×500, Object Explorer 300 px. | The reference restores the last size of an existing profile; a first-run size can only be seen on a fresh profile. Observed Object Explorer width ≈ 340 px at 1920 px. |
-| OQ-005 | SH-005, QE-003, QE-007 | Status texts other than those captured (`Ready`, `Connected. (1/1)`, `Executing query...`, `Query executed successfully.`, `Query completed with errors.`, `Query canceled.`). | Strings in QE-007 and SH-005. | No intermediate cancel text appeared; connecting, disconnection, file save and key chords were not exercised. |
+| OQ-005 | SH-005, QE-003, QE-007 | Wording for connecting, disconnection, file save and keyboard chords. G-Q6-CANCELLING confirms `Canceling query...`. | Strings in QE-007 and SH-005. | The capture pass did not exercise connecting, disconnection, file save or keyboard chords. |
 
 ## Object Explorer
 

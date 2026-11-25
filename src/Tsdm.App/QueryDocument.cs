@@ -77,6 +77,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     internal Func<Task<IStorageFolder?>> GetInitialFolder { get; set; } =
         () => Task.FromResult<IStorageFolder?>(null);
     internal Action<string>? FileSaved { get; set; }
+    internal Action<Func<Task>> PostRunCompletion { get; set; } =
+        static complete => Dispatcher.UIThread.Post(async () => await complete());
 
     internal TextFileFormat FileFormat => _format;
     internal string? FilePath => _filePath;
@@ -579,7 +581,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             result = new BatchResult(BatchOutcome.Failed, true);
         }
         // Posted after every event of this run, so the status is applied last.
-        Dispatcher.UIThread.Post(async () => await FinishRunAsync(run, execution, result));
+        PostRunCompletion(() => FinishRunAsync(run, execution, result));
     }
 
     private void CancelExecution()

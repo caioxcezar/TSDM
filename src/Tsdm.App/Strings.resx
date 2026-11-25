@@ -1955,7 +1955,7 @@
     <comment>Query status while a batch runs.</comment>
   </data>
   <data name="QueryCancellingStatus" xml:space="preserve">
-    <value>Cancelling query...</value>
+    <value>Canceling query...</value>
     <comment>Query status while waiting for cancellation to finish.</comment>
   </data>
   <data name="QuerySucceededStatus" xml:space="preserve">

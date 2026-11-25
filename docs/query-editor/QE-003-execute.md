@@ -80,9 +80,9 @@ The first three were captured in version 22.12 (G-Q1, G-Q4-ERRORS, G-Q6-CANCELLE
 
 ### Cancel (documented)
 1. Sends an attention/cancel request for the running batch. Remaining batches are not run.
-2. The status shows `Cancelling query...` † until the server acknowledges. The source notes that
-   some queries cannot stop immediately and that rollbacks can delay completion; the UI stays
-   responsive meanwhile and Cancel becomes disabled after the first press.
+2. The status shows `Canceling query...` until the server acknowledges (G-Q6-CANCELLING).
+   Some queries cannot stop immediately, and rollbacks can delay completion. The UI stays
+   responsive, and Cancel becomes disabled after the first press.
 3. Rows already displayed stay. Messages tab ends with `Query was canceled by user.` and has no
    completion-time line. In G-Q6-CANCELLED (`SELECT 1; WAITFOR DELAY …; SELECT 2;` cancelled
    during the wait) the first result set had not reached the client and no Results tab was shown;
