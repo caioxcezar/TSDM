@@ -729,4 +729,196 @@ public class ObjectExplorerSessionTests
                 """, _ => { }, CancellationToken.None);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE002_14_ProgrammabilityLoadsProceduresFunctionsAndParametersFromSqlServer(int port)
+    {
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(TestContext.Current.CancellationToken);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var database = $"TsdmO07_{suffix}";
+
+        try
+        {
+            await ExecuteOkAsync(query, $"CREATE DATABASE [{database}];");
+            await ExecuteOkAsync(query, $"""
+                USE [{database}];
+                EXEC(N'CREATE SCHEMA [Sales];');
+                EXEC(N'
+                    CREATE PROCEDURE dbo.GetCustomerOrders
+                        @CustomerId int,
+                        @From datetime = NULL,
+                        @Count int OUTPUT
+                    AS
+                    BEGIN
+                        SET @Count = 0;
+                    END;
+                ');
+                EXEC(N'
+                    CREATE PROCEDURE [Sales].AlphaProc
+                    AS
+                    BEGIN
+                        SELECT 1;
+                    END;
+                ');
+                EXEC(N'
+                    CREATE PROCEDURE dbo.MarkedSystemProc
+                    AS
+                    BEGIN
+                        SELECT 1;
+                    END;
+                ');
+                EXEC sys.sp_MS_marksystemobject N'dbo.MarkedSystemProc';
+                EXEC(N'
+                    CREATE FUNCTION dbo.CalcTotal
+                    (
+                        @Qty int,
+                        @UnitPrice decimal(9,4) = 1.0
+                    )
+                    RETURNS decimal(18,4)
+                    AS
+                    BEGIN
+                        RETURN @Qty * @UnitPrice;
+                    END;
+                ');
+                EXEC(N'
+                    CREATE FUNCTION dbo.GetItems(@Prefix nvarchar(50))
+                    RETURNS TABLE
+                    AS
+                    RETURN (SELECT @Prefix AS Name);
+                ');
+                EXEC(N'
+                    CREATE FUNCTION [Sales].AlphaTableFunc()
+                    RETURNS @t TABLE (Id int)
+                    AS
+                    BEGIN
+                        INSERT INTO @t VALUES (1);
+                        RETURN;
+                    END;
+                ');
+                """);
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var databases = root.Children[0];
+            await model.ExpandNodeAsync(databases);
+            var dbNode = Assert.Single(databases.Children, child => child.DatabaseName == database);
+            await model.ExpandNodeAsync(dbNode);
+
+            // Programmability child folders in OE-002 §4 order.
+            var programmability = Assert.Single(dbNode.Children, child => child.FolderKind == ObjectExplorerFolderKind.Programmability);
+            await model.ExpandNodeAsync(programmability);
+            Assert.Equal(
+                ["Stored Procedures", "Functions", "Database Triggers", "Types", "Sequences"],
+                programmability.Children.Select(child => child.Text));
+
+            // Stored Procedures: System Stored Procedures first, then user procedures A-Z.
+            var procsFolder = programmability.Children[0];
+            await model.ExpandNodeAsync(procsFolder);
+            Assert.Equal(
+                ["System Stored Procedures", "dbo.GetCustomerOrders", "Sales.AlphaProc"],
+                procsFolder.Children.Select(child => child.Text));
+            Assert.DoesNotContain(procsFolder.Children, child => child.Text == "dbo.MarkedSystemProc");
+
+            // System Stored Procedures contains both marked system procs and built-in sys.sp_* procs.
+            var systemProcsFolder = procsFolder.Children[0];
+            await model.ExpandNodeAsync(systemProcsFolder);
+            Assert.Contains(systemProcsFolder.Children, child => child.Text == "dbo.MarkedSystemProc");
+            var spWho = Assert.Single(systemProcsFolder.Children, child => child.Text == "sys.sp_who");
+            await model.ExpandNodeAsync(spWho);
+            var spWhoParams = Assert.Single(spWho.Children);
+            await model.ExpandNodeAsync(spWhoParams);
+            Assert.Contains(spWhoParams.Children, child => child.Text.StartsWith("@loginame (", StringComparison.Ordinal));
+            Assert.Equal("Returns integer", spWhoParams.Children[^1].Text);
+
+            // OE-002 #14: Procedure Parameters list each parameter in declaration order with type, direction, default, and Returns integer.
+            var getOrders = Assert.Single(procsFolder.Children, child => child.Text == "dbo.GetCustomerOrders");
+            Assert.Equal(ObjectExplorerNodeKind.StoredProcedure, getOrders.Kind);
+            await model.ExpandNodeAsync(getOrders);
+            var getOrdersParams = Assert.Single(getOrders.Children);
+            Assert.Equal("Parameters", getOrdersParams.Text);
+            await model.ExpandNodeAsync(getOrdersParams);
+            Assert.Equal(
+                [
+                    "@CustomerId (int, Input, No default)",
+                    "@From (datetime, Input, Default)",
+                    "@Count (int, Input/Output, No default)",
+                    "Returns integer"
+                ],
+                getOrdersParams.Children.Select(child => child.Text));
+            Assert.Equal(
+                [
+                    ObjectExplorerNodeKind.Parameter,
+                    ObjectExplorerNodeKind.Parameter,
+                    ObjectExplorerNodeKind.OutputParameter,
+                    ObjectExplorerNodeKind.ReturnValue
+                ],
+                getOrdersParams.Children.Select(child => child.Kind));
+
+            var alphaProc = Assert.Single(procsFolder.Children, child => child.Text == "Sales.AlphaProc");
+            await model.ExpandNodeAsync(alphaProc);
+            var alphaProcParams = Assert.Single(alphaProc.Children);
+            await model.ExpandNodeAsync(alphaProcParams);
+            Assert.Equal(["Returns integer"], alphaProcParams.Children.Select(child => child.Text));
+
+            // Functions subfolders in OE-002 §4 order.
+            var functionsFolder = programmability.Children[1];
+            await model.ExpandNodeAsync(functionsFolder);
+            Assert.Equal(
+                ["Table-valued Functions", "Scalar-valued Functions", "Aggregate Functions", "System Functions"],
+                functionsFolder.Children.Select(child => child.Text));
+
+            // Table-valued Functions: inline + multi-statement TVFs sorted A-Z.
+            var tvfFolder = functionsFolder.Children[0];
+            await model.ExpandNodeAsync(tvfFolder);
+            Assert.Equal(["dbo.GetItems", "Sales.AlphaTableFunc"], tvfFolder.Children.Select(child => child.Text));
+            Assert.All(tvfFolder.Children, child => Assert.Equal(ObjectExplorerNodeKind.TableValuedFunction, child.Kind));
+
+            var getItems = tvfFolder.Children[0];
+            await model.ExpandNodeAsync(getItems);
+            var getItemsParams = Assert.Single(getItems.Children);
+            await model.ExpandNodeAsync(getItemsParams);
+            Assert.Equal(["@Prefix (nvarchar(50), Input, No default)"], getItemsParams.Children.Select(child => child.Text));
+
+            var alphaTvf = tvfFolder.Children[1];
+            await model.ExpandNodeAsync(alphaTvf);
+            var alphaTvfParams = Assert.Single(alphaTvf.Children);
+            await model.ExpandNodeAsync(alphaTvfParams);
+            Assert.Empty(alphaTvfParams.Children);
+            Assert.False(alphaTvfParams.ShowExpander);
+
+            // Scalar-valued Functions: parameters + Returns <type> (OQ-010).
+            var scalarFolder = functionsFolder.Children[1];
+            await model.ExpandNodeAsync(scalarFolder);
+            var calcTotal = Assert.Single(scalarFolder.Children);
+            Assert.Equal("dbo.CalcTotal", calcTotal.Text);
+            Assert.Equal(ObjectExplorerNodeKind.ScalarFunction, calcTotal.Kind);
+            await model.ExpandNodeAsync(calcTotal);
+            var calcTotalParams = Assert.Single(calcTotal.Children);
+            await model.ExpandNodeAsync(calcTotalParams);
+            Assert.Equal(
+                [
+                    "@Qty (int, Input, No default)",
+                    "@UnitPrice (decimal(9,4), Input, Default)",
+                    "Returns decimal(18,4)"
+                ],
+                calcTotalParams.Children.Select(child => child.Text));
+            Assert.Equal(ObjectExplorerNodeKind.ReturnValue, calcTotalParams.Children[2].Kind);
+
+            // Empty Aggregate Functions folder completes cleanly and hides its expander.
+            var aggFolder = functionsFolder.Children[2];
+            await model.ExpandNodeAsync(aggFolder);
+            Assert.Empty(aggFolder.Children);
+            Assert.False(aggFolder.ShowExpander);
+        }
+        finally
+        {
+            await query.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+            await DropDatabaseQuietlyAsync(query, database);
+        }
+    }
 }

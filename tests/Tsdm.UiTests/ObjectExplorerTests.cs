@@ -7,6 +7,8 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
@@ -1143,6 +1145,157 @@ public class ObjectExplorerTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task OE002_14_ProgrammabilityRendersProceduresFunctionsAndParametersInTree()
+    {
+        DatabaseCatalogEntry[] catalog =
+        [
+            new("Sales", 5, "ONLINE", IsReadOnly: false, "MULTI_USER")
+        ];
+        StoredProcedureCatalogEntry[] procedures =
+        [
+            new("dbo", "GetCustomerOrders", 100, IsMsShipped: false),
+            new("sys", "sp_who", 101, IsMsShipped: true)
+        ];
+        FunctionCatalogEntry[] functions =
+        [
+            new("dbo", "CalcTotal", 200, "FN"),
+            new("dbo", "GetItems", 201, "IF")
+        ];
+        var parameters = new Dictionary<int, (ParameterCatalogEntry[], string?)>
+        {
+            [100] = (
+                [
+                    new("@CustomerId", 1, "int", null, 4, 10, 0, IsTypedXml: false, IsOutput: false, HasDefaultValue: false),
+                    new("@From", 2, "datetime", null, 8, 23, 3, IsTypedXml: false, IsOutput: false, HasDefaultValue: false),
+                    new("@Count", 3, "int", null, 4, 10, 0, IsTypedXml: false, IsOutput: true, HasDefaultValue: false)
+                ],
+                "CREATE PROCEDURE dbo.GetCustomerOrders @CustomerId int, @From datetime = NULL, @Count int OUTPUT AS SET @Count = 0;"),
+            [200] = (
+                [
+                    new("", 0, "decimal", null, 9, 18, 4, IsTypedXml: false, IsOutput: true, HasDefaultValue: false),
+                    new("@Qty", 1, "int", null, 4, 10, 0, IsTypedXml: false, IsOutput: false, HasDefaultValue: false)
+                ],
+                "CREATE FUNCTION dbo.CalcTotal(@Qty int) RETURNS decimal(18,4) AS BEGIN RETURN @Qty; END;"),
+            [201] = (
+                [
+                    new("@Prefix", 1, "nvarchar", null, 100, 0, 0, IsTypedXml: false, IsOutput: false, HasDefaultValue: false)
+                ],
+                null)
+        };
+
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                new DatabasesCatalogSession(
+                    profile,
+                    "16.0.4135",
+                    catalog,
+                    procedures: procedures,
+                    functions: functions,
+                    parameters: parameters))
+        };
+        window.Show();
+        try
+        {
+            Update(window);
+            var connectButton = FindButton(window, "ObjectExplorerConnect");
+            await ConnectViaButton(window, connectButton, "srv01", "sa", "secret");
+
+            var root = Assert.Single(window.Explorer.Roots);
+            var databases = root.Children[0];
+            await window.Explorer.ExpandNodeAsync(databases);
+            var sales = Assert.Single(databases.Children, child => child.DatabaseName == "Sales");
+            await window.Explorer.ExpandNodeAsync(sales);
+            var programmability = Assert.Single(sales.Children, child => child.FolderKind == ObjectExplorerFolderKind.Programmability);
+            await window.Explorer.ExpandNodeAsync(programmability);
+            Update(window);
+
+            Assert.Equal(
+                ["Stored Procedures", "Functions", "Database Triggers", "Types", "Sequences"],
+                programmability.Children.Select(child => child.Text));
+
+            var tree = FindTree(window);
+            tree.SelectedItem = programmability;
+            Update(window);
+            Assert.False(window.Explorer.CanFilter);
+
+            var procsFolder = programmability.Children[0];
+            tree.SelectedItem = procsFolder;
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+
+            await window.Explorer.ExpandNodeAsync(procsFolder);
+            var procNode = Assert.Single(procsFolder.Children, child => child.Text == "dbo.GetCustomerOrders");
+            await window.Explorer.ExpandNodeAsync(procNode);
+            var procParams = Assert.Single(procNode.Children);
+            await window.Explorer.ExpandNodeAsync(procParams);
+            Update(window);
+
+            Assert.Equal(
+                [
+                    "@CustomerId (int, Input, No default)",
+                    "@From (datetime, Input, Default)",
+                    "@Count (int, Input/Output, No default)",
+                    "Returns integer"
+                ],
+                procParams.Children.Select(child => child.Text));
+            Assert.NotNull(FindTreeItem(tree, procParams.Children[0]));
+            Assert.NotNull(FindTreeItem(tree, procParams.Children[3]));
+
+            var functionsFolder = programmability.Children[1];
+            tree.SelectedItem = functionsFolder;
+            Update(window);
+            Assert.False(window.Explorer.CanFilter);
+
+            await window.Explorer.ExpandNodeAsync(functionsFolder);
+            var scalarFolder = functionsFolder.Children[1];
+            tree.SelectedItem = scalarFolder;
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+
+            await window.Explorer.ExpandNodeAsync(scalarFolder);
+            var calcTotal = Assert.Single(scalarFolder.Children);
+            await window.Explorer.ExpandNodeAsync(calcTotal);
+            var scalarParams = Assert.Single(calcTotal.Children);
+            await window.Explorer.ExpandNodeAsync(scalarParams);
+            Update(window);
+
+            Assert.Equal(
+                ["@Qty (int, Input, No default)", "Returns decimal(18,4)"],
+                scalarParams.Children.Select(child => child.Text));
+            Assert.NotNull(FindTreeItem(tree, scalarParams.Children[1]));
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                Directory.CreateDirectory(captureDir);
+                window.Width = 960;
+                window.Height = 680;
+                var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+                if (host.Factory?.FindDockable(host.Layout!, item => item.Id == "explorerDock") is ToolDock explorerDock)
+                    explorerDock.Proportion = 0.50;
+                foreach (var (variant, fileName) in new[]
+                         {
+                             (ThemeVariant.Light, "O-07-light.png"),
+                             (ThemeVariant.Dark, "O-07-dark.png")
+                         })
+                {
+                    window.RequestedThemeVariant = variant;
+                    Update(window);
+                    Update(window);
+                    using var bitmap = new RenderTargetBitmap(new PixelSize(960, 680), new Vector(96, 96));
+                    bitmap.Render(window);
+                    bitmap.Save(Path.Combine(captureDir, fileName), new PngBitmapEncoderOptions());
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static Task ConnectViaButton(MainWindow window, Button button, string server, string login, string password) =>
         ConnectViaCommand(window, () => PressButton(window, button), server, login, password);
 
@@ -1480,6 +1633,9 @@ public class ObjectExplorerTests
         private readonly ServerLoginCatalogEntry[] _logins;
         private readonly ServerRoleCatalogEntry[] _serverRoles;
         private readonly CredentialCatalogEntry[] _credentials;
+        private readonly StoredProcedureCatalogEntry[] _procedures;
+        private readonly FunctionCatalogEntry[] _functions;
+        private readonly Dictionary<int, (ParameterCatalogEntry[] Entries, string? Definition)> _parameters;
         private readonly HashSet<string> _inaccessible;
         private int _nextSpid = 81;
 
@@ -1492,7 +1648,10 @@ public class ObjectExplorerTests
             ViewCatalogEntry[]? views = null,
             ServerLoginCatalogEntry[]? logins = null,
             ServerRoleCatalogEntry[]? serverRoles = null,
-            CredentialCatalogEntry[]? credentials = null)
+            CredentialCatalogEntry[]? credentials = null,
+            StoredProcedureCatalogEntry[]? procedures = null,
+            FunctionCatalogEntry[]? functions = null,
+            Dictionary<int, (ParameterCatalogEntry[] Entries, string? Definition)>? parameters = null)
         {
             Profile = profile;
             Facts = new ServerFacts(profile.Server, version, profile.Login, Database: "master");
@@ -1502,6 +1661,9 @@ public class ObjectExplorerTests
             _logins = logins ?? [];
             _serverRoles = serverRoles ?? [];
             _credentials = credentials ?? [];
+            _procedures = procedures ?? [];
+            _functions = functions ?? [];
+            _parameters = parameters ?? [];
             _inaccessible = new HashSet<string>(inaccessibleDatabases ?? [], StringComparer.OrdinalIgnoreCase);
         }
 
@@ -1554,6 +1716,27 @@ public class ObjectExplorerTests
                 ObjectExplorerFolderKind.Logins => ObjectExplorerServerSecurity.CreateLoginNodes(_logins),
                 ObjectExplorerFolderKind.ServerRoles => ObjectExplorerServerSecurity.CreateServerRoleNodes(_serverRoles),
                 ObjectExplorerFolderKind.Credentials => ObjectExplorerServerSecurity.CreateCredentialNodes(_credentials),
+                ObjectExplorerFolderKind.Programmability when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateProgrammabilityChildFolders(db),
+                ObjectExplorerFolderKind.Functions when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateFunctionsChildFolders(db),
+                ObjectExplorerFolderKind.StoredProcedures when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateStoredProceduresFolderChildren(db, _procedures),
+                ObjectExplorerFolderKind.SystemStoredProcedures when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateSystemStoredProcedureNodes(db, _procedures),
+                ObjectExplorerFolderKind.TableValuedFunctions when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateTableValuedFunctionNodes(db, _functions),
+                ObjectExplorerFolderKind.ScalarValuedFunctions when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateScalarValuedFunctionNodes(db, _functions),
+                ObjectExplorerFolderKind.AggregateFunctions when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateAggregateFunctionNodes(db, _functions),
+                ObjectExplorerFolderKind.StoredProcedure
+                    or ObjectExplorerFolderKind.TableValuedFunction
+                    or ObjectExplorerFolderKind.ScalarValuedFunction
+                    or ObjectExplorerFolderKind.AggregateFunction when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateRoutineChildFolders(db, node.SchemaName, node.ObjectName, node.ObjectId),
+                ObjectExplorerFolderKind.Parameters when node.ObjectId is { } id && _parameters.TryGetValue(id, out var paramData) =>
+                    ObjectExplorerProgrammability.CreateParameters(paramData.Entries, node.Parent?.FolderKind ?? ObjectExplorerFolderKind.None, paramData.Definition),
                 _ => []
             };
 
