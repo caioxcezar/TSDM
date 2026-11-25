@@ -19,6 +19,10 @@ public interface IServerSession : IObjectExplorerConnection
     /// and disposes the returned connection.</summary>
     Task<SqlConnection> OpenScriptingConnectionAsync(CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Scripting connection is not supported by this session.");
+
+    /// <summary>Opens a dedicated task dialog session for New Database (DLG-002 §7.1, DLG-005 §9).</summary>
+    Task<TaskDialogSession<INewDatabaseSession>> OpenNewDatabaseSessionAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("New Database session is not supported by this session.");
 }
 
 public sealed class ObjectExplorerSession : IServerSession
@@ -791,6 +795,16 @@ public sealed class ObjectExplorerSession : IServerSession
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         return _openQuery(cancellationToken);
+    }
+
+    public async Task<TaskDialogSession<INewDatabaseSession>> OpenNewDatabaseSessionAsync(CancellationToken cancellationToken = default)
+    {
+        // DLG-005 §7.1: New Database stays interactive and lets SQL Server report permission errors on OK.
+        var raw = await OpenTaskSessionAsync((_, _) => Task.FromResult(true), cancellationToken).ConfigureAwait(false);
+        return new TaskDialogSession<INewDatabaseSession>(
+            new SqlNewDatabaseSession(raw.Connection),
+            raw.Facts,
+            raw.CanAlter);
     }
 
     /// <summary>Opens a dedicated connection for one task dialog using the server's connection parameters.

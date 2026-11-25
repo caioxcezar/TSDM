@@ -1,0 +1,584 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
+using Avalonia.Data;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Tsdm.Core;
+
+namespace Tsdm.App;
+
+/// <summary>Builds the New Database task dialog (DLG-005) on top of <see cref="TaskDialogWindow{TSession}"/>.</summary>
+internal static class NewDatabaseDialog
+{
+    private static readonly Uri CreateDatabaseHelpUri =
+        new("https://learn.microsoft.com/sql/relational-databases/databases/create-a-database");
+
+    private static readonly Uri OptionsHelpUri =
+        new("https://learn.microsoft.com/sql/relational-databases/databases/database-properties-options-page");
+
+    private static readonly Uri FilegroupsHelpUri =
+        new("https://learn.microsoft.com/sql/relational-databases/databases/database-properties-filegroups-page");
+
+    public static TaskDialogWindow<INewDatabaseSession> Create(
+        Localizer language,
+        string server,
+        string login,
+        Func<CancellationToken, Task<TaskDialogSession<INewDatabaseSession>>> openSession,
+        Action<string>? onCreated = null)
+    {
+        var model = new NewDatabaseModel();
+        var generalPage = new NewDatabaseGeneralPage(language, model);
+
+        var workflow = new TaskDialogWorkflow<INewDatabaseSession>(
+            open: openSession,
+            apply: async (session, progress, cancellationToken) =>
+            {
+                var batches = model.BuildBatches();
+                progress.Report(10);
+                await session.CreateDatabaseAsync(batches, cancellationToken);
+                progress.Report(100);
+            },
+            hasChanges: () => model.HasChanges,
+            refresh: () => onCreated?.Invoke(model.DatabaseName.Trim()),
+            script: (_, cancellationToken) =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return Task.FromResult<string?>(model.BuildScript());
+            });
+
+        var pages = new TaskDialogPage<INewDatabaseSession>[]
+        {
+            new(
+                Title: language["NewDatabasePageGeneral"],
+                Content: generalPage,
+                Load: async (session, cancellationToken) =>
+                {
+                    var defaults = await session.LoadDefaultsAsync(cancellationToken);
+                    model.ApplyDefaults(defaults);
+                    generalPage.FocusDatabaseName();
+                },
+                Validate: () => generalPage.Validate(),
+                FocusInvalid: () => generalPage.FocusInvalidControl(),
+                HelpUri: CreateDatabaseHelpUri),
+            new(
+                Title: language["NewDatabasePageOptions"],
+                Content: CreatePlaceholderPage(language, "NewDatabaseOptionsPlaceholder"),
+                HelpUri: OptionsHelpUri),
+            new(
+                Title: language["NewDatabasePageFilegroups"],
+                Content: CreatePlaceholderPage(language, "NewDatabaseFilegroupsPlaceholder"),
+                HelpUri: FilegroupsHelpUri),
+            new(
+                Title: language["NewDatabasePageExtendedProperties"],
+                Content: CreatePlaceholderPage(language, "NewDatabaseExtendedPropertiesPlaceholder"),
+                HelpUri: CreateDatabaseHelpUri)
+        };
+
+        return new TaskDialogWindow<INewDatabaseSession>(
+            title: language["NewDatabaseTitle"],
+            server: server,
+            login: login,
+            pages: pages,
+            workflow: workflow,
+            helpUri: CreateDatabaseHelpUri);
+    }
+
+    private static Control CreatePlaceholderPage(Localizer language, string resourceKey)
+    {
+        var text = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(4)
+        };
+        text.Bind(TextBlock.TextProperty, LocExtension.Bind(language, resourceKey));
+        return text;
+    }
+}
+
+/// <summary>General page content for the New Database task dialog (DLG-005 §4, §5).</summary>
+internal sealed class NewDatabaseGeneralPage : Grid
+{
+    private const double LogicalNameWidth = 130;
+    private const double FileTypeWidth = 115;
+    private const double FilegroupWidth = 120;
+    private const double InitialSizeWidth = 110;
+    private const double AutogrowthWidth = 175;
+    private const double PathWidth = 190;
+    private const double FileNameWidth = 140;
+
+    private static readonly DatabaseFileType[] FileTypeChoices =
+    [
+        DatabaseFileType.Data,
+        DatabaseFileType.Log,
+        DatabaseFileType.FilestreamData
+    ];
+
+    private static readonly string[] FilegroupChoices = ["PRIMARY"];
+
+    private readonly Localizer _language;
+    private readonly NewDatabaseModel _model;
+    private readonly TextBox _nameBox;
+    private readonly TextBox _ownerBox;
+    private readonly ListBox _filesList;
+    private readonly Button _addButton;
+    private readonly Button _removeButton;
+    private NewDatabaseValidationError? _lastValidationError;
+
+    public NewDatabaseGeneralPage(Localizer language, NewDatabaseModel model)
+    {
+        _language = language;
+        _model = model;
+        Name = "NewDatabaseGeneralPage";
+        RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto");
+        RowSpacing = 8;
+
+        // Top fields: Database name, Owner, Use full-text indexing
+        var fields = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto"),
+            ColumnSpacing = 10,
+            RowSpacing = 8
+        };
+
+        var nameLabel = MakeLabel("NewDatabaseNameLabel");
+        _nameBox = new TextBox
+        {
+            Name = "NewDatabaseName",
+            MaxLength = NewDatabaseModel.MaxDatabaseNameLength,
+            Text = model.DatabaseName
+        };
+        _nameBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "NewDatabaseNameLabel"));
+        _nameBox.TextChanged += (_, _) => _model.DatabaseName = _nameBox.Text ?? string.Empty;
+
+        var ownerLabel = MakeLabel("NewDatabaseOwnerLabel");
+        _ownerBox = new TextBox
+        {
+            Name = "NewDatabaseOwner",
+            Text = model.Owner
+        };
+        _ownerBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "NewDatabaseOwnerLabel"));
+        _ownerBox.TextChanged += (_, _) => _model.Owner = _ownerBox.Text ?? string.Empty;
+
+        var fullTextCheck = new CheckBox
+        {
+            Name = "NewDatabaseFullText",
+            IsChecked = model.UseFullTextIndexing,
+            IsEnabled = false
+        };
+        fullTextCheck.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "NewDatabaseUseFullText"));
+        fullTextCheck.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "NewDatabaseUseFullText"));
+
+        AddToGrid(fields, nameLabel, 0, 0);
+        AddToGrid(fields, _nameBox, 0, 1);
+        AddToGrid(fields, ownerLabel, 1, 0);
+        AddToGrid(fields, _ownerBox, 1, 1);
+        Grid.SetRow(fullTextCheck, 2);
+        Grid.SetColumnSpan(fullTextCheck, 2);
+        fields.Children.Add(fullTextCheck);
+
+        AddRow(this, fields, 0);
+
+        var filesCaption = MakeLabel("NewDatabaseFilesLabel");
+        filesCaption.FontWeight = FontWeight.SemiBold;
+        AddRow(this, filesCaption, 1);
+
+        // Database files grid with column header bar + editable rows
+        var headerBar = BuildHeaderRow();
+        _filesList = new ListBox
+        {
+            Name = "NewDatabaseFilesList",
+            SelectionMode = SelectionMode.Single,
+            ItemsSource = model.Files,
+            ItemTemplate = new FuncDataTemplate<DatabaseFileRow>((row, _) => BuildFileRowControl(row))
+        };
+        _filesList.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "NewDatabaseFilesLabel"));
+        _filesList.SelectionChanged += (_, _) =>
+        {
+            _model.SelectedFile = _filesList.SelectedItem as DatabaseFileRow;
+        };
+
+        var tableGrid = new Grid
+        {
+            Name = "NewDatabaseFilesGrid",
+            RowDefinitions = new RowDefinitions("Auto,*")
+        };
+        AddRow(tableGrid, headerBar, 0);
+        AddRow(tableGrid, _filesList, 1);
+
+        var tableScroll = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = tableGrid
+        };
+
+        var tableBorder = new Border
+        {
+            BorderThickness = new Thickness(1),
+            Child = tableScroll
+        };
+        tableBorder.Bind(Border.BorderBrushProperty, new DynamicResourceExtension("BorderBrush"));
+        AddRow(this, tableBorder, 2);
+
+        // Add / Remove buttons
+        _addButton = new Button
+        {
+            Name = "NewDatabaseAddFile",
+            MinWidth = 80,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        _addButton.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "NewDatabaseAdd"));
+        _addButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "NewDatabaseAdd"));
+        _addButton.Click += (_, _) => AddFile();
+
+        _removeButton = new Button
+        {
+            Name = "NewDatabaseRemoveFile",
+            MinWidth = 80,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            IsEnabled = model.CanRemoveSelectedFile
+        };
+        _removeButton.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "NewDatabaseRemove"));
+        _removeButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "NewDatabaseRemove"));
+        _removeButton.Click += (_, _) => RemoveSelectedFile();
+
+        var buttonRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Children = { _addButton, _removeButton }
+        };
+        AddRow(this, buttonRow, 3);
+
+        // DLG-005 §8: Alt+A Add, Alt+R Remove
+        KeyDown += (_, args) =>
+        {
+            if (args.KeyModifiers != KeyModifiers.Alt)
+                return;
+            if (args.Key == Key.A)
+            {
+                AddFile();
+                args.Handled = true;
+            }
+            else if (args.Key == Key.R && _model.CanRemoveSelectedFile)
+            {
+                RemoveSelectedFile();
+                args.Handled = true;
+            }
+        };
+
+        _model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(NewDatabaseModel.SelectedFile) or nameof(NewDatabaseModel.CanRemoveSelectedFile))
+            {
+                _filesList.SelectedItem = _model.SelectedFile;
+                _removeButton.IsEnabled = _model.CanRemoveSelectedFile;
+            }
+        };
+
+        _filesList.SelectedItem = _model.SelectedFile;
+    }
+
+    public NewDatabaseModel Model => _model;
+
+    public void FocusDatabaseName()
+    {
+        Dispatcher.UIThread.Post(() => _nameBox.Focus(), DispatcherPriority.Loaded);
+    }
+
+    public string? Validate()
+    {
+        _lastValidationError = _model.Validate();
+        if (_lastValidationError is null)
+            return null;
+
+        return _lastValidationError.Kind switch
+        {
+            NewDatabaseValidationErrorKind.EmptyDatabaseName => _language["NewDatabaseValidationEmptyName"],
+            NewDatabaseValidationErrorKind.DatabaseNameTooLong => _language.Format(
+                "NewDatabaseValidationNameTooLong", NewDatabaseModel.MaxDatabaseNameLength),
+            NewDatabaseValidationErrorKind.EmptyLogicalName => _language["NewDatabaseValidationEmptyLogicalName"],
+            NewDatabaseValidationErrorKind.DuplicateLogicalName => _language.Format(
+                "NewDatabaseValidationDuplicateLogicalName", _lastValidationError.Detail ?? string.Empty),
+            NewDatabaseValidationErrorKind.InvalidInitialSize => _language.Format(
+                "NewDatabaseValidationInitialSize", _lastValidationError.MinSizeMb ?? 1),
+            NewDatabaseValidationErrorKind.EmptyPath => _language["NewDatabaseValidationEmptyPath"],
+            _ => _language["NewDatabaseValidationEmptyName"]
+        };
+    }
+
+    public void FocusInvalidControl()
+    {
+        if (_lastValidationError is { RowIndex: { } rowIndex } && rowIndex >= 0 && rowIndex < _model.Files.Count)
+        {
+            _model.SelectedFile = _model.Files[rowIndex];
+            _filesList.Focus();
+            return;
+        }
+
+        _nameBox.Focus();
+    }
+
+    private void AddFile()
+    {
+        var added = _model.AddFile();
+        _filesList.SelectedItem = added;
+    }
+
+    private void RemoveSelectedFile()
+    {
+        _model.RemoveSelectedFile();
+    }
+
+    private Border BuildHeaderRow()
+    {
+        var grid = CreateColumnsGrid();
+        grid.Margin = new Thickness(12, 4);
+
+        AddHeaderCell(grid, 0, "NewDatabaseColLogicalName");
+        AddHeaderCell(grid, 1, "NewDatabaseColFileType");
+        AddHeaderCell(grid, 2, "NewDatabaseColFilegroup");
+        AddHeaderCell(grid, 3, "NewDatabaseColInitialSize");
+        AddHeaderCell(grid, 4, "NewDatabaseColAutogrowth");
+        AddHeaderCell(grid, 5, "NewDatabaseColPath");
+        AddHeaderCell(grid, 6, "NewDatabaseColFileName");
+
+        var header = new Border
+        {
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Child = grid
+        };
+        header.Bind(BackgroundProperty, new DynamicResourceExtension("HeaderBrush"));
+        header.Bind(Border.BorderBrushProperty, new DynamicResourceExtension("BorderBrush"));
+        return header;
+    }
+
+    private Control BuildFileRowControl(DatabaseFileRow? row)
+    {
+        if (row is null)
+            return new Panel();
+
+        var grid = CreateColumnsGrid();
+
+        // 0: Logical Name
+        var logicalBox = new TextBox
+        {
+            Name = "FileLogicalName",
+            Text = row.LogicalName,
+            MinWidth = 0
+        };
+        logicalBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "NewDatabaseColLogicalName"));
+        var syncingLogical = false;
+        logicalBox.TextChanged += (_, _) =>
+        {
+            if (syncingLogical)
+                return;
+            row.LogicalName = logicalBox.Text ?? string.Empty;
+        };
+        logicalBox.GotFocus += (_, _) => _model.SelectedFile = row;
+
+        // 1: File Type
+        var fileTypeCombo = new ComboBox
+        {
+            Name = "FileType",
+            ItemsSource = FileTypeChoices,
+            SelectedItem = row.FileType,
+            IsEnabled = row.CanEditFileType,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemTemplate = new FuncDataTemplate<DatabaseFileType>((kind, _) =>
+                new TextBlock { Text = FormatFileType(kind) })
+        };
+        fileTypeCombo.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "NewDatabaseColFileType"));
+        fileTypeCombo.SelectionChanged += (_, _) =>
+        {
+            if (fileTypeCombo.SelectedItem is DatabaseFileType selected)
+                row.FileType = selected;
+        };
+        fileTypeCombo.GotFocus += (_, _) => _model.SelectedFile = row;
+
+        // 2: Filegroup
+        var filegroupCombo = new ComboBox
+        {
+            Name = "Filegroup",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            IsEnabled = row.CanEditFilegroup
+        };
+        filegroupCombo.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "NewDatabaseColFilegroup"));
+        void UpdateFilegroupControl()
+        {
+            filegroupCombo.IsEnabled = row.CanEditFilegroup;
+            if (row.CanEditFilegroup)
+            {
+                filegroupCombo.ItemsSource = FilegroupChoices;
+                filegroupCombo.SelectedItem = row.Filegroup ?? "PRIMARY";
+            }
+            else
+            {
+                var notApplicable = _language["NewDatabaseFilegroupNotApplicable"];
+                filegroupCombo.ItemsSource = new[] { notApplicable };
+                filegroupCombo.SelectedItem = notApplicable;
+            }
+        }
+        UpdateFilegroupControl();
+        filegroupCombo.SelectionChanged += (_, _) =>
+        {
+            if (row.CanEditFilegroup && filegroupCombo.SelectedItem is string fg)
+                row.Filegroup = fg;
+        };
+        filegroupCombo.GotFocus += (_, _) => _model.SelectedFile = row;
+
+        // 3: Initial Size (MB)
+        var sizeBox = new NumericUpDown
+        {
+            Name = "FileInitialSize",
+            Minimum = row.MinInitialSizeMb,
+            Maximum = 16_777_216,
+            Increment = 1,
+            FormatString = "0",
+            ParsingNumberStyle = NumberStyles.Integer,
+            Value = row.InitialSizeMb,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        sizeBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "NewDatabaseColInitialSize"));
+        sizeBox.ValueChanged += (_, _) =>
+        {
+            if (sizeBox.Value is { } value)
+                row.InitialSizeMb = (int)value;
+        };
+        sizeBox.GotFocus += (_, _) => _model.SelectedFile = row;
+
+        // 4: Autogrowth / Maxsize
+        var autogrowthText = new TextBlock
+        {
+            Name = "FileAutogrowth",
+            Text = row.Autogrowth.FormatDisplay(key => _language[key]),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+
+        // 5: Path
+        var pathBox = new TextBox
+        {
+            Name = "FilePath",
+            Text = row.Path,
+            MinWidth = 0
+        };
+        pathBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "NewDatabaseColPath"));
+        var syncingPath = false;
+        pathBox.TextChanged += (_, _) =>
+        {
+            if (syncingPath)
+                return;
+            row.Path = pathBox.Text ?? string.Empty;
+        };
+        pathBox.GotFocus += (_, _) => _model.SelectedFile = row;
+
+        // 6: File Name
+        var fileNameBox = new TextBox
+        {
+            Name = "FileName",
+            Text = row.FileName,
+            PlaceholderText = row.PlaceholderFileName,
+            MinWidth = 0
+        };
+        fileNameBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "NewDatabaseColFileName"));
+        fileNameBox.TextChanged += (_, _) => row.FileName = fileNameBox.Text ?? string.Empty;
+        fileNameBox.GotFocus += (_, _) => _model.SelectedFile = row;
+
+        row.PropertyChanged += (_, args) =>
+        {
+            switch (args.PropertyName)
+            {
+                case nameof(DatabaseFileRow.LogicalName):
+                    if (!string.Equals(logicalBox.Text, row.LogicalName, StringComparison.Ordinal))
+                    {
+                        syncingLogical = true;
+                        logicalBox.Text = row.LogicalName;
+                        syncingLogical = false;
+                    }
+                    break;
+                case nameof(DatabaseFileRow.PlaceholderFileName):
+                    fileNameBox.PlaceholderText = row.PlaceholderFileName;
+                    break;
+                case nameof(DatabaseFileRow.CanEditFilegroup):
+                case nameof(DatabaseFileRow.Filegroup):
+                    UpdateFilegroupControl();
+                    break;
+                case nameof(DatabaseFileRow.Path):
+                    if (!string.Equals(pathBox.Text, row.Path, StringComparison.Ordinal))
+                    {
+                        syncingPath = true;
+                        pathBox.Text = row.Path;
+                        syncingPath = false;
+                    }
+                    break;
+                case nameof(DatabaseFileRow.Autogrowth):
+                case nameof(DatabaseFileRow.AutogrowthDisplay):
+                    autogrowthText.Text = row.Autogrowth.FormatDisplay(key => _language[key]);
+                    break;
+            }
+        };
+
+        AddToGrid(grid, logicalBox, 0, 0);
+        AddToGrid(grid, fileTypeCombo, 0, 1);
+        AddToGrid(grid, filegroupCombo, 0, 2);
+        AddToGrid(grid, sizeBox, 0, 3);
+        AddToGrid(grid, autogrowthText, 0, 4);
+        AddToGrid(grid, pathBox, 0, 5);
+        AddToGrid(grid, fileNameBox, 0, 6);
+
+        return grid;
+    }
+
+    private string FormatFileType(DatabaseFileType fileType) => fileType switch
+    {
+        DatabaseFileType.Data => _language["NewDatabaseFileTypeData"],
+        DatabaseFileType.Log => _language["NewDatabaseFileTypeLog"],
+        DatabaseFileType.FilestreamData => _language["NewDatabaseFileTypeFilestream"],
+        _ => fileType.ToString()
+    };
+
+    private static Grid CreateColumnsGrid() => new()
+    {
+        ColumnDefinitions = new ColumnDefinitions(
+            $"{LogicalNameWidth},{FileTypeWidth},{FilegroupWidth},{InitialSizeWidth},{AutogrowthWidth},{PathWidth},{FileNameWidth}"),
+        ColumnSpacing = 6
+    };
+
+    private void AddHeaderCell(Grid grid, int column, string resourceKey)
+    {
+        var text = MakeLabel(resourceKey);
+        text.FontWeight = FontWeight.SemiBold;
+        text.TextTrimming = TextTrimming.CharacterEllipsis;
+        AddToGrid(grid, text, 0, column);
+    }
+
+    private TextBlock MakeLabel(string resourceKey)
+    {
+        var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        label.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, resourceKey));
+        return label;
+    }
+
+    private static void AddRow(Grid grid, Control control, int row)
+    {
+        Grid.SetRow(control, row);
+        grid.Children.Add(control);
+    }
+
+    private static void AddToGrid(Grid grid, Control control, int row, int column)
+    {
+        Grid.SetRow(control, row);
+        Grid.SetColumn(control, column);
+        grid.Children.Add(control);
+    }
+}
