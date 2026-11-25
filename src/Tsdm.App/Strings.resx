@@ -1722,6 +1722,70 @@
     <value>Go To Line</value>
     <comment>Title of the Go To Line dialog in the query editor (QE-002).</comment>
   </data>
+  <data name="EditorMarginName" xml:space="preserve">
+    <value>Query editor margin bar</value>
+    <comment>Accessible name of the strip below the query text.</comment>
+  </data>
+  <data name="EditorMarginZoom" xml:space="preserve">
+    <value>Editor zoom</value>
+    <comment>Accessible name of the editor zoom menu.</comment>
+  </data>
+  <data name="EditorMarginIssuesUnavailable" xml:space="preserve">
+    <value>Analysis unavailable</value>
+    <comment>Query margin status when issue analysis is unavailable.</comment>
+  </data>
+  <data name="EditorMarginScroll" xml:space="preserve">
+    <value>Scroll query editor horizontally</value>
+    <comment>Accessible name of the query margin scroll bar.</comment>
+  </data>
+  <data name="EditorMarginCaret" xml:space="preserve">
+    <value>Ln: {0}  Ch: {1}</value>
+    <comment>Query caret position, with the line in {0} and character column in {1}.</comment>
+  </data>
+  <data name="EditorMarginSelection" xml:space="preserve">
+    <value>({0} chars, {1} lines)</value>
+    <comment>Query selection size, with the character count in {0} and selected line count in {1}.</comment>
+  </data>
+  <data name="EditorMarginSpaces" xml:space="preserve">
+    <value>SPC</value>
+    <comment>Compact query margin label for space indentation.</comment>
+  </data>
+  <data name="EditorMarginTabs" xml:space="preserve">
+    <value>TABS</value>
+    <comment>Compact query margin label for tab indentation.</comment>
+  </data>
+  <data name="EditorMarginLineEnding" xml:space="preserve">
+    <value>Change line endings</value>
+    <comment>Accessible name and tooltip of the query margin line-ending menu.</comment>
+  </data>
+  <data name="EditorMarginMixed" xml:space="preserve">
+    <value>MIXED</value>
+    <comment>Compact query margin label for a file with more than one kind of line ending.</comment>
+  </data>
+  <data name="EditorMarginCr" xml:space="preserve">
+    <value>CR</value>
+    <comment>Query margin label for carriage-return line endings.</comment>
+  </data>
+  <data name="EditorMarginConvertCrLf" xml:space="preserve">
+    <value>Convert to CRLF</value>
+    <comment>Query margin menu command to write carriage return and line feed on save.</comment>
+  </data>
+  <data name="EditorMarginConvertLf" xml:space="preserve">
+    <value>Convert to LF</value>
+    <comment>Query margin menu command to write line feed on save.</comment>
+  </data>
+  <data name="EditorMarginUtf8" xml:space="preserve">
+    <value>UTF-8</value>
+    <comment>Compact query margin label for UTF-8 with no byte order mark.</comment>
+  </data>
+  <data name="EditorMarginUtf8Bom" xml:space="preserve">
+    <value>UTF-8 with BOM</value>
+    <comment>Compact query margin label for UTF-8 with a byte order mark.</comment>
+  </data>
+  <data name="EditorMarginWindows1252" xml:space="preserve">
+    <value>Windows 1252</value>
+    <comment>Compact query margin label for the Windows 1252 code page.</comment>
+  </data>
   <data name="GoToLinePrompt" xml:space="preserve">
     <value>Line number (1 - {0}):</value>
     <comment>Label for the 1-based line number text box in the Go To Line dialog (QE-002). {0} is the maximum line number in the document.</comment>

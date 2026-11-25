@@ -38,9 +38,12 @@ screenshots (`screenshot_20261116_004745.png`, `…004803.png`, `color-theme-opt
 | Horizontal scrollbar | — | Hidden when word wrap is on (documented). |
 | Caret | `Ln: <n>  Ch: <n>` | 1-based line and character. Double-click opens Go To Line. |
 | Selection | `(<chars> chars, <lines> lines)` | Shown only while text is selected. |
-| Whitespace | `TABS` or `SPC` | Indentation style detected for the document. |
-| Line endings | `CRLF`, `LF`, or `MIXED` | Detected style; click offers Convert to CRLF / LF (TSDM addition). |
+| Whitespace | `TABS` or `SPC` | Use the first indented nonblank line, or the editor's tab option when the document has no indentation. |
+| Line endings | `CRLF`, `LF`, `CR`, or `MIXED` | Shows the detected file format or the chosen save format. Click offers Convert to CRLF / LF on the next save (TSDM addition). |
 | Encoding | e.g. `UTF-8`, `Windows 1252` | Click opens Advanced Save Options (QE-001). |
+
+The issues cell displays `Analysis unavailable` until Q-35 supplies issue counts, navigation, and
+the Error List.
 
 ## 5. Controls
 

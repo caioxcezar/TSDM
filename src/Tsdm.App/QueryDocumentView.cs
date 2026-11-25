@@ -28,8 +28,11 @@ internal sealed class QueryDocumentView : Grid
     public QueryDocumentView(Localizer language, SettingsStore? settings = null)
     {
         _settings = settings ?? (Application.Current as DesktopApp)?.Settings;
-        Editor = new SqlEditor(language, _settings);
-        _editorThemeScope = new ThemeVariantScope { Child = Editor };
+        Editor = new SqlEditor(language, _settings, useMarginScrollBar: true);
+        MarginBar = new EditorMarginBar(language, Editor);
+        var editorPane = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { Editor, MarginBar } };
+        SetRow(MarginBar, 1);
+        _editorThemeScope = new ThemeVariantScope { Child = editorPane };
         ApplyEditorAppearance();
         if (_settings != null)
         {
@@ -120,6 +123,7 @@ internal sealed class QueryDocumentView : Grid
     }
 
     public SqlEditor Editor { get; }
+    public EditorMarginBar MarginBar { get; }
     public GridSplitter Splitter { get; }
     public ResultsPane ResultsPane { get; }
     public MessageEditor Output => ResultsPane.Messages;

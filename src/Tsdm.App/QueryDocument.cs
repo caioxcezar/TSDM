@@ -149,14 +149,17 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         _queryShortcuts = QueryShortcutCatalog.Snapshot(settings);
         commands.Register("SaveDocument", async () => await SaveAsync());
         commands.Register("SaveDocumentAs", async () => await SaveAsync(saveAs: true));
-        commands.Register("AdvancedSaveOptions", async () => await ShowAdvancedSaveOptionsAsync(), () => !IsSaving && !IsClosed);
-        commands.Register("CrLf", () => ApplyFormat(TextEncodingCatalog.Apply(_format, _format.Encoding, LineEndingOption.CrLf)));
-        commands.Register("Lf", () => ApplyFormat(TextEncodingCatalog.Apply(_format, _format.Encoding, LineEndingOption.Lf)));
+        commands.Register("AdvancedSaveOptions", async () => await ShowAdvancedSaveOptionsAsync(), CanChangeFormat);
+        commands.Register("CrLf", () => ApplyFormat(TextEncodingCatalog.Apply(_format, _format.Encoding, LineEndingOption.CrLf)),
+            CanChangeFormat);
+        commands.Register("Lf", () => ApplyFormat(TextEncodingCatalog.Apply(_format, _format.Encoding, LineEndingOption.Lf)),
+            CanChangeFormat);
         commands.Register("Utf8Bom", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf8Bom }));
         commands.Register("Utf8", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf8 }));
         commands.Register("Utf16Le", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf16Le }));
         commands.Register("Utf16Be", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf16Be }));
         commands.Register("Windows1252", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Windows1252 }));
+        view.MarginBar.BindFileCommands(registry);
         commands.Register("ConnectQuery", async () => await ConnectFromMenuAsync(),
             () => Session == null && !IsExecuting && !_preparing && !IsClosed);
         commands.Register("DisconnectQuery", async () => await DisconnectAsync(),
@@ -895,7 +898,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     {
         _file = file;
         _filePath = file.TryGetLocalPath();
-        _format = decoded.Format;
+        SetFileFormat(decoded.Format);
         _savedFormat = _format;
         editor.Text = decoded.Text;
         _savedText = editor.Text;
@@ -922,7 +925,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
     internal async Task<bool> ShowAdvancedSaveOptionsAsync()
     {
-        if (IsSaving || IsClosed)
+        if (!CanChangeFormat())
             return false;
         var result = await new AdvancedSaveOptionsDialog(language, _format)
             .ShowDialog<AdvancedSaveOptionsResult?>(owner);
@@ -958,7 +961,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                 return false;
             }
 
-            _format = decoded.Format;
+            SetFileFormat(decoded.Format);
             _savedFormat = _format;
             editor.Text = decoded.Text;
             _savedText = editor.Text;
@@ -982,6 +985,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         if (IsSaving)
             return false;
         IsSaving = true;
+        _refreshCommands();
         var selfWriteStarted = false;
         string? writtenPath = _filePath;
         try
@@ -1006,12 +1010,13 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             }
 
             var text = editor.Text;
-            var preserveLineEndings = _format.HasMixedLineEndings
+            var format = _format;
+            var preserveLineEndings = format.HasMixedLineEndings
                 && string.Equals(text, _savedText, StringComparison.Ordinal);
             _fileWatcher.BeginSelfWrite();
             selfWriteStarted = true;
             await using (var stream = await file.OpenWriteAsync())
-                await TextFileCodec.WriteAsync(stream, text, _format, preserveLineEndings);
+                await TextFileCodec.WriteAsync(stream, text, format, preserveLineEndings);
 
             _file = file;
             _filePath = file.TryGetLocalPath();
@@ -1019,13 +1024,14 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             if (_filePath != null)
                 FileSaved?.Invoke(_filePath);
             _savedText = text;
-            _savedFormat = _format;
+            _savedFormat = format with { HasMixedLineEndings = preserveLineEndings };
+            if (_format == format)
+                SetFileFormat(_savedFormat);
             editor.ChangeBar.MarkSaved();
             UpdateFileMetadata();
             UpdateTitle();
             UpdateModified();
             (owner as MainWindow)?.Status.ShowItemsSaved();
-            _refreshCommands();
             return !tab.IsModified;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1039,14 +1045,29 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             if (selfWriteStarted)
                 _fileWatcher.EndSelfWrite(writtenPath);
             IsSaving = false;
+            _refreshCommands();
         }
     }
 
     private void ApplyFormat(TextFileFormat nextFormat)
     {
-        _format = nextFormat;
+        if (!CanChangeFormat())
+            return;
+
+        SetFileFormat(nextFormat);
         UpdateModified();
         _refreshCommands();
+    }
+
+    private bool CanChangeFormat() => !IsSaving && !IsClosed;
+
+    private void SetFileFormat(TextFileFormat format)
+    {
+        if (_format == format)
+            return;
+
+        _format = format;
+        view.MarginBar.SetFileFormat(format);
     }
 
     private void UpdateFileMetadata()
