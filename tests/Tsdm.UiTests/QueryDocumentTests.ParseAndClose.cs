@@ -166,6 +166,118 @@ public partial class QueryDocumentTests
         finally { window.Close(); }
     }
 
+    [AvaloniaTheory]
+    [InlineData("No")]
+    [InlineData("Yes")]
+    public async Task QE001_CloseWhileExecutingPromptsBeforeCancelingUnderDefaultSettings(string choice)
+    {
+        var started = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        var cancelRequested = false;
+        var session = new FakeQuerySession
+        {
+            RunBatch = async (_, token) =>
+            {
+                started.TrySetResult();
+                try
+                {
+                    await release.Task.WaitAsync(token);
+                    return new BatchResult(BatchOutcome.Succeeded, true);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    cancelRequested = true;
+                    return new BatchResult(BatchOutcome.Canceled, true);
+                }
+            }
+        };
+        var window = new MainWindow
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var tab = OpenQuery(window, dock);
+            var query = State(tab);
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text = "WAITFOR DELAY '00:01:00';";
+            window.Commands["ExecuteQuery"].Execute(null);
+            await started.Task;
+            Assert.True(query.IsExecuting);
+
+            window.Commands["CloseDocument"].Execute(null);
+            await WaitUntilAsync(window, () => window.OwnedWindows.Any(child => child.Name == "CancelExecutingQueryDialog"));
+            var prompt = Assert.Single(window.OwnedWindows, child => child.Name == "CancelExecutingQueryDialog");
+            Assert.False(cancelRequested);
+            Assert.True(query.IsExecuting);
+            Assert.Same(tab, Assert.Single(dock.VisibleDockables!));
+
+            Click(Find<Button>(prompt, choice));
+            if (choice == "No")
+            {
+                await WaitUntilAsync(window, () => !query.IsPreparing);
+                Assert.False(cancelRequested);
+                Assert.True(query.IsExecuting);
+                Assert.Same(tab, Assert.Single(dock.VisibleDockables!));
+                Assert.False(session.Disposed);
+                Assert.Equal(0, session.TransactionChecks);
+                release.SetResult();
+                await WaitUntilAsync(window, () => !query.IsExecuting);
+            }
+            else
+            {
+                await WaitUntilAsync(window, () => window.OwnedWindows.OfType<SaveChangesDialog>().Any());
+                ClickDialogButton(Assert.Single(window.OwnedWindows.OfType<SaveChangesDialog>()), "DontSave");
+                await WaitUntilAsync(window, () => dock.VisibleDockables!.Count == 0);
+                Assert.True(cancelRequested);
+                Assert.Empty(dock.VisibleDockables!);
+                Assert.True(session.Disposed);
+                Assert.Equal(1, session.TransactionChecks);
+            }
+        }
+        finally
+        {
+            release.TrySetResult();
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Cancel", false)]
+    [InlineData("Yes", true)]
+    public async Task QE001_CloseWithUnavailableTransactionCountPromptsInsteadOfSkipping(string choice, bool commit)
+    {
+        var session = new FakeQuerySession { OpenTransactions = null };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var tab = OpenQuery(window, dock);
+            var query = State(tab);
+            window.Commands["CloseDocument"].Execute(null);
+            await WaitUntilAsync(window, () => window.OwnedWindows.Any(child => child.Name == "UncommittedTransactionsDialog"));
+            var prompt = Assert.Single(window.OwnedWindows, child => child.Name == "UncommittedTransactionsDialog");
+            Assert.Equal(1, session.TransactionChecks);
+            Click(Find<Button>(prompt, choice));
+            await WaitUntilAsync(window, () => !query.IsPreparing);
+
+            Assert.Equal(commit, session.Committed);
+            if (choice == "Cancel")
+            {
+                Assert.Same(tab, Assert.Single(dock.VisibleDockables!));
+                Assert.False(session.Disposed);
+            }
+            else
+            {
+                Assert.Empty(dock.VisibleDockables!);
+                Assert.True(session.Disposed);
+            }
+        }
+        finally { window.Close(); }
+    }
+
     private static void CaptureQ12(Window window, bool dark, string scenario)
     {
         var directory = Environment.GetEnvironmentVariable("TSDM_Q12_CAPTURE_DIR");

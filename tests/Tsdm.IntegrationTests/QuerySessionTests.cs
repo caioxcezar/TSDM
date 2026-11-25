@@ -126,4 +126,35 @@ public class QuerySessionTests
         Assert.Equal(BatchOutcome.Succeeded, count.Outcome);
         Assert.Equal(commit ? "1" : "0", Assert.Single(Assert.Single(output.OfType<BatchEvent.Row>()).Cells));
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE001_NoExecReportsUnavailableTransactionCountAndCommitStillPersists(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var observer = await Open(port);
+        var table = $"##TsdmNoExecClose_{Guid.NewGuid():N}";
+        var create = await observer.ExecuteAsync($"CREATE TABLE {table} (id int);", _ => { }, ct);
+        Assert.Equal(BatchOutcome.Succeeded, create.Outcome);
+
+        await using (var editor = await observer.OpenSiblingAsync(ct))
+        {
+            var begin = await editor.ExecuteAsync($"BEGIN TRAN; INSERT INTO {table} VALUES (1);", _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, begin.Outcome);
+            var noExec = await editor.ExecuteAsync("SET NOEXEC ON;", _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, noExec.Outcome);
+
+            Assert.Null(await editor.GetOpenTransactionCountAsync(ct));
+
+            await editor.CommitTransactionsAsync(ct);
+            Assert.Equal(0, await editor.GetOpenTransactionCountAsync(ct));
+        }
+
+        List<BatchEvent> output = [];
+        var count = await observer.ExecuteAsync($"SELECT COUNT(*) FROM {table};", output.Add, ct);
+        Assert.Equal(BatchOutcome.Succeeded, count.Outcome);
+        Assert.Equal("1", Assert.Single(Assert.Single(output.OfType<BatchEvent.Row>()).Cells));
+    }
 }

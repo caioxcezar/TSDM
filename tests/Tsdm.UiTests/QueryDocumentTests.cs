@@ -61,7 +61,10 @@ public partial class QueryDocumentTests
             window.Commands["ExecuteQuery"].Execute(null);
             Assert.True(closed.IsExecuting);
             window.Commands["CloseDocument"].Execute(null);
-            Update(window);
+            await WaitUntilAsync(window, () => window.OwnedWindows.Any(child => child.Name == "CancelExecutingQueryDialog"));
+            var cancelPrompt = Assert.Single(window.OwnedWindows, child => child.Name == "CancelExecutingQueryDialog");
+            Click(Find<Button>(cancelPrompt, "Yes"));
+            await WaitUntilAsync(window, () => dock.VisibleDockables!.Count == 0);
             Assert.Empty(dock.VisibleDockables!);
 
             var openTab = OpenQuery(window, dock);
@@ -544,7 +547,7 @@ public partial class QueryDocumentTests
         public string? LastSql { get; private set; }
         public List<string> Sent { get; } = [];
         public bool Disposed { get; private set; }
-        public int OpenTransactions { get; set; }
+        public int? OpenTransactions { get; set; } = 0;
         public int TransactionChecks { get; private set; }
         public bool Committed { get; private set; }
         public Task Executed => _executed.Task;
@@ -572,7 +575,7 @@ public partial class QueryDocumentTests
             int firstLine = 1, CancellationToken cancellationToken = default) =>
             RunParse!(batches, receive, firstLine, cancellationToken);
 
-        public Task<int> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default)
+        public Task<int?> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default)
         {
             TransactionChecks++;
             return Task.FromResult(OpenTransactions);

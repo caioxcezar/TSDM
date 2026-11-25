@@ -494,8 +494,8 @@ public class QueryConnectionTests
                 Profile = Profile
             });
 
-        public Task<int> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(OpenTransactionCount);
+        public Task<int?> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<int?>(OpenTransactionCount);
 
         public Task CommitTransactionsAsync(CancellationToken cancellationToken = default)
         {

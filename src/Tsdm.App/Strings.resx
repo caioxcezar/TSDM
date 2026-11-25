@@ -2902,6 +2902,18 @@
     <value>Could not commit the uncommitted transactions.</value>
     <comment>Error heading when COMMIT TRANSACTION fails before disconnecting (QE-005 §7).</comment>
   </data>
+  <data name="CloseExecutingQueryPrompt" xml:space="preserve">
+    <value>The query is currently executing. Do you want to cancel the query?</value>
+    <comment>Confirmation shown when closing a query editor tab while a query is executing (QE-001 §7 Closing 4).</comment>
+  </data>
+  <data name="CloseExecutingQueryYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Cancels the executing query and continues closing the tab (QE-001 §7 Closing 4).</comment>
+  </data>
+  <data name="CloseExecutingQueryNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Keeps the tab open and leaves the query executing (QE-001 §7 Closing 4).</comment>
+  </data>
   <data name="FontsColorsShowSettingsFor" xml:space="preserve">
     <value>Show settings for:</value>
     <comment>Category drop-down label in Options -&gt; Environment -&gt; Fonts and Colors (DLG-010 §5).</comment>

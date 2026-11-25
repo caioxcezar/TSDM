@@ -340,7 +340,7 @@ public partial class QueryDocumentTests
             Assert.True(execution.IsCompletedSuccessfully);
             Assert.True(query.IsExecuting);
             if (close)
-                window.Commands["CloseDocument"].Execute(null);
+                await query.CloseAsync();
             else
                 window.Commands["CancelQuery"].Execute(null);
             Update(window);

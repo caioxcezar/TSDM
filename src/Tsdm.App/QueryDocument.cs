@@ -91,7 +91,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         && (_file != null || (settings?.Get(SettingsStore.PromptToSaveUnsavedQueries)
             ?? SettingsStore.PromptToSaveUnsavedQueries.DefaultValue));
 
-    internal bool RequiresCloseConfirmation => RequiresSavePrompt || Session != null && CheckOpenTransactions;
+    internal bool RequiresCloseConfirmation => IsExecuting || RequiresSavePrompt || Session != null && CheckOpenTransactions;
 
     private bool CheckOpenTransactions => settings?.Get(SettingsStore.CheckOpenTransactionsOnClose)
         ?? SettingsStore.CheckOpenTransactionsOnClose.DefaultValue;
@@ -469,7 +469,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         if (!CheckOpenTransactions)
             return true;
 
-        int openCount;
+        int? openCount;
         try
         {
             openCount = await current.GetOpenTransactionCountAsync();
@@ -480,7 +480,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             return true;
         }
 
-        if (openCount <= 0)
+        if (openCount is <= 0)
             return true;
 
         var choice = await PromptUncommittedTransactionsAsync();
@@ -1153,12 +1153,70 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         tab.SetValue(MainWindow.DocumentTooltipProperty, _filePath);
     }
 
+    private Task<bool> PromptCancelExecutingQueryAsync()
+    {
+        var message = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        message.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "CloseExecutingQueryPrompt"));
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 8
+        };
+        var dialog = new Window
+        {
+            Name = "CancelExecutingQueryDialog",
+            Width = 440,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(16),
+                Spacing = 16,
+                Children = { message, actions }
+            }
+        };
+        dialog.Bind(Window.TitleProperty, LocExtension.Bind(language, "ProductName"));
+        dialog.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "CloseExecutingQueryPrompt"));
+
+        var yes = AddButton("Yes", "CloseExecutingQueryYes", true);
+        yes.IsDefault = true;
+        yes.Classes.Add("accent");
+        AddButton("No", "CloseExecutingQueryNo", false).IsCancel = true;
+
+        return dialog.ShowDialog<bool>(owner);
+
+        Button AddButton(string name, string key, bool choice)
+        {
+            var button = new Button
+            {
+                Name = name,
+                MinWidth = 80,
+                HorizontalContentAlignment = HorizontalAlignment.Center
+            };
+            button.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, key));
+            button.Click += (_, _) => dialog.Close(choice);
+            actions.Children.Add(button);
+            return button;
+        }
+    }
+
     internal async Task<bool> ConfirmCloseAsync()
     {
         _preparing = true;
         _refreshCommands();
         try
         {
+            if (IsExecuting)
+            {
+                if (!await PromptCancelExecutingQueryAsync())
+                    return false;
+                if (IsExecuting)
+                    CancelExecution();
+            }
+
             if (RequiresSavePrompt)
             {
                 var choice = await new SaveChangesDialog(language, [language.Format("ModifiedDocumentName", FileName)])
@@ -1170,10 +1228,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             if (CheckOpenTransactions && Session != null)
             {
                 if (IsExecuting)
-                {
-                    CancelExecution();
                     await _running;
-                }
                 if (!IsClosed && Session is { } current)
                     return await ResolveOpenTransactionsAsync(current);
             }

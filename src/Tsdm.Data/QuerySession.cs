@@ -25,8 +25,9 @@ public interface IQuerySession : IAsyncDisposable
     /// <summary>Opens another session with the same connection parameters and current database.</summary>
     Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Returns the session's current <c>@@TRANCOUNT</c> (QE-005 §9).</summary>
-    Task<int> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+    /// <summary>Returns the session's current <c>@@TRANCOUNT</c>, or <see langword="null"/> when
+    /// the server did not return a count (for example under <c>SET NOEXEC ON</c>) (QE-005 §9).</summary>
+    Task<int?> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default) => Task.FromResult<int?>(0);
 
     /// <summary>Commits all open transactions on this session until <c>@@TRANCOUNT</c> is zero (QE-001 §9).</summary>
     Task CommitTransactionsAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -43,7 +44,7 @@ public interface IQuerySession : IAsyncDisposable
 public sealed class QuerySession : IQuerySession
 {
     internal const string OpenTransactionCountSql = "SELECT @@TRANCOUNT;";
-    internal const string CommitOpenTransactionsSql = "WHILE @@TRANCOUNT > 0 COMMIT TRANSACTION;";
+    internal const string CommitOpenTransactionsSql = "SET PARSEONLY OFF; SET NOEXEC OFF; WHILE @@TRANCOUNT > 0 COMMIT TRANSACTION;";
 
     private readonly Func<CancellationToken, Task<SqlConnection>> _open;
     private readonly SqlConnection _connection;
@@ -126,12 +127,12 @@ public sealed class QuerySession : IQuerySession
         }, cancellationToken, siblingProfile).ConfigureAwait(false);
     }
 
-    public async Task<int> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default)
+    public async Task<int?> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default)
     {
         await using var command = _connection.CreateCommand();
         command.CommandText = OpenTransactionCountSql;
         var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-        return result is null or DBNull ? 0 : Convert.ToInt32(result, CultureInfo.InvariantCulture);
+        return result is null or DBNull ? null : Convert.ToInt32(result, CultureInfo.InvariantCulture);
     }
 
     public async Task CommitTransactionsAsync(CancellationToken cancellationToken = default)
