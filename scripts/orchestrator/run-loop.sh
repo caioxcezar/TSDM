@@ -1,16 +1,145 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+REPO_DIR="${REPO_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 cd "$REPO_DIR"
 
-LOCK_FILE="/tmp/tsdm-agy-orchestrator.lock"
-LOG_DIR="$REPO_DIR/.orchestrator/logs"
-MAX_CYCLES="${MAX_CYCLES:-5}"               # Limite de issues por execução
-MAX_CI_RETRIES="${MAX_CI_RETRIES:-2}"       # Tentativas de correção se o CI falhar
-AGENT_TIMEOUT="${AGENT_TIMEOUT:-45m}"       # Timeout do agente executor
-CI_FIX_TIMEOUT="${CI_FIX_TIMEOUT:-30m}"     # Timeout do agente de correção de CI
-REVIEWER_TIMEOUT="${REVIEWER_TIMEOUT:-15m}" # Timeout do agente revisor
+LOCK_FILE="${LOCK_FILE:-/tmp/tsdm-orchestrator.lock}"
+LOG_DIR="${LOG_DIR:-$REPO_DIR/.orchestrator/logs}"
+
+AGENT_CLI="${AGENT_CLI:-agy}"                         # CLI padrão: agy | codex | claude
+EXECUTOR_CLI="${EXECUTOR_CLI:-}"                      # Override opcional por papel
+CI_FIXER_CLI="${CI_FIXER_CLI:-}"                      # Override opcional por papel
+REVIEWER_CLI="${REVIEWER_CLI:-}"                      # Override opcional por papel
+BLOCKER_CHECKER_CLI="${BLOCKER_CHECKER_CLI:-}"        # Override opcional por papel
+
+MAX_CYCLES="${MAX_CYCLES:-5}"                         # Limite de issues por execução
+MAX_CI_RETRIES="${MAX_CI_RETRIES:-2}"                 # Tentativas de correção se o CI falhar
+MAX_PR_RETRIES="${MAX_PR_RETRIES:-2}"                 # Tentativas de correção de blockers do PR
+AGENT_TIMEOUT="${AGENT_TIMEOUT:-45m}"                 # Timeout do agente executor
+CI_FIX_TIMEOUT="${CI_FIX_TIMEOUT:-30m}"               # Timeout do agente de correção de CI
+REVIEWER_TIMEOUT="${REVIEWER_TIMEOUT:-15m}"           # Timeout do agente revisor
+BLOCKER_CHECK_TIMEOUT="${BLOCKER_CHECK_TIMEOUT:-30m}" # Timeout do agente validador/corretor de blockers
+CI_WAIT_SECONDS="${CI_WAIT_SECONDS:-10}"              # Espera antes de consultar checks do CI
+CYCLE_SLEEP_SECONDS="${CYCLE_SLEEP_SECONDS:-3}"       # Pausa entre ciclos
+
+usage() {
+  cat <<'EOF'
+Uso: run-loop.sh [OPÇÕES]
+
+Opções:
+  -a, --agent <agy|codex|claude>  Define o CLI de agente padrão (default: AGENT_CLI ou agy)
+      --max-cycles <n>            Máximo de issues por execução (default: MAX_CYCLES ou 5)
+      --max-ci-retries <n>        Máximo de tentativas de correção de CI (default: MAX_CI_RETRIES ou 2)
+      --max-pr-retries <n>        Máximo de tentativas de correção de blockers de PR (default: MAX_PR_RETRIES ou 2)
+  -h, --help                      Exibe esta ajuda
+
+Variáveis de ambiente suportadas:
+  AGENT_CLI            CLI padrão: agy | codex | claude (default: agy)
+  EXECUTOR_CLI         Override de CLI para o executor
+  CI_FIXER_CLI         Override de CLI para o ci-fixer
+  REVIEWER_CLI         Override de CLI para o reviewer
+  BLOCKER_CHECKER_CLI  Override de CLI para o blocker-checker
+  AGY_ARGS             Argumentos extras passados ao agy
+  CODEX_ARGS           Argumentos extras passados ao codex exec
+  CLAUDE_ARGS          Argumentos extras passados ao claude
+  MAX_CYCLES           Limite de ciclos (default: 5)
+  MAX_CI_RETRIES       Tentativas de correção de CI (default: 2)
+  MAX_PR_RETRIES       Tentativas de correção de blockers do PR (default: 2)
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -a|--agent)
+      if [[ $# -lt 2 ]]; then
+        echo "[ERRO] A opção $1 requer um valor (agy|codex|claude)." >&2
+        exit 1
+      fi
+      AGENT_CLI="$2"
+      shift 2
+      ;;
+    --max-cycles)
+      if [[ $# -lt 2 ]]; then
+        echo "[ERRO] A opção $1 requer um número inteiro." >&2
+        exit 1
+      fi
+      MAX_CYCLES="$2"
+      shift 2
+      ;;
+    --max-ci-retries)
+      if [[ $# -lt 2 ]]; then
+        echo "[ERRO] A opção $1 requer um número inteiro." >&2
+        exit 1
+      fi
+      MAX_CI_RETRIES="$2"
+      shift 2
+      ;;
+    --max-pr-retries)
+      if [[ $# -lt 2 ]]; then
+        echo "[ERRO] A opção $1 requer um número inteiro." >&2
+        exit 1
+      fi
+      MAX_PR_RETRIES="$2"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "[ERRO] Opção desconhecida: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+validate_non_negative_int() {
+  local name="$1"
+  local value="$2"
+  if [[ ! "$value" =~ ^[0-9]+$ ]]; then
+    echo "[ERRO] $name deve ser um número inteiro não negativo (recebido: '$value')." >&2
+    exit 1
+  fi
+}
+
+validate_cli() {
+  local cli="$1"
+  case "$cli" in
+    agy|codex|claude) ;;
+    *)
+      echo "[ERRO] Agente inválido: '$cli'. Valores suportados: agy, codex, claude." >&2
+      exit 1
+      ;;
+  esac
+
+  if ! command -v "$cli" >/dev/null 2>&1; then
+    echo "[ERRO] Binário '$cli' não encontrado no PATH." >&2
+    exit 1
+  fi
+}
+
+resolve_cli_for_role() {
+  local role="$1"
+  case "$role" in
+    executor)        echo "${EXECUTOR_CLI:-$AGENT_CLI}" ;;
+    ci-fixer)        echo "${CI_FIXER_CLI:-$AGENT_CLI}" ;;
+    reviewer)        echo "${REVIEWER_CLI:-$AGENT_CLI}" ;;
+    blocker-checker) echo "${BLOCKER_CHECKER_CLI:-$AGENT_CLI}" ;;
+    *)               echo "$AGENT_CLI" ;;
+  esac
+}
+
+validate_non_negative_int "MAX_CYCLES" "$MAX_CYCLES"
+validate_non_negative_int "MAX_CI_RETRIES" "$MAX_CI_RETRIES"
+validate_non_negative_int "MAX_PR_RETRIES" "$MAX_PR_RETRIES"
+
+validate_cli "$AGENT_CLI"
+[[ -n "$EXECUTOR_CLI" ]] && validate_cli "$EXECUTOR_CLI"
+[[ -n "$CI_FIXER_CLI" ]] && validate_cli "$CI_FIXER_CLI"
+[[ -n "$REVIEWER_CLI" ]] && validate_cli "$REVIEWER_CLI"
+[[ -n "$BLOCKER_CHECKER_CLI" ]] && validate_cli "$BLOCKER_CHECKER_CLI"
 
 mkdir -p "$LOG_DIR"
 
@@ -32,22 +161,55 @@ run_agent() {
   local prompt="$2"
   local log_file="$3"
   local timeout_dur="${4:-$AGENT_TIMEOUT}"
+  local cli
+  cli="$(resolve_cli_for_role "$role")"
 
-  echo "[$(date '+%H:%M:%S')] Iniciando agente ($role, timeout=$timeout_dur)..."
+  local -a cmd=()
+  case "$cli" in
+    agy)
+      cmd=(agy --dangerously-skip-permissions)
+      if [[ -n "${AGY_ARGS:-}" ]]; then
+        # shellcheck disable=SC2206
+        local -a extra_args=(${AGY_ARGS})
+        cmd+=("${extra_args[@]}")
+      fi
+      cmd+=(-p "$prompt")
+      ;;
+    codex)
+      cmd=(codex exec --approve-for-me)
+      if [[ -n "${CODEX_ARGS:-}" ]]; then
+        # shellcheck disable=SC2206
+        local -a extra_args=(${CODEX_ARGS})
+        cmd+=("${extra_args[@]}")
+      fi
+      cmd+=("$prompt")
+      ;;
+    claude)
+      cmd=(claude --permission-mode auto)
+      if [[ -n "${CLAUDE_ARGS:-}" ]]; then
+        # shellcheck disable=SC2206
+        local -a extra_args=(${CLAUDE_ARGS})
+        cmd+=("${extra_args[@]}")
+      fi
+      cmd+=(-p "$prompt")
+      ;;
+  esac
+
+  echo "[$(date '+%H:%M:%S')] Iniciando agente ($role via $cli, timeout=$timeout_dur)..."
   local exit_code=0
-  if timeout --kill-after=30s "$timeout_dur" agy -p "$prompt" 2>&1 | tee "$log_file"; then
+  if timeout --kill-after=30s "$timeout_dur" "${cmd[@]}" 2>&1 | tee "$log_file"; then
     exit_code=0
   else
     exit_code=${PIPESTATUS[0]}
   fi
 
   if [[ "$exit_code" -eq 124 || "$exit_code" -eq 137 ]]; then
-    echo "[$(date '+%H:%M:%S')] [AVISO] Agente ($role) atingiu o timeout ($timeout_dur) e foi encerrado (exit=$exit_code)."
-    return 0
+    echo "[$(date '+%H:%M:%S')] [AVISO] Agente ($role via $cli) atingiu o timeout ($timeout_dur) e foi encerrado (exit=$exit_code)."
+    return "$exit_code"
   fi
 
-  echo "[$(date '+%H:%M:%S')] Agente ($role) finalizado (exit=$exit_code)."
-  return $exit_code
+  echo "[$(date '+%H:%M:%S')] Agente ($role via $cli) finalizado (exit=$exit_code)."
+  return "$exit_code"
 }
 
 ensure_clean_main() {
@@ -58,6 +220,61 @@ ensure_clean_main() {
   git checkout main
   git pull --ff-only origin main
 }
+
+checkout_pr_branch() {
+  local pr_branch="$1"
+  git fetch origin "$pr_branch"
+  git checkout "$pr_branch"
+  git pull --ff-only origin "$pr_branch"
+}
+
+wait_and_fix_ci() {
+  local cycle="$1"
+  local pr_number="$2"
+  local phase_label="$3"
+  local attempt ci_exit pr_branch fix_log agent_exit
+
+  for ((attempt=1; attempt<=MAX_CI_RETRIES+1; attempt++)); do
+    echo "[$(date '+%H:%M:%S')] Aguardando registro e execução dos checks do CI para o PR #$pr_number ($phase_label, tentativa $attempt)..."
+    sleep "$CI_WAIT_SECONDS"
+
+    ci_exit=0
+    gh pr checks "$pr_number" --watch --fail-fast || ci_exit=$?
+
+    if [[ "$ci_exit" -eq 0 ]]; then
+      echo "[OK] Todos os checks do CI passaram no PR #$pr_number."
+      return 0
+    fi
+
+    echo "[FALHA CI] Checks falharam no PR #$pr_number (exit=$ci_exit)."
+
+    if (( attempt > MAX_CI_RETRIES )); then
+      echo "[PARADA] Limite de tentativas de correção do CI ($MAX_CI_RETRIES) atingido para o PR #$pr_number."
+      return 1
+    fi
+
+    pr_branch=$(gh pr view "$pr_number" --json headRefName --jq '.headRefName')
+    checkout_pr_branch "$pr_branch"
+
+    fix_log="$LOG_DIR/cycle-${cycle}-${phase_label}-ci-fix-pr-${pr_number}-attempt-${attempt}.log"
+    agent_exit=0
+    run_agent "ci-fixer" \
+      "CI failed on open PR #$pr_number (branch $pr_branch). Inspect the failing checks with 'gh pr checks $pr_number' and 'gh run view --log-failed', fix the root cause following docs/agent-workflow.md, run local verification, commit and push to $pr_branch, stop all background tasks, then exit immediately." \
+      "$fix_log" \
+      "$CI_FIX_TIMEOUT" || agent_exit=$?
+  done
+
+  return 1
+}
+
+parse_blocker_verdict() {
+  local log_file="$1"
+  grep -E '^[[:space:]]*(\*\*)?BLOCKER_CHECK_RESULT:[[:space:]]*(INVALID|FIXED)(\*\*)?[[:space:]]*$' "$log_file" \
+    | tail -n 1 \
+    | sed -E 's/.*BLOCKER_CHECK_RESULT:[[:space:]]*(INVALID|FIXED).*/\1/' || true
+}
+
+echo "[INFO] Orquestrador iniciado (AGENT_CLI=$AGENT_CLI, MAX_CYCLES=$MAX_CYCLES, MAX_CI_RETRIES=$MAX_CI_RETRIES, MAX_PR_RETRIES=$MAX_PR_RETRIES)."
 
 for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
   echo "=========================================="
@@ -78,10 +295,11 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
 
   if [[ -z "$EXISTING_PR" ]]; then
     EXEC_LOG="$LOG_DIR/cycle-${cycle}-executor.log"
+    EXEC_EXIT=0
     run_agent "executor" \
       "Read docs/agent-workflow.md and carry out the task it describes. Stop all background tasks before finishing. When finished and the PR is open, exit immediately." \
       "$EXEC_LOG" \
-      "$AGENT_TIMEOUT"
+      "$AGENT_TIMEOUT" || EXEC_EXIT=$?
   else
     echo "[INFO] PR #$EXISTING_PR já estava aberto. Retomando fluxo a partir dele."
   fi
@@ -90,68 +308,80 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
   PR_NUMBER=$(gh pr list --state open --limit 1 --json number --jq '.[0].number // empty')
   if [[ -z "$PR_NUMBER" ]]; then
     echo "[PARADA] O agente executor encerrou, mas nenhum PR aberto foi encontrado (possível bloqueio de milestone ou erro). Verifique $LOG_DIR."
-    break
+    exit 1
   fi
 
   # Loop de validação do CI + tentativa de autocorreção
-  ci_passed=false
-  for ((attempt=1; attempt<=MAX_CI_RETRIES+1; attempt++)); do
-    echo "[$(date '+%H:%M:%S')] Aguardando registro e execução dos checks do CI para o PR #$PR_NUMBER (tentativa $attempt)..."
-    sleep 10
-
-    CI_EXIT=0
-    gh pr checks "$PR_NUMBER" --watch --fail-fast || CI_EXIT=$?
-
-    if [[ "$CI_EXIT" -eq 0 ]]; then
-      echo "[OK] Todos os checks do CI passaram no PR #$PR_NUMBER."
-      ci_passed=true
-      break
-    fi
-
-    echo "[FALHA CI] Checks falharam no PR #$PR_NUMBER (exit=$CI_EXIT)."
-
-    if (( attempt > MAX_CI_RETRIES )); then
-      echo "[PARADA] Limite de tentativas de correção do CI ($MAX_CI_RETRIES) atingido para o PR #$PR_NUMBER."
-      break
-    fi
-
-    # Faz checkout na branch do PR para o agente corrigir a falha
-    PR_BRANCH=$(gh pr view "$PR_NUMBER" --json headRefName --jq '.headRefName')
-    git fetch origin "$PR_BRANCH"
-    git checkout "$PR_BRANCH"
-    git pull --ff-only origin "$PR_BRANCH"
-
-    FIX_LOG="$LOG_DIR/cycle-${cycle}-ci-fix-pr-${PR_NUMBER}-attempt-${attempt}.log"
-    run_agent "ci-fixer" \
-      "CI failed on open PR #$PR_NUMBER (branch $PR_BRANCH). Inspect the failing checks with 'gh pr checks $PR_NUMBER' and 'gh run view --log-failed', fix the root cause following docs/agent-workflow.md, run local verification, commit and push to $PR_BRANCH, stop all background tasks, then exit immediately." \
-      "$FIX_LOG" \
-      "$CI_FIX_TIMEOUT"
-  done
-
-  if [[ "$ci_passed" != true ]]; then
+  if ! wait_and_fix_ci "$cycle" "$PR_NUMBER" "initial"; then
     echo "[PARADA] PR #$PR_NUMBER permanece com CI falhando. Intervenção manual necessária."
-    break
+    exit 1
   fi
 
-  # Volta para main limpa antes de rodar o revisor
-  ensure_clean_main
+  # Loop de revisão do PR + validação/correção de blockers (MAX_PR_RETRIES)
+  pr_merged=false
+  for ((review_attempt=1; review_attempt<=MAX_PR_RETRIES+1; review_attempt++)); do
+    # Volta para main limpa antes de rodar o revisor
+    ensure_clean_main
 
-  # Inicia novo agente para revisar e aprovar/mergear o PR
-  REV_LOG="$LOG_DIR/cycle-${cycle}-reviewer-pr-${PR_NUMBER}.log"
-  run_agent "reviewer" \
-    "Read docs/agent-reviewer.md and carry out the review for PR #$PR_NUMBER. Stop all background tasks and exit immediately after posting the review/merge." \
-    "$REV_LOG" \
-    "$REVIEWER_TIMEOUT"
+    REV_LOG="$LOG_DIR/cycle-${cycle}-reviewer-pr-${PR_NUMBER}-attempt-${review_attempt}.log"
+    REV_EXIT=0
+    run_agent "reviewer" \
+      "Read docs/agent-reviewer.md and carry out the review for PR #$PR_NUMBER. Stop all background tasks and exit immediately after posting the review/merge." \
+      "$REV_LOG" \
+      "$REVIEWER_TIMEOUT" || REV_EXIT=$?
 
-  # Verifica se o PR foi realmente mergeado/fechado
-  STILL_OPEN=$(gh pr view "$PR_NUMBER" --json state --jq '.state')
-  if [[ "$STILL_OPEN" == "OPEN" ]]; then
-    echo "[PARADA] PR #$PR_NUMBER não foi aprovado/mergeado pelo revisor. Intervenção manual necessária."
-    break
+    # Verifica se o PR foi realmente mergeado/fechado
+    PR_STATE=$(gh pr view "$PR_NUMBER" --json state --jq '.state')
+    if [[ "$PR_STATE" != "OPEN" ]]; then
+      pr_merged=true
+      break
+    fi
+
+    echo "[AVISO] PR #$PR_NUMBER não foi aprovado/mergeado pelo revisor (tentativa $review_attempt de $((MAX_PR_RETRIES + 1)))."
+
+    if (( review_attempt > MAX_PR_RETRIES )); then
+      echo "[PARADA] Limite de tentativas de correção de blockers do PR ($MAX_PR_RETRIES) atingido para o PR #$PR_NUMBER. Intervenção manual necessária."
+      exit 1
+    fi
+
+    # Faz checkout na branch do PR e aciona o agente validador/corretor de blockers
+    PR_BRANCH=$(gh pr view "$PR_NUMBER" --json headRefName --jq '.headRefName')
+    checkout_pr_branch "$PR_BRANCH"
+
+    CHECK_LOG="$LOG_DIR/cycle-${cycle}-blocker-check-pr-${PR_NUMBER}-attempt-${review_attempt}.log"
+    CHECK_EXIT=0
+    run_agent "blocker-checker" \
+      "Read docs/agent-pr-blocker-checker.md and validate the reviewer's blockers on PR #$PR_NUMBER (branch $PR_BRANCH). Verify every blocker against specs, issue acceptance criteria, and actual code without guessing. If any blocker is invalid, post an evidence-based comment and finish with the invalid result sentinel without pushing changes. If valid, fix the issue, verify locally, commit and push to $PR_BRANCH, post a summary comment, and finish with the fixed result sentinel. Stop all background tasks before exiting." \
+      "$CHECK_LOG" \
+      "$BLOCKER_CHECK_TIMEOUT" || CHECK_EXIT=$?
+
+    BLOCKER_VERDICT="$(parse_blocker_verdict "$CHECK_LOG")"
+
+    if [[ "$BLOCKER_VERDICT" == "INVALID" ]]; then
+      echo "[PARADA] Blocker do PR #$PR_NUMBER considerado INVÁLIDO pelo agente validador. Encerrando para intervenção manual. Verifique $CHECK_LOG."
+      exit 2
+    fi
+
+    if [[ "$CHECK_EXIT" -ne 0 || "$BLOCKER_VERDICT" != "FIXED" ]]; then
+      echo "[PARADA] Agente validador de blocker para o PR #$PR_NUMBER encerrou sem confirmação de correção (exit=$CHECK_EXIT, verdict='${BLOCKER_VERDICT:-NONE}'). Encerrando para intervenção manual. Verifique $CHECK_LOG."
+      exit 1
+    fi
+
+    echo "[OK] Blocker do PR #$PR_NUMBER validado e corrigido (tentativa $review_attempt/$MAX_PR_RETRIES). Revalidando CI antes de nova revisão..."
+
+    if ! wait_and_fix_ci "$cycle" "$PR_NUMBER" "pr-fix-${review_attempt}"; then
+      echo "[PARADA] PR #$PR_NUMBER ficou com CI falhando após correção de blocker. Intervenção manual necessária."
+      exit 1
+    fi
+  done
+
+  if [[ "$pr_merged" != true ]]; then
+    echo "[PARADA] PR #$PR_NUMBER permanece aberto após revisões. Intervenção manual necessária."
+    exit 1
   fi
 
   echo "[OK] PR #$PR_NUMBER aprovado e mergeado. Preparando próximo ciclo..."
-  sleep 3
+  sleep "$CYCLE_SLEEP_SECONDS"
 done
 
 echo "Orquestração finalizada."
