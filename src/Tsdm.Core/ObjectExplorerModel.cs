@@ -113,7 +113,22 @@ public enum ObjectExplorerFolderKind
     Statistics,
     Logins,
     ServerRoles,
-    Credentials
+    Credentials,
+    StoredProcedures,
+    SystemStoredProcedures,
+    StoredProcedure,
+    Functions,
+    TableValuedFunctions,
+    ScalarValuedFunctions,
+    AggregateFunctions,
+    SystemFunctions,
+    TableValuedFunction,
+    ScalarValuedFunction,
+    AggregateFunction,
+    Parameters,
+    DatabaseTriggers,
+    Types,
+    Sequences
 }
 
 /// <summary>One node in the Object Explorer tree (OE-001, OE-002).</summary>
