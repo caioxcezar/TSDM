@@ -288,6 +288,29 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(toolbar);
 
+        // SH-004 control 3 / QE-005 §7: Available Databases selector on the SQL Editor toolbar row.
+        var databaseSelector = new AvailableDatabasesSelector(language);
+        databaseSelector.ReturnFocusToEditor = () =>
+        {
+            if (activeDocument is Document { Content: QueryDocumentView { Editor: var sqlEditor } })
+                sqlEditor.TextArea.Focus();
+        };
+        var sqlEditorBar = new Border
+        {
+            Name = "SqlEditorToolbarHost",
+            IsVisible = false,
+            Child = new StackPanel
+            {
+                Orientation = Avalonia.Layout.Orientation.Horizontal,
+                Spacing = 4,
+                Children = { databaseSelector }
+            }
+        };
+        sqlEditorBar.Classes.Add("sqlEditorToolbar");
+        sqlEditorBar.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "SqlEditorToolbar"));
+        DockPanel.SetDock(sqlEditorBar, Avalonia.Controls.Dock.Top);
+        shell.Children.Add(sqlEditorBar);
+
         // SH-005: the bar always exists so "Show status bar" can hide and show it immediately.
         var statusBar = new ShellStatusBar(language, Notifications);
         StatusBar = statusBar;
@@ -630,7 +653,11 @@ public sealed class MainWindow : Window
             if (activeDocument != null)
                 activeDocument.PropertyChanged -= DocumentTitleChanged;
             if (activeQuery != null)
+            {
                 activeQuery.DestinationChanged -= QueryDestinationChanged;
+                activeQuery.DatabaseSelectorRequested -= OpenDatabaseSelector;
+            }
+            databaseSelector.Bind(null);
         };
 
         if (settings != null)
@@ -1151,6 +1178,12 @@ public sealed class MainWindow : Window
 
         void QueryDestinationChanged(object? sender, EventArgs args) => menuBar.SyncQueryState();
 
+        void OpenDatabaseSelector(object? sender, EventArgs args)
+        {
+            if (sqlEditorBar.IsVisible)
+                databaseSelector.FocusAndOpen();
+        }
+
         void UpdateTitle()
         {
             var selected = documents?.ActiveDockable as AvaloniaObject;
@@ -1163,13 +1196,21 @@ public sealed class MainWindow : Window
                 if (activeDocument != null)
                     activeDocument.PropertyChanged -= DocumentTitleChanged;
                 if (activeQuery != null)
+                {
                     activeQuery.DestinationChanged -= QueryDestinationChanged;
+                    activeQuery.DatabaseSelectorRequested -= OpenDatabaseSelector;
+                }
                 activeDocument = selected;
                 activeQuery = (activeDocument as Document)?.GetValue(QueryDocument.StateProperty);
                 if (activeDocument != null)
                     activeDocument.PropertyChanged += DocumentTitleChanged;
                 if (activeQuery != null)
+                {
                     activeQuery.DestinationChanged += QueryDestinationChanged;
+                    activeQuery.DatabaseSelectorRequested += OpenDatabaseSelector;
+                }
+                sqlEditorBar.IsVisible = activeQuery != null;
+                databaseSelector.Bind(activeQuery);
             }
 
             UpdateMenu();

@@ -10,6 +10,8 @@ public abstract record BatchEvent
     public sealed record RowCount(int Statement, int Count) : BatchEvent;
     public sealed record Diagnostic(int Number, byte Severity, byte State, int Line,
         string? Procedure, string Text) : BatchEvent;
+    /// <summary>The session's current database changed during this batch (for example via <c>USE</c>).</summary>
+    public sealed record DatabaseChanged(string Database) : BatchEvent;
     public sealed record BatchEnd(bool Success) : BatchEvent;
     /// <summary>Before the first run of a <c>GO n</c> batch.</summary>
     public sealed record LoopStart(int Count) : BatchEvent;

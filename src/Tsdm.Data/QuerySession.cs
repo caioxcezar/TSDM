@@ -32,6 +32,14 @@ public interface IQuerySession : IAsyncDisposable
     /// <summary>Commits all open transactions on this session until <c>@@TRANCOUNT</c> is zero (QE-001 §9).</summary>
     Task CommitTransactionsAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+    /// <summary>Lists accessible, online databases on this session's server (QE-005 §9, SH-004 §9).</summary>
+    Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>>(string.IsNullOrEmpty(Database) ? [] : [Database]);
+
+    /// <summary>Switches the session's current database via <c>USE [&lt;name&gt;];</c> (QE-005 §7, §9).</summary>
+    Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
         CancellationToken cancellationToken = default);
 
@@ -45,6 +53,14 @@ public sealed class QuerySession : IQuerySession
 {
     internal const string OpenTransactionCountSql = "SELECT @@TRANCOUNT;";
     internal const string CommitOpenTransactionsSql = "SET PARSEONLY OFF; SET NOEXEC OFF; WHILE @@TRANCOUNT > 0 COMMIT TRANSACTION;";
+    internal const string ListDatabasesSql =
+        "SELECT name FROM sys.databases WHERE HAS_DBACCESS(name) = 1 AND state = 0 ORDER BY name;";
+
+    internal static string BuildUseDatabaseSql(string database)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(database);
+        return $"USE [{database.Replace("]", "]]", StringComparison.Ordinal)}];";
+    }
 
     private readonly Func<CancellationToken, Task<SqlConnection>> _open;
     private readonly SqlConnection _connection;
@@ -139,6 +155,27 @@ public sealed class QuerySession : IQuerySession
     {
         await using var command = _connection.CreateCommand();
         command.CommandText = CommitOpenTransactionsSql;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default)
+    {
+        await using var command = _connection.CreateCommand();
+        command.CommandText = ListDatabasesSql;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        List<string> databases = [];
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (!reader.IsDBNull(0))
+                databases.Add(reader.GetString(0));
+        }
+        return AvailableDatabaseList.Normalize(databases, Database);
+    }
+
+    public async Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken = default)
+    {
+        await using var command = _connection.CreateCommand();
+        command.CommandText = BuildUseDatabaseSql(database);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 

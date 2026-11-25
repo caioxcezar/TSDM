@@ -4258,4 +4258,16 @@
     <value>Could not reload the file from disk.</value>
     <comment>Error message when reloading an externally modified file fails (QE-001).</comment>
   </data>
+  <data name="AvailableDatabases" xml:space="preserve">
+    <value>Available Databases</value>
+    <comment>Tooltip and accessible name for the SQL Editor toolbar database selector (SH-004, QE-005).</comment>
+  </data>
+  <data name="ChangeDatabaseFailed" xml:space="preserve">
+    <value>Could not change the database.</value>
+    <comment>Error dialog heading when switching databases from the Available Databases selector fails (QE-005).</comment>
+  </data>
+  <data name="ListDatabasesFailed" xml:space="preserve">
+    <value>Could not load the list of available databases.</value>
+    <comment>Error dialog heading when fetching available databases from the server fails (QE-005).</comment>
+  </data>
 </root>

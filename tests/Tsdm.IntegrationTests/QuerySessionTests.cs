@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Tsdm.Core;
 using Tsdm.Data;
 using Xunit;
@@ -156,5 +157,101 @@ public class QuerySessionTests
         var count = await observer.ExecuteAsync($"SELECT COUNT(*) FROM {table};", output.Add, ct);
         Assert.Equal(BatchOutcome.Succeeded, count.Outcome);
         Assert.Equal("1", Assert.Single(Assert.Single(output.OfType<BatchEvent.Row>()).Cells));
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE005_3_ListDatabasesAndChangeDatabaseConfirmedBySelectDbName(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+
+        var databases = await session.ListDatabasesAsync(ct);
+        Assert.Contains("master", databases);
+        Assert.Contains("msdb", databases);
+        Assert.Contains("tempdb", databases);
+        Assert.Equal(AvailableDatabaseList.Normalize(databases, session.Database), databases);
+
+        await session.ChangeDatabaseAsync("msdb", ct);
+        Assert.Equal("msdb", session.Database);
+
+        List<BatchEvent> output = [];
+        var check = await session.ExecuteAsync("SELECT DB_NAME();", output.Add, ct);
+        Assert.Equal(BatchOutcome.Succeeded, check.Outcome);
+        Assert.Equal("msdb", Assert.Single(Assert.Single(output.OfType<BatchEvent.Row>()).Cells));
+
+        await session.ChangeDatabaseAsync("tempdb", ct);
+        Assert.Equal("tempdb", session.Database);
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE005_4_QE003_13_ExecuteUseMsdbAndUseTempdbEmitDatabaseChanged(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+
+        List<BatchEvent> msdbEvents = [];
+        var msdbResult = await session.ExecuteAsync("USE msdb;", msdbEvents.Add, ct);
+        Assert.Equal(BatchOutcome.Succeeded, msdbResult.Outcome);
+        Assert.Equal("msdb", session.Database);
+        Assert.Contains(msdbEvents, e => e is BatchEvent.DatabaseChanged { Database: "msdb" });
+
+        List<BatchEvent> tempdbEvents = [];
+        var tempdbResult = await session.ExecuteAsync("USE tempdb;", tempdbEvents.Add, ct);
+        Assert.Equal(BatchOutcome.Succeeded, tempdbResult.Outcome);
+        Assert.Equal("tempdb", session.Database);
+        Assert.Contains(tempdbEvents, e => e is BatchEvent.DatabaseChanged { Database: "tempdb" });
+    }
+
+    [Fact]
+    public async Task QE005_5_ChangeDatabaseToInaccessibleDatabaseThrowsSqlExceptionAndKeepsCurrentDatabase()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        string? saPassword = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(saPassword), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var dbName = $"TsdmDenied_{suffix}";
+        var loginName = $"tsdm_limited_{suffix}";
+        var loginPassword = $"Tsdm!{suffix}Aa1";
+
+        await using var admin = await Open(15422);
+        try
+        {
+            var setup = await admin.ExecuteAsync($"""
+                CREATE DATABASE [{dbName}];
+                CREATE LOGIN [{loginName}] WITH PASSWORD = '{loginPassword}', CHECK_POLICY = OFF;
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, setup.Outcome);
+
+            var limitedProfile = new ConnectionProfile("127.0.0.1,15422", loginName) { TrustServerCertificate = true };
+            await using var limited = await QuerySession.OpenAsync("fixture",
+                token => SqlConnections.OpenAsync(limitedProfile, loginPassword, token), ct, limitedProfile);
+
+            Assert.Equal("master", limited.Database);
+            var available = await limited.ListDatabasesAsync(ct);
+            Assert.DoesNotContain(dbName, available);
+
+            var ex = await Assert.ThrowsAsync<SqlException>(() => limited.ChangeDatabaseAsync(dbName, ct));
+            Assert.Equal(916, ex.Number);
+            Assert.Equal("master", limited.Database);
+        }
+        finally
+        {
+            await admin.ExecuteAsync($"""
+                IF EXISTS (SELECT 1 FROM sys.server_principals WHERE name = '{loginName}')
+                    DROP LOGIN [{loginName}];
+                IF DB_ID('{dbName}') IS NOT NULL
+                BEGIN
+                    ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                    DROP DATABASE [{dbName}];
+                END
+                """, _ => { }, CancellationToken.None);
+        }
     }
 }
