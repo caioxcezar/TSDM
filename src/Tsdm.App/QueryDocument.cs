@@ -69,6 +69,9 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private Action _refreshCommands = () => { };
     private QueryEditorContextMenu? _contextMenu;
     private IReadOnlyDictionary<string, string> _queryShortcuts = new Dictionary<string, string>(StringComparer.Ordinal);
+    private readonly QueryExecutionOptions _queryOptionDefaults = QueryExecutionOptions.FromDefaults(settings);
+    private QueryExecutionOptions _queryOptions = QueryExecutionOptions.FromDefaults(settings);
+    private bool _sessionOptionsPending;
     internal bool IsSaving { get; private set; }
 
     internal static readonly AttachedProperty<QueryDocument?> StateProperty =
@@ -95,8 +98,9 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
     internal bool RequiresCloseConfirmation => IsExecuting || RequiresSavePrompt || Session != null && CheckOpenTransactions;
 
-    private bool CheckOpenTransactions => settings?.Get(SettingsStore.CheckOpenTransactionsOnClose)
-        ?? SettingsStore.CheckOpenTransactionsOnClose.DefaultValue;
+    private bool CheckOpenTransactions => _queryOptions.CheckOpenTransactionsOnClose;
+
+    internal QueryExecutionOptions QueryOptions => _queryOptions;
 
     internal IQuerySession? Session { get; private set; } = session;
     internal ConnectionProfile? LastProfile => _lastProfile;
@@ -147,11 +151,14 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         if (Session is { } initial)
         {
             RememberProfile(initial);
+            initial.CommandTimeoutSeconds = _queryOptions.ExecutionTimeoutSeconds;
+            _sessionOptionsPending = true;
             _lastObservedDatabase = initial.Database;
             _databaseCache.Reset(initial.Database);
         }
         view.DatabaseStatus.DoubleTapped += (_, _) => DatabaseSelectorRequested?.Invoke(this, EventArgs.Empty);
         editor.EngineMajorVersion = Session?.EngineMajorVersion;
+        editor.BatchSeparator = _queryOptions.BatchSeparator;
         language.PropertyChanged += LanguageChanged;
         UpdateTitle();
         UpdateConnectionStatusBar(Session != null ? language["QueryConnectedStatus"] : language["QueryDisconnectedStatus"]);
@@ -185,6 +192,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ParseQuery", async () => await ParseAsync(),
             () => Session != null && !IsExecuting && !_preparing && !IsClosed);
+        commands.Register("QueryOptions", async () => await ShowQueryOptionsAsync(),
+            () => !IsExecuting && !_preparing && !IsClosed);
         foreach (var slot in QueryShortcutCatalog.Slots)
         {
             var commandName = slot.CommandName;
@@ -471,7 +480,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                 await DisposeSessionQuietlyAsync(existing);
             }
 
-            AttachSession(replacement);
+            await AttachSessionAsync(replacement);
             return true;
         }
         finally
@@ -502,21 +511,101 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             await DisposeSessionQuietlyAsync(connected);
             return false;
         }
-        AttachSession(connected);
+        await AttachSessionAsync(connected);
         _refreshCommands();
         return true;
     }
 
-    private void AttachSession(IQuerySession connected)
+    private async Task AttachSessionAsync(IQuerySession connected)
     {
         Session = connected;
         RememberProfile(connected);
+        connected.CommandTimeoutSeconds = _queryOptions.ExecutionTimeoutSeconds;
+        _sessionOptionsPending = true;
         editor.EngineMajorVersion = connected.EngineMajorVersion;
         _lastObservedDatabase = connected.Database;
         _databaseCache.Reset(connected.Database);
         UpdateTitle();
         UpdateConnectionStatusBar(language["QueryConnectedStatus"]);
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        await ApplySessionOptionsQuietlyAsync(connected, _queryOptions.BuildFullSessionSql());
+    }
+
+    internal async Task<bool> ShowQueryOptionsAsync()
+    {
+        if (IsExecuting || _preparing || IsClosed)
+            return false;
+
+        _preparing = true;
+        _refreshCommands();
+        try
+        {
+            var dialog = new QueryOptionsDialog(language, _queryOptions, _queryOptionDefaults);
+            var updated = await dialog.ShowDialog<QueryExecutionOptions?>(owner);
+            if (updated == null || IsClosed)
+                return false;
+            return await ApplyQueryOptionsAsync(updated);
+        }
+        finally
+        {
+            _preparing = false;
+            _refreshCommands();
+        }
+    }
+
+    internal async Task<bool> ApplyQueryOptionsAsync(QueryExecutionOptions next)
+    {
+        var normalized = QueryExecutionOptions.Normalize(next);
+        var sql = _sessionOptionsPending
+            ? normalized.BuildFullSessionSql()
+            : normalized.BuildChangedSessionSql(_queryOptions);
+
+        if (Session is { } current)
+        {
+            if (!string.IsNullOrEmpty(sql))
+            {
+                try
+                {
+                    await current.ApplyOptionsAsync(sql);
+                    if (IsClosed || !ReferenceEquals(Session, current))
+                        return false;
+                }
+                catch (Exception ex) when (ex is DbException or InvalidOperationException or IOException)
+                {
+                    if (IsClosed || !ReferenceEquals(Session, current))
+                        return false;
+                    await new ErrorDialog(language["QueryOptionsDialogTitle"], language["QueryOptionsApplyFailed"],
+                        OperationErrors.Capture(ex)).ShowDialog(owner);
+                    return false;
+                }
+            }
+
+            _sessionOptionsPending = false;
+            current.CommandTimeoutSeconds = normalized.ExecutionTimeoutSeconds;
+        }
+
+        _queryOptions = normalized;
+        editor.BatchSeparator = normalized.BatchSeparator;
+        return true;
+    }
+
+    private async Task ApplySessionOptionsQuietlyAsync(IQuerySession current, string sql)
+    {
+        if (string.IsNullOrEmpty(sql))
+        {
+            _sessionOptionsPending = false;
+            return;
+        }
+        try
+        {
+            await current.ApplyOptionsAsync(sql);
+            if (!IsClosed && ReferenceEquals(Session, current))
+                _sessionOptionsPending = false;
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException or IOException)
+        {
+            // Keep pending so the next execution retries or reports connection failure normally.
+        }
     }
 
     private ConnectionProfile? CurrentProfile()
@@ -668,7 +757,13 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         try
         {
             var cancellationToken = execution.Token;
-            var batches = BatchSplitter.Split(sql);
+            if (_sessionOptionsPending)
+            {
+                await current.ApplyOptionsAsync(_queryOptions.BuildFullSessionSql(), cancellationToken);
+                _sessionOptionsPending = false;
+            }
+            current.CommandTimeoutSeconds = _queryOptions.ExecutionTimeoutSeconds;
+            var batches = BatchSplitter.Split(sql, _queryOptions.BatchSeparator);
             result = parseOnly
                 ? await current.ParseAsync(batches, PostEvent, firstLine, cancellationToken)
                 : await BatchScriptRunner.RunAsync(current, batches, PostEvent, firstLine, cancellationToken);
