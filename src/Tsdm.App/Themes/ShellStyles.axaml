@@ -316,6 +316,32 @@
   <Style Selector="ScrollBar /template/ Thumb#PART_Thumb">
     <Setter Property="Background" Value="{DynamicResource ScrollThumbBrush}" />
   </Style>
+  <Style Selector=":is(Border).queryMarginBar">
+    <Setter Property="MinHeight" Value="20" />
+    <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Button.queryMarginButton, DropDownButton.queryMarginButton">
+    <Setter Property="MinHeight" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="Padding" Value="5,0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+  </Style>
+  <Style Selector="Button.queryMarginButton:pointerover, DropDownButton.queryMarginButton:pointerover">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+  </Style>
+  <Style Selector="Border.queryMarginCaret">
+    <Setter Property="Height" Value="20" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+  </Style>
+  <Style Selector="Border.queryMarginCaret:pointerover, Border.queryMarginCaret:focus-visible">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+  </Style>
   <Style Selector="Border.themeSwatch">
     <Setter Property="Width" Value="{DynamicResource ThemeSwatchSize}" />
     <Setter Property="Height" Value="{DynamicResource ThemeSwatchSize}" />

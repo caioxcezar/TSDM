@@ -31,6 +31,7 @@ internal sealed class SqlEditor : TextEditor
 
     private readonly Localizer _language;
     private readonly SettingsStore? _settings;
+    private readonly ScrollBarVisibility _unwrappedScrollBarVisibility;
     private readonly SqlHighlightingColorizer _colorizer;
     private readonly SqlDelimiterHighlight _delimiterHighlight;
     private readonly TypingUndoGrouping _typing = new();
@@ -43,10 +44,11 @@ internal sealed class SqlEditor : TextEditor
 
     protected override Type StyleKeyOverride => typeof(TextEditor);
 
-    public SqlEditor(Localizer language, SettingsStore? settings = null)
+    public SqlEditor(Localizer language, SettingsStore? settings = null, bool useMarginScrollBar = false)
     {
         _language = language;
         _settings = settings ?? (Application.Current as DesktopApp)?.Settings;
+        _unwrappedScrollBarVisibility = useMarginScrollBar ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
         Classes.Add("sqlEditor");
         SetValue(MainWindow.IsTextEditorProperty, true);
         SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.TextEditor);
@@ -158,7 +160,7 @@ internal sealed class SqlEditor : TextEditor
             WordWrap = normalized.WordWrap;
             HorizontalScrollBarVisibility = normalized.WordWrap
                 ? ScrollBarVisibility.Disabled
-                : ScrollBarVisibility.Auto;
+                : _unwrappedScrollBarVisibility;
         }
         finally
         {
@@ -483,7 +485,7 @@ internal sealed class SqlEditor : TextEditor
         {
             HorizontalScrollBarVisibility = WordWrap
                 ? ScrollBarVisibility.Disabled
-                : ScrollBarVisibility.Auto;
+                : _unwrappedScrollBarVisibility;
             if (!_applyingOptions)
                 EditorOptions = EditorOptions.Normalize(EditorOptions with { WordWrap = WordWrap });
         }

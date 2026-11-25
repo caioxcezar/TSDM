@@ -819,7 +819,10 @@ public class SqlEditorTests(ITestOutputHelper output)
 
             Assert.False(editor.WordWrap);
             Assert.False(editor.EditorOptions.WordWrap);
-            Assert.Equal(ScrollBarVisibility.Auto, editor.HorizontalScrollBarVisibility);
+            var marginScrollBar = Assert.Single(window.GetVisualDescendants().OfType<ScrollBar>(),
+                control => control.Name == "MarginHorizontalScrollBar");
+            Assert.True(marginScrollBar.IsVisible);
+            Assert.Equal(ScrollBarVisibility.Hidden, editor.HorizontalScrollBarVisibility);
             Assert.False(editor.ShowWhitespace);
             Assert.False(editor.Options.ShowSpaces);
             Assert.False(editor.Options.ShowTabs);
@@ -833,13 +836,15 @@ public class SqlEditorTests(ITestOutputHelper output)
             Assert.True(editor.WordWrap);
             Assert.True(editor.EditorOptions.WordWrap);
             Assert.Equal(ScrollBarVisibility.Disabled, editor.HorizontalScrollBarVisibility);
+            Assert.False(marginScrollBar.IsVisible);
 
             // Edit ▸ Advanced ▸ Word Wrap command toggles it back off and restores the horizontal scrollbar.
             window.Commands["WordWrap"].Execute(null);
             Dispatcher.UIThread.RunJobs();
             Assert.False(editor.WordWrap);
             Assert.False(editor.EditorOptions.WordWrap);
-            Assert.Equal(ScrollBarVisibility.Auto, editor.HorizontalScrollBarVisibility);
+            Assert.Equal(ScrollBarVisibility.Hidden, editor.HorizontalScrollBarVisibility);
+            Assert.True(marginScrollBar.IsVisible);
 
             // Ctrl+R, Ctrl+W toggles View White Space on (dots for spaces, arrows for tabs).
             window.KeyPress(Key.R, RawInputModifiers.Control, PhysicalKey.R, null);

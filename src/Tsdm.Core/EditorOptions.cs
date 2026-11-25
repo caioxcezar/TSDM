@@ -47,6 +47,25 @@ public sealed record EditorOptions
     public static EditorOptions FromSettings(SettingsStore? settings) =>
         settings == null ? Default : Default.WithSettings(settings);
 
+    /// <summary>QE-002 §4.1: infer the style from the first indented nonblank line,
+    /// using the editor's tab option when the document has no indentation.</summary>
+    public bool UsesSpaceIndentation(string text)
+    {
+        foreach (var line in text.AsSpan().EnumerateLines())
+        {
+            var tabs = false;
+            var prefixLength = 0;
+            while (prefixLength < line.Length && line[prefixLength] is ' ' or '\t')
+            {
+                tabs |= line[prefixLength] == '\t';
+                prefixLength++;
+            }
+            if (prefixLength > 0 && !line[prefixLength..].IsWhiteSpace())
+                return !tabs;
+        }
+        return InsertSpaces;
+    }
+
     public EditorOptions WithSettings(SettingsStore settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
