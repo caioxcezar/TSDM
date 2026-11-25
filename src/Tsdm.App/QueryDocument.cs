@@ -562,6 +562,11 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             result = await BatchScriptRunner.RunAsync(current, BatchSplitter.Split(sql), item =>
                 Dispatcher.UIThread.Post(() => Receive(run, item, cancellationToken)), firstLine, cancellationToken);
         }
+        catch (OperationCanceledException) when (execution.IsCancellationRequested)
+        {
+            // The session exited without reporting whether the connection is reusable.
+            result = new BatchResult(BatchOutcome.Canceled, false);
+        }
         catch (Exception ex) when (ex is DbException or InvalidOperationException)
         {
             Dispatcher.UIThread.Post(() =>
@@ -583,6 +588,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             return;
         _userCancellationRequested = true;
         _gate.Cancel();
+        _gridRefresh.Stop();
+        _pane.DiscardPendingText();
         RequestExecutionStop(execution);
         view.Status.Text = language["QueryCancellingStatus"];
         _refreshCommands();
@@ -854,7 +861,10 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                 WriteText(new string('\n', Math.Max(0, 3 - _textTrailingBreaks)) + completion + "\n");
         }
         CloseReport();
-        _pane.Flush();
+        _pane.FlushTextOutput();
+        // The canceled run keeps the grid's last published row count until its store is disposed.
+        if (!_userCancellationRequested)
+            RefreshGrids();
         var state = ResultRunState.Failed;
         if (!_reportFailed)
         {
@@ -892,6 +902,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             editor.ContextMenu = null;
         _contextMenu = null;
         _gridRefresh.Stop();
+        _pane.DiscardPendingText();
         var execution = _execution;
         if (execution != null)
             await RequestExecutionStop(execution);

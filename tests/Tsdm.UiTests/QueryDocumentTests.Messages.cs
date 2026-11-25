@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Tsdm.App;
 using Tsdm.Core;
@@ -241,18 +242,93 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaTheory]
+    [InlineData(ResultDestination.Grid)]
+    [InlineData(ResultDestination.Text)]
+    public async Task QE003_CancelDropsBufferedDisplayUpdates(ResultDestination destination)
+    {
+        using var paths = new TemporaryMessageSettings();
+        var acknowledge = new TaskCompletionSource<BatchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Action<BatchEvent>? post = null;
+        var session = new FakeQuerySession
+        {
+            RunBatch = (receive, _) =>
+            {
+                post = receive;
+                receive(new BatchEvent.Columns(0, [CustomerColumns[0]]));
+                receive(new BatchEvent.Row(0, ["visible row"]));
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "visible message"));
+                return acknowledge.Task;
+            }
+        };
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        var canceled = new BatchResult(BatchOutcome.Canceled, true);
+        try
+        {
+            var tab = OpenSelect(window);
+            var query = State(tab);
+            var pane = Pane(tab);
+            query.Destination = destination;
+            var execution = query.ExecuteAsync();
+            Update(window);
+            pane.RefreshGrids();
+            var output = destination == ResultDestination.Grid ? pane.Messages : pane.TextView;
+            string displayed = output.Text;
+            Assert.Contains("visible message", displayed, StringComparison.Ordinal);
+
+            Assert.NotNull(post);
+            post(new BatchEvent.Row(0, ["pending row"]));
+            post(new BatchEvent.Diagnostic(50000, 16, 1, 1, null, "pending error"));
+            // Cancel after the events reach the pane, ahead of its background flush and grid timer.
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                Assert.Equal(displayed, output.Text);
+                if (destination == ResultDestination.Grid)
+                {
+                    var grid = Assert.Single(pane.Grids);
+                    Assert.Equal(2, grid.Store.Count);
+                    Assert.Equal(1, grid.RowCount);
+                }
+                else
+                    Assert.Contains("pending row", pane.ResultsText, StringComparison.Ordinal);
+                window.Commands["CancelQuery"].Execute(null);
+            });
+
+            Update(window);
+            Assert.Equal(displayed, output.Text);
+            acknowledge.SetResult(canceled);
+            await execution.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Update(window);
+
+            Assert.Equal(displayed + "Query was canceled by user.\n", output.Text);
+            Assert.Equal("Query canceled.", query.Status);
+            if (destination == ResultDestination.Grid)
+            {
+                var grid = Assert.Single(pane.Grids);
+                Assert.Equal(1, grid.RowCount);
+                Assert.Equal(["visible row"], grid.Store.Read(0));
+                Assert.Null(pane.Messages.ErrorForeground(2));
+            }
+        }
+        finally
+        {
+            acknowledge.TrySetResult(canceled);
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task QE003_QueuedCompletionCannotOverwriteCancellationOrClosedTab(bool close)
     {
         using var paths = new TemporaryMessageSettings();
-        Action<BatchEvent>? oldPost = null;
+        var runs = 0;
         var session = new FakeQuerySession
         {
             OnExecute = post =>
             {
-                string value = oldPost == null ? "old" : "new";
-                oldPost ??= post;
+                string value = ++runs == 1 ? "old" : "new";
                 post(new BatchEvent.Columns(0, CustomerColumns));
                 post(new BatchEvent.Row(0, [value, value]));
                 post(new BatchEvent.Diagnostic(0, 0, 1, 1, null, value));
@@ -288,14 +364,66 @@ public partial class QueryDocumentTests
 
             Assert.Equal("Query canceled.", query.Status);
             Assert.Equal("Query was canceled by user.\n", query.Output);
-            Assert.NotNull(oldPost);
-            // Queue a callback from the first execution before the next one takes ownership.
-            oldPost(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "stale message"));
             await query.ExecuteAsync();
             Update(window);
             Assert.Equal("Query executed successfully.", query.Status);
             Assert.StartsWith("new\n", query.Output, StringComparison.Ordinal);
-            Assert.DoesNotContain("stale", query.Output, StringComparison.Ordinal);
+            var grid = Assert.Single(Pane(tab).Grids);
+            Assert.Equal(1, grid.RowCount);
+            Assert.Equal(["new", "new"], grid.Store.Read(0));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE003_ReplacementDropsUncanceledRunEvents()
+    {
+        using var paths = new TemporaryMessageSettings();
+        paths.Store.Set(SettingsStore.ShowCompletionTime, false);
+        Action<BatchEvent>? oldPost = null;
+        CancellationToken oldToken = default;
+        var session = new FakeQuerySession
+        {
+            RunBatch = (post, token) =>
+            {
+                if (oldPost == null)
+                {
+                    oldPost = post;
+                    oldToken = token;
+                    post(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "old message"));
+                }
+                else
+                {
+                    post(new BatchEvent.Columns(0, CustomerColumns));
+                    post(new BatchEvent.Row(0, ["new", "new"]));
+                    oldPost(new BatchEvent.Row(0, ["stale", "stale"]));
+                    oldPost(new BatchEvent.Diagnostic(50000, 16, 1, 1, null, "stale error"));
+                    post(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "new message"));
+                }
+                return Task.FromResult(new BatchResult(BatchOutcome.Succeeded, true));
+            }
+        };
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var query = State(tab);
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.Equal("Query executed successfully.", query.Status);
+            Assert.Equal("old message\n", query.Output);
+
+            Assert.NotNull(oldPost);
+            // Keep the completion event queued until the next run has started.
+            oldPost(new BatchEvent.BatchEnd(true));
+            await query.ExecuteAsync();
+            Update(window);
+
+            Assert.True(oldToken.CanBeCanceled);
+            Assert.False(oldToken.IsCancellationRequested);
+            Assert.Equal("Query executed successfully.", query.Status);
+            Assert.Equal("new message\n", query.Output);
             var grid = Assert.Single(Pane(tab).Grids);
             Assert.Equal(1, grid.RowCount);
             Assert.Equal(["new", "new"], grid.Store.Read(0));
@@ -334,7 +462,7 @@ public partial class QueryDocumentTests
             {
                 using var waiting = CancellationTokenSource.CreateLinkedTokenSource(token);
                 waiting.CancelAfter(TimeSpan.FromSeconds(5));
-                while (!query.Output.Contains("waiting", StringComparison.Ordinal))
+                while (!Pane(tab).Messages.Text.Contains("waiting", StringComparison.Ordinal))
                     await Task.Delay(20, waiting.Token);
                 Assert.False(execute.Command!.CanExecute(null));
                 Assert.True(cancel.Command!.CanExecute(null));

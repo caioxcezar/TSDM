@@ -24,9 +24,9 @@ internal sealed class ResultsPane : DockPanel
     private readonly List<ResultGrid> _gridList = [];
     private readonly StringBuilder _messages = new();
     private readonly StringBuilder _pendingText = new();
-    private bool _messagesPending;
+    private readonly List<(int FirstLine, int LineCount, int? EditorLine)> _pendingMessageErrors = [];
+    private DispatcherOperation? _pendingFlush;
     private int _nextMessageLine = 1;
-    private bool _textPending;
 
     public ResultsPane(Localizer language)
     {
@@ -95,11 +95,11 @@ internal sealed class ResultsPane : DockPanel
     public void Clear(ResultDestination destination)
     {
         Destination = destination;
+        DiscardPendingText();
         DiscardGrids();
         _messages.Clear();
         Messages.ClearMessages();
         _nextMessageLine = 1;
-        _pendingText.Clear();
         TextView.Text = string.Empty;
         ResultsTab.Content = destination == ResultDestination.Text ? TextView : _grids;
         UpdateHeaders();
@@ -136,7 +136,7 @@ internal sealed class ResultsPane : DockPanel
         line = line.ReplaceLineEndings("\n");
         int lineCount = 1 + line.AsSpan().Count('\n');
         if (isError)
-            Messages.MarkError(_nextMessageLine, lineCount, editorLine);
+            _pendingMessageErrors.Add((_nextMessageLine, lineCount, editorLine));
         _nextMessageLine += lineCount;
         _messages.Append(line).Append('\n');
         if (surroundWithBlankLines)
@@ -144,27 +144,30 @@ internal sealed class ResultsPane : DockPanel
             _messages.Append('\n');
             _nextMessageLine++;
         }
-        if (_messagesPending)
-            return;
-        _messagesPending = true;
-        Dispatcher.UIThread.Post(FlushMessages, DispatcherPriority.Background);
+        ScheduleTextFlush();
     }
 
     public void AppendText(string text)
     {
         _pendingText.Append(text);
-        if (_textPending)
-            return;
-        _textPending = true;
-        Dispatcher.UIThread.Post(FlushText, DispatcherPriority.Background);
+        ScheduleTextFlush();
     }
 
-    /// <summary>Writes pending output to the views.</summary>
-    public void Flush()
+    /// <summary>Writes pending messages and text results to the views.</summary>
+    public void FlushTextOutput()
     {
-        FlushMessages();
-        FlushText();
-        RefreshGrids();
+        CancelTextFlush();
+        PublishTextOutput();
+    }
+
+    /// <summary>Discards text and error highlights that have not reached the views.</summary>
+    public void DiscardPendingText()
+    {
+        CancelTextFlush();
+        _messages.Length = Messages.Document.TextLength;
+        _nextMessageLine = Messages.Document.LineCount;
+        _pendingMessageErrors.Clear();
+        _pendingText.Clear();
     }
 
     public void ShowTabs(ResultTabLayout layout)
@@ -209,9 +212,9 @@ internal sealed class ResultsPane : DockPanel
     /// <summary>Deletes the grids' row stores when the editor closes.</summary>
     public void Close()
     {
+        DiscardPendingText();
         DiscardGrids();
         _messages.Clear();
-        _pendingText.Clear();
     }
 
     private void DiscardGrids()
@@ -223,23 +226,31 @@ internal sealed class ResultsPane : DockPanel
         _grids.RowDefinitions.Clear();
     }
 
-    private void FlushMessages()
+    private void ScheduleTextFlush() => _pendingFlush ??= Dispatcher.UIThread.InvokeAsync(() =>
     {
-        _messagesPending = false;
+        _pendingFlush = null;
+        PublishTextOutput();
+    }, DispatcherPriority.Background);
+
+    private void CancelTextFlush()
+    {
+        _pendingFlush?.Abort();
+        _pendingFlush = null;
+    }
+
+    private void PublishTextOutput()
+    {
+        foreach (var (firstLine, lineCount, editorLine) in _pendingMessageErrors)
+            Messages.MarkError(firstLine, lineCount, editorLine);
+        _pendingMessageErrors.Clear();
         var document = Messages.Document;
         if (document.TextLength < _messages.Length)
             document.Insert(document.TextLength, _messages.ToString(document.TextLength,
                 _messages.Length - document.TextLength));
-    }
-
-    private void FlushText()
-    {
-        _textPending = false;
         if (_pendingText.Length == 0)
             return;
         TextView.Document.Insert(TextView.Document.TextLength, _pendingText.ToString());
         _pendingText.Clear();
-
     }
 
     private void UpdateHeaders()
