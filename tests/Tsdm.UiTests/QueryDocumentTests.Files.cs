@@ -492,7 +492,7 @@ public partial class QueryDocumentTests
             var secondEditor = Assert.IsType<QueryDocumentView>(secondTab.Content).Editor;
 
             // External edit on first.sql -> choose No: buffer stays unchanged and is acknowledged.
-            await File.WriteAllTextAsync(firstPath, "SELECT 10;\n");
+            File.WriteAllText(firstPath, "SELECT 10;\n");
             var checkNo = window.CheckExternalFileChangesAsync();
             await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ExternalFileReloadDialog>().Any());
             var noDialog = Assert.Single(window.OwnedWindows.OfType<ExternalFileReloadDialog>());
@@ -505,8 +505,8 @@ public partial class QueryDocumentTests
             Assert.Empty(window.OwnedWindows.OfType<ExternalFileReloadDialog>());
 
             // External edit on both files -> choose Yes to All: both reload after one prompt.
-            await File.WriteAllTextAsync(firstPath, "SELECT 100;\n");
-            await File.WriteAllTextAsync(secondPath, "SELECT 200;\n");
+            File.WriteAllText(firstPath, "SELECT 100;\n");
+            File.WriteAllText(secondPath, "SELECT 200;\n");
             var checkYesAll = window.CheckExternalFileChangesAsync();
             await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ExternalFileReloadDialog>().Any());
             var yesAllDialog = Assert.Single(window.OwnedWindows.OfType<ExternalFileReloadDialog>());
@@ -518,8 +518,8 @@ public partial class QueryDocumentTests
             Assert.False(secondTab.IsModified);
 
             // External edit on both files -> choose No to All: neither reloads after one prompt.
-            await File.WriteAllTextAsync(firstPath, "SELECT 300;\n");
-            await File.WriteAllTextAsync(secondPath, "SELECT 400;\n");
+            File.WriteAllText(firstPath, "SELECT 300;\n");
+            File.WriteAllText(secondPath, "SELECT 400;\n");
             var checkNoAll = window.CheckExternalFileChangesAsync();
             await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ExternalFileReloadDialog>().Any());
             var noAllDialog = Assert.Single(window.OwnedWindows.OfType<ExternalFileReloadDialog>());

@@ -85,7 +85,7 @@ public sealed class MainWindow : Window
     internal Func<string, Task>? CopyToClipboard { get; set; }
 
     private Func<Task>? _checkExternalChanges;
-    private bool _checkingExternalChanges;
+    private Task? _externalChangeCheckTask;
 
     /// <summary>Checks open file-backed editors for external modifications and prompts to reload
     /// (QE-001 §7 Opening files 6, §10).</summary>
@@ -1250,14 +1250,24 @@ public sealed class MainWindow : Window
         Activated += (_, _) =>
         {
             Dispatcher.UIThread.Post(RestoreToolReturnFocus, DispatcherPriority.Input);
-            Dispatcher.UIThread.Post(() => _ = CheckOpenDocumentsForExternalChangesAsync(), DispatcherPriority.Background);
+            if (_externalChangeCheckTask is not { IsCompleted: false })
+                Dispatcher.UIThread.Post(() => _ = CheckOpenDocumentsForExternalChangesAsync(), DispatcherPriority.Background);
         };
 
-        async Task CheckOpenDocumentsForExternalChangesAsync()
+        Task CheckOpenDocumentsForExternalChangesAsync()
         {
-            if (_checkingExternalChanges || !IsVisible || documents == null)
-                return;
-            _checkingExternalChanges = true;
+            if (_externalChangeCheckTask is { IsCompleted: false } inFlight)
+                return inFlight;
+            if (!IsVisible || documents == null)
+                return Task.CompletedTask;
+
+            var task = RunExternalChangeCheckAsync();
+            _externalChangeCheckTask = task.IsCompleted ? null : task;
+            return task;
+        }
+
+        async Task RunExternalChangeCheckAsync()
+        {
             try
             {
                 var changed = new List<(string DisplayPath, Func<Task<bool>> Reload, Action Acknowledge)>();
@@ -1307,7 +1317,7 @@ public sealed class MainWindow : Window
             }
             finally
             {
-                _checkingExternalChanges = false;
+                _externalChangeCheckTask = null;
             }
         }
         factory.ToolReturned += RequestToolReturnFocus;
