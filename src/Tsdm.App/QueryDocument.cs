@@ -60,7 +60,9 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private StreamWriter? _report;
     private Func<ConnectionProfile?, Task<IQuerySession?>> _connect = _ => Task.FromResult<IQuerySession?>(null);
     private ConnectionProfile? _lastProfile;
-    private IReadOnlyList<string> _availableDatabases = [];
+    private readonly AvailableDatabaseCache _databaseCache = new();
+    private string? _lastObservedDatabase;
+    private bool _isChangingDatabase;
     private CancellationTokenSource? _execution;
     private Task? _cancelRequest;
     private Task _running = Task.CompletedTask;
@@ -101,15 +103,18 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     internal bool IsExecuting { get; private set; }
     internal bool IsPreparing => _preparing;
     internal bool IsClosed => _gate.IsClosed;
+    /// <summary>True when the Available Databases selector may fetch or change databases (QE-005 §5, §7.4).</summary>
+    internal bool CanSelectDatabase => Session != null && !IsExecuting && !_preparing && !_isChangingDatabase && !IsClosed;
     /// <summary>Selected database shown by the Available Databases selector, or null when disconnected (QE-005 §7).</summary>
     internal string? SelectedDatabase => Session?.Database;
     /// <summary>Databases cached for this editor's Available Databases selector; empty when disconnected (QE-005 §7).</summary>
-    internal IReadOnlyList<string> AvailableDatabases => _availableDatabases;
+    internal IReadOnlyList<string> AvailableDatabases => _databaseCache.Items;
     /// <summary>Messages tab text.</summary>
     internal string Output => _pane.MessagesText;
 
     internal event EventHandler? DestinationChanged;
     internal event EventHandler? ConnectionChanged;
+    internal event EventHandler? DatabaseSelectorRequested;
 
     /// <summary>Destination the next execution uses (QE-006 §5 Result destination).</summary>
     internal ResultDestination Destination
@@ -142,8 +147,10 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         if (Session is { } initial)
         {
             RememberProfile(initial);
-            _availableDatabases = string.IsNullOrEmpty(initial.Database) ? [] : [initial.Database];
+            _lastObservedDatabase = initial.Database;
+            _databaseCache.Reset(initial.Database);
         }
+        view.DatabaseStatus.DoubleTapped += (_, _) => DatabaseSelectorRequested?.Invoke(this, EventArgs.Empty);
         editor.EngineMajorVersion = Session?.EngineMajorVersion;
         language.PropertyChanged += LanguageChanged;
         UpdateTitle();
@@ -283,6 +290,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         view.Status.Text = language["QueryExecutingStatus"];
         _gridRefresh.Start();
         UpdateTitle();
+        ConnectionChanged?.Invoke(this, EventArgs.Empty);
         _refreshCommands();
         await (_running = RunAsync(Session!, sql, firstLine, run, execution, parseOnly));
     }
@@ -299,8 +307,92 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
     internal void SetAvailableDatabases(IReadOnlyList<string> databases)
     {
-        _availableDatabases = databases;
+        _databaseCache.SetManual(databases);
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Fetches accessible, online databases from the server when the 30 s cache is empty
+    /// or expired (QE-005 §7 Available Databases 1).</summary>
+    internal async Task RefreshAvailableDatabasesAsync(bool force = false)
+    {
+        if (!CanSelectDatabase || Session is not { } current)
+            return;
+        if (!force && _databaseCache.IsFresh)
+            return;
+
+        try
+        {
+            var databases = await current.ListDatabasesAsync();
+            if (IsClosed || !ReferenceEquals(Session, current))
+                return;
+            _databaseCache.Update(databases, current.Database);
+            ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException or IOException)
+        {
+            if (IsClosed || !ReferenceEquals(Session, current))
+                return;
+            await new ErrorDialog(language["AvailableDatabases"], language["ListDatabasesFailed"],
+                OperationErrors.Capture(ex)).ShowDialog(owner);
+        }
+    }
+
+    /// <summary>Runs <c>USE [&lt;database&gt;];</c> on the editor's session. On success updates the
+    /// selector, tab title and status bar; on failure shows the server error and reverts (QE-005 §7.2).</summary>
+    internal async Task<bool> SelectDatabaseAsync(string database)
+    {
+        if (!CanSelectDatabase || Session is not { } current || string.IsNullOrWhiteSpace(database))
+            return false;
+        if (string.Equals(database, current.Database, StringComparison.Ordinal))
+            return true;
+
+        _isChangingDatabase = true;
+        _refreshCommands();
+        ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        try
+        {
+            await current.ChangeDatabaseAsync(database);
+            if (IsClosed || !ReferenceEquals(Session, current))
+                return false;
+
+            SyncDatabaseFromSession(current.Database, notifyEvenIfUnchanged: true);
+            return true;
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException or IOException)
+        {
+            if (IsClosed || !ReferenceEquals(Session, current))
+                return false;
+
+            ConnectionChanged?.Invoke(this, EventArgs.Empty);
+            await new ErrorDialog(language["AvailableDatabases"], language["ChangeDatabaseFailed"],
+                OperationErrors.Capture(ex)).ShowDialog(owner);
+            return false;
+        }
+        finally
+        {
+            _isChangingDatabase = false;
+            _refreshCommands();
+            ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void SyncDatabaseFromSession(string? database, bool notifyEvenIfUnchanged = false)
+    {
+        var changed = !string.Equals(database, _lastObservedDatabase, StringComparison.Ordinal);
+        if (changed)
+        {
+            _lastObservedDatabase = database;
+            if (Session is { } active)
+                RememberProfile(active);
+            _databaseCache.EnsureContains(database);
+            UpdateTitle();
+            UpdateConnectionStatusBar();
+            ConnectionChanged?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        if (notifyEvenIfUnchanged)
+            ConnectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     internal async Task<bool> ConnectFromMenuAsync()
@@ -328,7 +420,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
             Session = null;
             editor.EngineMajorVersion = null;
-            _availableDatabases = [];
+            _lastObservedDatabase = null;
+            _databaseCache.Clear();
             await DisposeSessionQuietlyAsync(current);
             UpdateTitle();
             UpdateConnectionStatusBar(language["QueryDisconnectedStatus"]);
@@ -419,7 +512,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         Session = connected;
         RememberProfile(connected);
         editor.EngineMajorVersion = connected.EngineMajorVersion;
-        _availableDatabases = string.IsNullOrEmpty(connected.Database) ? [] : [connected.Database];
+        _lastObservedDatabase = connected.Database;
+        _databaseCache.Reset(connected.Database);
         UpdateTitle();
         UpdateConnectionStatusBar(language["QueryConnectedStatus"]);
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
@@ -699,10 +793,14 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
                 _batchHasOutput = true;
                 ReportDiagnostic(message);
                 break;
+            case BatchEvent.DatabaseChanged changed:
+                SyncDatabaseFromSession(changed.Database);
+                break;
             case BatchEvent.BatchEnd end:
                 if (end.Success && !_batchHasOutput)
                     Message(language["CommandsCompletedMessage"]);
                 _batchHasOutput = false;
+                SyncDatabaseFromSession(Session?.Database);
                 break;
             case BatchEvent.LoopStart:
                 Message(language["ExecutionLoopStartMessage"]);
@@ -849,7 +947,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         {
             Session = null;
             editor.EngineMajorVersion = null;
-            _availableDatabases = [];
+            _lastObservedDatabase = null;
+            _databaseCache.Clear();
             await DisposeSessionQuietlyAsync(disconnected);
             if (IsClosed)
                 return;
@@ -910,6 +1009,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             RememberProfile(activeSession);
         UpdateConnectionStatusBar(completionStatus);
         UpdateTitle();
+        SyncDatabaseFromSession(Session?.Database, notifyEvenIfUnchanged: true);
         _refreshCommands();
     }
 
