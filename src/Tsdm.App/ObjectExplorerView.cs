@@ -257,6 +257,10 @@ internal sealed class ObjectExplorerView : DockPanel
                 SyncTreeSelection();
                 UpdateFilterState();
             }
+            else if (args.PropertyName == nameof(ObjectExplorerModel.IsSelectedNodeFiltered))
+            {
+                UpdateFilterState();
+            }
             else if (args.PropertyName == nameof(ObjectExplorerModel.CanStop))
             {
                 UpdateStopIconAppearance();
