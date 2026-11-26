@@ -191,11 +191,10 @@ internal sealed class ObjectExplorerView : DockPanel
         Tree.DoubleTapped += (_, args) =>
         {
             if (args.Source is Visual source &&
-                source.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext is ObjectExplorerNode node &&
-                node.ShowExpander)
+                source.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext is ObjectExplorerNode node)
             {
-                node.IsExpanded = !node.IsExpanded;
-                args.Handled = true;
+                if (ExecuteNodeDefaultAction(node))
+                    args.Handled = true;
             }
         };
 
@@ -302,115 +301,77 @@ internal sealed class ObjectExplorerView : DockPanel
 
     internal IReadOnlyList<Control> BuildNodeContextMenuItems(ObjectExplorerNode node)
     {
-        var items = new List<Control>();
-        MenuItem Item(string resourceKey, string? commandName = null)
-        {
-            var menuItem = new MenuItem { Name = resourceKey };
-            menuItem.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, resourceKey));
-            if (commandName != null)
-                menuItem.Command = _commands[commandName];
-            return menuItem;
-        }
+        var selectLimit = _settings?.Get(SettingsStore.ObjectExplorerSelectTopRows)
+            ?? SettingsStore.ObjectExplorerSelectTopRows.DefaultValue;
+        var editLimit = _settings?.Get(SettingsStore.ObjectExplorerEditTopRows)
+            ?? SettingsStore.ObjectExplorerEditTopRows.DefaultValue;
 
-        switch (node.FolderKind)
-        {
-            case ObjectExplorerFolderKind.Server:
-                items.Add(Item("ObjectExplorerConnect", "ConnectObjectExplorer"));
-                items.Add(Item("ObjectExplorerDisconnect", "DisconnectObjectExplorer"));
-                items.Add(Item("ObjectExplorerRegister", "RegisteredServers"));
-                items.Add(new Separator());
-                items.Add(Item("ObjectExplorerNewQuery", "NewQuery"));
-                items.Add(new Separator());
-                items.Add(Item("ObjectExplorerActivityMonitor", "ActivityMonitor"));
-                items.Add(new Separator());
-                items.Add(Item("Refresh", "RefreshObjectExplorer"));
-                items.Add(Item("ObjectExplorerProperties", "NodeProperties"));
-                break;
-            case ObjectExplorerFolderKind.Databases:
-                items.Add(Item("ObjectExplorerNewDatabase", "NewDatabase"));
-                items.Add(new Separator());
-                items.Add(CreateFilterSubmenu());
-                items.Add(new Separator());
-                items.Add(Item("Refresh", "RefreshObjectExplorer"));
-                break;
-            case ObjectExplorerFolderKind.Database:
-                items.Add(Item("ObjectExplorerNewDatabase", "NewDatabase"));
-                items.Add(Item("ObjectExplorerNewQuery", "NewQuery"));
-                if (CreateScriptAsSubmenu(node) is { } dbScriptAs)
-                    items.Add(dbScriptAs);
-                items.Add(new Separator());
-                if (node.Kind != ObjectExplorerNodeKind.SystemDatabase)
-                {
-                    items.Add(Item("ObjectExplorerRename", "Rename"));
-                    items.Add(Item("ObjectExplorerDelete", "Delete"));
-                    items.Add(new Separator());
-                }
-                items.Add(Item("Refresh", "RefreshObjectExplorer"));
-                items.Add(Item("ObjectExplorerProperties", "NodeProperties"));
-                break;
-            case ObjectExplorerFolderKind.Table:
-            case ObjectExplorerFolderKind.View:
-                {
-                    var selectLimit = _settings?.Get(SettingsStore.ObjectExplorerSelectTopRows)
-                        ?? SettingsStore.ObjectExplorerSelectTopRows.DefaultValue;
-                    var editLimit = _settings?.Get(SettingsStore.ObjectExplorerEditTopRows)
-                        ?? SettingsStore.ObjectExplorerEditTopRows.DefaultValue;
+        var definitions = ObjectExplorerContextMenuBuilder.Build(
+            node,
+            new ObjectExplorerContextMenuOptions(selectLimit, editLimit));
 
-                    var selectTopItem = new MenuItem
-                    {
-                        Name = "ObjectExplorerSelectTopRows",
-                        Header = ObjectExplorerCommands.FormatSelectTopMenuLabel(
-                            selectLimit,
-                            key => _language[key],
-                            (key, args) => _language.Format(key, args)),
-                        Command = _commands["SelectTopRows"]
-                    };
-                    var editTopItem = new MenuItem
-                    {
-                        Name = "ObjectExplorerEditTopRows",
-                        Header = ObjectExplorerCommands.FormatEditTopMenuLabel(
-                            editLimit,
-                            key => _language[key],
-                            (key, args) => _language.Format(key, args)),
-                        Command = _commands["EditTopRows"]
-                    };
-
-                    items.Add(selectTopItem);
-                    items.Add(editTopItem);
-                    if (CreateScriptAsSubmenu(node) is { } tabularScriptAs)
-                        items.Add(tabularScriptAs);
-                    items.Add(new Separator());
-                    items.Add(Item("ObjectExplorerRename", "Rename"));
-                    items.Add(Item("ObjectExplorerDelete", "Delete"));
-                    items.Add(new Separator());
-                    items.Add(Item("Refresh", "RefreshObjectExplorer"));
-                    items.Add(Item("ObjectExplorerProperties", "NodeProperties"));
-                    break;
-                }
-            default:
-                if (CreateScriptAsSubmenu(node) is { } objectScriptAs)
-                {
-                    items.Add(objectScriptAs);
-                    items.Add(new Separator());
-                }
-                if (node.SupportsFiltering)
-                {
-                    items.Add(CreateFilterSubmenu());
-                    items.Add(new Separator());
-                }
-                items.Add(Item("Refresh", "RefreshObjectExplorer"));
-                if (!node.HasLazyChildren)
-                    items.Add(Item("ObjectExplorerProperties", "NodeProperties"));
-                break;
-        }
+        var items = new List<Control>(definitions.Count);
+        foreach (var definition in definitions)
+            items.Add(MaterializeMenuItem(node, definition, selectLimit, editLimit));
 
         return items;
 
-        MenuItem? CreateScriptAsSubmenu(ObjectExplorerNode targetNode)
+        Control MaterializeMenuItem(
+            ObjectExplorerNode targetNode,
+            ObjectExplorerContextMenuItem definition,
+            int selectTopRows,
+            int editTopRows)
         {
-            if (ScriptAsMenuBuilder.BuildMenu(targetNode) is not { } menu)
-                return null;
+            if (definition.IsSeparator)
+                return new Separator();
 
+            if (definition.ScriptAsMenu is { } scriptMenu)
+                return CreateScriptAsSubmenu(targetNode, scriptMenu);
+
+            var menuItem = new MenuItem { Name = definition.Name };
+
+            if (definition.Name == "ObjectExplorerSelectTopRows")
+            {
+                menuItem.Header = ObjectExplorerCommands.FormatSelectTopMenuLabel(
+                    selectTopRows,
+                    key => _language[key],
+                    (key, args) => _language.Format(key, args));
+            }
+            else if (definition.Name == "ObjectExplorerEditTopRows")
+            {
+                menuItem.Header = ObjectExplorerCommands.FormatEditTopMenuLabel(
+                    editTopRows,
+                    key => _language[key],
+                    (key, args) => _language.Format(key, args));
+            }
+            else
+            {
+                menuItem.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, definition.LabelKey));
+            }
+
+            if (definition.IsDefault)
+                menuItem.FontWeight = FontWeight.Bold;
+
+            if (definition.Children is { Count: > 0 } children)
+            {
+                menuItem.IsEnabled = definition.IsEnabled;
+                foreach (var child in children)
+                    menuItem.Items.Add(MaterializeMenuItem(targetNode, child, selectTopRows, editTopRows));
+            }
+            else if (!definition.IsEnabled)
+            {
+                menuItem.IsEnabled = false;
+            }
+            else if (definition.CommandName != null)
+            {
+                menuItem.Command = _commands[definition.CommandName];
+            }
+
+            return menuItem;
+        }
+
+        MenuItem CreateScriptAsSubmenu(ObjectExplorerNode targetNode, ScriptAsMenu menu)
+        {
             var typeName = _language[menu.TypeLabelKey];
             var scriptMenu = new MenuItem
             {
@@ -469,16 +430,6 @@ internal sealed class ObjectExplorerView : DockPanel
             };
             targetItem.Click += (_, _) => _ = ScriptRequested?.Invoke(targetNode, request, action, target);
             return targetItem;
-        }
-
-        MenuItem CreateFilterSubmenu()
-        {
-            var filter = Item("ObjectExplorerFilter");
-            var remove = Item("ObjectExplorerRemoveFilter", "RemoveObjectExplorerFilter");
-            var settings = Item("ObjectExplorerFilterSettings", "FilterObjectExplorer");
-            filter.Items.Add(remove);
-            filter.Items.Add(settings);
-            return filter;
         }
     }
 
@@ -543,8 +494,27 @@ internal sealed class ObjectExplorerView : DockPanel
 
     private void ExecuteDefaultAction()
     {
-        if (_model.SelectedNode is { ShowExpander: true } selected)
-            selected.IsExpanded = !selected.IsExpanded;
+        if (_model.SelectedNode is { } selected)
+            ExecuteNodeDefaultAction(selected);
+    }
+
+    private bool ExecuteNodeDefaultAction(ObjectExplorerNode node)
+    {
+        if (ObjectExplorerContextMenuBuilder.GetDefaultAction(node) is { } defaultAction)
+        {
+            var command = _commands[defaultAction.CommandName];
+            if (command.CanExecute(null))
+                command.Execute(null);
+            return true;
+        }
+
+        if (node.ShowExpander)
+        {
+            node.IsExpanded = !node.IsExpanded;
+            return true;
+        }
+
+        return false;
     }
 
     private void SyncTreeSelection()
