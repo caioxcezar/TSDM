@@ -23,6 +23,10 @@ public interface IServerSession : IObjectExplorerConnection
     /// <summary>Opens a dedicated task dialog session for New Database (DLG-002 §7.1, DLG-005 §9).</summary>
     Task<TaskDialogSession<INewDatabaseSession>> OpenNewDatabaseSessionAsync(CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("New Database session is not supported by this session.");
+
+    /// <summary>Opens a dedicated task dialog session for Server Properties (DLG-002 §7.1, DLG-003 §9).</summary>
+    Task<TaskDialogSession<IServerPropertiesSession>> OpenServerPropertiesSessionAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Server Properties session is not supported by this session.");
 }
 
 public sealed class ObjectExplorerSession : IServerSession
@@ -1467,6 +1471,16 @@ public sealed class ObjectExplorerSession : IServerSession
         var raw = await OpenTaskSessionAsync((_, _) => Task.FromResult(true), cancellationToken).ConfigureAwait(false);
         return new TaskDialogSession<INewDatabaseSession>(
             new SqlNewDatabaseSession(raw.Connection),
+            raw.Facts,
+            raw.CanAlter);
+    }
+
+    public async Task<TaskDialogSession<IServerPropertiesSession>> OpenServerPropertiesSessionAsync(CancellationToken cancellationToken = default)
+    {
+        // DLG-003 §7.1: Only logins with ALTER SETTINGS may edit server properties; others see all pages read-only with OK disabled.
+        var raw = await OpenTaskSessionAsync(SqlServerPropertiesSession.CanAlterServerAsync, cancellationToken).ConfigureAwait(false);
+        return new TaskDialogSession<IServerPropertiesSession>(
+            new SqlServerPropertiesSession(raw.Connection),
             raw.Facts,
             raw.CanAlter);
     }

@@ -83,6 +83,10 @@ public sealed class MainWindow : Window
 
     internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<INewDatabaseSession>>>? OpenNewDatabaseSession { get; set; }
 
+    internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<IServerPropertiesSession>>>? OpenServerPropertiesSession { get; set; }
+
+    private readonly Dictionary<ObjectExplorerNode, Window> _openServerPropertiesDialogs = [];
+
     internal Func<FilterSettingsDialog, Task<ObjectExplorerFolderFilter?>>? ShowFilterSettingsDialog { get; set; }
 
     /// <summary>Optional clipboard writer override for Script As to Clipboard in tests.</summary>
@@ -1849,8 +1853,40 @@ public sealed class MainWindow : Window
             if (Explorer.SelectedNode is not { } node)
                 return;
 
-            var dialog = ObjectPropertiesDialog.Create(language, node, optionsSettings);
-            dialog.Show(this);
+            if (node.FolderKind == ObjectExplorerFolderKind.Server &&
+                node.ServerRoot.Connection is { } serverConnection)
+            {
+                var serverRoot = node.ServerRoot;
+                if (_openServerPropertiesDialogs.TryGetValue(serverRoot, out var existing) && existing.IsVisible)
+                {
+                    existing.Activate();
+                    return;
+                }
+
+                var facts = serverConnection.Facts;
+                var serverName = !string.IsNullOrWhiteSpace(facts.Server) ? facts.Server : serverRoot.BaseText;
+                var dialog = ServerPropertiesDialog.Create(
+                    language,
+                    serverName,
+                    facts.Login,
+                    openSession: token =>
+                    {
+                        if (OpenServerPropertiesSession is { } customOpen)
+                            return customOpen(serverRoot, token);
+                        if (serverConnection is IServerSession serverSession)
+                            return serverSession.OpenServerPropertiesSessionAsync(token);
+                        throw new NotSupportedException(language["NewQueryConnectError"]);
+                    },
+                    optionsSettings);
+
+                _openServerPropertiesDialogs[serverRoot] = dialog;
+                dialog.Closed += (_, _) => _openServerPropertiesDialogs.Remove(serverRoot);
+                dialog.Show(this);
+                return;
+            }
+
+            var fallbackDialog = ObjectPropertiesDialog.Create(language, node, optionsSettings);
+            fallbackDialog.Show(this);
         }
 
         bool CanModifySelectedObject() =>

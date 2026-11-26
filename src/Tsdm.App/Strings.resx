@@ -5146,4 +5146,172 @@
     <value>Disabled</value>
     <comment>Disabled principal status value in the Object Explorer properties dialog (OE-004).</comment>
   </data>
+  <data name="ServerPropertiesTitleFormat" xml:space="preserve">
+    <value>Server Properties - {0}</value>
+    <comment>Title bar format for the Server Properties dialog (DLG-003 §4). {0} is the server name.</comment>
+  </data>
+  <data name="ServerPropertiesPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>General page title in the Server Properties dialog (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesPageMemory" xml:space="preserve">
+    <value>Memory</value>
+    <comment>Memory page title in the Server Properties dialog (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesPageProcessors" xml:space="preserve">
+    <value>Processors</value>
+    <comment>Processors page title in the Server Properties dialog (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesPageSecurity" xml:space="preserve">
+    <value>Security</value>
+    <comment>Security page title in the Server Properties dialog (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesPageConnections" xml:space="preserve">
+    <value>Connections</value>
+    <comment>Connections page title in the Server Properties dialog (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesPageDatabaseSettings" xml:space="preserve">
+    <value>Database Settings</value>
+    <comment>Database Settings page title in the Server Properties dialog (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesPageAdvanced" xml:space="preserve">
+    <value>Advanced</value>
+    <comment>Advanced page title in the Server Properties dialog (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesPagePermissions" xml:space="preserve">
+    <value>Permissions</value>
+    <comment>Permissions page title in the Server Properties dialog (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesCategoryGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>General category in the Server Properties General page property grid (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Name row label on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralNameDescription" xml:space="preserve">
+    <value>Name of the server and instance.</value>
+    <comment>Description for the Name row on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralProduct" xml:space="preserve">
+    <value>Product</value>
+    <comment>Product row label on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralProductDescription" xml:space="preserve">
+    <value>Product name and edition of this database engine instance.</value>
+    <comment>Description for the Product row on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralOperatingSystem" xml:space="preserve">
+    <value>Operating System</value>
+    <comment>Operating System row label on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralOperatingSystemDescription" xml:space="preserve">
+    <value>Operating system hosting this database engine instance.</value>
+    <comment>Description for the Operating System row on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralPlatform" xml:space="preserve">
+    <value>Platform</value>
+    <comment>Platform row label on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralPlatformDescription" xml:space="preserve">
+    <value>Host operating system platform and architecture.</value>
+    <comment>Description for the Platform row on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralVersion" xml:space="preserve">
+    <value>Version</value>
+    <comment>Version row label on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralVersionDescription" xml:space="preserve">
+    <value>Product version number of this database engine instance.</value>
+    <comment>Description for the Version row on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralLanguage" xml:space="preserve">
+    <value>Language</value>
+    <comment>Language row label on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralLanguageDescription" xml:space="preserve">
+    <value>Default language configured for this server instance.</value>
+    <comment>Description for the Language row on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralMemory" xml:space="preserve">
+    <value>Memory</value>
+    <comment>Memory row label on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralMemoryDescription" xml:space="preserve">
+    <value>Total physical memory available on the host machine.</value>
+    <comment>Description for the Memory row on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralProcessors" xml:space="preserve">
+    <value>Processors</value>
+    <comment>Processors row label on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralProcessorsDescription" xml:space="preserve">
+    <value>Number of logical processors available to the instance.</value>
+    <comment>Description for the Processors row on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralRootDirectory" xml:space="preserve">
+    <value>Root Directory</value>
+    <comment>Root Directory row label on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralRootDirectoryDescription" xml:space="preserve">
+    <value>Root installation directory on the server machine.</value>
+    <comment>Description for the Root Directory row on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralServerCollation" xml:space="preserve">
+    <value>Server Collation</value>
+    <comment>Server Collation row label on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralServerCollationDescription" xml:space="preserve">
+    <value>Default collation used by this server instance.</value>
+    <comment>Description for the Server Collation row on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralIsClustered" xml:space="preserve">
+    <value>Is Clustered</value>
+    <comment>Is Clustered row label on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralIsClusteredDescription" xml:space="preserve">
+    <value>Indicates whether this server instance is configured in a failover cluster.</value>
+    <comment>Description for the Is Clustered row on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralIsHadrEnabled" xml:space="preserve">
+    <value>Is HADR Enabled</value>
+    <comment>Is HADR Enabled row label on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralIsHadrEnabledDescription" xml:space="preserve">
+    <value>Indicates whether Always On availability groups are enabled on this server instance.</value>
+    <comment>Description for the Is HADR Enabled row on the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesGeneralWarning" xml:space="preserve">
+    <value>Changes to server properties and settings may affect the performance, security, and availability of this SQL Server instance. Before making any such changes, consult the product documentation.</value>
+    <comment>Warning strip at the bottom of the Server Properties General page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMemoryPlaceholder" xml:space="preserve">
+    <value>Memory settings will be available in a future update.</value>
+    <comment>Placeholder shown on the Server Properties Memory page before D-07 lands.</comment>
+  </data>
+  <data name="ServerPropertiesProcessorsPlaceholder" xml:space="preserve">
+    <value>Processor affinity and thread settings will be available in a future update.</value>
+    <comment>Placeholder shown on the Server Properties Processors page before D-08 lands.</comment>
+  </data>
+  <data name="ServerPropertiesSecurityPlaceholder" xml:space="preserve">
+    <value>Security settings will be available in a future update.</value>
+    <comment>Placeholder shown on the Server Properties Security page before D-08 lands.</comment>
+  </data>
+  <data name="ServerPropertiesConnectionsPlaceholder" xml:space="preserve">
+    <value>Connection settings will be available in a future update.</value>
+    <comment>Placeholder shown on the Server Properties Connections page before D-07 lands.</comment>
+  </data>
+  <data name="ServerPropertiesDatabaseSettingsPlaceholder" xml:space="preserve">
+    <value>Database default settings will be available in a future update.</value>
+    <comment>Placeholder shown on the Server Properties Database Settings page before D-07 lands.</comment>
+  </data>
+  <data name="ServerPropertiesAdvancedPlaceholder" xml:space="preserve">
+    <value>Advanced server settings will be available in a future update.</value>
+    <comment>Placeholder shown on the Server Properties Advanced page before D-08 lands.</comment>
+  </data>
+  <data name="ServerPropertiesPermissionsPlaceholder" xml:space="preserve">
+    <value>Server permissions will be available in a future update.</value>
+    <comment>Placeholder shown on the Server Properties Permissions page before D-08 lands.</comment>
+  </data>
 </root>
