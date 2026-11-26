@@ -1130,6 +1130,13 @@ public sealed class MainWindow : Window
                 return false;
             }
 
+            if (source?.FindAncestorOfType<SqlEditor>() is { } completionEditor &&
+                completionEditor.TryHandleCompletionKeyDown(e))
+            {
+                CancelPendingChord();
+                return true;
+            }
+
             if (KeyStrokeAdapter.FromKeyEvent(e) is not { } stroke)
                 return false;
 

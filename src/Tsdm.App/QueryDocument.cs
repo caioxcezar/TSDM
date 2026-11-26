@@ -169,6 +169,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         UpdateTitle();
         UpdateConnectionStatusBar(Session != null ? language["QueryConnectedStatus"] : language["QueryDisconnectedStatus"]);
         editor.TextChanged += (_, _) => UpdateModified();
+        editor.CompletionProvider = ProvideCompletion;
         editor.RegisterCommands(new CommandScope(), commands, registry.Refresh);
         _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination, keyMap);
         editor.ContextMenu = _contextMenu;
@@ -198,6 +199,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ParseQuery", async () => await ParseAsync(),
             () => Session != null && !IsExecuting && !_preparing && !IsClosed);
+        commands.Register("ListMembers", () => editor.TriggerCompletion(manual: true),
+            () => Session != null && !IsClosed);
         commands.Register("QueryOptions", async () => await ShowQueryOptionsAsync(),
             () => !IsExecuting && !_preparing && !IsClosed);
         foreach (var slot in QueryShortcutCatalog.Slots)
@@ -441,6 +444,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
 
             Session = null;
             editor.EngineMajorVersion = null;
+            editor.DismissCompletion();
             _lastObservedDatabase = null;
             _databaseCache.Clear();
             await DisposeMetadataCacheAsync();
@@ -553,6 +557,21 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             return;
         _metadataCache = new IntelliSenseMetadataCache(source);
         _metadataCache.RequestDatabase(session.Database);
+    }
+
+    private SqlCompletionResult ProvideCompletion(string text, int caretOffset)
+    {
+        if (Session is not { } session || IsClosed)
+            return SqlCompletionResult.Empty(caretOffset);
+
+        return SqlCompletionEngine.Complete(
+            text,
+            caretOffset,
+            _metadataCache?.Snapshot,
+            SqlVocabulary.ForEngineVersion(session.EngineMajorVersion),
+            editor.CompletionPolicy,
+            _queryOptions.BatchSeparator,
+            session.EngineMajorVersion);
     }
 
     private async Task DisposeMetadataCacheAsync()
@@ -1159,6 +1178,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         {
             Session = null;
             editor.EngineMajorVersion = null;
+            editor.DismissCompletion();
             _lastObservedDatabase = null;
             _databaseCache.Clear();
             await DisposeMetadataCacheAsync();
@@ -1224,6 +1244,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         {
             Session = null;
             editor.EngineMajorVersion = null;
+            editor.DismissCompletion();
             _lastObservedDatabase = null;
             _databaseCache.Clear();
             await DisposeMetadataCacheAsync();

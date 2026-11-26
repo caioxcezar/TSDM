@@ -1,0 +1,1271 @@
+namespace Tsdm.Core;
+
+/// <summary>Configurable IntelliSense completion behavior parameters.
+/// Centralizes OQ-022 best guesses (trigger length and contains vs. prefix filtering) so they are
+/// easy to adjust if settled differently later (QE-004 §4, §5, §7).</summary>
+public sealed record SqlCompletionPolicy
+{
+    public static SqlCompletionPolicy Default { get; } = new();
+
+    /// <summary>Minimum identifier characters typed before auto-opening the completion list (OQ-022 †).</summary>
+    public int MinTriggerCharacters { get; init; } = 1;
+
+    /// <summary>When true, filters items containing the typed text with prefix matches ranked first (OQ-022 †).
+    /// When false, restricts to prefix matches only.</summary>
+    public bool UseContainsFilter { get; init; } = true;
+
+    /// <summary>Maximum visible rows in the completion popup before scrolling (QE-004 §4).</summary>
+    public int MaxVisibleRows { get; init; } = 9;
+
+    /// <summary>Minimum popup width in DIPs (QE-004 §4).</summary>
+    public double MinPopupWidth { get; init; } = 250;
+
+    /// <summary>Maximum popup width in DIPs (QE-004 §4).</summary>
+    public double MaxPopupWidth { get; init; } = 500;
+
+    /// <summary>Popup opacity while Ctrl is held to inspect text underneath (QE-004 §7.6 †).</summary>
+    public double CtrlHeldOpacity { get; init; } = 0.35;
+
+    /// <summary>Whether built-in function names are inserted in upper case (QE-004 §5 default: Upper case).</summary>
+    public bool UpperCaseBuiltInFunctions { get; init; } = true;
+
+    /// <summary>Characters that commit the selected completion item and are then inserted (QE-004 §7.4).</summary>
+    public static bool IsCommitCharacter(char c) => c is ' ' or ',' or '(' or '.' or ';';
+}
+
+/// <summary>Category of a completion list entry.</summary>
+public enum SqlCompletionItemKind
+{
+    Keyword,
+    Database,
+    Schema,
+    Table,
+    SystemTable,
+    View,
+    StoredProcedure,
+    ScalarFunction,
+    TableValuedFunction,
+    Synonym,
+    Column,
+    Variable,
+    SystemFunction,
+    DataType
+}
+
+/// <summary>One entry in the IntelliSense completion list (QE-004 §4, §7).</summary>
+public sealed record SqlCompletionItem(
+    string Label,
+    string InsertText,
+    SqlCompletionItemKind Kind,
+    string IconKey,
+    string? Detail = null);
+
+/// <summary>SQL syntactic context detected at the caret.</summary>
+public enum SqlCompletionContextKind
+{
+    None,
+    SchemaObjects,
+    DatabaseSchemas,
+    ObjectMembers,
+    TableSource,
+    Procedure,
+    Expression,
+    General
+}
+
+/// <summary>Result of evaluating completion candidates at a caret offset.</summary>
+public sealed record SqlCompletionResult(
+    SqlCompletionContextKind ContextKind,
+    int ReplaceStart,
+    int ReplaceLength,
+    string FilterText,
+    IReadOnlyList<SqlCompletionItem> Items,
+    int BestMatchIndex)
+{
+    public static SqlCompletionResult Empty(int caretOffset) =>
+        new(SqlCompletionContextKind.None, caretOffset, 0, string.Empty, [], -1);
+
+    public bool HasItems => Items.Count > 0;
+}
+
+/// <summary>Pure T-SQL completion engine combining lexical context, <see cref="SqlVocabulary"/>,
+/// and <see cref="IntelliSenseCatalogSnapshot"/> (QE-004 §7, ADR-0003).</summary>
+public static class SqlCompletionEngine
+{
+    private enum LexTokenKind
+    {
+        Word,
+        QuotedIdentifier,
+        Variable,
+        Number,
+        Dot,
+        Comma,
+        OpenParen,
+        CloseParen,
+        Semicolon,
+        Operator,
+        String,
+        Comment
+    }
+
+    private readonly record struct LexToken(int Start, int Length, LexTokenKind Kind, string RawText, string UnquotedText)
+    {
+        public int End => Start + Length;
+    }
+
+    private enum ClauseKind
+    {
+        General,
+        TableSource,
+        Procedure,
+        Expression
+    }
+
+    private static readonly HashSet<string> TableSourceIntroducers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "FROM", "JOIN", "INTO", "UPDATE", "APPLY", "MERGE"
+    };
+
+    private static readonly HashSet<string> ProcedureIntroducers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "EXEC", "EXECUTE"
+    };
+
+    private static readonly HashSet<string> ExpressionIntroducers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "SELECT", "WHERE", "ON", "HAVING", "SET", "VALUES", "AND", "OR", "NOT",
+        "CASE", "WHEN", "THEN", "ELSE", "RETURN", "IF", "WHILE", "PRINT", "BY",
+        "DISTINCT", "TOP", "ALL", "IN", "IS", "LIKE", "BETWEEN", "EXISTS"
+    };
+
+    private static readonly HashSet<string> StatementStarters = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "SELECT", "INSERT", "UPDATE", "DELETE", "MERGE", "EXEC", "EXECUTE",
+        "CREATE", "ALTER", "DROP", "TRUNCATE", "DECLARE", "SET", "USE",
+        "WITH", "BEGIN", "END", "IF", "ELSE", "WHILE", "RETURN", "PRINT",
+        "GRANT", "REVOKE", "DENY", "BEGIN", "COMMIT", "ROLLBACK", "SAVE"
+    };
+
+    private static readonly string[] TableSourceFollowUpKeywords =
+    [
+        "AS", "INNER", "LEFT", "RIGHT", "FULL", "CROSS", "OUTER", "JOIN",
+        "WHERE", "ON", "GROUP", "ORDER", "HAVING", "UNION", "EXCEPT", "INTERSECT", "SET"
+    ];
+
+    /// <summary>Returns true when typing <paramref name="typedChar"/> at <paramref name="caretOffset"/>
+    /// should automatically open or refresh the completion list (QE-004 §7.1, OQ-022).</summary>
+    public static bool ShouldAutoTrigger(
+        string scriptText,
+        int caretOffset,
+        char typedChar,
+        SqlCompletionPolicy? policy = null)
+    {
+        policy ??= SqlCompletionPolicy.Default;
+        if (string.IsNullOrEmpty(scriptText) || caretOffset <= 0 || caretOffset > scriptText.Length)
+            return false;
+
+        if (typedChar == '.')
+            return !IsInsideCommentOrString(scriptText, caretOffset);
+
+        if (!IsIdentifierTriggerChar(typedChar))
+            return false;
+
+        if (IsInsideCommentOrString(scriptText, caretOffset))
+            return false;
+
+        var (_, _, filterText, isNumericLiteral) = ExtractReplacementSpan(scriptText, caretOffset);
+        if (isNumericLiteral)
+            return false;
+
+        return filterText.Length >= Math.Max(1, policy.MinTriggerCharacters);
+    }
+
+    /// <summary>Computes completion items for <paramref name="scriptText"/> at <paramref name="caretOffset"/>.</summary>
+    public static SqlCompletionResult Complete(
+        string scriptText,
+        int caretOffset,
+        IntelliSenseCatalogSnapshot? snapshot,
+        SqlVocabulary? vocabulary = null,
+        SqlCompletionPolicy? policy = null,
+        string batchSeparator = BatchSplitter.DefaultSeparator,
+        int? engineMajorVersion = null)
+    {
+        scriptText ??= string.Empty;
+        caretOffset = Math.Clamp(caretOffset, 0, scriptText.Length);
+        vocabulary ??= SqlVocabulary.ForEngineVersion(engineMajorVersion);
+        policy ??= SqlCompletionPolicy.Default;
+
+        if (IsInsideCommentOrString(scriptText, caretOffset))
+            return SqlCompletionResult.Empty(caretOffset);
+
+        var (replaceStart, replaceLength, filterText, isNumericLiteral) = ExtractReplacementSpan(scriptText, caretOffset);
+        if (isNumericLiteral)
+            return SqlCompletionResult.Empty(caretOffset);
+
+        var batchStart = FindCurrentBatchStart(scriptText, caretOffset, batchSeparator);
+        var batchPrefix = scriptText[batchStart..replaceStart];
+        var tokens = TokenizeForCompletion(batchPrefix);
+
+        if (IsInsideUnsupportedBody(tokens))
+            return SqlCompletionResult.Empty(caretOffset);
+
+        var effectiveDb = snapshot?.GetEffectiveDatabase(
+            scriptText,
+            caretOffset,
+            batchSeparator: batchSeparator,
+            engineMajorVersion: engineMajorVersion);
+
+        var dotChain = ExtractDotQualifierChain(tokens, out var tokensBeforeChain);
+        var clause = DetectClause(tokens, tokensBeforeChain, out var afterObjectInTableSource);
+
+        List<SqlCompletionItem> candidates = [];
+        SqlCompletionContextKind contextKind;
+
+        if (dotChain.Count > 0)
+        {
+            contextKind = PopulateDotQualifiedCandidates(
+                dotChain,
+                clause,
+                snapshot,
+                effectiveDb,
+                vocabulary,
+                candidates);
+        }
+        else
+        {
+            contextKind = PopulateUnqualifiedCandidates(
+                clause,
+                afterObjectInTableSource,
+                tokens,
+                snapshot,
+                effectiveDb,
+                vocabulary,
+                policy,
+                candidates);
+        }
+
+        if (candidates.Count == 0)
+            return new SqlCompletionResult(contextKind, replaceStart, replaceLength, filterText, [], -1);
+
+        var filtered = FilterAndRank(candidates, filterText, contextKind, policy);
+        return new SqlCompletionResult(
+            contextKind,
+            replaceStart,
+            replaceLength,
+            filterText,
+            filtered,
+            filtered.Count > 0 ? 0 : -1);
+    }
+
+    private static SqlCompletionContextKind PopulateDotQualifiedCandidates(
+        List<string> dotChain,
+        ClauseKind clause,
+        IntelliSenseCatalogSnapshot? snapshot,
+        IntelliSenseDatabaseMetadata? effectiveDb,
+        SqlVocabulary vocabulary,
+        List<SqlCompletionItem> candidates)
+    {
+        if (dotChain.Count >= 2)
+        {
+            var dbName = dotChain[^2];
+            var schemaName = dotChain[^1];
+            var dbMetadata = ResolveDatabaseMetadata(dbName, snapshot, effectiveDb);
+            if (dbMetadata != null)
+            {
+                AddSchemaObjects(dbMetadata, schemaName, clause, vocabulary, candidates);
+                return SqlCompletionContextKind.SchemaObjects;
+            }
+            return SqlCompletionContextKind.SchemaObjects;
+        }
+
+        var qualifier = dotChain[0];
+
+        // 1. Check if qualifier is a schema in the current effective database.
+        if (effectiveDb != null && IsKnownSchema(effectiveDb, qualifier))
+        {
+            AddSchemaObjects(effectiveDb, qualifier, clause, vocabulary, candidates);
+            return SqlCompletionContextKind.SchemaObjects;
+        }
+
+        // 2. Check if qualifier is a database name.
+        if (snapshot != null && IsKnownDatabase(snapshot, qualifier))
+        {
+            var dbMetadata = ResolveDatabaseMetadata(qualifier, snapshot, effectiveDb);
+            if (dbMetadata != null && dbMetadata.Schemas.Count > 0)
+            {
+                foreach (var schema in dbMetadata.Schemas)
+                    AddSchemaItem(schema.Name, vocabulary, candidates);
+            }
+            else
+            {
+                AddSchemaItem("dbo", vocabulary, candidates);
+            }
+            return SqlCompletionContextKind.DatabaseSchemas;
+        }
+
+        // 3. Check if qualifier is a table or view in the current effective database.
+        if (effectiveDb != null)
+        {
+            var columns = effectiveDb.GetColumns(qualifier);
+            if (columns.Count > 0)
+            {
+                foreach (var column in columns)
+                    AddColumnItem(column, vocabulary, candidates);
+                return SqlCompletionContextKind.ObjectMembers;
+            }
+        }
+
+        return SqlCompletionContextKind.None;
+    }
+
+    private static SqlCompletionContextKind PopulateUnqualifiedCandidates(
+        ClauseKind clause,
+        bool afterObjectInTableSource,
+        List<LexToken> tokens,
+        IntelliSenseCatalogSnapshot? snapshot,
+        IntelliSenseDatabaseMetadata? effectiveDb,
+        SqlVocabulary vocabulary,
+        SqlCompletionPolicy policy,
+        List<SqlCompletionItem> candidates)
+    {
+        switch (clause)
+        {
+            case ClauseKind.TableSource:
+                if (afterObjectInTableSource)
+                {
+                    foreach (var kw in TableSourceFollowUpKeywords)
+                        AddKeywordItem(kw, candidates);
+                }
+                AddDatabaseAndSchemaItems(snapshot, effectiveDb, vocabulary, candidates);
+                if (effectiveDb != null)
+                {
+                    foreach (var obj in effectiveDb.Objects)
+                    {
+                        if (IsTableSourceObject(obj.Kind))
+                            AddObjectItem(obj, vocabulary, candidates);
+                    }
+                }
+                return SqlCompletionContextKind.TableSource;
+
+            case ClauseKind.Procedure:
+                AddDatabaseAndSchemaItems(snapshot, effectiveDb, vocabulary, candidates);
+                if (effectiveDb != null)
+                {
+                    foreach (var obj in effectiveDb.Objects)
+                    {
+                        if (IsProcedureObject(obj.Kind))
+                            AddObjectItem(obj, vocabulary, candidates);
+                    }
+                }
+                foreach (var proc in vocabulary.StoredProcedures)
+                {
+                    candidates.Add(new SqlCompletionItem(
+                        proc,
+                        SqlIdentifierQuoting.FormatForInsertion(proc, isKeyword: false, vocabulary),
+                        SqlCompletionItemKind.StoredProcedure,
+                        ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.StoredProcedure)));
+                }
+                return SqlCompletionContextKind.Procedure;
+
+            case ClauseKind.Expression:
+                foreach (var variable in ExtractDeclaredVariables(tokens))
+                {
+                    candidates.Add(new SqlCompletionItem(
+                        variable,
+                        variable,
+                        SqlCompletionItemKind.Variable,
+                        ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.Parameter)));
+                }
+                if (effectiveDb != null)
+                {
+                    foreach (var schema in effectiveDb.Schemas)
+                        AddSchemaItem(schema.Name, vocabulary, candidates);
+                    foreach (var obj in effectiveDb.Objects)
+                    {
+                        if (IsScalarFunctionObject(obj.Kind))
+                            AddObjectItem(obj, vocabulary, candidates);
+                    }
+                }
+                AddBuiltInFunctions(vocabulary, policy, candidates);
+                AddVocabularyKeywords(vocabulary, candidates);
+                return SqlCompletionContextKind.Expression;
+
+            default:
+                AddVocabularyKeywords(vocabulary, candidates);
+                return SqlCompletionContextKind.General;
+        }
+    }
+
+    private static void AddSchemaObjects(
+        IntelliSenseDatabaseMetadata db,
+        string schemaName,
+        ClauseKind clause,
+        SqlVocabulary vocabulary,
+        List<SqlCompletionItem> candidates)
+    {
+        var objects = db.GetObjectsInSchema(schemaName);
+        foreach (var obj in objects)
+        {
+            var include = clause switch
+            {
+                ClauseKind.TableSource => IsTableSourceObject(obj.Kind),
+                ClauseKind.Procedure => IsProcedureObject(obj.Kind),
+                ClauseKind.Expression => IsScalarFunctionObject(obj.Kind) || IsTableSourceObject(obj.Kind),
+                _ => true
+            };
+            if (include)
+                AddObjectItem(obj, vocabulary, candidates);
+        }
+    }
+
+    private static void AddDatabaseAndSchemaItems(
+        IntelliSenseCatalogSnapshot? snapshot,
+        IntelliSenseDatabaseMetadata? effectiveDb,
+        SqlVocabulary vocabulary,
+        List<SqlCompletionItem> candidates)
+    {
+        if (effectiveDb != null)
+        {
+            foreach (var schema in effectiveDb.Schemas)
+                AddSchemaItem(schema.Name, vocabulary, candidates);
+        }
+        if (snapshot != null)
+        {
+            foreach (var dbName in snapshot.Databases)
+            {
+                candidates.Add(new SqlCompletionItem(
+                    dbName,
+                    SqlIdentifierQuoting.FormatForInsertion(dbName, isKeyword: false, vocabulary),
+                    SqlCompletionItemKind.Database,
+                    ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.Database)));
+            }
+        }
+    }
+
+    private static void AddSchemaItem(string schemaName, SqlVocabulary vocabulary, List<SqlCompletionItem> candidates) =>
+        candidates.Add(new SqlCompletionItem(
+            schemaName,
+            SqlIdentifierQuoting.FormatForInsertion(schemaName, isKeyword: false, vocabulary),
+            SqlCompletionItemKind.Schema,
+            ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.Schema)));
+
+    private static void AddObjectItem(IntelliSenseObject obj, SqlVocabulary vocabulary, List<SqlCompletionItem> candidates)
+    {
+        var (kind, iconKey) = MapObjectKind(obj.Kind);
+        candidates.Add(new SqlCompletionItem(
+            obj.Name,
+            SqlIdentifierQuoting.FormatForInsertion(obj.Name, isKeyword: false, vocabulary),
+            kind,
+            iconKey,
+            string.IsNullOrEmpty(obj.SchemaName) ? null : obj.SchemaName));
+    }
+
+    private static void AddColumnItem(IntelliSenseColumn column, SqlVocabulary vocabulary, List<SqlCompletionItem> candidates)
+    {
+        var typeText = column.FormatType();
+        var detail = string.IsNullOrEmpty(typeText)
+            ? null
+            : $"{typeText}, {(column.IsNullable ? "null" : "not null")}";
+        candidates.Add(new SqlCompletionItem(
+            column.Name,
+            SqlIdentifierQuoting.FormatForInsertion(column.Name, isKeyword: false, vocabulary),
+            SqlCompletionItemKind.Column,
+            ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.Column),
+            detail));
+    }
+
+    private static void AddBuiltInFunctions(
+        SqlVocabulary vocabulary,
+        SqlCompletionPolicy policy,
+        List<SqlCompletionItem> candidates)
+    {
+        var iconKey = ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.ScalarFunction);
+        foreach (var fn in vocabulary.SystemFunctions)
+        {
+            var formatted = policy.UpperCaseBuiltInFunctions ? fn.ToUpperInvariant() : fn.ToLowerInvariant();
+            candidates.Add(new SqlCompletionItem(
+                formatted,
+                formatted,
+                SqlCompletionItemKind.SystemFunction,
+                iconKey));
+        }
+    }
+
+    private static void AddVocabularyKeywords(SqlVocabulary vocabulary, List<SqlCompletionItem> candidates)
+    {
+        foreach (var kw in vocabulary.Keywords)
+            AddKeywordItem(kw, candidates);
+        foreach (var op in vocabulary.Operators)
+        {
+            if (op.Length > 0 && char.IsLetter(op[0]))
+                AddKeywordItem(op, candidates);
+        }
+    }
+
+    private static void AddKeywordItem(string keyword, List<SqlCompletionItem> candidates)
+    {
+        var upper = keyword.ToUpperInvariant();
+        candidates.Add(new SqlCompletionItem(
+            upper,
+            upper,
+            SqlCompletionItemKind.Keyword,
+            ObjectExplorerIcons.FallbackKey));
+    }
+
+    private static (SqlCompletionItemKind Kind, string IconKey) MapObjectKind(IntelliSenseObjectKind kind) => kind switch
+    {
+        IntelliSenseObjectKind.UserTable => (SqlCompletionItemKind.Table, ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.Table)),
+        IntelliSenseObjectKind.SystemTable => (SqlCompletionItemKind.SystemTable, ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.SystemTable)),
+        IntelliSenseObjectKind.View => (SqlCompletionItemKind.View, ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.View)),
+        IntelliSenseObjectKind.StoredProcedure or
+        IntelliSenseObjectKind.ClrStoredProcedure or
+        IntelliSenseObjectKind.ExtendedStoredProcedure => (SqlCompletionItemKind.StoredProcedure, ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.StoredProcedure)),
+        IntelliSenseObjectKind.ScalarFunction or
+        IntelliSenseObjectKind.ClrScalarFunction => (SqlCompletionItemKind.ScalarFunction, ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.ScalarFunction)),
+        IntelliSenseObjectKind.InlineTableValuedFunction or
+        IntelliSenseObjectKind.TableValuedFunction or
+        IntelliSenseObjectKind.ClrTableValuedFunction => (SqlCompletionItemKind.TableValuedFunction, ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.TableValuedFunction)),
+        IntelliSenseObjectKind.Synonym => (SqlCompletionItemKind.Synonym, ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.Synonym)),
+        _ => (SqlCompletionItemKind.Table, ObjectExplorerIcons.FallbackKey)
+    };
+
+    private static bool IsTableSourceObject(IntelliSenseObjectKind kind) => kind is
+        IntelliSenseObjectKind.UserTable or
+        IntelliSenseObjectKind.SystemTable or
+        IntelliSenseObjectKind.View or
+        IntelliSenseObjectKind.InlineTableValuedFunction or
+        IntelliSenseObjectKind.TableValuedFunction or
+        IntelliSenseObjectKind.ClrTableValuedFunction or
+        IntelliSenseObjectKind.Synonym;
+
+    private static bool IsProcedureObject(IntelliSenseObjectKind kind) => kind is
+        IntelliSenseObjectKind.StoredProcedure or
+        IntelliSenseObjectKind.ClrStoredProcedure or
+        IntelliSenseObjectKind.ExtendedStoredProcedure;
+
+    private static bool IsScalarFunctionObject(IntelliSenseObjectKind kind) => kind is
+        IntelliSenseObjectKind.ScalarFunction or
+        IntelliSenseObjectKind.ClrScalarFunction;
+
+    private static bool IsKnownSchema(IntelliSenseDatabaseMetadata db, string name)
+    {
+        foreach (var schema in db.Schemas)
+        {
+            if (string.Equals(schema.Name, name, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return db.GetObjectsInSchema(name).Count > 0;
+    }
+
+    private static bool IsKnownDatabase(IntelliSenseCatalogSnapshot snapshot, string name)
+    {
+        if (snapshot.LoadedDatabases.ContainsKey(name))
+            return true;
+        foreach (var db in snapshot.Databases)
+        {
+            if (string.Equals(db, name, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    private static IntelliSenseDatabaseMetadata? ResolveDatabaseMetadata(
+        string databaseName,
+        IntelliSenseCatalogSnapshot? snapshot,
+        IntelliSenseDatabaseMetadata? effectiveDb)
+    {
+        if (effectiveDb != null &&
+            string.Equals(effectiveDb.DatabaseName, databaseName, StringComparison.OrdinalIgnoreCase))
+            return effectiveDb;
+
+        return snapshot?.TryGetDatabase(databaseName);
+    }
+
+    private static IReadOnlyList<SqlCompletionItem> FilterAndRank(
+        List<SqlCompletionItem> candidates,
+        string filterText,
+        SqlCompletionContextKind contextKind,
+        SqlCompletionPolicy policy)
+    {
+        // Deduplicate by (Label, Kind) case-insensitively.
+        var seen = new HashSet<(string Label, SqlCompletionItemKind Kind)>(LabelKindComparer.Instance);
+        var ranked = new List<(SqlCompletionItem Item, int MatchRank, int KindRank)>(candidates.Count);
+
+        foreach (var item in candidates)
+        {
+            if (!seen.Add((item.Label, item.Kind)))
+                continue;
+
+            int matchRank;
+            if (string.IsNullOrEmpty(filterText))
+            {
+                matchRank = 0;
+            }
+            else if (string.Equals(item.Label, filterText, StringComparison.OrdinalIgnoreCase))
+            {
+                matchRank = 0;
+            }
+            else if (item.Label.StartsWith(filterText, StringComparison.OrdinalIgnoreCase))
+            {
+                matchRank = 1;
+            }
+            else if (policy.UseContainsFilter &&
+                     item.Label.Contains(filterText, StringComparison.OrdinalIgnoreCase))
+            {
+                matchRank = 2;
+            }
+            else
+            {
+                continue;
+            }
+
+            ranked.Add((item, matchRank, KindPriority(item.Kind, contextKind)));
+        }
+
+        ranked.Sort((a, b) =>
+        {
+            var cmp = a.MatchRank.CompareTo(b.MatchRank);
+            if (cmp != 0)
+                return cmp;
+            cmp = a.KindRank.CompareTo(b.KindRank);
+            if (cmp != 0)
+                return cmp;
+            return StringComparer.OrdinalIgnoreCase.Compare(a.Item.Label, b.Item.Label);
+        });
+
+        var result = new SqlCompletionItem[ranked.Count];
+        for (var i = 0; i < ranked.Count; i++)
+            result[i] = ranked[i].Item;
+        return result;
+    }
+
+    private static int KindPriority(SqlCompletionItemKind kind, SqlCompletionContextKind context) => context switch
+    {
+        SqlCompletionContextKind.SchemaObjects or SqlCompletionContextKind.TableSource => kind switch
+        {
+            SqlCompletionItemKind.Table or SqlCompletionItemKind.View or SqlCompletionItemKind.TableValuedFunction or SqlCompletionItemKind.Synonym => 0,
+            SqlCompletionItemKind.Schema => 1,
+            SqlCompletionItemKind.Database => 2,
+            SqlCompletionItemKind.SystemTable => 3,
+            _ => 4
+        },
+        SqlCompletionContextKind.Procedure => kind switch
+        {
+            SqlCompletionItemKind.StoredProcedure => 0,
+            SqlCompletionItemKind.Schema => 1,
+            SqlCompletionItemKind.Database => 2,
+            _ => 3
+        },
+        SqlCompletionContextKind.Expression => kind switch
+        {
+            SqlCompletionItemKind.Column or SqlCompletionItemKind.Variable => 0,
+            SqlCompletionItemKind.ScalarFunction or SqlCompletionItemKind.SystemFunction => 1,
+            SqlCompletionItemKind.Schema => 2,
+            SqlCompletionItemKind.Keyword => 3,
+            _ => 4
+        },
+        _ => 0
+    };
+
+    private static List<string> ExtractDotQualifierChain(List<LexToken> tokens, out int tokensBeforeChain)
+    {
+        var chain = new List<string>();
+        tokensBeforeChain = tokens.Count;
+        var index = tokens.Count - 1;
+        if (index < 0 || tokens[index].Kind != LexTokenKind.Dot)
+            return chain;
+
+        while (index >= 1 && tokens[index].Kind == LexTokenKind.Dot)
+        {
+            var idToken = tokens[index - 1];
+            if (idToken.Kind is not (LexTokenKind.Word or LexTokenKind.QuotedIdentifier))
+                break;
+
+            chain.Add(idToken.UnquotedText);
+            tokensBeforeChain = index - 1;
+            index -= 2;
+        }
+
+        chain.Reverse();
+        return chain;
+    }
+
+    private static ClauseKind DetectClause(List<LexToken> tokens, int limit, out bool afterObjectInTableSource)
+    {
+        afterObjectInTableSource = false;
+        if (limit <= 0)
+            return ClauseKind.General;
+
+        // Scan backward within the current statement (stopping at ';').
+        var parenDepth = 0;
+        var identifiersSeen = 0;
+        var sawCommaSinceLastKeyword = false;
+
+        for (var i = limit - 1; i >= 0; i--)
+        {
+            var token = tokens[i];
+            if (token.Kind == LexTokenKind.Semicolon)
+                break;
+
+            if (token.Kind == LexTokenKind.CloseParen)
+            {
+                parenDepth++;
+                continue;
+            }
+            if (token.Kind == LexTokenKind.OpenParen)
+            {
+                if (parenDepth > 0)
+                {
+                    parenDepth--;
+                    continue;
+                }
+                // Inside an open parenthesis, e.g. WHERE (| or func(|
+                return ClauseKind.Expression;
+            }
+            if (parenDepth > 0)
+                continue;
+
+            if (token.Kind == LexTokenKind.Comma)
+            {
+                sawCommaSinceLastKeyword = true;
+                continue;
+            }
+
+            if (token.Kind == LexTokenKind.Operator)
+                return ClauseKind.Expression;
+
+            if (token.Kind == LexTokenKind.Word)
+            {
+                var word = token.UnquotedText;
+
+                if (TableSourceIntroducers.Contains(word))
+                {
+                    afterObjectInTableSource = identifiersSeen > 0 && !sawCommaSinceLastKeyword;
+                    return ClauseKind.TableSource;
+                }
+
+                if (ProcedureIntroducers.Contains(word))
+                    return ClauseKind.Procedure;
+
+                if (string.Equals(word, "TABLE", StringComparison.OrdinalIgnoreCase) && i > 0 &&
+                    tokens[i - 1].Kind == LexTokenKind.Word &&
+                    (string.Equals(tokens[i - 1].UnquotedText, "TRUNCATE", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(tokens[i - 1].UnquotedText, "DROP", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(tokens[i - 1].UnquotedText, "ALTER", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return ClauseKind.TableSource;
+                }
+
+                if (string.Equals(word, "DELETE", StringComparison.OrdinalIgnoreCase))
+                    return ClauseKind.TableSource;
+
+                if (ExpressionIntroducers.Contains(word))
+                    return ClauseKind.Expression;
+
+                if (StatementStarters.Contains(word))
+                    return ClauseKind.General;
+
+                identifiersSeen++;
+            }
+            else if (token.Kind == LexTokenKind.QuotedIdentifier)
+            {
+                identifiersSeen++;
+            }
+        }
+
+        return ClauseKind.General;
+    }
+
+    private static ClauseKind DetectClause(List<LexToken> tokens, out bool afterObjectInTableSource) =>
+        DetectClause(tokens, tokens.Count, out afterObjectInTableSource);
+
+    private static IReadOnlyList<string> ExtractDeclaredVariables(List<LexToken> tokens)
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            if (tokens[i].Kind == LexTokenKind.Word &&
+                string.Equals(tokens[i].UnquotedText, "DECLARE", StringComparison.OrdinalIgnoreCase))
+            {
+                // Collect @var identifiers in this DECLARE statement until ';' or next statement starter.
+                for (var j = i + 1; j < tokens.Count; j++)
+                {
+                    if (tokens[j].Kind == LexTokenKind.Semicolon)
+                        break;
+                    if (tokens[j].Kind == LexTokenKind.Word && StatementStarters.Contains(tokens[j].UnquotedText))
+                        break;
+                    if (tokens[j].Kind == LexTokenKind.Variable &&
+                        tokens[j].RawText.Length > 1 &&
+                        tokens[j].RawText[1] != '@' &&
+                        seen.Add(tokens[j].RawText))
+                    {
+                        result.Add(tokens[j].RawText);
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static bool IsInsideUnsupportedBody(List<LexToken> tokens)
+    {
+        // QE-004 §7 Scope: Inside the body of CREATE/ALTER FUNCTION, no IntelliSense is offered.
+        for (var i = 0; i < tokens.Count - 1; i++)
+        {
+            if (tokens[i].Kind != LexTokenKind.Word)
+                continue;
+
+            var w = tokens[i].UnquotedText;
+            if (!string.Equals(w, "CREATE", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(w, "ALTER", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var nextIdx = i + 1;
+            if (nextIdx + 1 < tokens.Count &&
+                tokens[nextIdx].Kind == LexTokenKind.Word &&
+                string.Equals(tokens[nextIdx].UnquotedText, "OR", StringComparison.OrdinalIgnoreCase) &&
+                tokens[nextIdx + 1].Kind == LexTokenKind.Word &&
+                string.Equals(tokens[nextIdx + 1].UnquotedText, "ALTER", StringComparison.OrdinalIgnoreCase))
+            {
+                nextIdx += 2;
+            }
+
+            if (nextIdx < tokens.Count &&
+                tokens[nextIdx].Kind == LexTokenKind.Word &&
+                string.Equals(tokens[nextIdx].UnquotedText, "FUNCTION", StringComparison.OrdinalIgnoreCase))
+            {
+                // Once AS or BEGIN appears after CREATE/ALTER FUNCTION, we are inside the body.
+                for (var j = nextIdx + 1; j < tokens.Count; j++)
+                {
+                    if (tokens[j].Kind == LexTokenKind.Word &&
+                        (string.Equals(tokens[j].UnquotedText, "AS", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(tokens[j].UnquotedText, "BEGIN", StringComparison.OrdinalIgnoreCase)))
+                        return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static int FindCurrentBatchStart(string scriptText, int caretOffset, string batchSeparator)
+    {
+        if (string.IsNullOrEmpty(scriptText) || caretOffset <= 0)
+            return 0;
+
+        var batches = BatchSplitter.Split(
+            scriptText,
+            string.IsNullOrWhiteSpace(batchSeparator) ? BatchSplitter.DefaultSeparator : batchSeparator);
+
+        var start = 0;
+        foreach (var batch in batches)
+        {
+            if (batch.Start <= caretOffset)
+                start = batch.Start;
+            else
+                break;
+        }
+        return start;
+    }
+
+    private static bool IsInsideCommentOrString(string text, int caretOffset)
+    {
+        var state = SqlLexState.Initial;
+        var pos = 0;
+        while (pos < caretOffset)
+        {
+            var lineEnd = text.IndexOfAny(['\r', '\n'], pos);
+            if (lineEnd < 0 || lineEnd >= caretOffset)
+            {
+                var linePrefix = text.AsSpan(pos, caretOffset - pos);
+                return IsCaretInCommentOrStringOnLine(linePrefix, state);
+            }
+
+            var lineSpan = text.AsSpan(pos, lineEnd - pos);
+            state = SqlTokenizer.ScanLineState(lineSpan, state);
+
+            pos = lineEnd + 1;
+            if (text[lineEnd] == '\r' && pos < text.Length && text[pos] == '\n')
+                pos++;
+        }
+
+        return state.Mode is SqlLexMode.BlockComment or SqlLexMode.String;
+    }
+
+    private static bool IsCaretInCommentOrStringOnLine(ReadOnlySpan<char> linePrefix, SqlLexState startState)
+    {
+        var mode = startState.Mode;
+        var depth = startState.CommentDepth;
+        var i = 0;
+
+        while (i < linePrefix.Length)
+        {
+            switch (mode)
+            {
+                case SqlLexMode.BlockComment:
+                    if (linePrefix[i] == '/' && i + 1 < linePrefix.Length && linePrefix[i + 1] == '*')
+                    {
+                        depth++;
+                        i += 2;
+                    }
+                    else if (linePrefix[i] == '*' && i + 1 < linePrefix.Length && linePrefix[i + 1] == '/')
+                    {
+                        depth--;
+                        i += 2;
+                        if (depth <= 0)
+                        {
+                            mode = SqlLexMode.Code;
+                            depth = 0;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
+
+                case SqlLexMode.String:
+                    if (linePrefix[i] == '\'')
+                    {
+                        if (i + 1 < linePrefix.Length && linePrefix[i + 1] == '\'')
+                            i += 2;
+                        else
+                        {
+                            mode = SqlLexMode.Code;
+                            i++;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
+
+                case SqlLexMode.QuotedIdentifier:
+                    if (linePrefix[i] == '"')
+                    {
+                        if (i + 1 < linePrefix.Length && linePrefix[i + 1] == '"')
+                            i += 2;
+                        else
+                        {
+                            mode = SqlLexMode.Code;
+                            i++;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
+
+                case SqlLexMode.BracketIdentifier:
+                    if (linePrefix[i] == ']')
+                    {
+                        if (i + 1 < linePrefix.Length && linePrefix[i + 1] == ']')
+                            i += 2;
+                        else
+                        {
+                            mode = SqlLexMode.Code;
+                            i++;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
+
+                default:
+                    var c = linePrefix[i];
+                    var next = i + 1 < linePrefix.Length ? linePrefix[i + 1] : '\0';
+                    if (c == '-' && next == '-')
+                        return true;
+                    if (c == '/' && next == '*')
+                    {
+                        mode = SqlLexMode.BlockComment;
+                        depth = 1;
+                        i += 2;
+                    }
+                    else if (c == '\'')
+                    {
+                        mode = SqlLexMode.String;
+                        i++;
+                    }
+                    else if (c == '"')
+                    {
+                        mode = SqlLexMode.QuotedIdentifier;
+                        i++;
+                    }
+                    else if (c == '[')
+                    {
+                        mode = SqlLexMode.BracketIdentifier;
+                        i++;
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
+            }
+        }
+
+        return mode is SqlLexMode.BlockComment or SqlLexMode.String;
+    }
+
+    private static (int ReplaceStart, int ReplaceLength, string FilterText, bool IsNumericLiteral)
+        ExtractReplacementSpan(string text, int caretOffset)
+    {
+        var lineStart = caretOffset;
+        while (lineStart > 0 && text[lineStart - 1] is not ('\r' or '\n'))
+            lineStart--;
+
+        // Check if caret is inside an unclosed [bracketed identifier on the current line.
+        var lastOpenBracket = -1;
+        for (var i = lineStart; i < caretOffset; i++)
+        {
+            if (text[i] == '[')
+                lastOpenBracket = i;
+            else if (text[i] == ']')
+            {
+                if (i + 1 < caretOffset && text[i + 1] == ']')
+                    i++;
+                else
+                    lastOpenBracket = -1;
+            }
+        }
+
+        if (lastOpenBracket >= 0)
+        {
+            var rawFilter = text[(lastOpenBracket + 1)..caretOffset].Replace("]]", "]", StringComparison.Ordinal);
+            return (lastOpenBracket, caretOffset - lastOpenBracket, rawFilter, false);
+        }
+
+        var start = caretOffset;
+        while (start > lineStart && IsIdentifierPartChar(text[start - 1]))
+            start--;
+
+        var length = caretOffset - start;
+        if (length == 0)
+            return (caretOffset, 0, string.Empty, false);
+
+        var slice = text.Substring(start, length);
+        var allDigits = true;
+        foreach (var ch in slice)
+        {
+            if (!char.IsAsciiDigit(ch))
+            {
+                allDigits = false;
+                break;
+            }
+        }
+
+        return (start, length, slice, allDigits);
+    }
+
+    private static List<LexToken> TokenizeForCompletion(string sql)
+    {
+        var tokens = new List<LexToken>();
+        var i = 0;
+        var len = sql.Length;
+
+        while (i < len)
+        {
+            var c = sql[i];
+            if (char.IsWhiteSpace(c))
+            {
+                i++;
+                continue;
+            }
+
+            var next = i + 1 < len ? sql[i + 1] : '\0';
+
+            // Line comment
+            if (c == '-' && next == '-')
+            {
+                i += 2;
+                while (i < len && sql[i] is not ('\r' or '\n'))
+                    i++;
+                continue;
+            }
+
+            // Nested block comment
+            if (c == '/' && next == '*')
+            {
+                i += 2;
+                var depth = 1;
+                while (i < len && depth > 0)
+                {
+                    if (sql[i] == '/' && i + 1 < len && sql[i + 1] == '*')
+                    {
+                        depth++;
+                        i += 2;
+                    }
+                    else if (sql[i] == '*' && i + 1 < len && sql[i + 1] == '/')
+                    {
+                        depth--;
+                        i += 2;
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                }
+                continue;
+            }
+
+            // String literal
+            if (c == '\'' || ((c is 'N' or 'n') && next == '\''))
+            {
+                var start = i;
+                i += c == '\'' ? 1 : 2;
+                while (i < len)
+                {
+                    if (sql[i] == '\'')
+                    {
+                        if (i + 1 < len && sql[i + 1] == '\'')
+                            i += 2;
+                        else
+                        {
+                            i++;
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                }
+                var raw = sql[start..i];
+                tokens.Add(new LexToken(start, i - start, LexTokenKind.String, raw, raw));
+                continue;
+            }
+
+            // Bracketed identifier [...]
+            if (c == '[')
+            {
+                var start = i++;
+                while (i < len)
+                {
+                    if (sql[i] == ']')
+                    {
+                        if (i + 1 < len && sql[i + 1] == ']')
+                            i += 2;
+                        else
+                        {
+                            i++;
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                }
+                var raw = sql[start..i];
+                var inner = raw.Length >= 2 && raw[^1] == ']' ? raw[1..^1] : raw[1..];
+                tokens.Add(new LexToken(start, i - start, LexTokenKind.QuotedIdentifier, raw,
+                    inner.Replace("]]", "]", StringComparison.Ordinal)));
+                continue;
+            }
+
+            // Double-quoted identifier "..."
+            if (c == '"')
+            {
+                var start = i++;
+                while (i < len)
+                {
+                    if (sql[i] == '"')
+                    {
+                        if (i + 1 < len && sql[i + 1] == '"')
+                            i += 2;
+                        else
+                        {
+                            i++;
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                }
+                var raw = sql[start..i];
+                var inner = raw.Length >= 2 && raw[^1] == '"' ? raw[1..^1] : raw[1..];
+                tokens.Add(new LexToken(start, i - start, LexTokenKind.QuotedIdentifier, raw,
+                    inner.Replace("\"\"", "\"", StringComparison.Ordinal)));
+                continue;
+            }
+
+            // Variable @var / @@var
+            if (c == '@')
+            {
+                var start = i++;
+                if (i < len && sql[i] == '@')
+                    i++;
+                while (i < len && IsIdentifierPartChar(sql[i]))
+                    i++;
+                var raw = sql[start..i];
+                tokens.Add(new LexToken(start, i - start, LexTokenKind.Variable, raw, raw));
+                continue;
+            }
+
+            // Number
+            if (char.IsAsciiDigit(c))
+            {
+                var start = i++;
+                while (i < len && (char.IsAsciiDigit(sql[i]) || sql[i] == '.'))
+                    i++;
+                var raw = sql[start..i];
+                tokens.Add(new LexToken(start, i - start, LexTokenKind.Number, raw, raw));
+                continue;
+            }
+
+            // Word / identifier / temp table (#temp)
+            if (char.IsLetter(c) || c is '_' or '#')
+            {
+                var start = i++;
+                while (i < len && IsIdentifierPartChar(sql[i]))
+                    i++;
+                var raw = sql[start..i];
+                tokens.Add(new LexToken(start, i - start, LexTokenKind.Word, raw, raw));
+                continue;
+            }
+
+            // Punctuation & operators
+            var punctKind = c switch
+            {
+                '.' => LexTokenKind.Dot,
+                ',' => LexTokenKind.Comma,
+                '(' => LexTokenKind.OpenParen,
+                ')' => LexTokenKind.CloseParen,
+                ';' => LexTokenKind.Semicolon,
+                _ => LexTokenKind.Operator
+            };
+            var textChar = sql.Substring(i, 1);
+            tokens.Add(new LexToken(i, 1, punctKind, textChar, textChar));
+            i++;
+        }
+
+        return tokens;
+    }
+
+    private static bool IsIdentifierTriggerChar(char c) =>
+        char.IsLetter(c) || c is '_' or '@' or '#';
+
+    private static bool IsIdentifierPartChar(char c) =>
+        char.IsLetterOrDigit(c) || c is '_' or '$' or '#' or '@';
+
+    private sealed class LabelKindComparer : IEqualityComparer<(string Label, SqlCompletionItemKind Kind)>
+    {
+        public static LabelKindComparer Instance { get; } = new();
+
+        public bool Equals((string Label, SqlCompletionItemKind Kind) x, (string Label, SqlCompletionItemKind Kind) y) =>
+            x.Kind == y.Kind && string.Equals(x.Label, y.Label, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((string Label, SqlCompletionItemKind Kind) obj) =>
+            HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Label), obj.Kind);
+    }
+}

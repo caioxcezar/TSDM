@@ -4870,4 +4870,8 @@
     <value>Specify Values for Template Parameters</value>
     <comment>SQL Editor toolbar tooltip for Specify Values for Template Parameters (SH-004 §5 control 20).</comment>
   </data>
+  <data name="CompletionListName" xml:space="preserve">
+    <value>IntelliSense completion list</value>
+    <comment>Accessible name for the IntelliSense completion list popup (QE-004 §4).</comment>
+  </data>
 </root>

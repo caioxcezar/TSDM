@@ -691,6 +691,7 @@ public static class DefaultKeyBindings
         Bind("ResultsFile", "Ctrl+Shift+F", KeyBindingScopes.QueryEditor);
         Bind("ShowResultsPane", "Ctrl+R", KeyBindingScopes.QueryEditor);
         Bind("IntelliSenseEnabled", "Ctrl+B, Ctrl+I", KeyBindingScopes.QueryEditor);
+        Bind("ListMembers", "Ctrl+J", KeyBindingScopes.QueryEditor);
         Bind("TemplateParameters", "Ctrl+Shift+M", KeyBindingScopes.QueryEditor);
         Bind("OpenServerInExplorer", "Alt+F8", KeyBindingScopes.QueryEditor);
         Bind("QueryShortcutSpHelp", "Alt+F1", KeyBindingScopes.QueryEditor);

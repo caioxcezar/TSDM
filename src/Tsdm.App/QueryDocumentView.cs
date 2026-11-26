@@ -30,7 +30,7 @@ internal sealed class QueryDocumentView : Grid
         _settings = settings ?? (Application.Current as DesktopApp)?.Settings;
         Editor = new SqlEditor(language, _settings, useMarginScrollBar: true);
         MarginBar = new EditorMarginBar(language, Editor);
-        var editorPane = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { Editor, MarginBar } };
+        var editorPane = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { Editor, MarginBar, Editor.CompletionPopup.Popup } };
         SetRow(MarginBar, 1);
         _editorThemeScope = new ThemeVariantScope { Child = editorPane };
         ApplyEditorAppearance();
