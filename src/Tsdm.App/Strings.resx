@@ -2270,6 +2270,54 @@
     <value>Statistics</value>
     <comment>Statistics folder under a table or view in Object Explorer (OE-002).</comment>
   </data>
+  <data name="ObjectExplorerIndexClustered" xml:space="preserve">
+    <value>{0} (Clustered)</value>
+    <comment>Clustered primary key index label in Object Explorer (OE-002). {0} is the index name.</comment>
+  </data>
+  <data name="ObjectExplorerIndexUniqueClustered" xml:space="preserve">
+    <value>{0} (Unique, Clustered)</value>
+    <comment>Unique non-primary-key clustered index label in Object Explorer (OE-002). {0} is the index name.</comment>
+  </data>
+  <data name="ObjectExplorerIndexNonUniqueClustered" xml:space="preserve">
+    <value>{0} (Non-Unique, Clustered)</value>
+    <comment>Non-unique clustered index label in Object Explorer (OE-002). {0} is the index name.</comment>
+  </data>
+  <data name="ObjectExplorerIndexUniqueNonClustered" xml:space="preserve">
+    <value>{0} (Unique, Non-Clustered)</value>
+    <comment>Unique non-clustered index label in Object Explorer (OE-002). {0} is the index name.</comment>
+  </data>
+  <data name="ObjectExplorerIndexNonUniqueNonClustered" xml:space="preserve">
+    <value>{0} (Non-Unique, Non-Clustered)</value>
+    <comment>Non-unique non-clustered index label in Object Explorer (OE-002). {0} is the index name.</comment>
+  </data>
+  <data name="ObjectExplorerIndexXml" xml:space="preserve">
+    <value>{0} (XML)</value>
+    <comment>XML index label in Object Explorer (OE-002). {0} is the index name.</comment>
+  </data>
+  <data name="ObjectExplorerIndexSpatial" xml:space="preserve">
+    <value>{0} (Spatial)</value>
+    <comment>Spatial index label in Object Explorer (OE-002). {0} is the index name.</comment>
+  </data>
+  <data name="ObjectExplorerIndexClusteredColumnstore" xml:space="preserve">
+    <value>{0} (Clustered, Columnstore)</value>
+    <comment>Clustered columnstore index label in Object Explorer (OE-002). {0} is the index name.</comment>
+  </data>
+  <data name="ObjectExplorerIndexNonClusteredColumnstore" xml:space="preserve">
+    <value>{0} (Non-Clustered, Columnstore)</value>
+    <comment>Non-clustered columnstore index label in Object Explorer (OE-002). {0} is the index name.</comment>
+  </data>
+  <data name="ObjectExplorerIndexUniqueHash" xml:space="preserve">
+    <value>{0} (Unique, Non-Clustered, Hash)</value>
+    <comment>Unique hash index label in Object Explorer (OE-002). {0} is the index name.</comment>
+  </data>
+  <data name="ObjectExplorerIndexNonUniqueHash" xml:space="preserve">
+    <value>{0} (Non-Unique, Non-Clustered, Hash)</value>
+    <comment>Non-unique hash index label in Object Explorer (OE-002). {0} is the index name.</comment>
+  </data>
+  <data name="ObjectExplorerIndexOther" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>Fallback index label in Object Explorer (OE-002). {0} is the index name and {1} is the SQL Server index type description.</comment>
+  </data>
   <data name="ObjectExplorerStoredProcedures" xml:space="preserve">
     <value>Stored Procedures</value>
     <comment>Stored Procedures folder under Programmability in Object Explorer (OE-002).</comment>
