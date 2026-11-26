@@ -61,7 +61,8 @@ public sealed record ObjectExplorerNodeDescriptor(
     IReadOnlyList<ObjectExplorerNodeDescriptor>? StaticChildren = null,
     string? LabelFormatArgument = null,
     string? DefaultLabelFormat = null,
-    string? SecondLabelFormatArgument = null);
+    string? SecondLabelFormatArgument = null,
+    bool IsFixedRole = false);
 
 /// <summary>Metadata connection owned by one Object Explorer server root.</summary>
 public interface IObjectExplorerConnection : IAsyncDisposable
@@ -177,7 +178,8 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         int? objectId = null,
         string? labelFormatArgument = null,
         string? defaultLabelFormat = null,
-        string? secondLabelFormatArgument = null)
+        string? secondLabelFormatArgument = null,
+        bool isFixedRole = false)
     {
         _owner = owner;
         Parent = parent;
@@ -190,6 +192,7 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         LabelFormatArgument = labelFormatArgument;
         SecondLabelFormatArgument = secondLabelFormatArgument;
         DefaultLabelFormat = defaultLabelFormat;
+        IsFixedRole = isFixedRole;
         HasLazyChildren = hasLazyChildren;
         SupportsFiltering = supportsFiltering;
         _isExpanded = isExpanded;
@@ -232,6 +235,8 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
     public string? ObjectName { get; }
 
     public int? ObjectId { get; }
+
+    public bool IsFixedRole { get; }
 
     public ObservableCollection<ObjectExplorerNode> Children { get; } = [];
 
@@ -1098,7 +1103,8 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             objectId: descriptor.ObjectId ?? parent.ObjectId,
             labelFormatArgument: descriptor.LabelFormatArgument,
             defaultLabelFormat: descriptor.DefaultLabelFormat,
-            secondLabelFormatArgument: descriptor.SecondLabelFormatArgument);
+            secondLabelFormatArgument: descriptor.SecondLabelFormatArgument,
+            isFixedRole: descriptor.IsFixedRole);
 
         if (descriptor.StaticChildren != null)
         {

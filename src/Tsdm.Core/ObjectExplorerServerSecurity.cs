@@ -117,7 +117,8 @@ public static class ObjectExplorerServerSecurity
             HasLazyChildren: false,
             SupportsFiltering: false,
             ObjectName: entry.Name,
-            ObjectId: entry.PrincipalId);
+            ObjectId: entry.PrincipalId,
+            IsFixedRole: entry.IsFixedRole);
     }
 
     /// <summary>Returns server role nodes (<c>type = 'R'</c>) ordered A–Z by display text (OE-002 §4, §5, §9).</summary>
