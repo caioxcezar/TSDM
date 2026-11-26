@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Compose exec attaches stdin by default, even with -T. When the orchestrator
+# runs this script under timeout, reading its terminal can suspend the job.
+# The source archive and certificate script get input from explicit redirects.
+exec </dev/null
+
 group=${1:-all}
 case "$group" in
   all|unit|integration|packaging|preflight) ;;
@@ -48,6 +53,7 @@ trap 'exit 143' TERM
 mkdir -p "$fixtures/tls"
 cp -a "$fixture_dir/sql" "$fixture_dir/compose.yaml" "$fixtures/"
 "${compose[@]}" up -d --build --no-deps runner
+echo "Copying the source snapshot into the CI container."
 tar --exclude=./.git --exclude=./.agents --exclude=./.codex --exclude=./.aws \
   --exclude=./.orchestrator --exclude=./.dotnet --exclude=./.nuget --exclude=./research \
   --exclude=bin --exclude=obj --exclude=TestResults --exclude=./spikes/f01/tls/pki -cf - . |
