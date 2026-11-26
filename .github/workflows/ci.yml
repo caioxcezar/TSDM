@@ -1,10 +1,7 @@
 name: Linux CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,31 +17,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.0.x'
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
-          restore-keys: |
-            nuget-${{ runner.os }}-
-      - name: Build
-        run: dotnet build -warnaserror
-      - name: Verify formatting
-        run: dotnet format --verify-no-changes --no-restore
-      - name: Run unit and Avalonia.Headless tests
-        run: |
-          dotnet test --no-build tests/Tsdm.Core.Tests
-          dotnet test --no-build tests/Tsdm.Data.Tests
-          dotnet test --no-build tests/Tsdm.Scripting.Tests
-          dotnet test --no-build tests/Tsdm.UiTests \
-            --filter "FullyQualifiedName!~SqlEditorTests.F12_LargeDocumentEditsStayWithinLayoutBudget"
-      # The editor latency check measures wall-clock time, so it runs alone on a runner
-      # with no SQL Server containers or concurrent test suites (F-26).
-      - name: Run editor latency check in isolation
-        run: dotnet test --no-build tests/Tsdm.UiTests --filter "FullyQualifiedName~SqlEditorTests.F12_LargeDocumentEditsStayWithinLayoutBudget"
+      - run: bash scripts/ci/check.sh unit
 
   integration:
     name: SQL Server & TLS integration tests
@@ -52,80 +25,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.0.x'
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
-          restore-keys: |
-            nuget-${{ runner.os }}-
-      # Start all six SQL fixtures before building so container startup overlaps with dotnet build.
-      - name: Start SQL Server fixtures
-        run: |
-          password="Tsdm!$(openssl rand -hex 16)"
-          echo "::add-mask::$password"
-          echo "MSSQL_SA_PASSWORD=$password" >> "$GITHUB_ENV"
-          export MSSQL_SA_PASSWORD="$password"
-          bundle=$(spikes/f01/tls/certs.sh | sed -n 's/^SSL_CERT_FILE=//p')
-          echo "TSDM_TLS_BUNDLE=$bundle" >> "$GITHUB_ENV"
-          docker compose -f spikes/f01/compose.yaml --profile tls up -d \
-            sql2017 sql2022 sql2025 sql2022-tls sql2025-tls sql2025-untrusted
-      - name: Build integration test projects
-        run: |
-          dotnet build tests/Tsdm.IntegrationTests/Tsdm.IntegrationTests.csproj -warnaserror
-          dotnet build tests/Tsdm.UiTests/Tsdm.UiTests.csproj -warnaserror
-      - name: Wait for authenticated SQL queries
-        run: |
-          wait_for_server() {
-            local server="$1"
-            local deadline=$((SECONDS + 120))
-            local restarts=0
-            until timeout 5 docker compose -f spikes/f01/compose.yaml --profile tls exec -T "$server" sh -ec '
-              sqlcmd=/opt/mssql-tools18/bin/sqlcmd
-              if [ ! -x "$sqlcmd" ]; then
-                sqlcmd=/opt/mssql-tools/bin/sqlcmd
-              fi
-              SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" "$sqlcmd" -S 127.0.0.1 -U sa -C -l 2 -b -Q "SELECT 1" >/dev/null
-            ' 2>/dev/null; do
-              if (( SECONDS >= deadline )); then
-                echo "::error::$server did not accept an authenticated query"
-                return 1
-              fi
-              local cid
-              cid=$(docker compose -f spikes/f01/compose.yaml --profile tls ps -a -q "$server" 2>/dev/null || true)
-              if [[ -n "$cid" ]] && [[ "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null || true)" != "true" ]] && (( restarts < 3 )); then
-                restarts=$((restarts + 1))
-                echo "::warning::$server exited during startup; recreating container (attempt $restarts/3)"
-                docker compose -f spikes/f01/compose.yaml --profile tls up -d --no-deps --force-recreate "$server" >/dev/null 2>&1 || true
-              fi
-              sleep 2
-            done
-            echo "$server ready (${SECONDS}s)"
-          }
-
-          pids=()
-          for server in sql2017 sql2022 sql2025 sql2022-tls sql2025-tls sql2025-untrusted; do
-            wait_for_server "$server" &
-            pids+=("$!")
-          done
-          failed=0
-          for pid in "${pids[@]}"; do
-            wait "$pid" || failed=1
-          done
-          exit "$failed"
-      - name: Run SQL integration and SQL-backed UI tests
-        run: |
-          SSL_CERT_FILE="$TSDM_TLS_BUNDLE" TSDM_STRICT_TLS_FIXTURE=1 \
-            dotnet test --no-build tests/Tsdm.IntegrationTests
-          SSL_CERT_FILE="$TSDM_TLS_BUNDLE" TSDM_STRICT_TLS_FIXTURE=1 \
-            dotnet test --no-build tests/Tsdm.UiTests \
-            --filter "FullyQualifiedName~ConnectDialogTests.DLG001_10_WrongPasswordPreservesInputsAndFocusesPassword|FullyQualifiedName~ConnectDialogTests.C03_CertificatePromptRetriesOnlyWhenAccepted|FullyQualifiedName~QueryDocumentTests.QE003_CancelMenuStopsSqlServerWaitAndSkipsRemainingBatches"
-      - name: Collect SQL fixture logs on failure
-        if: failure() && env.MSSQL_SA_PASSWORD != ''
-        run: docker compose -f spikes/f01/compose.yaml --profile tls logs --no-color
+      - run: bash scripts/ci/check.sh integration
 
   packaging:
     name: X11 smoke test & Linux AppImage
@@ -133,48 +33,4 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.0.x'
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: nuget-packaging-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
-          restore-keys: |
-            nuget-packaging-${{ runner.os }}-
-            nuget-${{ runner.os }}-
-      - name: Build app
-        run: dotnet build src/Tsdm.App/Tsdm.App.csproj -warnaserror
-      - name: Install X11 smoke test dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            xvfb xauth xdotool xclip dbus-x11 at-spi2-core gir1.2-atspi-2.0 python3-gi
-      - name: Launch TSDM on X11
-        run: |
-          xvfb-run -a bash -e -c '
-            TSDM_NATIVE_WAYLAND=0 dotnet src/Tsdm.App/bin/Debug/net10.0/Tsdm.App.dll &
-            app_pid=$!
-            trap "kill $app_pid 2>/dev/null || true" EXIT
-            timeout 30 xdotool search --sync --onlyvisible --all --pid "$app_pid" --name "^TSDM$"
-            kill -0 "$app_pid"
-          '
-      - name: Build and test the Linux AppImage
-        run: |
-          tool="$RUNNER_TEMP/appimagetool"
-          image="$RUNNER_TEMP/TSDM-x86_64.AppImage"
-          curl -fsSL https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage -o "$tool"
-          printf '%s  %s\n' ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 "$tool" | sha256sum --check
-          chmod +x "$tool"
-          packaging/linux/build-appimage.sh "$tool" "$image"
-          xvfb-run -a -s '-screen 0 3200x2200x24' dbus-run-session -- packaging/linux/smoke-appimage.sh "$image"
-      - name: Upload the Linux AppImage
-        # The smoke test above gates the job; a full artifact storage quota must not fail CI.
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: TSDM-x86_64-AppImage
-          path: ${{ runner.temp }}/TSDM-x86_64.AppImage
-          if-no-files-found: error
-          retention-days: 7
+      - run: bash scripts/ci/check.sh packaging

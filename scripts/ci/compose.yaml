@@ -1,0 +1,23 @@
+services:
+  runner:
+    image: tsdm-linux-ci:local
+    build:
+      context: ${TSDM_CI_CONTEXT:?}
+    command: [sleep, infinity]
+    init: true
+    environment:
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?}
+  # The test container forwards the expected loopback ports over the Compose network.
+  # SQL fixtures never bind host ports.
+  sql2017:
+    ports: !reset []
+  sql2022:
+    ports: !reset []
+  sql2025:
+    ports: !reset []
+  sql2022-tls:
+    ports: !reset []
+  sql2025-tls:
+    ports: !reset []
+  sql2025-untrusted:
+    ports: !reset []

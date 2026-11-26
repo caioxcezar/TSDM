@@ -15,8 +15,9 @@ packaging/linux/build-appimage.sh /path/to/appimagetool ./TSDM-x86_64.AppImage
 ```
 
 The packaging tool downloads the AppImage runtime. On a machine without FUSE,
-run `./TSDM-x86_64.AppImage --appimage-extract-and-run`. Linux CI builds the
-bundle and uploads it as the `TSDM-x86_64-AppImage` artifact.
+run `./TSDM-x86_64.AppImage --appimage-extract-and-run`. Linux CI builds and
+smoke-tests a temporary bundle, then deletes it. Use the build command above
+when you want to keep a copy.
 
 [appimagetool 1.9.1]: https://github.com/AppImage/appimagetool/releases/tag/1.9.1
 
