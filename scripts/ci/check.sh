@@ -27,12 +27,13 @@ fixtures=$(mktemp -d)
 export TSDM_CI_CONTEXT="$ci_dir" MSSQL_SA_PASSWORD="Tsdm!${run_id//-/}"
 compose=(docker compose -p "tsdm-ci-$run_id" -f "$fixtures/compose.yaml" -f "$ci_dir/compose.yaml" --profile tls)
 servers=(sql2017 sql2022 sql2025 sql2022-tls sql2025-tls sql2025-untrusted)
+integration_running=false
 
 cleanup() {
   local result=$?
   trap - EXIT
   if [[ -f "$fixtures/compose.yaml" ]]; then
-    if (( result != 0 )) && [[ "$group" == all || "$group" == integration ]]; then
+    if (( result != 0 )) && [[ "$integration_running" == true ]]; then
       "${compose[@]}" logs --no-color "${servers[@]}" | sed "s/$MSSQL_SA_PASSWORD/[redacted]/g" >&2 || true
     fi
     "${compose[@]}" down --volumes --timeout 5 || result=1
@@ -55,6 +56,7 @@ tar --exclude=./.git --exclude=./.agents --exclude=./.codex --exclude=./.aws \
 run_integration() {
   local server pid failed
   local -a pids=()
+  integration_running=true
   "${compose[@]}" exec -T runner bash -e -c '
     mkdir /tmp/tsdm-ci-tls
     cat >/tmp/tsdm-ci-tls/certs.sh
@@ -101,6 +103,7 @@ run_integration() {
   if (( failed != 0 )); then return 1; fi
 
   "${compose[@]}" exec -T runner bash /ci/verify.sh integration
+  integration_running=false
 }
 
 case "$group" in
