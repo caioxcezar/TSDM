@@ -94,18 +94,33 @@ Then claim it: `gh issue edit <n> --add-assignee @me`.
   - UI behavior: Avalonia.Headless tests.
 - Criteria that cannot be automated (real IME, Orca speech, compositor scaling, physical drag
   across monitors) go into the PR's **Manual verification** list with exact steps.
-- Before opening the PR, all of these must pass:
-  - `dotnet build -warnaserror`
-  - `dotnet test` (unit + UI; integration too when the fixture is available)
-  - `dotnet format --verify-no-changes`
-  - a quick launch of the app on X11 to confirm it starts and the feature is reachable — always
-    bound GUI smoke launches with a timeout (e.g. `timeout 10s dotnet run --project src/Tsdm.App`)
-    and never leave the app running in the background
+- Before opening the PR, run the build, formatting check, tests and X11 smoke test
+  with the [Linux CI suite](#linux-ci). Manually verify the feature is reachable
+  on X11 when needed. Bound GUI launches with a timeout (e.g.
+  `timeout 10s dotnet run --project src/Tsdm.App`) and stop all background tasks.
 - For UI screenshots, prefer capturing from `Tsdm.UiTests` or, if using a standalone Avalonia
   `HeadlessUnitTestSession` harness, call `Environment.Exit(0)` immediately after saving the PNGs
   and run the command under `timeout` (otherwise `HeadlessUnitTestSession` keeps a foreground thread
   alive and hangs after writing the files).
-- If the CI workflow exists (F-09), make sure your changes keep it green.
+- The orchestrator runs the full [Linux CI suite](#linux-ci) against the pushed PR head
+  before review.
+
+### Linux CI
+
+Run `bash scripts/ci/check.sh all` from the repository root to run the same
+suite locally. It builds and checks formatting, runs unit and headless UI tests
+including the isolated editor latency check, tests SQL Server 2017/2022/2025
+and Strict TLS, and smoke-tests X11 and a temporary AppImage.
+
+- Use an x86-64 Linux host with Docker Engine and Docker Compose. The
+  [.NET SDK and desktop tools](../scripts/ci/Dockerfile) run in the test
+  container. Compose runs the SQL fixtures on a private network without host
+  ports and removes them after each run.
+- Use `unit`, `integration`, or `packaging` in place of `all` to rerun one
+  group. The orchestrator saves output under `.orchestrator/logs/`.
+- GitHub-hosted Linux CI is available through **Actions → Linux CI → Run workflow**
+  when hosted compute is available. It runs on the selected ref and does not store
+  the AppImage.
 
 ## 5. Keep the docs true
 - If implementing settled a `†` / `UNSPECIFIED` item, update the spec, remove the marker and
