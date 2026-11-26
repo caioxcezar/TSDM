@@ -53,6 +53,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     private bool _batchHasOutput;
     private bool _showCompletionTime;
     private bool _suppressProviderHeaders;
+    private int _textMaxCharsPerColumn = TextResultFormatter.DefaultMaxCharsPerColumn;
     private int _rowsSinceRefresh;
     private int _textTrailingBreaks;
     private ResultGrid? _grid;
@@ -215,6 +216,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         RegisterDestination("ResultsGrid", ResultDestination.Grid);
         RegisterDestination("ResultsFile", ResultDestination.File);
         _pane.Messages.EditorRequested += NavigateToEditor;
+        _pane.RegisterTextViewCommands(registry.Refresh);
+        _pane.SaveTextResultsRequested += OnSaveTextResultsRequested;
         commands.Register("CancelQuery", CancelExecution,
             () => _execution != null && !_userCancellationRequested && !IsClosed);
         _gridRefresh.Tick += (_, _) => RefreshGrids();
@@ -292,6 +295,10 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         _showCompletionTime = settings?.Get(SettingsStore.ShowCompletionTime) ?? SettingsStore.ShowCompletionTime.DefaultValue;
         _suppressProviderHeaders = settings?.Get(SettingsStore.SuppressProviderMessageHeaders)
             ?? SettingsStore.SuppressProviderMessageHeaders.DefaultValue;
+        _textMaxCharsPerColumn = Math.Max(1,
+            settings?.Get(SettingsStore.ResultsToTextMaxCharsPerColumn) ?? SettingsStore.ResultsToTextMaxCharsPerColumn.DefaultValue);
+        _pane.ScrollTextAsReceived = settings?.Get(SettingsStore.ResultsToTextScrollAsReceived)
+            ?? SettingsStore.ResultsToTextScrollAsReceived.DefaultValue;
         _afterResultSet = false;
         _rowsSinceRefresh = 0;
         _textTrailingBreaks = 3;
@@ -956,6 +963,49 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         Message(text, isError, editorLine);
     }
 
+    private async void OnSaveTextResultsRequested(object? sender, EventArgs e) =>
+        await SaveTextResultsAsAsync();
+
+    /// <summary>Saves the entire Results to Text view to a file chosen by the user
+    /// (.rpt default, or .txt; RS-003 §7 Save Results As from the text view).</summary>
+    internal async Task<bool> SaveTextResultsAsAsync()
+    {
+        if (IsClosed)
+            return false;
+        var text = _pane.ResultsText;
+        var file = await PickFile(new FilePickerSaveOptions
+        {
+            Title = language["SaveResultsTitle"],
+            SuggestedFileName = language.Format("ResultsFileName", _number),
+            SuggestedStartLocation = await GetInitialFolder(),
+            DefaultExtension = "rpt",
+            FileTypeChoices =
+            [
+                new FilePickerFileType(language["ReportFiles"]) { Patterns = ["*.rpt"] },
+                new FilePickerFileType(language["TextFiles"]) { Patterns = ["*.txt"] },
+                new FilePickerFileType(language["AllFiles"]) { Patterns = ["*"] }
+            ]
+        });
+        if (file == null)
+            return false;
+        try
+        {
+            await using var stream = await OpenReportStream(file);
+            if (stream.CanSeek)
+                stream.SetLength(0);
+            await using var writer = new StreamWriter(stream, new UTF8Encoding(true), leaveOpen: true);
+            await writer.WriteAsync(text.ReplaceLineEndings("\n"));
+            (owner as MainWindow)?.Status.ShowItemsSaved();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await new ErrorDialog(language["SaveResultsTitle"], language["SaveResultsFailed"],
+                [new OperationError(ex.Message)]).ShowDialog(owner);
+            return false;
+        }
+    }
+
     private void NavigateToEditor(int? lineNumber)
     {
         if (lineNumber is int target)
@@ -973,8 +1023,14 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         _afterResultSet = false;
         if (_runDestination != ResultDestination.Grid)
         {
-            _formatter = new TextResultFormatter([.. columns.Select(column =>
-                new TextResultColumn(column.Name, column.SqlType))]);
+            _formatter = new TextResultFormatter(
+                [.. columns.Select(column => new TextResultColumn(
+                    column.Name,
+                    column.SqlType,
+                    column.ColumnSize,
+                    column.NumericPrecision,
+                    column.NumericScale))],
+                _textMaxCharsPerColumn);
             WriteText(_formatter.Header);
             return;
         }
@@ -1145,6 +1201,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         _fileWatcher.Dispose();
         language.PropertyChanged -= LanguageChanged;
         DestinationChanged -= SyncContextMenuDestination;
+        _pane.SaveTextResultsRequested -= OnSaveTextResultsRequested;
         if (ReferenceEquals(editor.ContextMenu, _contextMenu))
             editor.ContextMenu = null;
         _contextMenu = null;

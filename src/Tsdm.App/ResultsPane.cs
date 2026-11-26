@@ -2,9 +2,12 @@ using System.Text;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AvaloniaEdit;
 using Tsdm.Core;
 
@@ -25,8 +28,11 @@ internal sealed class ResultsPane : DockPanel
     private readonly StringBuilder _messages = new();
     private readonly StringBuilder _pendingText = new();
     private readonly List<(int FirstLine, int LineCount, int? EditorLine)> _pendingMessageErrors = [];
+    private readonly TextScrollFollowState _textScrollFollow = new();
+    private ScrollViewer? _textScrollViewer;
     private DispatcherOperation? _pendingFlush;
     private int _nextMessageLine = 1;
+    private bool _programmaticTextScroll;
 
     public ResultsPane(Localizer language)
     {
@@ -40,11 +46,15 @@ internal sealed class ResultsPane : DockPanel
             IsReadOnly = true,
             ShowLineNumbers = false,
             WordWrap = false,
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Classes = { "resultsText" }
         };
         TextView.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ResultsTextName"));
+        TextView.ContextMenu = BuildTextContextMenu(language);
+        TextView.TextArea.TextView.AttachedToVisualTree += (_, _) => AttachTextScrollViewer();
+        TextView.TextArea.TextView.DetachedFromVisualTree += (_, _) => DetachTextScrollViewer();
+        TextView.TextArea.TextView.ScrollOffsetChanged += OnTextScrollOffsetChanged;
         ResultsTab = new TabItem { Name = "ResultsTab", IsVisible = false };
         MessagesTab = new TabItem { Name = "MessagesTab", IsVisible = false, Content = Messages };
         ResultsTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ResultsTab"));
@@ -78,8 +88,17 @@ internal sealed class ResultsPane : DockPanel
     /// (RS-001 §5; QE-008 Grid "JSON as link").</summary>
     public bool JsonInTextAsLink { get; set; } = SettingsStore.DisplayJsonAsHyperlink.DefaultValue;
 
+    /// <summary>"Scroll as results are received" for Results to Text (RS-003 §5, §7).</summary>
+    public bool ScrollTextAsReceived { get; set; } = SettingsStore.ResultsToTextScrollAsReceived.DefaultValue;
+
+    /// <summary>True while the Results to Text view is following incoming output.</summary>
+    public bool IsFollowingTextOutput => _textScrollFollow.IsFollowing;
+
     /// <summary>Raised when the user opens a hyperlink cell of any grid (RS-001 §5).</summary>
     public event EventHandler<CellLinkRequest>? LinkActivated;
+
+    /// <summary>Raised when the user invokes Save Results As... from the text view context menu (RS-003 §6).</summary>
+    public event EventHandler? SaveTextResultsRequested;
 
     /// <summary>Destination the shown results were produced with.</summary>
     public ResultDestination Destination { get; private set; } = ResultDestination.Grid;
@@ -89,6 +108,16 @@ internal sealed class ResultsPane : DockPanel
 
     /// <summary>Text of the text-mode view, including output not yet flushed.</summary>
     public string ResultsText => TextView.Text + _pendingText;
+
+    /// <summary>Registers Copy and Select All on the text results view's focus scope.</summary>
+    public void RegisterTextViewCommands(Action refresh)
+    {
+        var focus = new CommandScope();
+        TextView.SetValue(MainWindow.CommandScopeProperty, focus);
+        focus.Register("Copy", () => TextView.Copy(), () => TextView.CanCopy);
+        focus.Register("SelectAll", () => TextView.SelectAll(), () => TextView.CanSelectAll);
+        TextView.TextArea.SelectionChanged += (_, _) => refresh();
+    }
 
     /// <summary>Clears the previous run's output and prepares the Results tab for
     /// <paramref name="destination"/> (QE-006 §7 Clearing). Grid stores are deleted.</summary>
@@ -100,7 +129,16 @@ internal sealed class ResultsPane : DockPanel
         _messages.Clear();
         Messages.ClearMessages();
         _nextMessageLine = 1;
-        TextView.Text = string.Empty;
+        _textScrollFollow.Reset(ScrollTextAsReceived);
+        _programmaticTextScroll = true;
+        try
+        {
+            TextView.Text = string.Empty;
+        }
+        finally
+        {
+            _programmaticTextScroll = false;
+        }
         ResultsTab.Content = destination == ResultDestination.Text ? TextView : _grids;
         UpdateHeaders();
     }
@@ -249,8 +287,141 @@ internal sealed class ResultsPane : DockPanel
                 _messages.Length - document.TextLength));
         if (_pendingText.Length == 0)
             return;
-        TextView.Document.Insert(TextView.Document.TextLength, _pendingText.ToString());
-        _pendingText.Clear();
+        bool shouldFollow = _textScrollFollow.IsFollowing;
+        _programmaticTextScroll = true;
+        try
+        {
+            TextView.Document.Insert(TextView.Document.TextLength, _pendingText.ToString());
+            _pendingText.Clear();
+            if (shouldFollow)
+                ScrollTextViewToEnd();
+        }
+        finally
+        {
+            _programmaticTextScroll = false;
+        }
+    }
+
+    private void ScrollTextViewToEnd()
+    {
+        var textView = TextView.TextArea.TextView;
+        textView.EnsureVisualLines();
+        if (_textScrollViewer == null || _textScrollViewer.Viewport.Height <= 0)
+            return;
+        var maxOffset = Math.Max(0, textView.DocumentHeight - _textScrollViewer.Viewport.Height);
+        _textScrollViewer.Offset = new Vector(_textScrollViewer.Offset.X, maxOffset);
+        _textScrollFollow.RecordProgrammaticScroll(maxOffset);
+    }
+
+    private void AttachTextScrollViewer()
+    {
+        DetachTextScrollViewer();
+        _textScrollViewer = TextView.TextArea.TextView.FindAncestorOfType<ScrollViewer>();
+        if (_textScrollViewer != null)
+            _textScrollViewer.ScrollChanged += OnTextScrollChanged;
+    }
+
+    private void DetachTextScrollViewer()
+    {
+        if (_textScrollViewer != null)
+        {
+            _textScrollViewer.ScrollChanged -= OnTextScrollChanged;
+            _textScrollViewer = null;
+        }
+    }
+
+    private void OnTextScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (_programmaticTextScroll || _textScrollViewer == null)
+            return;
+        var documentHeight = TextView.TextArea.TextView.DocumentHeight;
+        if (_textScrollFollow.IsFollowing &&
+            (Math.Abs(e.ExtentDelta.Y) > 0.01 || Math.Abs(e.ViewportDelta.Y) > 0.01))
+        {
+            var maxOffset = Math.Max(0, documentHeight - _textScrollViewer.Viewport.Height);
+            if (Math.Abs(_textScrollViewer.Offset.Y - maxOffset) > 0.5)
+            {
+                _programmaticTextScroll = true;
+                try
+                {
+                    _textScrollViewer.Offset = new Vector(_textScrollViewer.Offset.X, maxOffset);
+                    _textScrollFollow.RecordProgrammaticScroll(maxOffset);
+                }
+                finally
+                {
+                    _programmaticTextScroll = false;
+                }
+                return;
+            }
+        }
+        if (Math.Abs(e.OffsetDelta.Y) < 0.01)
+            return;
+        _textScrollFollow.OnUserScroll(
+            _textScrollViewer.Offset.Y,
+            _textScrollViewer.Viewport.Height,
+            documentHeight);
+    }
+
+    private void OnTextScrollOffsetChanged(object? sender, EventArgs e)
+    {
+        if (_programmaticTextScroll)
+            return;
+        var textView = TextView.TextArea.TextView;
+        var scrollable = (IScrollable)textView;
+        _textScrollFollow.OnUserScroll(scrollable.Offset.Y, scrollable.Viewport.Height, textView.DocumentHeight);
+    }
+
+    /// <summary>RS-003 §6 context menu for the Results to Text view.</summary>
+    private ContextMenu BuildTextContextMenu(Localizer language)
+    {
+        var copy = CreateItem("Copy", "Copy", KeyGesture.Parse("Ctrl+C"));
+        copy.Click += (_, _) => TextView.Copy();
+
+        var selectAll = CreateItem("SelectAll", "SelectAll", KeyGesture.Parse("Ctrl+A"));
+        selectAll.Click += (_, _) => TextView.SelectAll();
+
+        var saveResultsAs = CreateItem("SaveResultsAs", "SaveResultsAs");
+        saveResultsAs.Click += (_, _) => SaveTextResultsRequested?.Invoke(this, EventArgs.Empty);
+
+        var find = CreateItem("Find", "Find", KeyGesture.Parse("Ctrl+F"));
+        find.IsEnabled = false;
+
+        var print = CreateItem("Print", "Print");
+        print.IsEnabled = false;
+
+        var menu = new ContextMenu
+        {
+            Name = "ResultsTextContextMenu",
+            Items =
+            {
+                copy,
+                selectAll,
+                new Separator(),
+                saveResultsAs,
+                new Separator(),
+                find,
+                print
+            }
+        };
+
+        void SyncEnabled()
+        {
+            copy.IsEnabled = TextView.CanCopy;
+            selectAll.IsEnabled = TextView.CanSelectAll;
+            saveResultsAs.IsEnabled = ResultsText.Length > 0;
+        }
+
+        menu.Opening += (_, _) => SyncEnabled();
+        menu.Opened += (_, _) => SyncEnabled();
+        SyncEnabled();
+        return menu;
+
+        MenuItem CreateItem(string name, string labelKey, KeyGesture? gesture = null)
+        {
+            var item = new MenuItem { Name = name, InputGesture = gesture };
+            item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(language, labelKey));
+            return item;
+        }
     }
 
     private void UpdateHeaders()

@@ -2050,6 +2050,26 @@
     <value>Could not open the results file.</value>
     <comment>Heading of the error box when the Results to File target cannot be opened.</comment>
   </data>
+  <data name="SaveResultsAs" xml:space="preserve">
+    <value>Save Results As...</value>
+    <comment>Results text view context menu item (RS-003 §6).</comment>
+  </data>
+  <data name="SaveResultsFailed" xml:space="preserve">
+    <value>Could not save the results file.</value>
+    <comment>Heading of the error box when Save Results As fails (RS-003).</comment>
+  </data>
+  <data name="Find" xml:space="preserve">
+    <value>Find...</value>
+    <comment>Results text view context menu item (RS-003 §6).</comment>
+  </data>
+  <data name="OptionsSettingTextScrollAsReceived" xml:space="preserve">
+    <value>Scroll as results are received</value>
+    <comment>Options setting label under Query Results ▸ Results to Text (RS-003 §5).</comment>
+  </data>
+  <data name="OptionsSettingTextMaxCharsPerColumn" xml:space="preserve">
+    <value>Maximum number of characters displayed in each column</value>
+    <comment>Options setting label under Query Results ▸ Results to Text (RS-003 §5).</comment>
+  </data>
   <data name="ObjectExplorerToolbar" xml:space="preserve">
     <value>Object Explorer toolbar</value>
     <comment>Accessible name of the toolbar at the top of Object Explorer.</comment>
