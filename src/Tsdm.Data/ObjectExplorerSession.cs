@@ -33,6 +33,11 @@ public interface IServerSession : IObjectExplorerConnection
         string databaseName,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Database Properties session is not supported by this session.");
+
+    /// <summary>Opens a dedicated task dialog session for Delete Object and Object Dependencies (DLG-011 §7, §9; OE-004 §6.12).</summary>
+    Task<TaskDialogSession<IDeleteObjectSession>> OpenDeleteObjectSessionAsync(
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Delete Object session is not supported by this session.");
 }
 
 public sealed class ObjectExplorerSession : IServerSession
@@ -1501,6 +1506,17 @@ public sealed class ObjectExplorerSession : IServerSession
             cancellationToken).ConfigureAwait(false);
         return new TaskDialogSession<IDatabasePropertiesSession>(
             new SqlDatabasePropertiesSession(raw.Connection, databaseName),
+            raw.Facts,
+            raw.CanAlter);
+    }
+
+    public async Task<TaskDialogSession<IDeleteObjectSession>> OpenDeleteObjectSessionAsync(
+        CancellationToken cancellationToken = default)
+    {
+        // DLG-011 §7.4 / OE-004 §7.1: Delete Object stays interactive and reports per-row server errors if permission is lacking.
+        var raw = await OpenTaskSessionAsync((_, _) => Task.FromResult(true), cancellationToken).ConfigureAwait(false);
+        return new TaskDialogSession<IDeleteObjectSession>(
+            new SqlDeleteObjectSession(raw.Connection),
             raw.Facts,
             raw.CanAlter);
     }
