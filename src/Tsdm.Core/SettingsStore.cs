@@ -161,6 +161,12 @@ public sealed class SettingsStore
     /// as command names.</summary>
     public static readonly Setting<string[]> StandardToolbarRemovedButtons = new("environment.standardToolbarRemovedButtons", []);
 
+    public static readonly Setting<ToolbarPlacement?> SqlEditorToolbarPlacement = new("environment.sqlEditorToolbarPlacement", null);
+
+    /// <summary>SQL Editor toolbar controls unchecked in Add or Remove Buttons (SH-004 §6),
+    /// as command names.</summary>
+    public static readonly Setting<string[]> SqlEditorToolbarRemovedButtons = new("environment.sqlEditorToolbarRemovedButtons", []);
+
     public static readonly Setting<string> Language = new("environment.language", "system");
 
     public static readonly Setting<bool> ConnectDialogOptionsExpanded = new("connection.connectDialog.optionsExpanded", false);

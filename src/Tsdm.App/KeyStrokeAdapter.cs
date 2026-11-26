@@ -66,17 +66,23 @@ internal static class KeyStrokeAdapter
     }
 
     /// <summary>Formats a toolbar button tooltip with its live shortcut from <paramref name="keyMap"/>
-    /// (SH-007 #7). Shared by the Standard toolbar and future toolbars such as Q-15.</summary>
+    /// (SH-007 #7). Shared by the Standard toolbar and SQL Editor toolbar (SH-004).</summary>
     internal static string FormatToolbarTooltip(
         Localizer language,
         KeyBindingMap? keyMap,
         string label,
         string command,
-        string? fallbackShortcut = null)
+        string? fallbackShortcut = null,
+        bool showShortcut = true)
     {
+        if (!showShortcut)
+            return label;
+
         var shortcut = keyMap == null
             ? fallbackShortcut
             : keyMap.GetDisplayShortcut(command) ?? (DefaultKeyBindings.HasCommand(command) ? null : fallbackShortcut);
+        if (string.Equals(shortcut, "Alt+Pause", StringComparison.Ordinal))
+            shortcut = "Alt+Break";
         return string.IsNullOrEmpty(shortcut)
             ? label
             : language.Format("ToolbarTooltipShortcut", label, shortcut);
