@@ -50,7 +50,7 @@ public partial class QueryDocumentTests
                 CultureInfo.InvariantCulture, DateTimeStyles.None, out var time));
             Assert.Equal(TimeZoneInfo.Local.GetUtcOffset(time), time.Offset);
 
-            paths.Store.Set(SettingsStore.ShowCompletionTime, false);
+            await query.ApplyQueryOptionsAsync(query.QueryOptions with { ShowCompletionTime = false });
             session.OnExecute = null;
             await query.ExecuteAsync();
             Update(window);

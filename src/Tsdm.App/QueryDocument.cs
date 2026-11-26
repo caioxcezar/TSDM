@@ -292,9 +292,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         _userCancellationRequested = false;
         _reportFailed = false;
         _batchHasOutput = false;
-        _showCompletionTime = settings?.Get(SettingsStore.ShowCompletionTime) ?? SettingsStore.ShowCompletionTime.DefaultValue;
-        _suppressProviderHeaders = settings?.Get(SettingsStore.SuppressProviderMessageHeaders)
-            ?? SettingsStore.SuppressProviderMessageHeaders.DefaultValue;
+        _showCompletionTime = _queryOptions.ShowCompletionTime;
+        _suppressProviderHeaders = _queryOptions.SuppressProviderMessageHeaders;
         _textMaxCharsPerColumn = Math.Max(1,
             settings?.Get(SettingsStore.ResultsToTextMaxCharsPerColumn) ?? SettingsStore.ResultsToTextMaxCharsPerColumn.DefaultValue);
         _pane.ScrollTextAsReceived = settings?.Get(SettingsStore.ResultsToTextScrollAsReceived)
@@ -544,7 +543,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         UpdateTitle();
         UpdateConnectionStatusBar(language["QueryConnectedStatus"]);
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
-        await ApplySessionOptionsQuietlyAsync(connected, _queryOptions.BuildFullSessionSql());
+        await ApplySessionOptionsQuietlyAsync(connected, _queryOptions.BuildFullSessionBatches(),
+            _queryOptions.SuppressUnsupportedSettingErrors);
     }
 
     private void StartMetadataCache(IQuerySession session)
@@ -588,17 +588,17 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
     internal async Task<bool> ApplyQueryOptionsAsync(QueryExecutionOptions next)
     {
         var normalized = QueryExecutionOptions.Normalize(next);
-        var sql = _sessionOptionsPending
-            ? normalized.BuildFullSessionSql()
-            : normalized.BuildChangedSessionSql(_queryOptions);
+        var batches = _sessionOptionsPending
+            ? normalized.BuildFullSessionBatches()
+            : normalized.BuildChangedSessionBatches(_queryOptions);
 
         if (Session is { } current)
         {
-            if (!string.IsNullOrEmpty(sql))
+            if (batches.Count > 0)
             {
                 try
                 {
-                    await current.ApplyOptionsAsync(sql);
+                    await ApplySessionOptionBatchesAsync(current, batches, normalized.SuppressUnsupportedSettingErrors);
                     if (IsClosed || !ReferenceEquals(Session, current))
                         return false;
                 }
@@ -621,22 +621,56 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         return true;
     }
 
-    private async Task ApplySessionOptionsQuietlyAsync(IQuerySession current, string sql)
+    private async Task ApplySessionOptionsQuietlyAsync(IQuerySession current, IReadOnlyList<string> batches,
+        bool suppressUnsupportedErrors)
     {
-        if (string.IsNullOrEmpty(sql))
+        if (batches.Count == 0)
         {
             _sessionOptionsPending = false;
             return;
         }
         try
         {
-            await current.ApplyOptionsAsync(sql);
+            await ApplySessionOptionBatchesAsync(current, batches, suppressUnsupportedErrors);
             if (!IsClosed && ReferenceEquals(Session, current))
                 _sessionOptionsPending = false;
         }
         catch (Exception ex) when (ex is DbException or InvalidOperationException or IOException)
         {
             // Keep pending so the next execution retries or reports connection failure normally.
+        }
+    }
+
+    private static async Task ApplySessionOptionBatchesAsync(IQuerySession current, IReadOnlyList<string> batches,
+        bool suppressUnsupportedErrors, CancellationToken cancellationToken = default)
+    {
+        foreach (var batch in batches)
+        {
+            if (string.IsNullOrWhiteSpace(batch))
+                continue;
+            if (!suppressUnsupportedErrors)
+            {
+                await current.ApplyOptionsAsync(batch, cancellationToken);
+                continue;
+            }
+            try
+            {
+                await current.ApplyOptionsAsync(batch, cancellationToken);
+            }
+            catch (DbException)
+            {
+                foreach (var statement in batch.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    try
+                    {
+                        await current.ApplyOptionsAsync(statement, cancellationToken);
+                    }
+                    catch (DbException)
+                    {
+                        // Suppressed per "Suppress error messages from unsupported settings" (QE-008 §5).
+                    }
+                }
+            }
         }
     }
 
@@ -792,7 +826,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             var cancellationToken = execution.Token;
             if (_sessionOptionsPending)
             {
-                await current.ApplyOptionsAsync(_queryOptions.BuildFullSessionSql(), cancellationToken);
+                await ApplySessionOptionBatchesAsync(current, _queryOptions.BuildFullSessionBatches(),
+                    _queryOptions.SuppressUnsupportedSettingErrors, cancellationToken);
                 _sessionOptionsPending = false;
             }
             current.CommandTimeoutSeconds = _queryOptions.ExecutionTimeoutSeconds;
@@ -1185,6 +1220,18 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         }];
         if (Session is { } activeSession)
             RememberProfile(activeSession);
+        if (!parseOnly && _queryOptions.DisconnectAfterExecution && Session is { } toDisconnect)
+        {
+            Session = null;
+            editor.EngineMajorVersion = null;
+            _lastObservedDatabase = null;
+            _databaseCache.Clear();
+            await DisposeMetadataCacheAsync();
+            await DisposeSessionQuietlyAsync(toDisconnect);
+            if (IsClosed)
+                return;
+            ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        }
         UpdateConnectionStatusBar(completionStatus);
         UpdateTitle();
         SyncDatabaseFromSession(Session?.Database, notifyEvenIfUnchanged: true);
