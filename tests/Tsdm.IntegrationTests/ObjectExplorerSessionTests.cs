@@ -558,6 +558,102 @@ public class ObjectExplorerSessionTests
         }
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE002_5_TableChildrenLoadTriggersIndexesAndStatisticsFromSqlServer(int port)
+    {
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(TestContext.Current.CancellationToken);
+        var database = $"TsdmO06_{Guid.NewGuid():N}";
+
+        try
+        {
+            await ExecuteOkAsync(query, $"CREATE DATABASE [{database}];");
+            await ExecuteOkAsync(query, $"""
+                USE [{database}];
+                CREATE TABLE dbo.Orders (
+                    OrderId int NOT NULL CONSTRAINT PK_Orders PRIMARY KEY CLUSTERED,
+                    OrderNumber nvarchar(20) NOT NULL CONSTRAINT UQ_Orders_Number UNIQUE NONCLUSTERED,
+                    CustomerId int NOT NULL,
+                    Total money NOT NULL
+                );
+                CREATE NONCLUSTERED INDEX IX_Orders_CustomerId ON dbo.Orders (CustomerId);
+                CREATE NONCLUSTERED INDEX IX_Orders_Disabled ON dbo.Orders (Total);
+                ALTER INDEX IX_Orders_Disabled ON dbo.Orders DISABLE;
+                CREATE NONCLUSTERED INDEX IX_Orders_Hypothetical ON dbo.Orders (CustomerId, Total) WITH (STATISTICS_ONLY = -1);
+                CREATE STATISTICS ST_Orders_Total ON dbo.Orders (Total);
+                EXEC(N'CREATE TRIGGER dbo.TR_Orders_Insert ON dbo.Orders AFTER INSERT AS BEGIN SET NOCOUNT ON; END;');
+                EXEC(N'CREATE TRIGGER dbo.TR_Orders_Disabled ON dbo.Orders AFTER UPDATE AS BEGIN SET NOCOUNT ON; END;');
+                DISABLE TRIGGER dbo.TR_Orders_Disabled ON dbo.Orders;
+                CREATE TABLE dbo.HeapNoExtras (Value int NULL);
+                """);
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var databases = root.Children[0];
+            await model.ExpandNodeAsync(databases);
+            var target = Assert.Single(databases.Children, child => child.DatabaseName == database);
+            await model.ExpandNodeAsync(target);
+            var tables = Assert.Single(target.Children, child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+            await model.ExpandNodeAsync(tables);
+
+            var orders = Assert.Single(tables.Children, child => child.Text == "dbo.Orders");
+            await model.ExpandNodeAsync(orders);
+            Assert.Equal(
+                ["Columns", "Keys", "Constraints", "Triggers", "Indexes", "Statistics"],
+                orders.Children.Select(child => child.Text));
+
+            var triggers = orders.Children[3];
+            await model.ExpandNodeAsync(triggers);
+            Assert.Equal(
+                [
+                    ("TR_Orders_Disabled", ObjectExplorerNodeKind.DisabledTrigger),
+                    ("TR_Orders_Insert", ObjectExplorerNodeKind.Trigger)
+                ],
+                triggers.Children.Select(child => (child.Text, child.Kind)));
+            Assert.All(triggers.Children, child => Assert.Equal(database, child.DatabaseName));
+
+            var indexes = orders.Children[4];
+            await model.ExpandNodeAsync(indexes);
+            Assert.Equal(
+                [
+                    ("IX_Orders_CustomerId (Non-Unique, Non-Clustered)", ObjectExplorerNodeKind.Index),
+                    ("IX_Orders_Disabled (Non-Unique, Non-Clustered)", ObjectExplorerNodeKind.DisabledIndex),
+                    ("PK_Orders (Clustered)", ObjectExplorerNodeKind.ClusteredIndex),
+                    ("UQ_Orders_Number (Unique, Non-Clustered)", ObjectExplorerNodeKind.Index)
+                ],
+                indexes.Children.Select(child => (child.Text, child.Kind)));
+            Assert.DoesNotContain(indexes.Children, child => child.ObjectName == "IX_Orders_Hypothetical");
+
+            var statistics = orders.Children[5];
+            await model.ExpandNodeAsync(statistics);
+            var statNames = statistics.Children.Select(child => child.Text).ToArray();
+            Assert.Equal(statNames.OrderBy(name => name, StringComparer.OrdinalIgnoreCase), statNames);
+            Assert.Contains("PK_Orders", statNames);
+            Assert.Contains("UQ_Orders_Number", statNames);
+            Assert.Contains("IX_Orders_CustomerId", statNames);
+            Assert.Contains("ST_Orders_Total", statNames);
+            Assert.All(statistics.Children, child => Assert.Equal(ObjectExplorerNodeKind.Statistics, child.Kind));
+
+            // Heap with no triggers and no indexes hides the expander on empty Triggers and Indexes folders.
+            var heap = Assert.Single(tables.Children, child => child.Text == "dbo.HeapNoExtras");
+            await model.ExpandNodeAsync(heap);
+            await model.ExpandNodeAsync(heap.Children[3]);
+            Assert.Empty(heap.Children[3].Children);
+            Assert.False(heap.Children[3].ShowExpander);
+            await model.ExpandNodeAsync(heap.Children[4]);
+            Assert.Empty(heap.Children[4].Children);
+            Assert.False(heap.Children[4].ShowExpander);
+        }
+        finally
+        {
+            await query.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+            await DropDatabaseQuietlyAsync(query, database);
+        }
+    }
+
     private static async Task ExecuteOkAsync(IQuerySession session, string sql)
     {
         var result = await session.ExecuteAsync(sql, _ => { }, TestContext.Current.CancellationToken);
