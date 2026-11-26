@@ -5478,4 +5478,184 @@
     <value>Extended properties will be available in a future update.</value>
     <comment>Placeholder shown on the Database Properties Extended Properties page before D-11 lands.</comment>
   </data>
+  <data name="DeleteObjectTitle" xml:space="preserve">
+    <value>Delete Object</value>
+    <comment>Window title of the Delete Object task dialog (DLG-011 §4).</comment>
+  </data>
+  <data name="DeleteObjectPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>General page label in the Delete Object task dialog (DLG-011 §4).</comment>
+  </data>
+  <data name="DeleteObjectListLabel" xml:space="preserve">
+    <value>Object to be deleted</value>
+    <comment>Caption above the object grid in the Delete Object dialog (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectColName" xml:space="preserve">
+    <value>Object Name</value>
+    <comment>Object Name column header in the Delete Object grid (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectColType" xml:space="preserve">
+    <value>Object Type</value>
+    <comment>Object Type column header in the Delete Object grid (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectColOwner" xml:space="preserve">
+    <value>Owner</value>
+    <comment>Owner column header in the Delete Object grid (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectColStatus" xml:space="preserve">
+    <value>Status</value>
+    <comment>Status column header in the Delete Object grid (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectColMessage" xml:space="preserve">
+    <value>Message</value>
+    <comment>Message column header in the Delete Object grid (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectStatusInProgress" xml:space="preserve">
+    <value>In progress</value>
+    <comment>Row status while dropping an object in the Delete Object dialog (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectStatusSuccess" xml:space="preserve">
+    <value>Success</value>
+    <comment>Row status after an object is dropped successfully in the Delete Object dialog (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectStatusError" xml:space="preserve">
+    <value>Error</value>
+    <comment>Row status when dropping an object fails in the Delete Object dialog (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectDeleteBackupHistory" xml:space="preserve">
+    <value>Delete backup and restore history information for databases</value>
+    <comment>Database-only option checkbox in the Delete Object dialog (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectCloseConnections" xml:space="preserve">
+    <value>Close existing connections</value>
+    <comment>Database-only option checkbox in the Delete Object dialog (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectShowDependencies" xml:space="preserve">
+    <value>Show Dependencies...</value>
+    <comment>Button label in the Delete Object dialog to open the Object Dependencies view (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectErrorHeading" xml:space="preserve">
+    <value>Drop failed for {0} '{1}'.</value>
+    <comment>Error dialog heading when clicking a failed row's Message link in Delete Object (DLG-011 §5). {0} is object type, {1} is object name.</comment>
+  </data>
+  <data name="DeleteObjectTypeDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Object type label for Database in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeTable" xml:space="preserve">
+    <value>Table</value>
+    <comment>Object type label for Table in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeView" xml:space="preserve">
+    <value>View</value>
+    <comment>Object type label for View in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeStoredProcedure" xml:space="preserve">
+    <value>Stored Procedure</value>
+    <comment>Object type label for Stored Procedure in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeFunction" xml:space="preserve">
+    <value>Function</value>
+    <comment>Object type label for Function in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeSynonym" xml:space="preserve">
+    <value>Synonym</value>
+    <comment>Object type label for Synonym in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeSequence" xml:space="preserve">
+    <value>Sequence</value>
+    <comment>Object type label for Sequence in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeType" xml:space="preserve">
+    <value>User-Defined Type</value>
+    <comment>Object type label for User-Defined Type in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeTrigger" xml:space="preserve">
+    <value>Trigger</value>
+    <comment>Object type label for Trigger in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeIndex" xml:space="preserve">
+    <value>Index</value>
+    <comment>Object type label for Index in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeKey" xml:space="preserve">
+    <value>Key</value>
+    <comment>Object type label for Key in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeConstraint" xml:space="preserve">
+    <value>Constraint</value>
+    <comment>Object type label for Constraint in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeColumn" xml:space="preserve">
+    <value>Column</value>
+    <comment>Object type label for Column in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeStatistics" xml:space="preserve">
+    <value>Statistics</value>
+    <comment>Object type label for Statistics in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeUser" xml:space="preserve">
+    <value>User</value>
+    <comment>Object type label for User in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeDatabaseRole" xml:space="preserve">
+    <value>Database Role</value>
+    <comment>Object type label for Database Role in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeApplicationRole" xml:space="preserve">
+    <value>Application Role</value>
+    <comment>Object type label for Application Role in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeSchema" xml:space="preserve">
+    <value>Schema</value>
+    <comment>Object type label for Schema in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeLogin" xml:space="preserve">
+    <value>Login</value>
+    <comment>Object type label for Login in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeServerRole" xml:space="preserve">
+    <value>Server Role</value>
+    <comment>Object type label for Server Role in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="DeleteObjectTypeEventSession" xml:space="preserve">
+    <value>Event Session</value>
+    <comment>Object type label for Extended Events Session in Delete Object (DLG-011 §5).</comment>
+  </data>
+  <data name="ObjectDependenciesTitleFormat" xml:space="preserve">
+    <value>Object Dependencies - {0}</value>
+    <comment>Window title of the Object Dependencies dialog (OE-004 §6.12). {0} is schema.name.</comment>
+  </data>
+  <data name="ObjectDependenciesDependentsRadio" xml:space="preserve">
+    <value>Objects that depend on [{0}]</value>
+    <comment>Radio button selecting objects that depend on the target object (OE-004 §6.12). {0} is object name.</comment>
+  </data>
+  <data name="ObjectDependenciesDependenciesRadio" xml:space="preserve">
+    <value>Objects on which [{0}] depends</value>
+    <comment>Radio button selecting objects on which the target object depends (OE-004 §6.12). {0} is object name.</comment>
+  </data>
+  <data name="ObjectDependenciesTreeLabel" xml:space="preserve">
+    <value>Dependencies</value>
+    <comment>Caption above the dependency tree in Object Dependencies (OE-004 §6.12).</comment>
+  </data>
+  <data name="ObjectDependenciesSelectedObjectLabel" xml:space="preserve">
+    <value>Selected object</value>
+    <comment>Caption above the selected object details in Object Dependencies (OE-004 §6.12).</comment>
+  </data>
+  <data name="ObjectDependenciesNameLabel" xml:space="preserve">
+    <value>Name:</value>
+    <comment>Selected object Name label in Object Dependencies (OE-004 §6.12).</comment>
+  </data>
+  <data name="ObjectDependenciesTypeLabel" xml:space="preserve">
+    <value>Type:</value>
+    <comment>Selected object Type label in Object Dependencies (OE-004 §6.12).</comment>
+  </data>
+  <data name="ObjectDependenciesDependencyTypeLabel" xml:space="preserve">
+    <value>Dependency type:</value>
+    <comment>Selected object Dependency type label in Object Dependencies (OE-004 §6.12).</comment>
+  </data>
+  <data name="ObjectDependenciesLoading" xml:space="preserve">
+    <value>Loading dependencies...</value>
+    <comment>Status text while loading object dependencies (OE-004 §6.12).</comment>
+  </data>
 </root>

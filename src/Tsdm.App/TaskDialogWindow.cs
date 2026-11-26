@@ -50,6 +50,21 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
     /// <summary>Optional clipboard override for Script Action to Clipboard; defaults to the window clipboard.</summary>
     public Func<string, Task>? CopyScriptToClipboard { get; set; }
 
+    /// <summary>Optional predicate deciding whether OK should close the dialog after Apply completes.
+    /// Defaults to closing on completion; Delete Object returns false when any row failed (DLG-011 §7.4).</summary>
+    public Func<bool>? ShouldCloseAfterApply { get; set; }
+
+    /// <summary>Optional extra predicate for enabling the OK button (for example, Delete Object requires at
+    /// least one row not yet in Success state, DLG-011 §5).</summary>
+    public Func<bool>? CanAccept { get; set; }
+
+    /// <summary>Re-evaluates OK and Script button states when page state changes outside an active operation.</summary>
+    public void RefreshActionState()
+    {
+        if (_operation is null && !_closed)
+            SetBusy(false);
+    }
+
     public TaskDialogWindow(string title, string server, string login,
         IEnumerable<TaskDialogPage<TSession>> pages, TaskDialogWorkflow<TSession> workflow, Uri helpUri,
         WindowIcon? icon = null)
@@ -242,6 +257,7 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
 
         Action? focusInvalid = null;
         var loading = true;
+        string? finalStatus = null;
         await RunAsync(async token =>
         {
             var hasChanges = _workflow.HasChanges;
@@ -291,8 +307,11 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
             });
             await _workflow.ApplyAsync(session, progress, token);
             token.ThrowIfCancellationRequested();
-            Close();
-        }, closeOnError: () => loading);
+            if (ShouldCloseAfterApply is null || ShouldCloseAfterApply())
+                Close();
+            else
+                finalStatus = _language["TaskError"];
+        }, closeOnError: () => loading, statusAfter: () => finalStatus);
 
         if (!_closed)
             focusInvalid?.Invoke();
@@ -438,7 +457,7 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
         _page.IsEnabled = !busy;
         _details.IsEnabled = !busy && _session is not null;
         _script.IsEnabled = !busy && _session is not null && _workflow.CanScript;
-        _ok.IsEnabled = !busy && _session is { CanAlter: true };
+        _ok.IsEnabled = !busy && _session is { CanAlter: true } && (CanAccept?.Invoke() ?? true);
         _progress.IsVisible = busy;
         _progress.IsIndeterminate = busy;
         _progress.Value = 0;

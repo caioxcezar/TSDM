@@ -87,6 +87,8 @@ public sealed class MainWindow : Window
 
     internal Func<ObjectExplorerNode, string, CancellationToken, Task<TaskDialogSession<IDatabasePropertiesSession>>>? OpenDatabasePropertiesSession { get; set; }
 
+    internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<IDeleteObjectSession>>>? OpenDeleteObjectSession { get; set; }
+
     private readonly Dictionary<ObjectExplorerNode, Window> _openServerPropertiesDialogs = [];
     private readonly Dictionary<ObjectExplorerNode, Window> _openDatabasePropertiesDialogs = [];
 
@@ -228,6 +230,8 @@ public sealed class MainWindow : Window
         Commands.Global.Register("RefreshObjectExplorer", RefreshExplorerNode, () => Explorer.CanRefresh);
         Commands.Global.Register("NewDatabase", OpenNewDatabaseDialog, CanOpenNewDatabase);
         Commands.Global.Register("NodeProperties", OpenNodePropertiesDialog, CanOpenNodeProperties);
+        Commands.Global.Register("DeleteObject", OpenDeleteObjectDialogForSelectedNode, CanDeleteSelectedNode);
+        Commands.Global.Register("ViewDependencies", OpenViewDependenciesForSelectedNode, CanViewDependenciesForSelectedNode);
         Commands.Global.Register("SelectTopRows", () => _ = SelectTopRowsForSelectedNodeAsync(), CanSelectTopRows);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
@@ -1942,6 +1946,46 @@ public sealed class MainWindow : Window
             fallbackDialog.Show(this);
         }
 
+        bool CanDeleteSelectedNode() =>
+            Explorer.SelectedNode is { } node &&
+            node.ServerRoot.Connection is not null &&
+            DeleteObjectModel.CanDelete(node);
+
+        void OpenDeleteObjectDialogForSelectedNode()
+        {
+            if (Explorer.SelectedNode is { } node)
+                OpenDeleteObjectDialog([node]);
+        }
+
+        bool CanViewDependenciesForSelectedNode() =>
+            Explorer.SelectedNode is { } node &&
+            node.ServerRoot.Connection is not null &&
+            DeleteObjectModel.TryFromNode(node) is { SupportsDependencies: true };
+
+        void OpenViewDependenciesForSelectedNode()
+        {
+            if (Explorer.SelectedNode is not { } node ||
+                node.ServerRoot.Connection is not { } serverConnection ||
+                DeleteObjectModel.TryFromNode(node) is not { SupportsDependencies: true } target)
+                return;
+
+            var serverRoot = node.ServerRoot;
+            var dependenciesDialog = new ObjectDependenciesDialog(
+                language,
+                target,
+                async (direction, token) =>
+                {
+                    var taskSession = OpenDeleteObjectSession is { } customOpen
+                        ? await customOpen(serverRoot, token)
+                        : serverConnection is IServerSession serverSession
+                            ? await serverSession.OpenDeleteObjectSessionAsync(token)
+                            : throw new NotSupportedException(language["NewQueryConnectError"]);
+                    await using var session = taskSession.Connection;
+                    return await session.LoadDependenciesAsync(target, direction, token);
+                });
+            dependenciesDialog.Show(this);
+        }
+
         bool CanModifySelectedObject() =>
             Explorer.SelectedNode is { } node && ObjectExplorerContextMenuBuilder.CanModifyViaAlterScript(node);
 
@@ -2288,6 +2332,69 @@ public sealed class MainWindow : Window
             }
             return connected ? attached : null;
         }
+    }
+
+    internal TaskDialogWindow<IDeleteObjectSession>? OpenDeleteObjectDialog(IReadOnlyList<ObjectExplorerNode> nodes)
+    {
+        ArgumentNullException.ThrowIfNull(nodes);
+
+        var targets = new List<DeleteObjectTarget>(nodes.Count);
+        ObjectExplorerNode? serverRoot = null;
+        IObjectExplorerConnection? serverConnection = null;
+
+        foreach (var node in nodes)
+        {
+            if (node.ServerRoot.Connection is not { } connection)
+                continue;
+            if (DeleteObjectModel.TryFromNode(node) is not { } target)
+                continue;
+
+            serverRoot ??= node.ServerRoot;
+            serverConnection ??= connection;
+            if (!ReferenceEquals(serverRoot, node.ServerRoot))
+                continue;
+
+            targets.Add(target);
+        }
+
+        if (targets.Count == 0 || serverRoot is null || serverConnection is null)
+            return null;
+
+        var facts = serverConnection.Facts;
+        var serverName = !string.IsNullOrWhiteSpace(facts.Server) ? facts.Server : serverRoot.BaseText;
+        var language = ((DesktopApp)Application.Current!).Language;
+        var root = serverRoot;
+        var connectionRef = serverConnection;
+
+        var dialog = DeleteObjectDialog.Create(
+            language,
+            serverName,
+            facts.Login,
+            targets,
+            openSession: token =>
+            {
+                if (OpenDeleteObjectSession is { } customOpen)
+                    return customOpen(root, token);
+                if (connectionRef is IServerSession serverSession)
+                    return serverSession.OpenDeleteObjectSessionAsync(token);
+                throw new NotSupportedException(language["NewQueryConnectError"]);
+            },
+            onObjectsDeleted: folders =>
+            {
+                foreach (var folder in folders)
+                    _ = Explorer.RefreshNodeAsync(folder);
+            });
+
+        dialog.OpenScriptInQueryWindow = async (sql, token) =>
+        {
+            IQuerySession? session = null;
+            if (connectionRef is IServerSession serverSession)
+                session = await serverSession.OpenQuerySessionAsync(token);
+            await OpenScriptQueryAsync(sql, session);
+        };
+
+        dialog.Show(this);
+        return dialog;
     }
 
     private void TrackPlacement(SettingsStore settings, Localizer language)
