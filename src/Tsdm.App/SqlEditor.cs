@@ -34,7 +34,11 @@ internal sealed class SqlEditor : TextEditor
     private readonly ScrollBarVisibility _unwrappedScrollBarVisibility;
     private readonly SqlHighlightingColorizer _colorizer;
     private readonly SqlDelimiterHighlight _delimiterHighlight;
+    private readonly CompletionListPopup _completionPopup;
     private readonly TypingUndoGrouping _typing = new();
+    private SqlCompletionPolicy _completionPolicy = SqlCompletionPolicy.Default;
+    private SqlCompletionResult? _activeCompletion;
+    private bool _updatingCompletion;
     private object _burst = new();
     private bool _typingGroupOpen;
     private bool _arrangingMargins;
@@ -70,10 +74,22 @@ internal sealed class SqlEditor : TextEditor
 
         _delimiterHighlight = new SqlDelimiterHighlight(TextArea.TextView);
         TextArea.TextView.BackgroundRenderers.Add(_delimiterHighlight);
-        TextArea.Caret.PositionChanged += (_, _) => _delimiterHighlight.Show(null);
+        _completionPopup = new CompletionListPopup(language, TextArea.TextView, _completionPolicy);
+        _completionPopup.ItemCommitted += (_, item) => CommitCompletionItem(item);
+        TextArea.Caret.PositionChanged += (_, _) =>
+        {
+            _delimiterHighlight.Show(null);
+            OnCaretPositionChangedForCompletion();
+        };
         TextChanged += (_, _) => _delimiterHighlight.Show(null);
-        DocumentChanged += (_, _) => _delimiterHighlight.Show(null);
-        TextArea.AddHandler(KeyDownEvent, HandleEditorKeyDown, RoutingStrategies.Tunnel);
+        DocumentChanged += (_, _) =>
+        {
+            _delimiterHighlight.Show(null);
+            DismissCompletion();
+        };
+        TextArea.LostFocus += (_, _) => DismissCompletion();
+        AddHandler(KeyDownEvent, HandleEditorKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, HandleEditorKeyUp, RoutingStrategies.Tunnel);
         AddHandler(PointerWheelChangedEvent, HandlePointerWheelChanged, RoutingStrategies.Tunnel);
         RemoveConflictingKeyBindings();
 
@@ -106,6 +122,23 @@ internal sealed class SqlEditor : TextEditor
     }
 
     internal SqlDelimiterPair? HighlightedDelimiters => _delimiterHighlight.Pair;
+
+    /// <summary>QE-004 §4 completion popup hosted in the editor's container.</summary>
+    internal CompletionListPopup CompletionPopup => _completionPopup;
+
+    /// <summary>Delegate supplying completion results for the current text and caret offset.</summary>
+    internal Func<string, int, SqlCompletionResult>? CompletionProvider { get; set; }
+
+    /// <summary>Configurable completion policy (OQ-022 triggers, filtering, layout).</summary>
+    internal SqlCompletionPolicy CompletionPolicy
+    {
+        get => _completionPolicy;
+        set
+        {
+            _completionPolicy = value ?? SqlCompletionPolicy.Default;
+            _completionPopup.UpdatePolicy(_completionPolicy);
+        }
+    }
 
     /// <summary>Live incremental T-SQL highlighter attached to this editor's view.</summary>
     internal SqlSyntaxHighlighter? Highlighter => _colorizer.Highlighter;
@@ -594,6 +627,12 @@ internal sealed class SqlEditor : TextEditor
 
     private void BeginTyping(object? sender, TextInputEventArgs e)
     {
+        if (_completionPopup.IsOpen && !string.IsNullOrEmpty(e.Text) && e.Text.Length == 1 &&
+            SqlCompletionPolicy.IsCommitCharacter(e.Text[0]))
+        {
+            CommitCompletion();
+        }
+
         EndTyping();
         if (string.IsNullOrEmpty(e.Text) || Document is not { } document)
             return;
@@ -622,6 +661,95 @@ internal sealed class SqlEditor : TextEditor
         var end = Math.Min(line.EndOffset, CaretOffset + 6);
         if (SqlDelimiterMatcher.MayHaveCompletedDelimiter(Document.GetText(start, end - start), CaretOffset - start))
             _delimiterHighlight.Show(SqlDelimiterMatcher.FindAtTypedCharacter(Text, CaretOffset - 1, _batchSeparator));
+
+        if (CompletionProvider != null && !string.IsNullOrEmpty(e.Text) && e.Text.Length == 1)
+        {
+            if (_completionPopup.IsOpen)
+                TriggerCompletion();
+            else if (SqlCompletionEngine.ShouldAutoTrigger(Text, CaretOffset, e.Text[0], _completionPolicy))
+                TriggerCompletion();
+        }
+    }
+
+    /// <summary>Opens or refreshes the completion list at the current caret position (QE-004 §7).</summary>
+    internal bool TriggerCompletion(bool manual = false)
+    {
+        if (!CanEdit || CompletionProvider == null || Document == null)
+        {
+            DismissCompletion();
+            return false;
+        }
+
+        var result = CompletionProvider(Text, CaretOffset);
+        if (!result.HasItems)
+        {
+            DismissCompletion();
+            return false;
+        }
+
+        _activeCompletion = result;
+        _completionPopup.Show(result, GetCaretVisualRect());
+        return true;
+    }
+
+    /// <summary>Closes the completion list without inserting text (QE-004 §7.4, #3).</summary>
+    internal void DismissCompletion()
+    {
+        _activeCompletion = null;
+        _completionPopup.Hide();
+    }
+
+    /// <summary>Inserts the currently selected completion item and closes the list (QE-004 §7.4, #3).</summary>
+    internal bool CommitCompletion() => CommitCompletionItem(_completionPopup.SelectedItem);
+
+    private bool CommitCompletionItem(SqlCompletionItem? item)
+    {
+        if (item == null || _activeCompletion is not { } active || !CanEdit || Document is not { } document)
+        {
+            DismissCompletion();
+            return false;
+        }
+
+        var replaceStart = Math.Clamp(active.ReplaceStart, 0, document.TextLength);
+        var replaceLength = Math.Clamp(active.ReplaceLength, 0, document.TextLength - replaceStart);
+
+        _updatingCompletion = true;
+        try
+        {
+            EndTyping();
+            _typing.Break();
+            document.Replace(replaceStart, replaceLength, item.InsertText);
+            TextArea.ClearSelection();
+            CaretOffset = replaceStart + item.InsertText.Length;
+            DismissCompletion();
+        }
+        finally
+        {
+            _updatingCompletion = false;
+        }
+
+        TextArea.Focus();
+        return true;
+    }
+
+    private Rect GetCaretVisualRect()
+    {
+        var textView = TextArea.TextView;
+        textView.EnsureVisualLines();
+        var visualPosition = textView.GetVisualPosition(TextArea.Caret.Position, VisualYPosition.LineTop);
+        var lineHeight = textView.DefaultLineHeight > 0 ? textView.DefaultLineHeight : FontSize * 1.3;
+        var x = Math.Max(0, visualPosition.X - textView.ScrollOffset.X);
+        var y = Math.Max(0, visualPosition.Y - textView.ScrollOffset.Y);
+        return new Rect(x, y, 1, lineHeight);
+    }
+
+    private void OnCaretPositionChangedForCompletion()
+    {
+        if (_updatingCompletion || !_completionPopup.IsOpen || _activeCompletion is not { } active)
+            return;
+
+        if (CaretOffset < active.ReplaceStart || CaretOffset > active.ReplaceStart + active.ReplaceLength + 1)
+            DismissCompletion();
     }
 
     private bool CanEdit => !IsReadOnly && Document != null;
@@ -789,8 +917,72 @@ internal sealed class SqlEditor : TextEditor
             bindings.Remove(binding);
     }
 
+    internal bool TryHandleCompletionKeyDown(KeyEventArgs e)
+    {
+        if (!_completionPopup.IsOpen)
+            return false;
+
+        if (e.Key is Key.LeftCtrl or Key.RightCtrl)
+        {
+            _completionPopup.SetTranslucent(true);
+            return false;
+        }
+
+        if (e.Key == Key.Escape)
+        {
+            DismissCompletion();
+            e.Handled = true;
+            return true;
+        }
+
+        if (e.KeyModifiers == KeyModifiers.None)
+        {
+            switch (e.Key)
+            {
+                case Key.Tab:
+                case Key.Enter:
+                    CommitCompletion();
+                    e.Handled = true;
+                    return true;
+                case Key.Up:
+                    _completionPopup.MoveSelection(-1);
+                    e.Handled = true;
+                    return true;
+                case Key.Down:
+                    _completionPopup.MoveSelection(1);
+                    e.Handled = true;
+                    return true;
+                case Key.PageUp:
+                    _completionPopup.PageUp();
+                    e.Handled = true;
+                    return true;
+                case Key.PageDown:
+                    _completionPopup.PageDown();
+                    e.Handled = true;
+                    return true;
+                case Key.Back:
+                    var replaceStart = _activeCompletion?.ReplaceStart ?? CaretOffset;
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (!_completionPopup.IsOpen)
+                            return;
+                        if (CaretOffset < replaceStart)
+                            DismissCompletion();
+                        else
+                            TriggerCompletion();
+                    }, DispatcherPriority.Input);
+                    return false;
+            }
+        }
+
+        return false;
+    }
+
     private void HandleEditorKeyDown(object? sender, KeyEventArgs e)
     {
+        if (TryHandleCompletionKeyDown(e))
+            return;
+
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.G && Document != null)
         {
             _ = ShowGoToLineDialogAsync();
@@ -816,6 +1008,12 @@ internal sealed class SqlEditor : TextEditor
         }
 
         JumpToDelimiter(sender, e);
+    }
+
+    private void HandleEditorKeyUp(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.LeftCtrl or Key.RightCtrl)
+            _completionPopup.SetTranslucent(false);
     }
 
     private void JumpToDelimiter(object? sender, KeyEventArgs e)
