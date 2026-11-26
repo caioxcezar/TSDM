@@ -2,6 +2,7 @@
 set -euo pipefail
 
 run_unit_and_ui() (
+  echo "Building and running the formatting, unit, and headless UI checks."
   unset MSSQL_SA_PASSWORD TSDM_STRICT_TLS_FIXTURE
   dotnet build -warnaserror
   dotnet format --verify-no-changes --no-restore
@@ -16,6 +17,7 @@ run_unit_and_ui() (
 )
 
 run_integration() (
+  echo "Running SQL Server, TLS, and SQL-backed UI checks."
   local target port
   local -a proxies=()
   trap 'kill "${proxies[@]}" 2>/dev/null || true' EXIT
@@ -35,6 +37,7 @@ run_integration() (
 )
 
 run_packaging() (
+  echo "Running the X11 and AppImage smoke checks."
   local temp tool image
   temp=$(mktemp -d)
   trap 'rm -rf -- "$temp"' EXIT
