@@ -629,7 +629,20 @@ public static class OptionsCatalog
                                     "OptionsSettingDisplayJsonAsHyperlink",
                                     "OptionsSettingDisplayJsonAsHyperlinkDescription")
                             ]),
-                        new OptionsCategory("queryResults.text", "OptionsPageResultsToText"),
+                        new OptionsCategory(
+                            "queryResults.text",
+                            "OptionsPageResultsToText",
+                            settings:
+                            [
+                                OptionsSettingDescriptor.Boolean(
+                                    SettingsStore.ResultsToTextScrollAsReceived,
+                                    "OptionsSettingTextScrollAsReceived"),
+                                OptionsSettingDescriptor.Integer(
+                                    SettingsStore.ResultsToTextMaxCharsPerColumn,
+                                    "OptionsSettingTextMaxCharsPerColumn",
+                                    TextResultFormatter.MinimumMaxCharsPerColumn,
+                                    TextResultFormatter.MaximumMaxCharsPerColumn)
+                            ]),
                         new OptionsCategory("queryResults.multiserver", "OptionsPageMultiserverResults")
                     ]),
                 new OptionsCategory(

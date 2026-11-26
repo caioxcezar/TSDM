@@ -86,7 +86,13 @@ public static class SqlBatchExecutor
                 cancellationToken.ThrowIfCancellationRequested();
                 if (reader.FieldCount == 0) continue;
                 var schema = reader.GetColumnSchema();
-                var columns = schema.Select(c => new ResultColumn(c.ColumnName, c.DataTypeName!, c.AllowDBNull)).ToArray();
+                var columns = schema.Select(c => new ResultColumn(
+                    c.ColumnName,
+                    c.DataTypeName!,
+                    c.AllowDBNull,
+                    c.IsLong == true ? null : c.ColumnSize,
+                    c.NumericPrecision,
+                    c.NumericScale)).ToArray();
                 var timeScales = schema.Select(c => SqlDisplayValue.TimeScale(c.NumericScale)).ToArray();
                 // SqlClient qualifies built-in UDTs with the database and sys schema.
                 var displayTypes = columns.Select(c => SqlDisplayValue.TypeName(c.SqlType)).ToArray();

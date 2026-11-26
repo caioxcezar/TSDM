@@ -1,10 +1,15 @@
 using System.Text;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.LogicalTree;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Dock.Model.Avalonia.Controls;
 using Tsdm.App;
 using Tsdm.Core;
@@ -473,5 +478,300 @@ public partial class QueryDocumentTests
             }, items);
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task RS003_2_IntColumnIs11CharsAndVarchar8Is8CharsInTextView()
+    {
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0,
+                [
+                    new ResultColumn("Id", "int", false, ColumnSize: 4),
+                    new ResultColumn("Code", "varchar", true, ColumnSize: 8)
+                ]));
+                receive(new BatchEvent.Row(0, ["7", "ABC"]));
+                receive(new BatchEvent.Row(0, [null, null]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 2));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            State(tab).Destination = ResultDestination.Text;
+            await State(tab).ExecuteAsync();
+            Update(window);
+
+            var lines = Pane(tab).TextView.Text.Split('\n');
+            Assert.Equal("Id          Code", lines[0]);
+            Assert.Equal("----------- --------", lines[1]);
+            Assert.Equal("7           ABC", lines[2]);
+            Assert.Equal("NULL        NULL", lines[3]);
+            Assert.Equal(string.Empty, lines[4]);
+            Assert.Equal("(2 rows affected)", lines[5]);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task RS003_3_VarcharMaxTruncatesAt256ByDefaultAnd1000WhenRaised()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var longText = new string('a', 1200);
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0, [new ResultColumn("Body", "varchar", true, ColumnSize: null)]));
+                receive(new BatchEvent.Row(0, [longText]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 1));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow(null, paths.Store)
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            State(tab).Destination = ResultDestination.Text;
+            await State(tab).ExecuteAsync();
+            Update(window);
+
+            var defaultLines = Pane(tab).TextView.Text.Split('\n');
+            Assert.Equal(256, defaultLines[1].Length);
+            Assert.Equal(new string('a', 256), defaultLines[2]);
+
+            paths.Store.Set(SettingsStore.ResultsToTextMaxCharsPerColumn, 1000);
+            await State(tab).ExecuteAsync();
+            Update(window);
+
+            var raisedLines = Pane(tab).TextView.Text.Split('\n');
+            Assert.Equal(1000, raisedLines[1].Length);
+            Assert.Equal(new string('a', 1000), raisedLines[2]);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task RS003_5_PrintOutputAppearsInOrderWithResultSets()
+    {
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "before"));
+                receive(new BatchEvent.Columns(0, [new ResultColumn("A", "int", false)]));
+                receive(new BatchEvent.Row(0, ["1"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 1));
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 3, null, "between"));
+                receive(new BatchEvent.Columns(1, [new ResultColumn("B", "int", false)]));
+                receive(new BatchEvent.Row(1, ["2"]));
+                receive(new BatchEvent.SetEnd(1));
+                receive(new BatchEvent.RowCount(1, 1));
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 5, null, "after"));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            State(tab).Destination = ResultDestination.Text;
+            await State(tab).ExecuteAsync();
+            Update(window);
+
+            var text = Pane(tab).TextView.Text;
+            Assert.False(Pane(tab).MessagesTab.IsVisible);
+            int beforeIdx = text.IndexOf("before\n", StringComparison.Ordinal);
+            int firstSetIdx = text.IndexOf("A\n-----------\n1\n", StringComparison.Ordinal);
+            int betweenIdx = text.IndexOf("between\n", StringComparison.Ordinal);
+            int secondSetIdx = text.IndexOf("B\n-----------\n2\n", StringComparison.Ordinal);
+            int afterIdx = text.IndexOf("after\n", StringComparison.Ordinal);
+            Assert.True(beforeIdx >= 0 && beforeIdx < firstSetIdx);
+            Assert.True(firstSetIdx < betweenIdx && betweenIdx < secondSetIdx);
+            Assert.True(secondSetIdx < afterIdx);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task RS003_9_TextViewContextMenuCopiesAndSavesResults()
+    {
+        var session = new FakeQuerySession { OnExecute = SelectTwoCustomers };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var tab = OpenSelect(window);
+            var query = State(tab);
+            query.Destination = ResultDestination.Text;
+            await query.ExecuteAsync();
+            Update(window);
+
+            var pane = Pane(tab);
+            var menu = Assert.IsType<ContextMenu>(pane.TextView.ContextMenu);
+            var items = menu.Items.OfType<MenuItem>().ToDictionary(item => item.Name!);
+            Assert.Equal(["Copy", "SelectAll", "SaveResultsAs", "Find", "Print"], items.Keys);
+
+            // Select All and Copy via context menu.
+            items["SelectAll"].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            Update(window);
+            Assert.Equal(pane.TextView.Text, pane.TextView.SelectedText);
+
+            items["Copy"].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            Update(window);
+            var clipboard = await window.Clipboard!.TryGetTextAsync();
+            Assert.Equal(pane.TextView.Text, clipboard);
+
+            // Save Results As... via context menu.
+            var savePath = Path.Combine(directory.FullName, "saved.rpt");
+            File.WriteAllText(savePath, string.Empty);
+            FilePickerSaveOptions? asked = null;
+            query.PickFile = async options =>
+            {
+                asked = options;
+                return Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(savePath));
+            };
+            items["SaveResultsAs"].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            await WaitUntilAsync(window, () => File.ReadAllText(savePath, Encoding.UTF8).Length > 0);
+
+            Assert.Equal("Save Results", asked?.Title);
+            Assert.Equal("SQLQuery1.rpt", asked?.SuggestedFileName);
+            Assert.Equal(pane.TextView.Text, File.ReadAllText(savePath, Encoding.UTF8));
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RS003_10_TextViewFollowsStreamingOutputAndStopsAfterUserScrollsUp()
+    {
+        var chunk1Sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowChunk2 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new FakeQuerySession
+        {
+            OnExecute = async receive =>
+            {
+                receive(new BatchEvent.Columns(0, [new ResultColumn("n", "int", false)]));
+                for (int row = 1; row <= 80; row++)
+                    receive(new BatchEvent.Row(0, [row.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
+                chunk1Sent.TrySetResult();
+                await allowChunk2.Task;
+                for (int row = 81; row <= 160; row++)
+                    receive(new BatchEvent.Row(0, [row.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 160));
+            }
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            State(tab).Destination = ResultDestination.Text;
+            var running = State(tab).ExecuteAsync();
+            await chunk1Sent.Task;
+            await WaitUntilAsync(window, () => Pane(tab).TextView.Document.LineCount >= 82);
+
+            var pane = Pane(tab);
+            var textView = pane.TextView.TextArea.TextView;
+            var scrollable = (Avalonia.Controls.Primitives.IScrollable)textView;
+            Assert.True(pane.IsFollowingTextOutput);
+            Assert.True(textView.DocumentHeight > scrollable.Viewport.Height);
+            Assert.True(scrollable.Offset.Y > 0);
+            Assert.True(TextScrollFollowState.IsAtBottom(scrollable.Offset.Y, scrollable.Viewport.Height, textView.DocumentHeight));
+
+            // User scrolls up: following stops.
+            var scrollViewer = Assert.IsType<ScrollViewer>(pane.TextView.TextArea.TextView.FindAncestorOfType<ScrollViewer>());
+            scrollViewer.Offset = new Avalonia.Vector(0, 0);
+            Update(window);
+            Assert.Equal(0, scrollable.Offset.Y);
+            Assert.False(pane.IsFollowingTextOutput);
+
+            // Second chunk streams in: view stays at top instead of jumping to bottom.
+            allowChunk2.SetResult();
+            await running;
+            Update(window);
+            Assert.True(pane.TextView.Document.LineCount >= 162);
+            Assert.False(pane.IsFollowingTextOutput);
+            Assert.Equal(0, scrollable.Offset.Y);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RS003_CaptureResultsToTextScreenshots(bool dark)
+    {
+        var directory = Environment.GetEnvironmentVariable("TSDM_R11_CAPTURE_DIR");
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+
+        var app = Application.Current!;
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "Starting customer report"));
+                receive(new BatchEvent.Columns(0,
+                [
+                    new ResultColumn("CustomerId", "int", false, ColumnSize: 4),
+                    new ResultColumn("Code", "varchar", true, ColumnSize: 8),
+                    new ResultColumn("Name", "nvarchar", false, ColumnSize: 16),
+                    new ResultColumn("Balance", "money", true),
+                    new ResultColumn("BirthDate", "date", true)
+                ]));
+                receive(new BatchEvent.Row(0, ["1", "CUST-001", "Ana Souza", "1234.56", "1990-02-28"]));
+                receive(new BatchEvent.Row(0, ["2", "CUST-002", "Bruno Lima", "0.00", null]));
+                receive(new BatchEvent.Row(0, ["3", null, "Carla Dias", "99999.9999", "2001-12-31"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 3));
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 5, null, "Report complete"));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text =
+                "PRINT 'Starting customer report';\nSELECT CustomerId, Code, Name, Balance, BirthDate FROM dbo.Customer;\nPRINT 'Report complete';";
+            State(tab).Destination = ResultDestination.Text;
+            await State(tab).ExecuteAsync();
+            Update(window);
+
+            Directory.CreateDirectory(directory);
+            window.UpdateLayout();
+            Assert.Equal(1, Pane(tab).TextView.TextArea.TextView.VisualLines[0].FirstDocumentLine.LineNumber);
+            using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+            bitmap.Render(window);
+            bitmap.Save(Path.Combine(directory, $"R-11-{(dark ? "dark" : "light")}.png"),
+                new PngBitmapEncoderOptions());
+        }
+        finally
+        {
+            window.Close();
+            app.RequestedThemeVariant = previousTheme;
+        }
     }
 }

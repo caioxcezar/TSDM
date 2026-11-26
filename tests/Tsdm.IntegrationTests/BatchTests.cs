@@ -28,7 +28,8 @@ public class BatchTests
     {
         var schema = Assert.IsType<Columns>(item);
         Assert.Equal(set, schema.Set);
-        Assert.Equal(new ResultColumn(name, "int", true), Assert.Single(schema.Items));
+        var column = Assert.Single(schema.Items);
+        Assert.Equal((name, "int", (bool?)true), (column.Name, column.SqlType, column.Nullable));
     }
 
     private static void CheckRow(BatchEvent item, int set, string? value)
@@ -52,6 +53,44 @@ public class BatchTests
         Assert.Equal(["", "named", ""], columns.Select(column => column.Name));
         Assert.Equal(["(No column name)", "named", "(No column name)"],
             columns.Select(column => ResultGridLayout.HeaderText(column.Name, "(No column name)")));
+    }
+
+    [Fact]
+    public async Task RS003_ColumnMetadataAndPrintOrder_FormatAlignedText()
+    {
+        using var connection = await OpenFixture(15417);
+        List<BatchEvent> events = [];
+        const string sql = """
+            PRINT 'before';
+            SELECT CAST(42 AS int) AS n,
+                   CAST('abcd' AS varchar(8)) AS s,
+                   CAST(REPLICATE('x', 400) AS varchar(max)) AS m,
+                   CAST(NULL AS int) AS nul;
+            PRINT 'after';
+            """;
+        await SqlBatchExecutor.ExecuteAsync(connection, sql, events.Add, TestContext.Current.CancellationToken);
+
+        int beforeIdx = events.FindIndex(e => e is Diagnostic { Text: "before" });
+        int columnsIdx = events.FindIndex(e => e is Columns);
+        int rowIdx = events.FindIndex(e => e is Row);
+        int countIdx = events.FindIndex(e => e is RowCount { Count: 1 });
+        int afterIdx = events.FindIndex(e => e is Diagnostic { Text: "after" });
+        Assert.True(beforeIdx >= 0 && beforeIdx < columnsIdx && columnsIdx < rowIdx && rowIdx < countIdx && countIdx < afterIdx);
+
+        var columns = ((Columns)events[columnsIdx]).Items;
+        var row = ((Row)events[rowIdx]).Cells;
+        Assert.Equal(8, columns[1].ColumnSize);
+        Assert.Null(columns[2].ColumnSize);
+
+        var textColumns = columns.Select(c => new TextResultColumn(c.Name, c.SqlType, c.ColumnSize, c.NumericPrecision, c.NumericScale)).ToArray();
+        var defaultFormatter = new TextResultFormatter(textColumns);
+        Assert.Equal([11, 8, 256, 11], defaultFormatter.Widths);
+        var defaultRow = defaultFormatter.Row(row);
+        Assert.Contains(new string('x', 256) + " NULL\n", defaultRow, StringComparison.Ordinal);
+
+        var raisedFormatter = new TextResultFormatter(textColumns, maxCharsPerColumn: 1000);
+        Assert.Equal([11, 8, 1000, 11], raisedFormatter.Widths);
+        Assert.Contains(new string('x', 400), raisedFormatter.Row(row), StringComparison.Ordinal);
     }
 
     [Fact]
