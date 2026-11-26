@@ -4922,4 +4922,76 @@
     <value>IntelliSense completion list</value>
     <comment>Accessible name for the IntelliSense completion list popup (QE-004 §4).</comment>
   </data>
+  <data name="FilterSettingsServerLabel" xml:space="preserve">
+    <value>Server:</value>
+    <comment>Read-only server label in the Object Explorer Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterSettingsDatabaseLabel" xml:space="preserve">
+    <value>Database:</value>
+    <comment>Read-only database label in the Object Explorer Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterSettingsCriteriaLabel" xml:space="preserve">
+    <value>Filter Criteria:</value>
+    <comment>Heading above the criteria grid in the Object Explorer Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterSettingsCriteriaName" xml:space="preserve">
+    <value>Filter criteria</value>
+    <comment>Accessible name for the criteria grid in the Object Explorer Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterSettingsDescriptionName" xml:space="preserve">
+    <value>Selected property description</value>
+    <comment>Accessible name for the description pane in the Object Explorer Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterSettingsColumnProperty" xml:space="preserve">
+    <value>Property</value>
+    <comment>First column header in the Filter Settings criteria grid (OE-005 §5).</comment>
+  </data>
+  <data name="FilterSettingsColumnOperator" xml:space="preserve">
+    <value>Operator</value>
+    <comment>Second column header in the Filter Settings criteria grid (OE-005 §5).</comment>
+  </data>
+  <data name="FilterSettingsColumnValue" xml:space="preserve">
+    <value>Value</value>
+    <comment>Third column header in the Filter Settings criteria grid (OE-005 §5).</comment>
+  </data>
+  <data name="FilterSettingsClearFilter" xml:space="preserve">
+    <value>Clear Filter</value>
+    <comment>Button in the Filter Settings dialog that empties all values and resets operators (OE-005 §5).</comment>
+  </data>
+  <data name="FilterSettingsOperatorFor" xml:space="preserve">
+    <value>Operator for {0}</value>
+    <comment>Accessible name for an operator drop-down in Filter Settings (OE-005 §5). {0} is the property name.</comment>
+  </data>
+  <data name="FilterSettingsValueFor" xml:space="preserve">
+    <value>Value for {0}</value>
+    <comment>Accessible name for a value input in Filter Settings (OE-005 §5). {0} is the property name.</comment>
+  </data>
+  <data name="FilterPropertyName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Name property row in the Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterPropertyNameDescription" xml:space="preserve">
+    <value>Include or exclude objects based on the name or part of a name.</value>
+    <comment>Description for the Name row in the Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterPropertySchema" xml:space="preserve">
+    <value>Schema</value>
+    <comment>Schema property row in the Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterPropertySchemaDescription" xml:space="preserve">
+    <value>Include or exclude objects based on the schema or part of a schema name.</value>
+    <comment>Description for the Schema row in the Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorEquals" xml:space="preserve">
+    <value>Equals</value>
+    <comment>Equals filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorContains" xml:space="preserve">
+    <value>Contains</value>
+    <comment>Contains filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorDoesNotContain" xml:space="preserve">
+    <value>Does not contain</value>
+    <comment>Does not contain filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
 </root>

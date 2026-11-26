@@ -83,6 +83,8 @@ public sealed class MainWindow : Window
 
     internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<INewDatabaseSession>>>? OpenNewDatabaseSession { get; set; }
 
+    internal Func<FilterSettingsDialog, Task<ObjectExplorerFolderFilter?>>? ShowFilterSettingsDialog { get; set; }
+
     /// <summary>Optional clipboard writer override for Script As to Clipboard in tests.</summary>
     internal Func<string, Task>? CopyToClipboard { get; set; }
 
@@ -214,6 +216,8 @@ public sealed class MainWindow : Window
         Commands.Global.Register("ConnectObjectExplorer", OpenConnectMenu);
         Commands.Global.Register("DisconnectObjectExplorer", DisconnectExplorerServer, () => Explorer.CanDisconnect);
         Commands.Global.Register("StopObjectExplorer", Explorer.StopAll, () => Explorer.CanStop);
+        Commands.Global.Register("FilterObjectExplorer", OpenFilterSettingsDialog, () => Explorer.CanFilter);
+        Commands.Global.Register("RemoveObjectExplorerFilter", RemoveExplorerFilter, () => Explorer.CanRemoveFilter);
         Commands.Global.Register("RefreshObjectExplorer", RefreshExplorerNode, () => Explorer.CanRefresh);
         Commands.Global.Register("NewDatabase", OpenNewDatabaseDialog, CanOpenNewDatabase);
         Commands.Global.Register("SelectTopRows", () => _ = SelectTopRowsForSelectedNodeAsync(), CanSelectTopRows);
@@ -1759,6 +1763,32 @@ public sealed class MainWindow : Window
             if (Explorer.SelectedNode is not { } node)
                 return;
             await Explorer.RefreshNodeAsync(node);
+        }
+
+        async void OpenFilterSettingsDialog()
+        {
+            if (Explorer.SelectedNode is not { SupportsFiltering: true } node)
+                return;
+
+            var serverName = node.ServerRoot.Connection?.Facts.Server ?? string.Empty;
+            var dialog = new FilterSettingsDialog(language, serverName, node.DatabaseName, node.FolderKind, node.Filter);
+            var filter = ShowFilterSettingsDialog != null
+                ? await ShowFilterSettingsDialog(dialog)
+                : await dialog.ShowDialog<ObjectExplorerFolderFilter?>(this);
+            if (filter is null)
+                return;
+
+            await Explorer.ApplyFilterAsync(node, filter);
+            Commands.Refresh();
+        }
+
+        async void RemoveExplorerFilter()
+        {
+            if (Explorer.SelectedNode is not { SupportsFiltering: true, IsFiltered: true } node)
+                return;
+
+            await Explorer.ClearFilterAsync(node);
+            Commands.Refresh();
         }
 
         bool CanSelectTopRows() =>

@@ -147,6 +147,7 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
     private string _baseText;
     private bool _isExpanded;
     private bool _isFiltered;
+    private ObjectExplorerFolderFilter? _filter;
     private bool _isLoading;
     private bool _hasCompletedLoad;
     private bool _hasPartialLoad;
@@ -294,6 +295,34 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         }
     }
 
+    public ObjectExplorerFolderFilter? Filter
+    {
+        get => _filter;
+        set
+        {
+            var normalized = value is { HasActiveCriteria: true } ? value : null;
+            var filterChanged = !Equals(_filter, normalized);
+            var filteredChanged = _isFiltered != (normalized != null);
+            if (!filterChanged && !filteredChanged)
+                return;
+
+            _filter = normalized;
+            if (filterChanged)
+                OnPropertyChanged();
+
+            if (filteredChanged)
+            {
+                _isFiltered = normalized != null;
+                OnPropertyChanged(nameof(IsFiltered));
+                OnPropertyChanged(nameof(Text));
+                OnPropertyChanged(nameof(IconKind));
+                OnPropertyChanged(nameof(IconKey));
+            }
+
+            _owner?.OnNodeFilterChanged(this);
+        }
+    }
+
     public bool IsFiltered
     {
         get => _isFiltered;
@@ -302,10 +331,16 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
             if (_isFiltered == value)
                 return;
             _isFiltered = value;
+            if (!value && _filter != null)
+            {
+                _filter = null;
+                OnPropertyChanged(nameof(Filter));
+            }
             OnPropertyChanged();
             OnPropertyChanged(nameof(Text));
             OnPropertyChanged(nameof(IconKind));
             OnPropertyChanged(nameof(IconKey));
+            _owner?.OnNodeFilterChanged(this);
         }
     }
 
@@ -495,23 +530,22 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
 
     private string FormatDisplayText()
     {
+        var label = _isFiltered
+            ? string.Format(
+                CultureInfo.InvariantCulture,
+                _owner?.FilteredFormat ?? ObjectExplorerModel.DefaultFilteredFormat,
+                _baseText)
+            : _baseText;
+
         if (_isLoading && FolderKind != ObjectExplorerFolderKind.Server)
         {
             return string.Format(
                 CultureInfo.InvariantCulture,
                 _owner?.ExpandingFormat ?? ObjectExplorerModel.DefaultExpandingFormat,
-                _baseText);
+                label);
         }
 
-        if (_isFiltered)
-        {
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                _owner?.FilteredFormat ?? ObjectExplorerModel.DefaultFilteredFormat,
-                _baseText);
-        }
-
-        return _baseText;
+        return label;
     }
 
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
@@ -614,6 +648,10 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
     public bool CanStop => _activeLoadCount > 0;
 
     public bool CanFilter => _selectedNode?.SupportsFiltering == true;
+
+    public bool CanRemoveFilter => _selectedNode is { SupportsFiltering: true, IsFiltered: true };
+
+    public bool IsSelectedNodeFiltered => _selectedNode?.IsFiltered == true;
 
     public bool CanRefresh => _selectedNode != null;
 
@@ -785,6 +823,28 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
                 SelectedNode = match;
         });
     }
+
+    /// <summary>Applies a session-only filter to a filterable folder and reloads it from the server
+    /// (OE-005 §7). Passing null or an empty filter removes the active filter and reloads unfiltered.</summary>
+    public Task ApplyFilterAsync(ObjectExplorerNode node, ObjectExplorerFolderFilter? filter)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!Contains(node) || !node.SupportsFiltering)
+            return Task.CompletedTask;
+
+        node.Filter = filter is { HasActiveCriteria: true } ? filter : null;
+        if (!node.HasLazyChildren)
+            return Task.CompletedTask;
+
+        var restore = CaptureRefreshState(node);
+        if (restore.RestoreSelection)
+            SelectedNode = node;
+        node.SetExpandedSilently(true);
+        return StartFolderLoadAsync(node, isRefresh: true, restore: restore);
+    }
+
+    /// <summary>Removes any active filter from <paramref name="node"/> and reloads it unfiltered (OE-005 §7.4).</summary>
+    public Task ClearFilterAsync(ObjectExplorerNode node) => ApplyFilterAsync(node, null);
 
     /// <summary>Stops and invalidates the active load for one node (OE-001 §7).</summary>
     public void Stop(ObjectExplorerNode node)
@@ -1188,6 +1248,14 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(HasUnsupportedEngineVersion));
     }
 
+    internal void OnNodeFilterChanged(ObjectExplorerNode node)
+    {
+        if (!ReferenceEquals(node, _selectedNode))
+            return;
+        OnPropertyChanged(nameof(CanRemoveFilter));
+        OnPropertyChanged(nameof(IsSelectedNodeFiltered));
+    }
+
     private void NotifySelectionChanged()
     {
         OnPropertyChanged(nameof(SelectedNode));
@@ -1195,6 +1263,8 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedServer));
         OnPropertyChanged(nameof(CanDisconnect));
         OnPropertyChanged(nameof(CanFilter));
+        OnPropertyChanged(nameof(CanRemoveFilter));
+        OnPropertyChanged(nameof(IsSelectedNodeFiltered));
         OnPropertyChanged(nameof(CanRefresh));
     }
 

@@ -1139,4 +1139,77 @@ public class ObjectExplorerSessionTests
             await query.ExecuteAsync($"IF SUSER_ID(N'{deniedLogin}') IS NOT NULL DROP LOGIN [{deniedLogin}];", _ => { }, CancellationToken.None);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE005_2_3_4_TablesFilterNameAndSchemaQueriesSqlServer(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(token);
+        var database = $"tsdm_filter_{Guid.NewGuid():N}";
+
+        try
+        {
+            await ExecuteOkAsync(query, $"CREATE DATABASE [{database}];");
+            await ExecuteOkAsync(query, $"""
+                USE [{database}];
+                EXEC(N'CREATE SCHEMA [Sales]');
+                CREATE TABLE [dbo].[Customer] (Id int NOT NULL PRIMARY KEY);
+                CREATE TABLE [Sales].[CustomerOrder] (Id int NOT NULL PRIMARY KEY);
+                CREATE TABLE [Sales].[Invoice] (Id int NOT NULL PRIMARY KEY);
+                CREATE TABLE [dbo].[AuditLog] (Id int NOT NULL PRIMARY KEY);
+                """);
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var databases = root.Children[0];
+            await model.ExpandNodeAsync(databases);
+            var dbNode = Assert.Single(databases.Children, c => c.DatabaseName == database);
+            await model.ExpandNodeAsync(dbNode);
+            var tablesFolder = Assert.Single(dbNode.Children, c => c.FolderKind == ObjectExplorerFolderKind.Tables);
+            await model.ExpandNodeAsync(tablesFolder);
+
+            Assert.Equal(
+                ["System Tables", "FileTables", "External Tables", "Graph Tables", "dbo.AuditLog", "dbo.Customer", "Sales.CustomerOrder", "Sales.Invoice"],
+                tablesFolder.Children.Select(c => c.Text).ToArray());
+
+            // OE-005 #2: Name Contains "Cust" (case-insensitive)
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Name, ObjectExplorerFilterOperator.Contains, "cust")
+            ]));
+
+            Assert.Equal("Tables (filtered)", tablesFolder.Text);
+            Assert.Equal(
+                ["System Tables", "FileTables", "External Tables", "Graph Tables", "dbo.Customer", "Sales.CustomerOrder"],
+                tablesFolder.Children.Select(c => c.Text).ToArray());
+
+            // OE-005 #3: Name Contains "Cust" AND Schema Contains "Sales"
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Name, ObjectExplorerFilterOperator.Contains, "Cust"),
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Schema, ObjectExplorerFilterOperator.Contains, "Sales")
+            ]));
+
+            Assert.Equal("Tables (filtered)", tablesFolder.Text);
+            Assert.Equal(
+                ["System Tables", "FileTables", "External Tables", "Graph Tables", "Sales.CustomerOrder"],
+                tablesFolder.Children.Select(c => c.Text).ToArray());
+
+            // OE-005 #4: Remove Filter restores full list
+            await model.ClearFilterAsync(tablesFolder);
+
+            Assert.False(tablesFolder.IsFiltered);
+            Assert.Equal("Tables", tablesFolder.Text);
+            Assert.Equal(
+                ["System Tables", "FileTables", "External Tables", "Graph Tables", "dbo.AuditLog", "dbo.Customer", "Sales.CustomerOrder", "Sales.Invoice"],
+                tablesFolder.Children.Select(c => c.Text).ToArray());
+        }
+        finally
+        {
+            await query.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+            await DropDatabaseQuietlyAsync(query, database);
+        }
+    }
 }
