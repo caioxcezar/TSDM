@@ -4718,4 +4718,40 @@
     <value>View Log</value>
     <comment>Object Explorer context menu default item for an error log entry (OE-004).</comment>
   </data>
+  <data name="SqlEditorToolbarGrip" xml:space="preserve">
+    <value>Move SQL Editor toolbar</value>
+    <comment>Accessible name and tooltip for the SQL Editor toolbar drag handle (SH-004).</comment>
+  </data>
+  <data name="ToolbarConnect" xml:space="preserve">
+    <value>Connect</value>
+    <comment>SQL Editor toolbar tooltip for Connect (SH-004 §5 control 1).</comment>
+  </data>
+  <data name="ToolbarChangeConnection" xml:space="preserve">
+    <value>Change Connection</value>
+    <comment>SQL Editor toolbar tooltip for Change Connection (SH-004 §5 control 2).</comment>
+  </data>
+  <data name="ToolbarQueryOptions" xml:space="preserve">
+    <value>Query Options</value>
+    <comment>SQL Editor toolbar tooltip for Query Options (SH-004 §5 control 8).</comment>
+  </data>
+  <data name="ToolbarCommentSelection" xml:space="preserve">
+    <value>Comment out the selected lines.</value>
+    <comment>SQL Editor toolbar tooltip for Comment out the selected lines (SH-004 §5 control 16).</comment>
+  </data>
+  <data name="ToolbarUncommentSelection" xml:space="preserve">
+    <value>Uncomment the selected lines.</value>
+    <comment>SQL Editor toolbar tooltip for Uncomment the selected lines (SH-004 §5 control 17).</comment>
+  </data>
+  <data name="ToolbarDecreaseIndent" xml:space="preserve">
+    <value>Decrease Indent</value>
+    <comment>SQL Editor toolbar tooltip for Decrease Indent (SH-004 §5 control 18).</comment>
+  </data>
+  <data name="ToolbarIncreaseIndent" xml:space="preserve">
+    <value>Increase Indent</value>
+    <comment>SQL Editor toolbar tooltip for Increase Indent (SH-004 §5 control 19).</comment>
+  </data>
+  <data name="ToolbarTemplateParameters" xml:space="preserve">
+    <value>Specify Values for Template Parameters</value>
+    <comment>SQL Editor toolbar tooltip for Specify Values for Template Parameters (SH-004 §5 control 20).</comment>
+  </data>
 </root>

@@ -27,6 +27,9 @@
       <!-- QE-007 §4: default query editor status bar (pale yellow / Khaki). -->
       <SolidColorBrush x:Key="EditorStatusBarDefaultBrush" Color="#F5E9A8" />
       <SolidColorBrush x:Key="EditorStatusBarDefaultForegroundBrush" Color="#1F1F1F" />
+      <!-- SH-004 §5: Execute green triangle and Cancel red square when enabled. -->
+      <SolidColorBrush x:Key="ExecuteIconBrush" Color="#2E8B57" />
+      <SolidColorBrush x:Key="CancelIconBrush" Color="#C42B1C" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="ErrorIconBrush" Color="#FF8295" />
@@ -51,6 +54,9 @@
       <!-- QE-007 §4: default query editor status bar, muted amber † (OQ-048). -->
       <SolidColorBrush x:Key="EditorStatusBarDefaultBrush" Color="#594722" />
       <SolidColorBrush x:Key="EditorStatusBarDefaultForegroundBrush" Color="#F5F5F5" />
+      <!-- SH-004 §5: Execute green triangle and Cancel red square when enabled. -->
+      <SolidColorBrush x:Key="ExecuteIconBrush" Color="#5FB56D" />
+      <SolidColorBrush x:Key="CancelIconBrush" Color="#F1707A" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
   <Pen x:Key="EditorCurrentLineBorder" Brush="Transparent" Thickness="0" />

@@ -216,7 +216,7 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
-  <Style Selector="Button.standardToolButton, SplitButton.standardToolButton">
+  <Style Selector="Button.standardToolButton, ToggleButton.standardToolButton, SplitButton.standardToolButton">
     <Setter Property="MinWidth" Value="24" />
     <Setter Property="Height" Value="24" />
     <Setter Property="Padding" Value="4,0" />
@@ -226,16 +226,32 @@
     <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Button.standardToolButton:pointerover, SplitButton.standardToolButton:pointerover">
+  <Style Selector="Button.standardToolButton:pointerover, ToggleButton.standardToolButton:pointerover, SplitButton.standardToolButton:pointerover">
     <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
   </Style>
-  <Style Selector="Button.standardToolButton:disabled, SplitButton.standardToolButton:disabled">
+  <Style Selector="ToggleButton.standardToolButton:checked">
+    <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.standardToolButton:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+  <Style Selector="Button.standardToolButton:disabled, ToggleButton.standardToolButton:disabled, SplitButton.standardToolButton:disabled">
     <Setter Property="Opacity" Value="0.45" />
   </Style>
-  <Style Selector="Button.standardToolButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.standardToolButton:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.standardToolButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.standardToolButton Path.sqlCancelIcon">
+    <Setter Property="Stroke" Value="{DynamicResource CancelIconBrush}" />
+    <Setter Property="Fill" Value="{DynamicResource CancelIconBrush}" />
+  </Style>
+  <Style Selector="Button.standardToolButton:disabled Path.sqlCancelIcon">
+    <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
+    <Setter Property="Fill" Value="{DynamicResource TextBrush}" />
   </Style>
   <Style Selector="SplitButton.standardToolButton">
     <Style.Resources>

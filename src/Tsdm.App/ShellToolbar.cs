@@ -46,6 +46,8 @@ internal sealed class ShellToolbar : Border
     private readonly Entry[] _entries;
     private readonly MenuItem _addRemove;
     private readonly List<MenuItem> _visibilityItems = [];
+    private readonly List<MenuItem> _sqlEditorVisibilityItems = [];
+    private bool _sqlEditorVisible;
     private string[] _removed;
     private string? _documentName;
     private bool _secondRow;
@@ -355,7 +357,19 @@ internal sealed class ShellToolbar : Border
             item.IsChecked = _strip.IsVisible;
             _visibilityItems.Add(item);
         }
+        else if (key == "SqlEditorToolbar")
+        {
+            item.IsChecked = _sqlEditorVisible;
+            _sqlEditorVisibilityItems.Add(item);
+        }
         return item;
+    }
+
+    internal void SetSqlEditorVisible(bool visible)
+    {
+        _sqlEditorVisible = visible;
+        foreach (var item in _sqlEditorVisibilityItems)
+            item.IsChecked = visible;
     }
 
     private void SetVisible(bool visible)

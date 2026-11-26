@@ -305,26 +305,21 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(toolbar);
 
-        // SH-004 control 3 / QE-005 §7: Available Databases selector on the SQL Editor toolbar row.
+        // SH-004: SQL Editor toolbar on the second toolbar row, hosting AvailableDatabasesSelector (control 3).
         var databaseSelector = new AvailableDatabasesSelector(language);
         databaseSelector.ReturnFocusToEditor = () =>
         {
             if (activeDocument is Document { Content: QueryDocumentView { Editor: var sqlEditor } })
                 sqlEditor.TextArea.Focus();
         };
-        var sqlEditorBar = new Border
-        {
-            Name = "SqlEditorToolbarHost",
-            IsVisible = false,
-            Child = new StackPanel
-            {
-                Orientation = Avalonia.Layout.Orientation.Horizontal,
-                Spacing = 4,
-                Children = { databaseSelector }
-            }
-        };
-        sqlEditorBar.Classes.Add("sqlEditorToolbar");
-        sqlEditorBar.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "SqlEditorToolbar"));
+        var sqlEditorBar = new SqlEditorToolbar(
+            language,
+            Commands,
+            settings,
+            databaseSelector,
+            toolbar.CreateVisibilityItems(),
+            toolbar.SetSqlEditorVisible,
+            KeyMap);
         DockPanel.SetDock(sqlEditorBar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(sqlEditorBar);
 
@@ -678,7 +673,7 @@ public sealed class MainWindow : Window
                 activeQuery.DestinationChanged -= QueryDestinationChanged;
                 activeQuery.DatabaseSelectorRequested -= OpenDatabaseSelector;
             }
-            databaseSelector.Bind(null);
+            sqlEditorBar.BindDocument(null, hasActiveDocument: false);
         };
 
         if (settings != null)
@@ -1253,8 +1248,7 @@ public sealed class MainWindow : Window
                     activeQuery.DestinationChanged += QueryDestinationChanged;
                     activeQuery.DatabaseSelectorRequested += OpenDatabaseSelector;
                 }
-                sqlEditorBar.IsVisible = activeQuery != null;
-                databaseSelector.Bind(activeQuery);
+                sqlEditorBar.BindDocument(activeQuery, hasActiveDocument: activeDocument != null);
             }
 
             UpdateMenu();
@@ -1656,6 +1650,7 @@ public sealed class MainWindow : Window
                 documents.PropertyChanged += DocumentSelectionChanged;
                 host.Layout = layout;
                 toolbar.ResetLayout();
+                sqlEditorBar.ResetLayout();
                 UpdateTitle();
                 Commands.Refresh();
                 store?.Reset();
