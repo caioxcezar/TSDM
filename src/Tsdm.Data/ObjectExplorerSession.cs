@@ -502,7 +502,9 @@ public sealed class ObjectExplorerSession : IServerSession
                 DatabasesSql,
                 ObjectExplorerDatabases.CreateDatabasesFolderChildren,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                node.Filter,
+                nameColumn: "name"),
             ObjectExplorerFolderKind.SystemDatabases => LoadDatabaseGroupAsync(
                 SystemDatabasesSql,
                 ObjectExplorerDatabases.CreateSystemDatabaseNodes,
@@ -519,13 +521,15 @@ public sealed class ObjectExplorerSession : IServerSession
                 UserTablesSql,
                 ObjectExplorerTablesAndViews.CreateTablesFolderChildren,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                node.Filter),
             ObjectExplorerFolderKind.SystemTables => LoadTableGroupAsync(
                 node.DatabaseName,
                 SystemTablesSql,
                 ObjectExplorerTablesAndViews.CreateSystemTableNodes,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                node.Filter),
             ObjectExplorerFolderKind.FileTables => LoadTableGroupAsync(
                 node.DatabaseName,
                 FileTablesSql,
@@ -549,13 +553,15 @@ public sealed class ObjectExplorerSession : IServerSession
                 UserViewsSql,
                 ObjectExplorerTablesAndViews.CreateViewsFolderChildren,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                node.Filter),
             ObjectExplorerFolderKind.SystemViews => LoadViewGroupAsync(
                 node.DatabaseName,
                 SystemViewsSql,
                 ObjectExplorerTablesAndViews.CreateSystemViewNodes,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                node.Filter),
             ObjectExplorerFolderKind.Table => EmitObjectChildFoldersAsync(
                 node,
                 ObjectExplorerTablesAndViews.CreateTableChildFolders,
@@ -582,7 +588,7 @@ public sealed class ObjectExplorerSession : IServerSession
             ObjectExplorerFolderKind.Indexes when node.Parent?.FolderKind == ObjectExplorerFolderKind.Table =>
                 LoadObjectGroupAsync(node, TableIndexesSql, ReadIndexEntry,
                     entries => ObjectExplorerTableChildren.CreateIndexes(entries, node.DatabaseName, node.SchemaName),
-                    onChild, cancellationToken),
+                    onChild, cancellationToken, node.Filter, nameColumn: "name"),
             ObjectExplorerFolderKind.Statistics when node.Parent?.FolderKind == ObjectExplorerFolderKind.Table =>
                 LoadObjectGroupAsync(node, TableStatisticsSql, ReadStatisticsEntry,
                     entries => ObjectExplorerTableChildren.CreateStatistics(entries, node.DatabaseName, node.SchemaName),
@@ -596,13 +602,17 @@ public sealed class ObjectExplorerSession : IServerSession
                 ReadServerLoginEntry,
                 ObjectExplorerServerSecurity.CreateLoginNodes,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                node.Filter,
+                nameColumn: "name"),
             ObjectExplorerFolderKind.ServerRoles => LoadServerScopedGroupAsync(
                 ServerRolesSql,
                 ReadServerRoleEntry,
                 ObjectExplorerServerSecurity.CreateServerRoleNodes,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                node.Filter,
+                nameColumn: "name"),
             ObjectExplorerFolderKind.Credentials => LoadServerScopedGroupAsync(
                 CredentialsSql,
                 ReadCredentialEntry,
@@ -625,35 +635,50 @@ public sealed class ObjectExplorerSession : IServerSession
                 ReadStoredProcedureEntry,
                 ObjectExplorerProgrammability.CreateStoredProceduresFolderChildren,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                filter: node.Filter,
+                nameColumn: "p.name",
+                schemaColumn: "s.name"),
             ObjectExplorerFolderKind.SystemStoredProcedures => LoadDatabaseScopedGroupAsync(
                 node.DatabaseName,
                 SystemStoredProceduresSql,
                 ReadStoredProcedureEntry,
                 ObjectExplorerProgrammability.CreateSystemStoredProcedureNodes,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                filter: node.Filter,
+                nameColumn: "o.name",
+                schemaColumn: "s.name"),
             ObjectExplorerFolderKind.TableValuedFunctions => LoadDatabaseScopedGroupAsync(
                 node.DatabaseName,
                 TableValuedFunctionsSql,
                 ReadFunctionEntry,
                 ObjectExplorerProgrammability.CreateTableValuedFunctionNodes,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                filter: node.Filter,
+                nameColumn: "o.name",
+                schemaColumn: "s.name"),
             ObjectExplorerFolderKind.ScalarValuedFunctions => LoadDatabaseScopedGroupAsync(
                 node.DatabaseName,
                 ScalarValuedFunctionsSql,
                 ReadFunctionEntry,
                 ObjectExplorerProgrammability.CreateScalarValuedFunctionNodes,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                filter: node.Filter,
+                nameColumn: "o.name",
+                schemaColumn: "s.name"),
             ObjectExplorerFolderKind.AggregateFunctions => LoadDatabaseScopedGroupAsync(
                 node.DatabaseName,
                 AggregateFunctionsSql,
                 ReadFunctionEntry,
                 ObjectExplorerProgrammability.CreateAggregateFunctionNodes,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                filter: node.Filter,
+                nameColumn: "o.name",
+                schemaColumn: "s.name"),
             ObjectExplorerFolderKind.StoredProcedure
                 or ObjectExplorerFolderKind.TableValuedFunction
                 or ObjectExplorerFolderKind.ScalarValuedFunction
@@ -669,7 +694,10 @@ public sealed class ObjectExplorerSession : IServerSession
                 ReadSynonymEntry,
                 ObjectExplorerDatabaseSecuritySynonymsStorage.CreateSynonymNodes,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                filter: node.Filter,
+                nameColumn: "sn.name",
+                schemaColumn: "s.name"),
             ObjectExplorerFolderKind.Storage => EmitDatabaseStaticFoldersAsync(
                 node,
                 ObjectExplorerDatabaseSecuritySynonymsStorage.CreateStorageChildFolders,
@@ -707,7 +735,9 @@ public sealed class ObjectExplorerSession : IServerSession
                 ReadDatabaseUserEntry,
                 ObjectExplorerDatabaseSecuritySynonymsStorage.CreateUserNodes,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                filter: node.Filter,
+                nameColumn: "p.name"),
             ObjectExplorerFolderKind.Roles => EmitDatabaseStaticFoldersAsync(
                 node,
                 ObjectExplorerDatabaseSecuritySynonymsStorage.CreateRolesChildFolders,
@@ -719,21 +749,27 @@ public sealed class ObjectExplorerSession : IServerSession
                 ReadDatabaseRoleEntry,
                 ObjectExplorerDatabaseSecuritySynonymsStorage.CreateDatabaseRoleNodes,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                filter: node.Filter,
+                nameColumn: "name"),
             ObjectExplorerFolderKind.ApplicationRoles => LoadDatabaseScopedGroupAsync(
                 node.DatabaseName,
                 ApplicationRolesSql,
                 ReadApplicationRoleEntry,
                 ObjectExplorerDatabaseSecuritySynonymsStorage.CreateApplicationRoleNodes,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                filter: node.Filter,
+                nameColumn: "name"),
             ObjectExplorerFolderKind.Schemas => LoadDatabaseScopedGroupAsync(
                 node.DatabaseName,
                 SchemasSql,
                 ReadSchemaEntry,
                 ObjectExplorerDatabaseSecuritySynonymsStorage.CreateSchemaNodes,
                 onChild,
-                cancellationToken),
+                cancellationToken,
+                filter: node.Filter,
+                nameColumn: "name"),
             _ => Task.CompletedTask
         };
     }
@@ -753,21 +789,140 @@ public sealed class ObjectExplorerSession : IServerSession
         return $"USE {QuoteIdentifier(databaseName)};\n{sql}";
     }
 
+    /// <summary>Appends parameterized <c>WHERE</c>/<c>AND</c> predicates for <paramref name="filter"/>
+    /// to a catalog query (OE-005 §9).</summary>
+    internal static (string Sql, IReadOnlyList<(string Name, string Value)> Parameters) ApplyFilterToSql(
+        string baseSql,
+        ObjectExplorerFolderFilter? filter,
+        string? nameColumn,
+        string? schemaColumn = null)
+    {
+        ArgumentNullException.ThrowIfNull(baseSql);
+        if (filter is not { HasActiveCriteria: true })
+            return (baseSql, Array.Empty<(string, string)>());
+
+        var predicates = new List<string>();
+        var parameters = new List<(string Name, string Value)>();
+
+        for (var i = 0; i < filter.Criteria.Count; i++)
+        {
+            var criterion = filter.Criteria[i];
+            var column = criterion.Property switch
+            {
+                ObjectExplorerFilterProperty.Name => nameColumn,
+                ObjectExplorerFilterProperty.Schema => schemaColumn,
+                _ => null
+            };
+            if (string.IsNullOrWhiteSpace(column))
+                continue;
+
+            var paramName = $"@filter_{criterion.Property.ToString().ToLowerInvariant()}_{i}";
+            switch (criterion.Operator)
+            {
+                case ObjectExplorerFilterOperator.Equals:
+                    predicates.Add($"{column} = {paramName}");
+                    parameters.Add((paramName, criterion.Value));
+                    break;
+                case ObjectExplorerFilterOperator.Contains:
+                    predicates.Add($"{column} LIKE N'%' + {paramName} + N'%' ESCAPE N'\\'");
+                    parameters.Add((paramName, ObjectExplorerFolderFilter.EscapeLikeLiteral(criterion.Value)));
+                    break;
+                case ObjectExplorerFilterOperator.DoesNotContain:
+                    predicates.Add($"{column} NOT LIKE N'%' + {paramName} + N'%' ESCAPE N'\\'");
+                    parameters.Add((paramName, ObjectExplorerFolderFilter.EscapeLikeLiteral(criterion.Value)));
+                    break;
+            }
+        }
+
+        if (predicates.Count == 0)
+            return (baseSql, Array.Empty<(string, string)>());
+
+        var trimmed = baseSql.TrimEnd();
+        var hadSemicolon = trimmed.EndsWith(';');
+        if (hadSemicolon)
+            trimmed = trimmed[..^1].TrimEnd();
+
+        var hasTopLevelWhere = HasTopLevelWhereClause(trimmed);
+        var joined = string.Join("\n  AND ", predicates);
+        var filteredSql = hasTopLevelWhere
+            ? $"{trimmed}\n  AND {joined}"
+            : $"{trimmed}\nWHERE {joined}";
+        if (hadSemicolon)
+            filteredSql += ";";
+
+        return (filteredSql, parameters);
+    }
+
+    private static bool HasTopLevelWhereClause(string sql)
+    {
+        var depth = 0;
+        var inString = false;
+        for (var i = 0; i < sql.Length; i++)
+        {
+            var ch = sql[i];
+            if (inString)
+            {
+                if (ch == '\'')
+                {
+                    if (i + 1 < sql.Length && sql[i + 1] == '\'')
+                        i++;
+                    else
+                        inString = false;
+                }
+                continue;
+            }
+
+            if (ch == '\'')
+            {
+                inString = true;
+                continue;
+            }
+
+            if (ch == '(')
+            {
+                depth++;
+                continue;
+            }
+
+            if (ch == ')')
+            {
+                if (depth > 0)
+                    depth--;
+                continue;
+            }
+
+            if (depth == 0 &&
+                i + 5 <= sql.Length &&
+                sql.AsSpan(i, 5).Equals("WHERE", StringComparison.OrdinalIgnoreCase) &&
+                (i == 0 || !char.IsLetterOrDigit(sql[i - 1])) &&
+                (i + 5 == sql.Length || !char.IsLetterOrDigit(sql[i + 5])))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private Task LoadTableGroupAsync(
         string? databaseName,
         string sql,
         Func<string, IEnumerable<TableCatalogEntry>, IReadOnlyList<ObjectExplorerNodeDescriptor>> buildDescriptors,
         Action<ObjectExplorerNodeDescriptor> onChild,
-        CancellationToken cancellationToken) =>
-        LoadDatabaseScopedGroupAsync(databaseName, sql, ReadTableEntry, buildDescriptors, onChild, cancellationToken);
+        CancellationToken cancellationToken,
+        ObjectExplorerFolderFilter? filter = null) =>
+        LoadDatabaseScopedGroupAsync(databaseName, sql, ReadTableEntry, buildDescriptors, onChild, cancellationToken,
+            filter: filter, nameColumn: "t.name", schemaColumn: "s.name");
 
     private Task LoadViewGroupAsync(
         string? databaseName,
         string sql,
         Func<string, IEnumerable<ViewCatalogEntry>, IReadOnlyList<ObjectExplorerNodeDescriptor>> buildDescriptors,
         Action<ObjectExplorerNodeDescriptor> onChild,
-        CancellationToken cancellationToken) =>
-        LoadDatabaseScopedGroupAsync(databaseName, sql, ReadViewEntry, buildDescriptors, onChild, cancellationToken);
+        CancellationToken cancellationToken,
+        ObjectExplorerFolderFilter? filter = null) =>
+        LoadDatabaseScopedGroupAsync(databaseName, sql, ReadViewEntry, buildDescriptors, onChild, cancellationToken,
+            filter: filter, nameColumn: "v.name", schemaColumn: "s.name");
 
     private async Task LoadDatabaseScopedGroupAsync<TEntry>(
         string? databaseName,
@@ -776,13 +931,22 @@ public sealed class ObjectExplorerSession : IServerSession
         Func<string, IEnumerable<TEntry>, IEnumerable<ObjectExplorerNodeDescriptor>> buildDescriptors,
         Action<ObjectExplorerNodeDescriptor> onChild,
         CancellationToken cancellationToken,
-        int? objectId = null)
+        int? objectId = null,
+        ObjectExplorerFolderFilter? filter = null,
+        string? nameColumn = null,
+        string? schemaColumn = null)
     {
         if (string.IsNullOrWhiteSpace(databaseName))
             return;
 
-        var entries = await ReadDatabaseScopedEntriesAsync(databaseName, sql, readEntry, cancellationToken, objectId)
-            .ConfigureAwait(false);
+        var (filteredSql, filterParameters) = ApplyFilterToSql(sql, filter, nameColumn, schemaColumn);
+        var entries = await ReadDatabaseScopedEntriesAsync(
+            databaseName,
+            filteredSql,
+            readEntry,
+            cancellationToken,
+            objectId,
+            filterParameters).ConfigureAwait(false);
         foreach (var descriptor in buildDescriptors(databaseName, entries))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -796,10 +960,12 @@ public sealed class ObjectExplorerSession : IServerSession
         Func<SqlDataReader, TEntry> readEntry,
         Func<IEnumerable<TEntry>, IEnumerable<ObjectExplorerNodeDescriptor>> buildDescriptors,
         Action<ObjectExplorerNodeDescriptor> onChild,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        ObjectExplorerFolderFilter? filter = null,
+        string? nameColumn = null) =>
         node.ObjectId is { } objectId
             ? LoadDatabaseScopedGroupAsync(node.DatabaseName, sql, readEntry, (_, entries) => buildDescriptors(entries),
-                onChild, cancellationToken, objectId)
+                onChild, cancellationToken, objectId, filter, nameColumn)
             : Task.CompletedTask;
 
     private static ColumnCatalogEntry ReadColumnEntry(SqlDataReader reader) => new(
@@ -844,13 +1010,19 @@ public sealed class ObjectExplorerSession : IServerSession
         string sql,
         Func<SqlDataReader, TEntry> readEntry,
         CancellationToken cancellationToken,
-        int? objectId = null)
+        int? objectId = null,
+        IReadOnlyList<(string Name, string Value)>? filterParameters = null)
     {
         await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText = BuildDatabaseScopedSql(databaseName, connection.Database, sql);
         if (objectId is { } id)
             command.Parameters.Add("@id", SqlDbType.Int).Value = id;
+        if (filterParameters != null)
+        {
+            foreach (var (name, value) in filterParameters)
+                command.Parameters.Add(new SqlParameter(name, SqlDbType.NVarChar, 4000) { Value = value });
+        }
         using var cancelCommand = cancellationToken.Register(() =>
         {
             try
@@ -1069,17 +1241,23 @@ public sealed class ObjectExplorerSession : IServerSession
         string sql,
         Func<IEnumerable<DatabaseCatalogEntry>, IReadOnlyList<ObjectExplorerNodeDescriptor>> buildDescriptors,
         Action<ObjectExplorerNodeDescriptor> onChild,
-        CancellationToken cancellationToken) =>
-        LoadServerScopedGroupAsync(sql, ReadDatabaseEntry, buildDescriptors, onChild, cancellationToken);
+        CancellationToken cancellationToken,
+        ObjectExplorerFolderFilter? filter = null,
+        string? nameColumn = null) =>
+        LoadServerScopedGroupAsync(sql, ReadDatabaseEntry, buildDescriptors, onChild, cancellationToken, filter, nameColumn);
 
     private async Task LoadServerScopedGroupAsync<TEntry>(
         string sql,
         Func<SqlDataReader, TEntry> readEntry,
         Func<IEnumerable<TEntry>, IReadOnlyList<ObjectExplorerNodeDescriptor>> buildDescriptors,
         Action<ObjectExplorerNodeDescriptor> onChild,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ObjectExplorerFolderFilter? filter = null,
+        string? nameColumn = null)
     {
-        var entries = await ReadServerScopedEntriesAsync(sql, readEntry, cancellationToken).ConfigureAwait(false);
+        var (filteredSql, filterParameters) = ApplyFilterToSql(sql, filter, nameColumn);
+        var entries = await ReadServerScopedEntriesAsync(filteredSql, readEntry, cancellationToken, filterParameters)
+            .ConfigureAwait(false);
         foreach (var descriptor in buildDescriptors(entries))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -1090,11 +1268,17 @@ public sealed class ObjectExplorerSession : IServerSession
     private async Task<List<TEntry>> ReadServerScopedEntriesAsync<TEntry>(
         string sql,
         Func<SqlDataReader, TEntry> readEntry,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<(string Name, string Value)>? filterParameters = null)
     {
         await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
+        if (filterParameters != null)
+        {
+            foreach (var (name, value) in filterParameters)
+                command.Parameters.Add(new SqlParameter(name, SqlDbType.NVarChar, 4000) { Value = value });
+        }
         using var cancelCommand = cancellationToken.Register(() =>
         {
             try
