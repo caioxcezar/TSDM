@@ -1,0 +1,278 @@
+using System.Collections.ObjectModel;
+using Tsdm.Core;
+using Xunit;
+
+namespace Tsdm.Core.Tests;
+
+public class SqlCompletionEngineTests
+{
+    [Fact]
+    public void QE004_01_AfterSchemaDot_ListsTablesAndViewsInSchema()
+    {
+        var snapshot = CreateSampleSnapshot();
+        const string sql = "SELECT * FROM dbo.";
+
+        var result = SqlCompletionEngine.Complete(sql, sql.Length, snapshot);
+
+        Assert.Equal(SqlCompletionContextKind.SchemaObjects, result.ContextKind);
+        Assert.Equal(sql.Length, result.ReplaceStart);
+        Assert.Equal(0, result.ReplaceLength);
+        Assert.Equal(
+            ["ActiveCustomers", "Customers", "Order Details", "Orders"],
+            result.Items.Select(i => i.Label).ToArray());
+        // Procedures and objects in other schemas must not appear after FROM dbo.
+        Assert.DoesNotContain(result.Items, i => i.Label == "uspGetOrders");
+        Assert.DoesNotContain(result.Items, i => i.Label == "Invoices");
+    }
+
+    [Fact]
+    public void QE004_01_AfterSchemaDot_UsesExpectedObjectExplorerIconKeys()
+    {
+        var snapshot = CreateSampleSnapshot();
+        const string sql = "SELECT * FROM dbo.";
+
+        var result = SqlCompletionEngine.Complete(sql, sql.Length, snapshot);
+
+        var customers = Assert.Single(result.Items, i => i.Label == "Customers");
+        Assert.Equal(SqlCompletionItemKind.Table, customers.Kind);
+        Assert.Equal("table", customers.IconKey);
+
+        var activeView = Assert.Single(result.Items, i => i.Label == "ActiveCustomers");
+        Assert.Equal(SqlCompletionItemKind.View, activeView.Kind);
+        Assert.Equal("view", activeView.IconKey);
+    }
+
+    [Fact]
+    public void QE004_14_IdentifierQuoting_BracketsNamesWithSpacesSpecialCharsAndKeywords()
+    {
+        var vocab = SqlVocabulary.Latest;
+
+        Assert.Equal("[Order Details]", SqlIdentifierQuoting.FormatForInsertion("Order Details", vocabulary: vocab));
+        Assert.Equal("[My]]Table]", SqlIdentifierQuoting.FormatForInsertion("My]Table", vocabulary: vocab));
+        Assert.Equal("[2026Sales]", SqlIdentifierQuoting.FormatForInsertion("2026Sales", vocabulary: vocab));
+        Assert.Equal("[Order]", SqlIdentifierQuoting.FormatForInsertion("Order", vocabulary: vocab));
+        Assert.Equal("Customers", SqlIdentifierQuoting.FormatForInsertion("Customers", vocabulary: vocab));
+        Assert.Equal("#TempOrders", SqlIdentifierQuoting.FormatForInsertion("#TempOrders", vocabulary: vocab));
+        Assert.Equal("@CustomerId", SqlIdentifierQuoting.FormatForInsertion("@CustomerId", vocabulary: vocab));
+        Assert.Equal("SELECT", SqlIdentifierQuoting.FormatForInsertion("SELECT", isKeyword: true, vocabulary: vocab));
+
+        var snapshot = CreateSampleSnapshot();
+        const string sql = "SELECT * FROM dbo.Order";
+        var result = SqlCompletionEngine.Complete(sql, sql.Length, snapshot);
+        var orderDetails = Assert.Single(result.Items, i => i.Label == "Order Details");
+        Assert.Equal("[Order Details]", orderDetails.InsertText);
+    }
+
+    [Fact]
+    public void QE004_FromAndJoinClauses_OfferTablesViewsSchemasAndDatabases()
+    {
+        var snapshot = CreateSampleSnapshot();
+        const string sql = "SELECT * FROM ";
+
+        var result = SqlCompletionEngine.Complete(sql, sql.Length, snapshot);
+
+        Assert.Equal(SqlCompletionContextKind.TableSource, result.ContextKind);
+        Assert.Contains(result.Items, i => i.Label == "Customers" && i.Kind == SqlCompletionItemKind.Table);
+        Assert.Contains(result.Items, i => i.Label == "ActiveCustomers" && i.Kind == SqlCompletionItemKind.View);
+        Assert.Contains(result.Items, i => i.Label == "dbo" && i.Kind == SqlCompletionItemKind.Schema);
+        Assert.Contains(result.Items, i => i.Label == "Sales" && i.Kind == SqlCompletionItemKind.Database);
+    }
+
+    [Fact]
+    public void QE004_ExecClause_OffersStoredProcedures()
+    {
+        var snapshot = CreateSampleSnapshot();
+        const string sql = "EXEC dbo.";
+
+        var result = SqlCompletionEngine.Complete(sql, sql.Length, snapshot);
+
+        Assert.Equal(SqlCompletionContextKind.SchemaObjects, result.ContextKind);
+        var proc = Assert.Single(result.Items);
+        Assert.Equal("uspGetOrders", proc.Label);
+        Assert.Equal(SqlCompletionItemKind.StoredProcedure, proc.Kind);
+        Assert.Equal("procedure", proc.IconKey);
+    }
+
+    [Fact]
+    public void QE004_ExpressionContext_OffersDeclaredVariablesBuiltInFunctionsAndKeywords()
+    {
+        var snapshot = CreateSampleSnapshot();
+        const string sql = "DECLARE @CustomerId int;\nSELECT @Cust";
+
+        var result = SqlCompletionEngine.Complete(sql, sql.Length, snapshot);
+
+        Assert.Equal(SqlCompletionContextKind.Expression, result.ContextKind);
+        Assert.Equal("@CustomerId", result.Items[0].Label);
+        Assert.Equal(SqlCompletionItemKind.Variable, result.Items[0].Kind);
+
+        const string funcSql = "SELECT DATEA";
+        var funcResult = SqlCompletionEngine.Complete(funcSql, funcSql.Length, snapshot);
+        Assert.Contains(funcResult.Items, i => i.Label == "DATEADD" && i.Kind == SqlCompletionItemKind.SystemFunction);
+    }
+
+    [Fact]
+    public void QE004_GeneralContext_OffersKeywordsFromVocabulary()
+    {
+        const string sql = "SEL";
+        var result = SqlCompletionEngine.Complete(sql, sql.Length, IntelliSenseCatalogSnapshot.Empty);
+
+        Assert.Equal(SqlCompletionContextKind.General, result.ContextKind);
+        Assert.Equal(0, result.ReplaceStart);
+        Assert.Equal(3, result.ReplaceLength);
+        Assert.Equal("SELECT", result.Items[0].Label);
+        Assert.Equal(SqlCompletionItemKind.Keyword, result.Items[0].Kind);
+    }
+
+    [Fact]
+    public void QE004_DatabaseDotAndDatabaseSchemaDot_OfferSchemasAndObjects()
+    {
+        var snapshot = CreateSampleSnapshot();
+
+        const string dbDot = "SELECT * FROM Sales.";
+        var dbResult = SqlCompletionEngine.Complete(dbDot, dbDot.Length, snapshot);
+        Assert.Equal(SqlCompletionContextKind.DatabaseSchemas, dbResult.ContextKind);
+        Assert.Contains(dbResult.Items, i => i.Label == "dbo" && i.Kind == SqlCompletionItemKind.Schema);
+        Assert.Contains(dbResult.Items, i => i.Label == "billing" && i.Kind == SqlCompletionItemKind.Schema);
+
+        const string dbSchemaDot = "SELECT * FROM Sales.billing.";
+        var objResult = SqlCompletionEngine.Complete(dbSchemaDot, dbSchemaDot.Length, snapshot);
+        Assert.Equal(SqlCompletionContextKind.SchemaObjects, objResult.ContextKind);
+        var invoice = Assert.Single(objResult.Items);
+        Assert.Equal("Invoices", invoice.Label);
+    }
+
+    [Fact]
+    public void QE004_TableDot_OffersColumnsOfTable()
+    {
+        var snapshot = CreateSampleSnapshot();
+        const string sql = "SELECT Customers.";
+
+        var result = SqlCompletionEngine.Complete(sql, sql.Length, snapshot);
+
+        Assert.Equal(SqlCompletionContextKind.ObjectMembers, result.ContextKind);
+        Assert.Equal(["CustomerId", "Name"], result.Items.Select(i => i.Label).ToArray());
+        Assert.All(result.Items, i => Assert.Equal("column", i.IconKey));
+    }
+
+    [Fact]
+    public void QE004_FilterRanksExactThenPrefixThenContains_AndHonorsPolicy()
+    {
+        var snapshot = CreateSampleSnapshot();
+        // "Cust" matches Customers (prefix) and ActiveCustomers (contains).
+        const string sql = "SELECT * FROM dbo.Cust";
+
+        var containsResult = SqlCompletionEngine.Complete(sql, sql.Length, snapshot);
+        Assert.Equal(["Customers", "ActiveCustomers"], containsResult.Items.Select(i => i.Label).ToArray());
+
+        var prefixOnlyPolicy = SqlCompletionPolicy.Default with { UseContainsFilter = false };
+        var prefixResult = SqlCompletionEngine.Complete(sql, sql.Length, snapshot, policy: prefixOnlyPolicy);
+        Assert.Equal(["Customers"], prefixResult.Items.Select(i => i.Label).ToArray());
+    }
+
+    [Fact]
+    public void QE004_SuppressesCompletionInCommentsStringsNumericLiteralsAndCreateFunctionBody()
+    {
+        var snapshot = CreateSampleSnapshot();
+
+        var lineComment = "SELECT * -- FROM dbo.";
+        Assert.Empty(SqlCompletionEngine.Complete(lineComment, lineComment.Length, snapshot).Items);
+
+        var blockComment = "SELECT /* FROM dbo.";
+        Assert.Empty(SqlCompletionEngine.Complete(blockComment, blockComment.Length, snapshot).Items);
+
+        var stringLiteral = "SELECT 'FROM dbo.";
+        Assert.Empty(SqlCompletionEngine.Complete(stringLiteral, stringLiteral.Length, snapshot).Items);
+
+        var numericLiteral = "SELECT 123";
+        Assert.Empty(SqlCompletionEngine.Complete(numericLiteral, numericLiteral.Length, snapshot).Items);
+
+        var createFunction = "CREATE FUNCTION dbo.fnTest() RETURNS int AS BEGIN SELECT * FROM dbo.";
+        Assert.Empty(SqlCompletionEngine.Complete(createFunction, createFunction.Length, snapshot).Items);
+    }
+
+    [Fact]
+    public void QE004_InScriptCreateTable_IsOfferedInCompletionBeforeExecution()
+    {
+        var snapshot = CreateSampleSnapshot();
+        const string sql = "CREATE TABLE dbo.TempDraft (DraftId int, Label nvarchar(50));\nGO\nSELECT * FROM dbo.Temp";
+
+        var result = SqlCompletionEngine.Complete(sql, sql.Length, snapshot);
+
+        Assert.Contains(result.Items, i => i.Label == "TempDraft" && i.Kind == SqlCompletionItemKind.Table);
+    }
+
+    [Fact]
+    public void QE004_WhileCacheIsLoading_KeywordsRemainAvailable()
+    {
+        var loadingSnapshot = new IntelliSenseCatalogSnapshot(
+            [],
+            "Sales",
+            new ReadOnlyDictionary<string, IntelliSenseDatabaseMetadata>(
+                new Dictionary<string, IntelliSenseDatabaseMetadata>(StringComparer.OrdinalIgnoreCase)),
+            isLoading: true,
+            lastError: null,
+            version: 1);
+
+        const string sql = "SEL";
+        var result = SqlCompletionEngine.Complete(sql, sql.Length, loadingSnapshot);
+
+        Assert.Contains(result.Items, i => i.Label == "SELECT" && i.Kind == SqlCompletionItemKind.Keyword);
+    }
+
+    [Fact]
+    public void QE004_ShouldAutoTrigger_RespectsPolicyMinTriggerCharactersAndDot()
+    {
+        var defaultPolicy = SqlCompletionPolicy.Default;
+        Assert.True(SqlCompletionEngine.ShouldAutoTrigger("SELECT * FROM dbo.", 18, '.', defaultPolicy));
+        Assert.True(SqlCompletionEngine.ShouldAutoTrigger("S", 1, 'S', defaultPolicy));
+        Assert.False(SqlCompletionEngine.ShouldAutoTrigger("-- S", 4, 'S', defaultPolicy));
+        Assert.False(SqlCompletionEngine.ShouldAutoTrigger("'dbo.", 5, '.', defaultPolicy));
+        Assert.False(SqlCompletionEngine.ShouldAutoTrigger("SELECT 1", 8, '1', defaultPolicy));
+
+        var twoCharPolicy = defaultPolicy with { MinTriggerCharacters = 2 };
+        Assert.False(SqlCompletionEngine.ShouldAutoTrigger("S", 1, 'S', twoCharPolicy));
+        Assert.True(SqlCompletionEngine.ShouldAutoTrigger("SE", 2, 'E', twoCharPolicy));
+        Assert.True(SqlCompletionEngine.ShouldAutoTrigger("SELECT * FROM dbo.", 18, '.', twoCharPolicy));
+    }
+
+    private static IntelliSenseCatalogSnapshot CreateSampleSnapshot()
+    {
+        var objects = new List<IntelliSenseObject>
+        {
+            new(10, 1, "dbo", "Customers", IntelliSenseObjectKind.UserTable),
+            new(11, 1, "dbo", "Orders", IntelliSenseObjectKind.UserTable),
+            new(12, 1, "dbo", "Order Details", IntelliSenseObjectKind.UserTable),
+            new(13, 1, "dbo", "ActiveCustomers", IntelliSenseObjectKind.View),
+            new(14, 1, "dbo", "uspGetOrders", IntelliSenseObjectKind.StoredProcedure),
+            new(20, 2, "billing", "Invoices", IntelliSenseObjectKind.UserTable)
+        };
+        var columns = new Dictionary<int, IReadOnlyList<IntelliSenseColumn>>
+        {
+            [10] =
+            [
+                new IntelliSenseColumn(10, 1, "CustomerId", 56, "int", 4, 10, 0, false),
+                new IntelliSenseColumn(10, 2, "Name", 231, "nvarchar", 100, 0, 0, false)
+            ]
+        };
+        var db = new IntelliSenseDatabaseMetadata(
+            "Sales",
+            [new IntelliSenseSchema(1, "dbo"), new IntelliSenseSchema(2, "billing")],
+            objects,
+            new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseColumn>>(columns),
+            new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseParameter>>(
+                new Dictionary<int, IReadOnlyList<IntelliSenseParameter>>()),
+            []);
+
+        return new IntelliSenseCatalogSnapshot(
+            ["master", "Sales"],
+            "Sales",
+            new ReadOnlyDictionary<string, IntelliSenseDatabaseMetadata>(
+                new Dictionary<string, IntelliSenseDatabaseMetadata>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Sales"] = db
+                }),
+            isLoading: false,
+            lastError: null,
+            version: 1);
+    }
+}
