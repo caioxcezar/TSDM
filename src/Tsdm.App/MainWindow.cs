@@ -88,6 +88,20 @@ public sealed class MainWindow : Window
 
     private Func<Task>? _checkExternalChanges;
     private Task? _externalChangeCheckTask;
+    private Func<Task<bool>>? _requestClose;
+    private Func<bool>? _handleUserClosing;
+    private bool _closingInProgress;
+    private bool _closeApproved;
+
+    /// <summary>Runs the coordinated shell close flow (SH-001 §7 Closing) and closes the window
+    /// if the user does not cancel.</summary>
+    internal Task<bool> RequestCloseAsync() => _requestClose?.Invoke() ?? Task.FromResult(true);
+
+    /// <summary>True while the shell exit confirmation flow is active.</summary>
+    internal bool IsClosingInProgress => _closingInProgress;
+
+    /// <summary>Simulates a non-programmatic window-manager close request in headless tests.</summary>
+    internal bool SimulateUserCloseRequest() => _handleUserClosing?.Invoke() ?? false;
 
     /// <summary>Checks open file-backed editors for external modifications and prompts to reload
     /// (QE-001 §7 Opening files 6, §10).</summary>
@@ -205,7 +219,7 @@ public sealed class MainWindow : Window
         Commands.Global.Register("SelectTopRows", () => _ = SelectTopRowsForSelectedNodeAsync(), CanSelectTopRows);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
-        Commands.Global.Register("Exit", Close);
+        Commands.Global.Register("Exit", () => _ = RequestCloseAsync());
         Commands.Global.Register("ObjectExplorer", () => factory.ShowObjectExplorer(layout));
         AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -1455,15 +1469,20 @@ public sealed class MainWindow : Window
             if (e.Dockable is Document { Content: OptionsDocumentView closedOptions })
                 lastOptionsCategoryId = closedOptions.SelectedCategoryId;
         };
+        _requestClose = RequestCloseInternalAsync;
+        _handleUserClosing = HandleUserClosing;
+
         Closed += (_, _) =>
         {
             Explorer.PropertyChanged -= ExplorerStateChanged;
             Explorer.LoadFailed -= ExplorerLoadFailed;
             Explorer.StopAll();
+            var openDocuments = factory.GetOpenDocuments(layout);
             layout.ExitWindows.Execute(null);
-            foreach (var document in documents?.VisibleDockables?.OfType<Document>() ?? [])
+            foreach (var document in openDocuments)
             {
                 _ = document.GetValue(QueryDocument.StateProperty)?.CloseAsync();
+                document.GetValue(PlainTextDocument.StateProperty)?.Close();
                 document.GetValue(SettingsJsonEditor.StateProperty)?.Close();
                 if (document.Content is OptionsDocumentView optionsView)
                     optionsView.Close();
@@ -1488,8 +1507,112 @@ public sealed class MainWindow : Window
         {
             if (e.Cancel)
                 return;
+            if (!e.IsProgrammatic && HandleUserClosing())
+            {
+                e.Cancel = true;
+                return;
+            }
             SaveLayout();
         };
+
+        bool HandleUserClosing()
+        {
+            if (_closeApproved)
+                return false;
+            if (_closingInProgress || HasBusyDocument())
+                return true;
+            if (!ShellCloseCoordinator.NeedsConfirmation(BuildCloseEntries()))
+                return false;
+
+            Dispatcher.UIThread.Post(() => _ = RequestCloseInternalAsync());
+            return true;
+        }
+
+        bool HasBusyDocument() =>
+            factory.GetOpenDocuments(layout).Any(doc =>
+                doc.GetValue(QueryDocument.StateProperty) is { IsSaving: true } or { IsPreparing: true }
+                || doc.GetValue(PlainTextDocument.StateProperty) is { IsSaving: true }
+                || doc.GetValue(SettingsJsonEditor.StateProperty) is { IsSaving: true });
+
+        IReadOnlyList<CloseDocumentEntry> BuildCloseEntries()
+        {
+            var entries = new List<CloseDocumentEntry>();
+            foreach (var doc in factory.GetOpenDocuments(layout))
+            {
+                if (doc.GetValue(QueryDocument.StateProperty) is { } query)
+                {
+                    entries.Add(new CloseDocumentEntry(
+                        language.Format("ModifiedDocumentName", query.FileName),
+                        query.RequiresSavePrompt,
+                        query.IsExecuting,
+                        query.ShouldCheckOpenTransactions,
+                        SaveAsync: () => query.SaveAsync(),
+                        ConfirmCancelExecutionAsync: () => query.ConfirmCancelExecutionForExitAsync(() => factory.SetActiveDockable(doc)),
+                        ResolveOpenTransactionsAsync: () => query.ResolveOpenTransactionsForExitAsync(() => factory.SetActiveDockable(doc))));
+                }
+                else if (doc.GetValue(PlainTextDocument.StateProperty) is { } textDoc)
+                {
+                    entries.Add(new CloseDocumentEntry(
+                        language.Format("ModifiedDocumentName", textDoc.FileName),
+                        doc.IsModified,
+                        IsExecuting: false,
+                        ShouldCheckOpenTransactions: false,
+                        SaveAsync: () => textDoc.SaveAsync()));
+                }
+                else if (doc.GetValue(SettingsJsonEditor.StateProperty) is { } jsonEditor)
+                {
+                    entries.Add(new CloseDocumentEntry(
+                        language.Format("ModifiedDocumentName", doc.Title ?? Path.GetFileName(optionsSettings.FilePath)),
+                        doc.IsModified,
+                        IsExecuting: false,
+                        ShouldCheckOpenTransactions: false,
+                        SaveAsync: () => jsonEditor.SaveAsync()));
+                }
+            }
+            return entries;
+        }
+
+        async Task<bool> RequestCloseInternalAsync()
+        {
+            if (_closeApproved)
+                return true;
+            if (_closingInProgress || HasBusyDocument())
+                return false;
+
+            var entries = BuildCloseEntries();
+            if (!ShellCloseCoordinator.NeedsConfirmation(entries))
+            {
+                _closeApproved = true;
+                Close();
+                return true;
+            }
+
+            _closingInProgress = true;
+            try
+            {
+                var confirmed = await ShellCloseCoordinator.ConfirmCloseAsync(entries, async modifiedItems =>
+                {
+                    var choice = await new SaveChangesDialog(language, modifiedItems)
+                        .ShowDialog<SaveChangesChoice>(this);
+                    return choice switch
+                    {
+                        SaveChangesChoice.Save => SaveChangesDecision.Save,
+                        SaveChangesChoice.Discard => SaveChangesDecision.Discard,
+                        _ => SaveChangesDecision.Cancel
+                    };
+                });
+                if (!confirmed)
+                    return false;
+
+                _closeApproved = true;
+                Close();
+                return true;
+            }
+            finally
+            {
+                _closingInProgress = false;
+            }
+        }
 
         void SaveLayout()
         {

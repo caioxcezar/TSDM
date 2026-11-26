@@ -97,7 +97,9 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         && (_file != null || (settings?.Get(SettingsStore.PromptToSaveUnsavedQueries)
             ?? SettingsStore.PromptToSaveUnsavedQueries.DefaultValue));
 
-    internal bool RequiresCloseConfirmation => IsExecuting || RequiresSavePrompt || Session != null && CheckOpenTransactions;
+    internal bool ShouldCheckOpenTransactions => Session != null && CheckOpenTransactions;
+
+    internal bool RequiresCloseConfirmation => IsExecuting || RequiresSavePrompt || ShouldCheckOpenTransactions;
 
     private bool CheckOpenTransactions => _queryOptions.CheckOpenTransactionsOnClose;
 
@@ -670,7 +672,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         }
     }
 
-    private async Task<bool> ResolveOpenTransactionsAsync(IQuerySession current)
+    private async Task<bool> ResolveOpenTransactionsAsync(IQuerySession current, Action? beforePrompt = null)
     {
         if (!CheckOpenTransactions)
             return true;
@@ -689,6 +691,7 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         if (openCount is <= 0)
             return true;
 
+        beforePrompt?.Invoke();
         var choice = await PromptUncommittedTransactionsAsync();
         if (choice == UncommittedTransactionChoice.Cancel)
             return false;
@@ -1420,6 +1423,51 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
             button.Click += (_, _) => dialog.Close(choice);
             actions.Children.Add(button);
             return button;
+        }
+    }
+
+    internal async Task<bool> ConfirmCancelExecutionForExitAsync(Action? beforePrompt = null)
+    {
+        if (!IsExecuting || IsClosed)
+            return true;
+
+        _preparing = true;
+        _refreshCommands();
+        try
+        {
+            beforePrompt?.Invoke();
+            if (!await PromptCancelExecutingQueryAsync())
+                return false;
+            if (IsExecuting)
+                CancelExecution();
+            return !IsClosed;
+        }
+        finally
+        {
+            _preparing = false;
+            _refreshCommands();
+        }
+    }
+
+    internal async Task<bool> ResolveOpenTransactionsForExitAsync(Action? beforePrompt = null)
+    {
+        if (IsClosed || !ShouldCheckOpenTransactions)
+            return true;
+
+        _preparing = true;
+        _refreshCommands();
+        try
+        {
+            if (IsExecuting)
+                await _running;
+            if (IsClosed || Session is not { } current)
+                return true;
+            return await ResolveOpenTransactionsAsync(current, beforePrompt);
+        }
+        finally
+        {
+            _preparing = false;
+            _refreshCommands();
         }
     }
 

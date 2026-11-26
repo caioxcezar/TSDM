@@ -732,6 +732,22 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         return (next, documents);
     }
 
+    internal IReadOnlyList<Document> GetOpenDocuments(IRootDock current)
+    {
+        var openDocuments = new List<Document>();
+        Document? activeDocument = null;
+        CollectOpenDocuments(current, openDocuments, ref activeDocument);
+        if (current.Windows != null)
+        {
+            foreach (var floating in current.Windows)
+            {
+                if (floating.Layout is { } floatingLayout)
+                    CollectOpenDocuments(floatingLayout, openDocuments, ref activeDocument);
+            }
+        }
+        return openDocuments;
+    }
+
     private static void CollectOpenDocuments(IDock dock, List<Document> documents, ref Document? activeDocument)
     {
         if (dock is IDocumentDock documentDock)
