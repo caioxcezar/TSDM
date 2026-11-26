@@ -4994,4 +4994,156 @@
     <value>Does not contain</value>
     <comment>Does not contain filter operator in Filter Settings (OE-005 §5).</comment>
   </data>
+  <data name="ObjectExplorerNew" xml:space="preserve">
+    <value>New</value>
+    <comment>Object Explorer folder context submenu for creating child objects (OE-004).</comment>
+  </data>
+  <data name="ObjectExplorerNewStoredProcedureSubitem" xml:space="preserve">
+    <value>Stored Procedure...</value>
+    <comment>Object Explorer Stored Procedures -&gt; New submenu item (OE-004, C-PROCS).</comment>
+  </data>
+  <data name="ObjectExplorerNewStoredProcedure" xml:space="preserve">
+    <value>New Stored Procedure...</value>
+    <comment>Object Explorer Stored Procedure context menu item (OE-004, C-PROC).</comment>
+  </data>
+  <data name="ObjectExplorerExecuteStoredProcedure" xml:space="preserve">
+    <value>Execute Stored Procedure...</value>
+    <comment>Object Explorer Stored Procedure context menu item (OE-004, C-PROC).</comment>
+  </data>
+  <data name="ObjectExplorerViewDependencies" xml:space="preserve">
+    <value>View Dependencies</value>
+    <comment>Object Explorer context menu item that opens object dependencies (OE-004).</comment>
+  </data>
+  <data name="ObjectExplorerNewInlineTableValuedFunctionSubitem" xml:space="preserve">
+    <value>Inline Table-valued Function...</value>
+    <comment>Object Explorer Functions -&gt; New submenu item (OE-004, C-FUNCTIONS).</comment>
+  </data>
+  <data name="ObjectExplorerNewMultiStatementTableValuedFunctionSubitem" xml:space="preserve">
+    <value>Multi-statement Table-valued Function...</value>
+    <comment>Object Explorer Functions -&gt; New submenu item (OE-004, C-FUNCTIONS).</comment>
+  </data>
+  <data name="ObjectExplorerNewScalarValuedFunctionSubitem" xml:space="preserve">
+    <value>Scalar-valued Function...</value>
+    <comment>Object Explorer Functions -&gt; New submenu item (OE-004, C-FUNCTIONS).</comment>
+  </data>
+  <data name="ObjectExplorerNewInlineTableValuedFunction" xml:space="preserve">
+    <value>New Inline Table-valued Function...</value>
+    <comment>Object Explorer Table-valued Functions context menu item (OE-004, C-TVFS, C-TVF).</comment>
+  </data>
+  <data name="ObjectExplorerNewMultiStatementTableValuedFunction" xml:space="preserve">
+    <value>New Multi-statement Table-valued Function...</value>
+    <comment>Object Explorer Table-valued Functions context menu item (OE-004, C-TVFS, C-TVF).</comment>
+  </data>
+  <data name="ObjectExplorerNewScalarValuedFunction" xml:space="preserve">
+    <value>New Scalar-valued Function...</value>
+    <comment>Object Explorer Scalar-valued Functions context menu item (OE-004, C-SCALARS, C-SCALAR).</comment>
+  </data>
+  <data name="ObjectExplorerNewLoginSubitem" xml:space="preserve">
+    <value>Login...</value>
+    <comment>Object Explorer Server Security -&gt; New submenu item (OE-004, C-SRVSECURITY).</comment>
+  </data>
+  <data name="ObjectExplorerNewServerRoleSubitem" xml:space="preserve">
+    <value>Server Role...</value>
+    <comment>Object Explorer Server Security -&gt; New submenu item (OE-004, C-SRVSECURITY).</comment>
+  </data>
+  <data name="ObjectExplorerNewLogin" xml:space="preserve">
+    <value>New Login...</value>
+    <comment>Object Explorer Logins / Login context menu item (OE-004, C-LOGINS, C-LOGIN).</comment>
+  </data>
+  <data name="ObjectExplorerNewServerRole" xml:space="preserve">
+    <value>New Server Role...</value>
+    <comment>Object Explorer Server Roles / Server Role context menu item (OE-004, C-SRVROLES, C-SRVROLE).</comment>
+  </data>
+  <data name="ObjectExplorerNewUserSubitem" xml:space="preserve">
+    <value>User...</value>
+    <comment>Object Explorer Database Security -&gt; New submenu item (OE-004, C-DBSECURITY).</comment>
+  </data>
+  <data name="ObjectExplorerNewDatabaseRoleSubitem" xml:space="preserve">
+    <value>Database Role...</value>
+    <comment>Object Explorer Database Security -&gt; New submenu item (OE-004, C-DBSECURITY).</comment>
+  </data>
+  <data name="ObjectExplorerNewSchemaSubitem" xml:space="preserve">
+    <value>Schema...</value>
+    <comment>Object Explorer Database Security -&gt; New submenu item (OE-004, C-DBSECURITY).</comment>
+  </data>
+  <data name="ObjectExplorerNewUser" xml:space="preserve">
+    <value>New User...</value>
+    <comment>Object Explorer Users / User context menu item (OE-004, C-USERS, C-USER).</comment>
+  </data>
+  <data name="ObjectExplorerNewDatabaseRole" xml:space="preserve">
+    <value>New Database Role...</value>
+    <comment>Object Explorer Database Roles / Database Role context menu item (OE-004, C-DBROLES).</comment>
+  </data>
+  <data name="ObjectExplorerNewSchema" xml:space="preserve">
+    <value>New Schema...</value>
+    <comment>Object Explorer Schemas context menu item (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesTitleFormat" xml:space="preserve">
+    <value>{0} Properties - {1}</value>
+    <comment>Title bar format for an Object Explorer object properties dialog (OE-004, DLG-007). {0} is the object type, {1} is the object name.</comment>
+  </data>
+  <data name="ObjectPropertiesPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>General page title in the Object Explorer properties dialog (OE-004, DLG-007).</comment>
+  </data>
+  <data name="ObjectPropertiesCategoryGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>General property category in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Object name row in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesNameDescription" xml:space="preserve">
+    <value>The name of the selected object.</value>
+    <comment>Description for the Name row in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesType" xml:space="preserve">
+    <value>Type</value>
+    <comment>Object type row in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesTypeDescription" xml:space="preserve">
+    <value>The object type in Object Explorer.</value>
+    <comment>Description for the Type row in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesServer" xml:space="preserve">
+    <value>Server</value>
+    <comment>Server name row in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesServerDescription" xml:space="preserve">
+    <value>The server that owns this object.</value>
+    <comment>Description for the Server row in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Database name row in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesDatabaseDescription" xml:space="preserve">
+    <value>The database that contains this object.</value>
+    <comment>Description for the Database row in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesSchema" xml:space="preserve">
+    <value>Schema</value>
+    <comment>Schema name row in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesSchemaDescription" xml:space="preserve">
+    <value>The schema that owns this object.</value>
+    <comment>Description for the Schema row in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesStatus" xml:space="preserve">
+    <value>Status</value>
+    <comment>Principal status row in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesStatusDescription" xml:space="preserve">
+    <value>Whether the principal is currently enabled or disabled.</value>
+    <comment>Description for the Status row in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesStatusEnabled" xml:space="preserve">
+    <value>Enabled</value>
+    <comment>Enabled principal status value in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
+  <data name="ObjectPropertiesStatusDisabled" xml:space="preserve">
+    <value>Disabled</value>
+    <comment>Disabled principal status value in the Object Explorer properties dialog (OE-004).</comment>
+  </data>
 </root>

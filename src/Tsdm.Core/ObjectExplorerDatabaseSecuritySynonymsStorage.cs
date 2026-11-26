@@ -299,7 +299,8 @@ public static class ObjectExplorerDatabaseSecuritySynonymsStorage
             SupportsFiltering: false,
             DatabaseName: databaseName,
             ObjectName: entry.Name,
-            ObjectId: entry.PrincipalId);
+            ObjectId: entry.PrincipalId,
+            IsFixedRole: entry.IsFixedRole);
     }
 
     /// <summary>Returns database role nodes (<c>type = 'R'</c>) ordered A–Z by display text (OE-002 §4, §5, §9).</summary>

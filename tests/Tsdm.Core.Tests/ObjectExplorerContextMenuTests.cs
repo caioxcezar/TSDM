@@ -296,6 +296,278 @@ public class ObjectExplorerContextMenuTests
     }
 
     [Fact]
+    public void OE004_7_ProgrammabilityFolderAndRoutineMenusMatchCapturedOrderAndNoBoldDefault()
+    {
+        var server = CreateServerRoot();
+        var databases = server.Children[0];
+        var sales = CreateNode(databases, ObjectExplorerDatabases.CreateDatabaseNode(
+            new DatabaseCatalogEntry("Sales", 5, "ONLINE", false, "MULTI_USER")));
+        var programmability = CreateNode(sales, ObjectExplorerDatabases.CreateDatabaseChildFolders("Sales")
+            .Single(f => f.FolderKind == ObjectExplorerFolderKind.Programmability));
+
+        // Programmability folder (C-PROGRAMMABILITY)
+        Assert.Equal(["Refresh"], ObjectExplorerContextMenuBuilder.Build(programmability).Select(i => i.DefaultLabel).ToArray());
+
+        var progFolders = ObjectExplorerProgrammability.CreateProgrammabilityChildFolders("Sales");
+        var procsFolder = CreateNode(programmability, progFolders.Single(f => f.FolderKind == ObjectExplorerFolderKind.StoredProcedures));
+        var procsMenu = ObjectExplorerContextMenuBuilder.Build(procsFolder);
+        Assert.Equal(["New", "---", "Filter", "---", "Refresh"], procsMenu.Select(i => i.DefaultLabel).ToArray());
+        Assert.Equal(["Stored Procedure..."], FindByName(procsMenu, "ObjectExplorerNew").Children!.Select(c => c.DefaultLabel).ToArray());
+        Assert.All(procsMenu, item => Assert.False(item.IsDefault));
+
+        // System Stored Procedures folder
+        var sysProcsFolder = CreateNode(procsFolder, ObjectExplorerProgrammability.CreateSystemStoredProceduresFolder("Sales"));
+        Assert.Equal(["Filter", "---", "Refresh"], ObjectExplorerContextMenuBuilder.Build(sysProcsFolder).Select(i => i.DefaultLabel).ToArray());
+
+        // User Stored Procedure (C-PROC)
+        var proc = CreateNode(procsFolder, ObjectExplorerProgrammability.CreateStoredProcedureNode(
+            "Sales", new StoredProcedureCatalogEntry("dbo", "GetCustomerOrders", 101, IsMsShipped: false)));
+        var procMenu = ObjectExplorerContextMenuBuilder.Build(proc);
+        Assert.Equal(
+            [
+                "New Stored Procedure...",
+                "Modify",
+                "Execute Stored Procedure...",
+                "Script Stored Procedure as",
+                "View Dependencies",
+                "---",
+                "Rename",
+                "Delete",
+                "---",
+                "Refresh",
+                "Properties"
+            ],
+            procMenu.Select(i => i.DefaultLabel).ToArray());
+        Assert.All(procMenu, item => Assert.False(item.IsDefault));
+        Assert.Null(ObjectExplorerContextMenuBuilder.GetDefaultAction(proc));
+        Assert.True(ObjectExplorerContextMenuBuilder.CanModifyViaAlterScript(proc));
+        Assert.Equal("ModifyObject", FindByName(procMenu, "ObjectExplorerModify").CommandName);
+
+        // System Stored Procedure omits Modify, Rename, Delete
+        var sysProc = CreateNode(sysProcsFolder, ObjectExplorerProgrammability.CreateStoredProcedureNode(
+            "Sales", new StoredProcedureCatalogEntry("sys", "sp_help", 102, IsMsShipped: true)));
+        var sysProcMenu = ObjectExplorerContextMenuBuilder.Build(sysProc);
+        Assert.DoesNotContain(sysProcMenu, i => i.Name is "ObjectExplorerModify" or "ObjectExplorerRename" or "ObjectExplorerDelete");
+        Assert.False(ObjectExplorerContextMenuBuilder.CanModifyViaAlterScript(sysProc));
+
+        // Functions folder (C-FUNCTIONS): New ▸ (Inline, Multi-statement, Scalar), ---, Refresh (no Filter)
+        var functionsFolder = CreateNode(programmability, progFolders.Single(f => f.FolderKind == ObjectExplorerFolderKind.Functions));
+        var functionsMenu = ObjectExplorerContextMenuBuilder.Build(functionsFolder);
+        Assert.Equal(["New", "---", "Refresh"], functionsMenu.Select(i => i.DefaultLabel).ToArray());
+        Assert.Equal(
+            [
+                "Inline Table-valued Function...",
+                "Multi-statement Table-valued Function...",
+                "Scalar-valued Function..."
+            ],
+            FindByName(functionsMenu, "ObjectExplorerNew").Children!.Select(c => c.DefaultLabel).ToArray());
+
+        // Table-valued Functions folder & node (C-TVFS, C-TVF)
+        var funcSubfolders = ObjectExplorerProgrammability.CreateFunctionsChildFolders("Sales");
+        var tvfsFolder = CreateNode(functionsFolder, funcSubfolders.Single(f => f.FolderKind == ObjectExplorerFolderKind.TableValuedFunctions));
+        Assert.Equal(
+            [
+                "New Inline Table-valued Function...",
+                "New Multi-statement Table-valued Function...",
+                "---",
+                "Filter",
+                "---",
+                "Refresh"
+            ],
+            ObjectExplorerContextMenuBuilder.Build(tvfsFolder).Select(i => i.DefaultLabel).ToArray());
+
+        var tvf = CreateNode(tvfsFolder, ObjectExplorerProgrammability.CreateFunctionNode(
+            "Sales", new FunctionCatalogEntry("dbo", "fnOrders", 201, "IF")));
+        var tvfMenu = ObjectExplorerContextMenuBuilder.Build(tvf);
+        Assert.Equal(
+            [
+                "New Inline Table-valued Function...",
+                "New Multi-statement Table-valued Function...",
+                "Modify",
+                "Script Function as",
+                "View Dependencies",
+                "---",
+                "Rename",
+                "Delete",
+                "---",
+                "Refresh",
+                "Properties"
+            ],
+            tvfMenu.Select(i => i.DefaultLabel).ToArray());
+        Assert.All(tvfMenu, item => Assert.False(item.IsDefault));
+        Assert.True(ObjectExplorerContextMenuBuilder.CanModifyViaAlterScript(tvf));
+
+        // Scalar-valued Functions folder & node (C-SCALARS, C-SCALAR)
+        var scalarsFolder = CreateNode(functionsFolder, funcSubfolders.Single(f => f.FolderKind == ObjectExplorerFolderKind.ScalarValuedFunctions));
+        Assert.Equal(
+            ["New Scalar-valued Function...", "---", "Filter", "---", "Refresh"],
+            ObjectExplorerContextMenuBuilder.Build(scalarsFolder).Select(i => i.DefaultLabel).ToArray());
+
+        var scalar = CreateNode(scalarsFolder, ObjectExplorerProgrammability.CreateFunctionNode(
+            "Sales", new FunctionCatalogEntry("dbo", "fnTotal", 202, "FN")));
+        var scalarMenu = ObjectExplorerContextMenuBuilder.Build(scalar);
+        Assert.Equal(
+            [
+                "New Scalar-valued Function...",
+                "Modify",
+                "Script Function as",
+                "View Dependencies",
+                "---",
+                "Rename",
+                "Delete",
+                "---",
+                "Refresh",
+                "Properties"
+            ],
+            scalarMenu.Select(i => i.DefaultLabel).ToArray());
+        Assert.All(scalarMenu, item => Assert.False(item.IsDefault));
+        Assert.True(ObjectExplorerContextMenuBuilder.CanModifyViaAlterScript(scalar));
+
+        // Parameters folder
+        var parametersFolder = CreateNode(proc, ObjectExplorerProgrammability.CreateRoutineChildFolders("Sales", "dbo", "GetCustomerOrders", 101).Single());
+        Assert.Equal(["Refresh"], ObjectExplorerContextMenuBuilder.Build(parametersFolder).Select(i => i.DefaultLabel).ToArray());
+    }
+
+    [Fact]
+    public void OE004_10_ServerAndDatabaseSecurityMenusMatchCapturedOrderAndBoldProperties()
+    {
+        var server = CreateServerRoot();
+        var serverSecurity = server.Children.Single(c => c.FolderKind == ObjectExplorerFolderKind.Security);
+
+        // Server Security folder (C-SRVSECURITY)
+        var srvSecMenu = ObjectExplorerContextMenuBuilder.Build(serverSecurity);
+        Assert.Equal(["New", "---", "Refresh"], srvSecMenu.Select(i => i.DefaultLabel).ToArray());
+        Assert.Equal(["Login...", "Server Role..."], FindByName(srvSecMenu, "ObjectExplorerNew").Children!.Select(c => c.DefaultLabel).ToArray());
+
+        // Logins folder & Login node (C-LOGINS, C-LOGIN)
+        var secFolders = ObjectExplorerServerSecurity.CreateSecurityChildFolders();
+        var loginsFolder = CreateNode(serverSecurity, secFolders.Single(f => f.FolderKind == ObjectExplorerFolderKind.Logins));
+        Assert.Equal(
+            ["New Login...", "Filter", "---", "Refresh"],
+            ObjectExplorerContextMenuBuilder.Build(loginsFolder).Select(i => i.DefaultLabel).ToArray());
+
+        var login = CreateNode(loginsFolder, ObjectExplorerServerSecurity.CreateLoginNode(
+            new ServerLoginCatalogEntry("app_login", 10, "S", IsDisabled: false)));
+        var loginMenu = ObjectExplorerContextMenuBuilder.Build(login);
+        Assert.Equal(
+            ["New Login...", "Script Login as", "---", "Rename", "Delete", "---", "Refresh", "Properties"],
+            loginMenu.Select(i => i.DefaultLabel).ToArray());
+        Assert.Equal("Properties", Assert.Single(loginMenu, i => i.IsDefault).DefaultLabel);
+        Assert.Equal(ObjectExplorerDefaultActionKind.Properties, ObjectExplorerContextMenuBuilder.GetDefaultAction(login)?.Kind);
+
+        // Server Roles folder & user-defined vs fixed Server Role (C-SRVROLES, C-SRVROLE)
+        var srvRolesFolder = CreateNode(serverSecurity, secFolders.Single(f => f.FolderKind == ObjectExplorerFolderKind.ServerRoles));
+        Assert.Equal(
+            ["New Server Role...", "Filter", "---", "Refresh"],
+            ObjectExplorerContextMenuBuilder.Build(srvRolesFolder).Select(i => i.DefaultLabel).ToArray());
+
+        var customSrvRole = CreateNode(srvRolesFolder, ObjectExplorerServerSecurity.CreateServerRoleNode(
+            new ServerRoleCatalogEntry("app_role", 20, IsFixedRole: false)));
+        var customSrvRoleMenu = ObjectExplorerContextMenuBuilder.Build(customSrvRole);
+        Assert.Equal(
+            ["New Server Role...", "Script Server Role as", "---", "Rename", "Delete", "---", "Refresh", "Properties"],
+            customSrvRoleMenu.Select(i => i.DefaultLabel).ToArray());
+        Assert.Equal("Properties", Assert.Single(customSrvRoleMenu, i => i.IsDefault).DefaultLabel);
+
+        var fixedSrvRole = CreateNode(srvRolesFolder, ObjectExplorerServerSecurity.CreateServerRoleNode(
+            new ServerRoleCatalogEntry("sysadmin", 3, IsFixedRole: true)));
+        var fixedSrvRoleMenu = ObjectExplorerContextMenuBuilder.Build(fixedSrvRole);
+        Assert.Equal(
+            ["New Server Role...", "Script Server Role as", "---", "Refresh", "Properties"],
+            fixedSrvRoleMenu.Select(i => i.DefaultLabel).ToArray());
+        Assert.DoesNotContain(fixedSrvRoleMenu, i => i.Name is "ObjectExplorerRename" or "ObjectExplorerDelete");
+        Assert.Equal("Properties", Assert.Single(fixedSrvRoleMenu, i => i.IsDefault).DefaultLabel);
+
+        // Database Security folder & children (C-DBSECURITY, C-USERS, C-USER, C-DBROLES, Schemas)
+        var databases = server.Children[0];
+        var sales = CreateNode(databases, ObjectExplorerDatabases.CreateDatabaseNode(
+            new DatabaseCatalogEntry("Sales", 5, "ONLINE", false, "MULTI_USER")));
+        var dbSecurity = CreateNode(sales, ObjectExplorerDatabases.CreateDatabaseChildFolders("Sales")
+            .Single(f => f.FolderKind == ObjectExplorerFolderKind.DatabaseSecurity));
+
+        var dbSecMenu = ObjectExplorerContextMenuBuilder.Build(dbSecurity);
+        Assert.Equal(["New", "---", "Refresh"], dbSecMenu.Select(i => i.DefaultLabel).ToArray());
+        Assert.Equal(["User...", "Database Role...", "Schema..."], FindByName(dbSecMenu, "ObjectExplorerNew").Children!.Select(c => c.DefaultLabel).ToArray());
+
+        var dbSecFolders = ObjectExplorerDatabaseSecuritySynonymsStorage.CreateDatabaseSecurityChildFolders("Sales");
+        var usersFolder = CreateNode(dbSecurity, dbSecFolders.Single(f => f.FolderKind == ObjectExplorerFolderKind.Users));
+        Assert.Equal(["New User...", "Filter", "---", "Refresh"], ObjectExplorerContextMenuBuilder.Build(usersFolder).Select(i => i.DefaultLabel).ToArray());
+
+        var user = CreateNode(usersFolder, ObjectExplorerDatabaseSecuritySynonymsStorage.CreateUserNode(
+            "Sales", new DatabaseUserCatalogEntry("app_user", 5, "S", HasConnect: true)));
+        var userMenu = ObjectExplorerContextMenuBuilder.Build(user);
+        Assert.Equal(
+            ["New User...", "Script User as", "---", "Rename", "Delete", "---", "Refresh", "Properties"],
+            userMenu.Select(i => i.DefaultLabel).ToArray());
+        Assert.Equal("Properties", Assert.Single(userMenu, i => i.IsDefault).DefaultLabel);
+
+        var rolesParent = CreateNode(dbSecurity, dbSecFolders.Single(f => f.FolderKind == ObjectExplorerFolderKind.Roles));
+        var rolesParentMenu = ObjectExplorerContextMenuBuilder.Build(rolesParent);
+        Assert.Equal(["New", "---", "Refresh"], rolesParentMenu.Select(i => i.DefaultLabel).ToArray());
+        Assert.Equal(["New Database Role..."], FindByName(rolesParentMenu, "ObjectExplorerNew").Children!.Select(c => c.DefaultLabel).ToArray());
+
+        var roleSubfolders = ObjectExplorerDatabaseSecuritySynonymsStorage.CreateRolesChildFolders("Sales");
+        var dbRolesFolder = CreateNode(rolesParent, roleSubfolders.Single(f => f.FolderKind == ObjectExplorerFolderKind.DatabaseRoles));
+        Assert.Equal(["New Database Role...", "Filter", "---", "Refresh"], ObjectExplorerContextMenuBuilder.Build(dbRolesFolder).Select(i => i.DefaultLabel).ToArray());
+
+        var customDbRole = CreateNode(dbRolesFolder, ObjectExplorerDatabaseSecuritySynonymsStorage.CreateDatabaseRoleNode(
+            "Sales", new DatabaseRoleCatalogEntry("sales_reader", 10, IsFixedRole: false)));
+        var customDbRoleMenu = ObjectExplorerContextMenuBuilder.Build(customDbRole);
+        Assert.Equal(
+            ["New Database Role...", "Script Database Role as", "---", "Delete", "---", "Refresh", "Properties"],
+            customDbRoleMenu.Select(i => i.DefaultLabel).ToArray());
+        Assert.Equal("Properties", Assert.Single(customDbRoleMenu, i => i.IsDefault).DefaultLabel);
+
+        var fixedDbRole = CreateNode(dbRolesFolder, ObjectExplorerDatabaseSecuritySynonymsStorage.CreateDatabaseRoleNode(
+            "Sales", new DatabaseRoleCatalogEntry("db_owner", 16384, IsFixedRole: true)));
+        var fixedDbRoleMenu = ObjectExplorerContextMenuBuilder.Build(fixedDbRole);
+        Assert.DoesNotContain(fixedDbRoleMenu, i => i.Name == "ObjectExplorerDelete");
+        Assert.Equal("Properties", Assert.Single(fixedDbRoleMenu, i => i.IsDefault).DefaultLabel);
+
+        var schemasFolder = CreateNode(dbSecurity, dbSecFolders.Single(f => f.FolderKind == ObjectExplorerFolderKind.Schemas));
+        Assert.Equal(["New Schema...", "Filter", "---", "Refresh"], ObjectExplorerContextMenuBuilder.Build(schemasFolder).Select(i => i.DefaultLabel).ToArray());
+
+        var schema = CreateNode(schemasFolder, ObjectExplorerDatabaseSecuritySynonymsStorage.CreateSchemaNode(
+            "Sales", new SchemaCatalogEntry("reporting", 6)));
+        var schemaMenu = ObjectExplorerContextMenuBuilder.Build(schema);
+        Assert.Equal(
+            ["Script Schema as", "---", "Delete", "---", "Refresh", "Properties"],
+            schemaMenu.Select(i => i.DefaultLabel).ToArray());
+        Assert.Equal("Properties", Assert.Single(schemaMenu, i => i.IsDefault).DefaultLabel);
+    }
+
+    [Fact]
+    public void OE004_NewObjectTemplatesGenerateValidSqlForProgrammabilityAndSecurity()
+    {
+        var procSql = ObjectExplorerNewObjectTemplates.TryBuildTemplate("NewStoredProcedure", "Sales");
+        Assert.NotNull(procSql);
+        Assert.StartsWith("USE [Sales]", procSql, StringComparison.Ordinal);
+        Assert.Contains("CREATE PROCEDURE", procSql, StringComparison.Ordinal);
+
+        var inlineTvfSql = ObjectExplorerNewObjectTemplates.TryBuildTemplate("NewInlineTableValuedFunction", "Sales");
+        Assert.NotNull(inlineTvfSql);
+        Assert.Contains("RETURNS TABLE", inlineTvfSql, StringComparison.Ordinal);
+
+        var multiTvfSql = ObjectExplorerNewObjectTemplates.TryBuildTemplate("NewMultiStatementTableValuedFunction", "Sales");
+        Assert.NotNull(multiTvfSql);
+        Assert.Contains("RETURNS @Result TABLE", multiTvfSql, StringComparison.Ordinal);
+
+        var scalarSql = ObjectExplorerNewObjectTemplates.TryBuildTemplate("NewScalarValuedFunction", "Sales");
+        Assert.NotNull(scalarSql);
+        Assert.Contains("RETURNS int", scalarSql, StringComparison.Ordinal);
+
+        var srvRoleSql = ObjectExplorerNewObjectTemplates.TryBuildTemplate("NewServerRole", "Sales");
+        Assert.NotNull(srvRoleSql);
+        Assert.DoesNotContain("USE [Sales]", srvRoleSql, StringComparison.Ordinal);
+        Assert.Contains("CREATE SERVER ROLE", srvRoleSql, StringComparison.Ordinal);
+
+        Assert.Contains("CREATE USER", ObjectExplorerNewObjectTemplates.TryBuildTemplate("NewUser", "Sales"), StringComparison.Ordinal);
+        Assert.Contains("CREATE ROLE", ObjectExplorerNewObjectTemplates.TryBuildTemplate("NewDatabaseRole", "Sales"), StringComparison.Ordinal);
+        Assert.Contains("CREATE SCHEMA", ObjectExplorerNewObjectTemplates.TryBuildTemplate("NewSchema", "Sales"), StringComparison.Ordinal);
+        Assert.Null(ObjectExplorerNewObjectTemplates.TryBuildTemplate("UnknownCommand", "Sales"));
+    }
+
+    [Fact]
     public void OE004_14_NoMenuContainsPowerShellPoliciesFacetsOrAzureItems()
     {
         var server = CreateServerRoot();
@@ -365,7 +637,8 @@ public class ObjectExplorerContextMenuTests
             objectName: descriptor.ObjectName,
             objectId: descriptor.ObjectId,
             labelFormatArgument: descriptor.LabelFormatArgument,
-            defaultLabelFormat: descriptor.DefaultLabelFormat);
+            defaultLabelFormat: descriptor.DefaultLabelFormat,
+            isFixedRole: descriptor.IsFixedRole);
     }
 
     private static ObjectExplorerNode CreateLeafNode(

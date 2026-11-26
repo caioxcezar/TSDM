@@ -220,6 +220,7 @@ public sealed class MainWindow : Window
         Commands.Global.Register("RemoveObjectExplorerFilter", RemoveExplorerFilter, () => Explorer.CanRemoveFilter);
         Commands.Global.Register("RefreshObjectExplorer", RefreshExplorerNode, () => Explorer.CanRefresh);
         Commands.Global.Register("NewDatabase", OpenNewDatabaseDialog, CanOpenNewDatabase);
+        Commands.Global.Register("NodeProperties", OpenNodePropertiesDialog, CanOpenNodeProperties);
         Commands.Global.Register("SelectTopRows", () => _ = SelectTopRowsForSelectedNodeAsync(), CanSelectTopRows);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
@@ -795,6 +796,15 @@ public sealed class MainWindow : Window
             OpenQuery(session, initialText: sql);
         };
         factory.ScriptRequested = ExecuteScriptAsAsync;
+        Commands.Global.Register("ModifyObject", () => _ = ModifySelectedObjectAsync(), CanModifySelectedObject);
+        RegisterNewObjectTemplateCommand("NewStoredProcedure");
+        RegisterNewObjectTemplateCommand("NewInlineTableValuedFunction");
+        RegisterNewObjectTemplateCommand("NewMultiStatementTableValuedFunction");
+        RegisterNewObjectTemplateCommand("NewScalarValuedFunction");
+        RegisterNewObjectTemplateCommand("NewServerRole");
+        RegisterNewObjectTemplateCommand("NewUser");
+        RegisterNewObjectTemplateCommand("NewDatabaseRole");
+        RegisterNewObjectTemplateCommand("NewSchema");
 
         bool HasConnectedQueryEditor() =>
             documents?.VisibleDockables?.OfType<Document>()
@@ -1830,6 +1840,91 @@ public sealed class MainWindow : Window
             };
 
             dialog.Show(this);
+        }
+
+        bool CanOpenNodeProperties() => Explorer.SelectedNode != null;
+
+        void OpenNodePropertiesDialog()
+        {
+            if (Explorer.SelectedNode is not { } node)
+                return;
+
+            var dialog = ObjectPropertiesDialog.Create(language, node, optionsSettings);
+            dialog.Show(this);
+        }
+
+        bool CanModifySelectedObject() =>
+            Explorer.SelectedNode is { } node && ObjectExplorerContextMenuBuilder.CanModifyViaAlterScript(node);
+
+        async Task ModifySelectedObjectAsync()
+        {
+            if (Explorer.SelectedNode is not { } node ||
+                !ObjectExplorerContextMenuBuilder.CanModifyViaAlterScript(node) ||
+                ScriptAsMenuBuilder.TryCreateRequest(node) is not { } request)
+            {
+                return;
+            }
+
+            await ExecuteScriptAsAsync(node, request, ScriptAsAction.Alter, ScriptAsTarget.NewQueryEditorWindow);
+        }
+
+        void RegisterNewObjectTemplateCommand(string commandName)
+        {
+            Commands.Global.Register(
+                commandName,
+                () => _ = OpenNewObjectTemplateAsync(commandName),
+                () => Explorer.SelectedNode?.ServerRoot.Connection != null);
+        }
+
+        async Task OpenNewObjectTemplateAsync(string commandName)
+        {
+            if (Explorer.SelectedNode is not { } node)
+                return;
+
+            var databaseName = ResolveExplorerDatabaseName(node);
+            var sql = ObjectExplorerNewObjectTemplates.TryBuildTemplate(commandName, databaseName);
+            if (string.IsNullOrEmpty(sql) || documents == null)
+                return;
+
+            IQuerySession? session = null;
+            if (node.ServerRoot.Connection is IServerSession serverSession)
+            {
+                try
+                {
+                    session = !string.IsNullOrWhiteSpace(databaseName) && commandName != "NewServerRole"
+                        ? await serverSession.OpenQuerySessionAsync(databaseName, CancellationToken.None)
+                        : await serverSession.OpenQuerySessionAsync(CancellationToken.None);
+                }
+                catch (Exception error) when (error is DbException or CertificateValidationException
+                    or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException)
+                {
+                    await new ErrorDialog(
+                        language["ObjectExplorer"],
+                        language["NewQueryConnectError"],
+                        OperationErrors.Capture(error)).ShowDialog(this);
+                    return;
+                }
+            }
+            else if (!OpenDisconnectedNewQuery)
+            {
+                await new ErrorDialog(
+                    language["ObjectExplorer"],
+                    language["NewQueryConnectError"],
+                    [new OperationError(language["NewQueryConnectError"])]).ShowDialog(this);
+                return;
+            }
+
+            OpenQuery(session, initialText: sql);
+        }
+
+        static string? ResolveExplorerDatabaseName(ObjectExplorerNode node)
+        {
+            for (var current = node; current != null; current = current.Parent)
+            {
+                if (!string.IsNullOrWhiteSpace(current.DatabaseName))
+                    return current.DatabaseName;
+            }
+            return null;
         }
 
         async Task SelectTopRowsForSelectedNodeAsync()

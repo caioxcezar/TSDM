@@ -201,6 +201,191 @@ public class ObjectExplorerContextMenuTests
     }
 
     [AvaloniaFact]
+    public async Task OE004_7_DoubleClickStoredProcedureExpandsToParametersAndModifyOpensAlterScript()
+    {
+        var session = new ContextMenuFakeSession();
+        var window = CreateWindow(session);
+        ScriptAsAction? capturedAction = null;
+        ScriptAsRequest? capturedRequest = null;
+        window.GenerateObjectScript = (_, request, action, _, _) =>
+        {
+            capturedRequest = request;
+            capturedAction = action;
+            return Task.FromResult("USE [Sales]\nGO\nALTER PROCEDURE [dbo].[GetCustomerOrders]\nAS\nBEGIN\n    SELECT 1;\nEND\nGO\n");
+        };
+        window.Show();
+        try
+        {
+            var (explorerView, _, databasesFolder) = await ConnectAndExpandDatabasesAsync(window, session);
+            var sales = Assert.Single(databasesFolder.Children, c => c.DatabaseName == "Sales");
+            await window.Explorer.ExpandNodeAsync(sales);
+            Update(window);
+
+            var programmability = Assert.Single(sales.Children, c => c.FolderKind == ObjectExplorerFolderKind.Programmability);
+            await window.Explorer.ExpandNodeAsync(programmability);
+            Update(window);
+
+            var procsFolder = Assert.Single(programmability.Children, c => c.FolderKind == ObjectExplorerFolderKind.StoredProcedures);
+            await window.Explorer.ExpandNodeAsync(procsFolder);
+            Update(window);
+
+            var proc = Assert.Single(procsFolder.Children, c => c.FolderKind == ObjectExplorerFolderKind.StoredProcedure);
+            Assert.False(proc.IsExpanded);
+
+            // Double-click stored procedure -> expands to its Parameters folder (OE-004 #7).
+            var procItem = FindTreeItem(explorerView.Tree, proc);
+            procItem.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!) { Source = procItem });
+            await WaitUntilAsync(window, () => proc.IsExpanded && !proc.IsLoading && proc.Children.Count > 0);
+            Assert.Contains(proc.Children, c => c.FolderKind == ObjectExplorerFolderKind.Parameters);
+
+            // Right-click stored procedure -> verify C-PROC order, no bold item, and Modify opens ALTER PROCEDURE.
+            window.Explorer.SelectedNode = proc;
+            Update(window);
+            explorerView.ShowContextMenuForNode(proc, procItem);
+            Update(window);
+
+            var controls = explorerView.NodeContextMenu.Items.Cast<Control>().ToArray();
+            Assert.Equal(
+                [
+                    "New Stored Procedure...",
+                    "Modify",
+                    "Execute Stored Procedure...",
+                    "Script Stored Procedure as",
+                    "View Dependencies",
+                    "---",
+                    "Rename",
+                    "Delete",
+                    "---",
+                    "Refresh",
+                    "Properties"
+                ],
+                controls.Select(FormatMenuControl).ToArray());
+            Assert.All(controls.OfType<MenuItem>(), m => Assert.NotEqual(FontWeight.Bold, m.FontWeight));
+
+            var modifyItem = Assert.Single(controls.OfType<MenuItem>(), m => m.Name == "ObjectExplorerModify");
+            Assert.NotNull(modifyItem.Command);
+            Assert.True(modifyItem.Command!.CanExecute(null));
+            modifyItem.Command.Execute(null);
+            await WaitUntilAsync(window, () => window.GetVisualDescendants().OfType<SqlEditor>().Any());
+
+            Assert.Equal(ScriptAsAction.Alter, capturedAction);
+            Assert.Equal(ScriptAsObjectType.StoredProcedure, capturedRequest?.ObjectType);
+            Assert.Equal("GetCustomerOrders", capturedRequest?.ObjectName);
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+            Assert.Contains("ALTER PROCEDURE [dbo].[GetCustomerOrders]", editor.Text, StringComparison.Ordinal);
+            explorerView.NodeContextMenu.Hide();
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE004_10_DoubleClickLoginOpensPropertiesDialog()
+    {
+        var session = new ContextMenuFakeSession();
+        var window = CreateWindow(session);
+        window.Show();
+        try
+        {
+            var (explorerView, serverRoot, _) = await ConnectAndExpandDatabasesAsync(window, session);
+            var security = Assert.Single(serverRoot.Children, c => c.FolderKind == ObjectExplorerFolderKind.Security);
+            await window.Explorer.ExpandNodeAsync(security);
+            Update(window);
+
+            var logins = Assert.Single(security.Children, c => c.FolderKind == ObjectExplorerFolderKind.Logins);
+            await window.Explorer.ExpandNodeAsync(logins);
+            Update(window);
+
+            var login = Assert.Single(logins.Children, c => c.Kind == ObjectExplorerNodeKind.Login && c.ObjectName == "app_login");
+            window.Explorer.SelectedNode = login;
+            Update(window);
+
+            // Context menu shows bold Properties.
+            var loginControls = explorerView.BuildNodeContextMenuItems(login);
+            Assert.Equal(
+                ["New Login...", "Script Login as", "---", "Rename", "Delete", "---", "Refresh", "Properties"],
+                loginControls.Select(FormatMenuControl).ToArray());
+            var bold = Assert.Single(loginControls.OfType<MenuItem>(), m => m.FontWeight == FontWeight.Bold);
+            Assert.Equal("Properties", bold.Header?.ToString());
+
+            // Double-click login -> opens Login Properties dialog (OE-004 #10).
+            var loginItem = FindTreeItem(explorerView.Tree, login);
+            loginItem.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!) { Source = loginItem });
+            await WaitUntilAsync(window, () => window.OwnedWindows.Count > 0);
+
+            var propertiesDialog = Assert.Single(window.OwnedWindows);
+            Assert.Equal("Login Properties - app_login", propertiesDialog.Title);
+            Assert.Single(propertiesDialog.GetVisualDescendants().OfType<PropertyGrid>(), g => g.Name == "ObjectPropertiesGrid");
+            propertiesDialog.Close();
+            Update(window);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task O16_CaptureProgrammabilityAndSecurityContextMenuScreenshotsWhenRequested()
+    {
+        var outputDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_O16_DIR");
+        if (string.IsNullOrWhiteSpace(outputDir))
+            return;
+
+        Directory.CreateDirectory(outputDir);
+        await CaptureThemeAsync(ThemeVariant.Light, Path.Combine(outputDir, "O-16-light.png"));
+        await CaptureThemeAsync(ThemeVariant.Dark, Path.Combine(outputDir, "O-16-dark.png"));
+
+        static async Task CaptureThemeAsync(ThemeVariant theme, string outputPath)
+        {
+            var session = new ContextMenuFakeSession();
+            var window = new MainWindow
+            {
+                Width = 960,
+                Height = 640,
+                RequestedThemeVariant = theme
+            };
+            window.Show();
+            try
+            {
+                var (explorerView, serverRoot, databasesFolder) = await ConnectAndExpandDatabasesAsync(window, session);
+                var sales = Assert.Single(databasesFolder.Children, c => c.DatabaseName == "Sales");
+                await window.Explorer.ExpandNodeAsync(sales);
+                var programmability = Assert.Single(sales.Children, c => c.FolderKind == ObjectExplorerFolderKind.Programmability);
+                await window.Explorer.ExpandNodeAsync(programmability);
+                var procsFolder = Assert.Single(programmability.Children, c => c.FolderKind == ObjectExplorerFolderKind.StoredProcedures);
+                await window.Explorer.ExpandNodeAsync(procsFolder);
+                var proc = Assert.Single(procsFolder.Children, c => c.FolderKind == ObjectExplorerFolderKind.StoredProcedure);
+                await window.Explorer.ExpandNodeAsync(proc);
+
+                var security = Assert.Single(serverRoot.Children, c => c.FolderKind == ObjectExplorerFolderKind.Security);
+                await window.Explorer.ExpandNodeAsync(security);
+                var logins = Assert.Single(security.Children, c => c.FolderKind == ObjectExplorerFolderKind.Logins);
+                await window.Explorer.ExpandNodeAsync(logins);
+                Update(window);
+
+                window.Explorer.SelectedNode = proc;
+                Update(window);
+
+                var procItem = FindTreeItem(explorerView.Tree, proc);
+                explorerView.ShowContextMenuForNode(proc, procItem);
+                Update(window);
+
+                using var bitmap = new RenderTargetBitmap(new PixelSize(960, 640), new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(outputPath, new PngBitmapEncoderOptions());
+                explorerView.NodeContextMenu.Hide();
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task O14_CaptureDatabaseContextMenuScreenshotsWhenRequested()
     {
         var outputDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_O14_DIR");
@@ -345,6 +530,43 @@ public class ObjectExplorerContextMenuTests
                 onChild(new ObjectExplorerNodeDescriptor(
                     "Default:DF_Orders", "DF_Orders", ObjectExplorerNodeKind.DefaultConstraint, ObjectExplorerFolderKind.None,
                     DatabaseName: "Sales", SchemaName: "dbo", ObjectName: "DF_Orders"));
+                onChild(ObjectExplorerDatabases.CreateDatabaseChildFolders("Sales")
+                    .Single(f => f.FolderKind == ObjectExplorerFolderKind.Programmability));
+            }
+            else if (node.FolderKind == ObjectExplorerFolderKind.Programmability && node.DatabaseName == "Sales")
+            {
+                foreach (var child in ObjectExplorerProgrammability.CreateProgrammabilityChildFolders("Sales"))
+                    onChild(child);
+            }
+            else if (node.FolderKind == ObjectExplorerFolderKind.StoredProcedures && node.DatabaseName == "Sales")
+            {
+                foreach (var child in ObjectExplorerProgrammability.CreateStoredProceduresFolderChildren(
+                    "Sales",
+                    [new StoredProcedureCatalogEntry("dbo", "GetCustomerOrders", 101, IsMsShipped: false)]))
+                {
+                    onChild(child);
+                }
+            }
+            else if (node.FolderKind == ObjectExplorerFolderKind.StoredProcedure && node.DatabaseName == "Sales")
+            {
+                foreach (var child in ObjectExplorerProgrammability.CreateRoutineChildFolders(
+                    "Sales", node.SchemaName, node.ObjectName, node.ObjectId))
+                {
+                    onChild(child);
+                }
+            }
+            else if (node.FolderKind == ObjectExplorerFolderKind.Security)
+            {
+                foreach (var child in ObjectExplorerServerSecurity.CreateSecurityChildFolders())
+                    onChild(child);
+            }
+            else if (node.FolderKind == ObjectExplorerFolderKind.Logins)
+            {
+                foreach (var child in ObjectExplorerServerSecurity.CreateLoginNodes(
+                    [new ServerLoginCatalogEntry("app_login", 10, "S", IsDisabled: false)]))
+                {
+                    onChild(child);
+                }
             }
             return Task.CompletedTask;
         }
