@@ -19,8 +19,8 @@ namespace Tsdm.App;
 /// <summary>Object Explorer tool window view: toolbar and single-selection server tree (OE-001).</summary>
 internal sealed class ObjectExplorerView : DockPanel
 {
-    private static readonly FuncValueConverter<ObjectExplorerNodeKind, IImage> IconConverter =
-        new(ObjectExplorerIconAssets.ImageFor);
+    private static readonly FuncValueConverter<string?, IImage> IconConverter =
+        new(ObjectExplorerIconAssets.ImageForKey);
 
     internal static readonly AttachedProperty<bool> HasExpanderProperty =
         AvaloniaProperty.RegisterAttached<ObjectExplorerView, TreeViewItem, bool>("HasExpander");
@@ -591,8 +591,8 @@ internal sealed class ObjectExplorerView : DockPanel
 
     private static Control CreateNodeVisual(ObjectExplorerNode? node)
     {
-        var icon = new Image { Width = 16, Height = 16 };
-        icon.Bind(Image.SourceProperty, new Binding(nameof(ObjectExplorerNode.Kind)) { Converter = IconConverter });
+        var icon = new Image { Name = "ObjectExplorerNodeIcon", Width = 16, Height = 16 };
+        icon.Bind(Image.SourceProperty, new Binding(nameof(ObjectExplorerNode.IconKey)) { Converter = IconConverter });
 
         var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         label.Bind(TextBlock.TextProperty, new Binding(nameof(ObjectExplorerNode.Text)));
