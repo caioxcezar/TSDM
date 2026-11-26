@@ -69,7 +69,9 @@ public static class ObjectExplorerServerSecurity
     public static ObjectExplorerNodeKind ResolveLoginIconKind(ServerLoginCatalogEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        return entry.IsDisabled ? ObjectExplorerNodeKind.DisabledLogin : ObjectExplorerNodeKind.Login;
+        return ObjectExplorerIcons.ResolveKind(
+            ObjectExplorerNodeKind.Login,
+            entry.IsDisabled ? ObjectExplorerIconState.Disabled : ObjectExplorerIconState.None);
     }
 
     public static ObjectExplorerNodeDescriptor CreateLoginNode(ServerLoginCatalogEntry entry)

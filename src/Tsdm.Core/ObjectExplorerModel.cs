@@ -237,8 +237,27 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
     public ObjectExplorerNodeKind Kind
     {
         get => _kind;
-        set => SetField(ref _kind, value);
+        set
+        {
+            if (_kind == value)
+                return;
+            _kind = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IconKind));
+            OnPropertyChanged(nameof(IconKey));
+        }
     }
+
+    /// <summary>Resolved node kind factoring in dynamic state flags such as <see cref="IsFiltered"/> (OE-003 §7).</summary>
+    public ObjectExplorerNodeKind IconKind => ObjectExplorerIcons.ResolveKind(
+        _kind,
+        _isFiltered ? ObjectExplorerIconState.Filtered : ObjectExplorerIconState.None);
+
+    /// <summary>Resolved OE-003 icon key for this node; falls back to <c>object</c> for unknown kinds.</summary>
+    public string IconKey => ObjectExplorerIcons.ResolveKey(
+        _kind,
+        _isFiltered ? ObjectExplorerIconState.Filtered : ObjectExplorerIconState.None,
+        _owner != null ? _owner.ReportIconWarning : null);
 
     public string BaseText
     {
@@ -285,6 +304,8 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
             _isFiltered = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(Text));
+            OnPropertyChanged(nameof(IconKind));
+            OnPropertyChanged(nameof(IconKey));
         }
     }
 
@@ -533,6 +554,11 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
     /// <summary>Raised on the model thread when a current (non-stopped, non-superseded) load fails.</summary>
     public event Action<ObjectExplorerNode, Exception>? LoadFailed;
+
+    /// <summary>Raised when Object Explorer emits a warning for the Output window (e.g. unknown node kind fallback, OE-003 §7.4).</summary>
+    public event Action<string>? WarningLogged;
+
+    internal void ReportIconWarning(string message) => WarningLogged?.Invoke(message);
 
     /// <summary>Marshals async loader callbacks onto the UI thread when set. Defaults to inline execution.</summary>
     public Action<Action>? Dispatch { get; set; }

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Xml.Linq;
 using Avalonia;
@@ -10,17 +11,35 @@ namespace Tsdm.App;
 
 public static class ObjectExplorerIconAssets
 {
-    private static readonly ConcurrentDictionary<ObjectExplorerNodeKind, IImage> Images = new();
+    private static readonly ConcurrentDictionary<string, IImage> Images = new(StringComparer.Ordinal);
 
     public static Uri For(ObjectExplorerNodeKind kind) =>
-        new($"avares://Tsdm.App/Assets/ObjectExplorer/{ObjectExplorerIcons.KeyFor(kind)}.svg");
+        ForKey(ObjectExplorerIcons.KeyFor(kind));
+
+    public static Uri ForKey(string? iconKey)
+    {
+        var normalized = NormalizeKey(iconKey);
+        return new Uri($"avares://Tsdm.App/Assets/ObjectExplorer/{normalized}.svg");
+    }
 
     internal static IImage ImageFor(ObjectExplorerNodeKind kind) =>
-        Images.GetOrAdd(kind, LoadImage);
+        ImageForKey(ObjectExplorerIcons.KeyFor(kind));
 
-    private static IImage LoadImage(ObjectExplorerNodeKind kind)
+    internal static IImage ImageForKey(string? iconKey) =>
+        Images.GetOrAdd(NormalizeKey(iconKey), LoadImage);
+
+    private static string NormalizeKey(string? iconKey)
     {
-        using var stream = AssetLoader.Open(For(kind));
+        if (ObjectExplorerIcons.IsKnownKey(iconKey))
+            return iconKey!;
+
+        Trace.TraceWarning("Unknown Object Explorer icon key '{0}'; falling back to '{1}'.", iconKey, ObjectExplorerIcons.FallbackKey);
+        return ObjectExplorerIcons.FallbackKey;
+    }
+
+    private static IImage LoadImage(string iconKey)
+    {
+        using var stream = AssetLoader.Open(new Uri($"avares://Tsdm.App/Assets/ObjectExplorer/{iconKey}.svg"));
         var root = XElement.Load(stream);
         var ns = root.Name.Namespace;
         var group = new DrawingGroup();

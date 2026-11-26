@@ -78,17 +78,19 @@ public static class ObjectExplorerTablesAndViews
     {
         ArgumentNullException.ThrowIfNull(entry);
 
+        var flags = ObjectExplorerIconState.None;
         if (entry.IsSystemTable)
-            return ObjectExplorerNodeKind.SystemTable;
-        if (entry.IsFileTableEntry)
-            return ObjectExplorerNodeKind.FileTable;
-        if (entry.IsExternalTableEntry)
-            return ObjectExplorerNodeKind.ExternalTable;
-        if (entry.IsGraphTable)
-            return ObjectExplorerNodeKind.GraphTable;
+            flags |= ObjectExplorerIconState.System;
+        if (entry.IsFileTable)
+            flags |= ObjectExplorerIconState.FileTable;
+        if (entry.IsExternal)
+            flags |= ObjectExplorerIconState.External;
+        if (entry.IsNode || entry.IsEdge)
+            flags |= ObjectExplorerIconState.Graph;
         if (entry.IsSystemVersionedTemporal)
-            return ObjectExplorerNodeKind.TemporalTable;
-        return ObjectExplorerNodeKind.Table;
+            flags |= ObjectExplorerIconState.Temporal;
+
+        return ObjectExplorerIcons.ResolveKind(ObjectExplorerNodeKind.Table, flags);
     }
 
     public static ObjectExplorerNodeDescriptor CreateSystemTablesFolder(string databaseName)
