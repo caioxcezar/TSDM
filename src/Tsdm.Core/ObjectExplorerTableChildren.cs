@@ -32,13 +32,15 @@ public static class ObjectExplorerTableChildren
         if (column.IsPrimaryKey)
             type = "PK, " + type;
 
-        var kind = (column.IsPrimaryKey, column.IsForeignKey, column.IsComputed) switch
-        {
-            (true, _, _) => ObjectExplorerNodeKind.PrimaryKeyColumn,
-            (_, true, _) => ObjectExplorerNodeKind.ForeignKeyColumn,
-            (_, _, true) => ObjectExplorerNodeKind.ComputedColumn,
-            _ => ObjectExplorerNodeKind.Column
-        };
+        var flags = ObjectExplorerIconState.None;
+        if (column.IsPrimaryKey)
+            flags |= ObjectExplorerIconState.PrimaryKey;
+        if (column.IsForeignKey)
+            flags |= ObjectExplorerIconState.ForeignKey;
+        if (column.IsComputed)
+            flags |= ObjectExplorerIconState.Computed;
+
+        var kind = ObjectExplorerIcons.ResolveKind(ObjectExplorerNodeKind.Column, flags);
         var format = column.IsNullable ? "{0} ({1}, null)" : "{0} ({1}, not null)";
         return new ObjectExplorerNodeDescriptor(
             column.Name,

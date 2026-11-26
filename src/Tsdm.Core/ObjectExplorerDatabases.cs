@@ -80,42 +80,89 @@ public static class ObjectExplorerDatabases
         ArgumentNullException.ThrowIfNull(entry);
 
         var state = entry.StateDescription.Trim().ToUpperInvariant();
+        var access = entry.UserAccessDescription.Trim().ToUpperInvariant();
+        var flags = ObjectExplorerIconState.None;
+        string? formatKey = null;
+        string? defaultFormat = null;
+        var canExpand = true;
+
         switch (state)
         {
             case "OFFLINE":
             case "OFFLINE_SECONDARY":
-                return new(ObjectExplorerNodeKind.OfflineDatabase, OfflineFormatKey, DefaultOfflineFormat, CanExpand: false);
+                flags |= ObjectExplorerIconState.Offline;
+                formatKey = OfflineFormatKey;
+                defaultFormat = DefaultOfflineFormat;
+                canExpand = false;
+                break;
             case "SUSPECT":
-                return new(ObjectExplorerNodeKind.DatabaseWarning, SuspectFormatKey, DefaultSuspectFormat, CanExpand: false);
+                flags |= ObjectExplorerIconState.Warning;
+                formatKey = SuspectFormatKey;
+                defaultFormat = DefaultSuspectFormat;
+                canExpand = false;
+                break;
             case "RECOVERY_PENDING":
-                return new(ObjectExplorerNodeKind.DatabaseWarning, RecoveryPendingFormatKey, DefaultRecoveryPendingFormat, CanExpand: false);
+                flags |= ObjectExplorerIconState.Warning;
+                formatKey = RecoveryPendingFormatKey;
+                defaultFormat = DefaultRecoveryPendingFormat;
+                canExpand = false;
+                break;
             case "EMERGENCY":
-                return new(ObjectExplorerNodeKind.DatabaseWarning, EmergencyFormatKey, DefaultEmergencyFormat, CanExpand: true);
+                flags |= ObjectExplorerIconState.Warning;
+                formatKey = EmergencyFormatKey;
+                defaultFormat = DefaultEmergencyFormat;
+                break;
             case "RESTORING":
-                return new(ObjectExplorerNodeKind.RestoringDatabase, RestoringFormatKey, DefaultRestoringFormat, CanExpand: false);
+                flags |= ObjectExplorerIconState.Restoring;
+                formatKey = RestoringFormatKey;
+                defaultFormat = DefaultRestoringFormat;
+                canExpand = false;
+                break;
             case "RECOVERING":
-                return new(ObjectExplorerNodeKind.RestoringDatabase, RecoveringFormatKey, DefaultRecoveringFormat, CanExpand: false);
+                flags |= ObjectExplorerIconState.Restoring;
+                formatKey = RecoveringFormatKey;
+                defaultFormat = DefaultRecoveringFormat;
+                canExpand = false;
+                break;
             case "COPYING":
-                return new(ObjectExplorerNodeKind.RestoringDatabase, CopyingFormatKey, DefaultCopyingFormat, CanExpand: false);
+                flags |= ObjectExplorerIconState.Restoring;
+                formatKey = CopyingFormatKey;
+                defaultFormat = DefaultCopyingFormat;
+                canExpand = false;
+                break;
         }
 
         if (entry.IsSnapshot)
-            return new(ObjectExplorerNodeKind.DatabaseSnapshot, null, null, CanExpand: true);
-
+            flags |= ObjectExplorerIconState.Snapshot;
         if (entry.IsReadOnly)
-            return new(ObjectExplorerNodeKind.ReadOnlyDatabase, ReadOnlyFormatKey, DefaultReadOnlyFormat, CanExpand: true);
-
-        var access = entry.UserAccessDescription.Trim().ToUpperInvariant();
-        if (string.Equals(access, "SINGLE_USER", StringComparison.Ordinal))
-            return new(ObjectExplorerNodeKind.SingleUserDatabase, SingleUserFormatKey, DefaultSingleUserFormat, CanExpand: true);
-
-        if (string.Equals(access, "RESTRICTED_USER", StringComparison.Ordinal))
-            return new(ObjectExplorerNodeKind.SingleUserDatabase, RestrictedUserFormatKey, DefaultRestrictedUserFormat, CanExpand: true);
-
+            flags |= ObjectExplorerIconState.ReadOnly;
+        if (string.Equals(access, "SINGLE_USER", StringComparison.Ordinal) ||
+            string.Equals(access, "RESTRICTED_USER", StringComparison.Ordinal))
+            flags |= ObjectExplorerIconState.SingleUser;
         if (entry.IsSystemDatabase)
-            return new(ObjectExplorerNodeKind.SystemDatabase, null, null, CanExpand: true);
+            flags |= ObjectExplorerIconState.System;
 
-        return new(ObjectExplorerNodeKind.Database, null, null, CanExpand: true);
+        var kind = ObjectExplorerIcons.ResolveKind(ObjectExplorerNodeKind.Database, flags);
+        if (formatKey == null && !entry.IsSnapshot)
+        {
+            if (entry.IsReadOnly)
+            {
+                formatKey = ReadOnlyFormatKey;
+                defaultFormat = DefaultReadOnlyFormat;
+            }
+            else if (string.Equals(access, "SINGLE_USER", StringComparison.Ordinal))
+            {
+                formatKey = SingleUserFormatKey;
+                defaultFormat = DefaultSingleUserFormat;
+            }
+            else if (string.Equals(access, "RESTRICTED_USER", StringComparison.Ordinal))
+            {
+                formatKey = RestrictedUserFormatKey;
+                defaultFormat = DefaultRestrictedUserFormat;
+            }
+        }
+
+        return new(kind, formatKey, defaultFormat, canExpand);
     }
 
     public static ObjectExplorerNodeDescriptor CreateSystemDatabasesFolder() => new(

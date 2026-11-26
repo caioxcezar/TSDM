@@ -245,7 +245,9 @@ public static class ObjectExplorerDatabaseSecuritySynonymsStorage
     public static ObjectExplorerNodeKind ResolveUserIconKind(DatabaseUserCatalogEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        return entry.HasConnect ? ObjectExplorerNodeKind.User : ObjectExplorerNodeKind.DisabledUser;
+        return ObjectExplorerIcons.ResolveKind(
+            ObjectExplorerNodeKind.User,
+            entry.HasConnect ? ObjectExplorerIconState.None : ObjectExplorerIconState.Disabled);
     }
 
     public static ObjectExplorerNodeDescriptor CreateUserNode(string databaseName, DatabaseUserCatalogEntry entry)
