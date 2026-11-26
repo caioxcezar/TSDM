@@ -5,11 +5,16 @@ public sealed class WizardNavigation
     private readonly Func<bool>[] _validate;
     private int _lastVisited;
 
-    public WizardNavigation(IEnumerable<Func<bool>> validate)
+    public WizardNavigation(IEnumerable<Func<bool>> validate, int initialStep = 0)
     {
         _validate = validate.ToArray();
         if (_validate.Length == 0)
             throw new ArgumentException(null, nameof(validate));
+        if (initialStep < 0 || initialStep >= _validate.Length)
+            throw new ArgumentOutOfRangeException(nameof(initialStep));
+
+        Current = initialStep;
+        _lastVisited = initialStep;
     }
 
     public int Current { get; private set; }

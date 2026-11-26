@@ -87,6 +87,8 @@ public sealed class MainWindow : Window
 
     internal Func<ObjectExplorerNode, string, CancellationToken, Task<TaskDialogSession<IDatabasePropertiesSession>>>? OpenDatabasePropertiesSession { get; set; }
 
+    internal Func<ObjectExplorerNode, string, IGenerateScriptsObjectCatalog>? CreateGenerateScriptsCatalog { get; set; }
+
     internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<IDeleteObjectSession>>>? OpenDeleteObjectSession { get; set; }
 
     private readonly Dictionary<ObjectExplorerNode, Window> _openServerPropertiesDialogs = [];
@@ -229,6 +231,7 @@ public sealed class MainWindow : Window
         Commands.Global.Register("RemoveObjectExplorerFilter", RemoveExplorerFilter, () => Explorer.CanRemoveFilter);
         Commands.Global.Register("RefreshObjectExplorer", RefreshExplorerNode, () => Explorer.CanRefresh);
         Commands.Global.Register("NewDatabase", OpenNewDatabaseDialog, CanOpenNewDatabase);
+        Commands.Global.Register("GenerateScripts", OpenGenerateScriptsWizard, CanGenerateScripts);
         Commands.Global.Register("NodeProperties", OpenNodePropertiesDialog, CanOpenNodeProperties);
         Commands.Global.Register("DeleteObject", OpenDeleteObjectDialogForSelectedNode, CanDeleteSelectedNode);
         Commands.Global.Register("ViewDependencies", OpenViewDependenciesForSelectedNode, CanViewDependenciesForSelectedNode);
@@ -1851,6 +1854,52 @@ public sealed class MainWindow : Window
             };
 
             dialog.Show(this);
+        }
+
+        bool CanGenerateScripts() =>
+            Explorer.SelectedNode is { FolderKind: ObjectExplorerFolderKind.Database } node &&
+            node.ServerRoot.Connection is not null &&
+            !ObjectExplorerContextMenuBuilder.IsOfflineDatabase(node);
+
+        void OpenGenerateScriptsWizard()
+        {
+            if (Explorer.SelectedNode is not { FolderKind: ObjectExplorerFolderKind.Database } node ||
+                node.ServerRoot.Connection is not { } serverConnection ||
+                ObjectExplorerContextMenuBuilder.IsOfflineDatabase(node))
+                return;
+
+            var databaseName = !string.IsNullOrWhiteSpace(node.DatabaseName)
+                ? node.DatabaseName
+                : !string.IsNullOrWhiteSpace(node.ObjectName)
+                    ? node.ObjectName
+                    : node.BaseText;
+            var serverName = !string.IsNullOrWhiteSpace(serverConnection.Facts.Server)
+                ? serverConnection.Facts.Server
+                : node.ServerRoot.BaseText;
+
+            IGenerateScriptsObjectCatalog catalog;
+            if (CreateGenerateScriptsCatalog is { } customCatalog)
+            {
+                catalog = customCatalog(node, databaseName);
+            }
+            else if (serverConnection is IServerSession serverSession)
+            {
+                catalog = new SmoGenerateScriptsObjectCatalog(
+                    serverSession.OpenScriptingConnectionAsync,
+                    databaseName);
+            }
+            else
+            {
+                return;
+            }
+
+            var wizard = GenerateScriptsWizard.Create(
+                language,
+                optionsSettings,
+                serverName,
+                databaseName,
+                catalog);
+            _ = wizard.ShowDialog(this);
         }
 
         bool CanOpenNodeProperties() => Explorer.SelectedNode != null;

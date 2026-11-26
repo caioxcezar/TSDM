@@ -5658,4 +5658,192 @@
     <value>Loading dependencies...</value>
     <comment>Status text while loading object dependencies (OE-004 §6.12).</comment>
   </data>
+  <data name="GenerateScriptsTitle" xml:space="preserve">
+    <value>Generate Scripts</value>
+    <comment>Title of the Generate Scripts wizard window (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsStepIntroduction" xml:space="preserve">
+    <value>Introduction</value>
+    <comment>First step in the Generate Scripts wizard (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsStepChooseObjects" xml:space="preserve">
+    <value>Choose Objects</value>
+    <comment>Second step in the Generate Scripts wizard (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsStepSetScriptingOptions" xml:space="preserve">
+    <value>Set Scripting Options</value>
+    <comment>Third step in the Generate Scripts wizard (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsStepSummary" xml:space="preserve">
+    <value>Summary</value>
+    <comment>Fourth step in the Generate Scripts wizard (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsStepSaveScripts" xml:space="preserve">
+    <value>Save Scripts</value>
+    <comment>Execution step in the Generate Scripts wizard (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsIntroInstruction" xml:space="preserve">
+    <value>Generate scripts for database objects.</value>
+    <comment>Instruction header on the Generate Scripts Introduction page (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsIntroDescription" xml:space="preserve">
+    <value>This wizard generates a script of selected database objects. The scripts can be saved for later use in creating databases.</value>
+    <comment>Introductory paragraph on the Generate Scripts Introduction page (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsIntroStepsHeader" xml:space="preserve">
+    <value>There are four steps to complete this wizard:</value>
+    <comment>Lead-in above the four numbered steps on the Generate Scripts Introduction page (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsIntroStep1" xml:space="preserve">
+    <value>1. Select database objects.</value>
+    <comment>Step 1 summary on the Generate Scripts Introduction page (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsIntroStep2" xml:space="preserve">
+    <value>2. Specify scripting options.</value>
+    <comment>Step 2 summary on the Generate Scripts Introduction page (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsIntroStep3" xml:space="preserve">
+    <value>3. Review your selections.</value>
+    <comment>Step 3 summary on the Generate Scripts Introduction page (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsIntroStep4" xml:space="preserve">
+    <value>4. Generate scripts, then save them.</value>
+    <comment>Step 4 summary on the Generate Scripts Introduction page (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsIntroClickNext" xml:space="preserve">
+    <value>To begin the script generation process, click Next.</value>
+    <comment>Closing prompt on the Generate Scripts Introduction page (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsIntroDoNotShowAgain" xml:space="preserve">
+    <value>Do not show this page again.</value>
+    <comment>Checkbox on the Generate Scripts Introduction page to skip it on future runs (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsChooseObjectsInstruction" xml:space="preserve">
+    <value>Select the database objects to script.</value>
+    <comment>Instruction header on the Generate Scripts Choose Objects page (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsEntireDatabase" xml:space="preserve">
+    <value>Script entire database and all database objects</value>
+    <comment>Radio button to script the entire database on the Choose Objects page (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsSpecificObjects" xml:space="preserve">
+    <value>Select specific database objects</value>
+    <comment>Radio button to select specific database objects on the Choose Objects page (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsObjectTreeLabel" xml:space="preserve">
+    <value>Database objects</value>
+    <comment>Accessible name for the object selection tree on the Choose Objects page (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsSelectAll" xml:space="preserve">
+    <value>Select All</value>
+    <comment>Button that checks all objects in the Generate Scripts Choose Objects tree (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsDeselectAll" xml:space="preserve">
+    <value>Deselect All</value>
+    <comment>Button that unchecks all objects in the Generate Scripts Choose Objects tree (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsLoadingObjects" xml:space="preserve">
+    <value>Loading objects...</value>
+    <comment>Status text while loading database objects in the Generate Scripts Choose Objects tree (DLG-009 §7).</comment>
+  </data>
+  <data name="GenerateScriptsSetOptionsInstruction" xml:space="preserve">
+    <value>Specify how scripts should be saved.</value>
+    <comment>Instruction header on the Generate Scripts Set Scripting Options page (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsSetOptionsPlaceholder" xml:space="preserve">
+    <value>Scripting target and advanced options will be configured here.</value>
+    <comment>Placeholder text on the Generate Scripts Set Scripting Options page until D-35.</comment>
+  </data>
+  <data name="GenerateScriptsSummaryInstruction" xml:space="preserve">
+    <value>Review your selections.</value>
+    <comment>Instruction header on the Generate Scripts Summary page (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsSummarySource" xml:space="preserve">
+    <value>Source</value>
+    <comment>Root Source node in the Generate Scripts Summary tree (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsSummaryServer" xml:space="preserve">
+    <value>Server: {0}</value>
+    <comment>Server row under Source in the Generate Scripts Summary tree (DLG-009 §4). {0} is server name.</comment>
+  </data>
+  <data name="GenerateScriptsSummaryDatabase" xml:space="preserve">
+    <value>Database: {0}</value>
+    <comment>Database row under Source in the Generate Scripts Summary tree (DLG-009 §4). {0} is database name.</comment>
+  </data>
+  <data name="GenerateScriptsSummarySelectedObjects" xml:space="preserve">
+    <value>Selected Objects: {0}</value>
+    <comment>Selected Objects row under Source in the Generate Scripts Summary tree (DLG-009 §4). {0} is selection summary.</comment>
+  </data>
+  <data name="GenerateScriptsSummaryEntireDatabase" xml:space="preserve">
+    <value>Entire database and all database objects</value>
+    <comment>Selected Objects summary text when scripting the entire database (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsSummaryNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Selected Objects summary text when no specific objects are selected (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsSaveScriptsPlaceholder" xml:space="preserve">
+    <value>Script generation execution will be implemented in D-36/D-37.</value>
+    <comment>Placeholder execution action in Generate Scripts Save Scripts step until D-36/D-37.</comment>
+  </data>
+  <data name="GenerateScriptsCategoryTables" xml:space="preserve">
+    <value>Tables</value>
+    <comment>Tables category in Generate Scripts Choose Objects tree (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsCategoryViews" xml:space="preserve">
+    <value>Views</value>
+    <comment>Views category in Generate Scripts Choose Objects tree (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsCategoryStoredProcedures" xml:space="preserve">
+    <value>Stored Procedures</value>
+    <comment>Stored Procedures category in Generate Scripts Choose Objects tree (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsCategoryUserDefinedFunctions" xml:space="preserve">
+    <value>User-Defined Functions</value>
+    <comment>User-Defined Functions category in Generate Scripts Choose Objects tree (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsCategoryUserDefinedDataTypes" xml:space="preserve">
+    <value>User-Defined Data Types</value>
+    <comment>User-Defined Data Types category in Generate Scripts Choose Objects tree (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsCategoryUserDefinedTableTypes" xml:space="preserve">
+    <value>User-Defined Table Types</value>
+    <comment>User-Defined Table Types category in Generate Scripts Choose Objects tree (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsCategoryDatabaseDdlTriggers" xml:space="preserve">
+    <value>DDL Triggers</value>
+    <comment>DDL Triggers category in Generate Scripts Choose Objects tree (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsCategoryXmlSchemaCollections" xml:space="preserve">
+    <value>Xml Schema Collections</value>
+    <comment>Xml Schema Collections category in Generate Scripts Choose Objects tree (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsCategorySchemas" xml:space="preserve">
+    <value>Schemas</value>
+    <comment>Schemas category in Generate Scripts Choose Objects tree (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsCategorySequences" xml:space="preserve">
+    <value>Sequences</value>
+    <comment>Sequences category in Generate Scripts Choose Objects tree (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsCategorySynonyms" xml:space="preserve">
+    <value>Synonyms</value>
+    <comment>Synonyms category in Generate Scripts Choose Objects tree (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsCategoryUsers" xml:space="preserve">
+    <value>Users</value>
+    <comment>Users category in Generate Scripts Choose Objects tree (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsCategoryDatabaseRoles" xml:space="preserve">
+    <value>Database Roles</value>
+    <comment>Database Roles category in Generate Scripts Choose Objects tree (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsCategoryApplicationRoles" xml:space="preserve">
+    <value>Application Roles</value>
+    <comment>Application Roles category in Generate Scripts Choose Objects tree (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsCategoryFullTextCatalogs" xml:space="preserve">
+    <value>FullText Catalogs</value>
+    <comment>FullText Catalogs category in Generate Scripts Choose Objects tree (DLG-009 §4, §5).</comment>
+  </data>
 </root>
