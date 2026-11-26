@@ -4618,4 +4618,84 @@
     <value>Extended properties can be configured after creation.</value>
     <comment>Placeholder text on the New Database Extended Properties page (DLG-005).</comment>
   </data>
+  <data name="ObjectExplorerConnectServer" xml:space="preserve">
+    <value>Connect...</value>
+    <comment>Object Explorer server context menu item that opens the Connect to Server dialog (OE-004, C-SERVER).</comment>
+  </data>
+  <data name="ObjectExplorerRestoreDatabase" xml:space="preserve">
+    <value>Restore Database...</value>
+    <comment>Object Explorer Databases / System Databases folder context menu item (OE-004, C-DATABASES).</comment>
+  </data>
+  <data name="ObjectExplorerRestoreFilesAndFilegroups" xml:space="preserve">
+    <value>Restore Files and Filegroups...</value>
+    <comment>Object Explorer Databases / System Databases folder context menu item (OE-004, C-DATABASES).</comment>
+  </data>
+  <data name="ObjectExplorerTasks" xml:space="preserve">
+    <value>Tasks</value>
+    <comment>Object Explorer database context submenu containing database tasks (OE-004, C-DATABASE).</comment>
+  </data>
+  <data name="ObjectExplorerTakeOffline" xml:space="preserve">
+    <value>Take Offline</value>
+    <comment>Object Explorer Database -&gt; Tasks menu item that takes a database offline (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerBringOnline" xml:space="preserve">
+    <value>Bring Online</value>
+    <comment>Object Explorer Database -&gt; Tasks menu item that brings an offline database online (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerShrink" xml:space="preserve">
+    <value>Shrink</value>
+    <comment>Object Explorer Database -&gt; Tasks submenu for shrinking a database or files (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerShrinkDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Object Explorer Database -&gt; Tasks -&gt; Shrink submenu item (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerShrinkFiles" xml:space="preserve">
+    <value>Files</value>
+    <comment>Object Explorer Database -&gt; Tasks -&gt; Shrink submenu item (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerBackUp" xml:space="preserve">
+    <value>Back Up...</value>
+    <comment>Object Explorer Database -&gt; Tasks menu item for backing up a database (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerRestore" xml:space="preserve">
+    <value>Restore</value>
+    <comment>Object Explorer Database -&gt; Tasks submenu for restoring a database (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerRestoreDatabaseSubitem" xml:space="preserve">
+    <value>Database...</value>
+    <comment>Object Explorer Database -&gt; Tasks -&gt; Restore submenu item (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerRestoreFilesAndFilegroupsSubitem" xml:space="preserve">
+    <value>Files and Filegroups...</value>
+    <comment>Object Explorer Database -&gt; Tasks -&gt; Restore submenu item (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerRestoreTransactionLog" xml:space="preserve">
+    <value>Transaction Log...</value>
+    <comment>Object Explorer Database -&gt; Tasks -&gt; Restore submenu item (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerGenerateScripts" xml:space="preserve">
+    <value>Generate Scripts...</value>
+    <comment>Object Explorer Database -&gt; Tasks menu item that opens the Generate Scripts wizard (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerImportFlatFile" xml:space="preserve">
+    <value>Import Flat File...</value>
+    <comment>Object Explorer Database -&gt; Tasks menu item for the Import Flat File wizard (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerImportData" xml:space="preserve">
+    <value>Import Data...</value>
+    <comment>Object Explorer Database -&gt; Tasks menu item for the Import Data wizard (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerExportData" xml:space="preserve">
+    <value>Export Data...</value>
+    <comment>Object Explorer Database -&gt; Tasks menu item for the Export Data wizard (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerModify" xml:space="preserve">
+    <value>Modify</value>
+    <comment>Object Explorer context menu item that modifies the selected object (OE-004).</comment>
+  </data>
+  <data name="ObjectExplorerViewLog" xml:space="preserve">
+    <value>View Log</value>
+    <comment>Object Explorer context menu default item for an error log entry (OE-004).</comment>
+  </data>
 </root>

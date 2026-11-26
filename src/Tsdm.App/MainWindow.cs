@@ -411,6 +411,10 @@ public sealed class MainWindow : Window
         {
             Commands.Global.Register("Options", OpenOptions);
             Commands.Global.Register("NewQuery", async () => await OpenNewQueryAsync());
+            Commands.Global.Register(
+                ObjectExplorerContextMenuBuilder.NewQueryCommandName,
+                () => _ = OpenNewQueryFromExplorerAsync(),
+                () => Explorer.SelectedServer != null);
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
                 HasConnectedQueryEditor);
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
@@ -674,6 +678,29 @@ public sealed class MainWindow : Window
             startupComplete = true;
             await RunStartupAsync();
         };
+
+        async Task OpenNewQueryFromExplorerAsync()
+        {
+            if (documents == null || Explorer.SelectedServer is not IServerSession explorerServer)
+                return;
+
+            var database = Explorer.SelectedNode?.DatabaseName;
+            IQuerySession session;
+            try
+            {
+                session = !string.IsNullOrEmpty(database)
+                    ? await explorerServer.OpenQuerySessionAsync(database, CancellationToken.None)
+                    : await explorerServer.OpenQuerySessionAsync(CancellationToken.None);
+            }
+            catch (Exception error) when (error is DbException or CertificateValidationException
+                or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException)
+            {
+                await new ErrorDialog(language["NewQuery"], language["NewQueryConnectError"],
+                    OperationErrors.Capture(error)).ShowDialog(this);
+                return;
+            }
+            OpenQuery(session);
+        }
 
         async Task OpenNewQueryAsync()
         {
