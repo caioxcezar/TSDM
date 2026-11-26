@@ -72,7 +72,9 @@ public class ObjectExplorerSessionTests
             Assert.True(editor.CanAlter);
             Assert.False(viewer.CanAlter);
             Assert.NotEqual(adminQuery.Spid, editor.Facts.Spid);
-            Assert.NotEqual(limited.Facts.Spid, viewer.Facts.Spid);
+            // Refresh while viewerConnection is open so a concurrent pool clear cannot let SQL Server reuse limited.Facts.Spid.
+            var refreshedLimited = await limited.RefreshFactsAsync(token);
+            Assert.NotEqual(refreshedLimited.Spid, viewer.Facts.Spid);
             Assert.Equal(admin.Facts.Server, editor.Facts.Server);
             Assert.Equal(admin.Facts.ProductVersion, editor.Facts.Version);
             Assert.Equal(admin.Facts.Edition, editor.Facts.Edition);
