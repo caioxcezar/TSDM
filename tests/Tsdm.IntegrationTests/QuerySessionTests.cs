@@ -304,4 +304,104 @@ public class QuerySessionTests
         Assert.Equal(BatchOutcome.Failed, goResult.Outcome);
         Assert.Contains(goEvents.OfType<BatchEvent.Diagnostic>(), d => d.Number == 102);
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE008_5_SetNoCountRemovesRowsAffectedEvents(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+
+        List<BatchEvent> withCount = [];
+        var first = await session.ExecuteAsync("SELECT TOP (2) name FROM sys.objects;", withCount.Add, ct);
+        Assert.Equal(BatchOutcome.Succeeded, first.Outcome);
+        Assert.Contains(withCount.OfType<BatchEvent.RowCount>(), rc => rc.Count == 2);
+
+        var noCountOptions = QueryExecutionOptions.Default with { SetNoCount = true };
+        foreach (var batch in noCountOptions.BuildChangedSessionBatches(QueryExecutionOptions.Default))
+            await session.ApplyOptionsAsync(batch, ct);
+
+        List<BatchEvent> withoutCount = [];
+        var second = await session.ExecuteAsync("SELECT TOP (2) name FROM sys.objects;", withoutCount.Add, ct);
+        Assert.Equal(BatchOutcome.Succeeded, second.Outcome);
+        Assert.DoesNotContain(withoutCount.OfType<BatchEvent.RowCount>(), rc => rc.Count >= 0);
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE008_6_SetStatisticsIoAddsIoLinesToMessages(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+
+        var ioOptions = QueryExecutionOptions.Default with { SetStatisticsIo = true };
+        foreach (var batch in ioOptions.BuildChangedSessionBatches(QueryExecutionOptions.Default))
+            await session.ApplyOptionsAsync(batch, ct);
+
+        List<BatchEvent> ioEvents = [];
+        var run = await session.ExecuteAsync("SELECT COUNT(*) FROM sys.objects;", ioEvents.Add, ct);
+        Assert.Equal(BatchOutcome.Succeeded, run.Outcome);
+        Assert.Contains(ioEvents.OfType<BatchEvent.Diagnostic>(),
+            d => d.Text.Contains("logical reads", StringComparison.OrdinalIgnoreCase));
+
+        foreach (var batch in QueryExecutionOptions.Default.BuildChangedSessionBatches(ioOptions))
+            await session.ApplyOptionsAsync(batch, ct);
+
+        List<BatchEvent> afterOff = [];
+        var runOff = await session.ExecuteAsync("SELECT COUNT(*) FROM sys.objects;", afterOff.Add, ct);
+        Assert.Equal(BatchOutcome.Succeeded, runOff.Outcome);
+        Assert.DoesNotContain(afterOff.OfType<BatchEvent.Diagnostic>(),
+            d => d.Text.Contains("logical reads", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE008_FullAdvancedAndAnsiSessionOptionsApplyCleanlyOnLiveServer(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+
+        var initial = QueryExecutionOptions.Default;
+        foreach (var batch in initial.BuildFullSessionBatches())
+            await session.ApplyOptionsAsync(batch, ct);
+
+        // Apply Advanced + ANSI changes including XACT_ABORT, STATISTICS TIME, SHOWPLAN_TEXT, and ANSI_NULLS.
+        var advanced = initial with
+        {
+            SetXactAbort = true,
+            SetStatisticsTime = true,
+            SetShowplanText = true,
+            TransactionIsolationLevel = TransactionIsolationLevelOption.ReadUncommitted,
+            DeadlockPriority = DeadlockPriorityOption.Low,
+            LockTimeoutMilliseconds = 2500,
+            SetAnsiNulls = false
+        };
+        foreach (var batch in advanced.BuildChangedSessionBatches(initial))
+            await session.ApplyOptionsAsync(batch, ct);
+
+        List<BatchEvent> showplanEvents = [];
+        var planRun = await session.ExecuteAsync("SELECT 1;", showplanEvents.Add, ct);
+        Assert.Equal(BatchOutcome.Succeeded, planRun.Outcome);
+        Assert.Contains(showplanEvents.OfType<BatchEvent.Columns>(),
+            c => c.Items.Any(col => string.Equals(col.Name, "StmtText", StringComparison.OrdinalIgnoreCase)));
+
+        // Turn SHOWPLAN_TEXT off and verify session properties reflect our Advanced & ANSI settings.
+        var withoutShowplan = advanced with { SetShowplanText = false, SetStatisticsTime = false };
+        foreach (var batch in withoutShowplan.BuildChangedSessionBatches(advanced))
+            await session.ApplyOptionsAsync(batch, ct);
+
+        List<BatchEvent> probeEvents = [];
+        var probe = await session.ExecuteAsync(
+            "SELECT CONVERT(int, SESSIONPROPERTY('ANSI_NULLS')), @@LOCK_TIMEOUT;",
+            probeEvents.Add, ct);
+        Assert.Equal(BatchOutcome.Succeeded, probe.Outcome);
+        var row = Assert.Single(probeEvents.OfType<BatchEvent.Row>());
+        Assert.Equal(["0", "2500"], row.Cells);
+    }
 }
