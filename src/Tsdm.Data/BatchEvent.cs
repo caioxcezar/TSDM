@@ -1,6 +1,12 @@
 namespace Tsdm.Data;
 
-public sealed record ResultColumn(string Name, string SqlType, bool? Nullable);
+public sealed record ResultColumn(
+    string Name,
+    string SqlType,
+    bool? Nullable,
+    int? ColumnSize = null,
+    int? NumericPrecision = null,
+    int? NumericScale = null);
 
 public abstract record BatchEvent
 {

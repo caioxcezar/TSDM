@@ -168,6 +168,13 @@ public sealed class SettingsStore
     /// <summary>DLG-010 Query Results ▸ Results to Grid "Display JSON as hyperlink" (RS-001 §5).</summary>
     public static readonly Setting<bool> DisplayJsonAsHyperlink = new("queryResults.grid.displayJsonAsHyperlink", true);
 
+    /// <summary>DLG-010 Query Results ▸ Results to Text "Scroll as results are received" (RS-003 §5, §7).</summary>
+    public static readonly Setting<bool> ResultsToTextScrollAsReceived = new("queryResults.text.scrollAsReceived", true);
+
+    /// <summary>DLG-010 Query Results ▸ Results to Text "Maximum number of characters displayed in each column" (RS-003 §5; default 256).</summary>
+    public static readonly Setting<int> ResultsToTextMaxCharsPerColumn =
+        new("queryResults.text.maxCharsPerColumn", TextResultFormatter.DefaultMaxCharsPerColumn);
+
     public static readonly Setting<bool> ShowCompletionTime = new("queryResults.showCompletionTime", true);
 
     public static readonly Setting<bool> SuppressProviderMessageHeaders = new("queryResults.suppressProviderMessageHeaders", true);
