@@ -4494,6 +4494,122 @@
     <value>Could not apply the selected query options to the active session.</value>
     <comment>Error dialog heading when sending SET statements for Query Options fails (QE-008).</comment>
   </data>
+  <data name="QueryOptionsUnitMilliseconds" xml:space="preserve">
+    <value>milliseconds</value>
+    <comment>Unit label for SET LOCK TIMEOUT in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsAdvancedCaption" xml:space="preserve">
+    <value>Specify the advanced execution settings.</value>
+    <comment>Caption at the top of Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetNoCount" xml:space="preserve">
+    <value>SET NOCOUNT</value>
+    <comment>Check box label in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetNoExec" xml:space="preserve">
+    <value>SET NOEXEC</value>
+    <comment>Check box label in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetParseOnly" xml:space="preserve">
+    <value>SET PARSEONLY</value>
+    <comment>Check box label in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetConcatNullYieldsNull" xml:space="preserve">
+    <value>SET CONCAT_NULL_YIELDS_NULL</value>
+    <comment>Check box label in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetXactAbort" xml:space="preserve">
+    <value>SET XACT_ABORT ON</value>
+    <comment>Check box label in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetArithAbort" xml:space="preserve">
+    <value>SET ARITHABORT</value>
+    <comment>Check box label in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetShowplanText" xml:space="preserve">
+    <value>SET SHOWPLAN_TEXT</value>
+    <comment>Check box label in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetStatisticsTime" xml:space="preserve">
+    <value>SET STATISTICS TIME</value>
+    <comment>Check box label in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetStatisticsIo" xml:space="preserve">
+    <value>SET STATISTICS IO</value>
+    <comment>Check box label in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsIsolationLevelLabel" xml:space="preserve">
+    <value>SET TRANSACTION ISOLATION LEVEL:</value>
+    <comment>Label for transaction isolation level drop-down in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsDeadlockPriorityLabel" xml:space="preserve">
+    <value>SET DEADLOCK_PRIORITY:</value>
+    <comment>Label for deadlock priority drop-down in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsLockTimeoutLabel" xml:space="preserve">
+    <value>SET LOCK TIMEOUT:</value>
+    <comment>Label for lock time-out spin box in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsQueryGovernorCostLimitLabel" xml:space="preserve">
+    <value>SET QUERY_GOVERNOR_COST_LIMIT:</value>
+    <comment>Label for query governor cost limit spin box in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSuppressProviderMessageHeaders" xml:space="preserve">
+    <value>Suppress provider message headers</value>
+    <comment>Check box label in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsDisconnectAfterExecution" xml:space="preserve">
+    <value>Disconnect after the query executes</value>
+    <comment>Check box label in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsShowCompletionTime" xml:space="preserve">
+    <value>Show completion time</value>
+    <comment>Check box label in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSuppressUnsupportedSettingErrors" xml:space="preserve">
+    <value>Suppress error messages from unsupported settings</value>
+    <comment>Check box label in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsEnableAlwaysEncryptedParameterization" xml:space="preserve">
+    <value>Enable Parameterization for Always Encrypted</value>
+    <comment>Disabled check box label in Query Options Execution &gt; Advanced (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsAnsiCaption" xml:space="preserve">
+    <value>These settings collectively specify some of the SQL-92 standard query execution behavior.</value>
+    <comment>Caption at the top of Query Options Execution &gt; ANSI (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetAnsiDefaults" xml:space="preserve">
+    <value>SET ANSI_DEFAULTS</value>
+    <comment>Master check box label in Query Options Execution &gt; ANSI (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetQuotedIdentifier" xml:space="preserve">
+    <value>SET QUOTED_IDENTIFIER</value>
+    <comment>Check box label in Query Options Execution &gt; ANSI (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetAnsiNullDfltOn" xml:space="preserve">
+    <value>SET ANSI_NULL_DFLT_ON</value>
+    <comment>Check box label in Query Options Execution &gt; ANSI (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetImplicitTransactions" xml:space="preserve">
+    <value>SET IMPLICIT_TRANSACTIONS</value>
+    <comment>Check box label in Query Options Execution &gt; ANSI (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetCursorCloseOnCommit" xml:space="preserve">
+    <value>SET CURSOR_CLOSE_ON_COMMIT</value>
+    <comment>Check box label in Query Options Execution &gt; ANSI (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetAnsiPadding" xml:space="preserve">
+    <value>SET ANSI_PADDING</value>
+    <comment>Check box label in Query Options Execution &gt; ANSI (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetAnsiWarnings" xml:space="preserve">
+    <value>SET ANSI_WARNINGS</value>
+    <comment>Check box label in Query Options Execution &gt; ANSI (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsSetAnsiNulls" xml:space="preserve">
+    <value>SET ANSI_NULLS</value>
+    <comment>Check box label in Query Options Execution &gt; ANSI (QE-008).</comment>
+  </data>
   <data name="NewDatabaseTitle" xml:space="preserve">
     <value>New Database</value>
     <comment>Window title of the New Database task dialog (DLG-005).</comment>
