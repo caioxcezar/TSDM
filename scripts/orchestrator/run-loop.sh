@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_DIR="${REPO_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+SCRIPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+REPO_DIR="${REPO_DIR:-$SCRIPT_ROOT}"
 cd "$REPO_DIR"
 
 LOCK_FILE="${LOCK_FILE:-/tmp/tsdm-orchestrator.lock}"
@@ -20,7 +21,7 @@ AGENT_TIMEOUT="${AGENT_TIMEOUT:-45m}"                 # Timeout do agente execut
 CI_FIX_TIMEOUT="${CI_FIX_TIMEOUT:-30m}"               # Timeout do agente de correção de CI
 REVIEWER_TIMEOUT="${REVIEWER_TIMEOUT:-15m}"           # Timeout do agente revisor
 BLOCKER_CHECK_TIMEOUT="${BLOCKER_CHECK_TIMEOUT:-30m}" # Timeout do agente validador/corretor de blockers
-CI_WAIT_SECONDS="${CI_WAIT_SECONDS:-10}"              # Espera antes de consultar checks do CI
+CI_CHECK_TIMEOUT="${CI_CHECK_TIMEOUT:-45m}"            # Timeout da verificação local
 CYCLE_SLEEP_SECONDS="${CYCLE_SLEEP_SECONDS:-3}"       # Pausa entre ciclos
 
 usage() {
@@ -46,6 +47,7 @@ Variáveis de ambiente suportadas:
   MAX_CYCLES           Limite de ciclos (default: 5)
   MAX_CI_RETRIES       Tentativas de correção de CI (default: 2)
   MAX_PR_RETRIES       Tentativas de correção de blockers do PR (default: 2)
+  CI_CHECK_TIMEOUT     Timeout da verificação local (default: 45m)
 EOF
 }
 
@@ -223,45 +225,76 @@ ensure_clean_main() {
 
 checkout_pr_branch() {
   local pr_branch="$1"
-  git fetch origin "$pr_branch"
-  git checkout "$pr_branch"
+  git fetch origin "$pr_branch" &&
+  git checkout "$pr_branch" &&
   git pull --ff-only origin "$pr_branch"
 }
+
+get_pr_head() {
+  gh pr view "$1" --json headRefOid,isCrossRepository \
+    --jq 'if .isCrossRepository then empty else .headRefOid end'
+}
+
+check_pr_snapshot() (
+  local pr_head="$1"
+  local snapshot
+  snapshot=$(mktemp -d) || exit 1
+  trap 'rm -rf -- "$snapshot"' EXIT
+  git archive "$pr_head" | tar -xf - -C "$snapshot" || exit 1
+  cd "$snapshot" || exit 1
+  timeout --kill-after=30s "$CI_CHECK_TIMEOUT" bash "$SCRIPT_ROOT/scripts/ci/check.sh" all
+)
 
 wait_and_fix_ci() {
   local cycle="$1"
   local pr_number="$2"
   local phase_label="$3"
-  local attempt ci_exit pr_branch fix_log agent_exit
+  local attempt ci_exit pr_branch pr_head fetched_head current_head ci_log fix_log
 
   for ((attempt=1; attempt<=MAX_CI_RETRIES+1; attempt++)); do
-    echo "[$(date '+%H:%M:%S')] Aguardando registro e execução dos checks do CI para o PR #$pr_number ($phase_label, tentativa $attempt)..."
-    sleep "$CI_WAIT_SECONDS"
+    if ! pr_head=$(get_pr_head "$pr_number") || [[ ! "$pr_head" =~ ^[0-9a-f]{40}$ ]]; then
+      echo "[PARADA] Não foi possível identificar o commit de um PR do próprio repositório para o PR #$pr_number."
+      return 1
+    fi
+    if ! git fetch origin "refs/pull/$pr_number/head" ||
+      ! fetched_head=$(git rev-parse FETCH_HEAD) || [[ "$fetched_head" != "$pr_head" ]]; then
+      echo "[PARADA] Não foi possível baixar o commit $pr_head do PR #$pr_number."
+      return 1
+    fi
 
+    ci_log="$LOG_DIR/cycle-${cycle}-${phase_label}-local-ci-pr-${pr_number}-attempt-${attempt}.log"
     ci_exit=0
-    gh pr checks "$pr_number" --watch --fail-fast || ci_exit=$?
+    echo "[$(date '+%H:%M:%S')] Executando CI local no PR #$pr_number ($pr_head, tentativa $attempt)..."
+    check_pr_snapshot "$pr_head" 2>&1 | tee "$ci_log" || ci_exit=$?
 
-    if [[ "$ci_exit" -eq 0 ]]; then
-      echo "[OK] Todos os checks do CI passaram no PR #$pr_number."
+    if ! current_head=$(get_pr_head "$pr_number") || [[ "$current_head" != "$pr_head" ]]; then
+      echo "[PARADA] O commit do PR #$pr_number mudou durante a verificação local ou não pôde ser confirmado."
+      return 1
+    fi
+    if (( ci_exit == 0 )); then
+      VERIFIED_CI_HEAD="$pr_head"
+      echo "[OK] CI local passou no PR #$pr_number ($pr_head). Log em $ci_log."
       return 0
     fi
 
-    echo "[FALHA CI] Checks falharam no PR #$pr_number (exit=$ci_exit)."
+    echo "[FALHA CI] CI local falhou no PR #$pr_number (exit=$ci_exit). Log em $ci_log."
 
     if (( attempt > MAX_CI_RETRIES )); then
       echo "[PARADA] Limite de tentativas de correção do CI ($MAX_CI_RETRIES) atingido para o PR #$pr_number."
       return 1
     fi
 
-    pr_branch=$(gh pr view "$pr_number" --json headRefName --jq '.headRefName')
-    checkout_pr_branch "$pr_branch"
+    if ! pr_branch=$(gh pr view "$pr_number" --json headRefName --jq '.headRefName') ||
+      ! checkout_pr_branch "$pr_branch" || [[ "$(git rev-parse HEAD)" != "$pr_head" ]]; then
+      echo "[PARADA] Não foi possível preparar a branch do PR #$pr_number no commit que falhou."
+      return 1
+    fi
 
     fix_log="$LOG_DIR/cycle-${cycle}-${phase_label}-ci-fix-pr-${pr_number}-attempt-${attempt}.log"
-    agent_exit=0
     run_agent "ci-fixer" \
-      "CI failed on open PR #$pr_number (branch $pr_branch). Inspect the failing checks with 'gh pr checks $pr_number' and 'gh run view --log-failed', fix the root cause following docs/agent-workflow.md, run local verification, commit and push to $pr_branch, stop all background tasks, then exit immediately." \
+      "Local Linux CI failed on open PR #$pr_number (branch $pr_branch, commit $pr_head). Read the local test log at $ci_log. Fix code failures following docs/agent-workflow.md, verify the fix locally, then commit and push to $pr_branch. If the failure is environmental, report it without changing the PR. Stop all background tasks and exit immediately." \
       "$fix_log" \
-      "$CI_FIX_TIMEOUT" || agent_exit=$?
+      "$CI_FIX_TIMEOUT" || true
   done
 
   return 1
@@ -275,6 +308,10 @@ parse_blocker_verdict() {
 }
 
 echo "[INFO] Orquestrador iniciado (AGENT_CLI=$AGENT_CLI, MAX_CYCLES=$MAX_CYCLES, MAX_CI_RETRIES=$MAX_CI_RETRIES, MAX_PR_RETRIES=$MAX_PR_RETRIES)."
+
+if (( MAX_CYCLES > 0 )); then
+  bash "$SCRIPT_ROOT/scripts/ci/check.sh" preflight
+fi
 
 for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
   echo "=========================================="
@@ -323,10 +360,15 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
     # Volta para main limpa antes de rodar o revisor
     ensure_clean_main
 
+    if [[ "$(get_pr_head "$PR_NUMBER")" != "$VERIFIED_CI_HEAD" ]]; then
+      echo "[PARADA] O PR #$PR_NUMBER mudou após o CI local. Execute a verificação no novo commit."
+      exit 1
+    fi
+
     REV_LOG="$LOG_DIR/cycle-${cycle}-reviewer-pr-${PR_NUMBER}-attempt-${review_attempt}.log"
     REV_EXIT=0
     run_agent "reviewer" \
-      "Read docs/agent-reviewer.md and carry out the review for PR #$PR_NUMBER. Stop all background tasks and exit immediately after posting the review/merge." \
+      "Read $SCRIPT_ROOT/docs/agent-reviewer.md and carry out the review for PR #$PR_NUMBER. The orchestrator ran the full local Linux CI successfully for commit $VERIFIED_CI_HEAD. Follow the local CI instructions and use that SHA as the merge guard. Stop all background tasks and exit immediately after posting the review/merge." \
       "$REV_LOG" \
       "$REVIEWER_TIMEOUT" || REV_EXIT=$?
 
