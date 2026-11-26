@@ -2318,6 +2318,38 @@
     <value>Returns {0}</value>
     <comment>Return value node under a function's Parameters folder in Object Explorer. {0} is the SQL return type (OE-002, OQ-010).</comment>
   </data>
+  <data name="ObjectExplorerFilegroups" xml:space="preserve">
+    <value>Filegroups</value>
+    <comment>Filegroups folder under database Storage in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerPartitionSchemes" xml:space="preserve">
+    <value>Partition Schemes</value>
+    <comment>Partition Schemes folder under database Storage in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerPartitionFunctions" xml:space="preserve">
+    <value>Partition Functions</value>
+    <comment>Partition Functions folder under database Storage in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerUsers" xml:space="preserve">
+    <value>Users</value>
+    <comment>Users folder under database Security in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerRoles" xml:space="preserve">
+    <value>Roles</value>
+    <comment>Roles folder under database Security in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerDatabaseRoles" xml:space="preserve">
+    <value>Database Roles</value>
+    <comment>Database Roles folder under database Security Roles in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerApplicationRoles" xml:space="preserve">
+    <value>Application Roles</value>
+    <comment>Application Roles folder under database Security Roles in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerSchemas" xml:space="preserve">
+    <value>Schemas</value>
+    <comment>Schemas folder under database Security in Object Explorer (OE-002).</comment>
+  </data>
   <data name="ObjectExplorerMinimumVersionBanner" xml:space="preserve">
     <value>This server version is older than the minimum supported (14.0); some features may not work.</value>
     <comment>Warning banner shown at the top of Object Explorer when connected to a SQL Server engine older than 14.0 (OE-002).</comment>

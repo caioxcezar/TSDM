@@ -327,6 +327,83 @@ public sealed class ObjectExplorerSession : IServerSession
         SELECT OBJECT_DEFINITION(@id);
         """;
 
+    internal const string SynonymsSql = """
+        SELECT s.name,
+               sn.name,
+               sn.object_id,
+               sn.create_date
+        FROM sys.synonyms AS sn
+        JOIN sys.schemas AS s ON s.schema_id = sn.schema_id;
+        """;
+
+    internal const string FilegroupsSql = """
+        SELECT name,
+               data_space_id
+        FROM sys.filegroups;
+        """;
+
+    internal const string PartitionSchemesSql = """
+        SELECT name,
+               data_space_id
+        FROM sys.partition_schemes;
+        """;
+
+    internal const string PartitionFunctionsSql = """
+        SELECT name,
+               function_id
+        FROM sys.partition_functions;
+        """;
+
+    internal const string DatabaseUsersSql = """
+        SELECT p.name,
+               p.principal_id,
+               p.type,
+               CAST(CASE
+                   WHEN p.principal_id = 1 THEN 1
+                   WHEN EXISTS (
+                       SELECT 1
+                       FROM sys.database_permissions AS perm
+                       WHERE perm.grantee_principal_id = p.principal_id
+                         AND perm.class = 0
+                         AND perm.type = 'CO'
+                         AND perm.state IN ('G', 'W')
+                   )
+                   AND NOT EXISTS (
+                       SELECT 1
+                       FROM sys.database_permissions AS perm
+                       WHERE perm.grantee_principal_id = p.principal_id
+                         AND perm.class = 0
+                         AND perm.type = 'CO'
+                         AND perm.state = 'D'
+                   ) THEN 1
+                   ELSE 0
+               END AS bit)
+        FROM sys.database_principals AS p
+        WHERE p.type IN ('S', 'U', 'G', 'E', 'X', 'C', 'K');
+        """;
+
+    internal const string DatabaseRolesSql = """
+        SELECT name,
+               principal_id,
+               is_fixed_role
+        FROM sys.database_principals
+        WHERE type = 'R';
+        """;
+
+    internal const string ApplicationRolesSql = """
+        SELECT name,
+               principal_id
+        FROM sys.database_principals
+        WHERE type = 'A';
+        """;
+
+    internal const string SchemasSql = """
+        SELECT name,
+               schema_id,
+               principal_id
+        FROM sys.schemas;
+        """;
+
     private readonly Func<CancellationToken, Task<SqlConnection>> _openPooled;
     private readonly Func<CancellationToken, Task<SqlConnection>> _openQuery;
     private string? _pooledConnectionString;
@@ -542,6 +619,77 @@ public sealed class ObjectExplorerSession : IServerSession
                 onChild,
                 cancellationToken),
             ObjectExplorerFolderKind.Parameters => LoadParametersAsync(node, onChild, cancellationToken),
+            ObjectExplorerFolderKind.Synonyms => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                SynonymsSql,
+                ReadSynonymEntry,
+                ObjectExplorerDatabaseSecuritySynonymsStorage.CreateSynonymNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.Storage => EmitDatabaseStaticFoldersAsync(
+                node,
+                ObjectExplorerDatabaseSecuritySynonymsStorage.CreateStorageChildFolders,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.Filegroups => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                FilegroupsSql,
+                ReadFilegroupEntry,
+                ObjectExplorerDatabaseSecuritySynonymsStorage.CreateFilegroupNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.PartitionSchemes => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                PartitionSchemesSql,
+                ReadPartitionSchemeEntry,
+                ObjectExplorerDatabaseSecuritySynonymsStorage.CreatePartitionSchemeNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.PartitionFunctions => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                PartitionFunctionsSql,
+                ReadPartitionFunctionEntry,
+                ObjectExplorerDatabaseSecuritySynonymsStorage.CreatePartitionFunctionNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.DatabaseSecurity => EmitDatabaseStaticFoldersAsync(
+                node,
+                ObjectExplorerDatabaseSecuritySynonymsStorage.CreateDatabaseSecurityChildFolders,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.Users => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                DatabaseUsersSql,
+                ReadDatabaseUserEntry,
+                ObjectExplorerDatabaseSecuritySynonymsStorage.CreateUserNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.Roles => EmitDatabaseStaticFoldersAsync(
+                node,
+                ObjectExplorerDatabaseSecuritySynonymsStorage.CreateRolesChildFolders,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.DatabaseRoles => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                DatabaseRolesSql,
+                ReadDatabaseRoleEntry,
+                ObjectExplorerDatabaseSecuritySynonymsStorage.CreateDatabaseRoleNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.ApplicationRoles => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                ApplicationRolesSql,
+                ReadApplicationRoleEntry,
+                ObjectExplorerDatabaseSecuritySynonymsStorage.CreateApplicationRoleNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.Schemas => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                SchemasSql,
+                ReadSchemaEntry,
+                ObjectExplorerDatabaseSecuritySynonymsStorage.CreateSchemaNodes,
+                onChild,
+                cancellationToken),
             _ => Task.CompletedTask
         };
     }
@@ -733,6 +881,44 @@ public sealed class ObjectExplorerSession : IServerSession
         IsTypedXml: !reader.IsDBNull(7) && Convert.ToBoolean(reader.GetValue(7), CultureInfo.InvariantCulture),
         IsOutput: !reader.IsDBNull(8) && Convert.ToBoolean(reader.GetValue(8), CultureInfo.InvariantCulture),
         HasDefaultValue: !reader.IsDBNull(9) && Convert.ToBoolean(reader.GetValue(9), CultureInfo.InvariantCulture));
+
+    private static SynonymCatalogEntry ReadSynonymEntry(SqlDataReader reader) => new(
+        SchemaName: ReadString(reader, 0),
+        Name: ReadString(reader, 1),
+        ObjectId: reader.IsDBNull(2) ? 0 : Convert.ToInt32(reader.GetValue(2), CultureInfo.InvariantCulture),
+        CreateDate: reader.IsDBNull(3) ? default : Convert.ToDateTime(reader.GetValue(3), CultureInfo.InvariantCulture));
+
+    private static FilegroupCatalogEntry ReadFilegroupEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        DataSpaceId: reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture));
+
+    private static PartitionSchemeCatalogEntry ReadPartitionSchemeEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        DataSpaceId: reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture));
+
+    private static PartitionFunctionCatalogEntry ReadPartitionFunctionEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        FunctionId: reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture));
+
+    private static DatabaseUserCatalogEntry ReadDatabaseUserEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        PrincipalId: reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture),
+        Type: ReadString(reader, 2).Trim(),
+        HasConnect: !reader.IsDBNull(3) && Convert.ToBoolean(reader.GetValue(3), CultureInfo.InvariantCulture));
+
+    private static DatabaseRoleCatalogEntry ReadDatabaseRoleEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        PrincipalId: reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture),
+        IsFixedRole: !reader.IsDBNull(2) && Convert.ToBoolean(reader.GetValue(2), CultureInfo.InvariantCulture));
+
+    private static ApplicationRoleCatalogEntry ReadApplicationRoleEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        PrincipalId: reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture));
+
+    private static SchemaCatalogEntry ReadSchemaEntry(SqlDataReader reader) => new(
+        Name: ReadString(reader, 0),
+        SchemaId: reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture),
+        PrincipalId: reader.IsDBNull(2) ? 0 : Convert.ToInt32(reader.GetValue(2), CultureInfo.InvariantCulture));
 
     private static Task EmitDatabaseStaticFoldersAsync(
         ObjectExplorerNode node,

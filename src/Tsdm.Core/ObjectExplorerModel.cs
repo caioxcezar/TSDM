@@ -128,7 +128,15 @@ public enum ObjectExplorerFolderKind
     Parameters,
     DatabaseTriggers,
     Types,
-    Sequences
+    Sequences,
+    Filegroups,
+    PartitionSchemes,
+    PartitionFunctions,
+    Users,
+    Roles,
+    DatabaseRoles,
+    ApplicationRoles,
+    Schemas
 }
 
 /// <summary>One node in the Object Explorer tree (OE-001, OE-002).</summary>
