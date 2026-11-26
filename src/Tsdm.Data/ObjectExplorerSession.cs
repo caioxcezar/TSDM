@@ -223,6 +223,38 @@ public sealed class ObjectExplorerSession : IServerSession
         SELECT name, type FROM sys.default_constraints WHERE parent_object_id = @id;
         """;
 
+    internal const string TableTriggersSql = """
+        SELECT name,
+               object_id,
+               is_disabled
+        FROM sys.triggers
+        WHERE parent_class = 1
+          AND parent_id = @id;
+        """;
+
+    internal const string TableIndexesSql = """
+        SELECT name,
+               index_id,
+               type,
+               type_desc,
+               is_unique,
+               is_primary_key,
+               is_unique_constraint,
+               is_disabled
+        FROM sys.indexes
+        WHERE object_id = @id
+          AND index_id > 0
+          AND is_hypothetical = 0
+          AND name IS NOT NULL;
+        """;
+
+    internal const string TableStatisticsSql = """
+        SELECT name,
+               stats_id
+        FROM sys.stats
+        WHERE object_id = @id;
+        """;
+
     internal const string ServerLoginsSql = """
         SELECT name,
                principal_id,
@@ -543,6 +575,18 @@ public sealed class ObjectExplorerSession : IServerSession
             ObjectExplorerFolderKind.Constraints =>
                 LoadObjectGroupAsync(node, ConstraintsSql, ReadNamedEntry, ObjectExplorerTableChildren.CreateNamedNodes,
                     onChild, cancellationToken),
+            ObjectExplorerFolderKind.Triggers when node.Parent?.FolderKind == ObjectExplorerFolderKind.Table =>
+                LoadObjectGroupAsync(node, TableTriggersSql, ReadTriggerEntry,
+                    entries => ObjectExplorerTableChildren.CreateTriggers(entries, node.DatabaseName, node.SchemaName),
+                    onChild, cancellationToken),
+            ObjectExplorerFolderKind.Indexes when node.Parent?.FolderKind == ObjectExplorerFolderKind.Table =>
+                LoadObjectGroupAsync(node, TableIndexesSql, ReadIndexEntry,
+                    entries => ObjectExplorerTableChildren.CreateIndexes(entries, node.DatabaseName, node.SchemaName),
+                    onChild, cancellationToken),
+            ObjectExplorerFolderKind.Statistics when node.Parent?.FolderKind == ObjectExplorerFolderKind.Table =>
+                LoadObjectGroupAsync(node, TableStatisticsSql, ReadStatisticsEntry,
+                    entries => ObjectExplorerTableChildren.CreateStatistics(entries, node.DatabaseName, node.SchemaName),
+                    onChild, cancellationToken),
             ObjectExplorerFolderKind.Security => EmitStaticDescriptorsAsync(
                 ObjectExplorerServerSecurity.CreateSecurityChildFolders(),
                 onChild,
@@ -775,6 +819,25 @@ public sealed class ObjectExplorerSession : IServerSession
             "D" => ObjectExplorerNodeKind.DefaultConstraint,
             _ => throw new InvalidOperationException("Unexpected table constraint type.")
         });
+
+    private static TriggerCatalogEntry ReadTriggerEntry(SqlDataReader reader) => new(
+        reader.GetString(0),
+        reader.GetInt32(1),
+        reader.GetBoolean(2));
+
+    private static IndexCatalogEntry ReadIndexEntry(SqlDataReader reader) => new(
+        reader.GetString(0),
+        reader.GetInt32(1),
+        reader.GetByte(2),
+        reader.IsDBNull(3) ? string.Empty : reader.GetString(3),
+        reader.GetBoolean(4),
+        reader.GetBoolean(5),
+        reader.GetBoolean(6),
+        reader.GetBoolean(7));
+
+    private static StatisticsCatalogEntry ReadStatisticsEntry(SqlDataReader reader) => new(
+        reader.GetString(0),
+        reader.GetInt32(1));
 
     private async Task<List<TEntry>> ReadDatabaseScopedEntriesAsync<TEntry>(
         string databaseName,

@@ -1483,6 +1483,151 @@ public class ObjectExplorerTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task OE002_5_TableNodeShowsSixChildFoldersAndLoadsTriggersIndexesStatistics()
+    {
+        var databases = new[]
+        {
+            new DatabaseCatalogEntry("Sales", 5, "ONLINE", IsReadOnly: false, "MULTI_USER", null)
+        };
+        var tables = new[]
+        {
+            new TableCatalogEntry("dbo", "Customer", 101, IsMsShipped: false),
+            new TableCatalogEntry("dbo", "Order", 102, IsMsShipped: false)
+        };
+        var triggers = new Dictionary<int, TriggerCatalogEntry[]>
+        {
+            [101] = [],
+            [102] =
+            [
+                new TriggerCatalogEntry("TR_Order_Update", 202, IsDisabled: true),
+                new TriggerCatalogEntry("TR_Order_Insert", 201, IsDisabled: false)
+            ]
+        };
+        var indexes = new Dictionary<int, IndexCatalogEntry[]>
+        {
+            [102] =
+            [
+                new IndexCatalogEntry("UQ_Order_Number", 2, 2, "NONCLUSTERED", IsUnique: true, IsPrimaryKey: false, IsUniqueConstraint: true, IsDisabled: false),
+                new IndexCatalogEntry("PK_Order", 1, 1, "CLUSTERED", IsUnique: true, IsPrimaryKey: true, IsUniqueConstraint: false, IsDisabled: false),
+                new IndexCatalogEntry("IX_Order_CustomerId", 3, 2, "NONCLUSTERED", IsUnique: false, IsPrimaryKey: false, IsUniqueConstraint: false, IsDisabled: false),
+                new IndexCatalogEntry("IX_Order_Legacy", 4, 2, "NONCLUSTERED", IsUnique: false, IsPrimaryKey: false, IsUniqueConstraint: false, IsDisabled: true),
+                new IndexCatalogEntry("NCCI_Order", 5, 6, "NONCLUSTERED COLUMNSTORE", IsUnique: false, IsPrimaryKey: false, IsUniqueConstraint: false, IsDisabled: false)
+            ]
+        };
+        var statistics = new Dictionary<int, StatisticsCatalogEntry[]>
+        {
+            [102] =
+            [
+                new StatisticsCatalogEntry("ST_Order_Total", 3),
+                new StatisticsCatalogEntry("_WA_Sys_00000002_00000066", 2),
+                new StatisticsCatalogEntry("PK_Order", 1)
+            ]
+        };
+
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                new DatabasesCatalogSession(
+                    profile,
+                    "16.0.4135",
+                    databases,
+                    tables: tables,
+                    triggers: triggers,
+                    indexes: indexes,
+                    statistics: statistics))
+        };
+        window.Show();
+        try
+        {
+            Update(window);
+            await ConnectViaButton(window, FindButton(window, "ObjectExplorerConnect"), "srv01", "sa", "secret");
+            var tree = FindTree(window);
+            var root = Assert.Single(window.Explorer.Roots);
+            await window.Explorer.ExpandNodeAsync(root.Children[0]);
+            var sales = Assert.Single(root.Children[0].Children, child => child.DatabaseName == "Sales");
+            await window.Explorer.ExpandNodeAsync(sales);
+            var tablesFolder = Assert.Single(sales.Children, child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+            await window.Explorer.ExpandNodeAsync(tablesFolder);
+
+            var orderTable = Assert.Single(tablesFolder.Children, child => child.Text == "dbo.Order");
+            await window.Explorer.ExpandNodeAsync(orderTable);
+            Assert.Equal(
+                ["Columns", "Keys", "Constraints", "Triggers", "Indexes", "Statistics"],
+                orderTable.Children.Select(child => child.Text));
+
+            var triggersFolder = orderTable.Children[3];
+            var indexesFolder = orderTable.Children[4];
+            var statisticsFolder = orderTable.Children[5];
+
+            await window.Explorer.ExpandNodeAsync(triggersFolder);
+            Assert.Equal(["TR_Order_Insert", "TR_Order_Update"], triggersFolder.Children.Select(child => child.Text));
+            Assert.Equal(["trigger", "trigger.disabled"], triggersFolder.Children.Select(child => child.IconKey));
+
+            await window.Explorer.ExpandNodeAsync(indexesFolder);
+            Assert.Equal(
+                [
+                    "IX_Order_CustomerId (Non-Unique, Non-Clustered)",
+                    "IX_Order_Legacy (Non-Unique, Non-Clustered)",
+                    "NCCI_Order (Non-Clustered, Columnstore)",
+                    "PK_Order (Clustered)",
+                    "UQ_Order_Number (Unique, Non-Clustered)"
+                ],
+                indexesFolder.Children.Select(child => child.Text));
+            Assert.Equal(
+                ["index", "index.disabled", "index.columnstore", "index.clustered", "index"],
+                indexesFolder.Children.Select(child => child.IconKey));
+
+            await window.Explorer.ExpandNodeAsync(statisticsFolder);
+            Assert.Equal(
+                ["PK_Order", "ST_Order_Total", "_WA_Sys_00000002_00000066"],
+                statisticsFolder.Children.Select(child => child.Text));
+            Assert.All(statisticsFolder.Children, child => Assert.Equal("statistics", child.IconKey));
+
+            // Empty Triggers folder removes its expander after first load (OE-002 §5).
+            var customerTable = Assert.Single(tablesFolder.Children, child => child.Text == "dbo.Customer");
+            await window.Explorer.ExpandNodeAsync(customerTable);
+            var customerTriggers = customerTable.Children[3];
+            Assert.True(customerTriggers.ShowExpander);
+            await window.Explorer.ExpandNodeAsync(customerTriggers);
+            Assert.Empty(customerTriggers.Children);
+            Assert.False(customerTriggers.ShowExpander);
+
+            Update(window);
+            Assert.NotNull(FindTreeItem(tree, triggersFolder.Children[0]));
+            Assert.NotNull(FindTreeItem(tree, indexesFolder.Children[3]));
+            Assert.NotNull(FindTreeItem(tree, statisticsFolder.Children[2]));
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                Directory.CreateDirectory(captureDir);
+                window.Width = 960;
+                window.Height = 820;
+                var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+                if (host.Factory?.FindDockable(host.Layout!, item => item.Id == "explorerDock") is ToolDock explorerDock)
+                    explorerDock.Proportion = 0.52;
+                foreach (var (variant, fileName) in new[]
+                         {
+                             (ThemeVariant.Light, "O-06-light.png"),
+                             (ThemeVariant.Dark, "O-06-dark.png")
+                         })
+                {
+                    window.RequestedThemeVariant = variant;
+                    Update(window);
+                    Update(window);
+                    using var bitmap = new RenderTargetBitmap(new PixelSize(960, 820), new Vector(96, 96));
+                    bitmap.Render(window);
+                    bitmap.Save(Path.Combine(captureDir, fileName), new PngBitmapEncoderOptions());
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static Task ConnectViaButton(MainWindow window, Button button, string server, string login, string password) =>
         ConnectViaCommand(window, () => PressButton(window, button), server, login, password);
 
@@ -1831,6 +1976,9 @@ public class ObjectExplorerTests
         private readonly DatabaseRoleCatalogEntry[] _databaseRoles;
         private readonly ApplicationRoleCatalogEntry[] _applicationRoles;
         private readonly SchemaCatalogEntry[] _schemas;
+        private readonly Dictionary<int, TriggerCatalogEntry[]> _triggers;
+        private readonly Dictionary<int, IndexCatalogEntry[]> _indexes;
+        private readonly Dictionary<int, StatisticsCatalogEntry[]> _statistics;
         private readonly HashSet<string> _inaccessible;
         private int _nextSpid = 81;
 
@@ -1854,7 +2002,10 @@ public class ObjectExplorerTests
             DatabaseUserCatalogEntry[]? users = null,
             DatabaseRoleCatalogEntry[]? databaseRoles = null,
             ApplicationRoleCatalogEntry[]? applicationRoles = null,
-            SchemaCatalogEntry[]? schemas = null)
+            SchemaCatalogEntry[]? schemas = null,
+            Dictionary<int, TriggerCatalogEntry[]>? triggers = null,
+            Dictionary<int, IndexCatalogEntry[]>? indexes = null,
+            Dictionary<int, StatisticsCatalogEntry[]>? statistics = null)
         {
             Profile = profile;
             Facts = new ServerFacts(profile.Server, version, profile.Login, Database: "master");
@@ -1875,6 +2026,9 @@ public class ObjectExplorerTests
             _databaseRoles = databaseRoles ?? [];
             _applicationRoles = applicationRoles ?? [];
             _schemas = schemas ?? [];
+            _triggers = triggers ?? [];
+            _indexes = indexes ?? [];
+            _statistics = statistics ?? [];
             _inaccessible = new HashSet<string>(inaccessibleDatabases ?? [], StringComparer.OrdinalIgnoreCase);
         }
 
@@ -1923,6 +2077,15 @@ public class ObjectExplorerTests
                     ObjectExplorerTablesAndViews.CreateTableChildFolders(db, node.SchemaName, node.ObjectName, node.ObjectId),
                 ObjectExplorerFolderKind.View when !string.IsNullOrEmpty(db) =>
                     ObjectExplorerTablesAndViews.CreateViewChildFolders(db, node.SchemaName, node.ObjectName, node.ObjectId),
+                ObjectExplorerFolderKind.Triggers when node.Parent?.FolderKind == ObjectExplorerFolderKind.Table
+                    && node.ObjectId is { } triggerTableId && _triggers.TryGetValue(triggerTableId, out var tableTriggers) =>
+                    ObjectExplorerTableChildren.CreateTriggers(tableTriggers, db, node.SchemaName).ToArray(),
+                ObjectExplorerFolderKind.Indexes when node.Parent?.FolderKind == ObjectExplorerFolderKind.Table
+                    && node.ObjectId is { } indexTableId && _indexes.TryGetValue(indexTableId, out var tableIndexes) =>
+                    ObjectExplorerTableChildren.CreateIndexes(tableIndexes, db, node.SchemaName).ToArray(),
+                ObjectExplorerFolderKind.Statistics when node.Parent?.FolderKind == ObjectExplorerFolderKind.Table
+                    && node.ObjectId is { } statsTableId && _statistics.TryGetValue(statsTableId, out var tableStats) =>
+                    ObjectExplorerTableChildren.CreateStatistics(tableStats, db, node.SchemaName).ToArray(),
                 ObjectExplorerFolderKind.Security => ObjectExplorerServerSecurity.CreateSecurityChildFolders(),
                 ObjectExplorerFolderKind.Logins => ObjectExplorerServerSecurity.CreateLoginNodes(_logins),
                 ObjectExplorerFolderKind.ServerRoles => ObjectExplorerServerSecurity.CreateServerRoleNodes(_serverRoles),
