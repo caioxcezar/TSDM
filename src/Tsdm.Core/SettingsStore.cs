@@ -21,6 +21,10 @@ public sealed class SettingsStore
         _file = Path.Combine(paths.Config, fileName);
     }
 
+    /// <summary>DLG-009 Generate Scripts Introduction "Do not show this page again" (default off).</summary>
+    public static readonly Setting<bool> GenerateScriptsSkipIntroduction =
+        new("generateScripts.skipIntroduction", false);
+
     public static readonly Setting<bool> InsertNewTabsToRight = new("environment.tabs.insertNewTabsToRight", false);
 
     /// <summary>DLG-010 Environment ▸ General "Items to show in Window menu" (default 10).</summary>
