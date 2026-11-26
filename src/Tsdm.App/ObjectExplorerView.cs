@@ -246,7 +246,6 @@ internal sealed class ObjectExplorerView : DockPanel
         scope.Register("DefaultAction", ExecuteDefaultAction, () => _model.SelectedNode != null);
         scope.Register("Rename", () => { }, () => _model.SelectedNode != null);
         scope.Register("Delete", () => { }, () => _model.SelectedNode != null);
-        scope.Register("NodeProperties", () => { }, () => _model.SelectedNode != null);
         SetValue(MainWindow.CommandScopeProperty, scope);
         SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.ObjectExplorer);
 
