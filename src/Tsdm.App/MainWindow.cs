@@ -85,7 +85,10 @@ public sealed class MainWindow : Window
 
     internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<IServerPropertiesSession>>>? OpenServerPropertiesSession { get; set; }
 
+    internal Func<ObjectExplorerNode, string, CancellationToken, Task<TaskDialogSession<IDatabasePropertiesSession>>>? OpenDatabasePropertiesSession { get; set; }
+
     private readonly Dictionary<ObjectExplorerNode, Window> _openServerPropertiesDialogs = [];
+    private readonly Dictionary<ObjectExplorerNode, Window> _openDatabasePropertiesDialogs = [];
 
     internal Func<FilterSettingsDialog, Task<ObjectExplorerFolderFilter?>>? ShowFilterSettingsDialog { get; set; }
 
@@ -1883,6 +1886,56 @@ public sealed class MainWindow : Window
                 dialog.Closed += (_, _) => _openServerPropertiesDialogs.Remove(serverRoot);
                 dialog.Show(this);
                 return;
+            }
+
+            if (node.FolderKind == ObjectExplorerFolderKind.Database &&
+                node.ServerRoot.Connection is { } dbServerConnection)
+            {
+                var databaseName = !string.IsNullOrWhiteSpace(node.DatabaseName)
+                    ? node.DatabaseName
+                    : !string.IsNullOrWhiteSpace(node.ObjectName)
+                        ? node.ObjectName
+                        : node.BaseText;
+                if (!string.IsNullOrWhiteSpace(databaseName))
+                {
+                    if (_openDatabasePropertiesDialogs.TryGetValue(node, out var existingDb) && existingDb.IsVisible)
+                    {
+                        existingDb.Activate();
+                        return;
+                    }
+
+                    var serverRoot = node.ServerRoot;
+                    var facts = dbServerConnection.Facts;
+                    var serverName = !string.IsNullOrWhiteSpace(facts.Server) ? facts.Server : serverRoot.BaseText;
+                    var dialog = DatabasePropertiesDialog.Create(
+                        language,
+                        serverName,
+                        facts.Login,
+                        databaseName,
+                        openSession: token =>
+                        {
+                            if (OpenDatabasePropertiesSession is { } customOpen)
+                                return customOpen(node, databaseName, token);
+                            if (dbServerConnection is IServerSession serverSession)
+                                return serverSession.OpenDatabasePropertiesSessionAsync(databaseName, token);
+                            throw new NotSupportedException(language["NewQueryConnectError"]);
+                        },
+                        optionsSettings,
+                        onApplied: () => _ = Explorer.RefreshAndSelectDatabaseAsync(serverRoot, databaseName));
+
+                    dialog.OpenScriptInQueryWindow = async (sql, token) =>
+                    {
+                        IQuerySession? session = null;
+                        if (dbServerConnection is IServerSession serverSession)
+                            session = await serverSession.OpenQuerySessionAsync(token);
+                        await OpenScriptQueryAsync(sql, session);
+                    };
+
+                    _openDatabasePropertiesDialogs[node] = dialog;
+                    dialog.Closed += (_, _) => _openDatabasePropertiesDialogs.Remove(node);
+                    dialog.Show(this);
+                    return;
+                }
             }
 
             var fallbackDialog = ObjectPropertiesDialog.Create(language, node, optionsSettings);

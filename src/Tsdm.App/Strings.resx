@@ -5314,4 +5314,168 @@
     <value>Server permissions will be available in a future update.</value>
     <comment>Placeholder shown on the Server Properties Permissions page before D-08 lands.</comment>
   </data>
+  <data name="DatabasePropertiesTitleFormat" xml:space="preserve">
+    <value>Database Properties - {0}</value>
+    <comment>Title bar format for the Database Properties task dialog (DLG-004 §4). {0} is the database name.</comment>
+  </data>
+  <data name="DatabasePropertiesPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>General page title in the Database Properties dialog (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesPageFiles" xml:space="preserve">
+    <value>Files</value>
+    <comment>Files page title in the Database Properties dialog (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesPageFilegroups" xml:space="preserve">
+    <value>Filegroups</value>
+    <comment>Filegroups page title in the Database Properties dialog (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesPageOptions" xml:space="preserve">
+    <value>Options</value>
+    <comment>Options page title in the Database Properties dialog (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesPageChangeTracking" xml:space="preserve">
+    <value>Change Tracking</value>
+    <comment>Change Tracking page title in the Database Properties dialog (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesPagePermissions" xml:space="preserve">
+    <value>Permissions</value>
+    <comment>Permissions page title in the Database Properties dialog (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesPageExtendedProperties" xml:space="preserve">
+    <value>Extended Properties</value>
+    <comment>Extended Properties page title in the Database Properties dialog (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesCategoryBackup" xml:space="preserve">
+    <value>Backup</value>
+    <comment>Backup category on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesCategoryDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Database category on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesCategoryMaintenance" xml:space="preserve">
+    <value>Maintenance</value>
+    <comment>Maintenance category on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesBackupNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Displayed when a database has never had a full or log backup (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralLastBackup" xml:space="preserve">
+    <value>Last Database Backup</value>
+    <comment>Last Database Backup row label on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralLastBackupDescription" xml:space="preserve">
+    <value>Date and time of the most recent full database backup.</value>
+    <comment>Description for the Last Database Backup row (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralLastLogBackup" xml:space="preserve">
+    <value>Last Database Log Backup</value>
+    <comment>Last Database Log Backup row label on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralLastLogBackupDescription" xml:space="preserve">
+    <value>Date and time of the most recent transaction log backup.</value>
+    <comment>Description for the Last Database Log Backup row (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Name row label on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralNameDescription" xml:space="preserve">
+    <value>Name of the database.</value>
+    <comment>Description for the Name row on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralStatus" xml:space="preserve">
+    <value>Status</value>
+    <comment>Status row label on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralStatusDescription" xml:space="preserve">
+    <value>Current operational status of the database.</value>
+    <comment>Description for the Status row on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralOwner" xml:space="preserve">
+    <value>Owner</value>
+    <comment>Owner row label on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralOwnerDescription" xml:space="preserve">
+    <value>Login that owns the database. Change the owner on the Files page.</value>
+    <comment>Description for the Owner row on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralDateCreated" xml:space="preserve">
+    <value>Date Created</value>
+    <comment>Date Created row label on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralDateCreatedDescription" xml:space="preserve">
+    <value>Date and time when the database was created.</value>
+    <comment>Description for the Date Created row on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralSize" xml:space="preserve">
+    <value>Size</value>
+    <comment>Size row label on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralSizeDescription" xml:space="preserve">
+    <value>Total allocated size of all database files in megabytes.</value>
+    <comment>Description for the Size row on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralSpaceAvailable" xml:space="preserve">
+    <value>Space Available</value>
+    <comment>Space Available row label on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralSpaceAvailableDescription" xml:space="preserve">
+    <value>Unallocated space available within the database data files in megabytes.</value>
+    <comment>Description for the Space Available row on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralNumberOfUsers" xml:space="preserve">
+    <value>Number of Users</value>
+    <comment>Number of Users row label on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralNumberOfUsersDescription" xml:space="preserve">
+    <value>Number of active sessions connected to the database.</value>
+    <comment>Description for the Number of Users row on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralCollationName" xml:space="preserve">
+    <value>Collation Name</value>
+    <comment>Collation Name row label on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesGeneralCollationNameDescription" xml:space="preserve">
+    <value>Default collation of the database. Change the collation on the Options page.</value>
+    <comment>Description for the Collation Name row on the Database Properties General page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesColSize" xml:space="preserve">
+    <value>Size (MB)</value>
+    <comment>Size column header on the Database Properties Files page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesOfflineMessage" xml:space="preserve">
+    <value>Not available while the database is offline.</value>
+    <comment>Message shown on non-General Database Properties pages when the database is offline or inaccessible (DLG-004 §7.6).</comment>
+  </data>
+  <data name="DatabasePropertiesValidationEmptyOwner" xml:space="preserve">
+    <value>Specify a database owner.</value>
+    <comment>Validation message when the owner field is cleared on the Database Properties Files page (DLG-004 §5).</comment>
+  </data>
+  <data name="DatabasePropertiesValidationUseShrink" xml:space="preserve">
+    <value>File size cannot be smaller than the current size ({0} MB). Use Shrink to reduce a file's size.</value>
+    <comment>Validation message when shrinking an existing file on the Database Properties Files page (DLG-004 §5, †). {0} is the current size in MB.</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsPlaceholder" xml:space="preserve">
+    <value>Filegroup settings will be available in a future update.</value>
+    <comment>Placeholder shown on the Database Properties Filegroups page before D-11 lands.</comment>
+  </data>
+  <data name="DatabasePropertiesOptionsPlaceholder" xml:space="preserve">
+    <value>Database options will be available in a future update.</value>
+    <comment>Placeholder shown on the Database Properties Options page before D-10 lands.</comment>
+  </data>
+  <data name="DatabasePropertiesChangeTrackingPlaceholder" xml:space="preserve">
+    <value>Change tracking settings will be available in a future update.</value>
+    <comment>Placeholder shown on the Database Properties Change Tracking page before a future update lands.</comment>
+  </data>
+  <data name="DatabasePropertiesPermissionsPlaceholder" xml:space="preserve">
+    <value>Database permissions will be available in a future update.</value>
+    <comment>Placeholder shown on the Database Properties Permissions page before a future update lands.</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedPropertiesPlaceholder" xml:space="preserve">
+    <value>Extended properties will be available in a future update.</value>
+    <comment>Placeholder shown on the Database Properties Extended Properties page before D-11 lands.</comment>
+  </data>
 </root>

@@ -27,6 +27,12 @@ public interface IServerSession : IObjectExplorerConnection
     /// <summary>Opens a dedicated task dialog session for Server Properties (DLG-002 §7.1, DLG-003 §9).</summary>
     Task<TaskDialogSession<IServerPropertiesSession>> OpenServerPropertiesSessionAsync(CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Server Properties session is not supported by this session.");
+
+    /// <summary>Opens a dedicated task dialog session for Database Properties (DLG-002 §7.1, DLG-004 §9).</summary>
+    Task<TaskDialogSession<IDatabasePropertiesSession>> OpenDatabasePropertiesSessionAsync(
+        string databaseName,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Database Properties session is not supported by this session.");
 }
 
 public sealed class ObjectExplorerSession : IServerSession
@@ -1481,6 +1487,20 @@ public sealed class ObjectExplorerSession : IServerSession
         var raw = await OpenTaskSessionAsync(SqlServerPropertiesSession.CanAlterServerAsync, cancellationToken).ConfigureAwait(false);
         return new TaskDialogSession<IServerPropertiesSession>(
             new SqlServerPropertiesSession(raw.Connection),
+            raw.Facts,
+            raw.CanAlter);
+    }
+
+    public async Task<TaskDialogSession<IDatabasePropertiesSession>> OpenDatabasePropertiesSessionAsync(
+        string databaseName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        var raw = await OpenTaskSessionAsync(
+            (connection, token) => SqlDatabasePropertiesSession.CanAlterDatabaseAsync(connection, databaseName, token),
+            cancellationToken).ConfigureAwait(false);
+        return new TaskDialogSession<IDatabasePropertiesSession>(
+            new SqlDatabasePropertiesSession(raw.Connection, databaseName),
             raw.Facts,
             raw.CanAlter);
     }
