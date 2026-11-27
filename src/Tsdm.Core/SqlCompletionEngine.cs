@@ -70,7 +70,8 @@ public enum SqlCompletionContextKind
     TableSource,
     Procedure,
     Expression,
-    General
+    General,
+    AliasMembers
 }
 
 /// <summary>Result of evaluating completion candidates at a caret offset.</summary>
@@ -86,6 +87,23 @@ public sealed record SqlCompletionResult(
         new(SqlCompletionContextKind.None, caretOffset, 0, string.Empty, [], -1);
 
     public bool HasItems => Items.Count > 0;
+
+    public SqlCompletionItem? GetUniquePrefixMatch()
+    {
+        if (FilterText.Length == 0)
+            return null;
+
+        SqlCompletionItem? match = null;
+        foreach (var item in Items)
+        {
+            if (!item.Label.StartsWith(FilterText, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (match != null)
+                return null;
+            match = item;
+        }
+        return match;
+    }
 }
 
 /// <summary>Pure T-SQL completion engine combining lexical context, <see cref="SqlVocabulary"/>,
@@ -129,6 +147,16 @@ public static class SqlCompletionEngine
     private static readonly HashSet<string> ProcedureIntroducers = new(StringComparer.OrdinalIgnoreCase)
     {
         "EXEC", "EXECUTE"
+    };
+
+    private static readonly HashSet<string> SourceListTerminators = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "WHERE", "GROUP", "HAVING", "ORDER", "OPTION", "FOR", "OFFSET", "OUTPUT", "SET", "WHEN"
+    };
+
+    private static readonly HashSet<string> SetOperators = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "UNION", "EXCEPT", "INTERSECT"
     };
 
     private static readonly HashSet<string> ExpressionIntroducers = new(StringComparer.OrdinalIgnoreCase)
@@ -202,7 +230,7 @@ public static class SqlCompletionEngine
         if (isNumericLiteral)
             return SqlCompletionResult.Empty(caretOffset);
 
-        var batchStart = FindCurrentBatchStart(scriptText, caretOffset, batchSeparator);
+        var (batchStart, batchEnd) = FindCurrentBatch(scriptText, replaceStart, batchSeparator);
         var batchPrefix = scriptText[batchStart..replaceStart];
         var tokens = TokenizeForCompletion(batchPrefix);
 
@@ -221,7 +249,20 @@ public static class SqlCompletionEngine
         List<SqlCompletionItem> candidates = [];
         SqlCompletionContextKind contextKind;
 
-        if (dotChain.Count > 0)
+        if (dotChain.Count == 1 && clause != ClauseKind.Procedure &&
+            (clause != ClauseKind.TableSource || afterObjectInTableSource) &&
+            FindAliasSource(tokens, tokensBeforeChain, scriptText[replaceStart..batchEnd], dotChain[0], vocabulary)
+                is { } source)
+        {
+            var database = source.Database == null ? effectiveDb : ResolveDatabaseMetadata(source.Database, snapshot, effectiveDb);
+            if (database != null)
+            {
+                foreach (var column in database.GetColumns(source.Name, source.Schema))
+                    AddColumnItem(column, vocabulary, candidates);
+            }
+            contextKind = SqlCompletionContextKind.AliasMembers;
+        }
+        else if (dotChain.Count > 0)
         {
             contextKind = PopulateDotQualifiedCandidates(
                 dotChain,
@@ -256,6 +297,118 @@ public static class SqlCompletionEngine
             filtered,
             filtered.Count > 0 ? 0 : -1);
     }
+
+    private readonly record struct TableSource(string Name, string? Schema, string? Database);
+
+    private static TableSource? FindAliasSource(
+        List<LexToken> tokens,
+        int qualifierIndex,
+        string remainingBatch,
+        string qualifier,
+        SqlVocabulary vocabulary)
+    {
+        // A SELECT list can reference an alias declared later in the statement's FROM clause.
+        var queryStart = FindQueryStart(tokens, qualifierIndex);
+        if (queryStart < 0)
+            return null;
+
+        tokens.AddRange(TokenizeForCompletion(remainingBatch));
+        var depth = 0;
+        var inSourceList = false;
+        for (var i = queryStart + 1; i < tokens.Count; i++)
+        {
+            var token = tokens[i];
+            if (token.Kind == LexTokenKind.OpenParen)
+                depth++;
+            else if (token.Kind == LexTokenKind.CloseParen)
+                depth--;
+            if (depth < 0)
+                break;
+            if (depth != 0)
+                continue;
+
+            if (IsQueryBoundary(token))
+                break;
+
+            if (token.Kind == LexTokenKind.Word && SourceListTerminators.Contains(token.UnquotedText))
+                inSourceList = false;
+
+            if (IsWord(token, "FROM") || IsWord(token, "JOIN") || IsWord(token, "APPLY") ||
+                (inSourceList && token.Kind == LexTokenKind.Comma))
+            {
+                inSourceList = true;
+                if (ReadAliasedTableSource(tokens, i + 1, qualifier, vocabulary) is { } source)
+                    return source;
+            }
+        }
+        return null;
+    }
+
+    private static int FindQueryStart(List<LexToken> tokens, int before)
+    {
+        var depth = 0;
+        for (var i = before - 1; i >= 0; i--)
+        {
+            var token = tokens[i];
+            if (token.Kind == LexTokenKind.CloseParen)
+                depth++;
+            else if (token.Kind == LexTokenKind.OpenParen && depth > 0)
+                depth--;
+            else if (depth == 0)
+            {
+                if (IsWord(token, "SELECT") || IsWord(token, "UPDATE") || IsWord(token, "DELETE"))
+                    return i;
+                if (IsQueryBoundary(token))
+                    break;
+            }
+        }
+        return -1;
+    }
+
+    private static bool IsQueryBoundary(LexToken token) =>
+        token.Kind == LexTokenKind.Semicolon ||
+        (token.Kind == LexTokenKind.Word &&
+         (SetOperators.Contains(token.UnquotedText) ||
+          // SET continues UPDATE and WITH can introduce a table hint.
+          (StatementStarters.Contains(token.UnquotedText) && !IsWord(token, "SET") && !IsWord(token, "WITH"))));
+
+    private static TableSource? ReadAliasedTableSource(
+        List<LexToken> tokens,
+        int index,
+        string qualifier,
+        SqlVocabulary vocabulary)
+    {
+        if (index >= tokens.Count || !IsSourceIdentifier(tokens[index], vocabulary))
+            return null;
+
+        var name = tokens[index++].UnquotedText;
+        string? schema = null;
+        string? database = null;
+        while (index + 1 < tokens.Count && tokens[index].Kind == LexTokenKind.Dot &&
+               IsSourceIdentifier(tokens[index + 1], vocabulary))
+        {
+            if (database != null)
+                return null;
+            database = schema;
+            schema = name;
+            name = tokens[index + 1].UnquotedText;
+            index += 2;
+        }
+
+        if (index < tokens.Count && IsWord(tokens[index], "AS"))
+            index++;
+        if (index < tokens.Count && IsSourceIdentifier(tokens[index], vocabulary) &&
+            string.Equals(tokens[index].UnquotedText, qualifier, StringComparison.OrdinalIgnoreCase))
+            return new TableSource(name, schema, database);
+        return null;
+    }
+
+    private static bool IsWord(LexToken token, string word) =>
+        token.Kind == LexTokenKind.Word && string.Equals(token.UnquotedText, word, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSourceIdentifier(LexToken token, SqlVocabulary vocabulary) =>
+        token.Kind == LexTokenKind.QuotedIdentifier ||
+        (token.Kind == LexTokenKind.Word && !vocabulary.IsKeyword(token.UnquotedText));
 
     private static SqlCompletionContextKind PopulateDotQualifiedCandidates(
         List<string> dotChain,
@@ -851,24 +1004,20 @@ public static class SqlCompletionEngine
         return false;
     }
 
-    private static int FindCurrentBatchStart(string scriptText, int caretOffset, string batchSeparator)
+    private static (int Start, int End) FindCurrentBatch(string scriptText, int offset, string batchSeparator)
     {
-        if (string.IsNullOrEmpty(scriptText) || caretOffset <= 0)
-            return 0;
-
         var batches = BatchSplitter.Split(
             scriptText,
             string.IsNullOrWhiteSpace(batchSeparator) ? BatchSplitter.DefaultSeparator : batchSeparator);
 
-        var start = 0;
         foreach (var batch in batches)
         {
-            if (batch.Start <= caretOffset)
-                start = batch.Start;
-            else
+            if (batch.Start > offset)
                 break;
+            if (offset <= batch.Start + batch.Length)
+                return (batch.Start, batch.Start + batch.Length);
         }
-        return start;
+        return (offset, offset);
     }
 
     private static bool IsInsideCommentOrString(string text, int caretOffset)

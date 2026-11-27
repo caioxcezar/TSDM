@@ -154,6 +154,56 @@ public class SqlCompletionEngineTests
         Assert.All(result.Items, i => Assert.Equal("column", i.IconKey));
     }
 
+    [Theory]
+    [InlineData("SELECT * FROM dbo.Customers c WHERE c.|", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM Sales.dbo.Customers AS C", "CustomerId", "Name")]
+    [InlineData("SELECT [customer alias].| FROM [dbo].[Customers] AS [customer alias]", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Orders o JOIN dbo.Customers c ON o.OrderId = c.CustomerId", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Orders o WITH (NOLOCK) JOIN dbo.Customers c ON o.OrderId = c.CustomerId", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Orders o, dbo.Customers c", "CustomerId", "Name")]
+    [InlineData("SELECT dbo.| FROM dbo.Customers AS dbo", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM dbo.Orders c)", "CustomerId", "Name")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT c.| FROM dbo.Orders c)", "OrderId")]
+    public void QE004_02_AliasDot_ListsColumnsOfItsSource(string markedSql, params string[] columns)
+    {
+        var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
+        var result = SqlCompletionEngine.Complete(markedSql.Remove(offset, 1), offset, CreateSampleSnapshot());
+
+        Assert.Equal(SqlCompletionContextKind.AliasMembers, result.ContextKind);
+        Assert.Equal(columns, result.Items.Select(i => i.Label).ToArray());
+        Assert.All(result.Items, i => Assert.Equal(SqlCompletionItemKind.Column, i.Kind));
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM dbo.Customers c; SELECT c.| ")]
+    [InlineData("SELECT * FROM dbo.Customers c\nGO\nSELECT c.|")]
+    [InlineData("SELECT c.|; SELECT * FROM dbo.Customers c")]
+    [InlineData("SELECT c.|\nGO\nSELECT * FROM dbo.Customers c")]
+    [InlineData("SELECT c.| UNION ALL SELECT 1 FROM dbo.Customers c")]
+    [InlineData("SELECT c.| FROM dbo.Orders WHERE EXISTS (SELECT 1 FROM dbo.Customers c)")]
+    [InlineData("SELECT c.| /* FROM dbo.Customers c */")]
+    public void QE004_02_AliasesDoNotLeakAcrossQueryBoundaries(string markedSql)
+    {
+        var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
+        var result = SqlCompletionEngine.Complete(markedSql.Remove(offset, 1), offset, CreateSampleSnapshot());
+
+        Assert.Empty(result.Items);
+    }
+
+    [Theory]
+    [InlineData("cUsT", "Customers")]
+    [InlineData("omers", null)]
+    [InlineData("Order", null)]
+    [InlineData("", null)]
+    public void QE004_04_CompleteWordRequiresExactlyOnePrefixMatch(string prefix, string? expected)
+    {
+        var sql = $"SELECT * FROM dbo.{prefix}";
+        var result = SqlCompletionEngine.Complete(sql, sql.Length, CreateSampleSnapshot());
+
+        Assert.NotEmpty(result.Items);
+        Assert.Equal(expected, result.GetUniquePrefixMatch()?.Label);
+    }
+
     [Fact]
     public void QE004_FilterRanksExactThenPrefixThenContains_AndHonorsPolicy()
     {
@@ -252,7 +302,8 @@ public class SqlCompletionEngineTests
             [
                 new IntelliSenseColumn(10, 1, "CustomerId", 56, "int", 4, 10, 0, false),
                 new IntelliSenseColumn(10, 2, "Name", 231, "nvarchar", 100, 0, 0, false)
-            ]
+            ],
+            [11] = [new IntelliSenseColumn(11, 1, "OrderId", 56, "int", 4, 10, 0, false)]
         };
         var db = new IntelliSenseDatabaseMetadata(
             "Sales",

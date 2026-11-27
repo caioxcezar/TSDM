@@ -630,7 +630,15 @@ internal sealed class SqlEditor : TextEditor
         if (_completionPopup.IsOpen && !string.IsNullOrEmpty(e.Text) && e.Text.Length == 1 &&
             SqlCompletionPolicy.IsCommitCharacter(e.Text[0]))
         {
-            CommitCompletion();
+            // A typed qualifier can already be an alias even when the list highlights another name.
+            var extendsAlias = e.Text[0] == '.' && TextArea.Selection.IsEmpty &&
+                _activeCompletion is { FilterText.Length: > 0 } &&
+                CompletionProvider?.Invoke(Text.Insert(CaretOffset, "."), CaretOffset + 1).ContextKind ==
+                    SqlCompletionContextKind.AliasMembers;
+            if (extendsAlias)
+                DismissCompletion();
+            else
+                CommitCompletion();
         }
 
         EndTyping();
@@ -671,8 +679,8 @@ internal sealed class SqlEditor : TextEditor
         }
     }
 
-    /// <summary>Opens or refreshes the completion list at the current caret position (QE-004 §7).</summary>
-    internal bool TriggerCompletion(bool manual = false)
+    /// <summary>Shows the completion list or inserts a unique prefix match for Complete Word (QE-004 §7).</summary>
+    internal bool TriggerCompletion(bool completeWord = false)
     {
         if (!CanEdit || CompletionProvider == null || Document == null)
         {
@@ -688,6 +696,9 @@ internal sealed class SqlEditor : TextEditor
         }
 
         _activeCompletion = result;
+        if (completeWord && result.GetUniquePrefixMatch() is { } match)
+            return CommitCompletionItem(match);
+
         _completionPopup.Show(result, GetCaretVisualRect());
         return true;
     }
