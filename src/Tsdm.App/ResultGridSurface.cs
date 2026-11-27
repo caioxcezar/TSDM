@@ -416,8 +416,10 @@ internal sealed class ResultGridSurface : Control
         double horizontal = e.Delta.X;
         if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) && horizontal == 0)
             (vertical, horizontal) = (0, vertical);
+        int previousRow = _firstRow;
         SetOffsets(_firstRow - (int)Math.Round(vertical * WheelRows), _horizontalOffset - horizontal * WheelPixels);
-        e.Handled = true;
+        // At a grid's vertical scroll limit, let the Results pane scroll between sets.
+        e.Handled = horizontal != 0 || _firstRow != previousRow;
     }
 
     /// <summary>RS-001 §7 Selection 4: arrows, PageUp/PageDown, Home/End and Ctrl+Home/End
