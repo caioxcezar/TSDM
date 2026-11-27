@@ -255,9 +255,9 @@ public static class SqlCompletionEngine
                 is { } source)
         {
             var database = source.Database == null ? effectiveDb : ResolveDatabaseMetadata(source.Database, snapshot, effectiveDb);
-            if (database != null)
+            if (database != null && source.Name is { } name)
             {
-                foreach (var column in database.GetColumns(source.Name, source.Schema))
+                foreach (var column in database.GetColumns(name, source.Schema))
                     AddColumnItem(column, vocabulary, candidates);
             }
             contextKind = SqlCompletionContextKind.AliasMembers;
@@ -298,7 +298,15 @@ public static class SqlCompletionEngine
             filtered.Count > 0 ? 0 : -1);
     }
 
-    private readonly record struct TableSource(string Name, string? Schema, string? Database);
+    private readonly record struct TableSource(string? Name, string? Schema, string? Database);
+
+    private struct QueryScope(int outerLookupEnd)
+    {
+        public int Start = -1;
+        public int CaseDepth;
+        public bool InSourceList;
+        public readonly int OuterLookupEnd = outerLookupEnd;
+    }
 
     private static TableSource? FindAliasSource(
         List<LexToken> tokens,
@@ -307,15 +315,85 @@ public static class SqlCompletionEngine
         string qualifier,
         SqlVocabulary vocabulary)
     {
-        // A SELECT list can reference an alias declared later in the statement's FROM clause.
-        var queryStart = FindQueryStart(tokens, qualifierIndex);
-        if (queryStart < 0)
-            return null;
-
         tokens.AddRange(TokenizeForCompletion(remainingBatch));
+        // A SELECT list can reference a later FROM clause. Check the innermost query first.
+        var lookupEnd = tokens.Count;
+        foreach (var scope in FindQueryScopes(tokens, qualifierIndex))
+        {
+            if (scope.Start >= 0)
+            {
+                if (lookupEnd > scope.Start &&
+                    FindAliasInQuery(tokens, scope.Start, lookupEnd, qualifier, vocabulary) is { } source)
+                    return source;
+
+                lookupEnd = tokens.Count;
+            }
+
+            lookupEnd = Math.Min(lookupEnd, scope.OuterLookupEnd);
+        }
+        return null;
+    }
+
+    private static Stack<QueryScope> FindQueryScopes(List<LexToken> tokens, int before)
+    {
+        var scopes = new Stack<QueryScope>();
+        var scope = new QueryScope(tokens.Count);
+        for (var i = 0; i < before; i++)
+        {
+            var token = tokens[i];
+            if (token.Kind == LexTokenKind.OpenParen)
+            {
+                // A derived table cannot see sibling sources. APPLY can see sources to its left.
+                var previous = i > 0 ? tokens[i - 1] : default;
+                var outerLookupEnd = tokens.Count;
+                if (IsWord(previous, "APPLY"))
+                    outerLookupEnd = i - 1;
+                else if (IsWord(previous, "FROM") || IsWord(previous, "JOIN") ||
+                         (scope.InSourceList && previous.Kind == LexTokenKind.Comma))
+                    outerLookupEnd = 0;
+                else if (scope.InSourceList)
+                    outerLookupEnd = i;
+                scopes.Push(scope);
+                scope = new QueryScope(outerLookupEnd);
+            }
+            else if (token.Kind == LexTokenKind.CloseParen)
+            {
+                if (scopes.TryPop(out var parent))
+                    scope = parent;
+            }
+            else if (IsWord(token, "SELECT") || IsWord(token, "UPDATE") || IsWord(token, "DELETE"))
+            {
+                scope = new QueryScope(scope.OuterLookupEnd) { Start = i };
+            }
+            else if (IsQueryBoundary(token, ref scope.CaseDepth))
+            {
+                scope = new QueryScope(scope.OuterLookupEnd);
+            }
+            else if (scope.CaseDepth == 0)
+            {
+                if (StartsSourceList(token))
+                    scope.InSourceList = true;
+                else if (EndsSourceList(token))
+                    scope.InSourceList = false;
+            }
+        }
+        scopes.Push(scope);
+        return scopes;
+    }
+
+    private static TableSource? FindAliasInQuery(
+        List<LexToken> tokens,
+        int queryStart,
+        int lookupEnd,
+        string qualifier,
+        SqlVocabulary vocabulary)
+    {
         var depth = 0;
+        var caseDepth = 0;
         var inSourceList = false;
-        for (var i = queryStart + 1; i < tokens.Count; i++)
+        var withinSourceList = lookupEnd < tokens.Count;
+        TableSource? match = null;
+        for (var i = queryStart + 1; i < lookupEnd; i++)
         {
             var token = tokens[i];
             if (token.Kind == LexTokenKind.OpenParen)
@@ -327,50 +405,59 @@ public static class SqlCompletionEngine
             if (depth != 0)
                 continue;
 
-            if (IsQueryBoundary(token))
+            if (IsQueryBoundary(token, ref caseDepth))
                 break;
+            if (caseDepth > 0)
+                continue;
 
-            if (token.Kind == LexTokenKind.Word && SourceListTerminators.Contains(token.UnquotedText))
+            if (EndsSourceList(token))
                 inSourceList = false;
 
-            if (IsWord(token, "FROM") || IsWord(token, "JOIN") || IsWord(token, "APPLY") ||
-                (inSourceList && token.Kind == LexTokenKind.Comma))
+            var nextSource = inSourceList && token.Kind == LexTokenKind.Comma;
+            if (StartsSourceList(token) || nextSource)
             {
                 inSourceList = true;
-                if (ReadAliasedTableSource(tokens, i + 1, qualifier, vocabulary) is { } source)
-                    return source;
+                // JOIN and APPLY can only see sources in their own comma-separated join group.
+                if (withinSourceList && nextSource)
+                    match = null;
+                match ??= ReadAliasedTableSource(tokens, i + 1, qualifier, vocabulary);
+                if (!withinSourceList && match != null)
+                    return match;
             }
         }
-        return null;
+        return match;
     }
 
-    private static int FindQueryStart(List<LexToken> tokens, int before)
+    private static bool StartsSourceList(LexToken token) =>
+        IsWord(token, "FROM") || IsWord(token, "JOIN") || IsWord(token, "APPLY");
+
+    private static bool EndsSourceList(LexToken token) =>
+        token.Kind == LexTokenKind.Word && SourceListTerminators.Contains(token.UnquotedText);
+
+    private static bool IsQueryBoundary(LexToken token, ref int caseDepth)
     {
-        var depth = 0;
-        for (var i = before - 1; i >= 0; i--)
-        {
-            var token = tokens[i];
-            if (token.Kind == LexTokenKind.CloseParen)
-                depth++;
-            else if (token.Kind == LexTokenKind.OpenParen && depth > 0)
-                depth--;
-            else if (depth == 0)
-            {
-                if (IsWord(token, "SELECT") || IsWord(token, "UPDATE") || IsWord(token, "DELETE"))
-                    return i;
-                if (IsQueryBoundary(token))
-                    break;
-            }
-        }
-        return -1;
-    }
+        if (token.Kind == LexTokenKind.Semicolon)
+            return true;
+        if (token.Kind != LexTokenKind.Word)
+            return false;
 
-    private static bool IsQueryBoundary(LexToken token) =>
-        token.Kind == LexTokenKind.Semicolon ||
-        (token.Kind == LexTokenKind.Word &&
-         (SetOperators.Contains(token.UnquotedText) ||
-          // SET continues UPDATE and WITH can introduce a table hint.
-          (StatementStarters.Contains(token.UnquotedText) && !IsWord(token, "SET") && !IsWord(token, "WITH"))));
+        if (IsWord(token, "CASE"))
+            caseDepth++;
+        if (caseDepth > 0)
+        {
+            if (IsWord(token, "END"))
+            {
+                caseDepth--;
+                return false;
+            }
+            if (IsWord(token, "ELSE"))
+                return false;
+        }
+
+        // SET continues UPDATE and WITH can introduce a table hint.
+        return SetOperators.Contains(token.UnquotedText) ||
+               (StatementStarters.Contains(token.UnquotedText) && !IsWord(token, "SET") && !IsWord(token, "WITH"));
+    }
 
     private static TableSource? ReadAliasedTableSource(
         List<LexToken> tokens,
@@ -378,29 +465,55 @@ public static class SqlCompletionEngine
         string qualifier,
         SqlVocabulary vocabulary)
     {
-        if (index >= tokens.Count || !IsSourceIdentifier(tokens[index], vocabulary))
+        if (index >= tokens.Count)
             return null;
 
-        var name = tokens[index++].UnquotedText;
+        string? name = null;
         string? schema = null;
         string? database = null;
-        while (index + 1 < tokens.Count && tokens[index].Kind == LexTokenKind.Dot &&
-               IsSourceIdentifier(tokens[index + 1], vocabulary))
+        if (IsSourceIdentifier(tokens[index], vocabulary))
         {
-            if (database != null)
-                return null;
-            database = schema;
-            schema = name;
-            name = tokens[index + 1].UnquotedText;
-            index += 2;
+            name = tokens[index++].UnquotedText;
+            while (index + 1 < tokens.Count && tokens[index].Kind == LexTokenKind.Dot &&
+                   IsSourceIdentifier(tokens[index + 1], vocabulary))
+            {
+                if (database != null)
+                    return null;
+                database = schema;
+                schema = name;
+                name = tokens[index + 1].UnquotedText;
+                index += 2;
+            }
+        }
+        else if (tokens[index].Kind == LexTokenKind.Variable)
+            index++;
+        else if (tokens[index].Kind != LexTokenKind.OpenParen)
+            return null;
+
+        // Local aliases hide outer ones even when their columns are unavailable in the catalog.
+        if (index < tokens.Count && tokens[index].Kind == LexTokenKind.OpenParen)
+        {
+            name = null;
+            var depth = 0;
+            do
+            {
+                switch (tokens[index++].Kind)
+                {
+                    case LexTokenKind.OpenParen: depth++; break;
+                    case LexTokenKind.CloseParen: depth--; break;
+                }
+            } while (depth > 0 && index < tokens.Count);
         }
 
-        if (index < tokens.Count && IsWord(tokens[index], "AS"))
+        var explicitAlias = index < tokens.Count && IsWord(tokens[index], "AS");
+        if (explicitAlias)
             index++;
-        if (index < tokens.Count && IsSourceIdentifier(tokens[index], vocabulary) &&
-            string.Equals(tokens[index].UnquotedText, qualifier, StringComparison.OrdinalIgnoreCase))
-            return new TableSource(name, schema, database);
-        return null;
+        var sourceQualifier = index < tokens.Count && IsSourceIdentifier(tokens[index], vocabulary)
+            ? tokens[index].UnquotedText
+            : explicitAlias ? null : name;
+        return string.Equals(sourceQualifier, qualifier, StringComparison.OrdinalIgnoreCase)
+            ? new TableSource(name, schema, database)
+            : null;
     }
 
     private static bool IsWord(LexToken token, string word) =>

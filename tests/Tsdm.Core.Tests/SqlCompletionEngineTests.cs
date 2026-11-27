@@ -164,6 +164,17 @@ public class SqlCompletionEngineTests
     [InlineData("SELECT dbo.| FROM dbo.Customers AS dbo", "CustomerId", "Name")]
     [InlineData("SELECT c.| FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM dbo.Orders c)", "CustomerId", "Name")]
     [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT c.| FROM dbo.Orders c)", "OrderId")]
+    [InlineData("SELECT CASE WHEN 1 = 1 THEN c.| ELSE 0 END FROM dbo.Customers c", "CustomerId", "Name")]
+    [InlineData("SELECT CASE WHEN 1 = 1 THEN 1 END, c.| FROM dbo.Customers c", "CustomerId", "Name")]
+    [InlineData("SELECT CASE WHEN 1 = 1 THEN CASE WHEN 2 = 2 THEN 1 ELSE 0 END ELSE c.| END FROM dbo.Customers c", "CustomerId", "Name")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM dbo.Orders o WHERE o.OrderId = c.|)", "CustomerId", "Name")]
+    [InlineData("SELECT (SELECT TOP (1) ABS(c.|) FROM dbo.Orders o) FROM dbo.Customers c", "CustomerId", "Name")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM dbo.Orders o WHERE EXISTS (SELECT c.|))", "CustomerId", "Name")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM dbo.Orders c WHERE EXISTS (SELECT c.|))", "OrderId")]
+    [InlineData("SELECT 1 FROM dbo.Customers AS Orders WHERE EXISTS (SELECT Orders.| FROM dbo.Orders)", "OrderId")]
+    [InlineData("SELECT * FROM dbo.Customers c CROSS APPLY (SELECT c.| AS Value) a", "CustomerId", "Name")]
+    [InlineData("SELECT * FROM dbo.Customers c JOIN dbo.Orders o ON EXISTS (SELECT c.|)", "CustomerId", "Name")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM (SELECT c.| AS Value) d)", "CustomerId", "Name")]
     public void QE004_02_AliasDot_ListsColumnsOfItsSource(string markedSql, params string[] columns)
     {
         var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
@@ -182,6 +193,14 @@ public class SqlCompletionEngineTests
     [InlineData("SELECT c.| UNION ALL SELECT 1 FROM dbo.Customers c")]
     [InlineData("SELECT c.| FROM dbo.Orders WHERE EXISTS (SELECT 1 FROM dbo.Customers c)")]
     [InlineData("SELECT c.| /* FROM dbo.Customers c */")]
+    [InlineData("IF 1 = 1 BEGIN SELECT 1 FROM dbo.Customers c END ELSE SELECT c.|")]
+    [InlineData("IF 1 = 1 SELECT c.| ELSE SELECT 1 FROM dbo.Customers c")]
+    [InlineData("SELECT * FROM dbo.Customers c CROSS JOIN (SELECT c.| AS Value) d")]
+    [InlineData("SELECT * FROM dbo.Customers c, (SELECT c.| AS Value) d")]
+    [InlineData("SELECT * FROM dbo.Orders o CROSS APPLY (SELECT c.| AS Value) a CROSS JOIN dbo.Customers c")]
+    [InlineData("SELECT * FROM dbo.Customers c, dbo.Orders o CROSS APPLY (SELECT c.| AS Value) a")]
+    [InlineData("SELECT * FROM dbo.Orders o JOIN dbo.Orders p ON EXISTS (SELECT c.|) CROSS JOIN dbo.Customers c")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT c.| FROM (SELECT OrderId FROM dbo.Orders) c)")]
     public void QE004_02_AliasesDoNotLeakAcrossQueryBoundaries(string markedSql)
     {
         var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
