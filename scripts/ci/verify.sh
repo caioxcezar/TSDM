@@ -57,11 +57,15 @@ run_packaging() (
     kill -0 "$app_pid"
   '
 
-  tool="$temp/appimagetool"
   image="$temp/TSDM-x86_64.AppImage"
-  curl -fsSL https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage -o "$tool"
-  printf '%s  %s\n' ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 "$tool" | sha256sum --check
-  chmod +x "$tool"
+  if [[ -x /usr/local/bin/appimagetool ]]; then
+    tool=/usr/local/bin/appimagetool
+  else
+    tool="$temp/appimagetool"
+    curl -fsSL https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage -o "$tool"
+    printf '%s  %s\n' ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 "$tool" | sha256sum --check
+    chmod +x "$tool"
+  fi
   packaging/linux/build-appimage.sh "$tool" "$image"
   timeout --kill-after=5s 180s xvfb-run -a -s '-screen 0 3200x2200x24' dbus-run-session -- \
     packaging/linux/smoke-appimage.sh "$image"

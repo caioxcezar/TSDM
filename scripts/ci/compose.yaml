@@ -7,6 +7,8 @@ services:
     init: true
     environment:
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?}
+    volumes:
+      - nuget_cache:/home/app/.nuget/packages
   # The test container forwards the expected loopback ports over the Compose network.
   # SQL fixtures never bind host ports.
   sql2017:
@@ -21,3 +23,7 @@ services:
     ports: !reset []
   sql2025-untrusted:
     ports: !reset []
+
+volumes:
+  nuget_cache:
+    name: tsdm-ci-nuget

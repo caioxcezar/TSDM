@@ -113,11 +113,13 @@ including the isolated editor latency check, tests SQL Server 2017/2022/2025
 and Strict TLS, and smoke-tests X11 and a temporary AppImage.
 
 - Use an x86-64 Linux host with Docker Engine and Docker Compose. The
-  [.NET SDK and desktop tools](../scripts/ci/Dockerfile) run in the test
-  container. Compose runs the SQL fixtures on a private network without host
-  ports and removes them after each run.
+  [.NET SDK and desktop tools](../scripts/ci/Dockerfile) run in an ephemeral test
+  container backed by a persistent NuGet cache volume (`tsdm-ci-nuget`). Compose
+  runs the SQL fixtures on a private network without host ports, stops them after
+  integration tests finish, and reuses them on subsequent runs.
 - Use `unit`, `integration`, or `packaging` in place of `all` to rerun one
-  group. The orchestrator saves output under `.orchestrator/logs/`.
+  group, or `reset` to wipe and recreate the persisted SQL containers and TLS
+  fixtures. The orchestrator saves output under `.orchestrator/logs/`.
 - GitHub-hosted Linux CI is available through **Actions → Linux CI → Run workflow**
   when hosted compute is available. It runs on the selected ref and does not store
   the AppImage.
