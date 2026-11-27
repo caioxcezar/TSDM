@@ -98,6 +98,32 @@ public partial class QueryDocumentTests
         finally { window.Close(); }
     }
 
+    [AvaloniaTheory]
+    [InlineData(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, "SELECT c.N|ame FROM dbo.Customers c", "SELECT c.Name FROM dbo.Customers c", "SELECT c.Name")]
+    [InlineData(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, "SELECT c.N|ame FROM dbo.Customers c", "SELECT c.Name FROM dbo.Customers c", "SELECT c.Name")]
+    [InlineData(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, "SELECT * FROM dbo.Cust|omers", "SELECT * FROM dbo.Customers", "SELECT * FROM dbo.Customers")]
+    [InlineData(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, "SELECT * FROM dbo.Cust|omers", "SELECT * FROM dbo.Customers", "SELECT * FROM dbo.Customers")]
+    public async Task QE004_04_CompleteWordShortcutMidIdentifierReplacesFullIdentifierWithoutDuplicatingSuffix(
+        Key key, RawInputModifiers modifiers, PhysicalKey physicalKey, string markedSql, string expectedSql, string expectedCaretPrefix)
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
+            view.Editor.Text = markedSql.Remove(offset, 1);
+            view.Editor.CaretOffset = offset;
+            Assert.False(view.Editor.CompletionPopup.IsOpen);
+
+            window.KeyPress(key, modifiers, physicalKey, key == Key.Space ? " " : null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(expectedSql, view.Editor.Text);
+            Assert.Equal(expectedCaretPrefix.Length, view.Editor.CaretOffset);
+            Assert.False(view.Editor.CompletionPopup.IsOpen);
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaFact]
     public async Task QE004_04_CompleteWordMenuShowsListForAmbiguousPrefix()
     {

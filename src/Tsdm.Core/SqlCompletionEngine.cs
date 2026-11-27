@@ -323,8 +323,9 @@ public static class SqlCompletionEngine
         {
             if (scope.Start >= 0)
             {
-                if (lookupEnd > scope.Start &&
-                    FindAliasInQuery(tokens, scope.Start, lookupEnd, qualifier, vocabulary) is { } source)
+                var scopeLookupEnd = scope.InSourceList ? Math.Min(lookupEnd, qualifierIndex) : lookupEnd;
+                if (scopeLookupEnd > scope.Start &&
+                    FindAliasInQuery(tokens, scope.Start, scopeLookupEnd, qualifier, vocabulary) is { } source)
                     return source;
 
                 lookupEnd = tokens.Count;
@@ -1101,6 +1102,12 @@ public static class SqlCompletionEngine
                     parenDepth--;
                     continue;
                 }
+                if (DetectClause(tokens, i, out var beforeParenAfterObject) == ClauseKind.TableSource &&
+                    !beforeParenAfterObject)
+                {
+                    afterObjectInTableSource = identifiersSeen > 0 && !sawCommaSinceLastKeyword;
+                    return ClauseKind.TableSource;
+                }
                 // Inside an open parenthesis, e.g. WHERE (| or func(|
                 return ClauseKind.Expression;
             }
@@ -1400,6 +1407,10 @@ public static class SqlCompletionEngine
         while (lineStart > 0 && text[lineStart - 1] is not ('\r' or '\n'))
             lineStart--;
 
+        var lineEnd = caretOffset;
+        while (lineEnd < text.Length && text[lineEnd] is not ('\r' or '\n'))
+            lineEnd++;
+
         // Check if caret is inside an unclosed [bracketed identifier on the current line.
         var lastOpenBracket = -1;
         for (var i = lineStart; i < caretOffset; i++)
@@ -1418,29 +1429,50 @@ public static class SqlCompletionEngine
         if (lastOpenBracket >= 0)
         {
             var rawFilter = text[(lastOpenBracket + 1)..caretOffset].Replace("]]", "]", StringComparison.Ordinal);
-            return (lastOpenBracket, caretOffset - lastOpenBracket, rawFilter, false);
+            var end = caretOffset;
+            for (var i = caretOffset; i < lineEnd; i++)
+            {
+                if (text[i] == '[')
+                    break;
+                if (text[i] == ']')
+                {
+                    if (i + 1 < lineEnd && text[i + 1] == ']')
+                    {
+                        i++;
+                        continue;
+                    }
+                    end = i + 1;
+                    break;
+                }
+            }
+            return (lastOpenBracket, end - lastOpenBracket, rawFilter, false);
         }
 
         var start = caretOffset;
         while (start > lineStart && IsIdentifierPartChar(text[start - 1]))
             start--;
 
-        var length = caretOffset - start;
-        if (length == 0)
+        var identifierEnd = caretOffset;
+        while (identifierEnd < lineEnd && IsIdentifierPartChar(text[identifierEnd]))
+            identifierEnd++;
+
+        var filterLength = caretOffset - start;
+        var replaceLength = identifierEnd - start;
+        if (replaceLength == 0)
             return (caretOffset, 0, string.Empty, false);
 
-        var slice = text.Substring(start, length);
+        var slice = text.Substring(start, filterLength);
         var allDigits = true;
-        foreach (var ch in slice)
+        for (var i = start; i < identifierEnd; i++)
         {
-            if (!char.IsAsciiDigit(ch))
+            if (!char.IsAsciiDigit(text[i]))
             {
                 allDigits = false;
                 break;
             }
         }
 
-        return (start, length, slice, allDigits);
+        return (start, replaceLength, slice, allDigits);
     }
 
     private static List<LexToken> TokenizeForCompletion(string sql)

@@ -185,6 +185,8 @@ public class SqlCompletionEngineTests
     [InlineData("SELECT 1 FROM dbo.Customers AS Orders WHERE EXISTS (SELECT Orders.| FROM dbo.Orders)", "OrderId")]
     [InlineData("SELECT * FROM dbo.Customers c CROSS APPLY (SELECT c.| AS Value) a", "CustomerId", "Name")]
     [InlineData("SELECT * FROM dbo.Customers c JOIN dbo.Orders o ON EXISTS (SELECT c.|)", "CustomerId", "Name")]
+    [InlineData("SELECT * FROM dbo.Orders o JOIN dbo.Customers c ON c.|CustomerId = o.OrderId", "CustomerId", "Name")]
+    [InlineData("SELECT * FROM dbo.Customers AS dbo JOIN (dbo.Orders AS o CROSS JOIN dbo.Customers AS c) ON dbo.|CustomerId = o.OrderId", "CustomerId", "Name")]
     [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM (SELECT c.| AS Value) d)", "CustomerId", "Name")]
     public void QE004_02_AliasDot_ListsColumnsOfItsSource(string markedSql, params string[] columns)
     {
@@ -211,6 +213,8 @@ public class SqlCompletionEngineTests
     [InlineData("SELECT * FROM dbo.Orders o CROSS APPLY (SELECT c.| AS Value) a CROSS JOIN dbo.Customers c")]
     [InlineData("SELECT * FROM dbo.Customers c, dbo.Orders o CROSS APPLY (SELECT c.| AS Value) a")]
     [InlineData("SELECT * FROM dbo.Orders o JOIN dbo.Orders p ON EXISTS (SELECT c.|) CROSS JOIN dbo.Customers c")]
+    [InlineData("SELECT * FROM dbo.Orders o JOIN dbo.Orders p ON c.|CustomerId = o.OrderId CROSS JOIN dbo.Customers c")]
+    [InlineData("SELECT * FROM dbo.Customers c, dbo.Orders o JOIN dbo.Orders p ON c.|CustomerId = o.OrderId")]
     [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT c.| FROM (SELECT OrderId FROM dbo.Orders) c)")]
     [InlineData("SELECT c.| FROM (dbo.Orders o JOIN (SELECT CustomerId FROM dbo.Customers c) d ON o.OrderId = d.CustomerId)")]
     [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT c.| FROM ((SELECT OrderId FROM dbo.Orders)) c)")]
@@ -232,6 +236,37 @@ public class SqlCompletionEngineTests
 
         Assert.Equal(SqlCompletionContextKind.AliasMembers, result.ContextKind);
         Assert.Equal(["CustomerId", "Name"], result.Items.Select(i => i.Label).ToArray());
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM dbo.Customers AS dbo JOIN (dbo.|Orders AS o CROSS JOIN dbo.Customers AS c) ON dbo.CustomerId = o.OrderId")]
+    [InlineData("SELECT * FROM dbo.Customers AS dbo JOIN ((dbo.|Orders AS o CROSS JOIN dbo.Customers AS c)) ON dbo.CustomerId = o.OrderId")]
+    [InlineData("SELECT * FROM dbo.Customers AS dbo, (dbo.|Orders AS o CROSS JOIN dbo.Customers AS c)")]
+    public void QE004_02_GroupedJoinPreservesSchemaCompletionWhenAliasMatchesSchemaName(string markedSql)
+    {
+        var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
+        var result = SqlCompletionEngine.Complete(markedSql.Remove(offset, 1), offset, CreateSampleSnapshot());
+
+        Assert.Equal(SqlCompletionContextKind.SchemaObjects, result.ContextKind);
+        Assert.Equal(
+            ["ActiveCustomers", "Customers", "Order Details", "Orders"],
+            result.Items.Select(i => i.Label).ToArray());
+    }
+
+    [Theory]
+    [InlineData("SELECT c.N|ame FROM dbo.Customers c", "N", "Name", "Name")]
+    [InlineData("SELECT * FROM dbo.Cust|omers", "Cust", "Customers", "Customers")]
+    [InlineData("SELECT * FROM dbo.[Cust|omers]", "Cust", "[Customers]", "Customers")]
+    public void QE004_04_MidIdentifierCompletionUsesPrefixFilterAndReplacesFullIdentifier(
+        string markedSql, string expectedFilter, string expectedReplacedToken, string expectedMatch)
+    {
+        var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
+        var sql = markedSql.Remove(offset, 1);
+        var result = SqlCompletionEngine.Complete(sql, offset, CreateSampleSnapshot());
+
+        Assert.Equal(expectedFilter, result.FilterText);
+        Assert.Equal(expectedReplacedToken, sql.Substring(result.ReplaceStart, result.ReplaceLength));
+        Assert.Equal(expectedMatch, result.GetUniquePrefixMatch()?.Label);
     }
 
     [Theory]
