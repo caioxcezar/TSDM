@@ -293,6 +293,116 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaFact]
+    public async Task R05_ClickingVisibleXmlInClippedGridKeepsViewportAndOpensViewer()
+    {
+        var (window, tab, scroll, surface) = await RunScrollableResultStack();
+        try
+        {
+            // Keyboard focus still brings the focused grid into view.
+            Assert.True(Pane(tab).Grids[^1].Surface.Focus(NavigationMethod.Tab));
+            Update(window);
+            Assert.Equal(scroll.ScrollBarMaximum.Y, scroll.Offset.Y);
+
+            scroll.Offset = new Vector(0, 60);
+            Update(window);
+            Assert.Equal(60, scroll.Offset.Y);
+            var cell = new Point(surface.Layout.RowHeaderWidth + 10, 4 * surface.Layout.RowHeight + 5);
+            var point = surface.TranslatePoint(cell, window)!.Value;
+            Assert.InRange(surface.TranslatePoint(cell, scroll)!.Value.Y, 0, scroll.Viewport.Height);
+            Assert.True(surface.IsLinkCell(new GridCell(3, 0)));
+
+            window.MouseDown(point, MouseButton.Left);
+            Update(window);
+            double offsetAfterPress = scroll.Offset.Y;
+            window.MouseUp(point, MouseButton.Left);
+            Update(window);
+
+            Assert.Equal(60, offsetAfterPress);
+            var viewerTab = Assert.IsType<Document>(FindDock(window).ActiveDockable);
+            Assert.NotSame(tab, viewerTab);
+            var viewer = Assert.IsType<ValueViewer>(viewerTab.Content);
+            Assert.Equal(CellLinkKind.Xml, viewer.Kind);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(-0.1)]
+    [InlineData(0.1)]
+    public async Task R05_FractionalWheelInputReachesTheStackOnlyAtTheGridEdge(double delta)
+    {
+        var (window, _, scroll, surface) = await RunScrollableResultStack();
+        try
+        {
+            scroll.Offset = new Vector(0, 60);
+            Update(window);
+            Assert.Equal(60, scroll.Offset.Y);
+            Assert.True(scroll.Offset.Y < scroll.ScrollBarMaximum.Y);
+            Assert.True(surface.MaxFirstRow > 1);
+            var point = surface.TranslatePoint(new Point(20, 80), window)!.Value;
+
+            // Start at the opposite edge. Rows are available in the wheel's direction.
+            surface.FirstRow = delta < 0 ? 0 : surface.MaxFirstRow;
+            int firstRow = surface.FirstRow;
+            window.MouseWheel(point, new Vector(0, delta));
+            Update(window);
+            Assert.Equal(firstRow, surface.FirstRow);
+            Assert.Equal(60, scroll.Offset.Y);
+
+            // At the directional limit, the same delta scrolls the stack.
+            surface.FirstRow = delta < 0 ? surface.MaxFirstRow : 0;
+            firstRow = surface.FirstRow;
+            window.MouseWheel(point, new Vector(0, delta));
+            Update(window);
+            Assert.Equal(firstRow, surface.FirstRow);
+            Assert.True(delta < 0 ? scroll.Offset.Y > 60 : scroll.Offset.Y < 60);
+        }
+        finally { window.Close(); }
+    }
+
+    private static async Task<(MainWindow Window, Document Tab, ScrollViewer Scroll, ResultGridSurface Surface)>
+        RunScrollableResultStack()
+    {
+        var session = new FakeQuerySession
+        {
+            OnExecute = async receive =>
+            {
+                receive(new BatchEvent.Columns(0, [new ResultColumn("Profile", "xml", false)]));
+                for (int row = 0; row < 100; row++)
+                    receive(new BatchEvent.Row(0, [ProfileXml]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 100));
+                await SelectTwoCustomers(receive);
+                await SelectTwoCustomers(receive);
+            }
+        };
+        var window = new MainWindow
+        {
+            Width = 1040,
+            Height = 440,
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text =
+                "SELECT Profile FROM Customers; SELECT CustomerId, Day FROM Customers; SELECT CustomerId, Day FROM Customers;";
+            await State(tab).ExecuteAsync();
+            Update(window);
+            var pane = Pane(tab);
+            Assert.Equal(3, pane.Grids.Count);
+            Assert.Same(pane.ResultsTab, pane.Tabs.SelectedItem);
+            return (window, tab, Assert.IsType<ScrollViewer>(pane.ResultsTab.Content), pane.Grids[0].Surface);
+        }
+        catch
+        {
+            window.Close();
+            throw;
+        }
+    }
+
+    [AvaloniaFact]
     public async Task QE006_SelectWithNoRowsShowsGridWithHeadersOnly()
     {
         var session = new FakeQuerySession

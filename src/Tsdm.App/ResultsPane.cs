@@ -44,9 +44,16 @@ internal sealed class ResultsPane : DockPanel
         Name = "ResultsPane";
         _gridScroll = new ScrollViewer
         {
+            BringIntoViewOnFocusChange = false,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = _grids
+        };
+        _gridScroll.GotFocus += (_, args) =>
+        {
+            // Pointer focus can move a partially visible grid before the click is released.
+            if (args.NavigationMethod != NavigationMethod.Pointer && args.Source is Control control && control != _gridScroll)
+                control.BringIntoView();
         };
         Messages = new MessageEditor();
         Messages.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "QueryOutputName"));
