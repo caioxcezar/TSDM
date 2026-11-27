@@ -161,6 +161,17 @@ public class SqlCompletionEngineTests
     [InlineData("SELECT c.| FROM dbo.Orders o JOIN dbo.Customers c ON o.OrderId = c.CustomerId", "CustomerId", "Name")]
     [InlineData("SELECT c.| FROM dbo.Orders o WITH (NOLOCK) JOIN dbo.Customers c ON o.OrderId = c.CustomerId", "CustomerId", "Name")]
     [InlineData("SELECT c.| FROM dbo.Orders o, dbo.Customers c", "CustomerId", "Name")]
+    [InlineData("SELECT c.|CustomerId FROM (dbo.Customers c INNER JOIN dbo.Orders o ON c.CustomerId = o.OrderId)", "CustomerId", "Name")]
+    [InlineData("SELECT o.| FROM ((dbo.Customers c CROSS JOIN dbo.Orders o) CROSS JOIN dbo.Orders p)", "OrderId")]
+    [InlineData("SELECT c.| FROM ((SELECT CustomerId FROM dbo.Customers) d JOIN dbo.Customers c ON c.CustomerId = d.CustomerId)", "CustomerId", "Name")]
+    [InlineData("SELECT * FROM (dbo.Customers c INNER JOIN dbo.Orders o ON EXISTS (SELECT c.|))", "CustomerId", "Name")]
+    [InlineData("SELECT c.|CustomerId FROM Sales..Customers c", "CustomerId", "Name")]
+    [InlineData("SELECT * FROM dbo.Customers FOR SYSTEM_TIME ALL AS c WHERE c.|CustomerId = 1", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Customers FOR SYSTEM_TIME AS OF @at c", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Customers FOR SYSTEM_TIME FROM @start TO @end AS c", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Customers FOR SYSTEM_TIME BETWEEN @start AND @end AS c", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Customers FOR SYSTEM_TIME CONTAINED IN ('2020-01-01', '2021-01-01') AS c", "CustomerId", "Name")]
+    [InlineData("SELECT o.| FROM dbo.Customers FOR SYSTEM_TIME ALL c, dbo.Orders o", "OrderId")]
     [InlineData("SELECT dbo.| FROM dbo.Customers AS dbo", "CustomerId", "Name")]
     [InlineData("SELECT c.| FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM dbo.Orders c)", "CustomerId", "Name")]
     [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT c.| FROM dbo.Orders c)", "OrderId")]
@@ -201,12 +212,26 @@ public class SqlCompletionEngineTests
     [InlineData("SELECT * FROM dbo.Customers c, dbo.Orders o CROSS APPLY (SELECT c.| AS Value) a")]
     [InlineData("SELECT * FROM dbo.Orders o JOIN dbo.Orders p ON EXISTS (SELECT c.|) CROSS JOIN dbo.Customers c")]
     [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT c.| FROM (SELECT OrderId FROM dbo.Orders) c)")]
+    [InlineData("SELECT c.| FROM (dbo.Orders o JOIN (SELECT CustomerId FROM dbo.Customers c) d ON o.OrderId = d.CustomerId)")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT c.| FROM ((SELECT OrderId FROM dbo.Orders)) c)")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT c.| FROM ((SELECT OrderId FROM dbo.Orders) UNION ALL SELECT OrderId FROM dbo.Orders) c)")]
     public void QE004_02_AliasesDoNotLeakAcrossQueryBoundaries(string markedSql)
     {
         var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
         var result = SqlCompletionEngine.Complete(markedSql.Remove(offset, 1), offset, CreateSampleSnapshot());
 
         Assert.Empty(result.Items);
+    }
+
+    [Fact]
+    public void QE004_02_AliasWithOmittedSchema_UsesTheNamedDatabase()
+    {
+        const string sql = "SELECT c.CustomerId FROM [Sales]..Customers AS c";
+        var offset = sql.IndexOf("c.", StringComparison.Ordinal) + 2;
+        var result = SqlCompletionEngine.Complete(sql, offset, CreateSampleSnapshot(currentDatabase: "master"));
+
+        Assert.Equal(SqlCompletionContextKind.AliasMembers, result.ContextKind);
+        Assert.Equal(["CustomerId", "Name"], result.Items.Select(i => i.Label).ToArray());
     }
 
     [Theory]
@@ -304,7 +329,7 @@ public class SqlCompletionEngineTests
         Assert.True(SqlCompletionEngine.ShouldAutoTrigger("SELECT * FROM dbo.", 18, '.', twoCharPolicy));
     }
 
-    private static IntelliSenseCatalogSnapshot CreateSampleSnapshot()
+    private static IntelliSenseCatalogSnapshot CreateSampleSnapshot(string currentDatabase = "Sales")
     {
         var objects = new List<IntelliSenseObject>
         {
@@ -335,7 +360,7 @@ public class SqlCompletionEngineTests
 
         return new IntelliSenseCatalogSnapshot(
             ["master", "Sales"],
-            "Sales",
+            currentDatabase,
             new ReadOnlyDictionary<string, IntelliSenseDatabaseMetadata>(
                 new Dictionary<string, IntelliSenseDatabaseMetadata>(StringComparer.OrdinalIgnoreCase)
                 {

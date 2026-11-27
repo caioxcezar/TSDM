@@ -304,6 +304,7 @@ public static class SqlCompletionEngine
     {
         public int Start = -1;
         public int CaseDepth;
+        public int JoinGroupDepth;
         public bool InSourceList;
         public readonly int OuterLookupEnd = outerLookupEnd;
     }
@@ -343,13 +344,21 @@ public static class SqlCompletionEngine
             var token = tokens[i];
             if (token.Kind == LexTokenKind.OpenParen)
             {
-                // A derived table cannot see sibling sources. APPLY can see sources to its left.
                 var previous = i > 0 ? tokens[i - 1] : default;
+                var startsSource = StartsSourceList(previous) ||
+                    (scope.InSourceList && previous.Kind == LexTokenKind.Comma) ||
+                    (scope.JoinGroupDepth > 0 && previous.Kind == LexTokenKind.OpenParen);
+                if (startsSource && IsJoinGroupStart(tokens, i))
+                {
+                    scope.JoinGroupDepth++;
+                    continue;
+                }
+
+                // A derived table cannot see sibling sources. APPLY can see sources to its left.
                 var outerLookupEnd = tokens.Count;
                 if (IsWord(previous, "APPLY"))
                     outerLookupEnd = i - 1;
-                else if (IsWord(previous, "FROM") || IsWord(previous, "JOIN") ||
-                         (scope.InSourceList && previous.Kind == LexTokenKind.Comma))
+                else if (startsSource)
                     outerLookupEnd = 0;
                 else if (scope.InSourceList)
                     outerLookupEnd = i;
@@ -358,7 +367,9 @@ public static class SqlCompletionEngine
             }
             else if (token.Kind == LexTokenKind.CloseParen)
             {
-                if (scopes.TryPop(out var parent))
+                if (scope.JoinGroupDepth > 0)
+                    scope.JoinGroupDepth--;
+                else if (scopes.TryPop(out var parent))
                     scope = parent;
             }
             else if (IsWord(token, "SELECT") || IsWord(token, "UPDATE") || IsWord(token, "DELETE"))
@@ -374,7 +385,13 @@ public static class SqlCompletionEngine
                 if (StartsSourceList(token))
                     scope.InSourceList = true;
                 else if (EndsSourceList(token))
-                    scope.InSourceList = false;
+                {
+                    var afterTemporal = scope.InSourceList ? SkipTemporalClause(tokens, i) : i;
+                    if (afterTemporal > i && afterTemporal <= before)
+                        i = afterTemporal - 1;
+                    else
+                        scope.InSourceList = false;
+                }
             }
         }
         scopes.Push(scope);
@@ -389,6 +406,7 @@ public static class SqlCompletionEngine
         SqlVocabulary vocabulary)
     {
         var depth = 0;
+        var joinGroupDepth = 0;
         var caseDepth = 0;
         var inSourceList = false;
         var withinSourceList = lookupEnd < tokens.Count;
@@ -399,7 +417,14 @@ public static class SqlCompletionEngine
             if (token.Kind == LexTokenKind.OpenParen)
                 depth++;
             else if (token.Kind == LexTokenKind.CloseParen)
+            {
+                if (depth == 0 && joinGroupDepth > 0)
+                {
+                    joinGroupDepth--;
+                    continue;
+                }
                 depth--;
+            }
             if (depth < 0)
                 break;
             if (depth != 0)
@@ -411,7 +436,15 @@ public static class SqlCompletionEngine
                 continue;
 
             if (EndsSourceList(token))
+            {
+                var afterTemporal = inSourceList ? SkipTemporalClause(tokens, i) : i;
+                if (afterTemporal > i)
+                {
+                    i = afterTemporal - 1;
+                    continue;
+                }
                 inSourceList = false;
+            }
 
             var nextSource = inSourceList && token.Kind == LexTokenKind.Comma;
             if (StartsSourceList(token) || nextSource)
@@ -420,6 +453,12 @@ public static class SqlCompletionEngine
                 // JOIN and APPLY can only see sources in their own comma-separated join group.
                 if (withinSourceList && nextSource)
                     match = null;
+                // Parenthesized joins keep their table aliases in the enclosing query.
+                while (IsJoinGroupStart(tokens, i + 1))
+                {
+                    joinGroupDepth++;
+                    i++;
+                }
                 match ??= ReadAliasedTableSource(tokens, i + 1, qualifier, vocabulary);
                 if (!withinSourceList && match != null)
                     return match;
@@ -430,6 +469,37 @@ public static class SqlCompletionEngine
 
     private static bool StartsSourceList(LexToken token) =>
         IsWord(token, "FROM") || IsWord(token, "JOIN") || IsWord(token, "APPLY");
+
+    private static bool IsJoinGroupStart(List<LexToken> tokens, int index)
+    {
+        if (index + 1 >= tokens.Count || tokens[index].Kind != LexTokenKind.OpenParen)
+            return false;
+
+        var inner = index;
+        while (inner + 1 < tokens.Count && tokens[inner + 1].Kind == LexTokenKind.OpenParen)
+            inner++;
+        if (inner + 1 >= tokens.Count)
+            return false;
+        if (!IsWord(tokens[inner + 1], "SELECT") && !IsWord(tokens[inner + 1], "VALUES"))
+            return true;
+        if (inner == index)
+            return false;
+
+        // A nested query can be wrapped in extra parentheses or be the first source in a join.
+        var afterQuery = SkipParenthesized(tokens, inner);
+        while (inner > index && afterQuery < tokens.Count)
+        {
+            var next = tokens[afterQuery];
+            inner--;
+            if (next.Kind == LexTokenKind.CloseParen)
+                afterQuery++;
+            else if (next.Kind == LexTokenKind.Word && SetOperators.Contains(next.UnquotedText))
+                afterQuery = SkipParenthesized(tokens, inner);
+            else
+                return true;
+        }
+        return false;
+    }
 
     private static bool EndsSourceList(LexToken token) =>
         token.Kind == LexTokenKind.Word && SourceListTerminators.Contains(token.UnquotedText);
@@ -474,16 +544,22 @@ public static class SqlCompletionEngine
         if (IsSourceIdentifier(tokens[index], vocabulary))
         {
             name = tokens[index++].UnquotedText;
-            while (index + 1 < tokens.Count && tokens[index].Kind == LexTokenKind.Dot &&
-                   IsSourceIdentifier(tokens[index + 1], vocabulary))
+            while (index < tokens.Count && tokens[index].Kind == LexTokenKind.Dot)
             {
                 if (database != null)
                     return null;
                 database = schema;
                 schema = name;
-                name = tokens[index + 1].UnquotedText;
-                index += 2;
+                index++;
+                // Consecutive dots in database..table omit the schema.
+                name = index < tokens.Count && IsSourceIdentifier(tokens[index], vocabulary)
+                    ? tokens[index++].UnquotedText
+                    : null;
             }
+            if (name == null)
+                return null;
+
+            index = SkipTemporalClause(tokens, index);
         }
         else if (tokens[index].Kind == LexTokenKind.Variable)
             index++;
@@ -494,15 +570,7 @@ public static class SqlCompletionEngine
         if (index < tokens.Count && tokens[index].Kind == LexTokenKind.OpenParen)
         {
             name = null;
-            var depth = 0;
-            do
-            {
-                switch (tokens[index++].Kind)
-                {
-                    case LexTokenKind.OpenParen: depth++; break;
-                    case LexTokenKind.CloseParen: depth--; break;
-                }
-            } while (depth > 0 && index < tokens.Count);
+            index = SkipParenthesized(tokens, index);
         }
 
         var explicitAlias = index < tokens.Count && IsWord(tokens[index], "AS");
@@ -515,6 +583,54 @@ public static class SqlCompletionEngine
             ? new TableSource(name, schema, database)
             : null;
     }
+
+    private static int SkipParenthesized(List<LexToken> tokens, int index)
+    {
+        var depth = 0;
+        do
+        {
+            switch (tokens[index++].Kind)
+            {
+                case LexTokenKind.OpenParen: depth++; break;
+                case LexTokenKind.CloseParen: depth--; break;
+            }
+        } while (depth > 0 && index < tokens.Count);
+        return index;
+    }
+
+    private static int SkipTemporalClause(List<LexToken> tokens, int index)
+    {
+        if (index + 2 >= tokens.Count ||
+            !IsWord(tokens[index], "FOR") || !IsWord(tokens[index + 1], "SYSTEM_TIME"))
+            return index;
+
+        var mode = tokens[index + 2];
+        if (IsWord(mode, "ALL"))
+            return index + 3;
+
+        if (index + 4 < tokens.Count && IsWord(mode, "AS") &&
+            IsWord(tokens[index + 3], "OF") && IsTemporalBound(tokens[index + 4]))
+            return index + 5;
+
+        if (index + 5 < tokens.Count && IsTemporalBound(tokens[index + 3]) && IsTemporalBound(tokens[index + 5]))
+        {
+            var separator = tokens[index + 4];
+            if ((IsWord(mode, "FROM") && IsWord(separator, "TO")) ||
+                (IsWord(mode, "BETWEEN") && IsWord(separator, "AND")))
+                return index + 6;
+        }
+
+        if (index + 8 < tokens.Count && IsWord(mode, "CONTAINED") && IsWord(tokens[index + 3], "IN") &&
+            tokens[index + 4].Kind == LexTokenKind.OpenParen && IsTemporalBound(tokens[index + 5]) &&
+            tokens[index + 6].Kind == LexTokenKind.Comma && IsTemporalBound(tokens[index + 7]) &&
+            tokens[index + 8].Kind == LexTokenKind.CloseParen)
+            return index + 9;
+
+        return index;
+    }
+
+    private static bool IsTemporalBound(LexToken token) =>
+        token.Kind is LexTokenKind.String or LexTokenKind.Variable;
 
     private static bool IsWord(LexToken token, string word) =>
         token.Kind == LexTokenKind.Word && string.Equals(token.UnquotedText, word, StringComparison.OrdinalIgnoreCase);
