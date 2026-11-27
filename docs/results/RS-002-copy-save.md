@@ -12,7 +12,8 @@ Phase 1. Priority: must for Copy, Copy with Headers, and saving as CSV and TXT (
 versions up to 22.3.3). Should for JSON, XML, Excel and Markdown (added in 22.4.1).
 
 ## 4. Layout
-Commands on the grid context menu (RS-001 §6) and Edit menu. Save uses the native file chooser:
+Commands on the grid context menu (RS-001 §6) and Edit menu. The reference puts export settings
+inside its native chooser:
 
 ```
 +-- Save Grid Results ------------------------------------------- [X] +
@@ -24,6 +25,9 @@ Commands on the grid context menu (RS-001 §6) and Edit menu. Save uses the nati
 +---------------------------------------------------------------------+
 ```
 
+On Linux, the TSDM **Save Grid Results** dialog hosts the file type, header and encoding controls.
+**Choose File…** opens the native save chooser with the corresponding filename and filter.
+
 ## 5. Controls
 
 | Control | Type | Label | Default | Behavior |
@@ -33,7 +37,7 @@ Commands on the grid context menu (RS-001 §6) and Edit menu. Save uses the nati
 | Select All | command | `Select All` (Ctrl+A) | — | RS-001. |
 | Save Results As... | command | `Save Results As...` | — | Opens the save dialog for the **focused grid's whole result set** (not just the selection). |
 | Name | text | `Name:` | `Results.<ext>`, preselected (`Results.csv`, G-SAVEAS-DIALOG) | |
-| Save as type | drop-down | `Save as type:` | last used type (version 22.8 behavior); first time CSV | Formats below (documented list). Default folder: the **Query results directory** option (DLG-010 ▸ Query Results ▸ SQL Server ▸ General; documented). |
+| Save as type | drop-down | `Save as type:` | last used type (version 22.8 behavior); first time CSV | Formats below (documented list). TSDM lists all formats in capture order and enables CSV, Text and All files in R-07. R-08 and R-15 add the other writers. Default folder: the **Query results directory** option (DLG-010 ▸ Query Results ▸ SQL Server ▸ General; documented), when available. |
 | Include column headers | check box | `Include column headers` | value of the option "Include column headers when saving the results grid" (default off, so unchecked) | Added to this dialog in version 22.10; sits under the type list. |
 | Encoding | drop-down | `Encoding:` | `UTF-8` | Values in order: `UTF-8`, `Unicode`, `ANSI`, `Chinese Simplified (GB18030)` (G-SAVEAS-DIALOG). TSDM offers UTF-8, UTF-8 with signature, UTF-16 LE (`Unicode`) and the locale charset (`ANSI`). |
 
@@ -75,12 +79,14 @@ Grid context menu items 1–4 (RS-001). Edit ▸ Copy mirrors Copy when a grid h
 
 ### Save
 1. Writes all rows of the result set, streaming from the row store; a progress indicator appears
-   in the application status bar for large sets; Esc cancels and deletes the partial file †.
-2. Values are untruncated (up to the retrieve limit).
+   in the application status bar. Esc cancels and deletes the staged file †.
+2. Values are untruncated (up to the retrieve limit). The **Retain CR/LF on copy or save** setting
+   controls replacement of CR, LF and TAB as for clipboard text above.
 3. Existing file: the file chooser's overwrite confirmation.
 4. Errors (permission, disk full): error box with the OS message.
 5. If the query is still executing, Save is disabled until it finishes.
-6. The last used folder and type are remembered.
+6. The last successfully used folder and type are remembered. A missing folder falls back to the
+   configured Query results directory, then to the native chooser's default.
 
 ### Results to Text tab
 Copy copies the selected text; Save Results As writes the text view to `.rpt`/`.txt` (RS-003).
@@ -94,6 +100,12 @@ None.
 ## 10. Linux adaptation
 - Clipboard and file line endings stay CR LF for CSV (RFC 4180) and for clipboard interchange
   with spreadsheets; the tab-delimited `.txt` format uses the platform default (LF) †.
+- Avalonia's native chooser accepts the path and handles overwrite confirmation. TSDM stages the
+  export in the selected local folder and replaces the destination only after a complete write.
+  Existing destinations must resolve to regular files. Special files such as named pipes produce
+  a save error and are left intact. A Linux overwrite preserves ownership, mode and the existing
+  POSIX access ACL. If those permissions cannot be preserved, TSDM reports a save error and keeps
+  the original file intact.
 - Clipboard content is offered lazily; because Wayland/X11 clipboards are owned by the running
   app, TSDM keeps copied data available until another copy happens and hands it to a clipboard
   manager on exit when one is present.

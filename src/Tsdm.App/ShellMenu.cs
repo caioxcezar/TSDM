@@ -36,6 +36,7 @@ internal sealed partial class ShellMenu : Border
     private readonly MenuItem _advancedSaveOptions;
     private readonly MenuItem _goToLine;
     private readonly MenuItem _insertFileAsText;
+    private readonly MenuItem _saveGridResults;
     private readonly MenuItem _refresh;
     private readonly Separator _refreshSeparator;
     private readonly MenuItem _recent;
@@ -63,6 +64,8 @@ internal sealed partial class ShellMenu : Border
         advancedSaveOptions.IsVisible = false;
         var goToLine = Action("GoToLine", "Ctrl+G");
         var insertFileAsText = Action("InsertFileAsText");
+        var saveGridResults = Action("SaveResultsAs");
+        saveGridResults.IsVisible = false;
         var refresh = Action("Refresh", "F5");
         var refreshSeparator = new Separator();
         var recent = Branch("RecentFiles");
@@ -124,6 +127,7 @@ internal sealed partial class ShellMenu : Border
             Action("Delete", "Delete"),
             new Separator(),
             Action("SelectAll", "Ctrl+A"),
+            saveGridResults,
             new Separator(),
             insertFileAsText,
             Branch("AdvancedMenu",
@@ -327,6 +331,7 @@ internal sealed partial class ShellMenu : Border
         _advancedSaveOptions = advancedSaveOptions;
         _goToLine = goToLine;
         _insertFileAsText = insertFileAsText;
+        _saveGridResults = saveGridResults;
         _refresh = refresh;
         _refreshSeparator = refreshSeparator;
         _recent = recent;
@@ -457,12 +462,14 @@ internal sealed partial class ShellMenu : Border
         }
     }
 
-    internal void UpdateContext(string? documentName, bool query, bool designer, bool editorActive, bool editorFocused)
+    internal void UpdateContext(string? documentName, bool query, bool designer, bool editorActive, bool editorFocused,
+        bool gridFocused = false)
     {
         _query.IsVisible = query;
         _designer.IsVisible = designer;
         _refresh.IsVisible = _refreshSeparator.IsVisible = !editorFocused;
         _insertFileAsText.IsVisible = editorActive;
+        _saveGridResults.IsVisible = gridFocused;
         _advancedSaveOptions.IsVisible = editorActive;
         _goToLine.Header = _language[editorFocused ? "GoToLineWithEditor" : "GoToLine"];
         _save.Header = string.IsNullOrEmpty(documentName)

@@ -164,6 +164,17 @@ internal sealed class ResultGrid : Grid, IDisposable
         }
     }
 
+    public void RegisterExport(Func<ResultGrid, Task<bool>> save, Func<ResultGrid, bool> canSave)
+    {
+        GetValue(MainWindow.CommandScopeProperty)!.Register("SaveResultsAs", async () => await save(this), () => canSave(this));
+        var item = new MenuItem { Name = "GridSaveResultsAs" };
+        item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "GridExportMenuAction"));
+        item.Click += async (_, _) => await save(this);
+        var menu = new ContextMenu { Items = { item } };
+        menu.Opening += (_, _) => item.IsEnabled = canSave(this);
+        Surface.ContextMenu = menu;
+    }
+
     public ResultRowStore Store { get; }
 
     /// <summary>Raised when the user opens a hyperlink cell (RS-001 §5).</summary>

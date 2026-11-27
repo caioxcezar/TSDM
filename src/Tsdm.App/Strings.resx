@@ -2066,6 +2066,86 @@
     <value>Save Results As...</value>
     <comment>Results text view context menu item (RS-003 §6).</comment>
   </data>
+  <data name="GridExportMenuAction" xml:space="preserve">
+    <value>Sa_ve Results As...</value>
+    <comment>Grid context menu command. Underscore marks its access key.</comment>
+  </data>
+  <data name="GridExportTitle" xml:space="preserve">
+    <value>Save Grid Results</value>
+    <comment>Title of the export options and native save windows.</comment>
+  </data>
+  <data name="GridExportFileName" xml:space="preserve">
+    <value>Results</value>
+    <comment>Suggested filename stem for a grid export. TSDM appends the format extension.</comment>
+  </data>
+  <data name="GridExportFileType" xml:space="preserve">
+    <value>Save as type</value>
+    <comment>Label and accessible name of the grid export format selector.</comment>
+  </data>
+  <data name="GridExportHeaders" xml:space="preserve">
+    <value>Include column headers</value>
+    <comment>Check box to write the result set column names as the first line.</comment>
+  </data>
+  <data name="GridExportEncoding" xml:space="preserve">
+    <value>Encoding</value>
+    <comment>Label and accessible name of the grid export encoding selector.</comment>
+  </data>
+  <data name="GridExportChooseFile" xml:space="preserve">
+    <value>Choose File…</value>
+    <comment>Button that opens the native destination picker from the grid export options.</comment>
+  </data>
+  <data name="GridExportCsv" xml:space="preserve">
+    <value>CSV (Comma delimited) (*.csv)</value>
+    <comment>Delimited CSV export format. Keep the file extension .csv.</comment>
+  </data>
+  <data name="GridExportText" xml:space="preserve">
+    <value>Text (Tab delimited) (*.txt)</value>
+    <comment>Tab-delimited export format. Keep the file extension .txt.</comment>
+  </data>
+  <data name="GridExportJson" xml:space="preserve">
+    <value>JSON (*.json)</value>
+    <comment>JSON results export format. Keep the file extension .json.</comment>
+  </data>
+  <data name="GridExportXml" xml:space="preserve">
+    <value>XML (*.xml)</value>
+    <comment>XML results export format. Keep the file extension .xml.</comment>
+  </data>
+  <data name="GridExportExcel" xml:space="preserve">
+    <value>Excel (*.xlsx)</value>
+    <comment>Excel workbook results export format. Keep the file extension .xlsx.</comment>
+  </data>
+  <data name="GridExportMarkdown" xml:space="preserve">
+    <value>Markdown (*.md)</value>
+    <comment>Markdown results export format. Keep the file extension .md.</comment>
+  </data>
+  <data name="GridExportUtf8" xml:space="preserve">
+    <value>UTF-8</value>
+    <comment>Grid export encoding without a byte order mark.</comment>
+  </data>
+  <data name="GridExportUtf8Bom" xml:space="preserve">
+    <value>UTF-8 with signature</value>
+    <comment>Grid export encoding with a UTF-8 byte order mark.</comment>
+  </data>
+  <data name="GridExportUnicode" xml:space="preserve">
+    <value>Unicode</value>
+    <comment>Grid export encoding for UTF-16 little endian with a byte order mark.</comment>
+  </data>
+  <data name="GridExportAnsi" xml:space="preserve">
+    <value>ANSI</value>
+    <comment>Grid export encoding using the current locale’s ANSI code page.</comment>
+  </data>
+  <data name="GridExportLocalFolderRequired" xml:space="preserve">
+    <value>Choose a local folder to save the results file.</value>
+    <comment>Error if the native picker returns a destination without a local path.</comment>
+  </data>
+  <data name="GridExportRememberFailed" xml:space="preserve">
+    <value>The results file was saved, but its format and folder could not be remembered.</value>
+    <comment>Error if saving the last grid export choices fails after writing the results.</comment>
+  </data>
+  <data name="GridExportSaving" xml:space="preserve">
+    <value>Saving grid results… Press Esc to cancel.</value>
+    <comment>Application status while the grid export is writing.</comment>
+  </data>
   <data name="SaveResultsFailed" xml:space="preserve">
     <value>Could not save the results file.</value>
     <comment>Heading of the error box when Save Results As fails (RS-003).</comment>

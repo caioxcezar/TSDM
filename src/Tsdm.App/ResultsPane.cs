@@ -101,6 +101,9 @@ internal sealed class ResultsPane : DockPanel
     /// <summary>Grids of the current grid-mode run, top to bottom.</summary>
     public IReadOnlyList<ResultGrid> Grids => _gridList;
 
+    public Func<ResultGrid, Task<bool>>? ExportGrid { get; set; }
+    public Func<ResultGrid, bool>? CanExportGrid { get; set; }
+
     /// <summary>"Display JSON in text columns as Hyperlink" for grids added from now on
     /// (RS-001 §5; QE-008 Grid "JSON as link").</summary>
     public bool JsonInTextAsLink { get; set; } = SettingsStore.DisplayJsonAsHyperlink.DefaultValue;
@@ -164,6 +167,8 @@ internal sealed class ResultsPane : DockPanel
     public ResultGrid AddGrid(IReadOnlyList<ResultColumn> columns, ResultRowStore store)
     {
         var grid = new ResultGrid(_language, columns, store, JsonInTextAsLink);
+        if (ExportGrid is { } export && CanExportGrid is { } canExport)
+            grid.RegisterExport(export, canExport);
         grid.LinkActivated += (_, request) => LinkActivated?.Invoke(this, request);
         double weight = 1;
         if (_gridList.Count > 0)

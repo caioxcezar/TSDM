@@ -8,7 +8,8 @@ public enum ShellStatusKind
     IncrementalSearch,
     ItemsSaved,
     ScriptingObject,
-    ScriptCopied
+    ScriptCopied,
+    SavingGridResults
 }
 
 /// <summary>Structured application state text (SH-005 §7). Formatting into localized text
@@ -19,7 +20,7 @@ public readonly record struct ShellStatusMessage(ShellStatusKind Kind, string? S
 }
 
 /// <summary>Owns the application status bar state text (SH-005 §7). Background work keeps the
-/// text at <c>Ready</c>; only incremental search and saves change it here. Chord messages come
+/// text at <c>Ready</c> unless it reports an explicit operation state. Chord messages come
 /// from <see cref="KeyBindingEngine.Status"/> and take precedence over this message.</summary>
 public sealed class ShellStatus : IDisposable
 {
@@ -66,6 +67,14 @@ public sealed class ShellStatus : IDisposable
     }
 
     public void Reset() => Set(ShellStatusMessage.Ready);
+
+    public void ShowSavingGridResults() => Set(new ShellStatusMessage(ShellStatusKind.SavingGridResults));
+
+    public void EndSavingGridResults()
+    {
+        if (Message.Kind == ShellStatusKind.SavingGridResults)
+            Reset();
+    }
 
     public void Dispose() => CancelRevert();
 

@@ -23,6 +23,15 @@ internal sealed class ShellStatusBar : Border
     private readonly Localizer _language;
     private readonly NotificationCenter _notifications;
     private readonly TextBlock _text = new() { Name = "StatusBarText", VerticalAlignment = VerticalAlignment.Center };
+    private readonly ProgressBar _gridExportProgress = new()
+    {
+        IsVisible = false,
+        IsIndeterminate = true,
+        Width = 80,
+        Height = 4,
+        Margin = new Thickness(0, 0, 8, 0),
+        VerticalAlignment = VerticalAlignment.Center
+    };
     private readonly Button _bell;
     private readonly Border _badge;
     private readonly TextBlock _badgeText = new() { Name = "NotificationBadgeText" };
@@ -74,12 +83,15 @@ internal sealed class ShellStatusBar : Border
         ((Flyout)_bell.Flyout).Opened += (_, _) => _notifications.MarkAllRead();
         _clearAll.Click += (_, _) => _notifications.ClearAll();
 
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+        _gridExportProgress.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "GridExportSaving"));
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto") };
         row.Children.Add(stateIcon);
         row.Children.Add(_text);
+        row.Children.Add(_gridExportProgress);
         row.Children.Add(_bell);
         Grid.SetColumn(_text, 1);
-        Grid.SetColumn(_bell, 2);
+        Grid.SetColumn(_gridExportProgress, 2);
+        Grid.SetColumn(_bell, 3);
         Child = row;
 
         AttachedToVisualTree += (_, _) =>
@@ -107,6 +119,8 @@ internal sealed class ShellStatusBar : Border
 
     internal Button Bell => _bell;
 
+    internal void ShowGridExportProgress(bool visible) => _gridExportProgress.IsVisible = visible;
+
     /// <summary>Formats the state text: a pending chord message wins over the shell message.</summary>
     internal static string Format(Localizer language, KeyBindingStatus keys, ShellStatusMessage message)
     {
@@ -120,6 +134,7 @@ internal sealed class ShellStatusBar : Border
             ShellStatusKind.ItemsSaved => language["ItemsSavedStatus"],
             ShellStatusKind.ScriptingObject => language.Format("ScriptAsStatusScripting", message.SearchText ?? string.Empty),
             ShellStatusKind.ScriptCopied => language["ScriptAsStatusCopied"],
+            ShellStatusKind.SavingGridResults => language["GridExportSaving"],
             _ => language["ReadyStatus"]
         };
     }

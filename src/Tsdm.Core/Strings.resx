@@ -42,6 +42,18 @@
     <value>TSDM recovered its default layout. Saved {0}.bad. {1}</value>
     <comment>Layout recovery notice. {0}.bad is the backup path and {1} is the exception message.</comment>
   </data>
+  <data name="GridExportRegularFileRequired" xml:space="preserve">
+    <value>Choose a regular file. '{0}' cannot be used as a results file.</value>
+    <comment>Grid export error for an existing special file. {0} is the destination path.</comment>
+  </data>
+  <data name="GridExportDestinationAccessFailed" xml:space="preserve">
+    <value>Could not access '{0}'. {1}</value>
+    <comment>Grid export error. {0} is the destination path and {1} is the operating system error.</comment>
+  </data>
+  <data name="GridExportPreservePermissionsFailed" xml:space="preserve">
+    <value>Could not preserve the permissions of '{0}'.</value>
+    <comment>Grid export overwrite error. {0} is the destination path.</comment>
+  </data>
   <data name="EntraReturnToTsdm" xml:space="preserve">
     <value>Return to TSDM to complete the connection.</value>
     <comment>Browser message after receiving the Microsoft Entra sign-in response.</comment>

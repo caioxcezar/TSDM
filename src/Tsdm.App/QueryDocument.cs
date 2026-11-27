@@ -15,7 +15,7 @@ using Tsdm.Data;
 
 namespace Tsdm.App;
 
-internal sealed class QueryDocument(Window owner, Localizer language, Document tab, QueryDocumentView view,
+internal sealed partial class QueryDocument(Window owner, Localizer language, Document tab, QueryDocumentView view,
     IQuerySession? session, SettingsStore? settings = null, KeyBindingMap? keyMap = null)
 {
     private readonly SqlEditor editor = view.Editor;
@@ -221,6 +221,8 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         _pane.Messages.EditorRequested += NavigateToEditor;
         _pane.RegisterTextViewCommands(registry.Refresh);
         _pane.SaveTextResultsRequested += OnSaveTextResultsRequested;
+        _pane.ExportGrid = SaveGridResultsAsAsync;
+        _pane.CanExportGrid = CanSaveGridResults;
         commands.Register("CancelQuery", CancelExecution,
             () => _execution != null && !_userCancellationRequested && !IsClosed);
         _gridRefresh.Tick += (_, _) => RefreshGrids();
@@ -1264,6 +1266,9 @@ internal sealed class QueryDocument(Window owner, Localizer language, Document t
         if (IsClosed)
             return;
         _gate.Close();
+        _gridExportCancellation?.Cancel();
+        if (_gridExportWrite is { } exportWrite)
+            await Task.WhenAny(exportWrite);
         _fileWatcher.Dispose();
         language.PropertyChanged -= LanguageChanged;
         DestinationChanged -= SyncContextMenuDestination;
