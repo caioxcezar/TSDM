@@ -13,6 +13,14 @@ public sealed class ResultGridLayout
     /// <summary>RS-001 §4 Initial column width: the cap of about 260 px.</summary>
     public const double MaxInitialColumnWidth = 260;
 
+    /// <summary>RS-001 §5: the cap for an explicit auto-fit.</summary>
+    public const double MaxAutoFitColumnWidth = 600;
+
+    /// <summary>Smallest column width when dragged, leaving room for the text inset and ellipsis.</summary>
+    public const double MinColumnWidth = 24;
+
+    private const double ResizeEdgeTolerance = 4;
+
     /// <summary>RS-001 §4 Initial column width: padding added to the widest text.</summary>
     public const double CellPadding = 12;
 
@@ -140,6 +148,23 @@ public sealed class ResultGridLayout
         if (x >= RowHeaderWidth && column < 0)
             return null;
         return new GridCell(row, column);
+    }
+
+    /// <summary>Column whose visible right edge is within the header's resize target.</summary>
+    public int ResizeColumnAt(double x, double horizontalOffset, double viewportWidth)
+    {
+        if (x < RowHeaderWidth || x >= viewportWidth || ColumnCount == 0)
+            return -1;
+
+        double contentX = x - RowHeaderWidth + horizontalOffset;
+        int afterEdge = ColumnAt(contentX + ResizeEdgeTolerance);
+        int column = afterEdge < 0 ? ColumnCount - 1 : afterEdge - 1;
+        if (column < 0)
+            return -1;
+
+        double edge = _lefts[column + 1];
+        return Math.Abs(edge - contentX) <= ResizeEdgeTolerance && edge > horizontalOffset
+            && edge <= horizontalOffset + DataViewportWidth(viewportWidth) ? column : -1;
     }
 
     /// <summary>First-row offset that keeps <paramref name="row"/> fully visible, changing

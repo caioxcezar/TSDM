@@ -92,7 +92,8 @@ public static class SqlBatchExecutor
                     c.AllowDBNull,
                     c.IsLong == true ? null : c.ColumnSize,
                     c.NumericPrecision,
-                    c.NumericScale)).ToArray();
+                    c.NumericScale,
+                    c.IsLong == true)).ToArray();
                 var timeScales = schema.Select(c => SqlDisplayValue.TimeScale(c.NumericScale)).ToArray();
                 // SqlClient qualifies built-in UDTs with the database and sys schema.
                 var displayTypes = columns.Select(c => SqlDisplayValue.TypeName(c.SqlType)).ToArray();

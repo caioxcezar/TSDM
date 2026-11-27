@@ -13,6 +13,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Tsdm.App;
 using Tsdm.Core;
+using Tsdm.Data;
 using Xunit;
 
 namespace Tsdm.UiTests;
@@ -98,16 +99,81 @@ public sealed class ResultGridTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void RS001_InitialColumnWidth_FitsHeaderAndFirstRowsUpTo260()
+    public void RS001_8_InitialWidthFitsUpTo260AndLongTextEndsWithThreeDots()
     {
         string longText = new('x', 400);
-        var (window, grid) = Show(["Id", "Notes"], [["1", "short"], ["2", longText]]);
+        const string withWhitespace = "short\r\nline\twith tab";
+        var (window, grid) = Show(["Id", "Notes", "Text"], [["1", "short", withWhitespace], ["2", longText, null]]);
         try
         {
             var layout = grid.Surface.Layout;
             Assert.Equal(ResultGridLayout.InitialColumnWidth(grid.Surface.MeasureText("Id"), grid.Surface.MeasureText("2")),
                 layout.ColumnWidths[0]);
             Assert.Equal(ResultGridLayout.MaxInitialColumnWidth, layout.ColumnWidths[1]);
+            Assert.Equal(ResultGridLayout.InitialColumnWidth(grid.Surface.MeasureText("Text"), grid.Surface.MeasureText("short  line with tab")),
+                layout.ColumnWidths[2]);
+            var clipped = grid.Surface.LastFrameTexts.Single(text => text.Cell == new GridCell(1, 1)).Text;
+            Assert.EndsWith("...", clipped, StringComparison.Ordinal);
+            Assert.InRange(clipped.Length, 4, longText.Length - 1);
+            Assert.Contains(grid.Surface.LastFrameTexts, text => text.Cell == new GridCell(0, 2) && text.Text == "short  line with tab");
+            Assert.Equal(withWhitespace, grid.Store.Read(0)[2]);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void RS001_4_DraggingAVisibleColumnEdgeResizesItThroughPointerCapture()
+    {
+        var (window, grid) = Show(["First", "Second", "Third"], [[new string('a', 80), new string('b', 80), new string('c', 80)]]);
+        try
+        {
+            var surface = grid.Surface;
+            var layout = surface.Layout;
+            grid.HorizontalBar.Value = 200;
+            double oldWidth = layout.ColumnWidths[1];
+            double oldMaximum = grid.HorizontalBar.Maximum;
+            var edge = new Point(layout.RowHeaderWidth + layout.ColumnLeft(2) - surface.HorizontalOffset - 1, 8);
+            // Cross into the data rows while dragging. Only the second column should change.
+            var target = edge + new Point(60, 40);
+            window.MouseDown(edge, MouseButton.Left);
+            window.MouseMove(target, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(target, MouseButton.Left);
+
+            Assert.Equal(oldWidth + 60, layout.ColumnWidths[1]);
+            Assert.Equal([260, 320, 260], layout.ColumnWidths);
+            Assert.Equal(oldMaximum + 60, grid.HorizontalBar.Maximum);
+            Assert.Equal(new GridCell(0, 0), surface.CurrentCell);
+
+            grid.Store.Append(["later", new string('x', 200), "row"]);
+            grid.Refresh();
+            Assert.Equal(oldWidth + 60, layout.ColumnWidths[1]);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(50)]
+    [InlineData(200)]
+    public void RS001_4_DoubleClickAutoFitsUsingLoadedRowsBeyondTheInitialSample(int valueLength)
+    {
+        string lateValue = new('x', valueLength);
+        var rows = Enumerable.Range(0, 145).Select(row => new string?[] { row == 135 ? lateValue : "a" }).ToArray();
+        var (window, grid) = Show(["Value"], rows);
+        try
+        {
+            var surface = grid.Surface;
+            var layout = surface.Layout;
+            var edge = new Point(layout.RowHeaderWidth + layout.ColumnWidths[0] - 1, 8);
+            for (int click = 0; click < 2; click++)
+            {
+                window.MouseDown(edge, MouseButton.Left);
+                window.MouseUp(edge, MouseButton.Left);
+            }
+            Dispatcher.UIThread.RunJobs();
+
+            double expected = Math.Min(surface.MeasureText(lateValue) + ResultGridLayout.CellPadding, ResultGridLayout.MaxAutoFitColumnWidth);
+            Assert.Equal(expected, layout.ColumnWidths[0]);
+            Assert.Equal(new GridCell(0, 0), surface.CurrentCell);
         }
         finally { window.Close(); }
     }
@@ -182,7 +248,10 @@ public sealed class ResultGridTests : IDisposable
             var last = surface.LastFrameTexts.Where(text => text.Cell.Column == -1).Last();
             Assert.Equal("1000000", last.Text);
             Assert.True(last.Bounds.Bottom <= surface.Bounds.Height);
-            Assert.Contains(surface.LastFrameTexts, text => text.Cell == new GridCell(Rows - 1, 1) && text.Text == "name 1000000");
+            var lastName = Assert.Single(surface.LastFrameTexts, text => text.Cell == new GridCell(Rows - 1, 1));
+            Assert.StartsWith("name ", lastName.Text, StringComparison.Ordinal);
+            Assert.EndsWith("...", lastName.Text, StringComparison.Ordinal);
+            Assert.Equal("name 1000000", grid.Store.Read(Rows - 1)[1]);
 
             // Back to the top with the keyboard, and down a page at a time with the wheel.
             surface.Focus();
@@ -436,7 +505,8 @@ public sealed class ResultGridTests : IDisposable
         string[]? types = null, bool jsonInTextAsLink = true)
     {
         var language = Assert.IsType<DesktopApp>(Application.Current).Language;
-        var grid = new ResultGrid(language, columns, store, types, jsonInTextAsLink);
+        var metadata = columns.Select((name, index) => new ResultColumn(name, types?[index] ?? string.Empty, null)).ToArray();
+        var grid = new ResultGrid(language, metadata, store, jsonInTextAsLink);
         var window = new Window { Width = 640, Height = 400, Content = grid };
         if (theme != null)
             window.RequestedThemeVariant = theme;
