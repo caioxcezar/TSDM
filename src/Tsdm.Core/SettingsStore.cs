@@ -178,6 +178,13 @@ public sealed class SettingsStore
     /// <summary>DLG-010 Query Results ▸ Results to Grid "Display JSON as hyperlink" (RS-001 §5).</summary>
     public static readonly Setting<bool> DisplayJsonAsHyperlink = new("queryResults.grid.displayJsonAsHyperlink", true);
 
+    public static readonly Setting<bool> GridExportIncludeHeaders = new("queryResults.grid.includeHeadersWhenSaving", false);
+    public static readonly Setting<bool> GridExportRetainLineBreaks = new("queryResults.grid.retainLineBreaks", false);
+    public static readonly Setting<bool> GridExportQuoteCsv = new("queryResults.grid.quoteCsv", true);
+    public static readonly Setting<string?> QueryResultsDirectory = new("queryResults.directory", null);
+    public static readonly Setting<GridResultSaveLocation> GridExportLastLocation =
+        new("queryResults.grid.lastSaveLocation", new GridResultSaveLocation());
+
     /// <summary>DLG-010 Query Results ▸ Results to Text "Scroll as results are received" (RS-003 §5, §7).</summary>
     public static readonly Setting<bool> ResultsToTextScrollAsReceived = new("queryResults.text.scrollAsReceived", true);
 

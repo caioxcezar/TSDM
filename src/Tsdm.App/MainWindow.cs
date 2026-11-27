@@ -78,6 +78,16 @@ public sealed class MainWindow : Window
     /// <summary>Optional save file picker override for document Save/Save As commands in tests.</summary>
     internal Func<FilePickerSaveOptions, Task<IStorageFile?>>? PickSaveFile { get; set; }
 
+    internal Action? CancelGridExport
+    {
+        get;
+        set
+        {
+            field = value;
+            StatusBar.ShowGridExportProgress(value != null);
+        }
+    }
+
     /// <summary>Optional script generator override for Object Explorer Script As in tests.</summary>
     internal Func<ObjectExplorerNode, ScriptAsRequest, ScriptAsAction, ScriptingSettings, CancellationToken, Task<string>>? GenerateObjectScript { get; set; }
 
@@ -1142,6 +1152,12 @@ public sealed class MainWindow : Window
             if (e.Handled)
                 return true;
 
+            if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && CancelGridExport is { } cancelExport)
+            {
+                cancelExport();
+                return true;
+            }
+
             _suppressNextTextInput = false;
             _suppressedTextSymbol = null;
             var source = e.Source as Control;
@@ -1315,7 +1331,8 @@ public sealed class MainWindow : Window
             var documentName = document?.GetValue(QueryDocument.StateProperty)?.FileName
                 ?? document?.GetValue(PlainTextDocument.StateProperty)?.FileName
                 ?? document?.Title;
-            menuBar.UpdateContext(documentName, query, designer, editorActive, editorFocused);
+            menuBar.UpdateContext(documentName, query, designer, editorActive, editorFocused,
+                focusPath.Any(control => control is ResultGrid));
             toolbar.UpdateContext(documentName);
         }
 
