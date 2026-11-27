@@ -181,7 +181,17 @@ public sealed class SettingsStore
     public static readonly Setting<bool> GridExportIncludeHeaders = new("queryResults.grid.includeHeadersWhenSaving", false);
     public static readonly Setting<bool> GridExportRetainLineBreaks = new("queryResults.grid.retainLineBreaks", false);
     public static readonly Setting<bool> GridExportQuoteCsv = new("queryResults.grid.quoteCsv", true);
-    public static readonly Setting<string?> QueryResultsDirectory = new("queryResults.directory", null);
+    public static readonly Setting<ResultDestination> QueryResultsDestination = new("queryResults.destination", ResultDestination.Grid);
+
+    public static readonly Setting<string> QueryResultsDirectory = new("queryResults.directory", GetDefaultQueryResultsDirectory());
+
+    private static string GetDefaultQueryResultsDirectory()
+    {
+        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments, Environment.SpecialFolderOption.DoNotVerify);
+        if (string.IsNullOrEmpty(documents))
+            documents = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents");
+        return Path.Combine(documents, "TSDM");
+    }
     public static readonly Setting<GridResultSaveLocation> GridExportLastLocation =
         new("queryResults.grid.lastSaveLocation", new GridResultSaveLocation());
 
@@ -217,6 +227,77 @@ public sealed class SettingsStore
 
     /// <summary>QE-001 §7 Closing 3 / QE-005 §7: check <c>@@TRANCOUNT</c> before closing or disconnecting a query connection (default on).</summary>
     public static readonly Setting<bool> CheckOpenTransactionsOnClose = new("queryExecution.checkOpenTransactionsOnClose", true);
+
+    public static readonly Setting<bool> QueryOpenSqlCmdMode = new("queryExecution.general.openSqlCmdMode", false);
+    public static readonly Setting<bool> QueryIncludeActualExecutionPlan = new("queryExecution.general.includeActualExecutionPlan", false);
+    public static readonly Setting<bool> QueryIncludeClientStatistics = new("queryExecution.general.includeClientStatistics", false);
+    public static readonly Setting<bool> QueryIncludeLiveQueryStatistics = new("queryExecution.general.includeLiveQueryStatistics", false);
+
+    public static readonly Setting<bool> QuerySetNoCount =
+        new("queryExecution.advanced.setNoCount", QueryExecutionOptions.DefaultSetNoCount);
+    public static readonly Setting<bool> QuerySetNoExec =
+        new("queryExecution.advanced.setNoExec", QueryExecutionOptions.DefaultSetNoExec);
+    public static readonly Setting<bool> QuerySetParseOnly =
+        new("queryExecution.advanced.setParseOnly", QueryExecutionOptions.DefaultSetParseOnly);
+    public static readonly Setting<bool> QuerySetConcatNullYieldsNull =
+        new("queryExecution.advanced.setConcatNullYieldsNull", QueryExecutionOptions.DefaultSetConcatNullYieldsNull);
+    public static readonly Setting<bool> QuerySetXactAbort =
+        new("queryExecution.advanced.setXactAbort", QueryExecutionOptions.DefaultSetXactAbort);
+    public static readonly Setting<bool> QuerySetArithAbort =
+        new("queryExecution.advanced.setArithAbort", QueryExecutionOptions.DefaultSetArithAbort);
+    public static readonly Setting<bool> QuerySetShowplanText =
+        new("queryExecution.advanced.setShowplanText", QueryExecutionOptions.DefaultSetShowplanText);
+    public static readonly Setting<bool> QuerySetStatisticsTime =
+        new("queryExecution.advanced.setStatisticsTime", QueryExecutionOptions.DefaultSetStatisticsTime);
+    public static readonly Setting<bool> QuerySetStatisticsIo =
+        new("queryExecution.advanced.setStatisticsIo", QueryExecutionOptions.DefaultSetStatisticsIo);
+    public static readonly Setting<TransactionIsolationLevelOption> QueryTransactionIsolationLevel =
+        new("queryExecution.advanced.transactionIsolationLevel", QueryExecutionOptions.DefaultTransactionIsolationLevel);
+    public static readonly Setting<DeadlockPriorityOption> QueryDeadlockPriority =
+        new("queryExecution.advanced.deadlockPriority", QueryExecutionOptions.DefaultDeadlockPriority);
+    public static readonly Setting<int> QueryLockTimeoutMilliseconds =
+        new("queryExecution.advanced.lockTimeoutMilliseconds", QueryExecutionOptions.DefaultLockTimeoutMilliseconds);
+    public static readonly Setting<int> QueryGovernorCostLimit =
+        new("queryExecution.advanced.queryGovernorCostLimit", QueryExecutionOptions.DefaultQueryGovernorCostLimit);
+    public static readonly Setting<bool> QueryDisconnectAfterExecution =
+        new("queryExecution.advanced.disconnectAfterExecution", QueryExecutionOptions.DefaultDisconnectAfterExecution);
+    public static readonly Setting<bool> QuerySuppressUnsupportedSettingErrors =
+        new("queryExecution.advanced.suppressUnsupportedSettingErrors", QueryExecutionOptions.DefaultSuppressUnsupportedSettingErrors);
+
+    public static readonly Setting<bool> QuerySetQuotedIdentifier =
+        new("queryExecution.ansi.setQuotedIdentifier", QueryExecutionOptions.DefaultSetQuotedIdentifier);
+    public static readonly Setting<bool> QuerySetAnsiNullDfltOn =
+        new("queryExecution.ansi.setAnsiNullDfltOn", QueryExecutionOptions.DefaultSetAnsiNullDfltOn);
+    public static readonly Setting<bool> QuerySetImplicitTransactions =
+        new("queryExecution.ansi.setImplicitTransactions", QueryExecutionOptions.DefaultSetImplicitTransactions);
+    public static readonly Setting<bool> QuerySetCursorCloseOnCommit =
+        new("queryExecution.ansi.setCursorCloseOnCommit", QueryExecutionOptions.DefaultSetCursorCloseOnCommit);
+    public static readonly Setting<bool> QuerySetAnsiPadding =
+        new("queryExecution.ansi.setAnsiPadding", QueryExecutionOptions.DefaultSetAnsiPadding);
+    public static readonly Setting<bool> QuerySetAnsiWarnings =
+        new("queryExecution.ansi.setAnsiWarnings", QueryExecutionOptions.DefaultSetAnsiWarnings);
+    public static readonly Setting<bool> QuerySetAnsiNulls =
+        new("queryExecution.ansi.setAnsiNulls", QueryExecutionOptions.DefaultSetAnsiNulls);
+
+    public static readonly Setting<bool> QueryResultsGridIncludeQuery = new("queryResults.grid.includeQuery", false);
+    public static readonly Setting<bool> QueryResultsGridIncludeHeadersWhenDragging = new("queryResults.grid.includeHeadersWhenDragging", false);
+    public static readonly Setting<bool> QueryResultsGridDiscardResults = new("queryResults.grid.discardResults", false);
+    public static readonly Setting<bool> QueryResultsGridSeparateTab = new("queryResults.grid.separateTab", false);
+    public static readonly Setting<bool> QueryResultsGridSwitchToResultsTab = new("queryResults.grid.switchToResultsTab", false);
+    public static readonly Setting<int> QueryResultsGridMaxNonXmlCharacters = new("queryResults.grid.maxNonXmlCharacters", 65535);
+    public static readonly Setting<GridXmlSize> QueryResultsGridMaxXmlSize = new("queryResults.grid.maxXmlSize", GridXmlSize.TwoMegabytes);
+    public static readonly Setting<QueryTextOutputFormat> QueryResultsTextOutputFormat = new("queryResults.text.outputFormat", QueryTextOutputFormat.ColumnAligned);
+    public static readonly Setting<string> QueryResultsTextCustomDelimiter = new("queryResults.text.customDelimiter", string.Empty);
+    public static readonly Setting<bool> QueryResultsTextRightAlignNumeric = new("queryResults.text.rightAlignNumeric", false);
+    public static readonly Setting<bool> QueryResultsTextIncludeHeaders = new("queryResults.text.includeHeaders", true);
+    public static readonly Setting<bool> QueryResultsTextIncludeQuery = new("queryResults.text.includeQuery", false);
+    public static readonly Setting<bool> QueryResultsTextDiscardResults = new("queryResults.text.discardResults", false);
+    public static readonly Setting<bool> QueryResultsTextSeparateMessagesTab = new("queryResults.text.separateMessagesTab", false);
+    public static readonly Setting<bool> QueryResultsTextSeparateTab = new("queryResults.text.separateTab", false);
+    public static readonly Setting<bool> QueryResultsTextSwitchToResultsTab = new("queryResults.text.switchToResultsTab", false);
+    public static readonly Setting<bool> QueryResultsMultiserverAddLoginName = new("queryResults.multiserver.addLoginName", false);
+    public static readonly Setting<bool> QueryResultsMultiserverAddServerName = new("queryResults.multiserver.addServerName", true);
+    public static readonly Setting<bool> QueryResultsMultiserverMergeResults = new("queryResults.multiserver.mergeResults", true);
 
     public static readonly Setting<bool> PropertyGridDescription = new("propertyGrid.showDescription", true);
 
@@ -462,15 +543,30 @@ public sealed class SettingsStore
 
     public void Set<T>(Setting<T> setting, T value) => Update(setting, _ => value);
 
-    internal void Update<T>(Setting<T> setting, Func<T, T> update)
+    internal void Update<T>(Setting<T> setting, Func<T, T> update) =>
+        UpdateOverrides(overrides => WriteOverride(overrides, setting, update(Get(overrides, setting))), setting.Key);
+
+    internal void SetBooleans(IReadOnlyList<Setting<bool>> settings, bool? value) =>
+        UpdateOverrides(overrides =>
+        {
+            foreach (var setting in settings)
+                WriteOverride(overrides, setting, value ?? setting.DefaultValue);
+        }, changedKey: null);
+
+    private static void WriteOverride<T>(JsonObject overrides, Setting<T> setting, T value)
     {
-        using var lease = OpenLock();
-        var overrides = ReadOverrides();
-        var node = JsonSerializer.SerializeToNode(update(Get(overrides, setting)));
+        var node = JsonSerializer.SerializeToNode(value);
         if (JsonNode.DeepEquals(node, JsonSerializer.SerializeToNode(setting.DefaultValue)))
             overrides.Remove(setting.Key);
         else
             overrides[setting.Key] = node;
+    }
+
+    private void UpdateOverrides(Action<JsonObject> update, string? changedKey)
+    {
+        using var lease = OpenLock();
+        var overrides = ReadOverrides();
+        update(overrides);
 
         var temporary = _file + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -484,7 +580,7 @@ public sealed class SettingsStore
             File.Delete(temporary);
         }
         _values = overrides;
-        Changed?.Invoke(this, setting.Key);
+        Changed?.Invoke(this, changedKey);
     }
 
     private FileStream OpenLock()

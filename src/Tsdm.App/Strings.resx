@@ -3056,19 +3056,19 @@
   </data>
   <data name="OptionsSettingShowCompletionTime" xml:space="preserve">
     <value>Show completion time</value>
-    <comment>Query Results -&gt; General setting label (DLG-010).</comment>
+    <comment>Query Execution -&gt; Advanced setting label (DLG-010).</comment>
   </data>
   <data name="OptionsSettingShowCompletionTimeDescription" xml:space="preserve">
     <value>Appends the completion timestamp to the Messages tab after query execution.</value>
-    <comment>Query Results -&gt; General setting description (DLG-010).</comment>
+    <comment>Query Execution -&gt; Advanced setting description (DLG-010).</comment>
   </data>
   <data name="OptionsSettingSuppressProviderHeaders" xml:space="preserve">
     <value>Suppress provider message headers</value>
-    <comment>Query Results -&gt; General setting label (DLG-010).</comment>
+    <comment>Query Execution -&gt; Advanced setting label (DLG-010).</comment>
   </data>
   <data name="OptionsSettingSuppressProviderHeadersDescription" xml:space="preserve">
     <value>Hides the SQL client provider prefix on diagnostic messages.</value>
-    <comment>Query Results -&gt; General setting description (DLG-010).</comment>
+    <comment>Query Execution -&gt; Advanced setting description (DLG-010).</comment>
   </data>
   <data name="OptionsSettingDisplayJsonAsHyperlink" xml:space="preserve">
     <value>Display JSON as hyperlink</value>
@@ -4565,6 +4565,234 @@
   <data name="QueryOptionsNodeText" xml:space="preserve">
     <value>Text</value>
     <comment>Results &gt; Text tree node in Query Options (QE-008).</comment>
+  </data>
+  <data name="OptionsQueryRowCount" xml:space="preserve">
+    <value>SET ROWCOUNT</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryTextSize" xml:space="preserve">
+    <value>SET TEXTSIZE</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryTimeout" xml:space="preserve">
+    <value>Execution time-out (seconds)</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryBatchSeparator" xml:space="preserve">
+    <value>Batch separator</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryOpenSqlCmdMode" xml:space="preserve">
+    <value>Open new queries in SQLCMD mode by default</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryIncludeActualExecutionPlan" xml:space="preserve">
+    <value>Include actual execution plan by default</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryIncludeClientStatistics" xml:space="preserve">
+    <value>Include client statistics by default</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryIncludeLiveQueryStatistics" xml:space="preserve">
+    <value>Include live query statistics by default</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryPromptToSave" xml:space="preserve">
+    <value>Prompt to save unsaved T-SQL query windows on close</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQuerySetXactAbort" xml:space="preserve">
+    <value>SET XACT ABORT ON</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryIsolationLevel" xml:space="preserve">
+    <value>SET TRANSACTION ISOLATION LEVEL</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryDeadlockPriority" xml:space="preserve">
+    <value>SET DEADLOCK PRIORITY</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryLockTimeout" xml:space="preserve">
+    <value>SET LOCK_TIMEOUT</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryLockTimeoutDescription" xml:space="preserve">
+    <value>Specifies the number of milliseconds a statement waits for a lock to be released</value>
+    <comment>Description in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryGovernorCostLimit" xml:space="preserve">
+    <value>SET QUERY GOVERNOR_COST_LIMIT</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryAnsiDefaults" xml:space="preserve">
+    <value>SET ANSI DEFAULTS</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryQuotedIdentifier" xml:space="preserve">
+    <value>SET QUOTED IDENTIFIER</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Execution (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryResultsDestination" xml:space="preserve">
+    <value>Default destination for results</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryResultsDestinationGrid" xml:space="preserve">
+    <value>Results to grids</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryResultsDestinationText" xml:space="preserve">
+    <value>Results to text</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryResultsDestinationFile" xml:space="preserve">
+    <value>Results to file</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryResultsDestinationDescription" xml:space="preserve">
+    <value>SQL Server query results can be displayed in grid or text format, or redirected to a file</value>
+    <comment>Description in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryResultsDirectory" xml:space="preserve">
+    <value>Query results directory</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryResultsDirectoryDescription" xml:space="preserve">
+    <value>Default location for saving query results</value>
+    <comment>Description in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryResultsDirectoryInvalid" xml:space="preserve">
+    <value>Enter an absolute directory path.</value>
+    <comment>Validation message in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryResultsDirectoryBrowse" xml:space="preserve">
+    <value>…</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryResultsDirectoryBrowseName" xml:space="preserve">
+    <value>Browse for query results directory</value>
+    <comment>Accessible name in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryResultsIncludeQuery" xml:space="preserve">
+    <value>Include the query in the result set</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryGridIncludeHeadersWhenDragging" xml:space="preserve">
+    <value>Include column headers when dragging result sets</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryGridIncludeHeadersWhenSaving" xml:space="preserve">
+    <value>Include column headers when saving the results grid</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryGridRetainLineBreaks" xml:space="preserve">
+    <value>Retain CR/LF on copy or save</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryGridDiscardResults" xml:space="preserve">
+    <value>Discard results after execution</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryResultsSeparateTab" xml:space="preserve">
+    <value>Display results in a separate tab</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryResultsSwitchToTab" xml:space="preserve">
+    <value>Switch to results tab after the query executes</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryGridMaxNonXmlCharacters" xml:space="preserve">
+    <value>Maximum characters retrieved Non XML Data</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryGridMaxXmlSize" xml:space="preserve">
+    <value>Maximum characters retrieved XML Data</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryGridXmlOneMegabyte" xml:space="preserve">
+    <value>1 MB</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryGridXmlTwoMegabytes" xml:space="preserve">
+    <value>2 MB</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryGridXmlFiveMegabytes" xml:space="preserve">
+    <value>5 MB</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryGridXmlUnlimited" xml:space="preserve">
+    <value>Unlimited</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryTextOutputFormat" xml:space="preserve">
+    <value>Output format</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryTextColumnAligned" xml:space="preserve">
+    <value>Column aligned</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryTextCommaDelimited" xml:space="preserve">
+    <value>Comma delimited</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryTextTabDelimited" xml:space="preserve">
+    <value>Tab delimited</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryTextSpaceDelimited" xml:space="preserve">
+    <value>Space delimited</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryTextCustomDelimiter" xml:space="preserve">
+    <value>Custom delimiter</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryTextCustomDelimiterInvalid" xml:space="preserve">
+    <value>Enter at most one character.</value>
+    <comment>Validation message in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryTextRightAlignNumeric" xml:space="preserve">
+    <value>Right align numeric values</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryTextIncludeHeaders" xml:space="preserve">
+    <value>Include column headers in the result set</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryTextDiscardResults" xml:space="preserve">
+    <value>Discard results after query executes</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryTextSeparateMessagesTab" xml:space="preserve">
+    <value>Display status messages in a separate tab</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryMultiserverAddLoginName" xml:space="preserve">
+    <value>Add login name to the results</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryMultiserverAddLoginNameDescription" xml:space="preserve">
+    <value>Add a column with the name of the login that is producing the result row</value>
+    <comment>Description in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryMultiserverAddServerName" xml:space="preserve">
+    <value>Add server name to the results</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryMultiserverAddServerNameDescription" xml:space="preserve">
+    <value>Add a column with the name of the server that is producing the result row</value>
+    <comment>Description in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryMultiserverMergeResults" xml:space="preserve">
+    <value>Merge results</value>
+    <comment>Control or choice label in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
+  </data>
+  <data name="OptionsQueryMultiserverMergeResultsDescription" xml:space="preserve">
+    <value>Show results from different servers in the same grid</value>
+    <comment>Description in Tools &gt; Options &gt; Query Results (DLG-010).</comment>
   </data>
   <data name="QueryOptionsRowCountCaption" xml:space="preserve">
     <value>Specify the maximum number of rows to return before the server stops processing your query.</value>

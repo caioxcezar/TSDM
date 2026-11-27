@@ -850,7 +850,7 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaFact]
-    public async Task RS003_3_VarcharMaxTruncatesAt256ByDefaultAnd1000WhenRaised()
+    public async Task RS003_3_VarcharMaxTruncatesAt256ByDefaultAnd1000InNewEditorWhenRaised()
     {
         using var paths = new TemporaryMessageSettings();
         var longText = new string('a', 1200);
@@ -884,8 +884,16 @@ public partial class QueryDocumentTests
             paths.Store.Set(SettingsStore.ResultsToTextMaxCharsPerColumn, 1000);
             await State(tab).ExecuteAsync();
             Update(window);
+            var existingLines = Pane(tab).TextView.Text.Split('\n');
+            Assert.Equal(defaultLines[1..3], existingLines[1..3]);
 
-            var raisedLines = Pane(tab).TextView.Text.Split('\n');
+            session.Sibling = new FakeQuerySession { OnExecute = session.OnExecute };
+            var newTab = OpenSelect(window);
+            State(newTab).Destination = ResultDestination.Text;
+            await State(newTab).ExecuteAsync();
+            Update(window);
+
+            var raisedLines = Pane(newTab).TextView.Text.Split('\n');
             Assert.Equal(1000, raisedLines[1].Length);
             Assert.Equal(new string('a', 1000), raisedLines[2]);
         }

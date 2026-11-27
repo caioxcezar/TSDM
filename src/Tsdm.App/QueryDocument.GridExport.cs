@@ -8,6 +8,10 @@ internal sealed partial class QueryDocument
 {
     private CancellationTokenSource? _gridExportCancellation;
     private Task? _gridExportWrite;
+    private readonly bool _gridExportIncludeHeaders =
+        settings?.Get(SettingsStore.GridExportIncludeHeaders) ?? SettingsStore.GridExportIncludeHeaders.DefaultValue;
+    private readonly bool _gridExportRetainLineBreaks =
+        settings?.Get(SettingsStore.GridExportRetainLineBreaks) ?? SettingsStore.GridExportRetainLineBreaks.DefaultValue;
     internal Func<FilePickerSaveOptions, Task<string?>>? PickGridExportPath { get; set; }
 
     private bool CanSaveGridResults(ResultGrid grid) =>
@@ -25,14 +29,13 @@ internal sealed partial class QueryDocument
         try
         {
             var location = settings?.Get(SettingsStore.GridExportLastLocation) ?? new GridResultSaveLocation();
-            var dialog = new GridResultSaveDialog(language, location.FileType,
-                settings?.Get(SettingsStore.GridExportIncludeHeaders) ?? SettingsStore.GridExportIncludeHeaders.DefaultValue);
+            var dialog = new GridResultSaveDialog(language, location.FileType, _gridExportIncludeHeaders);
             var options = await dialog.ShowDialog<GridResultSaveOptions?>(owner);
             if (options == null || IsClosed)
                 return false;
 
             var pickerOptions = GridResultSaveDialog.PickerOptions(language, options.FileType);
-            using var startFolder = await GetGridExportFolderAsync(location.Directory);
+            using var startFolder = await GetResultsFolderAsync(location.Directory);
             pickerOptions.SuggestedStartLocation = startFolder;
             var path = await (PickGridExportPath ?? PickGridExportPathAsync)(pickerOptions);
             if (path == null || IsClosed)
@@ -49,9 +52,8 @@ internal sealed partial class QueryDocument
             {
                 var culture = CultureInfo.CurrentCulture;
                 bool quote = settings?.Get(SettingsStore.GridExportQuoteCsv) ?? SettingsStore.GridExportQuoteCsv.DefaultValue;
-                bool retain = settings?.Get(SettingsStore.GridExportRetainLineBreaks) ?? SettingsStore.GridExportRetainLineBreaks.DefaultValue;
                 _gridExportWrite = Task.Run(() => GridResultExport.Save(path, grid.Store, grid.Columns,
-                    options, culture, quote, retain, cancellation.Token));
+                    options, culture, quote, _gridExportRetainLineBreaks, cancellation.Token));
                 await _gridExportWrite;
             }
             finally
@@ -102,21 +104,6 @@ internal sealed partial class QueryDocument
         if (file != null && path == null && !IsClosed)
             await ShowGridExportErrorAsync("GridExportLocalFolderRequired");
         return path;
-    }
-
-    private async Task<IStorageFolder?> GetGridExportFolderAsync(string? lastFolder)
-    {
-        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments, Environment.SpecialFolderOption.DoNotVerify);
-        var configured = settings?.Get(SettingsStore.QueryResultsDirectory);
-        if (string.IsNullOrWhiteSpace(configured) && !string.IsNullOrEmpty(documents))
-            configured = Path.Combine(documents, "TSDM");
-        foreach (var folder in new[] { lastFolder, configured })
-        {
-            if (Path.IsPathFullyQualified(folder ?? string.Empty) && Directory.Exists(folder) &&
-                await owner.StorageProvider.TryGetFolderFromPathAsync(folder!) is { } location)
-                return location;
-        }
-        return null;
     }
 
     private Task ShowGridExportErrorAsync(string message, string? detail = null) =>

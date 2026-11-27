@@ -15,12 +15,16 @@ public enum OptionsEditorKind
     Boolean,
     Integer,
     Choice,
-    Text
+    Text,
+    Directory
 }
 
 /// <summary>An option in a choice (drop-down) setting. When <see cref="LabelKey"/> is null,
 /// <see cref="Value"/> is displayed directly.</summary>
-public sealed record OptionsChoiceOption(string Value, string? LabelKey);
+public sealed record OptionsChoiceOption(string Value, string? LabelKey)
+{
+    public string DisplayValue { get; init; } = Value;
+}
 
 /// <summary>Describes a single setting displayed in the unified Options tab (DLG-010).</summary>
 public sealed class OptionsSettingDescriptor
@@ -108,6 +112,32 @@ public sealed class OptionsSettingDescriptor
             store => store.Get(setting) != setting.DefaultValue,
             store => store.Set(setting, setting.DefaultValue),
             isEnabled);
+
+    internal static OptionsSettingDescriptor BooleanGroup(string key, string labelKey, IReadOnlyList<Setting<bool>> settings) =>
+        new(
+            key,
+            labelKey,
+            null,
+            OptionsEditorKind.Boolean,
+            [],
+            null,
+            null,
+            false,
+            store =>
+            {
+                var count = settings.Count(store.Get);
+                return count == settings.Count ? true : count == 0 ? false : null;
+            },
+            (store, value) =>
+            {
+                if (value is not bool flag)
+                    return "OptionsInvalidBoolean";
+                store.SetBooleans(settings, flag);
+                return null;
+            },
+            store => settings.Any(setting => store.Get(setting) != setting.DefaultValue),
+            store => store.SetBooleans(settings, value: null),
+            null);
 
     public static OptionsSettingDescriptor Integer(
         Setting<int> setting,
@@ -209,25 +239,29 @@ public sealed class OptionsSettingDescriptor
         string labelKey,
         string? descriptionKey = null,
         bool isIndented = false,
-        Func<SettingsStore, bool>? isEnabled = null) =>
+        Func<SettingsStore, bool>? isEnabled = null,
+        Func<string, string?>? validate = null,
+        bool browseForDirectory = false) =>
         new(
             setting.Key,
             labelKey,
             descriptionKey,
-            OptionsEditorKind.Text,
+            browseForDirectory ? OptionsEditorKind.Directory : OptionsEditorKind.Text,
             [],
             null,
             null,
             isIndented,
-            store => store.Get(setting),
+            store => store.Get(setting) ?? setting.DefaultValue,
             (store, value) =>
             {
                 if (value is not string text)
                     return "OptionsInvalidText";
+                if (validate?.Invoke(text) is { } error)
+                    return error;
                 store.Set(setting, text);
                 return null;
             },
-            store => !string.Equals(store.Get(setting), setting.DefaultValue, StringComparison.Ordinal),
+            store => !string.Equals(store.Get(setting) ?? setting.DefaultValue, setting.DefaultValue, StringComparison.Ordinal),
             store => store.Set(setting, setting.DefaultValue),
             isEnabled);
 }
@@ -262,7 +296,7 @@ public sealed record OptionsPageSection(
     IReadOnlyList<OptionsSettingDescriptor> Settings);
 
 /// <summary>Builds and searches the unified Options category tree (DLG-010 §4, §7).</summary>
-public static class OptionsCatalog
+public static partial class OptionsCatalog
 {
     public const string AllSettingsId = "all";
     public const string EnvironmentId = "environment";
@@ -593,58 +627,8 @@ public static class OptionsCatalog
                         new OptionsCategory("textEditor.editorTabAndStatusBar", "OptionsPageEditorTabAndStatusBar"),
                         new OptionsCategory("textEditor.fileDefaults", "OptionsPageFileDefaults")
                     ]),
-                new OptionsCategory(
-                    "queryExecution",
-                    "OptionsGroupQueryExecution",
-                    [
-                        new OptionsCategory("queryExecution.general", "OptionsPageGeneral"),
-                        new OptionsCategory("queryExecution.advanced", "OptionsPageAdvanced"),
-                        new OptionsCategory("queryExecution.ansi", "OptionsPageAnsi")
-                    ]),
-                new OptionsCategory(
-                    "queryResults",
-                    "OptionsGroupQueryResults",
-                    [
-                        new OptionsCategory(
-                            "queryResults.general",
-                            "OptionsPageGeneral",
-                            settings:
-                            [
-                                OptionsSettingDescriptor.Boolean(
-                                    SettingsStore.ShowCompletionTime,
-                                    "OptionsSettingShowCompletionTime",
-                                    "OptionsSettingShowCompletionTimeDescription"),
-                                OptionsSettingDescriptor.Boolean(
-                                    SettingsStore.SuppressProviderMessageHeaders,
-                                    "OptionsSettingSuppressProviderHeaders",
-                                    "OptionsSettingSuppressProviderHeadersDescription")
-                            ]),
-                        new OptionsCategory(
-                            "queryResults.grid",
-                            "OptionsPageResultsToGrid",
-                            settings:
-                            [
-                                OptionsSettingDescriptor.Boolean(
-                                    SettingsStore.DisplayJsonAsHyperlink,
-                                    "OptionsSettingDisplayJsonAsHyperlink",
-                                    "OptionsSettingDisplayJsonAsHyperlinkDescription")
-                            ]),
-                        new OptionsCategory(
-                            "queryResults.text",
-                            "OptionsPageResultsToText",
-                            settings:
-                            [
-                                OptionsSettingDescriptor.Boolean(
-                                    SettingsStore.ResultsToTextScrollAsReceived,
-                                    "OptionsSettingTextScrollAsReceived"),
-                                OptionsSettingDescriptor.Integer(
-                                    SettingsStore.ResultsToTextMaxCharsPerColumn,
-                                    "OptionsSettingTextMaxCharsPerColumn",
-                                    TextResultFormatter.MinimumMaxCharsPerColumn,
-                                    TextResultFormatter.MaximumMaxCharsPerColumn)
-                            ]),
-                        new OptionsCategory("queryResults.multiserver", "OptionsPageMultiserverResults")
-                    ]),
+                BuildQueryExecutionCategory(),
+                BuildQueryResultsCategory(),
                 new OptionsCategory(
                     ObjectExplorerId,
                     "OptionsGroupObjectExplorer",

@@ -265,10 +265,11 @@ Default encoding for new files (UTF-8 with signature); Default line endings for 
 (Unix (LF) | Windows (CR LF)); Fallback encoding when opening files without BOM (Windows-1252).
 
 ### Query Execution ▸ General / Advanced / ANSI
-Exactly the pages of QE-008 §5, as defaults for new editors, plus the three check boxes that
-exist only here (open new queries in SQLCMD mode; prompt to save unsaved query windows; check
-for open transactions) and the version-22 defaults (include actual plan / client statistics /
-live statistics by default).
+The Execution pages of QE-008 §5 set defaults for new editors. General includes the
+open-transactions check shared with the per-editor dialog. Tools ▸ Options also provides default
+check boxes for opening new queries in SQLCMD mode, including the actual plan, client statistics
+and live query statistics, and prompting to save unsaved query windows. SQLCMD, execution plan,
+and statistics defaults are saved for their respective features.
 
 ### Query Results ▸ SQL Server ▸ General
 | Setting | Default |
@@ -286,7 +287,8 @@ saving the results grid` (off) and the long labels `Display JSON as hyperlink` (
 `Display JSON in text columns as a hyperlink that will open in a new editor when clicked`),
 `Maximum characters retrieved Non XML Data` (65535), `Maximum characters retrieved XML Data`
 (2 MB). Multiserver Results here are check boxes: `Add login name to the results` (off), `Add
-server name to the results` (on), `Merge results` (on).
+server name to the results` (on), `Merge results` (on). Defaults for additional Grid, Text,
+and Multiserver behaviors are saved for the features that consume them (Q-21, R-12, P-65).
 
 ### Object Explorer ▸ General
 | Setting | Default |
