@@ -22,6 +22,8 @@ internal sealed class ResultGrid : Grid, IDisposable
 {
     // RS-001 §4: row height ≈ 19 px at 100 % scaling, header row the same.
     private const double RowHeight = 19;
+    // Leave space for the headers and a data row or horizontal scrollbar after resizing.
+    internal const double MinimumResizableHeight = 2 * RowHeight;
     // Characters of JSON-shaped values whose parse result is kept, so a frame does not parse
     // the same text again.
     private const int JsonCacheChars = 1 << 20;

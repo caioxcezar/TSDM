@@ -1,5 +1,6 @@
 using System.Text;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -138,12 +139,267 @@ public partial class QueryDocumentTests
             Assert.Same(pane.ResultsTab, pane.Tabs.SelectedItem);
             Assert.Equal(18, pane.ResultsTab.Bounds.Height);
             var grid = Assert.Single(pane.Grids);
-            Assert.Same(pane.ResultsTab.Content, grid.Parent);
+            var scroll = Assert.IsType<ScrollViewer>(pane.ResultsTab.Content);
+            Assert.Same(scroll.Content, grid.Parent);
+            Assert.Equal(scroll.Viewport.Height, grid.Bounds.Height);
+            Assert.Equal(0, scroll.ScrollBarMaximum.Y);
             Assert.Equal(["CustomerId", "Day"], grid.Columns);
             Assert.Equal(["1|2026-11-15", "2|NULL"], Rows(grid));
             Assert.StartsWith("\n(2 rows affected)\n\nCompletion time: ", State(tab).Output, StringComparison.Ordinal);
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE006_2_TwoSelectsStackGridsWithADraggableSplitter()
+    {
+        var session = new FakeQuerySession
+        {
+            OnExecute = async receive =>
+            {
+                await SelectTwoCustomers(receive);
+                receive(new BatchEvent.Columns(0, [new ResultColumn("Total", "int", false)]));
+                receive(new BatchEvent.Row(0, ["2"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 1));
+            }
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text =
+                "SELECT CustomerId, Day FROM Customers;\nSELECT COUNT(*) AS Total FROM Customers;";
+            await State(tab).ExecuteAsync();
+            Update(window);
+
+            var pane = Pane(tab);
+            Assert.Collection(pane.Grids, grid => Assert.Equal(["CustomerId", "Day"], grid.Columns),
+                grid => Assert.Equal(["Total"], grid.Columns));
+            var first = pane.Grids[0];
+            var second = pane.Grids[1];
+            var scroll = Assert.IsType<ScrollViewer>(pane.ResultsTab.Content);
+            var splitter = Assert.Single(scroll.GetVisualDescendants().OfType<GridSplitter>());
+            Assert.Equal("Resize result grids", AutomationProperties.GetName(splitter));
+            Assert.InRange(splitter.Bounds.Top - first.Bounds.Bottom, -1, 1);
+            Assert.InRange(second.Bounds.Top - splitter.Bounds.Bottom, -1, 1);
+            Assert.InRange(first.Bounds.Height - second.Bounds.Height, -1, 1);
+            double firstHeight = first.Bounds.Height;
+            double secondHeight = second.Bounds.Height;
+            var start = splitter.TranslatePoint(new Point(splitter.Bounds.Width / 2, splitter.Bounds.Height / 2), window)!.Value;
+            var end = start + new Point(0, 30);
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(end, MouseButton.Left);
+            Update(window);
+
+            Assert.InRange(first.Bounds.Height - firstHeight, 29, 31);
+            Assert.InRange(secondHeight - second.Bounds.Height, 29, 31);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RS001_9_ThreeResultsStackInOneTabAndTheEmptyGridShowsOnlyHeaders(bool dark)
+    {
+        var session = new FakeQuerySession
+        {
+            OnExecute = async receive =>
+            {
+                await SelectTwoCustomers(receive);
+                receive(new BatchEvent.Columns(0, [new ResultColumn("PendingOrderId", "int", false)]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 0));
+                receive(new BatchEvent.Columns(0, [new ResultColumn("Total", "int", false)]));
+                receive(new BatchEvent.Row(0, ["2"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 1));
+            }
+        };
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var window = new MainWindow
+        {
+            Width = 1040,
+            Height = 900,
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text =
+                "SELECT CustomerId, Day FROM Customers;\nSELECT TOP (0) OrderId AS PendingOrderId FROM Orders;\n"
+                + "SELECT COUNT(*) AS Total FROM Customers;";
+            await State(tab).ExecuteAsync();
+            Update(window);
+
+            var pane = Pane(tab);
+            Assert.Same(pane.ResultsTab, pane.Tabs.SelectedItem);
+            var scroll = Assert.IsType<ScrollViewer>(pane.ResultsTab.Content);
+            Assert.Equal(pane.Grids, scroll.GetVisualDescendants().OfType<ResultGrid>());
+            Assert.Equal(2, scroll.GetVisualDescendants().OfType<GridSplitter>().Count());
+            Assert.Collection(pane.Grids,
+                grid => Assert.Equal(["1|2026-11-15", "2|NULL"], Rows(grid)),
+                grid =>
+                {
+                    Assert.Equal(["PendingOrderId"], grid.Surface.Headers);
+                    Assert.Equal(0, grid.RowCount);
+                    Assert.Null(grid.Surface.CurrentCell);
+                },
+                grid => Assert.Equal(["2"], Rows(grid)));
+            Assert.All(pane.Grids, grid => Assert.True(grid.Bounds.Height >= 120));
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_R05_SCREENSHOTS") is { Length: > 0 } directory)
+            {
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(Path.Combine(directory, $"R-05-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+            }
+
+            window.Height = 440;
+            Update(window);
+            Assert.True(scroll.ScrollBarMaximum.Y > 0);
+            Assert.All(pane.Grids, grid => Assert.Equal(120, grid.Bounds.Height));
+
+            var first = pane.Grids[0].Surface;
+            var point = first.TranslatePoint(new Point(20, 20), window)!.Value;
+            window.MouseWheel(point, new Vector(0, -1));
+            Update(window);
+            Assert.True(scroll.Offset.Y > 0);
+            scroll.Offset = new Vector(0, scroll.ScrollBarMaximum.Y);
+            Update(window);
+            var last = pane.Grids[^1];
+            var bottom = last.TranslatePoint(new Point(0, last.Bounds.Height), scroll)!.Value.Y;
+            Assert.InRange(bottom, 0, scroll.Bounds.Height);
+
+            session.OnExecute = SelectTwoCustomers;
+            await State(tab).ExecuteAsync();
+            Update(window);
+            Assert.Single(pane.Grids);
+            Assert.Empty(scroll.GetVisualDescendants().OfType<GridSplitter>());
+            Assert.Equal(0, scroll.Offset.Y);
+            Assert.Equal(0, scroll.ScrollBarMaximum.Y);
+        }
+        finally
+        {
+            window.Close();
+            app.RequestedThemeVariant = previousTheme;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task R05_ClickingVisibleXmlInClippedGridKeepsViewportAndOpensViewer()
+    {
+        var (window, tab, scroll, surface) = await RunScrollableResultStack();
+        try
+        {
+            // Keyboard focus still brings the focused grid into view.
+            Assert.True(Pane(tab).Grids[^1].Surface.Focus(NavigationMethod.Tab));
+            Update(window);
+            Assert.Equal(scroll.ScrollBarMaximum.Y, scroll.Offset.Y);
+
+            scroll.Offset = new Vector(0, 60);
+            Update(window);
+            Assert.Equal(60, scroll.Offset.Y);
+            var cell = new Point(surface.Layout.RowHeaderWidth + 10, 4 * surface.Layout.RowHeight + 5);
+            var point = surface.TranslatePoint(cell, window)!.Value;
+            Assert.InRange(surface.TranslatePoint(cell, scroll)!.Value.Y, 0, scroll.Viewport.Height);
+            Assert.True(surface.IsLinkCell(new GridCell(3, 0)));
+
+            window.MouseDown(point, MouseButton.Left);
+            Update(window);
+            double offsetAfterPress = scroll.Offset.Y;
+            window.MouseUp(point, MouseButton.Left);
+            Update(window);
+
+            Assert.Equal(60, offsetAfterPress);
+            var viewerTab = Assert.IsType<Document>(FindDock(window).ActiveDockable);
+            Assert.NotSame(tab, viewerTab);
+            var viewer = Assert.IsType<ValueViewer>(viewerTab.Content);
+            Assert.Equal(CellLinkKind.Xml, viewer.Kind);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(-0.1)]
+    [InlineData(0.1)]
+    public async Task R05_FractionalWheelInputReachesTheStackOnlyAtTheGridEdge(double delta)
+    {
+        var (window, _, scroll, surface) = await RunScrollableResultStack();
+        try
+        {
+            scroll.Offset = new Vector(0, 60);
+            Update(window);
+            Assert.Equal(60, scroll.Offset.Y);
+            Assert.True(scroll.Offset.Y < scroll.ScrollBarMaximum.Y);
+            Assert.True(surface.MaxFirstRow > 1);
+            var point = surface.TranslatePoint(new Point(20, 80), window)!.Value;
+
+            // Start at the opposite edge. Rows are available in the wheel's direction.
+            surface.FirstRow = delta < 0 ? 0 : surface.MaxFirstRow;
+            int firstRow = surface.FirstRow;
+            window.MouseWheel(point, new Vector(0, delta));
+            Update(window);
+            Assert.Equal(firstRow, surface.FirstRow);
+            Assert.Equal(60, scroll.Offset.Y);
+
+            // At the directional limit, the same delta scrolls the stack.
+            surface.FirstRow = delta < 0 ? surface.MaxFirstRow : 0;
+            firstRow = surface.FirstRow;
+            window.MouseWheel(point, new Vector(0, delta));
+            Update(window);
+            Assert.Equal(firstRow, surface.FirstRow);
+            Assert.True(delta < 0 ? scroll.Offset.Y > 60 : scroll.Offset.Y < 60);
+        }
+        finally { window.Close(); }
+    }
+
+    private static async Task<(MainWindow Window, Document Tab, ScrollViewer Scroll, ResultGridSurface Surface)>
+        RunScrollableResultStack()
+    {
+        var session = new FakeQuerySession
+        {
+            OnExecute = async receive =>
+            {
+                receive(new BatchEvent.Columns(0, [new ResultColumn("Profile", "xml", false)]));
+                for (int row = 0; row < 100; row++)
+                    receive(new BatchEvent.Row(0, [ProfileXml]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 100));
+                await SelectTwoCustomers(receive);
+                await SelectTwoCustomers(receive);
+            }
+        };
+        var window = new MainWindow
+        {
+            Width = 1040,
+            Height = 440,
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text =
+                "SELECT Profile FROM Customers; SELECT CustomerId, Day FROM Customers; SELECT CustomerId, Day FROM Customers;";
+            await State(tab).ExecuteAsync();
+            Update(window);
+            var pane = Pane(tab);
+            Assert.Equal(3, pane.Grids.Count);
+            Assert.Same(pane.ResultsTab, pane.Tabs.SelectedItem);
+            return (window, tab, Assert.IsType<ScrollViewer>(pane.ResultsTab.Content), pane.Grids[0].Surface);
+        }
+        catch
+        {
+            window.Close();
+            throw;
+        }
     }
 
     [AvaloniaFact]

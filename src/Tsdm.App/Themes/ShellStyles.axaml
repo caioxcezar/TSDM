@@ -97,6 +97,9 @@
   <Style Selector="Path.resultTabIcon">
     <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
   </Style>
+  <Style Selector="GridSplitter.resultGridSplitter">
+    <Setter Property="Background" Value="{DynamicResource BorderBrush}" />
+  </Style>
   <Style Selector="app|ResultGridSurface">
     <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
     <Setter Property="FontSize" Value="{DynamicResource UiFontSize}" />

@@ -416,8 +416,10 @@ internal sealed class ResultGridSurface : Control
         double horizontal = e.Delta.X;
         if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) && horizontal == 0)
             (vertical, horizontal) = (0, vertical);
+        bool canScrollVertically = vertical < 0 ? _firstRow < MaxFirstRow : vertical > 0 && _firstRow > 0;
         SetOffsets(_firstRow - (int)Math.Round(vertical * WheelRows), _horizontalOffset - horizontal * WheelPixels);
-        e.Handled = true;
+        // Fractional deltas can round to zero even when rows are available in that direction.
+        e.Handled = horizontal != 0 || canScrollVertically;
     }
 
     /// <summary>RS-001 §7 Selection 4: arrows, PageUp/PageDown, Home/End and Ctrl+Home/End

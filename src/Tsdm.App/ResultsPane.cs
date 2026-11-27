@@ -22,9 +22,12 @@ internal sealed class ResultsPane : DockPanel
     // Original icons: a 3×3 grid and a page with text lines, 12 px.
     private const string GridIcon = "M1,1 H11 V11 H1 Z M1,4.5 H11 M1,8 H11 M4.5,1 V11 M8,1 V11";
     private const string PageIcon = "M2,1 H8 L10,3 V11 H2 Z M4,5 H8 M4,7 H8 M4,9 H8";
+    private const double DefaultMinimumGridHeight = 120;
+    private const double GridSplitterHeight = 4;
 
     private readonly Localizer _language;
     private readonly Grid _grids = new() { Name = "ResultGrids" };
+    private readonly ScrollViewer _gridScroll;
     private readonly List<ResultGrid> _gridList = [];
     private readonly StringBuilder _messages = new();
     private readonly StringBuilder _pendingText = new();
@@ -39,6 +42,19 @@ internal sealed class ResultsPane : DockPanel
     {
         _language = language;
         Name = "ResultsPane";
+        _gridScroll = new ScrollViewer
+        {
+            BringIntoViewOnFocusChange = false,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = _grids
+        };
+        _gridScroll.GotFocus += (_, args) =>
+        {
+            // Pointer focus can move a partially visible grid before the click is released.
+            if (args.NavigationMethod != NavigationMethod.Pointer && args.Source is Control control && control != _gridScroll)
+                control.BringIntoView();
+        };
         Messages = new MessageEditor();
         Messages.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "QueryOutputName"));
         TextView = new TextEditor
@@ -140,19 +156,44 @@ internal sealed class ResultsPane : DockPanel
         {
             _programmaticTextScroll = false;
         }
-        ResultsTab.Content = destination == ResultDestination.Text ? TextView : _grids;
+        ResultsTab.Content = destination == ResultDestination.Text ? TextView : _gridScroll;
         UpdateHeaders();
     }
 
-    /// <summary>Adds a grid below the existing ones. Grids share the tab height equally; the
-    /// stacking rule with splitters is RS-001/R-05.</summary>
+    /// <summary>Adds a grid below the existing ones, with a splitter between neighbors (QE-006 §7).</summary>
     public ResultGrid AddGrid(IReadOnlyList<ResultColumn> columns, ResultRowStore store)
     {
         var grid = new ResultGrid(_language, columns, store, JsonInTextAsLink);
         grid.LinkActivated += (_, request) => LinkActivated?.Invoke(this, request);
-        Grid.SetRow(grid, _gridList.Count);
-        _grids.RowDefinitions.Add(new RowDefinition(GridLength.Star));
+        double weight = 1;
+        if (_gridList.Count > 0)
+        {
+            // GridSplitter expresses resized rows as star weights. Give a newly streamed
+            // result an equal share while retaining the proportions of the existing rows.
+            weight = _grids.RowDefinitions.Where(row => row.Height.IsStar).Average(row => row.Height.Value);
+            var splitter = new GridSplitter
+            {
+                ResizeDirection = GridResizeDirection.Rows,
+                ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                Classes = { "resultGridSplitter" }
+            };
+            splitter.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "ResultsSplitterName"));
+            Grid.SetRow(splitter, _grids.RowDefinitions.Count);
+            _grids.RowDefinitions.Add(new RowDefinition(new GridLength(GridSplitterHeight)));
+            _grids.Children.Add(splitter);
+            if (_gridList.Count == 1)
+                _grids.RowDefinitions[0].MinHeight = ResultGrid.MinimumResizableHeight;
+        }
+        Grid.SetRow(grid, _grids.RowDefinitions.Count);
+        _grids.RowDefinitions.Add(new RowDefinition(new GridLength(weight, GridUnitType.Star))
+        {
+            MinHeight = _gridList.Count == 0 ? 0 : ResultGrid.MinimumResizableHeight
+        });
         _grids.Children.Add(grid);
+        if (_gridList.Count > 0)
+            _grids.MinHeight = (_gridList.Count + 1) * DefaultMinimumGridHeight + _gridList.Count * GridSplitterHeight;
         _gridList.Add(grid);
         return grid;
     }
@@ -263,6 +304,8 @@ internal sealed class ResultsPane : DockPanel
         _gridList.Clear();
         _grids.Children.Clear();
         _grids.RowDefinitions.Clear();
+        _grids.MinHeight = 0;
+        _gridScroll.Offset = default;
     }
 
     private void ScheduleTextFlush() => _pendingFlush ??= Dispatcher.UIThread.InvokeAsync(() =>
