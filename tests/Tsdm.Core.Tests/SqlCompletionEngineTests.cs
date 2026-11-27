@@ -188,6 +188,9 @@ public class SqlCompletionEngineTests
     [InlineData("SELECT * FROM dbo.Orders o JOIN dbo.Customers c ON c.|CustomerId = o.OrderId", "CustomerId", "Name")]
     [InlineData("SELECT * FROM dbo.Customers AS dbo JOIN (dbo.Orders AS o CROSS JOIN dbo.Customers AS c) ON dbo.|CustomerId = o.OrderId", "CustomerId", "Name")]
     [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM (SELECT c.| AS Value) d)", "CustomerId", "Name")]
+    [InlineData("SELECT * FROM dbo.Customers AS action WHERE action.|Name = N''", "CustomerId", "Name")]
+    [InlineData("SELECT * FROM dbo.Customers type WHERE type.|Name = N''", "CustomerId", "Name")]
+    [InlineData("SELECT row.| FROM dbo.Customers AS row", "CustomerId", "Name")]
     public void QE004_02_AliasDot_ListsColumnsOfItsSource(string markedSql, params string[] columns)
     {
         var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
@@ -255,8 +258,10 @@ public class SqlCompletionEngineTests
 
     [Theory]
     [InlineData("SELECT c.N|ame FROM dbo.Customers c", "N", "Name", "Name")]
+    [InlineData("SELECT c.\"Na|me\" FROM dbo.Customers AS c", "Na", "\"Name\"", "Name")]
     [InlineData("SELECT * FROM dbo.Cust|omers", "Cust", "Customers", "Customers")]
     [InlineData("SELECT * FROM dbo.[Cust|omers]", "Cust", "[Customers]", "Customers")]
+    [InlineData("SELECT * FROM dbo.\"Cust|omers\"", "Cust", "\"Customers\"", "Customers")]
     public void QE004_04_MidIdentifierCompletionUsesPrefixFilterAndReplacesFullIdentifier(
         string markedSql, string expectedFilter, string expectedReplacedToken, string expectedMatch)
     {

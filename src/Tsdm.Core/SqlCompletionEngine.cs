@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using Microsoft.SqlServer.TransactSql.ScriptDom;
+
 namespace Tsdm.Core;
 
 /// <summary>Configurable IntelliSense completion behavior parameters.
@@ -251,7 +254,7 @@ public static class SqlCompletionEngine
 
         if (dotChain.Count == 1 && clause != ClauseKind.Procedure &&
             (clause != ClauseKind.TableSource || afterObjectInTableSource) &&
-            FindAliasSource(tokens, tokensBeforeChain, scriptText[replaceStart..batchEnd], dotChain[0], vocabulary)
+            FindAliasSource(tokens, tokensBeforeChain, scriptText[replaceStart..batchEnd], dotChain[0])
                 is { } source)
         {
             var database = source.Database == null ? effectiveDb : ResolveDatabaseMetadata(source.Database, snapshot, effectiveDb);
@@ -309,12 +312,13 @@ public static class SqlCompletionEngine
         public readonly int OuterLookupEnd = outerLookupEnd;
     }
 
+    private static readonly ConcurrentDictionary<string, bool> ReservedKeywordCache = new(StringComparer.OrdinalIgnoreCase);
+
     private static TableSource? FindAliasSource(
         List<LexToken> tokens,
         int qualifierIndex,
         string remainingBatch,
-        string qualifier,
-        SqlVocabulary vocabulary)
+        string qualifier)
     {
         tokens.AddRange(TokenizeForCompletion(remainingBatch));
         // A SELECT list can reference a later FROM clause. Check the innermost query first.
@@ -325,7 +329,7 @@ public static class SqlCompletionEngine
             {
                 var scopeLookupEnd = scope.InSourceList ? Math.Min(lookupEnd, qualifierIndex) : lookupEnd;
                 if (scopeLookupEnd > scope.Start &&
-                    FindAliasInQuery(tokens, scope.Start, scopeLookupEnd, qualifier, vocabulary) is { } source)
+                    FindAliasInQuery(tokens, scope.Start, scopeLookupEnd, qualifier) is { } source)
                     return source;
 
                 lookupEnd = tokens.Count;
@@ -403,8 +407,7 @@ public static class SqlCompletionEngine
         List<LexToken> tokens,
         int queryStart,
         int lookupEnd,
-        string qualifier,
-        SqlVocabulary vocabulary)
+        string qualifier)
     {
         var depth = 0;
         var joinGroupDepth = 0;
@@ -460,7 +463,7 @@ public static class SqlCompletionEngine
                     joinGroupDepth++;
                     i++;
                 }
-                match ??= ReadAliasedTableSource(tokens, i + 1, qualifier, vocabulary);
+                match ??= ReadAliasedTableSource(tokens, i + 1, qualifier);
                 if (!withinSourceList && match != null)
                     return match;
             }
@@ -533,8 +536,7 @@ public static class SqlCompletionEngine
     private static TableSource? ReadAliasedTableSource(
         List<LexToken> tokens,
         int index,
-        string qualifier,
-        SqlVocabulary vocabulary)
+        string qualifier)
     {
         if (index >= tokens.Count)
             return null;
@@ -542,7 +544,7 @@ public static class SqlCompletionEngine
         string? name = null;
         string? schema = null;
         string? database = null;
-        if (IsSourceIdentifier(tokens[index], vocabulary))
+        if (IsSourceIdentifier(tokens[index]))
         {
             name = tokens[index++].UnquotedText;
             while (index < tokens.Count && tokens[index].Kind == LexTokenKind.Dot)
@@ -553,7 +555,7 @@ public static class SqlCompletionEngine
                 schema = name;
                 index++;
                 // Consecutive dots in database..table omit the schema.
-                name = index < tokens.Count && IsSourceIdentifier(tokens[index], vocabulary)
+                name = index < tokens.Count && IsSourceIdentifier(tokens[index])
                     ? tokens[index++].UnquotedText
                     : null;
             }
@@ -577,7 +579,7 @@ public static class SqlCompletionEngine
         var explicitAlias = index < tokens.Count && IsWord(tokens[index], "AS");
         if (explicitAlias)
             index++;
-        var sourceQualifier = index < tokens.Count && IsSourceIdentifier(tokens[index], vocabulary)
+        var sourceQualifier = index < tokens.Count && IsSourceIdentifier(tokens[index])
             ? tokens[index].UnquotedText
             : explicitAlias ? null : name;
         return string.Equals(sourceQualifier, qualifier, StringComparison.OrdinalIgnoreCase)
@@ -636,9 +638,18 @@ public static class SqlCompletionEngine
     private static bool IsWord(LexToken token, string word) =>
         token.Kind == LexTokenKind.Word && string.Equals(token.UnquotedText, word, StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsSourceIdentifier(LexToken token, SqlVocabulary vocabulary) =>
+    private static bool IsSourceIdentifier(LexToken token) =>
         token.Kind == LexTokenKind.QuotedIdentifier ||
-        (token.Kind == LexTokenKind.Word && !vocabulary.IsKeyword(token.UnquotedText));
+        (token.Kind == LexTokenKind.Word && !IsReservedKeyword(token.UnquotedText));
+
+    private static bool IsReservedKeyword(string word) =>
+        ReservedKeywordCache.GetOrAdd(word, static candidate =>
+        {
+            var parser = new TSql170Parser(initialQuotedIdentifiers: true);
+            using var reader = new StringReader(candidate);
+            var tokens = parser.GetTokenStream(reader, out _);
+            return tokens is not [{ TokenType: TSqlTokenType.Identifier }, { TokenType: TSqlTokenType.EndOfFile }];
+        });
 
     private static SqlCompletionContextKind PopulateDotQualifiedCandidates(
         List<string> dotChain,
@@ -1411,32 +1422,137 @@ public static class SqlCompletionEngine
         while (lineEnd < text.Length && text[lineEnd] is not ('\r' or '\n'))
             lineEnd++;
 
-        // Check if caret is inside an unclosed [bracketed identifier on the current line.
-        var lastOpenBracket = -1;
-        for (var i = lineStart; i < caretOffset; i++)
+        // Check if caret is inside a [bracketed] or "double-quoted" identifier on the current line.
+        var mode = SqlLexMode.Code;
+        var commentDepth = 0;
+        var delimStart = -1;
+        for (var i = lineStart; i < caretOffset;)
         {
-            if (text[i] == '[')
-                lastOpenBracket = i;
-            else if (text[i] == ']')
+            switch (mode)
             {
-                if (i + 1 < caretOffset && text[i + 1] == ']')
-                    i++;
-                else
-                    lastOpenBracket = -1;
+                case SqlLexMode.BlockComment:
+                    if (text[i] == '/' && i + 1 < caretOffset && text[i + 1] == '*')
+                    {
+                        commentDepth++;
+                        i += 2;
+                    }
+                    else if (text[i] == '*' && i + 1 < caretOffset && text[i + 1] == '/')
+                    {
+                        commentDepth--;
+                        i += 2;
+                        if (commentDepth <= 0)
+                        {
+                            mode = SqlLexMode.Code;
+                            commentDepth = 0;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
+
+                case SqlLexMode.String:
+                    if (text[i] == '\'')
+                    {
+                        if (i + 1 < caretOffset && text[i + 1] == '\'')
+                            i += 2;
+                        else
+                        {
+                            mode = SqlLexMode.Code;
+                            i++;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
+
+                case SqlLexMode.BracketIdentifier:
+                    if (text[i] == ']')
+                    {
+                        if (i + 1 < caretOffset && text[i + 1] == ']')
+                            i += 2;
+                        else
+                        {
+                            mode = SqlLexMode.Code;
+                            delimStart = -1;
+                            i++;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
+
+                case SqlLexMode.QuotedIdentifier:
+                    if (text[i] == '"')
+                    {
+                        if (i + 1 < caretOffset && text[i + 1] == '"')
+                            i += 2;
+                        else
+                        {
+                            mode = SqlLexMode.Code;
+                            delimStart = -1;
+                            i++;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
+
+                default:
+                    var c = text[i];
+                    var next = i + 1 < caretOffset ? text[i + 1] : '\0';
+                    if (c == '/' && next == '*')
+                    {
+                        mode = SqlLexMode.BlockComment;
+                        commentDepth = 1;
+                        i += 2;
+                    }
+                    else if (c == '\'')
+                    {
+                        mode = SqlLexMode.String;
+                        i++;
+                    }
+                    else if (c == '[')
+                    {
+                        mode = SqlLexMode.BracketIdentifier;
+                        delimStart = i;
+                        i++;
+                    }
+                    else if (c == '"')
+                    {
+                        mode = SqlLexMode.QuotedIdentifier;
+                        delimStart = i;
+                        i++;
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
             }
         }
 
-        if (lastOpenBracket >= 0)
+        if (delimStart >= 0 && mode is SqlLexMode.BracketIdentifier or SqlLexMode.QuotedIdentifier)
         {
-            var rawFilter = text[(lastOpenBracket + 1)..caretOffset].Replace("]]", "]", StringComparison.Ordinal);
+            var closeChar = mode == SqlLexMode.BracketIdentifier ? ']' : '"';
+            var escapedClose = mode == SqlLexMode.BracketIdentifier ? "]]" : "\"\"";
+            var closeStr = mode == SqlLexMode.BracketIdentifier ? "]" : "\"";
+            var rawFilter = text[(delimStart + 1)..caretOffset].Replace(escapedClose, closeStr, StringComparison.Ordinal);
             var end = caretOffset;
             for (var i = caretOffset; i < lineEnd; i++)
             {
-                if (text[i] == '[')
+                if (mode == SqlLexMode.BracketIdentifier && text[i] == '[')
                     break;
-                if (text[i] == ']')
+                if (text[i] == closeChar)
                 {
-                    if (i + 1 < lineEnd && text[i + 1] == ']')
+                    if (i + 1 < lineEnd && text[i + 1] == closeChar)
                     {
                         i++;
                         continue;
@@ -1445,7 +1561,7 @@ public static class SqlCompletionEngine
                     break;
                 }
             }
-            return (lastOpenBracket, end - lastOpenBracket, rawFilter, false);
+            return (delimStart, end - delimStart, rawFilter, false);
         }
 
         var start = caretOffset;

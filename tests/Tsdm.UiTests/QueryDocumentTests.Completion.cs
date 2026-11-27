@@ -101,6 +101,8 @@ public partial class QueryDocumentTests
     [AvaloniaTheory]
     [InlineData(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, "SELECT c.N|ame FROM dbo.Customers c", "SELECT c.Name FROM dbo.Customers c", "SELECT c.Name")]
     [InlineData(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, "SELECT c.N|ame FROM dbo.Customers c", "SELECT c.Name FROM dbo.Customers c", "SELECT c.Name")]
+    [InlineData(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, "SELECT c.\"Na|me\" FROM dbo.Customers AS c", "SELECT c.Name FROM dbo.Customers AS c", "SELECT c.Name")]
+    [InlineData(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, "SELECT c.\"Na|me\" FROM dbo.Customers AS c", "SELECT c.Name FROM dbo.Customers AS c", "SELECT c.Name")]
     [InlineData(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, "SELECT * FROM dbo.Cust|omers", "SELECT * FROM dbo.Customers", "SELECT * FROM dbo.Customers")]
     [InlineData(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, "SELECT * FROM dbo.Cust|omers", "SELECT * FROM dbo.Customers", "SELECT * FROM dbo.Customers")]
     public async Task QE004_04_CompleteWordShortcutMidIdentifierReplacesFullIdentifierWithoutDuplicatingSuffix(
