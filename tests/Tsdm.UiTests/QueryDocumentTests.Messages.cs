@@ -549,8 +549,9 @@ public partial class QueryDocumentTests
     {
         private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory();
 
-        public SettingsStore Store => field ??= new SettingsStore(new AppPaths(_directory.FullName, _directory.FullName,
-            _directory.FullName, _directory.FullName), _ => { });
+        public AppPaths Paths => new(_directory.FullName, _directory.FullName, _directory.FullName, _directory.FullName);
+
+        public SettingsStore Store => field ??= new SettingsStore(Paths, _ => { });
 
         public void Dispose() => _directory.Delete(recursive: true);
     }

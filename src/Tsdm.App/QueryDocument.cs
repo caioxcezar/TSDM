@@ -19,9 +19,6 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     IQuerySession? session, SettingsStore? settings = null, KeyBindingMap? keyMap = null)
 {
     private readonly SqlEditor editor = view.Editor;
-    /// <summary>Destination of new editors; DLG-010 "Default destination for results" (QE-006 §7).</summary>
-    internal const ResultDestination DefaultDestination = ResultDestination.Grid;
-
     /// <summary>Grids show streamed rows at least this often (QE-006 §7 Streaming †)…</summary>
     internal static readonly TimeSpan GridRefreshInterval = TimeSpan.FromMilliseconds(200);
 
@@ -43,7 +40,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private int _number;
     private bool _hasRun;
     private bool _preparing;
-    private ResultDestination _destination = DefaultDestination;
+    private ResultDestination _destination =
+        settings?.Get(SettingsStore.QueryResultsDestination) ?? SettingsStore.QueryResultsDestination.DefaultValue;
     private ResultDestination _runDestination;
     private int _resultSets;
     private bool _runErrors;
@@ -53,7 +51,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private bool _batchHasOutput;
     private bool _showCompletionTime;
     private bool _suppressProviderHeaders;
-    private int _textMaxCharsPerColumn = TextResultFormatter.DefaultMaxCharsPerColumn;
+    private readonly int _textMaxCharsPerColumn =
+        settings?.Get(SettingsStore.ResultsToTextMaxCharsPerColumn) ?? SettingsStore.ResultsToTextMaxCharsPerColumn.DefaultValue;
+    private readonly bool _scrollTextAsReceived =
+        settings?.Get(SettingsStore.ResultsToTextScrollAsReceived) ?? SettingsStore.ResultsToTextScrollAsReceived.DefaultValue;
+    private readonly string? _queryResultsDirectory = settings?.Get(SettingsStore.QueryResultsDirectory);
+    private readonly bool _promptToSaveUnsavedQueries =
+        settings?.Get(SettingsStore.PromptToSaveUnsavedQueries) ?? SettingsStore.PromptToSaveUnsavedQueries.DefaultValue;
     private int _rowsSinceRefresh;
     private int _textTrailingBreaks;
     private ResultGrid? _grid;
@@ -70,7 +74,6 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private Action _refreshCommands = () => { };
     private QueryEditorContextMenu? _contextMenu;
     private IReadOnlyDictionary<string, string> _queryShortcuts = new Dictionary<string, string>(StringComparer.Ordinal);
-    private readonly QueryExecutionOptions _queryOptionDefaults = QueryExecutionOptions.FromDefaults(settings);
     private QueryExecutionOptions _queryOptions = QueryExecutionOptions.FromDefaults(settings);
     private bool _sessionOptionsPending;
     private IntelliSenseMetadataCache? _metadataCache;
@@ -95,8 +98,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
     /// <summary>True when closing this tab should show the Save Changes prompt (QE-001 §7 Closing 2).</summary>
     internal bool RequiresSavePrompt => tab.IsModified
-        && (_file != null || (settings?.Get(SettingsStore.PromptToSaveUnsavedQueries)
-            ?? SettingsStore.PromptToSaveUnsavedQueries.DefaultValue));
+        && (_file != null || _promptToSaveUnsavedQueries);
 
     internal bool ShouldCheckOpenTransactions => Session != null && CheckOpenTransactions;
 
@@ -148,6 +150,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         Func<ConnectionProfile?, Task<IQuerySession?>>? connect = null)
     {
         _number = number;
+        if (!Enum.IsDefined(_destination))
+            _destination = SettingsStore.QueryResultsDestination.DefaultValue;
         _refreshCommands = registry.Refresh;
         if (connect != null)
             _connect = connect;
@@ -299,10 +303,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _batchHasOutput = false;
         _showCompletionTime = _queryOptions.ShowCompletionTime;
         _suppressProviderHeaders = _queryOptions.SuppressProviderMessageHeaders;
-        _textMaxCharsPerColumn = Math.Max(1,
-            settings?.Get(SettingsStore.ResultsToTextMaxCharsPerColumn) ?? SettingsStore.ResultsToTextMaxCharsPerColumn.DefaultValue);
-        _pane.ScrollTextAsReceived = settings?.Get(SettingsStore.ResultsToTextScrollAsReceived)
-            ?? SettingsStore.ResultsToTextScrollAsReceived.DefaultValue;
+        _pane.ScrollTextAsReceived = _scrollTextAsReceived;
         _afterResultSet = false;
         _rowsSinceRefresh = 0;
         _textTrailingBreaks = 3;
@@ -593,7 +594,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _refreshCommands();
         try
         {
-            var dialog = new QueryOptionsDialog(language, _queryOptions, _queryOptionDefaults);
+            var dialog = new QueryOptionsDialog(language, _queryOptions, QueryExecutionOptions.FromDefaults(settings));
             var updated = await dialog.ShowDialog<QueryExecutionOptions?>(owner);
             if (updated == null || IsClosed)
                 return false;
@@ -904,10 +905,12 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _refreshCommands();
         try
         {
+            using var startFolder = await GetResultsFolderAsync();
             var file = await PickFile(new FilePickerSaveOptions
             {
                 Title = language["SaveResultsTitle"],
                 SuggestedFileName = language.Format("ResultsFileName", _number),
+                SuggestedStartLocation = startFolder,
                 DefaultExtension = "rpt",
                 FileTypeChoices =
                 [
@@ -934,6 +937,20 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             _preparing = false;
             _refreshCommands();
         }
+    }
+
+    private async Task<IStorageFolder?> GetResultsFolderAsync(string? lastFolder = null)
+    {
+        var configured = string.IsNullOrWhiteSpace(_queryResultsDirectory)
+            ? SettingsStore.QueryResultsDirectory.DefaultValue
+            : _queryResultsDirectory;
+        foreach (var folder in new[] { lastFolder, configured })
+        {
+            if (Path.IsPathFullyQualified(folder ?? string.Empty) && Directory.Exists(folder) &&
+                await owner.StorageProvider.TryGetFolderFromPathAsync(folder!) is { } location)
+                return location;
+        }
+        return null;
     }
 
     private void Receive(long run, BatchEvent item, CancellationToken cancellationToken)
@@ -1029,11 +1046,12 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (IsClosed)
             return false;
         var text = _pane.ResultsText;
+        using var startFolder = await GetResultsFolderAsync() ?? await GetInitialFolder();
         var file = await PickFile(new FilePickerSaveOptions
         {
             Title = language["SaveResultsTitle"],
             SuggestedFileName = language.Format("ResultsFileName", _number),
-            SuggestedStartLocation = await GetInitialFolder(),
+            SuggestedStartLocation = startFolder,
             DefaultExtension = "rpt",
             FileTypeChoices =
             [
@@ -1086,7 +1104,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                     column.ColumnSize,
                     column.NumericPrecision,
                     column.NumericScale))],
-                _textMaxCharsPerColumn);
+                Math.Max(1, _textMaxCharsPerColumn));
             WriteText(_formatter.Header);
             return;
         }

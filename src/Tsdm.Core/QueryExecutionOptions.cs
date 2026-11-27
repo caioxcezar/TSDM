@@ -166,7 +166,29 @@ public sealed record QueryExecutionOptions
             BatchSeparator = settings.Get(SettingsStore.QueryExecutionBatchSeparator),
             CheckOpenTransactionsOnClose = settings.Get(SettingsStore.CheckOpenTransactionsOnClose),
             SuppressProviderMessageHeaders = settings.Get(SettingsStore.SuppressProviderMessageHeaders),
-            ShowCompletionTime = settings.Get(SettingsStore.ShowCompletionTime)
+            ShowCompletionTime = settings.Get(SettingsStore.ShowCompletionTime),
+            SetNoCount = settings.Get(SettingsStore.QuerySetNoCount),
+            SetNoExec = settings.Get(SettingsStore.QuerySetNoExec),
+            SetParseOnly = settings.Get(SettingsStore.QuerySetParseOnly),
+            SetConcatNullYieldsNull = settings.Get(SettingsStore.QuerySetConcatNullYieldsNull),
+            SetXactAbort = settings.Get(SettingsStore.QuerySetXactAbort),
+            SetArithAbort = settings.Get(SettingsStore.QuerySetArithAbort),
+            SetShowplanText = settings.Get(SettingsStore.QuerySetShowplanText),
+            SetStatisticsTime = settings.Get(SettingsStore.QuerySetStatisticsTime),
+            SetStatisticsIo = settings.Get(SettingsStore.QuerySetStatisticsIo),
+            TransactionIsolationLevel = settings.Get(SettingsStore.QueryTransactionIsolationLevel),
+            DeadlockPriority = settings.Get(SettingsStore.QueryDeadlockPriority),
+            LockTimeoutMilliseconds = settings.Get(SettingsStore.QueryLockTimeoutMilliseconds),
+            QueryGovernorCostLimit = settings.Get(SettingsStore.QueryGovernorCostLimit),
+            DisconnectAfterExecution = settings.Get(SettingsStore.QueryDisconnectAfterExecution),
+            SuppressUnsupportedSettingErrors = settings.Get(SettingsStore.QuerySuppressUnsupportedSettingErrors),
+            SetQuotedIdentifier = settings.Get(SettingsStore.QuerySetQuotedIdentifier),
+            SetAnsiNullDfltOn = settings.Get(SettingsStore.QuerySetAnsiNullDfltOn),
+            SetImplicitTransactions = settings.Get(SettingsStore.QuerySetImplicitTransactions),
+            SetCursorCloseOnCommit = settings.Get(SettingsStore.QuerySetCursorCloseOnCommit),
+            SetAnsiPadding = settings.Get(SettingsStore.QuerySetAnsiPadding),
+            SetAnsiWarnings = settings.Get(SettingsStore.QuerySetAnsiWarnings),
+            SetAnsiNulls = settings.Get(SettingsStore.QuerySetAnsiNulls)
         });
     }
 

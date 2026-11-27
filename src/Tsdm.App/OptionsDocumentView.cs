@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Tsdm.Core;
 
@@ -591,19 +592,19 @@ internal sealed class OptionsDocumentView : UserControl
                     {
                         Name = $"Setting_{descriptor.Key}",
                         Content = label,
-                        IsChecked = descriptor.ReadValue(_settings) is true,
+                        IsChecked = descriptor.ReadValue(_settings) as bool?,
                         IsEnabled = isEnabled
                     };
                     check.SetValue(AutomationProperties.NameProperty, label);
                     check.IsCheckedChanged += (_, _) =>
                     {
-                        if (_updatingControls)
+                        if (_updatingControls || check.IsChecked is not bool value)
                             return;
-                        ApplySetting(descriptor, check.IsChecked == true, errorText, resetItem);
+                        ApplySetting(descriptor, value, errorText, resetItem);
                     };
                     _refreshRowBindings.Add(() =>
                     {
-                        check.IsChecked = descriptor.ReadValue(_settings) is true;
+                        check.IsChecked = descriptor.ReadValue(_settings) as bool?;
                         check.IsEnabled = descriptor.IsEnabled(_settings);
                         resetItem.IsEnabled = descriptor.IsModified(_settings);
                         errorText.IsVisible = false;
@@ -620,7 +621,7 @@ internal sealed class OptionsDocumentView : UserControl
                         TextWrapping = TextWrapping.Wrap
                     });
                     var choiceItems = descriptor.Choices
-                        .Select(choice => new ChoiceItem(choice.Value, choice.LabelKey != null ? _language[choice.LabelKey] : choice.Value))
+                        .Select(choice => new ChoiceItem(choice.Value, choice.LabelKey != null ? _language[choice.LabelKey] : choice.DisplayValue))
                         .ToArray();
                     var combo = new ComboBox
                     {
@@ -650,6 +651,7 @@ internal sealed class OptionsDocumentView : UserControl
                 }
             case OptionsEditorKind.Integer:
             case OptionsEditorKind.Text:
+            case OptionsEditorKind.Directory:
                 {
                     contentPanel.Children.Add(new TextBlock
                     {
@@ -679,7 +681,48 @@ internal sealed class OptionsDocumentView : UserControl
                         resetItem.IsEnabled = descriptor.IsModified(_settings);
                         errorText.IsVisible = false;
                     });
-                    contentPanel.Children.Add(textBox);
+                    if (descriptor.Kind == OptionsEditorKind.Directory)
+                    {
+                        var browse = new Button
+                        {
+                            Name = "BrowseQueryResultsDirectory",
+                            Content = _language["OptionsQueryResultsDirectoryBrowse"],
+                            IsEnabled = _owner.StorageProvider.CanPickFolder
+                        };
+                        browse.SetValue(AutomationProperties.NameProperty, _language["OptionsQueryResultsDirectoryBrowseName"]);
+                        browse.Click += async (_, _) =>
+                        {
+                            try
+                            {
+                                var storage = _owner.StorageProvider;
+                                using var start = System.IO.Path.IsPathFullyQualified(textBox.Text ?? string.Empty)
+                                    ? await storage.TryGetFolderFromPathAsync(textBox.Text!)
+                                    : null;
+                                var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
+                                {
+                                    Title = label,
+                                    SuggestedStartLocation = start
+                                });
+                                using var folder = folders.FirstOrDefault();
+                                if (!_disposed && folder?.TryGetLocalPath() is { } path)
+                                    ApplySetting(descriptor, path, errorText, resetItem);
+                            }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                            {
+                                await ShowWriteErrorAsync(ex);
+                            }
+                        };
+                        contentPanel.Children.Add(new StackPanel
+                        {
+                            Orientation = Orientation.Horizontal,
+                            Spacing = 8,
+                            Children = { textBox, browse }
+                        });
+                    }
+                    else
+                    {
+                        contentPanel.Children.Add(textBox);
+                    }
                     break;
                 }
         }
