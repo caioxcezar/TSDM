@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace Tsdm.Core;
 
@@ -62,8 +63,10 @@ public static class GridResultExport
         var destination = new FileInfo(path);
         if (destination.LinkTarget != null && destination.ResolveLinkTarget(returnFinalTarget: true) is FileInfo target)
             destination = target;
-        bool overwrite = destination.Exists;
-        if (overwrite)
+        bool overwrite = OperatingSystem.IsLinux()
+            ? CheckLinuxDestination(destination.FullName) != null
+            : destination.Exists;
+        if (overwrite && !OperatingSystem.IsLinux())
         {
             // Replacing a directory entry needs directory access only. Check that the
             // existing file itself can be written, too, without truncating it.
@@ -114,7 +117,12 @@ public static class GridResultExport
             }
 
             if (overwrite && !OperatingSystem.IsWindows())
-                File.SetUnixFileMode(temporary, File.GetUnixFileMode(destination.FullName));
+            {
+                var mode = OperatingSystem.IsLinux()
+                    ? CheckLinuxDestination(destination.FullName) ?? throw new FileNotFoundException(null, destination.FullName)
+                    : File.GetUnixFileMode(destination.FullName);
+                File.SetUnixFileMode(temporary, mode);
+            }
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporary, destination.FullName, overwrite);
         }
@@ -123,4 +131,54 @@ public static class GridResultExport
             File.Delete(temporary);
         }
     }
+
+    private static UnixFileMode? CheckLinuxDestination(string path)
+    {
+        const int currentDirectory = -100; // AT_FDCWD
+        const int noFollow = 0x100; // AT_SYMLINK_NOFOLLOW
+        const uint typeAndMode = 0x0003; // STATX_TYPE | STATX_MODE
+        const int fileTypeMask = 0xf000;
+        const int regularFile = 0x8000;
+        const int permissionMask = 0x0fff;
+        const int writeAccess = 2; // W_OK
+        const int effectiveIds = 0x200; // AT_EACCESS
+        const int noSuchFile = 2; // ENOENT
+
+        // Save already resolved any selected symlink. Inspect metadata and permissions without
+        // opening the destination for write. A FIFO could otherwise block waiting for a reader.
+        if (Statx(currentDirectory, path, noFollow, typeAndMode, out var status) != 0)
+        {
+            int error = Marshal.GetLastPInvokeError();
+            if (error == noSuchFile)
+                return null;
+            throw AccessError(error);
+        }
+
+        if ((status.Mask & typeAndMode) != typeAndMode || (status.Mode & fileTypeMask) != regularFile)
+            throw new IOException(Localizer.CoreText("GridExportRegularFileRequired", path));
+
+        if (FAccessAt(currentDirectory, path, writeAccess, effectiveIds) != 0)
+            throw AccessError(Marshal.GetLastPInvokeError());
+
+        return (UnixFileMode)(status.Mode & permissionMask);
+
+        IOException AccessError(int error) =>
+            new(Localizer.CoreText("GridExportDestinationAccessFailed", path, Marshal.GetPInvokeErrorMessage(error)));
+    }
+
+    // The Linux statx ABI has the same size and field offsets on all architectures.
+    [StructLayout(LayoutKind.Explicit, Size = 256)]
+    private struct LinuxFileStatus
+    {
+        [FieldOffset(0)] public uint Mask;
+        [FieldOffset(28)] public ushort Mode;
+    }
+
+    [DllImport("libc", EntryPoint = "statx", SetLastError = true)]
+    private static extern int Statx(int directory, [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        int flags, uint mask, out LinuxFileStatus status);
+
+    [DllImport("libc", EntryPoint = "faccessat", SetLastError = true)]
+    private static extern int FAccessAt(int directory, [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        int mode, int flags);
 }

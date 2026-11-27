@@ -102,6 +102,8 @@ None.
   with spreadsheets; the tab-delimited `.txt` format uses the platform default (LF) †.
 - Avalonia's native chooser accepts the path and handles overwrite confirmation. TSDM stages the
   export in the selected local folder and replaces the destination only after a complete write.
+  Existing destinations must resolve to regular files. Special files such as named pipes produce
+  a save error and are left intact.
 - Clipboard content is offered lazily; because Wayland/X11 clipboards are owned by the running
   app, TSDM keeps copied data available until another copy happens and hands it to a clipboard
   manager on exit when one is present.

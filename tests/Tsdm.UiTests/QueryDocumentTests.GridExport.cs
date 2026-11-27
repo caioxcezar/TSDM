@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Avalonia;
@@ -256,6 +257,77 @@ public partial class QueryDocumentTests
             File.SetUnixFileMode(directory.FullName, mode);
             window.Close();
             directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RS002_SaveToNamedPipeShowsErrorPromptlyAndPreservesPipe(bool throughSymlink)
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        using var paths = new TemporaryMessageSettings();
+        var window = new MainWindow(settings: paths.Store)
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(new FakeQuerySession { OnExecute = SelectTwoCustomers })
+        };
+        window.Show();
+        var directory = Directory.CreateTempSubdirectory();
+        var pipe = Path.Combine(directory.FullName, "results.fifo");
+        Task<bool>? pending = null;
+        try
+        {
+            Assert.Equal(0, await RunFileUtilityAsync("mkfifo", pipe));
+            var target = pipe;
+            if (throughSymlink)
+            {
+                target = Path.Combine(directory.FullName, "linked.csv");
+                File.CreateSymbolicLink(target, pipe);
+            }
+
+            var tab = OpenSelect(window);
+            var query = State(tab);
+            await query.ExecuteAsync();
+            await WaitUntilAsync(window, () => !query.IsExecuting);
+            query.PickGridExportPath = _ => Task.FromResult<string?>(target);
+            pending = query.SaveGridResultsAsAsync(Assert.Single(Pane(tab).Grids));
+            ChooseExportFile(Assert.Single(window.OwnedWindows.OfType<GridResultSaveDialog>()));
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ErrorDialog>().Any());
+
+            var error = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+            Assert.Contains(error.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Could not save the results file.");
+            Assert.Contains(error.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text?.Contains("Choose a regular file.", StringComparison.Ordinal) == true &&
+                    text.Text.Contains(pipe, StringComparison.Ordinal));
+            error.Close();
+            Assert.False(await pending);
+            Assert.False(query.IsPreparing);
+            Assert.Null(window.CancelGridExport);
+            Assert.Equal(0, await RunFileUtilityAsync("test", "-p", pipe));
+            Assert.Empty(directory.GetFiles(".tsdm-*.tmp"));
+        }
+        finally
+        {
+            if (pending is { IsCompleted: false })
+            {
+                window.CancelGridExport?.Invoke();
+                // If a regression blocks the write-only open, Linux lets a read/write open release it.
+                using var unblock = File.OpenHandle(pipe, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+                await WaitUntilAsync(window, () => pending.IsCompleted || window.OwnedWindows.OfType<ErrorDialog>().Any());
+                foreach (var error in window.OwnedWindows.OfType<ErrorDialog>().ToArray())
+                    error.Close();
+                await pending.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+
+        static async Task<int> RunFileUtilityAsync(string utility, params string[] arguments)
+        {
+            using var process = Process.Start(new ProcessStartInfo(utility, arguments))!;
+            await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+            return process.ExitCode;
         }
     }
 
