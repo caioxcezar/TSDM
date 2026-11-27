@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.Collections;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using Xunit;
 
@@ -79,6 +81,77 @@ public sealed class GridResultExportTests : IDisposable
         else
             Assert.False(File.Exists(target));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RS002_LinuxOverwritePreservesDestinationAcl(bool hasAccessAcl)
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+
+        const string accessAcl = "system.posix_acl_access";
+        // Linux POSIX ACL xattr v2. The mask allows read access for the named user
+        // while the owning group entry grants no permissions.
+        byte[] acl =
+        [
+            2, 0, 0, 0,
+            1, 0, 6, 0, 255, 255, 255, 255, // owner: rw-
+            2, 0, 4, 0, 0, 0, 0, 0,         // named user: r--
+            4, 0, 0, 0, 255, 255, 255, 255, // owning group: ---
+            16, 0, 4, 0, 255, 255, 255, 255, // mask: r--
+            32, 0, 0, 0, 255, 255, 255, 255  // others: ---
+        ];
+        // Use a mapped user ID even when the test runs in a user namespace.
+        BinaryPrimitives.WriteUInt32LittleEndian(acl.AsSpan(16, 4), GetEffectiveUserId());
+        var (rows, target) = CreateExport();
+        using var store = rows;
+        store.Append(["a", "b"]);
+        File.WriteAllText(target, "previous contents");
+        var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
+        File.SetUnixFileMode(target, mode);
+        // A directory default ACL must not replace the destination's own permissions.
+        string aclPath = hasAccessAcl ? target : _directory.FullName;
+        string aclName = hasAccessAcl ? accessAcl : "system.posix_acl_default";
+        Assert.True(SetXattr(aclPath, aclName, acl, (nuint)acl.Length, 0) == 0,
+            Marshal.GetLastPInvokeErrorMessage());
+        AssertAcl();
+
+        GridResultExport.Save(target, store, ["One", "Two"], new(GridResultFileType.Csv, false, GridResultEncoding.Utf8),
+            CultureInfo.InvariantCulture, quoteCsv: true, retainLineBreaks: false, TestContext.Current.CancellationToken);
+
+        Assert.Equal("a,b\r\n", File.ReadAllText(target));
+        Assert.Equal(mode, File.GetUnixFileMode(target));
+        AssertAcl();
+
+        void AssertAcl()
+        {
+            var actual = new byte[acl.Length];
+            nint size = GetXattr(target, accessAcl, actual, (nuint)actual.Length);
+            if (hasAccessAcl)
+            {
+                Assert.Equal((nint)acl.Length, size);
+                Assert.Equal(acl, actual);
+            }
+            else
+            {
+                int error = Marshal.GetLastPInvokeError();
+                Assert.Equal((nint)(-1), size);
+                Assert.Equal(61, error); // ENODATA
+            }
+        }
+    }
+
+    [DllImport("libc", EntryPoint = "geteuid")]
+    private static extern uint GetEffectiveUserId();
+
+    [DllImport("libc", EntryPoint = "getxattr", SetLastError = true)]
+    private static extern nint GetXattr([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string name, [Out] byte[] value, nuint size);
+
+    [DllImport("libc", EntryPoint = "setxattr", SetLastError = true)]
+    private static extern int SetXattr([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string name, byte[] value, nuint size, int flags);
 
     private (ResultRowStore Rows, string Target) CreateExport() =>
         (ResultRowStore.Create([_directory.FullName], 2, ResultRowStore.DefaultCacheBytes),

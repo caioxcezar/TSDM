@@ -50,6 +50,10 @@
     <value>Could not access '{0}'. {1}</value>
     <comment>Grid export error. {0} is the destination path and {1} is the operating system error.</comment>
   </data>
+  <data name="GridExportPreservePermissionsFailed" xml:space="preserve">
+    <value>Could not preserve the permissions of '{0}'.</value>
+    <comment>Grid export overwrite error. {0} is the destination path.</comment>
+  </data>
   <data name="EntraReturnToTsdm" xml:space="preserve">
     <value>Return to TSDM to complete the connection.</value>
     <comment>Browser message after receiving the Microsoft Entra sign-in response.</comment>
