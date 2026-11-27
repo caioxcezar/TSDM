@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
 using Tsdm.Core;
+using Tsdm.Data;
 
 namespace Tsdm.App;
 
@@ -145,9 +146,9 @@ internal sealed class ResultsPane : DockPanel
 
     /// <summary>Adds a grid below the existing ones. Grids share the tab height equally; the
     /// stacking rule with splitters is RS-001/R-05.</summary>
-    public ResultGrid AddGrid(IReadOnlyList<string> columns, IReadOnlyList<string> types, ResultRowStore store)
+    public ResultGrid AddGrid(IReadOnlyList<ResultColumn> columns, ResultRowStore store)
     {
-        var grid = new ResultGrid(_language, columns, store, types, JsonInTextAsLink);
+        var grid = new ResultGrid(_language, columns, store, JsonInTextAsLink);
         grid.LinkActivated += (_, request) => LinkActivated?.Invoke(this, request);
         Grid.SetRow(grid, _gridList.Count);
         _grids.RowDefinitions.Add(new RowDefinition(GridLength.Star));

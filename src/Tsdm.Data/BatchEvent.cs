@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Tsdm.Data;
 
 public sealed record ResultColumn(
@@ -6,7 +8,22 @@ public sealed record ResultColumn(
     bool? Nullable,
     int? ColumnSize = null,
     int? NumericPrecision = null,
-    int? NumericScale = null);
+    int? NumericScale = null,
+    bool IsLong = false)
+{
+    /// <summary>The type as a SQL declaration, including any size, precision or scale.</summary>
+    public string TypeDeclaration => SqlType switch
+    {
+        "varchar" or "nvarchar" or "varbinary" when IsLong => SqlType + "(max)",
+        "char" or "nchar" or "varchar" or "nvarchar" or "binary" or "varbinary" when ColumnSize is > 0 =>
+            string.Create(CultureInfo.InvariantCulture, $"{SqlType}({ColumnSize})"),
+        "decimal" or "numeric" when NumericPrecision is >= 1 and <= 38 && NumericScale >= 0 && NumericScale <= NumericPrecision =>
+            string.Create(CultureInfo.InvariantCulture, $"{SqlType}({NumericPrecision},{NumericScale})"),
+        "time" or "datetime2" or "datetimeoffset" when NumericScale is >= 0 and <= 7 =>
+            string.Create(CultureInfo.InvariantCulture, $"{SqlType}({NumericScale})"),
+        _ => SqlDisplayValue.TypeName(SqlType)
+    };
+}
 
 public abstract record BatchEvent
 {

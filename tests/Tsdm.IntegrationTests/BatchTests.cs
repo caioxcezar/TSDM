@@ -56,6 +56,23 @@ public class BatchTests
     }
 
     [Fact]
+    public async Task RS001_11_SqlMetadataDescribesColumnTypesAndNullability()
+    {
+        using var connection = await OpenFixture(15417);
+        List<BatchEvent> events = [];
+        const string sql = """
+            DECLARE @Columns TABLE (Name nvarchar(50) NULL, Body nvarchar(max) NOT NULL,
+                                    Amount decimal(9,4) NOT NULL, Recorded time(3) NULL);
+            SELECT Name, Body, Amount, Recorded FROM @Columns;
+            """;
+        await SqlBatchExecutor.ExecuteAsync(connection, sql, events.Add, TestContext.Current.CancellationToken);
+        var columns = Assert.Single(events.OfType<Columns>()).Items;
+        Assert.Equal(["nvarchar(50)", "nvarchar(max)", "decimal(9,4)", "time(3)"],
+            columns.Select(column => column.TypeDeclaration));
+        Assert.Equal(new bool?[] { true, false, false, true }, columns.Select(column => column.Nullable));
+    }
+
+    [Fact]
     public async Task RS003_ColumnMetadataAndPrintOrder_FormatAlignedText()
     {
         using var connection = await OpenFixture(15417);

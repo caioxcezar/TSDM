@@ -4,7 +4,9 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using Tsdm.Core;
+using Tsdm.Data;
 
 namespace Tsdm.App;
 
@@ -26,8 +28,11 @@ internal sealed class ResultGrid : Grid, IDisposable
 
     private readonly Localizer _language;
     private readonly ResultGridLayout _layout;
+    private readonly IReadOnlyList<ResultColumn> _columns;
     private readonly double[] _headerWidths;
     private readonly double[] _valueWidths;
+    private readonly bool[] _widthsOverridden;
+    private readonly int[] _resizeVersions;
     private readonly bool _jsonInTextAsLink;
     private readonly Dictionary<string, bool> _jsonValues = new(StringComparer.Ordinal);
     private long _jsonCachedChars;
@@ -35,23 +40,23 @@ internal sealed class ResultGrid : Grid, IDisposable
     private bool _syncing;
     private bool _disposed;
 
-    /// <param name="types">SQL type name of each column; values of <c>xml</c> and <c>json</c>
-    /// columns, and JSON in character columns when <paramref name="jsonInTextAsLink"/> is on,
-    /// are drawn as hyperlinks (RS-001 §5). Omitted, no value links.</param>
-    public ResultGrid(Localizer language, IReadOnlyList<string> columns, ResultRowStore store,
-        IReadOnlyList<string>? types = null, bool jsonInTextAsLink = true)
+    public ResultGrid(Localizer language, IReadOnlyList<ResultColumn> columns, ResultRowStore store,
+        bool jsonInTextAsLink = true)
     {
         _language = language;
         Store = store;
-        Columns = columns;
-        Types = types ?? [.. columns.Select(_ => string.Empty)];
+        _columns = columns;
+        Columns = [.. columns.Select(column => column.Name)];
         _jsonInTextAsLink = jsonInTextAsLink;
         Classes.Add("resultsGrid");
         SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.ResultsGrid);
         _headerWidths = new double[columns.Count];
         _valueWidths = new double[columns.Count];
+        _widthsOverridden = new bool[columns.Count];
+        _resizeVersions = new int[columns.Count];
         _layout = new ResultGridLayout(new double[columns.Count], RowHeight);
-        Surface = new ResultGridSurface(_layout, HeaderTexts(), store.Read, (column, value) => LinkKind(column, value) != CellLinkKind.None)
+        Surface = new ResultGridSurface(_layout, HeaderTexts(), store.Read,
+            (column, value) => LinkKind(column, value) != CellLinkKind.None, HeaderTip)
         {
             Name = "ResultCells",
             Classes = { "resultGridSurface" }
@@ -69,6 +74,12 @@ internal sealed class ResultGrid : Grid, IDisposable
         Children.Add(HorizontalBar);
 
         Surface.OffsetsChanged += (_, _) => SyncBars();
+        Surface.ColumnResized += (column, width) =>
+        {
+            _resizeVersions[column]++;
+            ApplyColumnWidth(column, width);
+        };
+        Surface.ColumnAutoFitRequested += async (_, column) => await AutoFitColumnAsync(column);
         Surface.LinkActivated += (_, cell) =>
         {
             if (Store.Read(cell.Row)[cell.Column] is { } value && LinkKind(cell.Column, value) is var kind and not CellLinkKind.None)
@@ -156,9 +167,6 @@ internal sealed class ResultGrid : Grid, IDisposable
     /// <summary>Raised when the user opens a hyperlink cell (RS-001 §5).</summary>
     public event EventHandler<CellLinkRequest>? LinkActivated;
 
-    /// <summary>SQL type name of each column, empty when unknown.</summary>
-    public IReadOnlyList<string> Types { get; }
-
     /// <summary>Column names as returned by the server; empty for an unnamed expression.</summary>
     public IReadOnlyList<string> Columns { get; }
 
@@ -197,7 +205,7 @@ internal sealed class ResultGrid : Grid, IDisposable
     {
         if (value is null)
             return CellLinkKind.None;
-        var type = Types[column];
+        var type = _columns[column].SqlType;
         // Parse a JSON-shaped character value once; the frame asks again for every visible cell.
         if (!_jsonInTextAsLink || type is "xml" or "json" || !CellLink.LooksLikeJsonContainer(value))
             return CellLink.Kind(type, value, _jsonInTextAsLink);
@@ -221,6 +229,20 @@ internal sealed class ResultGrid : Grid, IDisposable
     private string[] HeaderTexts() =>
         [.. Columns.Select(name => ResultGridLayout.HeaderText(name, _language["NoColumnName"]))];
 
+    private string? HeaderTip(int index)
+    {
+        var column = _columns[index];
+        if (string.IsNullOrEmpty(column.SqlType))
+            return null;
+        string declaration = column.TypeDeclaration;
+        return column.Nullable switch
+        {
+            true => _language.Format("ResultColumnNullableType", declaration),
+            false => _language.Format("ResultColumnNonNullableType", declaration),
+            null => declaration
+        };
+    }
+
     private void OnLanguageChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName != "Item[]")
@@ -243,7 +265,10 @@ internal sealed class ResultGrid : Grid, IDisposable
         {
             var headers = Surface.Headers;
             for (int i = 0; i < headers.Count; i++)
+            {
+                _resizeVersions[i]++;
                 _headerWidths[i] = Surface.MeasureText(headers[i]);
+            }
             Array.Clear(_valueWidths);
             _fittedRows = 0;
         }
@@ -252,14 +277,43 @@ internal sealed class ResultGrid : Grid, IDisposable
         {
             var cells = Store.Read(row);
             for (int i = 0; i < cells.Count; i++)
-                _valueWidths[i] = Math.Max(_valueWidths[i], Surface.MeasureText(cells[i] ?? ResultGridLayout.NullText));
+                if (!_widthsOverridden[i] && _valueWidths[i] < ResultGridLayout.MaxInitialColumnWidth - ResultGridLayout.CellPadding)
+                    _valueWidths[i] = Math.Max(_valueWidths[i], Surface.MeasureCell(cells[i]));
         }
         if (!remeasure && rows == _fittedRows)
             return;
         _fittedRows = rows;
         for (int i = 0; i < _headerWidths.Length; i++)
-            _layout.SetColumnWidth(i, ResultGridLayout.InitialColumnWidth(_headerWidths[i], _valueWidths[i]));
-        Surface.InvalidateVisual();
+            if (!_widthsOverridden[i])
+                _layout.SetColumnWidth(i, ResultGridLayout.InitialColumnWidth(_headerWidths[i], _valueWidths[i]));
+        Surface.RefreshColumnLayout();
+        SyncBars();
+    }
+
+    private async Task AutoFitColumnAsync(int column)
+    {
+        int version = ++_resizeVersions[column];
+        double width = _headerWidths[column] + ResultGridLayout.CellPadding;
+        int rows = RowCount;
+        for (int row = 0; row < rows && width < ResultGridLayout.MaxAutoFitColumnWidth; row++)
+        {
+            // A fit can scan a large disk-backed result. Let input and rendering run between slices.
+            if (row > 0 && row % 128 == 0)
+            {
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                if (_disposed || version != _resizeVersions[column])
+                    return;
+            }
+            width = Math.Max(width, Surface.MeasureCell(Store.Read(row)[column]) + ResultGridLayout.CellPadding);
+        }
+        ApplyColumnWidth(column, Math.Min(width, ResultGridLayout.MaxAutoFitColumnWidth));
+    }
+
+    private void ApplyColumnWidth(int column, double width)
+    {
+        _widthsOverridden[column] = true;
+        _layout.SetColumnWidth(column, width);
+        Surface.RefreshColumnLayout();
         SyncBars();
     }
 

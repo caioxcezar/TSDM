@@ -1,6 +1,7 @@
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -39,6 +40,79 @@ public partial class QueryDocumentTests
         receive(new BatchEvent.SetEnd(0));
         receive(new BatchEvent.RowCount(0, 2));
         return Task.CompletedTask;
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RS001_11_HoverShowsTheCurrentQueryResultColumnType(bool dark)
+    {
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0,
+                [
+                    new ResultColumn("CustomerId", "int", false),
+                    new ResultColumn("Name", "nvarchar", true, ColumnSize: 50),
+                    new ResultColumn("Notes", "nvarchar", true, IsLong: true)
+                ]));
+                receive(new BatchEvent.Row(0, ["1", "Ana Souza", "First line\r\nSecond line\twith tab"]));
+                receive(new BatchEvent.Row(0, ["2", "Bruno Lima", string.Concat(Enumerable.Repeat("Long customer note. ", 12))]));
+                receive(new BatchEvent.Row(0, ["3", null, "Preferences pending"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 3));
+                return Task.CompletedTask;
+            }
+        };
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text = "SELECT CustomerId, Name, Notes FROM dbo.Customer;";
+            await State(tab).ExecuteAsync();
+            Update(window);
+
+            var surface = Assert.Single(Pane(tab).Grids).Surface;
+            ToolTip.SetShouldUseOverlayLayer(surface, true);
+            ToolTip.SetShowDelay(surface, 0);
+            Point InHeader(int column) => surface.TranslatePoint(
+                new Point(surface.Layout.RowHeaderWidth + surface.Layout.ColumnLeft(column) + 8, 8), window)!.Value;
+
+            window.MouseMove(InHeader(0));
+            Assert.True(ToolTip.GetIsOpen(surface));
+            Assert.Equal("int, not null", ToolTip.GetTip(surface));
+
+            var nameHeader = InHeader(1);
+            window.MouseMove(nameHeader);
+            Assert.True(ToolTip.GetIsOpen(surface));
+            Assert.Equal("nvarchar(50), null", ToolTip.GetTip(surface));
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_R04_SCREENSHOTS") is { Length: > 0 } directory)
+            {
+                await Task.Delay(250, TestContext.Current.CancellationToken);
+                Update(window);
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(Path.Combine(directory, $"R-04-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+            }
+
+            window.MouseMove(InHeader(2));
+            Assert.True(ToolTip.GetIsOpen(surface));
+            Assert.Equal("nvarchar(max), null", ToolTip.GetTip(surface));
+
+            window.MouseMove(nameHeader + new Point(0, surface.Layout.RowHeight));
+            Assert.False(ToolTip.GetIsOpen(surface));
+        }
+        finally
+        {
+            window.Close();
+            app.RequestedThemeVariant = previousTheme;
+        }
     }
 
     [AvaloniaFact]

@@ -2030,6 +2030,14 @@
     <value>(No column name)</value>
     <comment>Results grid header of a column the server returned without a name, such as an expression without an alias.</comment>
   </data>
+  <data name="ResultColumnNullableType" xml:space="preserve">
+    <value>{0}, null</value>
+    <comment>Results grid header tooltip for a nullable column. {0} is its SQL data type declaration.</comment>
+  </data>
+  <data name="ResultColumnNonNullableType" xml:space="preserve">
+    <value>{0}, not null</value>
+    <comment>Results grid header tooltip for a non-nullable column. {0} is its SQL data type declaration.</comment>
+  </data>
   <data name="ResultsTextName" xml:space="preserve">
     <value>Results text</value>
     <comment>Accessible name of the Results to Text view.</comment>

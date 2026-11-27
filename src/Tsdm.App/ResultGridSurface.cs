@@ -4,6 +4,9 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Tsdm.Core;
 
 namespace Tsdm.App;
@@ -35,7 +38,10 @@ internal sealed class ResultGridSurface : Control
     private const int TextCacheSize = 4096;
     // One pixel on, one off. DashStyle.Dot uses zero-length dashes that need round caps.
     private static readonly DashStyle FocusDots = new([1, 1], 0);
+    private static readonly TextTrailingTrimming ThreeDotTrimming = new("...", isWordBased: false);
+    private static readonly char[] CellControlCharacters = ['\r', '\n', '\t'];
     private static Cursor? s_handCursor;
+    private static Cursor? s_resizeCursor;
 
     public static readonly StyledProperty<FontFamily> FontFamilyProperty =
         TextElement.FontFamilyProperty.AddOwner<ResultGridSurface>();
@@ -60,7 +66,11 @@ internal sealed class ResultGridSurface : Control
     private readonly Dictionary<string, FormattedText> _linkTexts = new(StringComparer.Ordinal);
     private readonly Func<int, IReadOnlyList<string?>> _readRow;
     private readonly Func<int, string?, bool> _isLink;
+    private readonly Func<int, string?> _headerTip;
+    private readonly DispatcherTimer _headerHoverTimer;
     private GridCell? _pressedLink;
+    private (IPointer Pointer, int Column, double PressX, double InitialWidth)? _resize;
+    private int _hoveredColumn = -1;
     private string[] _headers;
     private Typeface _typeface;
     private int _firstRow;
@@ -76,12 +86,21 @@ internal sealed class ResultGridSurface : Control
 
     /// <param name="isLink">Whether a non-NULL value of a column is drawn as a hyperlink.</param>
     public ResultGridSurface(ResultGridLayout layout, IReadOnlyList<string> headers, Func<int, IReadOnlyList<string?>> readRow,
-        Func<int, string?, bool>? isLink = null)
+        Func<int, string?, bool> isLink, Func<int, string?> headerTip)
     {
         Layout = layout;
         _headers = [.. headers];
         _readRow = readRow;
-        _isLink = isLink ?? ((_, _) => false);
+        _isLink = isLink;
+        _headerTip = headerTip;
+        // This surface draws many headers on one control, so hover state is tracked per column.
+        ToolTip.SetServiceEnabled(this, false);
+        _headerHoverTimer = new DispatcherTimer();
+        _headerHoverTimer.Tick += (_, _) =>
+        {
+            _headerHoverTimer.Stop();
+            ToolTip.SetIsOpen(this, true);
+        };
         ClipToBounds = true;
         _typeface = new Typeface(FontFamily);
     }
@@ -92,6 +111,8 @@ internal sealed class ResultGridSurface : Control
     /// <summary>Raised when a hyperlink cell is clicked, or Enter is pressed on one
     /// (RS-001 §5 Hyperlink cell).</summary>
     public event EventHandler<GridCell>? LinkActivated;
+    public event Action<int, double>? ColumnResized;
+    public event EventHandler<int>? ColumnAutoFitRequested;
 
     public ResultGridLayout Layout { get; }
 
@@ -196,6 +217,14 @@ internal sealed class ResultGridSurface : Control
     /// <summary>Width of a text in the grid font, for column and row-number fitting.</summary>
     public double MeasureText(string text) => Text(text).WidthIncludingTrailingWhitespace;
 
+    public double MeasureCell(string? value) => MeasureText(CellText(value ?? ResultGridLayout.NullText));
+
+    public void RefreshColumnLayout()
+    {
+        SetOffsets(_firstRow, _horizontalOffset);
+        InvalidateVisual();
+    }
+
     /// <summary>Shows <paramref name="rowCount"/> rows; the first one becomes current.</summary>
     public void SetRowCount(int rowCount)
     {
@@ -209,6 +238,7 @@ internal sealed class ResultGridSurface : Control
     public void SetHeaders(IReadOnlyList<string> headers)
     {
         _headers = [.. headers];
+        SetHoveredColumn(-1);
         InvalidateVisual();
     }
 
@@ -249,7 +279,20 @@ internal sealed class ResultGridSurface : Control
         Focus(NavigationMethod.Pointer);
         var properties = e.GetCurrentPoint(this).Properties;
         _pressedLink = null;
-        if (DataCellAt(e.GetPosition(this)) is { } hit)
+        SetHoveredColumn(-1);
+        var point = e.GetPosition(this);
+        int resizeColumn = ResizeColumnAt(point);
+        if (properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed && resizeColumn >= 0)
+        {
+            if (e.ClickCount == 2)
+                ColumnAutoFitRequested?.Invoke(this, resizeColumn);
+            else
+            {
+                _resize = (e.Pointer, resizeColumn, point.X, Layout.ColumnWidths[resizeColumn]);
+                e.Pointer.Capture(this);
+            }
+        }
+        else if (DataCellAt(point) is { } hit)
         {
             MoveCurrentCell(hit.Row, hit.Column);
             if (properties.IsLeftButtonPressed && e.KeyModifiers == KeyModifiers.None && IsLinkCell(hit))
@@ -263,6 +306,12 @@ internal sealed class ResultGridSurface : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_resize is { } resize && e.Pointer == resize.Pointer && e.InitialPressMouseButton == MouseButton.Left)
+        {
+            e.Pointer.Capture(null);
+            e.Handled = true;
+            return;
+        }
         var pressed = _pressedLink;
         _pressedLink = null;
         if (pressed is { } cell && e.InitialPressMouseButton == MouseButton.Left && DataCellAt(e.GetPosition(this)) == cell)
@@ -275,14 +324,79 @@ internal sealed class ResultGridSurface : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        var linked = DataCellAt(e.GetPosition(this)) is { } cell && IsLinkCell(cell);
+        var point = e.GetPosition(this);
+        if (_resize is { } resize && e.Pointer == resize.Pointer)
+        {
+            double minimum = Math.Min(ResultGridLayout.MinColumnWidth, resize.InitialWidth);
+            double width = Math.Max(minimum, resize.InitialWidth + point.X - resize.PressX);
+            if (width != Layout.ColumnWidths[resize.Column])
+                ColumnResized?.Invoke(resize.Column, width);
+            Cursor = s_resizeCursor ??= new Cursor(StandardCursorType.SizeWestEast);
+            e.Handled = true;
+            return;
+        }
+
+        if (ResizeColumnAt(point) >= 0)
+        {
+            Cursor = s_resizeCursor ??= new Cursor(StandardCursorType.SizeWestEast);
+            SetHoveredColumn(-1);
+            return;
+        }
+
+        bool linked = DataCellAt(point) is { } cell && IsLinkCell(cell);
         Cursor = linked ? s_handCursor ??= new Cursor(StandardCursorType.Hand) : null;
+        var hovered = Layout.HitTest(point.X, point.Y, _firstRow, _horizontalOffset, RowCount);
+        SetHoveredColumn(hovered is { Row: -1 } header ? header.Column : -1);
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
-        Cursor = null;
+        SetHoveredColumn(-1);
+        if (_resize is null)
+            Cursor = null;
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        if (_resize is { } resize && e.Pointer == resize.Pointer)
+        {
+            _resize = null;
+            Cursor = null;
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        SetHoveredColumn(-1);
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private int ResizeColumnAt(Point point) => point.Y >= 0 && point.Y < Math.Min(Layout.RowHeight, Bounds.Height)
+        ? Layout.ResizeColumnAt(point.X, _horizontalOffset, Bounds.Width)
+        : -1;
+
+    private void SetHoveredColumn(int column)
+    {
+        if (_hoveredColumn == column)
+            return;
+        _hoveredColumn = column;
+        _headerHoverTimer.Stop();
+        ToolTip.SetIsOpen(this, false);
+        var tip = column >= 0 ? _headerTip(column) : null;
+        ToolTip.SetTip(this, tip);
+        if (tip is null)
+            return;
+
+        int delay = ToolTip.GetShowDelay(this);
+        if (delay <= 0)
+            ToolTip.SetIsOpen(this, true);
+        else
+        {
+            _headerHoverTimer.Interval = TimeSpan.FromMilliseconds(delay);
+            _headerHoverTimer.Start();
+        }
     }
 
     /// <summary>Whether <paramref name="cell"/> holds a value drawn as a hyperlink.</summary>
@@ -445,13 +559,41 @@ internal sealed class ResultGridSurface : Control
     private void DrawCellText(DrawingContext context, string text, Rect cell, GridCell position,
         bool isNull = false, IBrush? background = null, bool isLink = false)
     {
-        _frameTexts.Add(new DrawnText(position, cell, text, isNull, background, isLink));
+        if (position is { Row: >= 0, Column: >= 0 })
+            text = CellText(text);
         if (text.Length == 0)
+        {
+            _frameTexts.Add(new DrawnText(position, cell, text, isNull, background, isLink));
             return;
-        var formatted = isLink ? LinkText(text) : Text(text);
-        using (context.PushClip(cell.Deflate(new Thickness(0, 0, 1, 1))))
-            context.DrawText(formatted, new Point(cell.X + TextInset, cell.Y + Math.Max(0, (cell.Height - formatted.Height) / 2)));
+        }
+
+        double width = Math.Max(1, cell.Width - ResultGridLayout.CellPadding);
+        using var clip = context.PushClip(cell.Deflate(new Thickness(0, 0, 1, 1)));
+        var formatted = Text(text);
+        if (position.Column >= 0 && formatted.WidthIncludingTrailingWhitespace > width)
+        {
+            using var trimmed = new TextLayout(text, _typeface, FontSize, isLink ? LinkForeground ?? Foreground : Foreground,
+                textTrimming: ThreeDotTrimming, textDecorations: isLink ? TextDecorations.Underline : null,
+                maxWidth: width, maxLines: 1);
+            trimmed.Draw(context, TextOrigin(trimmed.Height));
+            var line = trimmed.TextLines[0];
+            if (line.HasCollapsed)
+                text = string.Concat(line.TextRuns.OfType<ShapedTextRun>().Select(run => run.Text.ToString()));
+        }
+        else
+        {
+            if (isLink)
+                formatted = LinkText(text);
+            context.DrawText(formatted, TextOrigin(formatted.Height));
+        }
+        _frameTexts.Add(new DrawnText(position, cell, text, isNull, background, isLink));
+
+        Point TextOrigin(double height) => new(cell.X + TextInset, cell.Y + Math.Max(0, (cell.Height - height) / 2));
     }
+
+    private static string CellText(string text) => text.IndexOfAny(CellControlCharacters) >= 0
+        ? text.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ')
+        : text;
 
     private FormattedText Text(string text)
     {
@@ -486,6 +628,8 @@ internal sealed class ResultGridSurface : Control
         if (firstRow == _firstRow && horizontalOffset == _horizontalOffset)
             return;
         _firstRow = firstRow;
+        if (_horizontalOffset != horizontalOffset)
+            SetHoveredColumn(-1);
         _horizontalOffset = horizontalOffset;
         InvalidateVisual();
         OffsetsChanged?.Invoke(this, EventArgs.Empty);
