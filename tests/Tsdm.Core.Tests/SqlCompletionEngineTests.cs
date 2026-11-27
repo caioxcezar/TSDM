@@ -154,6 +154,140 @@ public class SqlCompletionEngineTests
         Assert.All(result.Items, i => Assert.Equal("column", i.IconKey));
     }
 
+    [Theory]
+    [InlineData("SELECT * FROM dbo.Customers c WHERE c.|", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM Sales.dbo.Customers AS C", "CustomerId", "Name")]
+    [InlineData("SELECT [customer alias].| FROM [dbo].[Customers] AS [customer alias]", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Orders o JOIN dbo.Customers c ON o.OrderId = c.CustomerId", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Orders o WITH (NOLOCK) JOIN dbo.Customers c ON o.OrderId = c.CustomerId", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Orders o, dbo.Customers c", "CustomerId", "Name")]
+    [InlineData("SELECT c.|CustomerId FROM (dbo.Customers c INNER JOIN dbo.Orders o ON c.CustomerId = o.OrderId)", "CustomerId", "Name")]
+    [InlineData("SELECT o.| FROM ((dbo.Customers c CROSS JOIN dbo.Orders o) CROSS JOIN dbo.Orders p)", "OrderId")]
+    [InlineData("SELECT c.| FROM ((SELECT CustomerId FROM dbo.Customers) d JOIN dbo.Customers c ON c.CustomerId = d.CustomerId)", "CustomerId", "Name")]
+    [InlineData("SELECT * FROM (dbo.Customers c INNER JOIN dbo.Orders o ON EXISTS (SELECT c.|))", "CustomerId", "Name")]
+    [InlineData("SELECT c.|CustomerId FROM Sales..Customers c", "CustomerId", "Name")]
+    [InlineData("SELECT * FROM dbo.Customers FOR SYSTEM_TIME ALL AS c WHERE c.|CustomerId = 1", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Customers FOR SYSTEM_TIME AS OF @at c", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Customers FOR SYSTEM_TIME FROM @start TO @end AS c", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Customers FOR SYSTEM_TIME BETWEEN @start AND @end AS c", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Customers FOR SYSTEM_TIME CONTAINED IN ('2020-01-01', '2021-01-01') AS c", "CustomerId", "Name")]
+    [InlineData("SELECT o.| FROM dbo.Customers FOR SYSTEM_TIME ALL c, dbo.Orders o", "OrderId")]
+    [InlineData("SELECT dbo.| FROM dbo.Customers AS dbo", "CustomerId", "Name")]
+    [InlineData("SELECT c.| FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM dbo.Orders c)", "CustomerId", "Name")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT c.| FROM dbo.Orders c)", "OrderId")]
+    [InlineData("SELECT CASE WHEN 1 = 1 THEN c.| ELSE 0 END FROM dbo.Customers c", "CustomerId", "Name")]
+    [InlineData("SELECT CASE WHEN 1 = 1 THEN 1 END, c.| FROM dbo.Customers c", "CustomerId", "Name")]
+    [InlineData("SELECT CASE WHEN 1 = 1 THEN CASE WHEN 2 = 2 THEN 1 ELSE 0 END ELSE c.| END FROM dbo.Customers c", "CustomerId", "Name")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM dbo.Orders o WHERE o.OrderId = c.|)", "CustomerId", "Name")]
+    [InlineData("SELECT (SELECT TOP (1) ABS(c.|) FROM dbo.Orders o) FROM dbo.Customers c", "CustomerId", "Name")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM dbo.Orders o WHERE EXISTS (SELECT c.|))", "CustomerId", "Name")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM dbo.Orders c WHERE EXISTS (SELECT c.|))", "OrderId")]
+    [InlineData("SELECT 1 FROM dbo.Customers AS Orders WHERE EXISTS (SELECT Orders.| FROM dbo.Orders)", "OrderId")]
+    [InlineData("SELECT * FROM dbo.Customers c CROSS APPLY (SELECT c.| AS Value) a", "CustomerId", "Name")]
+    [InlineData("SELECT * FROM dbo.Customers c JOIN dbo.Orders o ON EXISTS (SELECT c.|)", "CustomerId", "Name")]
+    [InlineData("SELECT * FROM dbo.Orders o JOIN dbo.Customers c ON c.|CustomerId = o.OrderId", "CustomerId", "Name")]
+    [InlineData("SELECT * FROM dbo.Customers AS dbo JOIN (dbo.Orders AS o CROSS JOIN dbo.Customers AS c) ON dbo.|CustomerId = o.OrderId", "CustomerId", "Name")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM (SELECT c.| AS Value) d)", "CustomerId", "Name")]
+    [InlineData("SELECT * FROM dbo.Customers AS action WHERE action.|Name = N''", "CustomerId", "Name")]
+    [InlineData("SELECT * FROM dbo.Customers type WHERE type.|Name = N''", "CustomerId", "Name")]
+    [InlineData("SELECT row.| FROM dbo.Customers AS row", "CustomerId", "Name")]
+    public void QE004_02_AliasDot_ListsColumnsOfItsSource(string markedSql, params string[] columns)
+    {
+        var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
+        var result = SqlCompletionEngine.Complete(markedSql.Remove(offset, 1), offset, CreateSampleSnapshot());
+
+        Assert.Equal(SqlCompletionContextKind.AliasMembers, result.ContextKind);
+        Assert.Equal(columns, result.Items.Select(i => i.Label).ToArray());
+        Assert.All(result.Items, i => Assert.Equal(SqlCompletionItemKind.Column, i.Kind));
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM dbo.Customers c; SELECT c.| ")]
+    [InlineData("SELECT * FROM dbo.Customers c\nGO\nSELECT c.|")]
+    [InlineData("SELECT c.|; SELECT * FROM dbo.Customers c")]
+    [InlineData("SELECT c.|\nGO\nSELECT * FROM dbo.Customers c")]
+    [InlineData("SELECT c.| UNION ALL SELECT 1 FROM dbo.Customers c")]
+    [InlineData("SELECT c.| FROM dbo.Orders WHERE EXISTS (SELECT 1 FROM dbo.Customers c)")]
+    [InlineData("SELECT c.| /* FROM dbo.Customers c */")]
+    [InlineData("IF 1 = 1 BEGIN SELECT 1 FROM dbo.Customers c END ELSE SELECT c.|")]
+    [InlineData("IF 1 = 1 SELECT c.| ELSE SELECT 1 FROM dbo.Customers c")]
+    [InlineData("SELECT * FROM dbo.Customers c CROSS JOIN (SELECT c.| AS Value) d")]
+    [InlineData("SELECT * FROM dbo.Customers c, (SELECT c.| AS Value) d")]
+    [InlineData("SELECT * FROM dbo.Orders o CROSS APPLY (SELECT c.| AS Value) a CROSS JOIN dbo.Customers c")]
+    [InlineData("SELECT * FROM dbo.Customers c, dbo.Orders o CROSS APPLY (SELECT c.| AS Value) a")]
+    [InlineData("SELECT * FROM dbo.Orders o JOIN dbo.Orders p ON EXISTS (SELECT c.|) CROSS JOIN dbo.Customers c")]
+    [InlineData("SELECT * FROM dbo.Orders o JOIN dbo.Orders p ON c.|CustomerId = o.OrderId CROSS JOIN dbo.Customers c")]
+    [InlineData("SELECT * FROM dbo.Customers c, dbo.Orders o JOIN dbo.Orders p ON c.|CustomerId = o.OrderId")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT c.| FROM (SELECT OrderId FROM dbo.Orders) c)")]
+    [InlineData("SELECT c.| FROM (dbo.Orders o JOIN (SELECT CustomerId FROM dbo.Customers c) d ON o.OrderId = d.CustomerId)")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT c.| FROM ((SELECT OrderId FROM dbo.Orders)) c)")]
+    [InlineData("SELECT 1 FROM dbo.Customers c WHERE EXISTS (SELECT c.| FROM ((SELECT OrderId FROM dbo.Orders) UNION ALL SELECT OrderId FROM dbo.Orders) c)")]
+    public void QE004_02_AliasesDoNotLeakAcrossQueryBoundaries(string markedSql)
+    {
+        var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
+        var result = SqlCompletionEngine.Complete(markedSql.Remove(offset, 1), offset, CreateSampleSnapshot());
+
+        Assert.Empty(result.Items);
+    }
+
+    [Fact]
+    public void QE004_02_AliasWithOmittedSchema_UsesTheNamedDatabase()
+    {
+        const string sql = "SELECT c.CustomerId FROM [Sales]..Customers AS c";
+        var offset = sql.IndexOf("c.", StringComparison.Ordinal) + 2;
+        var result = SqlCompletionEngine.Complete(sql, offset, CreateSampleSnapshot(currentDatabase: "master"));
+
+        Assert.Equal(SqlCompletionContextKind.AliasMembers, result.ContextKind);
+        Assert.Equal(["CustomerId", "Name"], result.Items.Select(i => i.Label).ToArray());
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM dbo.Customers AS dbo JOIN (dbo.|Orders AS o CROSS JOIN dbo.Customers AS c) ON dbo.CustomerId = o.OrderId")]
+    [InlineData("SELECT * FROM dbo.Customers AS dbo JOIN ((dbo.|Orders AS o CROSS JOIN dbo.Customers AS c)) ON dbo.CustomerId = o.OrderId")]
+    [InlineData("SELECT * FROM dbo.Customers AS dbo, (dbo.|Orders AS o CROSS JOIN dbo.Customers AS c)")]
+    public void QE004_02_GroupedJoinPreservesSchemaCompletionWhenAliasMatchesSchemaName(string markedSql)
+    {
+        var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
+        var result = SqlCompletionEngine.Complete(markedSql.Remove(offset, 1), offset, CreateSampleSnapshot());
+
+        Assert.Equal(SqlCompletionContextKind.SchemaObjects, result.ContextKind);
+        Assert.Equal(
+            ["ActiveCustomers", "Customers", "Order Details", "Orders"],
+            result.Items.Select(i => i.Label).ToArray());
+    }
+
+    [Theory]
+    [InlineData("SELECT c.N|ame FROM dbo.Customers c", "N", "Name", "Name")]
+    [InlineData("SELECT c.\"Na|me\" FROM dbo.Customers AS c", "Na", "\"Name\"", "Name")]
+    [InlineData("SELECT * FROM dbo.Cust|omers", "Cust", "Customers", "Customers")]
+    [InlineData("SELECT * FROM dbo.[Cust|omers]", "Cust", "[Customers]", "Customers")]
+    [InlineData("SELECT * FROM dbo.\"Cust|omers\"", "Cust", "\"Customers\"", "Customers")]
+    public void QE004_04_MidIdentifierCompletionUsesPrefixFilterAndReplacesFullIdentifier(
+        string markedSql, string expectedFilter, string expectedReplacedToken, string expectedMatch)
+    {
+        var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
+        var sql = markedSql.Remove(offset, 1);
+        var result = SqlCompletionEngine.Complete(sql, offset, CreateSampleSnapshot());
+
+        Assert.Equal(expectedFilter, result.FilterText);
+        Assert.Equal(expectedReplacedToken, sql.Substring(result.ReplaceStart, result.ReplaceLength));
+        Assert.Equal(expectedMatch, result.GetUniquePrefixMatch()?.Label);
+    }
+
+    [Theory]
+    [InlineData("cUsT", "Customers")]
+    [InlineData("omers", null)]
+    [InlineData("Order", null)]
+    [InlineData("", null)]
+    public void QE004_04_CompleteWordRequiresExactlyOnePrefixMatch(string prefix, string? expected)
+    {
+        var sql = $"SELECT * FROM dbo.{prefix}";
+        var result = SqlCompletionEngine.Complete(sql, sql.Length, CreateSampleSnapshot());
+
+        Assert.NotEmpty(result.Items);
+        Assert.Equal(expected, result.GetUniquePrefixMatch()?.Label);
+    }
+
     [Fact]
     public void QE004_FilterRanksExactThenPrefixThenContains_AndHonorsPolicy()
     {
@@ -235,7 +369,7 @@ public class SqlCompletionEngineTests
         Assert.True(SqlCompletionEngine.ShouldAutoTrigger("SELECT * FROM dbo.", 18, '.', twoCharPolicy));
     }
 
-    private static IntelliSenseCatalogSnapshot CreateSampleSnapshot()
+    private static IntelliSenseCatalogSnapshot CreateSampleSnapshot(string currentDatabase = "Sales")
     {
         var objects = new List<IntelliSenseObject>
         {
@@ -252,7 +386,8 @@ public class SqlCompletionEngineTests
             [
                 new IntelliSenseColumn(10, 1, "CustomerId", 56, "int", 4, 10, 0, false),
                 new IntelliSenseColumn(10, 2, "Name", 231, "nvarchar", 100, 0, 0, false)
-            ]
+            ],
+            [11] = [new IntelliSenseColumn(11, 1, "OrderId", 56, "int", 4, 10, 0, false)]
         };
         var db = new IntelliSenseDatabaseMetadata(
             "Sales",
@@ -265,7 +400,7 @@ public class SqlCompletionEngineTests
 
         return new IntelliSenseCatalogSnapshot(
             ["master", "Sales"],
-            "Sales",
+            currentDatabase,
             new ReadOnlyDictionary<string, IntelliSenseDatabaseMetadata>(
                 new Dictionary<string, IntelliSenseDatabaseMetadata>(StringComparer.OrdinalIgnoreCase)
                 {

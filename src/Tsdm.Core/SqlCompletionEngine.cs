@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using Microsoft.SqlServer.TransactSql.ScriptDom;
+
 namespace Tsdm.Core;
 
 /// <summary>Configurable IntelliSense completion behavior parameters.
@@ -70,7 +73,8 @@ public enum SqlCompletionContextKind
     TableSource,
     Procedure,
     Expression,
-    General
+    General,
+    AliasMembers
 }
 
 /// <summary>Result of evaluating completion candidates at a caret offset.</summary>
@@ -86,6 +90,23 @@ public sealed record SqlCompletionResult(
         new(SqlCompletionContextKind.None, caretOffset, 0, string.Empty, [], -1);
 
     public bool HasItems => Items.Count > 0;
+
+    public SqlCompletionItem? GetUniquePrefixMatch()
+    {
+        if (FilterText.Length == 0)
+            return null;
+
+        SqlCompletionItem? match = null;
+        foreach (var item in Items)
+        {
+            if (!item.Label.StartsWith(FilterText, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (match != null)
+                return null;
+            match = item;
+        }
+        return match;
+    }
 }
 
 /// <summary>Pure T-SQL completion engine combining lexical context, <see cref="SqlVocabulary"/>,
@@ -129,6 +150,16 @@ public static class SqlCompletionEngine
     private static readonly HashSet<string> ProcedureIntroducers = new(StringComparer.OrdinalIgnoreCase)
     {
         "EXEC", "EXECUTE"
+    };
+
+    private static readonly HashSet<string> SourceListTerminators = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "WHERE", "GROUP", "HAVING", "ORDER", "OPTION", "FOR", "OFFSET", "OUTPUT", "SET", "WHEN"
+    };
+
+    private static readonly HashSet<string> SetOperators = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "UNION", "EXCEPT", "INTERSECT"
     };
 
     private static readonly HashSet<string> ExpressionIntroducers = new(StringComparer.OrdinalIgnoreCase)
@@ -202,7 +233,7 @@ public static class SqlCompletionEngine
         if (isNumericLiteral)
             return SqlCompletionResult.Empty(caretOffset);
 
-        var batchStart = FindCurrentBatchStart(scriptText, caretOffset, batchSeparator);
+        var (batchStart, batchEnd) = FindCurrentBatch(scriptText, replaceStart, batchSeparator);
         var batchPrefix = scriptText[batchStart..replaceStart];
         var tokens = TokenizeForCompletion(batchPrefix);
 
@@ -221,7 +252,20 @@ public static class SqlCompletionEngine
         List<SqlCompletionItem> candidates = [];
         SqlCompletionContextKind contextKind;
 
-        if (dotChain.Count > 0)
+        if (dotChain.Count == 1 && clause != ClauseKind.Procedure &&
+            (clause != ClauseKind.TableSource || afterObjectInTableSource) &&
+            FindAliasSource(tokens, tokensBeforeChain, scriptText[replaceStart..batchEnd], dotChain[0])
+                is { } source)
+        {
+            var database = source.Database == null ? effectiveDb : ResolveDatabaseMetadata(source.Database, snapshot, effectiveDb);
+            if (database != null && source.Name is { } name)
+            {
+                foreach (var column in database.GetColumns(name, source.Schema))
+                    AddColumnItem(column, vocabulary, candidates);
+            }
+            contextKind = SqlCompletionContextKind.AliasMembers;
+        }
+        else if (dotChain.Count > 0)
         {
             contextKind = PopulateDotQualifiedCandidates(
                 dotChain,
@@ -256,6 +300,356 @@ public static class SqlCompletionEngine
             filtered,
             filtered.Count > 0 ? 0 : -1);
     }
+
+    private readonly record struct TableSource(string? Name, string? Schema, string? Database);
+
+    private struct QueryScope(int outerLookupEnd)
+    {
+        public int Start = -1;
+        public int CaseDepth;
+        public int JoinGroupDepth;
+        public bool InSourceList;
+        public readonly int OuterLookupEnd = outerLookupEnd;
+    }
+
+    private static readonly ConcurrentDictionary<string, bool> ReservedKeywordCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private static TableSource? FindAliasSource(
+        List<LexToken> tokens,
+        int qualifierIndex,
+        string remainingBatch,
+        string qualifier)
+    {
+        tokens.AddRange(TokenizeForCompletion(remainingBatch));
+        // A SELECT list can reference a later FROM clause. Check the innermost query first.
+        var lookupEnd = tokens.Count;
+        foreach (var scope in FindQueryScopes(tokens, qualifierIndex))
+        {
+            if (scope.Start >= 0)
+            {
+                var scopeLookupEnd = scope.InSourceList ? Math.Min(lookupEnd, qualifierIndex) : lookupEnd;
+                if (scopeLookupEnd > scope.Start &&
+                    FindAliasInQuery(tokens, scope.Start, scopeLookupEnd, qualifier) is { } source)
+                    return source;
+
+                lookupEnd = tokens.Count;
+            }
+
+            lookupEnd = Math.Min(lookupEnd, scope.OuterLookupEnd);
+        }
+        return null;
+    }
+
+    private static Stack<QueryScope> FindQueryScopes(List<LexToken> tokens, int before)
+    {
+        var scopes = new Stack<QueryScope>();
+        var scope = new QueryScope(tokens.Count);
+        for (var i = 0; i < before; i++)
+        {
+            var token = tokens[i];
+            if (token.Kind == LexTokenKind.OpenParen)
+            {
+                var previous = i > 0 ? tokens[i - 1] : default;
+                var startsSource = StartsSourceList(previous) ||
+                    (scope.InSourceList && previous.Kind == LexTokenKind.Comma) ||
+                    (scope.JoinGroupDepth > 0 && previous.Kind == LexTokenKind.OpenParen);
+                if (startsSource && IsJoinGroupStart(tokens, i))
+                {
+                    scope.JoinGroupDepth++;
+                    continue;
+                }
+
+                // A derived table cannot see sibling sources. APPLY can see sources to its left.
+                var outerLookupEnd = tokens.Count;
+                if (IsWord(previous, "APPLY"))
+                    outerLookupEnd = i - 1;
+                else if (startsSource)
+                    outerLookupEnd = 0;
+                else if (scope.InSourceList)
+                    outerLookupEnd = i;
+                scopes.Push(scope);
+                scope = new QueryScope(outerLookupEnd);
+            }
+            else if (token.Kind == LexTokenKind.CloseParen)
+            {
+                if (scope.JoinGroupDepth > 0)
+                    scope.JoinGroupDepth--;
+                else if (scopes.TryPop(out var parent))
+                    scope = parent;
+            }
+            else if (IsWord(token, "SELECT") || IsWord(token, "UPDATE") || IsWord(token, "DELETE"))
+            {
+                scope = new QueryScope(scope.OuterLookupEnd) { Start = i };
+            }
+            else if (IsQueryBoundary(token, ref scope.CaseDepth))
+            {
+                scope = new QueryScope(scope.OuterLookupEnd);
+            }
+            else if (scope.CaseDepth == 0)
+            {
+                if (StartsSourceList(token))
+                    scope.InSourceList = true;
+                else if (EndsSourceList(token))
+                {
+                    var afterTemporal = scope.InSourceList ? SkipTemporalClause(tokens, i) : i;
+                    if (afterTemporal > i && afterTemporal <= before)
+                        i = afterTemporal - 1;
+                    else
+                        scope.InSourceList = false;
+                }
+            }
+        }
+        scopes.Push(scope);
+        return scopes;
+    }
+
+    private static TableSource? FindAliasInQuery(
+        List<LexToken> tokens,
+        int queryStart,
+        int lookupEnd,
+        string qualifier)
+    {
+        var depth = 0;
+        var joinGroupDepth = 0;
+        var caseDepth = 0;
+        var inSourceList = false;
+        var withinSourceList = lookupEnd < tokens.Count;
+        TableSource? match = null;
+        for (var i = queryStart + 1; i < lookupEnd; i++)
+        {
+            var token = tokens[i];
+            if (token.Kind == LexTokenKind.OpenParen)
+                depth++;
+            else if (token.Kind == LexTokenKind.CloseParen)
+            {
+                if (depth == 0 && joinGroupDepth > 0)
+                {
+                    joinGroupDepth--;
+                    continue;
+                }
+                depth--;
+            }
+            if (depth < 0)
+                break;
+            if (depth != 0)
+                continue;
+
+            if (IsQueryBoundary(token, ref caseDepth))
+                break;
+            if (caseDepth > 0)
+                continue;
+
+            if (EndsSourceList(token))
+            {
+                var afterTemporal = inSourceList ? SkipTemporalClause(tokens, i) : i;
+                if (afterTemporal > i)
+                {
+                    i = afterTemporal - 1;
+                    continue;
+                }
+                inSourceList = false;
+            }
+
+            var nextSource = inSourceList && token.Kind == LexTokenKind.Comma;
+            if (StartsSourceList(token) || nextSource)
+            {
+                inSourceList = true;
+                // JOIN and APPLY can only see sources in their own comma-separated join group.
+                if (withinSourceList && nextSource)
+                    match = null;
+                // Parenthesized joins keep their table aliases in the enclosing query.
+                while (IsJoinGroupStart(tokens, i + 1))
+                {
+                    joinGroupDepth++;
+                    i++;
+                }
+                match ??= ReadAliasedTableSource(tokens, i + 1, qualifier);
+                if (!withinSourceList && match != null)
+                    return match;
+            }
+        }
+        return match;
+    }
+
+    private static bool StartsSourceList(LexToken token) =>
+        IsWord(token, "FROM") || IsWord(token, "JOIN") || IsWord(token, "APPLY");
+
+    private static bool IsJoinGroupStart(List<LexToken> tokens, int index)
+    {
+        if (index + 1 >= tokens.Count || tokens[index].Kind != LexTokenKind.OpenParen)
+            return false;
+
+        var inner = index;
+        while (inner + 1 < tokens.Count && tokens[inner + 1].Kind == LexTokenKind.OpenParen)
+            inner++;
+        if (inner + 1 >= tokens.Count)
+            return false;
+        if (!IsWord(tokens[inner + 1], "SELECT") && !IsWord(tokens[inner + 1], "VALUES"))
+            return true;
+        if (inner == index)
+            return false;
+
+        // A nested query can be wrapped in extra parentheses or be the first source in a join.
+        var afterQuery = SkipParenthesized(tokens, inner);
+        while (inner > index && afterQuery < tokens.Count)
+        {
+            var next = tokens[afterQuery];
+            inner--;
+            if (next.Kind == LexTokenKind.CloseParen)
+                afterQuery++;
+            else if (next.Kind == LexTokenKind.Word && SetOperators.Contains(next.UnquotedText))
+                afterQuery = SkipParenthesized(tokens, inner);
+            else
+                return true;
+        }
+        return false;
+    }
+
+    private static bool EndsSourceList(LexToken token) =>
+        token.Kind == LexTokenKind.Word && SourceListTerminators.Contains(token.UnquotedText);
+
+    private static bool IsQueryBoundary(LexToken token, ref int caseDepth)
+    {
+        if (token.Kind == LexTokenKind.Semicolon)
+            return true;
+        if (token.Kind != LexTokenKind.Word)
+            return false;
+
+        if (IsWord(token, "CASE"))
+            caseDepth++;
+        if (caseDepth > 0)
+        {
+            if (IsWord(token, "END"))
+            {
+                caseDepth--;
+                return false;
+            }
+            if (IsWord(token, "ELSE"))
+                return false;
+        }
+
+        // SET continues UPDATE and WITH can introduce a table hint.
+        return SetOperators.Contains(token.UnquotedText) ||
+               (StatementStarters.Contains(token.UnquotedText) && !IsWord(token, "SET") && !IsWord(token, "WITH"));
+    }
+
+    private static TableSource? ReadAliasedTableSource(
+        List<LexToken> tokens,
+        int index,
+        string qualifier)
+    {
+        if (index >= tokens.Count)
+            return null;
+
+        string? name = null;
+        string? schema = null;
+        string? database = null;
+        if (IsSourceIdentifier(tokens[index]))
+        {
+            name = tokens[index++].UnquotedText;
+            while (index < tokens.Count && tokens[index].Kind == LexTokenKind.Dot)
+            {
+                if (database != null)
+                    return null;
+                database = schema;
+                schema = name;
+                index++;
+                // Consecutive dots in database..table omit the schema.
+                name = index < tokens.Count && IsSourceIdentifier(tokens[index])
+                    ? tokens[index++].UnquotedText
+                    : null;
+            }
+            if (name == null)
+                return null;
+
+            index = SkipTemporalClause(tokens, index);
+        }
+        else if (tokens[index].Kind == LexTokenKind.Variable)
+            index++;
+        else if (tokens[index].Kind != LexTokenKind.OpenParen)
+            return null;
+
+        // Local aliases hide outer ones even when their columns are unavailable in the catalog.
+        if (index < tokens.Count && tokens[index].Kind == LexTokenKind.OpenParen)
+        {
+            name = null;
+            index = SkipParenthesized(tokens, index);
+        }
+
+        var explicitAlias = index < tokens.Count && IsWord(tokens[index], "AS");
+        if (explicitAlias)
+            index++;
+        var sourceQualifier = index < tokens.Count && IsSourceIdentifier(tokens[index])
+            ? tokens[index].UnquotedText
+            : explicitAlias ? null : name;
+        return string.Equals(sourceQualifier, qualifier, StringComparison.OrdinalIgnoreCase)
+            ? new TableSource(name, schema, database)
+            : null;
+    }
+
+    private static int SkipParenthesized(List<LexToken> tokens, int index)
+    {
+        var depth = 0;
+        do
+        {
+            switch (tokens[index++].Kind)
+            {
+                case LexTokenKind.OpenParen: depth++; break;
+                case LexTokenKind.CloseParen: depth--; break;
+            }
+        } while (depth > 0 && index < tokens.Count);
+        return index;
+    }
+
+    private static int SkipTemporalClause(List<LexToken> tokens, int index)
+    {
+        if (index + 2 >= tokens.Count ||
+            !IsWord(tokens[index], "FOR") || !IsWord(tokens[index + 1], "SYSTEM_TIME"))
+            return index;
+
+        var mode = tokens[index + 2];
+        if (IsWord(mode, "ALL"))
+            return index + 3;
+
+        if (index + 4 < tokens.Count && IsWord(mode, "AS") &&
+            IsWord(tokens[index + 3], "OF") && IsTemporalBound(tokens[index + 4]))
+            return index + 5;
+
+        if (index + 5 < tokens.Count && IsTemporalBound(tokens[index + 3]) && IsTemporalBound(tokens[index + 5]))
+        {
+            var separator = tokens[index + 4];
+            if ((IsWord(mode, "FROM") && IsWord(separator, "TO")) ||
+                (IsWord(mode, "BETWEEN") && IsWord(separator, "AND")))
+                return index + 6;
+        }
+
+        if (index + 8 < tokens.Count && IsWord(mode, "CONTAINED") && IsWord(tokens[index + 3], "IN") &&
+            tokens[index + 4].Kind == LexTokenKind.OpenParen && IsTemporalBound(tokens[index + 5]) &&
+            tokens[index + 6].Kind == LexTokenKind.Comma && IsTemporalBound(tokens[index + 7]) &&
+            tokens[index + 8].Kind == LexTokenKind.CloseParen)
+            return index + 9;
+
+        return index;
+    }
+
+    private static bool IsTemporalBound(LexToken token) =>
+        token.Kind is LexTokenKind.String or LexTokenKind.Variable;
+
+    private static bool IsWord(LexToken token, string word) =>
+        token.Kind == LexTokenKind.Word && string.Equals(token.UnquotedText, word, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSourceIdentifier(LexToken token) =>
+        token.Kind == LexTokenKind.QuotedIdentifier ||
+        (token.Kind == LexTokenKind.Word && !IsReservedKeyword(token.UnquotedText));
+
+    private static bool IsReservedKeyword(string word) =>
+        ReservedKeywordCache.GetOrAdd(word, static candidate =>
+        {
+            var parser = new TSql170Parser(initialQuotedIdentifiers: true);
+            using var reader = new StringReader(candidate);
+            var tokens = parser.GetTokenStream(reader, out _);
+            return tokens is not [{ TokenType: TSqlTokenType.Identifier }, { TokenType: TSqlTokenType.EndOfFile }];
+        });
 
     private static SqlCompletionContextKind PopulateDotQualifiedCandidates(
         List<string> dotChain,
@@ -719,6 +1113,12 @@ public static class SqlCompletionEngine
                     parenDepth--;
                     continue;
                 }
+                if (DetectClause(tokens, i, out var beforeParenAfterObject) == ClauseKind.TableSource &&
+                    !beforeParenAfterObject)
+                {
+                    afterObjectInTableSource = identifiersSeen > 0 && !sawCommaSinceLastKeyword;
+                    return ClauseKind.TableSource;
+                }
                 // Inside an open parenthesis, e.g. WHERE (| or func(|
                 return ClauseKind.Expression;
             }
@@ -851,24 +1251,20 @@ public static class SqlCompletionEngine
         return false;
     }
 
-    private static int FindCurrentBatchStart(string scriptText, int caretOffset, string batchSeparator)
+    private static (int Start, int End) FindCurrentBatch(string scriptText, int offset, string batchSeparator)
     {
-        if (string.IsNullOrEmpty(scriptText) || caretOffset <= 0)
-            return 0;
-
         var batches = BatchSplitter.Split(
             scriptText,
             string.IsNullOrWhiteSpace(batchSeparator) ? BatchSplitter.DefaultSeparator : batchSeparator);
 
-        var start = 0;
         foreach (var batch in batches)
         {
-            if (batch.Start <= caretOffset)
-                start = batch.Start;
-            else
+            if (batch.Start > offset)
                 break;
+            if (offset <= batch.Start + batch.Length)
+                return (batch.Start, batch.Start + batch.Length);
         }
-        return start;
+        return (offset, offset);
     }
 
     private static bool IsInsideCommentOrString(string text, int caretOffset)
@@ -1022,47 +1418,177 @@ public static class SqlCompletionEngine
         while (lineStart > 0 && text[lineStart - 1] is not ('\r' or '\n'))
             lineStart--;
 
-        // Check if caret is inside an unclosed [bracketed identifier on the current line.
-        var lastOpenBracket = -1;
-        for (var i = lineStart; i < caretOffset; i++)
+        var lineEnd = caretOffset;
+        while (lineEnd < text.Length && text[lineEnd] is not ('\r' or '\n'))
+            lineEnd++;
+
+        // Check if caret is inside a [bracketed] or "double-quoted" identifier on the current line.
+        var mode = SqlLexMode.Code;
+        var commentDepth = 0;
+        var delimStart = -1;
+        for (var i = lineStart; i < caretOffset;)
         {
-            if (text[i] == '[')
-                lastOpenBracket = i;
-            else if (text[i] == ']')
+            switch (mode)
             {
-                if (i + 1 < caretOffset && text[i + 1] == ']')
-                    i++;
-                else
-                    lastOpenBracket = -1;
+                case SqlLexMode.BlockComment:
+                    if (text[i] == '/' && i + 1 < caretOffset && text[i + 1] == '*')
+                    {
+                        commentDepth++;
+                        i += 2;
+                    }
+                    else if (text[i] == '*' && i + 1 < caretOffset && text[i + 1] == '/')
+                    {
+                        commentDepth--;
+                        i += 2;
+                        if (commentDepth <= 0)
+                        {
+                            mode = SqlLexMode.Code;
+                            commentDepth = 0;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
+
+                case SqlLexMode.String:
+                    if (text[i] == '\'')
+                    {
+                        if (i + 1 < caretOffset && text[i + 1] == '\'')
+                            i += 2;
+                        else
+                        {
+                            mode = SqlLexMode.Code;
+                            i++;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
+
+                case SqlLexMode.BracketIdentifier:
+                    if (text[i] == ']')
+                    {
+                        if (i + 1 < caretOffset && text[i + 1] == ']')
+                            i += 2;
+                        else
+                        {
+                            mode = SqlLexMode.Code;
+                            delimStart = -1;
+                            i++;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
+
+                case SqlLexMode.QuotedIdentifier:
+                    if (text[i] == '"')
+                    {
+                        if (i + 1 < caretOffset && text[i + 1] == '"')
+                            i += 2;
+                        else
+                        {
+                            mode = SqlLexMode.Code;
+                            delimStart = -1;
+                            i++;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
+
+                default:
+                    var c = text[i];
+                    var next = i + 1 < caretOffset ? text[i + 1] : '\0';
+                    if (c == '/' && next == '*')
+                    {
+                        mode = SqlLexMode.BlockComment;
+                        commentDepth = 1;
+                        i += 2;
+                    }
+                    else if (c == '\'')
+                    {
+                        mode = SqlLexMode.String;
+                        i++;
+                    }
+                    else if (c == '[')
+                    {
+                        mode = SqlLexMode.BracketIdentifier;
+                        delimStart = i;
+                        i++;
+                    }
+                    else if (c == '"')
+                    {
+                        mode = SqlLexMode.QuotedIdentifier;
+                        delimStart = i;
+                        i++;
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                    break;
             }
         }
 
-        if (lastOpenBracket >= 0)
+        if (delimStart >= 0 && mode is SqlLexMode.BracketIdentifier or SqlLexMode.QuotedIdentifier)
         {
-            var rawFilter = text[(lastOpenBracket + 1)..caretOffset].Replace("]]", "]", StringComparison.Ordinal);
-            return (lastOpenBracket, caretOffset - lastOpenBracket, rawFilter, false);
+            var closeChar = mode == SqlLexMode.BracketIdentifier ? ']' : '"';
+            var escapedClose = mode == SqlLexMode.BracketIdentifier ? "]]" : "\"\"";
+            var closeStr = mode == SqlLexMode.BracketIdentifier ? "]" : "\"";
+            var rawFilter = text[(delimStart + 1)..caretOffset].Replace(escapedClose, closeStr, StringComparison.Ordinal);
+            var end = caretOffset;
+            for (var i = caretOffset; i < lineEnd; i++)
+            {
+                if (mode == SqlLexMode.BracketIdentifier && text[i] == '[')
+                    break;
+                if (text[i] == closeChar)
+                {
+                    if (i + 1 < lineEnd && text[i + 1] == closeChar)
+                    {
+                        i++;
+                        continue;
+                    }
+                    end = i + 1;
+                    break;
+                }
+            }
+            return (delimStart, end - delimStart, rawFilter, false);
         }
 
         var start = caretOffset;
         while (start > lineStart && IsIdentifierPartChar(text[start - 1]))
             start--;
 
-        var length = caretOffset - start;
-        if (length == 0)
+        var identifierEnd = caretOffset;
+        while (identifierEnd < lineEnd && IsIdentifierPartChar(text[identifierEnd]))
+            identifierEnd++;
+
+        var filterLength = caretOffset - start;
+        var replaceLength = identifierEnd - start;
+        if (replaceLength == 0)
             return (caretOffset, 0, string.Empty, false);
 
-        var slice = text.Substring(start, length);
+        var slice = text.Substring(start, filterLength);
         var allDigits = true;
-        foreach (var ch in slice)
+        for (var i = start; i < identifierEnd; i++)
         {
-            if (!char.IsAsciiDigit(ch))
+            if (!char.IsAsciiDigit(text[i]))
             {
                 allDigits = false;
                 break;
             }
         }
 
-        return (start, length, slice, allDigits);
+        return (start, replaceLength, slice, allDigits);
     }
 
     private static List<LexToken> TokenizeForCompletion(string sql)

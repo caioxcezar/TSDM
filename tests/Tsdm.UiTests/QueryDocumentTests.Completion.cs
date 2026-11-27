@@ -1,10 +1,13 @@
 using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Tsdm.App;
 using Tsdm.Core;
@@ -28,6 +31,119 @@ public partial class QueryDocumentTests
                 ["ActiveCustomers", "Customers", "Order Details", "Orders"],
                 view.Editor.CompletionPopup.Items.Select(i => i.Label).ToArray());
             Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(view.Editor.CompletionPopup.ListBox)));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task QE004_02_TypingAliasDot_ShowsItsTableColumns(bool dark)
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+            const string from = "SELECT * FROM dbo.Customers c\nWHERE ";
+            view.Editor.Text = from;
+            view.Editor.CaretOffset = from.Length;
+            Update(window);
+
+            TypeText(window, "c.");
+            Update(window);
+
+            Assert.Equal(from + "c.", view.Editor.Text);
+            Assert.True(view.Editor.CompletionPopup.IsOpen);
+            Assert.Equal(["CustomerId", "Name"], view.Editor.CompletionPopup.Items.Select(i => i.Label).ToArray());
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_Q31_DIR") is { Length: > 0 } directory)
+            {
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(window);
+                Directory.CreateDirectory(directory);
+                var theme = dark ? "dark" : "light";
+                bitmap.Save(Path.Combine(directory, $"Q-31-{theme}.png"), new PngBitmapEncoderOptions());
+            }
+
+            TypeText(window, "Na");
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, "\t");
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(from + "c.Name", view.Editor.Text);
+            Assert.False(view.Editor.CompletionPopup.IsOpen);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(Key.Space, RawInputModifiers.Control, PhysicalKey.Space)]
+    [InlineData(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight)]
+    public async Task QE004_04_CompleteWordShortcutInsertsUniquePrefixWithoutList(
+        Key key, RawInputModifiers modifiers, PhysicalKey physicalKey)
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            view.Editor.Text = "SELECT * FROM dbo.Cust";
+            view.Editor.CaretOffset = view.Editor.Text.Length;
+            Assert.False(view.Editor.CompletionPopup.IsOpen);
+
+            window.KeyPress(key, modifiers, physicalKey, key == Key.Space ? " " : null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("SELECT * FROM dbo.Customers", view.Editor.Text);
+            Assert.Equal(view.Editor.Text.Length, view.Editor.CaretOffset);
+            Assert.False(view.Editor.CompletionPopup.IsOpen);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, "SELECT c.N|ame FROM dbo.Customers c", "SELECT c.Name FROM dbo.Customers c", "SELECT c.Name")]
+    [InlineData(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, "SELECT c.N|ame FROM dbo.Customers c", "SELECT c.Name FROM dbo.Customers c", "SELECT c.Name")]
+    [InlineData(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, "SELECT c.\"Na|me\" FROM dbo.Customers AS c", "SELECT c.Name FROM dbo.Customers AS c", "SELECT c.Name")]
+    [InlineData(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, "SELECT c.\"Na|me\" FROM dbo.Customers AS c", "SELECT c.Name FROM dbo.Customers AS c", "SELECT c.Name")]
+    [InlineData(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, "SELECT * FROM dbo.Cust|omers", "SELECT * FROM dbo.Customers", "SELECT * FROM dbo.Customers")]
+    [InlineData(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, "SELECT * FROM dbo.Cust|omers", "SELECT * FROM dbo.Customers", "SELECT * FROM dbo.Customers")]
+    public async Task QE004_04_CompleteWordShortcutMidIdentifierReplacesFullIdentifierWithoutDuplicatingSuffix(
+        Key key, RawInputModifiers modifiers, PhysicalKey physicalKey, string markedSql, string expectedSql, string expectedCaretPrefix)
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
+            view.Editor.Text = markedSql.Remove(offset, 1);
+            view.Editor.CaretOffset = offset;
+            Assert.False(view.Editor.CompletionPopup.IsOpen);
+
+            window.KeyPress(key, modifiers, physicalKey, key == Key.Space ? " " : null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(expectedSql, view.Editor.Text);
+            Assert.Equal(expectedCaretPrefix.Length, view.Editor.CaretOffset);
+            Assert.False(view.Editor.CompletionPopup.IsOpen);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE004_04_CompleteWordMenuShowsListForAmbiguousPrefix()
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            const string sql = "SELECT * FROM dbo.Order";
+            view.Editor.Text = sql;
+            view.Editor.CaretOffset = sql.Length;
+            var menu = Assert.Single(window.GetLogicalDescendants().OfType<MenuItem>(), item => item.Name == "CompleteWord");
+
+            Assert.True(menu.Command!.CanExecute(null));
+            menu.Command.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(sql, view.Editor.Text);
+            Assert.True(view.Editor.CompletionPopup.IsOpen);
+            Assert.Equal(["Order Details", "Orders"], view.Editor.CompletionPopup.Items.Select(i => i.Label).ToArray());
         }
         finally { window.Close(); }
     }
@@ -174,6 +290,7 @@ public partial class QueryDocumentTests
             TypeText(window, "SELECT * FROM dbo.");
             Assert.False(view.Editor.CompletionPopup.IsOpen);
             Assert.False(window.Commands["ListMembers"].CanExecute(null));
+            Assert.False(window.Commands["CompleteWord"].CanExecute(null));
         }
         finally { window.Close(); }
     }

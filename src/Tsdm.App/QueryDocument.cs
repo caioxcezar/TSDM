@@ -203,7 +203,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ParseQuery", async () => await ParseAsync(),
             () => Session != null && !IsExecuting && !_preparing && !IsClosed);
-        commands.Register("ListMembers", () => editor.TriggerCompletion(manual: true),
+        commands.Register("ListMembers", () => editor.TriggerCompletion(),
+            () => Session != null && !IsClosed);
+        commands.Register("CompleteWord", () => editor.TriggerCompletion(completeWord: true),
             () => Session != null && !IsClosed);
         commands.Register("QueryOptions", async () => await ShowQueryOptionsAsync(),
             () => !IsExecuting && !_preparing && !IsClosed);
