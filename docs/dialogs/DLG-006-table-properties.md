@@ -72,7 +72,7 @@ DLG-002.
 SELECT t.name, SCHEMA_NAME(t.schema_id), t.create_date, t.is_ms_shipped, t.uses_ansi_nulls,
        t.lock_escalation_desc, t.is_replicated, t.lob_data_space_id, t.filestream_data_space_id
 FROM sys.tables AS t WHERE t.object_id = @id;
-SELECT OBJECTPROPERTY(@id, 'ExecIsQuotedIdentOn');
+SELECT OBJECTPROPERTY(@id, 'IsQuotedIdentOn');
 SELECT SUM(CASE WHEN index_id < 2 THEN row_count END) AS row_count,
        SUM(CASE WHEN index_id < 2 THEN in_row_data_page_count + lob_used_page_count + row_overflow_used_page_count END) * 8 AS data_kb,
        SUM(used_page_count) * 8 AS used_kb

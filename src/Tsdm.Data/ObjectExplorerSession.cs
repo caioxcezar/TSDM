@@ -34,6 +34,14 @@ public interface IServerSession : IObjectExplorerConnection
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Database Properties session is not supported by this session.");
 
+    /// <summary>Opens a dedicated task dialog session for Table Properties (DLG-002 §7.1, DLG-006 §9).</summary>
+    Task<TaskDialogSession<ITablePropertiesSession>> OpenTablePropertiesSessionAsync(
+        string databaseName,
+        string schemaName,
+        string tableName,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Table Properties session is not supported by this session.");
+
     /// <summary>Opens a dedicated task dialog session for Login - New (<paramref name="loginName"/> null)
     /// or Login Properties (DLG-002 §7.1, DLG-007 §7.1, §9).</summary>
     Task<TaskDialogSession<ILoginSession>> OpenLoginSessionAsync(
@@ -1547,6 +1555,24 @@ public sealed class ObjectExplorerSession : IServerSession
             cancellationToken).ConfigureAwait(false);
         return new TaskDialogSession<IDatabasePropertiesSession>(
             new SqlDatabasePropertiesSession(raw.Connection, databaseName),
+            raw.Facts,
+            raw.CanAlter);
+    }
+
+    public async Task<TaskDialogSession<ITablePropertiesSession>> OpenTablePropertiesSessionAsync(
+        string databaseName,
+        string schemaName,
+        string tableName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schemaName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tableName);
+        var raw = await OpenTaskSessionAsync(
+            (connection, token) => SqlTablePropertiesSession.CanAlterTableAsync(connection, databaseName, schemaName, tableName, token),
+            cancellationToken).ConfigureAwait(false);
+        return new TaskDialogSession<ITablePropertiesSession>(
+            new SqlTablePropertiesSession(raw.Connection, databaseName, schemaName, tableName),
             raw.Facts,
             raw.CanAlter);
     }
