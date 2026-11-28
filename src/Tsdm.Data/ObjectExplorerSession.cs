@@ -34,6 +34,13 @@ public interface IServerSession : IObjectExplorerConnection
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Database Properties session is not supported by this session.");
 
+    /// <summary>Opens a dedicated task dialog session for Login - New (<paramref name="loginName"/> null)
+    /// or Login Properties (DLG-002 §7.1, DLG-007 §7.1, §9).</summary>
+    Task<TaskDialogSession<ILoginSession>> OpenLoginSessionAsync(
+        string? loginName,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Login session is not supported by this session.");
+
     /// <summary>Opens a dedicated task dialog session for Delete Object and Object Dependencies (DLG-011 §7, §9; OE-004 §6.12).</summary>
     Task<TaskDialogSession<IDeleteObjectSession>> OpenDeleteObjectSessionAsync(
         CancellationToken cancellationToken = default) =>
@@ -1514,6 +1521,22 @@ public sealed class ObjectExplorerSession : IServerSession
             cancellationToken).ConfigureAwait(false);
         return new TaskDialogSession<IDatabasePropertiesSession>(
             new SqlDatabasePropertiesSession(raw.Connection, databaseName),
+            raw.Facts,
+            raw.CanAlter);
+    }
+
+    public async Task<TaskDialogSession<ILoginSession>> OpenLoginSessionAsync(
+        string? loginName,
+        CancellationToken cancellationToken = default)
+    {
+        var raw = await OpenTaskSessionAsync(
+            (connection, token) => loginName is null
+                // DLG-007 §7.1: Login - New stays interactive and lets the server report missing permissions on OK.
+                ? Task.FromResult(true)
+                : SqlLoginSession.CanAlterLoginAsync(connection, loginName, token),
+            cancellationToken).ConfigureAwait(false);
+        return new TaskDialogSession<ILoginSession>(
+            new SqlLoginSession(raw.Connection),
             raw.Facts,
             raw.CanAlter);
     }

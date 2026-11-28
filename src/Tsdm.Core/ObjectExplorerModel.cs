@@ -835,6 +835,48 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         });
     }
 
+    /// <summary>Expands Security ▸ Logins under <paramref name="serverRoot"/>, refreshes it and selects
+    /// the login named <paramref name="loginName"/> if present (DLG-007 §11).</summary>
+    public async Task RefreshAndSelectLoginAsync(ObjectExplorerNode serverRoot, string loginName)
+    {
+        ArgumentNullException.ThrowIfNull(serverRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(loginName);
+        if (!Contains(serverRoot))
+            return;
+
+        var security = serverRoot.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Security);
+        if (security == null)
+            return;
+
+        serverRoot.SetExpandedSilently(true);
+        if (security.NeedsLoadOnExpand)
+            await StartFolderLoadAsync(security, isRefresh: false, restore: null).ConfigureAwait(false);
+        security.SetExpandedSilently(true);
+
+        var logins = security.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Logins);
+        if (logins == null)
+            return;
+
+        logins.SetExpandedSilently(true);
+        var restore = new RefreshRestoreState
+        {
+            Expanded = CaptureExpandedBranches(logins),
+            SelectedPath = [$"Login:{loginName}"],
+            FallbackSelectionNode = logins,
+            RestoreSelection = true
+        };
+        SelectedNode = logins;
+        await StartFolderLoadAsync(logins, isRefresh: true, restore: restore).ConfigureAwait(false);
+
+        RunOnModelThread(() =>
+        {
+            var match = logins.Children.FirstOrDefault(child =>
+                string.Equals(child.ObjectName, loginName, StringComparison.OrdinalIgnoreCase));
+            if (match != null)
+                SelectedNode = match;
+        });
+    }
+
     /// <summary>Applies a session-only filter to a filterable folder and reloads it from the server
     /// (OE-005 §7). Passing null or an empty filter removes the active filter and reloads unfiltered.</summary>
     public Task ApplyFilterAsync(ObjectExplorerNode node, ObjectExplorerFolderFilter? filter)

@@ -1,0 +1,587 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Text;
+
+namespace Tsdm.Core;
+
+/// <summary>Authentication choice on the Login General page (DLG-007 §4, §5).</summary>
+public enum LoginAuthentication
+{
+    /// <summary>Windows (domain or Kerberos) principal: <c>CREATE LOGIN … FROM WINDOWS</c>.</summary>
+    Windows,
+
+    /// <summary>SQL Server authentication with a password.</summary>
+    SqlServer,
+
+    /// <summary>An existing login of another type (Microsoft Entra, certificate, asymmetric key) shown read-only.</summary>
+    Other
+}
+
+/// <summary>One database user mapped to a login (DLG-007 §4 User Mapping, §9).</summary>
+public sealed record LoginUserMapping(
+    string Database,
+    string UserName,
+    string? DefaultSchema,
+    IReadOnlyList<string> Roles);
+
+/// <summary>Server-wide lists the Login dialog offers (DLG-007 §5, §9).</summary>
+public sealed record LoginDialogCatalog(
+    IReadOnlyList<string> Databases,
+    IReadOnlyList<string> Languages,
+    IReadOnlyList<string> ServerRoles);
+
+/// <summary>State of an existing login loaded for Login Properties (DLG-007 §7.1, §9).</summary>
+public sealed record LoginSnapshot(
+    string Name,
+    LoginAuthentication Authentication,
+    bool IsPolicyChecked,
+    bool IsExpirationChecked,
+    bool IsMustChange,
+    string DefaultDatabase,
+    string? DefaultLanguage,
+    IReadOnlyList<string> ServerRoles,
+    IReadOnlyList<LoginUserMapping> Mappings,
+    bool IsConnectDenied,
+    bool IsDisabled,
+    bool IsLockedOut);
+
+/// <summary>Dedicated database session for the Login task dialog (DLG-007 §7, §9).</summary>
+public interface ILoginSession : IAsyncDisposable
+{
+    Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Loads an existing login, or returns <see langword="null"/> when it no longer exists.</summary>
+    Task<LoginSnapshot?> LoadLoginAsync(string loginName, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs the statements one at a time in order; a failure stops at the failing statement (DLG-007 §7.5).</summary>
+    Task ApplyAsync(IReadOnlyList<string> statements, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Validation error kinds for the Login General page (DLG-007 §7.2).</summary>
+public enum LoginValidationErrorKind
+{
+    EmptyLoginName,
+    LoginNameTooLong,
+    PasswordMismatch,
+    EmptyOldPassword
+}
+
+/// <summary>State, dependency rules, validation and T-SQL generator for the Login dialog (DLG-007 §4, §5, §7, §9).</summary>
+public sealed class LoginModel : INotifyPropertyChanged
+{
+    /// <summary>sysname length limit for login names.</summary>
+    public const int MaxLoginNameLength = 128;
+
+    /// <summary>DLG-007 §5: default database for a new login.</summary>
+    public const string DefaultDatabaseName = "master";
+
+    /// <summary>DLG-007 §5: value of the Default language drop-down meaning "server default" (no DEFAULT_LANGUAGE clause).</summary>
+    public const string DefaultLanguageToken = "<default>";
+
+    /// <summary>DLG-007 §5: fixed mask shown in both password boxes for an existing SQL login.</summary>
+    public const string PasswordMask = "***************";
+
+    /// <summary>DLG-007 §7.6 †: stand-in for a password in scripts generated for existing logins.</summary>
+    public const string ScriptPasswordPlaceholder = "********";
+
+    /// <summary>DLG-007 §4 Server Roles: role every login belongs to; it cannot be removed.</summary>
+    public const string PublicRole = "public";
+
+    private LoginSnapshot? _original;
+    private string _loginName = string.Empty;
+    private LoginAuthentication _authentication = LoginAuthentication.SqlServer;
+    private string _password = string.Empty;
+    private string _confirmPassword = string.Empty;
+    private bool _passwordChanged;
+    private bool _specifyOldPassword;
+    private string _oldPassword = string.Empty;
+    private bool _enforcePolicy = true;
+    private bool _enforceExpiration = true;
+    private bool _mustChange = true;
+    private string _defaultDatabase = DefaultDatabaseName;
+    private string _defaultLanguage = DefaultLanguageToken;
+    private IReadOnlyList<string> _databases = [DefaultDatabaseName];
+    private IReadOnlyList<string> _languages = [DefaultLanguageToken];
+    private IReadOnlyList<string> _availableServerRoles = [];
+    private IReadOnlyList<string> _serverRoles = [PublicRole];
+    private IReadOnlyList<LoginUserMapping> _mappings = [];
+    private bool _isConnectDenied;
+    private bool _isDisabled;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>True for <c>Login - New</c>; false for Login Properties.</summary>
+    public bool IsNew => _original is null;
+
+    public LoginSnapshot? Original => _original;
+
+    public string LoginName
+    {
+        get => _loginName;
+        set
+        {
+            if (!IsNew)
+                return;
+            Set(ref _loginName, value ?? string.Empty);
+        }
+    }
+
+    /// <summary>DLG-007 §5: Login name, authentication radios are editable for new logins only.</summary>
+    public bool IsLoginNameEditable => IsNew;
+
+    public bool IsAuthenticationEditable => IsNew;
+
+    public LoginAuthentication Authentication
+    {
+        get => _authentication;
+        set
+        {
+            if (!IsNew || value == LoginAuthentication.Other || _authentication == value)
+                return;
+            _authentication = value;
+            OnPropertyChanged();
+            if (value == LoginAuthentication.Windows)
+            {
+                // D-LOGINNEW: the three policy boxes are checked and disabled for a Windows login.
+                SetPolicyFlags(policy: true, expiration: true, mustChange: true);
+            }
+            RaiseEnabledStates();
+        }
+    }
+
+    public bool IsSqlAuthentication => _authentication == LoginAuthentication.SqlServer;
+
+    /// <summary>DLG-007 §10: the Windows principal hint is shown while Windows authentication is selected.</summary>
+    public bool ShowWindowsHint => IsNew && _authentication == LoginAuthentication.Windows;
+
+    public string Password
+    {
+        get => _password;
+        set
+        {
+            if (Set(ref _password, value ?? string.Empty))
+                MarkPasswordChanged();
+        }
+    }
+
+    public string ConfirmPassword
+    {
+        get => _confirmPassword;
+        set
+        {
+            if (Set(ref _confirmPassword, value ?? string.Empty))
+                MarkPasswordChanged();
+        }
+    }
+
+    /// <summary>DLG-007 §5: for an existing login, editing either password box marks the password as changed.</summary>
+    public bool PasswordChanged => IsNew || _passwordChanged;
+
+    public bool IsPasswordEnabled => IsSqlAuthentication;
+
+    /// <summary>DLG-007 §5: Specify old password applies to an existing login whose password changed.</summary>
+    public bool IsSpecifyOldPasswordEnabled => !IsNew && IsSqlAuthentication && _passwordChanged;
+
+    public bool SpecifyOldPassword
+    {
+        get => _specifyOldPassword;
+        set
+        {
+            if (Set(ref _specifyOldPassword, value))
+                OnPropertyChanged(nameof(IsOldPasswordEnabled));
+        }
+    }
+
+    public bool IsOldPasswordEnabled => IsSpecifyOldPasswordEnabled && _specifyOldPassword;
+
+    public string OldPassword
+    {
+        get => _oldPassword;
+        set => Set(ref _oldPassword, value ?? string.Empty);
+    }
+
+    public bool EnforcePolicy
+    {
+        get => _enforcePolicy;
+        set
+        {
+            if (!IsEnforcePolicyEnabled)
+                return;
+            // DLG-007 §11: unchecking Enforce password policy disables and unchecks both dependents.
+            SetPolicyFlags(value, value && _enforceExpiration, value && _enforceExpiration && _mustChange);
+            RaiseEnabledStates();
+        }
+    }
+
+    public bool EnforceExpiration
+    {
+        get => _enforceExpiration;
+        set
+        {
+            if (!IsEnforceExpirationEnabled)
+                return;
+            SetPolicyFlags(_enforcePolicy, value, value && _mustChange);
+            RaiseEnabledStates();
+        }
+    }
+
+    public bool MustChange
+    {
+        get => _mustChange;
+        set
+        {
+            if (!IsMustChangeEnabled)
+                return;
+            SetPolicyFlags(_enforcePolicy, _enforceExpiration, value);
+        }
+    }
+
+    /// <summary>DLG-007 §5: Enforce password policy is enabled with SQL authentication.</summary>
+    public bool IsEnforcePolicyEnabled => IsSqlAuthentication;
+
+    /// <summary>DLG-007 §5: Enforce password expiration is enabled while the policy is on.</summary>
+    public bool IsEnforceExpirationEnabled => IsSqlAuthentication && _enforcePolicy;
+
+    /// <summary>DLG-007 §5: User must change password is enabled while expiration is on. The engine accepts
+    /// <c>MUST_CHANGE</c> only together with a new password, so an existing login also needs a password change.</summary>
+    public bool IsMustChangeEnabled => IsSqlAuthentication && _enforceExpiration && (IsNew || _passwordChanged);
+
+    public string DefaultDatabase
+    {
+        get => _defaultDatabase;
+        set => Set(ref _defaultDatabase, string.IsNullOrWhiteSpace(value) ? DefaultDatabaseName : value);
+    }
+
+    public string DefaultLanguage
+    {
+        get => _defaultLanguage;
+        set => Set(ref _defaultLanguage, string.IsNullOrWhiteSpace(value) ? DefaultLanguageToken : value);
+    }
+
+    public IReadOnlyList<string> Databases => _databases;
+
+    /// <summary>Default language choices: <c>&lt;default&gt;</c> followed by <c>sys.syslanguages</c> aliases.</summary>
+    public IReadOnlyList<string> Languages => _languages;
+
+    /// <summary>Server roles offered by the Server Roles page, in display order.</summary>
+    public IReadOnlyList<string> AvailableServerRoles => _availableServerRoles;
+
+    /// <summary>Server roles the login belongs to (always includes <c>public</c>).</summary>
+    public IReadOnlyList<string> ServerRoles
+    {
+        get => _serverRoles;
+        set
+        {
+            var roles = (value ?? []).Where(role => !string.IsNullOrWhiteSpace(role)).ToList();
+            if (!roles.Contains(PublicRole, StringComparer.OrdinalIgnoreCase))
+                roles.Insert(0, PublicRole);
+            _serverRoles = roles;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Database users mapped to the login (DLG-007 §4 User Mapping).</summary>
+    public IReadOnlyList<LoginUserMapping> Mappings
+    {
+        get => _mappings;
+        set
+        {
+            _mappings = value ?? [];
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Status page: Permission to connect to database engine is Deny.</summary>
+    public bool IsConnectDenied
+    {
+        get => _isConnectDenied;
+        set => Set(ref _isConnectDenied, value);
+    }
+
+    /// <summary>Status page: Login is Disabled.</summary>
+    public bool IsDisabled
+    {
+        get => _isDisabled;
+        set => Set(ref _isDisabled, value);
+    }
+
+    public bool IsLockedOut => _original?.IsLockedOut == true;
+
+    /// <summary>Applies the server catalogs for the drop-downs (DLG-007 §5).</summary>
+    public void ApplyCatalog(LoginDialogCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        var databases = catalog.Databases.Where(name => !string.IsNullOrWhiteSpace(name)).ToList();
+        if (!databases.Contains(DefaultDatabaseName, StringComparer.OrdinalIgnoreCase))
+            databases.Insert(0, DefaultDatabaseName);
+        if (!databases.Contains(_defaultDatabase, StringComparer.OrdinalIgnoreCase))
+            databases.Add(_defaultDatabase);
+        _databases = databases;
+
+        var languages = new List<string> { DefaultLanguageToken };
+        languages.AddRange(catalog.Languages.Where(name => !string.IsNullOrWhiteSpace(name)));
+        if (!languages.Contains(_defaultLanguage, StringComparer.OrdinalIgnoreCase))
+            languages.Add(_defaultLanguage);
+        _languages = languages;
+        _availableServerRoles = catalog.ServerRoles.ToArray();
+
+        OnPropertyChanged(nameof(Databases));
+        OnPropertyChanged(nameof(Languages));
+        OnPropertyChanged(nameof(AvailableServerRoles));
+    }
+
+    /// <summary>Switches the model to Login Properties for <paramref name="snapshot"/> (DLG-007 §5, §7.4).</summary>
+    public void LoadExisting(LoginSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        _original = snapshot;
+        _loginName = snapshot.Name;
+        _authentication = snapshot.Authentication;
+        var isSql = snapshot.Authentication == LoginAuthentication.SqlServer;
+        _password = isSql ? PasswordMask : string.Empty;
+        _confirmPassword = _password;
+        _passwordChanged = false;
+        _specifyOldPassword = false;
+        _oldPassword = string.Empty;
+        _enforcePolicy = snapshot.IsPolicyChecked;
+        _enforceExpiration = snapshot.IsExpirationChecked;
+        _mustChange = snapshot.IsMustChange;
+        _defaultDatabase = string.IsNullOrWhiteSpace(snapshot.DefaultDatabase) ? DefaultDatabaseName : snapshot.DefaultDatabase;
+        _defaultLanguage = string.IsNullOrWhiteSpace(snapshot.DefaultLanguage) ? DefaultLanguageToken : snapshot.DefaultLanguage;
+        ServerRoles = snapshot.ServerRoles;
+        _mappings = snapshot.Mappings;
+        _isConnectDenied = snapshot.IsConnectDenied;
+        _isDisabled = snapshot.IsDisabled;
+
+        if (!_databases.Contains(_defaultDatabase, StringComparer.OrdinalIgnoreCase))
+            _databases = [.. _databases, _defaultDatabase];
+        if (!_languages.Contains(_defaultLanguage, StringComparer.OrdinalIgnoreCase))
+            _languages = [.. _languages, _defaultLanguage];
+
+        OnPropertyChanged(string.Empty);
+    }
+
+    /// <summary>True when OK has something to execute.</summary>
+    public bool HasChanges => IsNew || BuildStatements(revealPasswords: true).Count > 0;
+
+    /// <summary>DLG-007 §7.2: name required; passwords match; old password required when specified.</summary>
+    public LoginValidationErrorKind? Validate()
+    {
+        if (IsNew)
+        {
+            var name = _loginName.Trim();
+            if (name.Length == 0)
+                return LoginValidationErrorKind.EmptyLoginName;
+            if (name.Length > MaxLoginNameLength)
+                return LoginValidationErrorKind.LoginNameTooLong;
+        }
+
+        if (IsSqlAuthentication && PasswordChanged)
+        {
+            if (!string.Equals(_password, _confirmPassword, StringComparison.Ordinal))
+                return LoginValidationErrorKind.PasswordMismatch;
+            if (IsOldPasswordEnabled && _oldPassword.Length == 0)
+                return LoginValidationErrorKind.EmptyOldPassword;
+        }
+
+        return null;
+    }
+
+    /// <summary>Statements OK executes, in DLG-007 §7.3 order, with the typed passwords.</summary>
+    public IReadOnlyList<string> BuildStatements() => BuildStatements(revealPasswords: true);
+
+    /// <summary>Script text for the Script button (DLG-002 §6). A new login's script carries the typed password,
+    /// preceded by <paramref name="passwordWarning"/> as a comment; an existing login's script masks it (DLG-007 §7.6 †).</summary>
+    public string BuildScript(string? passwordWarning = null)
+    {
+        var statements = BuildStatements(revealPasswords: IsNew);
+        if (statements.Count == 0)
+            return string.Empty;
+
+        var sb = new StringBuilder();
+        if (IsNew && IsSqlAuthentication && !string.IsNullOrWhiteSpace(passwordWarning))
+            sb.Append("-- ").AppendLine(passwordWarning.Trim());
+        foreach (var statement in statements)
+            sb.AppendLine(statement);
+        return sb.ToString();
+    }
+
+    private List<string> BuildStatements(bool revealPasswords)
+    {
+        var statements = new List<string>();
+        var name = _loginName.Trim();
+        if (name.Length == 0)
+            return statements;
+
+        var login = Quote(name);
+        if (IsNew)
+        {
+            statements.Add(BuildCreateLogin(login, revealPasswords));
+
+            foreach (var role in _serverRoles.Where(role => !IsPublic(role)))
+                statements.Add($"ALTER SERVER ROLE {Quote(role)} ADD MEMBER {login};");
+
+            var changedDatabase = false;
+            foreach (var mapping in _mappings.Where(mapping => !string.IsNullOrWhiteSpace(mapping.Database)))
+            {
+                var user = Quote(string.IsNullOrWhiteSpace(mapping.UserName) ? name : mapping.UserName.Trim());
+                statements.Add($"USE {Quote(mapping.Database)};");
+                changedDatabase = true;
+                var schema = string.IsNullOrWhiteSpace(mapping.DefaultSchema) ? "dbo" : mapping.DefaultSchema.Trim();
+                statements.Add($"CREATE USER {user} FOR LOGIN {login} WITH DEFAULT_SCHEMA = {Quote(schema)};");
+                foreach (var role in mapping.Roles.Where(role => !IsPublic(role)))
+                    statements.Add($"ALTER ROLE {Quote(role)} ADD MEMBER {user};");
+            }
+
+            if (changedDatabase)
+                statements.Add($"USE {Quote(DefaultDatabaseName)};");
+
+            if (_isConnectDenied)
+                statements.Add($"DENY CONNECT SQL TO {login};");
+            if (_isDisabled)
+                statements.Add($"ALTER LOGIN {login} DISABLE;");
+            return statements;
+        }
+
+        if (BuildAlterOptions(revealPasswords) is { Count: > 0 } options)
+            statements.Add($"ALTER LOGIN {login} WITH {string.Join(", ", options)};");
+        return statements;
+    }
+
+    private string BuildCreateLogin(string login, bool revealPasswords)
+    {
+        var options = new List<string>();
+        if (IsSqlAuthentication)
+        {
+            var password = "PASSWORD = " + Literal(revealPasswords ? _password : ScriptPasswordPlaceholder);
+            if (_mustChange)
+                password += " MUST_CHANGE";
+            options.Add(password);
+        }
+
+        options.Add($"DEFAULT_DATABASE = {Quote(_defaultDatabase)}");
+        if (!IsDefaultLanguage(_defaultLanguage))
+            options.Add($"DEFAULT_LANGUAGE = {Quote(_defaultLanguage)}");
+
+        if (IsSqlAuthentication)
+        {
+            options.Add($"CHECK_EXPIRATION = {OnOff(_enforceExpiration)}");
+            options.Add($"CHECK_POLICY = {OnOff(_enforcePolicy)}");
+            return $"CREATE LOGIN {login} WITH {string.Join(", ", options)};";
+        }
+
+        return $"CREATE LOGIN {login} FROM WINDOWS WITH {string.Join(", ", options)};";
+    }
+
+    /// <summary>DLG-007 §7.4: only the General options that differ from the loaded login.</summary>
+    private List<string> BuildAlterOptions(bool revealPasswords)
+    {
+        var original = _original!;
+        var options = new List<string>();
+
+        if (IsSqlAuthentication && _passwordChanged)
+        {
+            var password = "PASSWORD = " + Literal(revealPasswords ? _password : ScriptPasswordPlaceholder);
+            // ALTER LOGIN grammar: OLD_PASSWORD excludes the MUST_CHANGE / UNLOCK options.
+            if (IsOldPasswordEnabled)
+            {
+                password += " OLD_PASSWORD = " + Literal(revealPasswords ? _oldPassword : ScriptPasswordPlaceholder);
+            }
+            else
+            {
+                if (_mustChange && _enforceExpiration)
+                    password += " MUST_CHANGE";
+                if (original.IsLockedOut)
+                    password += " UNLOCK";
+            }
+            options.Add(password);
+        }
+
+        if (!string.Equals(_defaultDatabase, original.DefaultDatabase, StringComparison.OrdinalIgnoreCase))
+            options.Add($"DEFAULT_DATABASE = {Quote(_defaultDatabase)}");
+
+        var originalLanguage = string.IsNullOrWhiteSpace(original.DefaultLanguage) ? DefaultLanguageToken : original.DefaultLanguage;
+        if (!string.Equals(_defaultLanguage, originalLanguage, StringComparison.OrdinalIgnoreCase) &&
+            !IsDefaultLanguage(_defaultLanguage))
+            options.Add($"DEFAULT_LANGUAGE = {Quote(_defaultLanguage)}");
+
+        if (IsSqlAuthentication)
+        {
+            // CHECK_POLICY precedes CHECK_EXPIRATION when turning the policy on, and follows it when turning off,
+            // matching the engine's dependency of expiration on policy.
+            var policyChanged = _enforcePolicy != original.IsPolicyChecked;
+            var expirationChanged = _enforceExpiration != original.IsExpirationChecked;
+            if (policyChanged && _enforcePolicy)
+                options.Add("CHECK_POLICY = ON");
+            if (expirationChanged)
+                options.Add($"CHECK_EXPIRATION = {OnOff(_enforceExpiration)}");
+            if (policyChanged && !_enforcePolicy)
+                options.Add("CHECK_POLICY = OFF");
+        }
+
+        return options;
+    }
+
+    private void MarkPasswordChanged()
+    {
+        if (IsNew || _passwordChanged)
+            return;
+        _passwordChanged = true;
+        OnPropertyChanged(nameof(PasswordChanged));
+        RaiseEnabledStates();
+    }
+
+    private void SetPolicyFlags(bool policy, bool expiration, bool mustChange)
+    {
+        if (_enforcePolicy != policy)
+        {
+            _enforcePolicy = policy;
+            OnPropertyChanged(nameof(EnforcePolicy));
+        }
+        if (_enforceExpiration != expiration)
+        {
+            _enforceExpiration = expiration;
+            OnPropertyChanged(nameof(EnforceExpiration));
+        }
+        if (_mustChange != mustChange)
+        {
+            _mustChange = mustChange;
+            OnPropertyChanged(nameof(MustChange));
+        }
+    }
+
+    private void RaiseEnabledStates()
+    {
+        OnPropertyChanged(nameof(IsSqlAuthentication));
+        OnPropertyChanged(nameof(ShowWindowsHint));
+        OnPropertyChanged(nameof(IsPasswordEnabled));
+        OnPropertyChanged(nameof(IsSpecifyOldPasswordEnabled));
+        OnPropertyChanged(nameof(IsOldPasswordEnabled));
+        OnPropertyChanged(nameof(IsEnforcePolicyEnabled));
+        OnPropertyChanged(nameof(IsEnforceExpirationEnabled));
+        OnPropertyChanged(nameof(IsMustChangeEnabled));
+    }
+
+    private static bool IsPublic(string role) => string.Equals(role, PublicRole, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsDefaultLanguage(string language) =>
+        string.IsNullOrWhiteSpace(language) || string.Equals(language, DefaultLanguageToken, StringComparison.Ordinal);
+
+    private static string OnOff(bool value) => value ? "ON" : "OFF";
+
+    private static string Quote(string identifier) => DeleteObjectSql.QuoteIdentifier(identifier);
+
+    private static string Literal(string value) => DeleteObjectSql.QuoteUnicodeLiteral(value);
+
+    private bool Set<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value))
+            return false;
+        field = value;
+        OnPropertyChanged(propertyName);
+        return true;
+    }
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+}
