@@ -52,11 +52,12 @@ internal static class DatabasePropertiesDialog
         var generalPage = new DatabasePropertiesGeneralPage(language, settings);
         var filesModel = new DatabasePropertiesFilesModel();
         var filesPage = new DatabasePropertiesFilesPage(language, filesModel);
+        var optionsModel = new DatabasePropertiesOptionsModel(key => language[key]);
+        var optionsPage = new DatabasePropertiesOptionsPage(language, optionsModel, settings);
 
         var placeholderPages = new[]
         {
             CreatePlaceholderPage(language, "DatabasePropertiesFilegroupsPlaceholder"),
-            CreatePlaceholderPage(language, "DatabasePropertiesOptionsPlaceholder"),
             CreatePlaceholderPage(language, "DatabasePropertiesChangeTrackingPlaceholder"),
             CreatePlaceholderPage(language, "DatabasePropertiesPermissionsPlaceholder"),
             CreatePlaceholderPage(language, "DatabasePropertiesExtendedPropertiesPlaceholder")
@@ -66,20 +67,23 @@ internal static class DatabasePropertiesDialog
             open: openSession,
             apply: async (session, progress, cancellationToken) =>
             {
-                var batches = filesModel.BuildBatches();
+                var batches = BuildBatches();
                 if (batches.Count == 0)
                     return;
                 progress.Report(10);
                 await session.ApplyBatchesAsync(batches, cancellationToken);
                 progress.Report(100);
             },
-            hasChanges: () => filesModel.HasChanges,
+            hasChanges: () => filesModel.HasChanges || optionsModel.HasChanges,
             refresh: onApplied,
             script: (_, cancellationToken) =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return Task.FromResult(filesModel.BuildScript());
+                return Task.FromResult(DatabasePropertiesModel.FormatScript(BuildBatches()));
             });
+
+        // DLG-004 §7.2: owner and file changes first, then SET options, collation and scoped configurations.
+        IReadOnlyList<string> BuildBatches() => [.. filesModel.BuildBatches(), .. optionsModel.BuildBatches()];
 
         var pages = new TaskDialogPage<IDatabasePropertiesSession>[]
         {
@@ -92,6 +96,8 @@ internal static class DatabasePropertiesDialog
                     generalPage.SetProperties(general);
                     filesModel.IsOffline = general.IsOffline;
                     filesPage.SetOffline(general.IsOffline);
+                    optionsModel.IsOffline = general.IsOffline;
+                    optionsPage.SetOffline(general.IsOffline);
                     if (general.IsOffline)
                     {
                         foreach (var placeholder in placeholderPages)
@@ -123,19 +129,31 @@ internal static class DatabasePropertiesDialog
                 HelpUri: FilegroupsHelpUri),
             new(
                 Title: language["DatabasePropertiesPageOptions"],
-                Content: placeholderPages[1],
+                Content: optionsPage,
+                Load: async (session, cancellationToken) =>
+                {
+                    if (optionsModel.IsOffline)
+                    {
+                        optionsPage.SetOffline(true);
+                        return;
+                    }
+
+                    optionsModel.Load(await session.LoadOptionsAsync(cancellationToken));
+                    optionsPage.SetOffline(false);
+                },
+                Validate: () => optionsPage.Validate(),
                 HelpUri: OptionsHelpUri),
             new(
                 Title: language["DatabasePropertiesPageChangeTracking"],
-                Content: placeholderPages[2],
+                Content: placeholderPages[1],
                 HelpUri: ChangeTrackingHelpUri),
             new(
                 Title: language["DatabasePropertiesPagePermissions"],
-                Content: placeholderPages[3],
+                Content: placeholderPages[2],
                 HelpUri: PermissionsHelpUri),
             new(
                 Title: language["DatabasePropertiesPageExtendedProperties"],
-                Content: placeholderPages[4],
+                Content: placeholderPages[3],
                 HelpUri: ExtendedPropertiesHelpUri)
         };
 
@@ -700,6 +718,222 @@ internal sealed class DatabasePropertiesFilesPage : Grid
     {
         Grid.SetRow(control, row);
         Grid.SetColumn(control, column);
+        grid.Children.Add(control);
+    }
+}
+
+/// <summary>Options page content for the Database Properties task dialog (DLG-004 §4, §5, §7).</summary>
+internal sealed class DatabasePropertiesOptionsPage : Grid
+{
+    private readonly Localizer _language;
+    private readonly DatabasePropertiesOptionsModel _model;
+    private readonly Grid _editorRoot;
+    private readonly TextBlock _offlineMessage;
+    private readonly ComboBox _collation;
+    private readonly ComboBox _recoveryModel;
+    private readonly ComboBox _compatibilityLevel;
+    private readonly ComboBox _containmentType;
+    private readonly Border _collationWarning;
+    private readonly Border _singleUserWarning;
+    private readonly PropertyGrid _grid;
+    private bool _syncing;
+
+    public DatabasePropertiesOptionsPage(Localizer language, DatabasePropertiesOptionsModel model, SettingsStore? settings = null)
+    {
+        _language = language;
+        _model = model;
+        Name = "DatabasePropertiesOptionsPage";
+
+        _offlineMessage = new TextBlock
+        {
+            Name = "DatabasePropertiesOptionsOfflineMessage",
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(4),
+            IsVisible = false
+        };
+        _offlineMessage.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "DatabasePropertiesOfflineMessage"));
+
+        var fields = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto"),
+            ColumnSpacing = 10,
+            RowSpacing = 8
+        };
+
+        // DLG-004 §5: collation list from fn_helpcollations() with type-ahead.
+        _collation = new ComboBox { Name = "DatabaseOptionsCollation", IsTextSearchEnabled = true };
+        _recoveryModel = ChoiceCombo("DatabaseOptionsRecoveryModel");
+        _compatibilityLevel = ChoiceCombo("DatabaseOptionsCompatibilityLevel");
+        _containmentType = ChoiceCombo("DatabaseOptionsContainmentType");
+        AddField(fields, 0, "DatabaseOptionsCollationLabel", _collation);
+        AddField(fields, 1, "DatabaseOptionsRecoveryModelLabel", _recoveryModel);
+        AddField(fields, 2, "DatabaseOptionsCompatibilityLevelLabel", _compatibilityLevel);
+        AddField(fields, 3, "DatabaseOptionsContainmentTypeLabel", _containmentType);
+
+        _collation.SelectionChanged += (_, _) =>
+        {
+            if (!_syncing && _collation.SelectedItem is string collation)
+                _model.Collation = collation;
+        };
+        _recoveryModel.SelectionChanged += (_, _) =>
+        {
+            if (!_syncing && _recoveryModel.SelectedValue is string recovery)
+                _model.RecoveryModel = recovery;
+        };
+        _compatibilityLevel.SelectionChanged += (_, _) =>
+        {
+            if (!_syncing && _compatibilityLevel.SelectedValue is string level &&
+                int.TryParse(level, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+                _model.CompatibilityLevel = parsed;
+        };
+        _containmentType.SelectionChanged += (_, _) =>
+        {
+            if (!_syncing && _containmentType.SelectedValue is string containment)
+                _model.ContainmentType = containment;
+        };
+
+        _collationWarning = Warning("DatabaseOptionsCollationWarning");
+        _singleUserWarning = Warning("DatabaseOptionsSingleUserWarning");
+        var warnings = new StackPanel { Spacing = 4, Children = { _collationWarning, _singleUserWarning } };
+
+        var otherLabel = new TextBlock();
+        otherLabel.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "DatabaseOptionsOtherOptionsLabel"));
+
+        _grid = new PropertyGrid(language, settings, settingsScope: "databasePropertiesOptions")
+        {
+            Name = "DatabasePropertiesOptionsGrid"
+        };
+        _grid.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "DatabaseOptionsOtherOptionsLabel"));
+
+        _editorRoot = new Grid
+        {
+            Name = "DatabasePropertiesOptionsEditor",
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*"),
+            RowSpacing = 8
+        };
+        AddRow(_editorRoot, fields, 0);
+        AddRow(_editorRoot, warnings, 1);
+        AddRow(_editorRoot, otherLabel, 2);
+        AddRow(_editorRoot, _grid, 3);
+
+        Children.Add(_editorRoot);
+        Children.Add(_offlineMessage);
+
+        _model.PropertyChanged += (_, args) =>
+        {
+            switch (args.PropertyName)
+            {
+                case nameof(DatabasePropertiesOptionsModel.Entries):
+                    _grid.SetProperties(_model.Entries);
+                    break;
+                case nameof(DatabasePropertiesOptionsModel.CollationChanged):
+                case nameof(DatabasePropertiesOptionsModel.SingleUserSelected):
+                    UpdateWarnings();
+                    break;
+                case nameof(DatabasePropertiesOptionsModel.IsLoaded):
+                case nameof(DatabasePropertiesOptionsModel.Collation):
+                case nameof(DatabasePropertiesOptionsModel.RecoveryModel):
+                case nameof(DatabasePropertiesOptionsModel.CompatibilityLevel):
+                case nameof(DatabasePropertiesOptionsModel.ContainmentType):
+                    SyncHeader();
+                    break;
+            }
+        };
+    }
+
+    public DatabasePropertiesOptionsModel Model => _model;
+
+    public void SetOffline(bool isOffline)
+    {
+        _editorRoot.IsVisible = !isOffline;
+        _offlineMessage.IsVisible = isOffline;
+    }
+
+    public string? Validate()
+    {
+        if (_model.Validate() is not { } error)
+            return null;
+
+        var label = _language["DatabaseOptions" + error.OptionId];
+        return _language.Format(
+            error.AllowsPrimary ? "DatabaseOptionsValidationNumberOrPrimary" : "DatabaseOptionsValidationNumber",
+            label, error.Minimum, error.Maximum);
+    }
+
+    private void SyncHeader()
+    {
+        _syncing = true;
+        try
+        {
+            if (!ReferenceEquals(_collation.ItemsSource, _model.Collations))
+                _collation.ItemsSource = _model.Collations;
+            _collation.SelectedItem = _model.Collation;
+
+            _recoveryModel.ItemsSource ??= _model.RecoveryModels;
+            _recoveryModel.SelectedValue = _model.RecoveryModel;
+
+            _compatibilityLevel.ItemsSource = _model.CompatibilityLevels;
+            _compatibilityLevel.SelectedValue = _model.CompatibilityLevel.ToString(CultureInfo.InvariantCulture);
+
+            _containmentType.ItemsSource ??= _model.ContainmentTypes;
+            _containmentType.SelectedValue = _model.ContainmentType;
+            _containmentType.IsEnabled = _model.CanEditContainment;
+        }
+        finally
+        {
+            _syncing = false;
+        }
+        UpdateWarnings();
+    }
+
+    private void UpdateWarnings()
+    {
+        _collationWarning.IsVisible = _model.CollationChanged;
+        _singleUserWarning.IsVisible = _model.SingleUserSelected;
+    }
+
+    private static ComboBox ChoiceCombo(string name) => new()
+    {
+        Name = name,
+        HorizontalAlignment = HorizontalAlignment.Stretch,
+        DisplayMemberBinding = new Avalonia.Data.Binding(nameof(PropertyChoice.Label)),
+        SelectedValueBinding = new Avalonia.Data.Binding(nameof(PropertyChoice.Value))
+    };
+
+    private Border Warning(string resourceKey)
+    {
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        text.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, resourceKey));
+        var banner = new Border
+        {
+            Name = resourceKey,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(8, 4),
+            IsVisible = false,
+            Child = text
+        };
+        banner.Bind(Border.BackgroundProperty, new DynamicResourceExtension("WarningBannerBackgroundBrush"));
+        banner.Bind(Border.BorderBrushProperty, new DynamicResourceExtension("WarningBannerBorderBrush"));
+        return banner;
+    }
+
+    private void AddField(Grid grid, int row, string labelKey, ComboBox combo)
+    {
+        var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        label.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, labelKey));
+        combo.HorizontalAlignment = HorizontalAlignment.Stretch;
+        combo.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, labelKey));
+        Grid.SetRow(label, row);
+        Grid.SetRow(combo, row);
+        Grid.SetColumn(combo, 1);
+        grid.Children.Add(label);
+        grid.Children.Add(combo);
+    }
+
+    private static void AddRow(Grid grid, Control control, int row)
+    {
+        Grid.SetRow(control, row);
         grid.Children.Add(control);
     }
 }
