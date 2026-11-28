@@ -76,6 +76,68 @@ public class DatabasePropertiesDialogTests
         DefaultNewLogSizeMb: 8,
         DefaultNewLogAutogrowth: DatabaseFileAutogrowth.DefaultLog);
 
+    private static DatabaseOptionsSnapshot CreateSampleOptions(string databaseName = "Sales") => new(
+        DatabaseName: databaseName,
+        Collation: "SQL_Latin1_General_CP1_CI_AS",
+        RecoveryModel: DatabasePropertiesOptionsModel.RecoveryFull,
+        CompatibilityLevel: 160,
+        ContainmentType: DatabasePropertiesOptionsModel.ContainmentNone,
+        Collations: ["Latin1_General_100_CI_AS", "SQL_Latin1_General_CP1_CI_AS"],
+        CompatibilityLevels: [100, 110, 120, 130, 140, 150, 160],
+        ContainmentSupported: false,
+        Options: new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DatabaseOptionIds.AutoClose] = "False",
+            [DatabaseOptionIds.AutoCreateIncrementalStatistics] = "False",
+            [DatabaseOptionIds.AutoCreateStatistics] = "True",
+            [DatabaseOptionIds.AutoShrink] = "False",
+            [DatabaseOptionIds.AutoUpdateStatistics] = "True",
+            [DatabaseOptionIds.AutoUpdateStatisticsAsync] = "False",
+            [DatabaseOptionIds.DefaultFulltextLanguageLcid] = "1033",
+            [DatabaseOptionIds.DefaultLanguage] = "1033",
+            [DatabaseOptionIds.NestedTriggersEnabled] = "True",
+            [DatabaseOptionIds.TransformNoiseWords] = "False",
+            [DatabaseOptionIds.TwoDigitYearCutoff] = "2049",
+            [DatabaseOptionIds.CloseCursorOnCommit] = "False",
+            [DatabaseOptionIds.DefaultCursor] = "False",
+            [DatabaseOptionIds.LegacyCardinalityEstimation] = "OFF",
+            [DatabaseOptionIds.LegacyCardinalityEstimationForSecondary] = "PRIMARY",
+            [DatabaseOptionIds.MaxDop] = "0",
+            [DatabaseOptionIds.MaxDopForSecondary] = "PRIMARY",
+            [DatabaseOptionIds.ParameterSniffing] = "ON",
+            [DatabaseOptionIds.ParameterSniffingForSecondary] = "PRIMARY",
+            [DatabaseOptionIds.QueryOptimizerFixes] = "OFF",
+            [DatabaseOptionIds.QueryOptimizerFixesForSecondary] = "PRIMARY",
+            [DatabaseOptionIds.AllowSnapshotIsolation] = "False",
+            [DatabaseOptionIds.AnsiNullDefault] = "False",
+            [DatabaseOptionIds.AnsiNullsEnabled] = "False",
+            [DatabaseOptionIds.AnsiPaddingEnabled] = "False",
+            [DatabaseOptionIds.AnsiWarningsEnabled] = "False",
+            [DatabaseOptionIds.ArithmeticAbortEnabled] = "False",
+            [DatabaseOptionIds.ConcatenateNullYieldsNull] = "False",
+            [DatabaseOptionIds.CrossDatabaseOwnershipChaining] = "False",
+            [DatabaseOptionIds.DateCorrelationOptimization] = "False",
+            [DatabaseOptionIds.DelayedDurability] = "DISABLED",
+            [DatabaseOptionIds.ReadCommittedSnapshot] = "False",
+            [DatabaseOptionIds.NumericRoundAbort] = "False",
+            [DatabaseOptionIds.Parameterization] = "SIMPLE",
+            [DatabaseOptionIds.QuotedIdentifiers] = "False",
+            [DatabaseOptionIds.RecursiveTriggers] = "False",
+            [DatabaseOptionIds.Trustworthy] = "False",
+            [DatabaseOptionIds.VarDecimalStorageFormat] = "True",
+            [DatabaseOptionIds.PageVerify] = "CHECKSUM",
+            [DatabaseOptionIds.TargetRecoveryTime] = "60",
+            [DatabaseOptionIds.BrokerEnabled] = "False",
+            [DatabaseOptionIds.HonorBrokerPriority] = "False",
+            [DatabaseOptionIds.ServiceBrokerIdentifier] = "00000000-0000-0000-0000-000000000000",
+            [DatabaseOptionIds.DatabaseReadOnly] = "False",
+            [DatabaseOptionIds.DatabaseState] = "ONLINE",
+            [DatabaseOptionIds.EncryptionEnabled] = "False",
+            [DatabaseOptionIds.RestrictAccess] = "MULTI_USER"
+        },
+        Languages: [new PropertyChoice("1033", "us_english")],
+        FilestreamEnabled: false);
+
     [AvaloniaFact]
     public async Task DLG004_1_DatabasePropertiesContextMenuOpensOnGeneralWithReadOnlyRows()
     {
@@ -279,11 +341,120 @@ public class DatabasePropertiesDialogTests
         {
             pageList.SelectedIndex = i;
             await IdleAsync();
-            var content = Assert.IsType<TextBlock>(Find<ContentControl>(dialog, "TaskPageContent").Content);
-            Assert.Equal("Not available while the database is offline.", content.Text);
+            if (i == 3) // Options
+            {
+                Assert.Equal(0, harness.Session.LoadOptionsCalls);
+                var optionsPage = Assert.IsType<DatabasePropertiesOptionsPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+                var optionsEditor = Find<Grid>(optionsPage, "DatabasePropertiesOptionsEditor");
+                var optionsOffline = Find<TextBlock>(optionsPage, "DatabasePropertiesOptionsOfflineMessage");
+                Assert.False(optionsEditor.IsVisible);
+                Assert.True(optionsOffline.IsVisible);
+                Assert.Equal("Not available while the database is offline.", optionsOffline.Text);
+            }
+            else
+            {
+                var content = Assert.IsType<TextBlock>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+                Assert.Equal("Not available while the database is offline.", content.Text);
+            }
         }
 
         dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG004_5_OptionsPageShowsHeaderFieldsAndDocumentedCategories()
+    {
+        using var harness = new MainWindowHarness(SampleOnlineGeneral, CreateSampleFiles(), canAlter: true);
+        var dialog = await harness.OpenDialogAsync();
+
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+        pageList.SelectedIndex = 3; // Options
+        await IdleAsync();
+
+        var optionsPage = Assert.IsType<DatabasePropertiesOptionsPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+        Assert.Equal(1, harness.Session.LoadOptionsCalls);
+
+        var collation = Find<ComboBox>(optionsPage, "DatabaseOptionsCollation");
+        var recovery = Find<ComboBox>(optionsPage, "DatabaseOptionsRecoveryModel");
+        var compat = Find<ComboBox>(optionsPage, "DatabaseOptionsCompatibilityLevel");
+        var containment = Find<ComboBox>(optionsPage, "DatabaseOptionsContainmentType");
+
+        Assert.Equal("SQL_Latin1_General_CP1_CI_AS", collation.SelectedItem);
+        Assert.Equal("FULL", recovery.SelectedValue);
+        Assert.Equal("160", compat.SelectedValue);
+        Assert.Equal("NONE", containment.SelectedValue);
+        Assert.False(containment.IsEnabled);
+
+        var categories = optionsPage.Model.Entries
+            .Select(entry => entry.Category.Label)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(
+        [
+            "Automatic",
+            "Containment",
+            "Cursor",
+            "Database Scoped Configurations",
+            "Miscellaneous",
+            "Recovery",
+            "Service Broker",
+            "State"
+        ], categories);
+
+        var collationWarning = Find<Border>(optionsPage, "DatabaseOptionsCollationWarning");
+        var singleUserWarning = Find<Border>(optionsPage, "DatabaseOptionsSingleUserWarning");
+        Assert.False(collationWarning.IsVisible);
+        Assert.False(singleUserWarning.IsVisible);
+
+        collation.SelectedItem = "Latin1_General_100_CI_AS";
+        optionsPage.Model.SetValue(DatabaseOptionIds.RestrictAccess, "SINGLE_USER");
+        await IdleAsync();
+        Assert.True(collationWarning.IsVisible);
+        Assert.True(singleUserWarning.IsVisible);
+
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG004_6_And_7_ChangingRecoveryModelToSimpleScriptsAndAppliesOnlyChangedOption()
+    {
+        using var harness = new MainWindowHarness(SampleOnlineGeneral, CreateSampleFiles(), canAlter: true);
+        var dialog = Assert.IsType<TaskDialogWindow<IDatabasePropertiesSession>>(await harness.OpenDialogAsync());
+
+        string? capturedScript = null;
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            capturedScript = sql;
+            return Task.CompletedTask;
+        };
+
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+        pageList.SelectedIndex = 3; // Options
+        await IdleAsync();
+
+        var optionsPage = Assert.IsType<DatabasePropertiesOptionsPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+        var recovery = Find<ComboBox>(optionsPage, "DatabaseOptionsRecoveryModel");
+        recovery.SelectedValue = DatabasePropertiesOptionsModel.RecoverySimple;
+        await IdleAsync();
+
+        var scriptButton = Find<SplitButton>(dialog, "TaskScript");
+        scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+        await IdleAsync();
+
+        Assert.NotNull(capturedScript);
+        Assert.Contains("ALTER DATABASE [Sales] SET RECOVERY SIMPLE WITH NO_WAIT;", capturedScript, StringComparison.Ordinal);
+        Assert.DoesNotContain("AUTO_SHRINK", capturedScript, StringComparison.Ordinal);
+        Assert.DoesNotContain("COMPATIBILITY_LEVEL", capturedScript, StringComparison.Ordinal);
+        Assert.DoesNotContain("COLLATE", capturedScript, StringComparison.Ordinal);
+        Assert.Empty(harness.Session.AppliedBatches);
+
+        var okButton = Find<Button>(dialog, "TaskOK");
+        okButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+
+        Assert.False(dialog.IsVisible);
+        var applied = Assert.Single(harness.Session.AppliedBatches);
+        Assert.Equal("ALTER DATABASE [Sales] SET RECOVERY SIMPLE WITH NO_WAIT;", applied);
     }
 
     [AvaloniaFact]
@@ -349,6 +520,20 @@ public class DatabasePropertiesDialogTests
                     filesBmp.Save(Path.Combine(directory, $"D-09-files-{(dark ? "dark" : "light")}.png"),
                         new PngBitmapEncoderOptions());
                 }
+
+                var d10Dir = Environment.GetEnvironmentVariable("TSDM_D10_CAPTURE_DIR");
+                if (!string.IsNullOrWhiteSpace(d10Dir))
+                {
+                    Directory.CreateDirectory(d10Dir);
+                    var pageList = Find<ListBox>(dialog, "TaskPages");
+                    pageList.SelectedIndex = 3; // Options
+                    await IdleAsync();
+                    dialog.UpdateLayout();
+                    using var optionsBmp = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                    optionsBmp.Render(dialog);
+                    optionsBmp.Save(Path.Combine(d10Dir, $"D-10-{(dark ? "dark" : "light")}.png"),
+                        new PngBitmapEncoderOptions());
+                }
             }
             finally
             {
@@ -370,7 +555,7 @@ public class DatabasePropertiesDialogTests
             string databaseName = "Sales",
             string login = "sa")
         {
-            Session = new FakeDatabasePropertiesSession(general, files);
+            Session = new FakeDatabasePropertiesSession(general, files, CreateSampleOptions(databaseName));
             Window = new MainWindow();
             Window.OpenDatabasePropertiesSession = (_, _, _) => Task.FromResult(
                 new TaskDialogSession<IDatabasePropertiesSession>(
@@ -415,9 +600,11 @@ public class DatabasePropertiesDialogTests
 
     private sealed class FakeDatabasePropertiesSession(
         DatabaseGeneralProperties general,
-        DatabaseFilesSnapshot files) : IDatabasePropertiesSession
+        DatabaseFilesSnapshot files,
+        DatabaseOptionsSnapshot options) : IDatabasePropertiesSession
     {
         public int LoadFilesCalls { get; private set; }
+        public int LoadOptionsCalls { get; private set; }
         public List<string> AppliedBatches { get; } = [];
 
         public Task<DatabaseGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default) =>
@@ -427,6 +614,12 @@ public class DatabasePropertiesDialogTests
         {
             LoadFilesCalls++;
             return Task.FromResult(files);
+        }
+
+        public Task<DatabaseOptionsSnapshot> LoadOptionsAsync(CancellationToken cancellationToken = default)
+        {
+            LoadOptionsCalls++;
+            return Task.FromResult(options);
         }
 
         public Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)
