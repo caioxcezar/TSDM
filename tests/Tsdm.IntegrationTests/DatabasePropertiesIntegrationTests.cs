@@ -116,4 +116,117 @@ public class DatabasePropertiesIntegrationTests
                 CancellationToken.None);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG004_5_6_7_OptionsLoadApplyRecoverySimpleAndToggleEditableOptions(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenQuerySessionAsync(token);
+        var dbName = $"tsdm_dbopts_{Guid.NewGuid():N}";
+
+        try
+        {
+            await admin.ExecuteAsync($"CREATE DATABASE [{dbName}];", _ => { }, token);
+
+            // DLG-004 #5 & #6: Load Options, change Recovery model to Simple, apply, and reopen to verify Simple.
+            var firstTask = await explorer.OpenDatabasePropertiesSessionAsync(dbName, token);
+            await using (var session = firstTask.Connection)
+            {
+                var snapshot = await session.LoadOptionsAsync(token);
+                Assert.Equal(dbName, snapshot.DatabaseName);
+                Assert.False(string.IsNullOrWhiteSpace(snapshot.Collation));
+                Assert.Contains(snapshot.Collation, snapshot.Collations, StringComparer.Ordinal);
+                Assert.Contains(snapshot.CompatibilityLevel, snapshot.CompatibilityLevels);
+                Assert.NotEmpty(snapshot.Languages);
+
+                var model = new DatabasePropertiesOptionsModel(key => key);
+                model.Load(snapshot);
+                Assert.False(model.HasChanges);
+                Assert.Empty(model.BuildBatches());
+
+                // Ensure starting from FULL so the change to SIMPLE is always scripted.
+                if (!string.Equals(model.RecoveryModel, DatabasePropertiesOptionsModel.RecoveryFull, StringComparison.Ordinal))
+                {
+                    model.RecoveryModel = DatabasePropertiesOptionsModel.RecoveryFull;
+                    await session.ApplyBatchesAsync(model.BuildBatches(), token);
+                    model.Load(await session.LoadOptionsAsync(token));
+                }
+
+                model.RecoveryModel = DatabasePropertiesOptionsModel.RecoverySimple;
+                var batches = model.BuildBatches();
+                var batch = Assert.Single(batches);
+                Assert.Equal($"ALTER DATABASE [{dbName}] SET RECOVERY SIMPLE WITH NO_WAIT;", batch);
+
+                await session.ApplyBatchesAsync(batches, token);
+            }
+
+            // Reopen and verify Recovery model is Simple, then toggle editable options across categories.
+            var secondTask = await explorer.OpenDatabasePropertiesSessionAsync(dbName, token);
+            await using (var session = secondTask.Connection)
+            {
+                var reloaded = await session.LoadOptionsAsync(token);
+                Assert.Equal(DatabasePropertiesOptionsModel.RecoverySimple, reloaded.RecoveryModel);
+
+                var model = new DatabasePropertiesOptionsModel(key => key);
+                model.Load(reloaded);
+
+                string Toggle(string id) => model.Value(id) == "True" ? "False" : "True";
+
+                model.SetValue(DatabaseOptionIds.AutoClose, Toggle(DatabaseOptionIds.AutoClose));
+                model.SetValue(DatabaseOptionIds.AutoCreateIncrementalStatistics, Toggle(DatabaseOptionIds.AutoCreateIncrementalStatistics));
+                model.SetValue(DatabaseOptionIds.AutoShrink, Toggle(DatabaseOptionIds.AutoShrink));
+                model.SetValue(DatabaseOptionIds.AutoUpdateStatisticsAsync, Toggle(DatabaseOptionIds.AutoUpdateStatisticsAsync));
+                model.SetValue(DatabaseOptionIds.AutoUpdateStatistics, Toggle(DatabaseOptionIds.AutoUpdateStatistics));
+                model.SetValue(DatabaseOptionIds.CloseCursorOnCommit, Toggle(DatabaseOptionIds.CloseCursorOnCommit));
+                model.SetValue(DatabaseOptionIds.DefaultCursor, Toggle(DatabaseOptionIds.DefaultCursor));
+                model.SetValue(DatabaseOptionIds.AllowSnapshotIsolation, Toggle(DatabaseOptionIds.AllowSnapshotIsolation));
+                model.SetValue(DatabaseOptionIds.AnsiNullDefault, Toggle(DatabaseOptionIds.AnsiNullDefault));
+                model.SetValue(DatabaseOptionIds.AnsiNullsEnabled, Toggle(DatabaseOptionIds.AnsiNullsEnabled));
+                model.SetValue(DatabaseOptionIds.AnsiPaddingEnabled, Toggle(DatabaseOptionIds.AnsiPaddingEnabled));
+                model.SetValue(DatabaseOptionIds.AnsiWarningsEnabled, Toggle(DatabaseOptionIds.AnsiWarningsEnabled));
+                model.SetValue(DatabaseOptionIds.ArithmeticAbortEnabled, Toggle(DatabaseOptionIds.ArithmeticAbortEnabled));
+                model.SetValue(DatabaseOptionIds.ConcatenateNullYieldsNull, Toggle(DatabaseOptionIds.ConcatenateNullYieldsNull));
+                model.SetValue(DatabaseOptionIds.DateCorrelationOptimization, Toggle(DatabaseOptionIds.DateCorrelationOptimization));
+                model.SetValue(DatabaseOptionIds.DelayedDurability, "ALLOWED");
+                model.SetValue(DatabaseOptionIds.ReadCommittedSnapshot, Toggle(DatabaseOptionIds.ReadCommittedSnapshot));
+                model.SetValue(DatabaseOptionIds.NumericRoundAbort, Toggle(DatabaseOptionIds.NumericRoundAbort));
+                model.SetValue(DatabaseOptionIds.Parameterization, "FORCED");
+                model.SetValue(DatabaseOptionIds.QuotedIdentifiers, Toggle(DatabaseOptionIds.QuotedIdentifiers));
+                model.SetValue(DatabaseOptionIds.RecursiveTriggers, Toggle(DatabaseOptionIds.RecursiveTriggers));
+                model.SetValue(DatabaseOptionIds.PageVerify, "TORN_PAGE_DETECTION");
+                model.SetValue(DatabaseOptionIds.TargetRecoveryTime, "120");
+                model.SetValue(DatabaseOptionIds.HonorBrokerPriority, Toggle(DatabaseOptionIds.HonorBrokerPriority));
+                model.SetValue(DatabaseOptionIds.LegacyCardinalityEstimation, "ON");
+                model.SetValue(DatabaseOptionIds.MaxDop, "2");
+                model.SetValue(DatabaseOptionIds.ParameterSniffing, "OFF");
+                model.SetValue(DatabaseOptionIds.QueryOptimizerFixes, "ON");
+
+                Assert.Null(model.Validate());
+                var batches = model.BuildBatches();
+                Assert.NotEmpty(batches);
+                await session.ApplyBatchesAsync(batches, token);
+
+                var verified = await session.LoadOptionsAsync(token);
+                Assert.Equal("ALLOWED", verified.Options[DatabaseOptionIds.DelayedDurability]);
+                Assert.Equal("FORCED", verified.Options[DatabaseOptionIds.Parameterization]);
+                Assert.Equal("TORN_PAGE_DETECTION", verified.Options[DatabaseOptionIds.PageVerify]);
+                Assert.Equal("120", verified.Options[DatabaseOptionIds.TargetRecoveryTime]);
+                Assert.Equal("ON", verified.Options[DatabaseOptionIds.LegacyCardinalityEstimation]);
+                Assert.Equal("2", verified.Options[DatabaseOptionIds.MaxDop]);
+                Assert.Equal("OFF", verified.Options[DatabaseOptionIds.ParameterSniffing]);
+                Assert.Equal("ON", verified.Options[DatabaseOptionIds.QueryOptimizerFixes]);
+            }
+        }
+        finally
+        {
+            await admin.ExecuteAsync(
+                $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END",
+                _ => { },
+                CancellationToken.None);
+        }
+    }
 }

@@ -5782,10 +5782,6 @@
     <value>Filegroup settings will be available in a future update.</value>
     <comment>Placeholder shown on the Database Properties Filegroups page before D-11 lands.</comment>
   </data>
-  <data name="DatabasePropertiesOptionsPlaceholder" xml:space="preserve">
-    <value>Database options will be available in a future update.</value>
-    <comment>Placeholder shown on the Database Properties Options page before D-10 lands.</comment>
-  </data>
   <data name="DatabasePropertiesChangeTrackingPlaceholder" xml:space="preserve">
     <value>Change tracking settings will be available in a future update.</value>
     <comment>Placeholder shown on the Database Properties Change Tracking page before a future update lands.</comment>
@@ -6469,5 +6465,553 @@
   <data name="LoginStatusLockedOut" xml:space="preserve">
     <value>Login is locked out</value>
     <comment>Read-only check box on the Login Status page (DLG-007 §5).</comment>
+  </data>
+  <data name="DatabaseOptionsCollationLabel" xml:space="preserve">
+    <value>Collation:</value>
+    <comment>Field label on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsRecoveryModelLabel" xml:space="preserve">
+    <value>Recovery model:</value>
+    <comment>Field label on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsCompatibilityLevelLabel" xml:space="preserve">
+    <value>Compatibility level:</value>
+    <comment>Field label on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsContainmentTypeLabel" xml:space="preserve">
+    <value>Containment type:</value>
+    <comment>Field label on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsOtherOptionsLabel" xml:space="preserve">
+    <value>Other options:</value>
+    <comment>Field label on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsRecoveryFull" xml:space="preserve">
+    <value>Full</value>
+    <comment>Recovery model choice on the Database Properties Options page (DLG-004 §4); documented values (DLG-004 §5).</comment>
+  </data>
+  <data name="DatabaseOptionsRecoveryBulkLogged" xml:space="preserve">
+    <value>Bulk-Logged</value>
+    <comment>Recovery model choice on the Database Properties Options page (DLG-004 §4); documented values (DLG-004 §5).</comment>
+  </data>
+  <data name="DatabaseOptionsRecoverySimple" xml:space="preserve">
+    <value>Simple</value>
+    <comment>Recovery model choice on the Database Properties Options page (DLG-004 §4); documented values (DLG-004 §5).</comment>
+  </data>
+  <data name="DatabaseOptionsContainmentNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Containment type choice on the Database Properties Options page (DLG-004 §4) (DLG-004 §5).</comment>
+  </data>
+  <data name="DatabaseOptionsContainmentPartial" xml:space="preserve">
+    <value>Partial</value>
+    <comment>Containment type choice on the Database Properties Options page (DLG-004 §4) (DLG-004 §5).</comment>
+  </data>
+  <data name="DatabaseOptionsCollationWarning" xml:space="preserve">
+    <value>Changing the collation requires exclusive access to the database and affects only objects created afterward.</value>
+    <comment>Warning shown when the collation is changed on the Database Properties Options page (DLG-004 §4) (DLG-004 §7.4).</comment>
+  </data>
+  <data name="DatabaseOptionsSingleUserWarning" xml:space="preserve">
+    <value>Setting Restrict Access to Single closes other connections to the database and rolls back their open transactions.</value>
+    <comment>Warning shown when Restrict Access is set to SINGLE_USER on the Database Properties Options page (DLG-004 §4) (DLG-004 §7.5, †).</comment>
+  </data>
+  <data name="DatabaseOptionsValidationNumber" xml:space="preserve">
+    <value>{0} must be a whole number from {1} to {2}.</value>
+    <comment>Validation message for a numeric row on the Database Properties Options page (DLG-004 §4). {0} is the row name, {1} and {2} are the limits.</comment>
+  </data>
+  <data name="DatabaseOptionsValidationNumberOrPrimary" xml:space="preserve">
+    <value>{0} must be PRIMARY or a whole number from {1} to {2}.</value>
+    <comment>Validation message for a 'for secondary' numeric row on the Database Properties Options page (DLG-004 §4). PRIMARY is a T-SQL keyword. {0} is the row name, {1} and {2} are the limits.</comment>
+  </data>
+  <data name="DatabaseOptionsCategoryAutomatic" xml:space="preserve">
+    <value>Automatic</value>
+    <comment>Property grid category on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsCategoryContainment" xml:space="preserve">
+    <value>Containment</value>
+    <comment>Property grid category on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsCategoryCursor" xml:space="preserve">
+    <value>Cursor</value>
+    <comment>Property grid category on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsCategoryDatabaseScopedConfigurations" xml:space="preserve">
+    <value>Database Scoped Configurations</value>
+    <comment>Property grid category on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsCategoryFilestream" xml:space="preserve">
+    <value>FILESTREAM</value>
+    <comment>Property grid category on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsCategoryMiscellaneous" xml:space="preserve">
+    <value>Miscellaneous</value>
+    <comment>Property grid category on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsCategoryRecovery" xml:space="preserve">
+    <value>Recovery</value>
+    <comment>Property grid category on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsCategoryServiceBroker" xml:space="preserve">
+    <value>Service Broker</value>
+    <comment>Property grid category on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsCategoryState" xml:space="preserve">
+    <value>State</value>
+    <comment>Property grid category on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsAutoClose" xml:space="preserve">
+    <value>Auto Close</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsAutoCloseDescription" xml:space="preserve">
+    <value>Whether the database shuts down cleanly and frees resources after the last user exits (AUTO_CLOSE).</value>
+    <comment>Description pane text for the 'Auto Close' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsAutoCreateIncrementalStatistics" xml:space="preserve">
+    <value>Auto Create Incremental Statistics</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsAutoCreateIncrementalStatisticsDescription" xml:space="preserve">
+    <value>Whether automatically created statistics use per-partition statistics when supported (AUTO_CREATE_STATISTICS INCREMENTAL).</value>
+    <comment>Description pane text for the 'Auto Create Incremental Statistics' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsAutoCreateStatistics" xml:space="preserve">
+    <value>Auto Create Statistics</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsAutoCreateStatisticsDescription" xml:space="preserve">
+    <value>Whether missing optimization statistics are created automatically (AUTO_CREATE_STATISTICS).</value>
+    <comment>Description pane text for the 'Auto Create Statistics' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsAutoShrink" xml:space="preserve">
+    <value>Auto Shrink</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsAutoShrinkDescription" xml:space="preserve">
+    <value>Whether database files are candidates for periodic shrinking (AUTO_SHRINK).</value>
+    <comment>Description pane text for the 'Auto Shrink' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsAutoUpdateStatistics" xml:space="preserve">
+    <value>Auto Update Statistics</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsAutoUpdateStatisticsDescription" xml:space="preserve">
+    <value>Whether out-of-date statistics are updated automatically when a query needs them (AUTO_UPDATE_STATISTICS).</value>
+    <comment>Description pane text for the 'Auto Update Statistics' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsAutoUpdateStatisticsAsync" xml:space="preserve">
+    <value>Auto Update Statistics Asynchronously</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsAutoUpdateStatisticsAsyncDescription" xml:space="preserve">
+    <value>Whether queries proceed with old statistics while statistics are updated in the background (AUTO_UPDATE_STATISTICS_ASYNC).</value>
+    <comment>Description pane text for the 'Auto Update Statistics Asynchronously' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsDefaultFulltextLanguageLcid" xml:space="preserve">
+    <value>Default Fulltext Language LCID</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsDefaultFulltextLanguageLcidDescription" xml:space="preserve">
+    <value>Default language (LCID) for full-text indexed columns of a contained database.</value>
+    <comment>Description pane text for the 'Default Fulltext Language LCID' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsDefaultLanguage" xml:space="preserve">
+    <value>Default Language</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsDefaultLanguageDescription" xml:space="preserve">
+    <value>Default language for new contained database users.</value>
+    <comment>Description pane text for the 'Default Language' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsNestedTriggersEnabled" xml:space="preserve">
+    <value>Nested Triggers Enabled</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsNestedTriggersEnabledDescription" xml:space="preserve">
+    <value>Whether AFTER triggers can cascade in a contained database.</value>
+    <comment>Description pane text for the 'Nested Triggers Enabled' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsTransformNoiseWords" xml:space="preserve">
+    <value>Transform Noise Words</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsTransformNoiseWordsDescription" xml:space="preserve">
+    <value>Whether full-text queries suppress errors caused by noise words in a contained database.</value>
+    <comment>Description pane text for the 'Transform Noise Words' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsTwoDigitYearCutoff" xml:space="preserve">
+    <value>Two Digit Year Cutoff</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsTwoDigitYearCutoffDescription" xml:space="preserve">
+    <value>Highest year a two-digit year is interpreted as, in a contained database (1753 to 9999).</value>
+    <comment>Description pane text for the 'Two Digit Year Cutoff' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsCloseCursorOnCommit" xml:space="preserve">
+    <value>Close Cursor on Commit Enabled</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsCloseCursorOnCommitDescription" xml:space="preserve">
+    <value>Whether cursors close when a transaction that opened them commits (CURSOR_CLOSE_ON_COMMIT).</value>
+    <comment>Description pane text for the 'Close Cursor on Commit Enabled' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsDefaultCursor" xml:space="preserve">
+    <value>Default Cursor</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsDefaultCursorDescription" xml:space="preserve">
+    <value>True makes cursors LOCAL by default; False makes them GLOBAL (CURSOR_DEFAULT).</value>
+    <comment>Description pane text for the 'Default Cursor' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsLegacyCardinalityEstimation" xml:space="preserve">
+    <value>Legacy Cardinality Estimation</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsLegacyCardinalityEstimationDescription" xml:space="preserve">
+    <value>Whether the optimizer uses the cardinality estimation model of SQL Server 2012 and earlier.</value>
+    <comment>Description pane text for the 'Legacy Cardinality Estimation' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsLegacyCardinalityEstimationForSecondary" xml:space="preserve">
+    <value>Legacy Cardinality Estimation for Secondary</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsLegacyCardinalityEstimationForSecondaryDescription" xml:space="preserve">
+    <value>Legacy cardinality estimation on secondary replicas; PRIMARY follows the primary's value.</value>
+    <comment>Description pane text for the 'Legacy Cardinality Estimation for Secondary' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsMaxDop" xml:space="preserve">
+    <value>Max DOP</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsMaxDopDescription" xml:space="preserve">
+    <value>Maximum degree of parallelism for queries in this database; 0 uses the server setting.</value>
+    <comment>Description pane text for the 'Max DOP' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsMaxDopForSecondary" xml:space="preserve">
+    <value>Max DOP for Secondary</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsMaxDopForSecondaryDescription" xml:space="preserve">
+    <value>Maximum degree of parallelism on secondary replicas; PRIMARY follows the primary's value.</value>
+    <comment>Description pane text for the 'Max DOP for Secondary' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsParameterSniffing" xml:space="preserve">
+    <value>Parameter Sniffing</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsParameterSniffingDescription" xml:space="preserve">
+    <value>Whether plans are compiled using the parameter values of the first execution.</value>
+    <comment>Description pane text for the 'Parameter Sniffing' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsParameterSniffingForSecondary" xml:space="preserve">
+    <value>Parameter Sniffing for Secondary</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsParameterSniffingForSecondaryDescription" xml:space="preserve">
+    <value>Parameter sniffing on secondary replicas; PRIMARY follows the primary's value.</value>
+    <comment>Description pane text for the 'Parameter Sniffing for Secondary' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsQueryOptimizerFixes" xml:space="preserve">
+    <value>Query Optimizer Fixes</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsQueryOptimizerFixesDescription" xml:space="preserve">
+    <value>Whether query optimizer hotfixes are enabled regardless of the compatibility level.</value>
+    <comment>Description pane text for the 'Query Optimizer Fixes' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsQueryOptimizerFixesForSecondary" xml:space="preserve">
+    <value>Query Optimizer Fixes for Secondary</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsQueryOptimizerFixesForSecondaryDescription" xml:space="preserve">
+    <value>Query optimizer hotfixes on secondary replicas; PRIMARY follows the primary's value.</value>
+    <comment>Description pane text for the 'Query Optimizer Fixes for Secondary' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsFilestreamDirectoryName" xml:space="preserve">
+    <value>FILESTREAM Directory Name</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsFilestreamDirectoryNameDescription" xml:space="preserve">
+    <value>Directory name for FILESTREAM data of this database.</value>
+    <comment>Description pane text for the 'FILESTREAM Directory Name' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsFilestreamNonTransactedAccess" xml:space="preserve">
+    <value>FILESTREAM Non-Transacted Access</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsFilestreamNonTransactedAccessDescription" xml:space="preserve">
+    <value>Level of non-transactional access to FILESTREAM data.</value>
+    <comment>Description pane text for the 'FILESTREAM Non-Transacted Access' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsAllowSnapshotIsolation" xml:space="preserve">
+    <value>Allow Snapshot Isolation</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsAllowSnapshotIsolationDescription" xml:space="preserve">
+    <value>Whether transactions can use the SNAPSHOT isolation level (ALLOW_SNAPSHOT_ISOLATION).</value>
+    <comment>Description pane text for the 'Allow Snapshot Isolation' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsAnsiNullDefault" xml:space="preserve">
+    <value>ANSI NULL Default</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsAnsiNullDefaultDescription" xml:space="preserve">
+    <value>Default nullability of new columns that do not specify NULL or NOT NULL (ANSI_NULL_DEFAULT).</value>
+    <comment>Description pane text for the 'ANSI NULL Default' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsAnsiNullsEnabled" xml:space="preserve">
+    <value>ANSI NULLS Enabled</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsAnsiNullsEnabledDescription" xml:space="preserve">
+    <value>Whether comparisons with NULL evaluate to UNKNOWN (ANSI_NULLS).</value>
+    <comment>Description pane text for the 'ANSI NULLS Enabled' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsAnsiPaddingEnabled" xml:space="preserve">
+    <value>ANSI Padding Enabled</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsAnsiPaddingEnabledDescription" xml:space="preserve">
+    <value>Whether trailing blanks and zeros are kept in variable-length values (ANSI_PADDING).</value>
+    <comment>Description pane text for the 'ANSI Padding Enabled' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsAnsiWarningsEnabled" xml:space="preserve">
+    <value>ANSI Warnings Enabled</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsAnsiWarningsEnabledDescription" xml:space="preserve">
+    <value>Whether errors or warnings are issued for conditions such as divide by zero (ANSI_WARNINGS).</value>
+    <comment>Description pane text for the 'ANSI Warnings Enabled' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsArithmeticAbortEnabled" xml:space="preserve">
+    <value>Arithmetic Abort Enabled</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsArithmeticAbortEnabledDescription" xml:space="preserve">
+    <value>Whether a query ends when an overflow or divide-by-zero error occurs (ARITHABORT).</value>
+    <comment>Description pane text for the 'Arithmetic Abort Enabled' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsConcatenateNullYieldsNull" xml:space="preserve">
+    <value>Concatenate Null Yields Null</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsConcatenateNullYieldsNullDescription" xml:space="preserve">
+    <value>Whether concatenating a NULL value returns NULL (CONCAT_NULL_YIELDS_NULL).</value>
+    <comment>Description pane text for the 'Concatenate Null Yields Null' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsCrossDatabaseOwnershipChaining" xml:space="preserve">
+    <value>Cross-database Ownership Chaining Enabled</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsCrossDatabaseOwnershipChainingDescription" xml:space="preserve">
+    <value>Whether the database can be the source or target of a cross-database ownership chain.</value>
+    <comment>Description pane text for the 'Cross-database Ownership Chaining Enabled' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsDateCorrelationOptimization" xml:space="preserve">
+    <value>Date Correlation Optimization Enabled</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsDateCorrelationOptimizationDescription" xml:space="preserve">
+    <value>Whether correlation statistics are kept between tables linked by a foreign key with datetime columns.</value>
+    <comment>Description pane text for the 'Date Correlation Optimization Enabled' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsDelayedDurability" xml:space="preserve">
+    <value>Delayed Durability</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsDelayedDurabilityDescription" xml:space="preserve">
+    <value>Whether transactions may commit with delayed durability (DELAYED_DURABILITY).</value>
+    <comment>Description pane text for the 'Delayed Durability' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsReadCommittedSnapshot" xml:space="preserve">
+    <value>Is Read Committed Snapshot On</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsReadCommittedSnapshotDescription" xml:space="preserve">
+    <value>Whether READ COMMITTED transactions use row versioning (READ_COMMITTED_SNAPSHOT).</value>
+    <comment>Description pane text for the 'Is Read Committed Snapshot On' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsNumericRoundAbort" xml:space="preserve">
+    <value>Numeric Round-Abort</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsNumericRoundAbortDescription" xml:space="preserve">
+    <value>Whether loss of precision in an expression raises an error (NUMERIC_ROUNDABORT).</value>
+    <comment>Description pane text for the 'Numeric Round-Abort' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsParameterization" xml:space="preserve">
+    <value>Parameterization</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsParameterizationDescription" xml:space="preserve">
+    <value>Whether queries are parameterized using simple or forced rules (PARAMETERIZATION).</value>
+    <comment>Description pane text for the 'Parameterization' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsQuotedIdentifiers" xml:space="preserve">
+    <value>Quoted Identifiers Enabled</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsQuotedIdentifiersDescription" xml:space="preserve">
+    <value>Whether double quotation marks delimit identifiers (QUOTED_IDENTIFIER).</value>
+    <comment>Description pane text for the 'Quoted Identifiers Enabled' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsRecursiveTriggers" xml:space="preserve">
+    <value>Recursive Triggers Enabled</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsRecursiveTriggersDescription" xml:space="preserve">
+    <value>Whether AFTER triggers can fire recursively (RECURSIVE_TRIGGERS).</value>
+    <comment>Description pane text for the 'Recursive Triggers Enabled' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsTrustworthy" xml:space="preserve">
+    <value>Trustworthy</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsTrustworthyDescription" xml:space="preserve">
+    <value>Whether impersonation contexts inside the database can access resources outside it.</value>
+    <comment>Description pane text for the 'Trustworthy' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsVarDecimalStorageFormat" xml:space="preserve">
+    <value>VarDecimal Storage Format Enabled</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsVarDecimalStorageFormatDescription" xml:space="preserve">
+    <value>Whether decimal and numeric values use the variable-length storage format.</value>
+    <comment>Description pane text for the 'VarDecimal Storage Format Enabled' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsPageVerify" xml:space="preserve">
+    <value>Page Verify</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsPageVerifyDescription" xml:space="preserve">
+    <value>How the engine detects damaged database pages (PAGE_VERIFY).</value>
+    <comment>Description pane text for the 'Page Verify' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsTargetRecoveryTime" xml:space="preserve">
+    <value>Target Recovery Time (Seconds)</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsTargetRecoveryTimeDescription" xml:space="preserve">
+    <value>Upper bound, in seconds, on the time to recover the database after a crash; 0 uses automatic checkpoints.</value>
+    <comment>Description pane text for the 'Target Recovery Time (Seconds)' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsBrokerEnabled" xml:space="preserve">
+    <value>Broker Enabled</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsBrokerEnabledDescription" xml:space="preserve">
+    <value>Whether Service Broker message delivery is enabled for this database.</value>
+    <comment>Description pane text for the 'Broker Enabled' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsHonorBrokerPriority" xml:space="preserve">
+    <value>Honor Broker Priority</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsHonorBrokerPriorityDescription" xml:space="preserve">
+    <value>Whether Service Broker send operations honor conversation priorities.</value>
+    <comment>Description pane text for the 'Honor Broker Priority' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsServiceBrokerIdentifier" xml:space="preserve">
+    <value>Service Broker Identifier</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsServiceBrokerIdentifierDescription" xml:space="preserve">
+    <value>Identifier of the Service Broker instance for this database.</value>
+    <comment>Description pane text for the 'Service Broker Identifier' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsDatabaseReadOnly" xml:space="preserve">
+    <value>Database Read Only</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsDatabaseReadOnlyDescription" xml:space="preserve">
+    <value>Whether the database is read-only (READ_ONLY).</value>
+    <comment>Description pane text for the 'Database Read Only' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsDatabaseState" xml:space="preserve">
+    <value>Database State</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsDatabaseStateDescription" xml:space="preserve">
+    <value>Current state of the database.</value>
+    <comment>Description pane text for the 'Database State' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsEncryptionEnabled" xml:space="preserve">
+    <value>Encryption Enabled</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsEncryptionEnabledDescription" xml:space="preserve">
+    <value>Whether transparent data encryption is on for this database (ENCRYPTION).</value>
+    <comment>Description pane text for the 'Encryption Enabled' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsRestrictAccess" xml:space="preserve">
+    <value>Restrict Access</value>
+    <comment>Property grid row on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsRestrictAccessDescription" xml:space="preserve">
+    <value>Which users can connect to the database: Multiple (all users), Single (one user at a time) or Restricted (privileged users only).</value>
+    <comment>Description pane text for the 'Restrict Access' row on the Database Properties Options page (DLG-004 §4). Keep T-SQL keywords in capitals untranslated.</comment>
+  </data>
+  <data name="DatabaseOptionsValueOn" xml:space="preserve">
+    <value>ON</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValueOff" xml:space="preserve">
+    <value>OFF</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValuePrimary" xml:space="preserve">
+    <value>PRIMARY</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValueFilestreamOff" xml:space="preserve">
+    <value>OFF</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValueFilestreamReadOnly" xml:space="preserve">
+    <value>READ_ONLY</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValueFilestreamFull" xml:space="preserve">
+    <value>FULL</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValueDisabled" xml:space="preserve">
+    <value>Disabled</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValueAllowed" xml:space="preserve">
+    <value>Allowed</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValueForced" xml:space="preserve">
+    <value>Forced</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValueSimple" xml:space="preserve">
+    <value>Simple</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValuePageVerifyNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValueTornPageDetection" xml:space="preserve">
+    <value>TornPageDetection</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValueChecksum" xml:space="preserve">
+    <value>Checksum</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValueMultiUser" xml:space="preserve">
+    <value>Multiple</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValueSingleUser" xml:space="preserve">
+    <value>Single</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabaseOptionsValueRestrictedUser" xml:space="preserve">
+    <value>Restricted</value>
+    <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
   </data>
 </root>

@@ -55,6 +55,8 @@ public interface IDatabasePropertiesSession : IAsyncDisposable
 
     Task<DatabaseFilesSnapshot> LoadFilesAsync(CancellationToken cancellationToken = default);
 
+    Task<DatabaseOptionsSnapshot> LoadOptionsAsync(CancellationToken cancellationToken = default);
+
     Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default);
 }
 
@@ -613,23 +615,7 @@ public sealed class DatabasePropertiesFilesModel : INotifyPropertyChanged
     }
 
     /// <summary>Builds the runnable T-SQL script separated by <c>GO</c> (DLG-004 §7.2, §9).</summary>
-    public string? BuildScript()
-    {
-        var batches = BuildBatches();
-        if (batches.Count == 0)
-            return null;
-
-        var sb = new StringBuilder();
-        for (var i = 0; i < batches.Count; i++)
-        {
-            if (i > 0)
-                sb.AppendLine();
-            sb.AppendLine(batches[i]);
-            sb.AppendLine("GO");
-        }
-
-        return sb.ToString();
-    }
+    public string? BuildScript() => DatabasePropertiesModel.FormatScript(BuildBatches());
 
     private string BuildAddFileStatement(string dbQuoted, DatabasePropertiesFileRow row)
     {
@@ -703,6 +689,25 @@ public static class DatabasePropertiesModel
         "DatabasePropertiesPagePermissions",
         "DatabasePropertiesPageExtendedProperties"
     ];
+
+    /// <summary>Joins batches into a runnable script separated by <c>GO</c>; null when there is nothing to run (DLG-004 §7.2).</summary>
+    public static string? FormatScript(IReadOnlyList<string> batches)
+    {
+        ArgumentNullException.ThrowIfNull(batches);
+        if (batches.Count == 0)
+            return null;
+
+        var sb = new StringBuilder();
+        for (var i = 0; i < batches.Count; i++)
+        {
+            if (i > 0)
+                sb.AppendLine();
+            sb.AppendLine(batches[i]);
+            sb.AppendLine("GO");
+        }
+
+        return sb.ToString();
+    }
 
     public static bool IsSystemDatabaseWithLockedOwner(string? databaseName) =>
         string.Equals(databaseName, "master", StringComparison.OrdinalIgnoreCase) ||

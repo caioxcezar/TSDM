@@ -102,6 +102,77 @@ public sealed class SqlDatabasePropertiesSession(SqlConnection connection, strin
         EXEC (@sql);
         """;
 
+    internal const string OptionsServerSql = """
+        SELECT d.collation_name,
+               d.recovery_model_desc,
+               d.compatibility_level,
+               d.containment_desc,
+               d.is_auto_close_on,
+               d.is_auto_create_stats_incremental_on,
+               d.is_auto_create_stats_on,
+               d.is_auto_shrink_on,
+               d.is_auto_update_stats_on,
+               d.is_auto_update_stats_async_on,
+               d.default_fulltext_language_lcid,
+               d.default_language_lcid,
+               d.is_nested_triggers_on,
+               d.is_transform_noise_words_on,
+               d.two_digit_year_cutoff,
+               d.is_cursor_close_on_commit_on,
+               d.is_local_cursor_default,
+               d.snapshot_isolation_state,
+               d.is_ansi_null_default_on,
+               d.is_ansi_nulls_on,
+               d.is_ansi_padding_on,
+               d.is_ansi_warnings_on,
+               d.is_arithabort_on,
+               d.is_concat_null_yields_null_on,
+               d.is_db_chaining_on,
+               d.is_date_correlation_on,
+               d.delayed_durability_desc,
+               d.is_read_committed_snapshot_on,
+               d.is_numeric_roundabort_on,
+               d.is_parameterization_forced,
+               d.is_quoted_identifier_on,
+               d.is_recursive_triggers_on,
+               d.is_trustworthy_on,
+               d.page_verify_option_desc,
+               d.target_recovery_time_in_seconds,
+               d.is_broker_enabled,
+               d.is_honor_broker_priority_on,
+               CONVERT(nvarchar(36), d.service_broker_guid),
+               d.is_read_only,
+               d.state_desc,
+               d.is_encrypted,
+               d.user_access_desc
+        FROM sys.databases AS d
+        WHERE d.name = @dbName;
+
+        SELECT CONVERT(int, SERVERPROPERTY('ProductMajorVersion')),
+               (SELECT CONVERT(int, value_in_use) FROM sys.configurations WHERE name = 'contained database authentication'),
+               CONVERT(int, SERVERPROPERTY('FilestreamEffectiveLevel'));
+
+        SELECT fo.directory_name, fo.non_transacted_access_desc
+        FROM sys.database_filestream_options AS fo
+        WHERE fo.database_id = DB_ID(@dbName);
+
+        SELECT name FROM sys.fn_helpcollations() ORDER BY name;
+
+        SELECT lcid, name FROM sys.syslanguages ORDER BY name;
+        """;
+
+    internal const string OptionsScopedSql = """
+        DECLARE @sql nvarchar(max) =
+            N'USE ' + QUOTENAME(@dbName) + N';
+              SELECT name,
+                     CONVERT(nvarchar(64), value),
+                     CONVERT(nvarchar(64), value_for_secondary)
+              FROM sys.database_scoped_configurations
+              WHERE name IN (N''LEGACY_CARDINALITY_ESTIMATION'', N''MAXDOP'',
+                             N''PARAMETER_SNIFFING'', N''QUERY_OPTIMIZER_HOTFIXES'');';
+        EXEC (@sql);
+        """;
+
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
     private readonly string _databaseName = !string.IsNullOrWhiteSpace(databaseName)
         ? databaseName
@@ -351,6 +422,177 @@ public sealed class SqlDatabasePropertiesSession(SqlConnection connection, strin
             DefaultNewLogSizeMb: defaultLogSizeMb,
             DefaultNewLogAutogrowth: defaultLogAutogrowth,
             IsOwnerReadOnly: DatabasePropertiesModel.IsSystemDatabaseWithLockedOwner(_databaseName));
+    }
+
+    public async Task<DatabaseOptionsSnapshot> LoadOptionsAsync(CancellationToken cancellationToken = default)
+    {
+        var options = new Dictionary<string, string>(StringComparer.Ordinal);
+        string collation = string.Empty;
+        string recoveryModel = DatabasePropertiesOptionsModel.RecoveryFull;
+        int compatibilityLevel = 0;
+        string containment = DatabasePropertiesOptionsModel.ContainmentNone;
+        int productMajorVersion = 14;
+        bool containmentSupported = false;
+        bool filestreamEnabled = false;
+        var collations = new List<string>();
+        var languages = new List<PropertyChoice>();
+
+        await using (var command = _connection.CreateCommand())
+        {
+            command.CommandText = OptionsServerSql;
+            command.Parameters.Add(new SqlParameter("@dbName", SqlDbType.NVarChar, 128) { Value = _databaseName });
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                collation = ReadString(reader, 0);
+                recoveryModel = ReadString(reader, 1);
+                compatibilityLevel = ReadInt32(reader, 2);
+                containment = ReadString(reader, 3);
+                ReadOptions(reader, options);
+            }
+
+            if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false) &&
+                await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                productMajorVersion = ReadInt32(reader, 0);
+                containmentSupported = ReadInt32(reader, 1) == 1;
+                filestreamEnabled = ReadInt32(reader, 2) > 0;
+            }
+
+            if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false) &&
+                await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                options[DatabaseOptionIds.FilestreamDirectoryName] = ReadString(reader, 0);
+                options[DatabaseOptionIds.FilestreamNonTransactedAccess] = ReadString(reader, 1);
+            }
+
+            if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+            {
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    collations.Add(ReadString(reader, 0));
+            }
+
+            if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+            {
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    languages.Add(new PropertyChoice(ReadInt32(reader, 0).ToString(CultureInfo.InvariantCulture), ReadString(reader, 1)));
+            }
+        }
+
+        await using (var scopedCommand = _connection.CreateCommand())
+        {
+            scopedCommand.CommandText = OptionsScopedSql;
+            scopedCommand.Parameters.Add(new SqlParameter("@dbName", SqlDbType.NVarChar, 128) { Value = _databaseName });
+            await using var reader = await scopedCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                ReadScopedConfiguration(ReadString(reader, 0), ReadNullableString(reader, 1), ReadNullableString(reader, 2), options);
+        }
+
+        return new DatabaseOptionsSnapshot(
+            DatabaseName: _databaseName,
+            Collation: collation,
+            RecoveryModel: recoveryModel,
+            CompatibilityLevel: compatibilityLevel,
+            ContainmentType: containment,
+            Collations: collations,
+            CompatibilityLevels: DatabaseCompatibilityLevels.Supported(productMajorVersion, compatibilityLevel),
+            ContainmentSupported: containmentSupported,
+            Options: options,
+            Languages: languages,
+            FilestreamEnabled: filestreamEnabled);
+    }
+
+    /// <summary>Maps the <see cref="OptionsServerSql"/> option columns (from ordinal 4) to canonical option values.</summary>
+    private static void ReadOptions(SqlDataReader reader, Dictionary<string, string> options)
+    {
+        var ordinal = 4;
+        string Bool() => ReadBoolean(reader, ordinal++) ? "True" : "False";
+        string Text() => ReadString(reader, ordinal++);
+
+        options[DatabaseOptionIds.AutoClose] = Bool();
+        options[DatabaseOptionIds.AutoCreateIncrementalStatistics] = Bool();
+        options[DatabaseOptionIds.AutoCreateStatistics] = Bool();
+        options[DatabaseOptionIds.AutoShrink] = Bool();
+        options[DatabaseOptionIds.AutoUpdateStatistics] = Bool();
+        options[DatabaseOptionIds.AutoUpdateStatisticsAsync] = Bool();
+        options[DatabaseOptionIds.DefaultFulltextLanguageLcid] = Number();
+        options[DatabaseOptionIds.DefaultLanguage] = Number();
+        options[DatabaseOptionIds.NestedTriggersEnabled] = NullableBool();
+        options[DatabaseOptionIds.TransformNoiseWords] = NullableBool();
+        options[DatabaseOptionIds.TwoDigitYearCutoff] = Number();
+        options[DatabaseOptionIds.CloseCursorOnCommit] = Bool();
+        options[DatabaseOptionIds.DefaultCursor] = Bool();
+        // snapshot_isolation_state: 1 = ON, 3 = transitioning to ON.
+        options[DatabaseOptionIds.AllowSnapshotIsolation] = ReadInt32(reader, ordinal++) is 1 or 3 ? "True" : "False";
+        options[DatabaseOptionIds.AnsiNullDefault] = Bool();
+        options[DatabaseOptionIds.AnsiNullsEnabled] = Bool();
+        options[DatabaseOptionIds.AnsiPaddingEnabled] = Bool();
+        options[DatabaseOptionIds.AnsiWarningsEnabled] = Bool();
+        options[DatabaseOptionIds.ArithmeticAbortEnabled] = Bool();
+        options[DatabaseOptionIds.ConcatenateNullYieldsNull] = Bool();
+        options[DatabaseOptionIds.CrossDatabaseOwnershipChaining] = Bool();
+        options[DatabaseOptionIds.DateCorrelationOptimization] = Bool();
+        options[DatabaseOptionIds.DelayedDurability] = Text();
+        options[DatabaseOptionIds.ReadCommittedSnapshot] = Bool();
+        options[DatabaseOptionIds.NumericRoundAbort] = Bool();
+        options[DatabaseOptionIds.Parameterization] = ReadBoolean(reader, ordinal++) ? "FORCED" : "SIMPLE";
+        options[DatabaseOptionIds.QuotedIdentifiers] = Bool();
+        options[DatabaseOptionIds.RecursiveTriggers] = Bool();
+        options[DatabaseOptionIds.Trustworthy] = Bool();
+        // VarDecimal storage is always enabled since SQL Server 2008 (DLG-004 §4: read-only).
+        options[DatabaseOptionIds.VarDecimalStorageFormat] = "True";
+        options[DatabaseOptionIds.PageVerify] = Text();
+        options[DatabaseOptionIds.TargetRecoveryTime] = Number();
+        options[DatabaseOptionIds.BrokerEnabled] = Bool();
+        options[DatabaseOptionIds.HonorBrokerPriority] = Bool();
+        options[DatabaseOptionIds.ServiceBrokerIdentifier] = Text();
+        options[DatabaseOptionIds.DatabaseReadOnly] = Bool();
+        options[DatabaseOptionIds.DatabaseState] = Text();
+        options[DatabaseOptionIds.EncryptionEnabled] = Bool();
+        options[DatabaseOptionIds.RestrictAccess] = Text();
+
+        string Number()
+        {
+            var value = reader.IsDBNull(ordinal) ? string.Empty : ReadInt32(reader, ordinal).ToString(CultureInfo.InvariantCulture);
+            ordinal++;
+            return value;
+        }
+
+        string NullableBool()
+        {
+            var isNull = reader.IsDBNull(ordinal);
+            var value = ReadBoolean(reader, ordinal++);
+            return isNull ? string.Empty : value ? "True" : "False";
+        }
+    }
+
+    internal static void ReadScopedConfiguration(string name, string? value, string? valueForSecondary, Dictionary<string, string> options)
+    {
+        var (primaryId, secondaryId, numeric) = name.ToUpperInvariant() switch
+        {
+            "LEGACY_CARDINALITY_ESTIMATION" => (DatabaseOptionIds.LegacyCardinalityEstimation, DatabaseOptionIds.LegacyCardinalityEstimationForSecondary, false),
+            "MAXDOP" => (DatabaseOptionIds.MaxDop, DatabaseOptionIds.MaxDopForSecondary, true),
+            "PARAMETER_SNIFFING" => (DatabaseOptionIds.ParameterSniffing, DatabaseOptionIds.ParameterSniffingForSecondary, false),
+            "QUERY_OPTIMIZER_HOTFIXES" => (DatabaseOptionIds.QueryOptimizerFixes, DatabaseOptionIds.QueryOptimizerFixesForSecondary, false),
+            _ => (null, null, false)
+        };
+        if (primaryId is null || secondaryId is null)
+            return;
+
+        options[primaryId] = numeric ? (value ?? "0").Trim() : OnOff(value);
+        // value_for_secondary NULL means the secondary follows the primary.
+        options[secondaryId] = valueForSecondary is null
+            ? "PRIMARY"
+            : numeric ? valueForSecondary.Trim() : OnOff(valueForSecondary);
+
+        static string OnOff(string? raw) =>
+            raw?.Trim().ToUpperInvariant() switch
+            {
+                "1" or "ON" => "ON",
+                "PRIMARY" => "PRIMARY",
+                _ => "OFF"
+            };
     }
 
     public async Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)
