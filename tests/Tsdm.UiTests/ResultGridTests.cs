@@ -482,6 +482,299 @@ public sealed class ResultGridTests : IDisposable
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public void RS001_5_ClickingColumnHeaderSelectsColumnAndCornerSelectsAll()
+    {
+        var (window, grid) = Show(["CustomerId", "Name", "Email"],
+            [["1", "Orlando", "orlando@example.test"], ["2", "Keith", null], ["3", "Donna", "donna@example.test"]]);
+        try
+        {
+            var surface = grid.Surface;
+            var selectionColor = ((ISolidColorBrush)surface.SelectionBackground!).Color;
+
+            // Click column header 1 ("Name"): whole column selected, no sorting, header cell not highlighted.
+            var colHeader = ColumnHeaderPoint(surface, 1);
+            window.MouseDown(colHeader, MouseButton.Left);
+            window.MouseUp(colHeader, MouseButton.Left);
+            Draw(grid);
+
+            Assert.Equal([new GridCellRange(0, 1, 2, 1)], grid.Selection.Ranges);
+            Assert.Equal(["1", "2", "3"], Texts(surface.LastFrameTexts, text => text.Cell is { Row: >= 0, Column: 0 }));
+            Assert.All(surface.LastFrameTexts.Where(text => text.Cell is { Row: >= 0, Column: 1 }), text =>
+            {
+                Assert.True(text.IsSelected);
+                Assert.Equal(selectionColor, Assert.IsAssignableFrom<ISolidColorBrush>(text.Background).Color);
+            });
+            Assert.All(surface.LastFrameTexts.Where(text => text.Cell is { Row: >= 0, Column: not 1 }), text => Assert.False(text.IsSelected));
+            Assert.All(surface.LastFrameTexts.Where(text => text.Cell.Row == -1 || text.Cell.Column == -1), text =>
+            {
+                Assert.False(text.IsSelected);
+                Assert.Null(text.Background);
+            });
+
+            // Click row header 1 (row "2"): whole row selected, row header itself not highlighted.
+            var rowHeader = RowHeaderPoint(surface, 1);
+            window.MouseDown(rowHeader, MouseButton.Left);
+            window.MouseUp(rowHeader, MouseButton.Left);
+            Draw(grid);
+
+            Assert.Equal([new GridCellRange(1, 0, 1, 2)], grid.Selection.Ranges);
+            Assert.All(surface.LastFrameTexts.Where(text => text.Cell is { Row: 1, Column: >= 0 }), text => Assert.True(text.IsSelected));
+            Assert.All(surface.LastFrameTexts.Where(text => text.Cell.Column == -1), text => Assert.False(text.IsSelected));
+
+            // Click top-left corner: every data cell selected.
+            var corner = new Point(5, 5);
+            window.MouseDown(corner, MouseButton.Left);
+            window.MouseUp(corner, MouseButton.Left);
+            Draw(grid);
+
+            Assert.Equal([new GridCellRange(0, 0, 2, 2)], grid.Selection.Ranges);
+            Assert.All(surface.LastFrameTexts.Where(text => text.Cell is { Row: >= 0, Column: >= 0 }), text => Assert.True(text.IsSelected));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void RS001_6_ShiftClickAndCtrlClickBuildRangeAndMultiRangeSelections()
+    {
+        var (window, grid) = Show(["A", "B", "C"],
+            [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["10", "11", "12"]]);
+        try
+        {
+            var surface = grid.Surface;
+            var start = CellPoint(surface, 0, 0);
+            var end = CellPoint(surface, 2, 1);
+
+            // Click (0, 0) then Shift+click (2, 1): rectangular range, anchor keeps the dotted focus rectangle.
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseUp(start, MouseButton.Left);
+            window.MouseDown(end, MouseButton.Left, RawInputModifiers.Shift);
+            window.MouseUp(end, MouseButton.Left, RawInputModifiers.Shift);
+            Draw(grid);
+
+            Assert.Equal([new GridCellRange(0, 0, 2, 1)], grid.Selection.Ranges);
+            Assert.Equal(new GridCell(0, 0), surface.CurrentCell);
+            Assert.Equal(new GridCell(0, 0), surface.LastFrameFocusCell);
+
+            // Ctrl+click (1, 2) and drag to (3, 2): adds a disjoint range without clearing the first range.
+            var ctrlStart = CellPoint(surface, 1, 2);
+            var ctrlEnd = CellPoint(surface, 3, 2);
+            window.MouseDown(ctrlStart, MouseButton.Left, RawInputModifiers.Control);
+            window.MouseMove(ctrlEnd, RawInputModifiers.LeftMouseButton | RawInputModifiers.Control);
+            window.MouseUp(ctrlEnd, MouseButton.Left, RawInputModifiers.Control);
+            Draw(grid);
+
+            Assert.Equal([new GridCellRange(0, 0, 2, 1), new GridCellRange(1, 2, 3, 2)], grid.Selection.Ranges);
+            Assert.Equal(new GridCell(1, 2), surface.LastFrameFocusCell);
+            Assert.True(surface.LastFrameTexts.Single(text => text.Cell == new GridCell(0, 0)).IsSelected);
+            Assert.True(surface.LastFrameTexts.Single(text => text.Cell == new GridCell(2, 1)).IsSelected);
+            Assert.True(surface.LastFrameTexts.Single(text => text.Cell == new GridCell(3, 2)).IsSelected);
+            Assert.False(surface.LastFrameTexts.Single(text => text.Cell == new GridCell(0, 2)).IsSelected);
+            Assert.False(surface.LastFrameTexts.Single(text => text.Cell == new GridCell(3, 0)).IsSelected);
+
+            // Dragging row headers selects a range of rows.
+            window.MouseDown(RowHeaderPoint(surface, 1), MouseButton.Left);
+            window.MouseMove(RowHeaderPoint(surface, 3), RawInputModifiers.LeftMouseButton);
+            window.MouseUp(RowHeaderPoint(surface, 3), MouseButton.Left);
+            Draw(grid);
+
+            Assert.Equal([new GridCellRange(1, 0, 3, 2)], grid.Selection.Ranges);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void RS001_SelectionHighlight_ReplacesNullTintAndMutesWhenUnfocusedInBothThemes(string theme)
+    {
+        var store = ResultRowStore.Create(Paths, 2);
+        store.Append(["1", "Orlando"]);
+        store.Append(["2", null]);
+        var language = Assert.IsType<DesktopApp>(Application.Current).Language;
+        var metadata = new[] { new ResultColumn("id", "int", false), new ResultColumn("note", "nvarchar", true) };
+        var grid = new ResultGrid(language, metadata, store);
+        var other = new TextBox { Name = "OtherFocusTarget", Height = 24 };
+        var host = new DockPanel();
+        DockPanel.SetDock(other, Avalonia.Controls.Dock.Top);
+        host.Children.Add(other);
+        host.Children.Add(grid);
+        var window = new Window
+        {
+            Width = 640,
+            Height = 400,
+            Content = host,
+            RequestedThemeVariant = theme == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light
+        };
+        window.Closed += (_, _) => grid.Dispose();
+        window.Show();
+        grid.Refresh();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        try
+        {
+            var surface = grid.Surface;
+            var focusedColor = Assert.IsAssignableFrom<ISolidColorBrush>(surface.SelectionBackground).Color;
+            var unfocusedColor = Assert.IsAssignableFrom<ISolidColorBrush>(surface.InactiveSelectionBackground).Color;
+            var nullColor = Assert.IsAssignableFrom<ISolidColorBrush>(surface.NullBackground).Color;
+            var cellColor = Assert.IsAssignableFrom<ISolidColorBrush>(surface.CellBackground).Color;
+
+            Assert.NotEqual(focusedColor, cellColor);
+            Assert.NotEqual(focusedColor, nullColor);
+            Assert.NotEqual(unfocusedColor, focusedColor);
+            Assert.NotEqual(unfocusedColor, cellColor);
+            Assert.NotEqual(unfocusedColor, nullColor);
+
+            // Select the NULL cell (1, 1) while focused: selection fill replaces the NULL tint.
+            var nullPoint = surface.TranslatePoint(CellPoint(surface, 1, 1), window)!.Value;
+            window.MouseDown(nullPoint, MouseButton.Left);
+            window.MouseUp(nullPoint, MouseButton.Left);
+            Draw(grid);
+
+            var selectedNull = surface.LastFrameTexts.Single(text => text.Cell == new GridCell(1, 1));
+            Assert.True(selectedNull.IsNull);
+            Assert.True(selectedNull.IsSelected);
+            Assert.Equal(focusedColor, Assert.IsAssignableFrom<ISolidColorBrush>(selectedNull.Background).Color);
+
+            // Move focus away: selection remains visible in the muted unfocused color.
+            other.Focus();
+            Dispatcher.UIThread.RunJobs();
+            Draw(grid);
+
+            var unfocusedNull = surface.LastFrameTexts.Single(text => text.Cell == new GridCell(1, 1));
+            Assert.True(unfocusedNull.IsSelected);
+            Assert.Equal(unfocusedColor, Assert.IsAssignableFrom<ISolidColorBrush>(unfocusedNull.Background).Color);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void RS001_KeyboardSelection_ExtendsRangeFromAnchorAndSupportsCommandScope()
+    {
+        var (window, grid) = Show(["A", "B", "C"],
+            [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]]);
+        try
+        {
+            var surface = grid.Surface;
+            var scope = grid.GetValue(MainWindow.CommandScopeProperty)!;
+            surface.Focus();
+
+            window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+            Assert.Equal(new GridCell(1, 1), surface.CurrentCell);
+
+            // Shift+Down and Shift+Right extend from anchor (1, 1) while keeping the dotted rect at (1, 1).
+            window.KeyPress(Key.Down, RawInputModifiers.Shift, PhysicalKey.ArrowDown, null);
+            window.KeyPress(Key.Right, RawInputModifiers.Shift, PhysicalKey.ArrowRight, null);
+            Draw(grid);
+            Assert.Equal([new GridCellRange(1, 1, 2, 2)], grid.Selection.Ranges);
+            Assert.Equal(new GridCell(1, 1), surface.LastFrameFocusCell);
+
+            // Ctrl+Space selects current column; Shift+Space selects current row; Ctrl+A selects all.
+            window.KeyPress(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, null);
+            Assert.Equal([new GridCellRange(0, 1, 2, 1)], grid.Selection.Ranges);
+            Assert.Equal(new GridCell(1, 1), surface.CurrentCell);
+
+            window.KeyPress(Key.Space, RawInputModifiers.Shift, PhysicalKey.Space, null);
+            Assert.Equal([new GridCellRange(1, 0, 1, 2)], grid.Selection.Ranges);
+            Assert.Equal(new GridCell(1, 1), surface.CurrentCell);
+
+            window.KeyPress(Key.A, RawInputModifiers.Control, PhysicalKey.A, null);
+            Assert.Equal([new GridCellRange(0, 0, 2, 2)], grid.Selection.Ranges);
+
+            // CommandScope handlers mirror the keyboard gestures.
+            var commands = new CommandRegistry();
+            commands.SetContext(scope, null);
+            commands["GridMoveFirstCell"].Execute(null);
+            commands["GridSelectDown"].Execute(null);
+            commands["GridSelectRight"].Execute(null);
+            Assert.Equal([new GridCellRange(0, 0, 1, 1)], grid.Selection.Ranges);
+            Assert.Equal(new GridCell(0, 0), surface.CurrentCell);
+
+            commands["GridSelectColumn"].Execute(null);
+            Assert.Equal([new GridCellRange(0, 0, 2, 0)], grid.Selection.Ranges);
+            commands["GridSelectRow"].Execute(null);
+            Assert.Equal([new GridCellRange(0, 0, 0, 2)], grid.Selection.Ranges);
+            commands["SelectAll"].Execute(null);
+            Assert.Equal([new GridCellRange(0, 0, 2, 2)], grid.Selection.Ranges);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void RS001_StreamingRowsAndLargeSelection_ReadOnlyVisibleRowsPerFrame()
+    {
+        const int InitialRows = 50;
+        const int StreamedRows = 100_000;
+        var store = ResultRowStore.Create(Paths, 2);
+        for (int i = 1; i <= InitialRows; i++)
+            store.Append([i.ToString(CultureInfo.InvariantCulture), "row " + i]);
+        var (window, grid) = Show(["id", "label"], store);
+        try
+        {
+            var surface = grid.Surface;
+            window.MouseDown(ColumnHeaderPoint(surface, 1), MouseButton.Left);
+            window.MouseUp(ColumnHeaderPoint(surface, 1), MouseButton.Left);
+            Assert.Equal([new GridCellRange(0, 1, InitialRows - 1, 1)], grid.Selection.Ranges);
+
+            for (int i = InitialRows + 1; i <= StreamedRows; i++)
+                store.Append([i.ToString(CultureInfo.InvariantCulture), "row " + i]);
+            grid.Refresh();
+            Draw(grid);
+
+            int visible = surface.Layout.VisibleRows(surface.Bounds.Height);
+            Assert.Equal([new GridCellRange(0, 1, StreamedRows - 1, 1)], grid.Selection.Ranges);
+            Assert.True(grid.Selection.IsSelected(StreamedRows - 1, 1));
+            Assert.InRange(surface.RowsReadLastFrame, 1, visible);
+
+            // Corner select-all on 100,000 rows also reads only visible rows per frame.
+            window.MouseDown(new Point(5, 5), MouseButton.Left);
+            window.MouseUp(new Point(5, 5), MouseButton.Left);
+            Draw(grid);
+            Assert.Equal([new GridCellRange(0, 0, StreamedRows - 1, 1)], grid.Selection.Ranges);
+            Assert.InRange(surface.RowsReadLastFrame, 1, visible);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void RS001_10_DragOrModifiedClickOnXmlCell_SelectsWithoutOpeningLink()
+    {
+        var (window, grid) = Show(["id", "Profile"], ["int", "xml"], [["1", "<a />"], ["2", "<b />"]]);
+        try
+        {
+            var opened = new List<CellLinkRequest>();
+            grid.LinkActivated += (_, request) => opened.Add(request);
+            var surface = grid.Surface;
+            var linkCell = CellPoint(surface, 0, 1);
+            var nextCell = CellPoint(surface, 1, 1);
+
+            // Ctrl+click selects the link cell without opening it.
+            window.MouseDown(linkCell, MouseButton.Left, RawInputModifiers.Control);
+            window.MouseUp(linkCell, MouseButton.Left, RawInputModifiers.Control);
+            Assert.Empty(opened);
+            Assert.True(grid.Selection.IsSelected(0, 1));
+
+            // Dragging off the link cell and back before releasing does not open the link.
+            window.MouseDown(linkCell, MouseButton.Left);
+            window.MouseMove(nextCell, RawInputModifiers.LeftMouseButton);
+            window.MouseMove(linkCell, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(linkCell, MouseButton.Left);
+            Assert.Empty(opened);
+        }
+        finally { window.Close(); }
+    }
+
+    private static Point CellPoint(ResultGridSurface surface, int row, int column) =>
+        new(surface.Layout.RowHeaderWidth + surface.Layout.ColumnLeft(column) - surface.HorizontalOffset + 5,
+            surface.Layout.RowHeight * (row - surface.FirstRow + 1) + 5);
+
+    private static Point ColumnHeaderPoint(ResultGridSurface surface, int column) =>
+        new(surface.Layout.RowHeaderWidth + surface.Layout.ColumnLeft(column) - surface.HorizontalOffset + 10, 5);
+
+    private static Point RowHeaderPoint(ResultGridSurface surface, int row) =>
+        new(5, surface.Layout.RowHeight * (row - surface.FirstRow + 1) + 5);
+
     private AppPaths Paths => new(_cache.FullName, _cache.FullName, _cache.FullName, _cache.FullName);
 
     private (Window Window, ResultGrid Grid) Show(string[] columns, string?[][] rows, ThemeVariant? theme = null)

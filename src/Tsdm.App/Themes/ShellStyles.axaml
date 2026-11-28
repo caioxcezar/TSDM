@@ -106,6 +106,8 @@
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     <Setter Property="CellBackground" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="NullBackground" Value="{DynamicResource NullCellBrush}" />
+    <Setter Property="SelectionBackground" Value="{DynamicResource GridSelectionBrush}" />
+    <Setter Property="InactiveSelectionBackground" Value="{DynamicResource GridInactiveSelectionBrush}" />
     <Setter Property="HeaderBackground" Value="{DynamicResource HeaderBrush}" />
     <Setter Property="EmptyBackground" Value="{DynamicResource ShellBrush}" />
     <Setter Property="GridLineBrush" Value="{DynamicResource BorderBrush}" />
