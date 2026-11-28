@@ -295,6 +295,8 @@ public class KeyBindingsTests
         { "Ctrl+Shift+End", "GridSelectLastCell", KeyBindingScopes.ResultsGrid },
         { "Shift+PageUp", "GridSelectPageUp", KeyBindingScopes.ResultsGrid },
         { "Shift+PageDown", "GridSelectPageDown", KeyBindingScopes.ResultsGrid },
+        { "Ctrl+Space", "GridSelectColumn", KeyBindingScopes.ResultsGrid },
+        { "Shift+Space", "GridSelectRow", KeyBindingScopes.ResultsGrid },
         { "Ctrl+PageDown", "NextResultTab", KeyBindingScopes.ResultsGrid },
         { "Ctrl+PageUp", "PreviousResultTab", KeyBindingScopes.ResultsGrid },
 

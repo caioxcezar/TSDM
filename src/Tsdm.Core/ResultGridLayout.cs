@@ -150,6 +150,28 @@ public sealed class ResultGridLayout
         return new GridCell(row, column);
     }
 
+    /// <summary>Row index for a drag point, clamped to <c>[0, rowCount - 1]</c>.</summary>
+    public int ClampedRowAt(double y, int firstRow, int rowCount)
+    {
+        if (rowCount <= 0)
+            return -1;
+        int row = firstRow + (int)Math.Floor((y - RowHeight) / RowHeight);
+        return Math.Clamp(row, 0, rowCount - 1);
+    }
+
+    /// <summary>Column index for a drag point, clamped to <c>[0, ColumnCount - 1]</c>.</summary>
+    public int ClampedColumnAt(double x, double horizontalOffset)
+    {
+        if (ColumnCount <= 0)
+            return -1;
+        double contentX = x - RowHeaderWidth + horizontalOffset;
+        if (contentX <= 0)
+            return 0;
+        if (contentX >= ColumnsWidth)
+            return ColumnCount - 1;
+        return ColumnAt(contentX);
+    }
+
     /// <summary>Column whose visible right edge is within the header's resize target.</summary>
     public int ResizeColumnAt(double x, double horizontalOffset, double viewportWidth)
     {

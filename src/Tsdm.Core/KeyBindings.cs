@@ -733,6 +733,8 @@ public static class DefaultKeyBindings
         Bind("GridSelectLastCell", "Ctrl+Shift+End", KeyBindingScopes.ResultsGrid);
         Bind("GridSelectPageUp", "Shift+PageUp", KeyBindingScopes.ResultsGrid);
         Bind("GridSelectPageDown", "Shift+PageDown", KeyBindingScopes.ResultsGrid);
+        Bind("GridSelectColumn", "Ctrl+Space", KeyBindingScopes.ResultsGrid);
+        Bind("GridSelectRow", "Shift+Space", KeyBindingScopes.ResultsGrid);
         Bind("NextResultTab", "Ctrl+PageDown", KeyBindingScopes.ResultsGrid);
         Bind("PreviousResultTab", "Ctrl+PageUp", KeyBindingScopes.ResultsGrid);
 
