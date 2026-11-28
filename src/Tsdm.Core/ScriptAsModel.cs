@@ -229,7 +229,8 @@ public static class ScriptAsMenuBuilder
             SchemaName: node.SchemaName,
             ParentSchemaName: parentSchema,
             ParentObjectName: parentObject,
-            IsSystemObject: isSystemObject);
+            IsSystemObject: isSystemObject,
+            IsIndexStatistic: mapped.Value == ScriptAsObjectType.Statistics && node.IsIndexStatistic);
     }
 
     public static ScriptAsMenu? BuildMenu(ObjectExplorerNode node) =>
@@ -317,7 +318,7 @@ public static class ScriptAsMenuBuilder
         ScriptAsObjectType.Index => "Index",
         ScriptAsObjectType.Key => "Key",
         ScriptAsObjectType.Constraint => "Constraint",
-        ScriptAsObjectType.Statistics => "Statistics",
+        ScriptAsObjectType.Statistics => "Statistic",
         ScriptAsObjectType.Synonym => "Synonym",
         ScriptAsObjectType.Sequence => "Sequence",
         ScriptAsObjectType.Type => "Type",

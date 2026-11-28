@@ -33,7 +33,8 @@ public sealed record IndexCatalogEntry(
 
 public sealed record StatisticsCatalogEntry(
     string Name,
-    int StatsId);
+    int StatsId,
+    bool IsIndexStatistic = false);
 
 public static class ObjectExplorerTableChildren
 {
@@ -93,7 +94,8 @@ public static class ObjectExplorerTableChildren
                 Kind: ObjectExplorerNodeKind.Statistics,
                 DatabaseName: databaseName,
                 SchemaName: schemaName,
-                ObjectName: stat.Name));
+                ObjectName: stat.Name,
+                IsIndexStatistic: stat.IsIndexStatistic));
     }
 
     private static ObjectExplorerNodeDescriptor CreateTrigger(

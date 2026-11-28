@@ -62,7 +62,8 @@ public sealed record ObjectExplorerNodeDescriptor(
     string? LabelFormatArgument = null,
     string? DefaultLabelFormat = null,
     string? SecondLabelFormatArgument = null,
-    bool IsFixedRole = false);
+    bool IsFixedRole = false,
+    bool IsIndexStatistic = false);
 
 /// <summary>Metadata connection owned by one Object Explorer server root.</summary>
 public interface IObjectExplorerConnection : IAsyncDisposable
@@ -179,7 +180,8 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         string? labelFormatArgument = null,
         string? defaultLabelFormat = null,
         string? secondLabelFormatArgument = null,
-        bool isFixedRole = false)
+        bool isFixedRole = false,
+        bool isIndexStatistic = false)
     {
         _owner = owner;
         Parent = parent;
@@ -193,6 +195,7 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         SecondLabelFormatArgument = secondLabelFormatArgument;
         DefaultLabelFormat = defaultLabelFormat;
         IsFixedRole = isFixedRole;
+        IsIndexStatistic = isIndexStatistic;
         HasLazyChildren = hasLazyChildren;
         SupportsFiltering = supportsFiltering;
         _isExpanded = isExpanded;
@@ -237,6 +240,9 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
     public int? ObjectId { get; }
 
     public bool IsFixedRole { get; }
+
+    /// <summary>True for a statistics node that belongs to an index (OE-004 §6.6: Script and Delete disabled).</summary>
+    public bool IsIndexStatistic { get; }
 
     public ObservableCollection<ObjectExplorerNode> Children { get; } = [];
 
@@ -1104,7 +1110,8 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             labelFormatArgument: descriptor.LabelFormatArgument,
             defaultLabelFormat: descriptor.DefaultLabelFormat,
             secondLabelFormatArgument: descriptor.SecondLabelFormatArgument,
-            isFixedRole: descriptor.IsFixedRole);
+            isFixedRole: descriptor.IsFixedRole,
+            isIndexStatistic: descriptor.IsIndexStatistic);
 
         if (descriptor.StaticChildren != null)
         {
