@@ -198,6 +198,7 @@ public static class ObjectExplorerTableChildren
             string.Format(System.Globalization.CultureInfo.InvariantCulture, format, column.Name, type),
             kind,
             LabelKey: column.IsNullable ? "ObjectExplorerNullableColumn" : "ObjectExplorerRequiredColumn",
+            ObjectName: column.Name,
             LabelFormatArgument: column.Name,
             DefaultLabelFormat: format,
             SecondLabelFormatArgument: type);

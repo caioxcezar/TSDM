@@ -227,8 +227,15 @@ public sealed class ObjectExplorerSession : IServerSession
                    WHERE fk.parent_object_id = c.object_id AND fk.parent_column_id = c.column_id
                ) THEN 1 ELSE 0 END AS bit),
                c.is_computed
-        FROM sys.columns AS c
+        FROM sys.all_columns AS c
         JOIN sys.types AS t ON t.user_type_id = c.user_type_id
+        WHERE c.object_id = @id
+        ORDER BY c.column_id;
+        """;
+
+    private const string SelectColumnNamesSql = """
+        SELECT c.name
+        FROM sys.all_columns AS c
         WHERE c.object_id = @id
         ORDER BY c.column_id;
         """;
@@ -516,6 +523,25 @@ public sealed class ObjectExplorerSession : IServerSession
         return facts;
     }
 
+    /// <summary>Loads ordered column names for a table or view node without mutating tree expansion (OE-007 §9).</summary>
+    public async Task<IReadOnlyList<string>> LoadColumnNamesAsync(
+        ObjectExplorerNode node,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (string.IsNullOrWhiteSpace(node.DatabaseName) || node.ObjectId is not { } objectId)
+            return [];
+
+        return await ReadDatabaseScopedEntriesAsync(
+            node.DatabaseName,
+            SelectColumnNamesSql,
+            reader => reader.GetString(0),
+            cancellationToken,
+            objectId).ConfigureAwait(false);
+    }
+
     public Task LoadChildrenAsync(
         ObjectExplorerNode node,
         Action<ObjectExplorerNodeDescriptor> onChild,
@@ -601,7 +627,7 @@ public sealed class ObjectExplorerSession : IServerSession
                 ObjectExplorerTablesAndViews.CreateViewChildFolders,
                 onChild,
                 cancellationToken),
-            ObjectExplorerFolderKind.Columns when node.Parent?.FolderKind == ObjectExplorerFolderKind.Table =>
+            ObjectExplorerFolderKind.Columns when node.Parent?.FolderKind is ObjectExplorerFolderKind.Table or ObjectExplorerFolderKind.View =>
                 LoadObjectGroupAsync(node, ColumnsSql, ReadColumnEntry, ObjectExplorerTableChildren.CreateColumns,
                     onChild, cancellationToken),
             ObjectExplorerFolderKind.Keys =>

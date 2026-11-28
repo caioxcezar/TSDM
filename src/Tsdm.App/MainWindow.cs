@@ -249,7 +249,6 @@ public sealed class MainWindow : Window
         Commands.Global.Register("NodeProperties", OpenNodePropertiesDialog, CanOpenNodeProperties);
         Commands.Global.Register("DeleteObject", OpenDeleteObjectDialogForSelectedNode, CanDeleteSelectedNode);
         Commands.Global.Register("ViewDependencies", OpenViewDependenciesForSelectedNode, CanViewDependenciesForSelectedNode);
-        Commands.Global.Register("SelectTopRows", () => _ = SelectTopRowsForSelectedNodeAsync(), CanSelectTopRows);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", () => _ = RequestCloseAsync());
@@ -509,7 +508,7 @@ public sealed class MainWindow : Window
             }, RoutingStrategies.Tunnel);
         }
 
-        void OpenQuery(IQuerySession? session, IStorageFile? file = null, DecodedTextFile? decoded = null,
+        QueryDocument OpenQuery(IQuerySession? session, IStorageFile? file = null, DecodedTextFile? decoded = null,
             string? initialText = null)
         {
             var number = file == null ? ++queryNumber : 0;
@@ -560,6 +559,8 @@ public sealed class MainWindow : Window
                 editor.Loaded -= FocusEditor;
                 editor.TextArea.Focus();
             }
+
+            return queryDoc;
         }
 
         // RS-001 §5 Hyperlink cell: the complete value in a new document tab.
@@ -827,6 +828,7 @@ public sealed class MainWindow : Window
             OpenQuery(session, initialText: sql);
         };
         factory.ScriptRequested = ExecuteScriptAsAsync;
+        Commands.Global.Register("SelectTopRows", () => _ = SelectTopRowsForSelectedNodeAsync(), CanSelectTopRows);
         Commands.Global.Register("ModifyObject", () => _ = ModifySelectedObjectAsync(), CanModifySelectedObject);
         RegisterNewObjectTemplateCommand("NewStoredProcedure");
         RegisterNewObjectTemplateCommand("NewInlineTableValuedFunction");
@@ -2189,18 +2191,39 @@ public sealed class MainWindow : Window
             return null;
         }
 
+        // OE-007 §4, §7, §9: opens a new connected editor on the object's server and database,
+        // inserts the generated SELECT script (unsaved, not marked modified), and executes it at once.
         async Task SelectTopRowsForSelectedNodeAsync()
         {
-            if (Explorer.SelectedNode is not { FolderKind: ObjectExplorerFolderKind.Table or ObjectExplorerFolderKind.View, ObjectName: { Length: > 0 } } node)
+            if (documents == null
+                || Explorer.SelectedNode is not { FolderKind: ObjectExplorerFolderKind.Table or ObjectExplorerFolderKind.View, ObjectName: { Length: > 0 } } node)
                 return;
 
-            var columns = node.Children
-                .FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Columns)?
-                .Children
-                .Select(column => column.ObjectName)
-                .Where(name => !string.IsNullOrWhiteSpace(name))
-                .Cast<string>()
-                .ToArray();
+            IReadOnlyList<string>? columns = null;
+            var connection = node.ServerRoot.Connection;
+            if (connection != null)
+            {
+                try
+                {
+                    columns = await connection.LoadColumnNamesAsync(node, CancellationToken.None);
+                }
+                catch (Exception error) when (error is DbException or CertificateValidationException
+                    or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException)
+                {
+                    // Fall back to any cached column nodes or wildcard so SQL Server reports object errors in Messages.
+                }
+            }
+
+            if (columns is not { Count: > 0 })
+            {
+                columns = node.Children
+                    .FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Columns)?
+                    .Children
+                    .Select(column => !string.IsNullOrWhiteSpace(column.ObjectName) ? column.ObjectName : column.NodeKey)
+                    .Where(name => !string.IsNullOrWhiteSpace(name))
+                    .Cast<string>()
+                    .ToArray();
+            }
 
             var rowLimit = optionsSettings.Get(SettingsStore.ObjectExplorerSelectTopRows);
             var sql = ObjectExplorerCommands.BuildSelectTopScript(
@@ -2210,8 +2233,34 @@ public sealed class MainWindow : Window
                 columns,
                 rowLimit);
 
-            if (_openScriptQuery != null)
-                await _openScriptQuery(sql, null);
+            IQuerySession? session = null;
+            if (!OpenDisconnectedNewQuery)
+            {
+                try
+                {
+                    if (connection is IServerSession serverSession)
+                    {
+                        session = !string.IsNullOrEmpty(node.DatabaseName)
+                            ? await serverSession.OpenQuerySessionAsync(node.DatabaseName, CancellationToken.None)
+                            : await serverSession.OpenQuerySessionAsync(CancellationToken.None);
+                    }
+                    else if (ServerConnection != null)
+                    {
+                        session = await ServerConnection(CancellationToken.None);
+                    }
+                }
+                catch (Exception error) when (error is DbException or CertificateValidationException
+                    or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException)
+                {
+                    await new ErrorDialog(language["NewQuery"], language["NewQueryConnectError"],
+                        OperationErrors.Capture(error)).ShowDialog(this);
+                    return;
+                }
+            }
+
+            var queryDoc = OpenQuery(session, initialText: sql);
+            if (session != null)
+                await queryDoc.ExecuteAsync();
         }
 
         async Task ExecuteScriptAsAsync(

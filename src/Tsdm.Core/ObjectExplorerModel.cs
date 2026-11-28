@@ -81,6 +81,29 @@ public interface IObjectExplorerConnection : IAsyncDisposable
         Action<ObjectExplorerNodeDescriptor> onChild,
         CancellationToken cancellationToken = default) =>
         Task.CompletedTask;
+
+    /// <summary>Loads ordered column names for a table or view node without mutating tree expansion (OE-007 §9).</summary>
+    async Task<IReadOnlyList<string>> LoadColumnNamesAsync(
+        ObjectExplorerNode node,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        var probe = ObjectExplorerNode.CreateColumnsProbe(node);
+        var columns = new List<string>();
+        await LoadChildrenAsync(
+            probe,
+            descriptor =>
+            {
+                var name = !string.IsNullOrWhiteSpace(descriptor.ObjectName)
+                    ? descriptor.ObjectName
+                    : descriptor.Key;
+                if (!string.IsNullOrWhiteSpace(name))
+                    columns.Add(name);
+            },
+            cancellationToken).ConfigureAwait(false);
+        return columns;
+    }
 }
 
 public enum ObjectExplorerFolderKind
@@ -205,6 +228,26 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         ObjectId = objectId;
         _isBelowMinimumSupportedVersion = connection?.Facts.IsBelowMinimumSupportedVersion == true;
         Children.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowExpander));
+    }
+
+    internal static ObjectExplorerNode CreateColumnsProbe(ObjectExplorerNode parent)
+    {
+        ArgumentNullException.ThrowIfNull(parent);
+
+        return new ObjectExplorerNode(
+            owner: null,
+            parent: parent,
+            connection: null,
+            kind: ObjectExplorerNodeKind.Folder,
+            folderKind: ObjectExplorerFolderKind.Columns,
+            nodeKey: "Folder:Columns",
+            text: "Columns",
+            labelKey: "ObjectExplorerColumns",
+            hasLazyChildren: true,
+            databaseName: parent.DatabaseName,
+            schemaName: parent.SchemaName,
+            objectName: parent.ObjectName,
+            objectId: parent.ObjectId);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
