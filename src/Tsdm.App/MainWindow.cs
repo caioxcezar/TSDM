@@ -100,12 +100,15 @@ public sealed class MainWindow : Window
 
     internal Func<ObjectExplorerNode, string, CancellationToken, Task<TaskDialogSession<IDatabasePropertiesSession>>>? OpenDatabasePropertiesSession { get; set; }
 
+    internal Func<ObjectExplorerNode, string, string, string, CancellationToken, Task<TaskDialogSession<ITablePropertiesSession>>>? OpenTablePropertiesSession { get; set; }
+
     internal Func<ObjectExplorerNode, string, IGenerateScriptsObjectCatalog>? CreateGenerateScriptsCatalog { get; set; }
 
     internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<IDeleteObjectSession>>>? OpenDeleteObjectSession { get; set; }
 
     private readonly Dictionary<ObjectExplorerNode, Window> _openServerPropertiesDialogs = [];
     private readonly Dictionary<ObjectExplorerNode, Window> _openDatabasePropertiesDialogs = [];
+    private readonly Dictionary<ObjectExplorerNode, Window> _openTablePropertiesDialogs = [];
 
     internal Func<FilterSettingsDialog, Task<ObjectExplorerFolderFilter?>>? ShowFilterSettingsDialog { get; set; }
 
@@ -2060,6 +2063,62 @@ public sealed class MainWindow : Window
 
                     _openDatabasePropertiesDialogs[node] = dialog;
                     dialog.Closed += (_, _) => _openDatabasePropertiesDialogs.Remove(node);
+                    dialog.Show(this);
+                    return;
+                }
+            }
+
+            if (TablePropertiesModel.IsTableNode(node.Kind) &&
+                node.ServerRoot.Connection is { } tableServerConnection)
+            {
+                string? databaseName = null;
+                for (var current = node; current is not null; current = current.Parent)
+                {
+                    if (!string.IsNullOrWhiteSpace(current.DatabaseName))
+                    {
+                        databaseName = current.DatabaseName;
+                        break;
+                    }
+                }
+
+                var tableName = !string.IsNullOrWhiteSpace(node.ObjectName) ? node.ObjectName : node.BaseText;
+                var schemaName = !string.IsNullOrWhiteSpace(node.SchemaName) ? node.SchemaName : "dbo";
+                if (!string.IsNullOrWhiteSpace(databaseName) && !string.IsNullOrWhiteSpace(tableName))
+                {
+                    if (_openTablePropertiesDialogs.TryGetValue(node, out var existingTable) && existingTable.IsVisible)
+                    {
+                        existingTable.Activate();
+                        return;
+                    }
+
+                    var serverRoot = node.ServerRoot;
+                    var facts = tableServerConnection.Facts;
+                    var serverName = !string.IsNullOrWhiteSpace(facts.Server) ? facts.Server : serverRoot.BaseText;
+                    var dialog = TablePropertiesDialog.Create(
+                        language,
+                        serverName,
+                        facts.Login,
+                        tableName,
+                        openSession: token =>
+                        {
+                            if (OpenTablePropertiesSession is { } customOpen)
+                                return customOpen(node, databaseName, schemaName, tableName, token);
+                            if (tableServerConnection is IServerSession serverSession)
+                                return serverSession.OpenTablePropertiesSessionAsync(databaseName, schemaName, tableName, token);
+                            throw new NotSupportedException(language["NewQueryConnectError"]);
+                        },
+                        optionsSettings);
+
+                    dialog.OpenScriptInQueryWindow = async (sql, token) =>
+                    {
+                        IQuerySession? session = null;
+                        if (tableServerConnection is IServerSession serverSession)
+                            session = await serverSession.OpenQuerySessionAsync(databaseName, token);
+                        await OpenScriptQueryAsync(sql, session);
+                    };
+
+                    _openTablePropertiesDialogs[node] = dialog;
+                    dialog.Closed += (_, _) => _openTablePropertiesDialogs.Remove(node);
                     dialog.Show(this);
                     return;
                 }

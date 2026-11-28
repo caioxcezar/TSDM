@@ -7478,4 +7478,288 @@
     <value>Restricted</value>
     <comment>Drop-down value in the property grid on the Database Properties Options page (DLG-004 §4).</comment>
   </data>
+  <data name="TablePropertiesTitleFormat" xml:space="preserve">
+    <value>Table Properties - {0}</value>
+    <comment>Window title of the Table Properties task dialog (DLG-006 §4). {0} is the table name without schema.</comment>
+  </data>
+  <data name="TablePropertiesPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>General page title in the Table Properties task dialog (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesPagePermissions" xml:space="preserve">
+    <value>Permissions</value>
+    <comment>Permissions page title in the Table Properties task dialog (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesPageChangeTracking" xml:space="preserve">
+    <value>Change Tracking</value>
+    <comment>Change Tracking page title in the Table Properties task dialog (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesPageStorage" xml:space="preserve">
+    <value>Storage</value>
+    <comment>Storage page title in the Table Properties task dialog (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesPageExtendedProperties" xml:space="preserve">
+    <value>Extended Properties</value>
+    <comment>Extended Properties page title in the Table Properties task dialog (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesPermissionsPlaceholder" xml:space="preserve">
+    <value>Table permissions management is not yet available.</value>
+    <comment>Placeholder message on the Permissions page of Table Properties (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesChangeTrackingPlaceholder" xml:space="preserve">
+    <value>Table change tracking configuration is not yet available.</value>
+    <comment>Placeholder message on the Change Tracking page of Table Properties (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesExtendedPropertiesPlaceholder" xml:space="preserve">
+    <value>Table extended properties management is not yet available.</value>
+    <comment>Placeholder message on the Extended Properties page of Table Properties (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesCategoryConnection" xml:space="preserve">
+    <value>Current connection parameters</value>
+    <comment>Category header on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesCategoryDescription" xml:space="preserve">
+    <value>Description</value>
+    <comment>Category header on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesCategoryOptions" xml:space="preserve">
+    <value>Options</value>
+    <comment>Category header on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesCategoryReplication" xml:space="preserve">
+    <value>Replication</value>
+    <comment>Category header on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesCategoryCompression" xml:space="preserve">
+    <value>Compression</value>
+    <comment>Category header on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesCategoryFilegroup" xml:space="preserve">
+    <value>Filegroup</value>
+    <comment>Category header on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesCategoryGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Category header on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesCategoryPartitioning" xml:space="preserve">
+    <value>Partitioning</value>
+    <comment>Category header on the Table Properties Storage page for partitioned tables (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Property label on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralDatabaseDescription" xml:space="preserve">
+    <value>The name of the database that contains this table.</value>
+    <comment>Property description on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralServer" xml:space="preserve">
+    <value>Server</value>
+    <comment>Property label on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralServerDescription" xml:space="preserve">
+    <value>The name of the server instance.</value>
+    <comment>Property description on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralUser" xml:space="preserve">
+    <value>User</value>
+    <comment>Property label on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralUserDescription" xml:space="preserve">
+    <value>The current connection login name.</value>
+    <comment>Property description on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralCreatedDate" xml:space="preserve">
+    <value>Created date</value>
+    <comment>Property label on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralCreatedDateDescription" xml:space="preserve">
+    <value>The date and time when the table was created.</value>
+    <comment>Property description on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Property label on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralNameDescription" xml:space="preserve">
+    <value>The name of the table.</value>
+    <comment>Property description on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralSchema" xml:space="preserve">
+    <value>Schema</value>
+    <comment>Property label on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralSchemaDescription" xml:space="preserve">
+    <value>The schema that owns this table.</value>
+    <comment>Property description on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralSystemObject" xml:space="preserve">
+    <value>System object</value>
+    <comment>Property label on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralSystemObjectDescription" xml:space="preserve">
+    <value>Indicates whether this table is a system object.</value>
+    <comment>Property description on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralAnsiNulls" xml:space="preserve">
+    <value>ANSI NULLs</value>
+    <comment>Property label on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralAnsiNullsDescription" xml:space="preserve">
+    <value>Indicates whether the table was created with ANSI_NULLS ON.</value>
+    <comment>Property description on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralQuotedIdentifier" xml:space="preserve">
+    <value>Quoted identifier</value>
+    <comment>Property label on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralQuotedIdentifierDescription" xml:space="preserve">
+    <value>Indicates whether the table was created with QUOTED_IDENTIFIER ON.</value>
+    <comment>Property description on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralLockEscalation" xml:space="preserve">
+    <value>Lock Escalation</value>
+    <comment>Editable property label on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralLockEscalationDescription" xml:space="preserve">
+    <value>Specifies the allowed method of lock escalation for the table (TABLE, AUTO, or DISABLE).</value>
+    <comment>Editable property description on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralIsReplicated" xml:space="preserve">
+    <value>Table is replicated</value>
+    <comment>Property label on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesGeneralIsReplicatedDescription" xml:space="preserve">
+    <value>Indicates whether the table is published for replication.</value>
+    <comment>Property description on the Table Properties General page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageCompressionType" xml:space="preserve">
+    <value>Compression type</value>
+    <comment>Property label on the Table Properties Storage page for non-partitioned tables (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageCompressionTypeDescription" xml:space="preserve">
+    <value>The data compression type used by this table.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStoragePartitionsPageCompression" xml:space="preserve">
+    <value>Partitions using page compression</value>
+    <comment>Property label on the Table Properties Storage page for partitioned tables (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStoragePartitionsPageCompressionDescription" xml:space="preserve">
+    <value>Partition numbers using page compression.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStoragePartitionsNotCompressed" xml:space="preserve">
+    <value>Partitions not compressed</value>
+    <comment>Property label on the Table Properties Storage page for partitioned tables (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStoragePartitionsNotCompressedDescription" xml:space="preserve">
+    <value>Partition numbers without data compression.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStoragePartitionsRowCompression" xml:space="preserve">
+    <value>Partitions using row compression</value>
+    <comment>Property label on the Table Properties Storage page for partitioned tables (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStoragePartitionsRowCompressionDescription" xml:space="preserve">
+    <value>Partition numbers using row compression.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageTextFilegroup" xml:space="preserve">
+    <value>Text filegroup</value>
+    <comment>Property label on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageTextFilegroupDescription" xml:space="preserve">
+    <value>The filegroup that stores large object (LOB) data for this table.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageFilegroup" xml:space="preserve">
+    <value>Filegroup</value>
+    <comment>Property label on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageFilegroupDescription" xml:space="preserve">
+    <value>The filegroup in which the table is stored.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageIsPartitioned" xml:space="preserve">
+    <value>Table is partitioned</value>
+    <comment>Property label on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageIsPartitionedDescription" xml:space="preserve">
+    <value>Indicates whether the table is partitioned across a partition scheme.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageFilestreamFilegroup" xml:space="preserve">
+    <value>Filestream filegroup</value>
+    <comment>Property label on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageFilestreamFilegroupDescription" xml:space="preserve">
+    <value>The FILESTREAM filegroup used by this table.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageVardecimalEnabled" xml:space="preserve">
+    <value>Vardecimal storage format is enabled</value>
+    <comment>Property label on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageVardecimalEnabledDescription" xml:space="preserve">
+    <value>Indicates whether the vardecimal storage format is enabled for this table.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageIndexSpace" xml:space="preserve">
+    <value>Index space</value>
+    <comment>Property label on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageIndexSpaceDescription" xml:space="preserve">
+    <value>The total space in megabytes used by indexes on this table.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageRowCount" xml:space="preserve">
+    <value>Row count</value>
+    <comment>Property label on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageRowCountDescription" xml:space="preserve">
+    <value>The approximate number of rows in this table.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageDataSpace" xml:space="preserve">
+    <value>Data space</value>
+    <comment>Property label on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageDataSpaceDescription" xml:space="preserve">
+    <value>The total space in megabytes used by data pages in this table.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStoragePartitionColumn" xml:space="preserve">
+    <value>Partition column</value>
+    <comment>Property label on the Table Properties Storage page for partitioned tables (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStoragePartitionColumnDescription" xml:space="preserve">
+    <value>The column on which the table is partitioned.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStoragePartitionScheme" xml:space="preserve">
+    <value>Partition scheme</value>
+    <comment>Property label on the Table Properties Storage page for partitioned tables (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStoragePartitionSchemeDescription" xml:space="preserve">
+    <value>The partition scheme used by this table.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageNumberOfPartitions" xml:space="preserve">
+    <value>Number of partitions</value>
+    <comment>Property label on the Table Properties Storage page for partitioned tables (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageNumberOfPartitionsDescription" xml:space="preserve">
+    <value>The number of partitions in this table.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageFilestreamPartitionScheme" xml:space="preserve">
+    <value>FILESTREAM partition scheme</value>
+    <comment>Property label on the Table Properties Storage page for partitioned tables (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesStorageFilestreamPartitionSchemeDescription" xml:space="preserve">
+    <value>The FILESTREAM partition scheme used by this table.</value>
+    <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
+  </data>
 </root>
