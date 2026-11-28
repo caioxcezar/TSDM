@@ -157,4 +157,94 @@ public class LoginIntegrationTests
                 CancellationToken.None);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG007_6_8_AlterServerRolesAndStatusAndReflectDisabledBadgeInExplorer(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var cleanup = await explorer.OpenQuerySessionAsync(token);
+        var loginName = $"tsdm_login_{Guid.NewGuid():N}";
+
+        try
+        {
+            var createSession = await explorer.OpenLoginSessionAsync(null, token);
+            await using (var session = createSession.Connection)
+            {
+                var created = new LoginModel
+                {
+                    LoginName = loginName,
+                    Password = "Tsdm!Login#2026x",
+                    ConfirmPassword = "Tsdm!Login#2026x"
+                };
+                created.ApplyCatalog(await session.LoadCatalogAsync(token));
+                created.MustChange = false;
+                await session.ApplyAsync(created.BuildStatements(), token);
+            }
+
+            // Add dbcreator, deny CONNECT SQL, and disable login.
+            var editSession = await explorer.OpenLoginSessionAsync(loginName, token);
+            await using (var session = editSession.Connection)
+            {
+                var model = new LoginModel();
+                model.ApplyCatalog(await session.LoadCatalogAsync(token));
+                model.LoadExisting((await session.LoadLoginAsync(loginName, token))!);
+                model.SetServerRole("dbcreator", true);
+                model.IsConnectDenied = true;
+                model.IsDisabled = true;
+
+                await session.ApplyAsync(model.BuildStatements(), token);
+
+                var reloaded = (await session.LoadLoginAsync(loginName, token))!;
+                Assert.Contains("dbcreator", reloaded.ServerRoles);
+                Assert.True(reloaded.IsConnectDenied);
+                Assert.True(reloaded.IsDisabled);
+            }
+
+            // Verify Object Explorer reports DisabledLogin after refresh.
+            var tree = new ObjectExplorerModel();
+            var (root, _) = tree.ConnectServer(explorer);
+            var security = root.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Security);
+            await tree.LoadNodeAsync(security);
+            var loginsFolder = security.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Logins);
+            await tree.LoadNodeAsync(loginsFolder);
+            var disabledNode = loginsFolder.Children.Single(child =>
+                string.Equals(child.ObjectName, loginName, StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(ObjectExplorerNodeKind.DisabledLogin, disabledNode.Kind);
+
+            // Drop dbcreator, grant CONNECT SQL, and re-enable login.
+            var restoreSession = await explorer.OpenLoginSessionAsync(loginName, token);
+            await using (var session = restoreSession.Connection)
+            {
+                var model = new LoginModel();
+                model.ApplyCatalog(await session.LoadCatalogAsync(token));
+                model.LoadExisting((await session.LoadLoginAsync(loginName, token))!);
+                model.SetServerRole("dbcreator", false);
+                model.IsConnectDenied = false;
+                model.IsDisabled = false;
+
+                await session.ApplyAsync(model.BuildStatements(), token);
+
+                var reloaded = (await session.LoadLoginAsync(loginName, token))!;
+                Assert.DoesNotContain("dbcreator", reloaded.ServerRoles);
+                Assert.False(reloaded.IsConnectDenied);
+                Assert.False(reloaded.IsDisabled);
+            }
+
+            await tree.RefreshAndSelectLoginAsync(root, loginName);
+            var enabledNode = loginsFolder.Children.Single(child =>
+                string.Equals(child.ObjectName, loginName, StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(ObjectExplorerNodeKind.Login, enabledNode.Kind);
+        }
+        finally
+        {
+            await cleanup.ExecuteAsync(
+                $"IF SUSER_ID(N'{loginName}') IS NOT NULL DROP LOGIN [{loginName}];",
+                _ => { },
+                CancellationToken.None);
+        }
+    }
 }

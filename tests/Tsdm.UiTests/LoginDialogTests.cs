@@ -33,6 +33,34 @@ public class LoginDialogTests
         IsDisabled: true,
         IsLockedOut: false);
 
+    private static readonly LoginSnapshot SaLogin = new(
+        Name: "sa",
+        Authentication: LoginAuthentication.SqlServer,
+        IsPolicyChecked: false,
+        IsExpirationChecked: false,
+        IsMustChange: false,
+        DefaultDatabase: "master",
+        DefaultLanguage: "us_english",
+        ServerRoles: ["sysadmin"],
+        Mappings: [],
+        IsConnectDenied: false,
+        IsDisabled: false,
+        IsLockedOut: false);
+
+    private static readonly LoginSnapshot EnabledLogin = new(
+        Name: "enableduser",
+        Authentication: LoginAuthentication.SqlServer,
+        IsPolicyChecked: true,
+        IsExpirationChecked: false,
+        IsMustChange: false,
+        DefaultDatabase: "master",
+        DefaultLanguage: "us_english",
+        ServerRoles: [],
+        Mappings: [],
+        IsConnectDenied: false,
+        IsDisabled: false,
+        IsLockedOut: false);
+
     [AvaloniaFact]
     public async Task DLG007_1_LoginsNewLoginOpensLoginNewWithFivePages()
     {
@@ -207,6 +235,93 @@ public class LoginDialogTests
     }
 
     [AvaloniaFact]
+    public async Task DLG007_6_CheckingDbcreatorAddsRoleAndPublicAndSaSysadminCannotBeUnchecked()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenNewAsync();
+
+        Find<TextBox>(dialog, "LoginName").Text = "roleuser";
+        Find<TextBox>(dialog, "LoginPassword").Text = "Secret#1";
+        Find<TextBox>(dialog, "LoginConfirmPassword").Text = "Secret#1";
+        await IdleAsync();
+
+        var pages = Find<ListBox>(dialog, "TaskPages");
+        pages.SelectedIndex = 1;
+        await IdleAsync();
+
+        var roles = dialog.GetVisualDescendants().OfType<CheckBox>().Where(check => check.Name == "LoginServerRole").ToArray();
+        var publicCheck = roles.Single(check => (string?)check.Content == "public");
+        Assert.True(publicCheck.IsChecked);
+        Assert.False(publicCheck.IsEnabled);
+
+        var dbcreatorCheck = roles.Single(check => (string?)check.Content == "dbcreator");
+        Assert.True(dbcreatorCheck.IsEnabled);
+        Assert.False(dbcreatorCheck.IsChecked);
+        dbcreatorCheck.IsChecked = true;
+        await IdleAsync();
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+
+        Assert.False(dialog.IsVisible);
+        Assert.Contains("ALTER SERVER ROLE [dbcreator] ADD MEMBER [roleuser];", harness.Session.Executed);
+
+        var saDialog = await harness.OpenPropertiesAsync("sa");
+        Find<ListBox>(saDialog, "TaskPages").SelectedIndex = 1;
+        await IdleAsync();
+        var saRoles = saDialog.GetVisualDescendants().OfType<CheckBox>().Where(check => check.Name == "LoginServerRole").ToArray();
+        var sysadminCheck = saRoles.Single(check => (string?)check.Content == "sysadmin");
+        Assert.True(sysadminCheck.IsChecked);
+        Assert.False(sysadminCheck.IsEnabled);
+        saDialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG007_8_StatusDisabledDisablesLoginAndShowsDisabledBadgeAfterRefresh()
+    {
+        using var harness = new MainWindowHarness();
+        await harness.SelectLoginsFolderAsync();
+        var before = harness.LoginsFolder.Children.Single(child => child.ObjectName == "enableduser");
+        Assert.Equal(ObjectExplorerNodeKind.Login, before.Kind);
+
+        var dialog = await harness.OpenPropertiesAsync("enableduser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 4;
+        await IdleAsync();
+
+        var grant = Find<RadioButton>(dialog, "LoginStatusGrant");
+        var deny = Find<RadioButton>(dialog, "LoginStatusDeny");
+        var enabled = Find<RadioButton>(dialog, "LoginStatusEnabled");
+        var disabled = Find<RadioButton>(dialog, "LoginStatusDisabled");
+        var lockedOut = Find<CheckBox>(dialog, "LoginLockedOut");
+
+        Assert.True(grant.IsEnabled && grant.IsChecked == true);
+        Assert.True(deny.IsEnabled && deny.IsChecked == false);
+        Assert.True(enabled.IsEnabled && enabled.IsChecked == true);
+        Assert.True(disabled.IsEnabled && disabled.IsChecked == false);
+        Assert.False(lockedOut.IsEnabled);
+
+        deny.IsChecked = true;
+        disabled.IsChecked = true;
+        await IdleAsync();
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+
+        Assert.False(dialog.IsVisible);
+        Assert.Equal(
+        [
+            "DENY CONNECT SQL TO [enableduser];",
+            "ALTER LOGIN [enableduser] DISABLE;"
+        ], harness.Session.Executed);
+
+        var selected = harness.Window.Explorer.SelectedNode;
+        Assert.NotNull(selected);
+        Assert.Equal("enableduser", selected!.ObjectName);
+        Assert.Equal(ObjectExplorerNodeKind.DisabledLogin, selected.Kind);
+        Assert.Equal("login.disabled", ObjectExplorerIcons.KeyFor(selected.Kind));
+    }
+
+    [AvaloniaFact]
     public async Task DLG007_11_NoWindowsPrincipalPickerIsShown()
     {
         using var harness = new MainWindowHarness();
@@ -268,9 +383,63 @@ public class LoginDialogTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG007_D17_CaptureScreenshots(bool dark)
+    {
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        try
+        {
+            using var harness = new MainWindowHarness();
+            var dialog = await harness.OpenPropertiesAsync("appuser");
+            try
+            {
+                var directory = Environment.GetEnvironmentVariable("TSDM_D17_CAPTURE_DIR");
+                var pages = Find<ListBox>(dialog, "TaskPages");
+
+                pages.SelectedIndex = 1;
+                await IdleAsync();
+                if (!string.IsNullOrWhiteSpace(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                    dialog.UpdateLayout();
+                    using var rolesBitmap = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                    rolesBitmap.Render(dialog);
+                    rolesBitmap.Save(Path.Combine(directory, $"D-17-roles-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+                }
+
+                pages.SelectedIndex = 4;
+                await IdleAsync();
+                if (!string.IsNullOrWhiteSpace(directory))
+                {
+                    dialog.UpdateLayout();
+                    using var statusBitmap = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                    statusBitmap.Render(dialog);
+                    statusBitmap.Save(Path.Combine(directory, $"D-17-status-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+                }
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        }
+        finally
+        {
+            app.RequestedThemeVariant = previousTheme;
+        }
+    }
+
     private sealed class MainWindowHarness : IDisposable
     {
-        private readonly List<ServerLoginCatalogEntry> _logins = [new("appuser", 300, "S"), new("sa", 1, "S")];
+        private readonly List<ServerLoginCatalogEntry> _logins =
+        [
+            new("appuser", 300, "S", IsDisabled: true),
+            new("enableduser", 301, "S", IsDisabled: false),
+            new("sa", 1, "S", IsDisabled: false)
+        ];
 
         public MainWindowHarness()
         {
@@ -278,11 +447,27 @@ public class LoginDialogTests
             {
                 foreach (var statement in statements)
                 {
-                    const string marker = "CREATE LOGIN [";
-                    if (statement.StartsWith(marker, StringComparison.Ordinal))
+                    const string createMarker = "CREATE LOGIN [";
+                    if (statement.StartsWith(createMarker, StringComparison.Ordinal))
                     {
-                        var end = statement.IndexOf(']', marker.Length);
-                        _logins.Add(new ServerLoginCatalogEntry(statement[marker.Length..end], 400, "S"));
+                        var end = statement.IndexOf(']', createMarker.Length);
+                        _logins.Add(new ServerLoginCatalogEntry(statement[createMarker.Length..end], 400, "S"));
+                        continue;
+                    }
+
+                    const string alterMarker = "ALTER LOGIN [";
+                    if (statement.StartsWith(alterMarker, StringComparison.Ordinal))
+                    {
+                        var end = statement.IndexOf(']', alterMarker.Length);
+                        var name = statement[alterMarker.Length..end];
+                        var index = _logins.FindIndex(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase));
+                        if (index >= 0)
+                        {
+                            if (statement.EndsWith(" DISABLE;", StringComparison.Ordinal))
+                                _logins[index] = _logins[index] with { IsDisabled = true };
+                            else if (statement.EndsWith(" ENABLE;", StringComparison.Ordinal))
+                                _logins[index] = _logins[index] with { IsDisabled = false };
+                        }
                     }
                 }
             });
@@ -349,7 +534,13 @@ public class LoginDialogTests
             Task.FromResult(Catalog);
 
         public Task<LoginSnapshot?> LoadLoginAsync(string loginName, CancellationToken cancellationToken = default) =>
-            Task.FromResult<LoginSnapshot?>(loginName == ExistingLogin.Name ? ExistingLogin : null);
+            Task.FromResult<LoginSnapshot?>(loginName switch
+            {
+                "appuser" => ExistingLogin,
+                "enableduser" => EnabledLogin,
+                "sa" => SaLogin,
+                _ => null
+            });
 
         public Task ApplyAsync(IReadOnlyList<string> statements, CancellationToken cancellationToken = default)
         {

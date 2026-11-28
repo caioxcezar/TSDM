@@ -284,4 +284,91 @@ public class LoginModelTests
         Assert.Equal(["<default>", "Deutsch", "us_english"], model.Languages);
         Assert.Equal(["public", "sysadmin"], model.AvailableServerRoles);
     }
+
+    [Fact]
+    public void DLG007_6_ServerRoleToggleAddsAndDropsMembersAndProtectsPublicAndSaSysadmin()
+    {
+        var created = new LoginModel { LoginName = "appuser", Password = "p", ConfirmPassword = "p" };
+        Assert.False(created.IsServerRoleEditable(LoginModel.PublicRole));
+        Assert.True(created.IsServerRoleEditable("dbcreator"));
+        created.SetServerRole(LoginModel.PublicRole, false);
+        Assert.Contains(LoginModel.PublicRole, created.ServerRoles);
+
+        created.SetServerRole("dbcreator", true);
+        Assert.Contains("ALTER SERVER ROLE [dbcreator] ADD MEMBER [appuser];", created.BuildStatements());
+        created.SetServerRole("dbcreator", false);
+        Assert.DoesNotContain(created.BuildStatements(), s => s.Contains("SERVER ROLE", StringComparison.Ordinal));
+
+        var existing = new LoginModel();
+        existing.LoadExisting(SqlLogin());
+        existing.SetServerRole("dbcreator", false);
+        existing.SetServerRole("bulkadmin", true);
+        Assert.True(existing.HasChanges);
+        Assert.Equal(
+        [
+            "ALTER SERVER ROLE [bulkadmin] ADD MEMBER [appuser];",
+            "ALTER SERVER ROLE [dbcreator] DROP MEMBER [appuser];"
+        ], existing.BuildStatements());
+
+        existing.SetServerRole("bulkadmin", false);
+        existing.SetServerRole("dbcreator", true);
+        Assert.False(existing.HasChanges);
+        Assert.Empty(existing.BuildStatements());
+
+        var sa = new LoginModel();
+        sa.LoadExisting(SqlLogin() with { Name = "sa", ServerRoles = [LoginModel.SysAdminRole] });
+        Assert.False(sa.IsServerRoleEditable(LoginModel.PublicRole));
+        Assert.False(sa.IsServerRoleEditable(LoginModel.SysAdminRole));
+        Assert.True(sa.IsServerRoleEditable("dbcreator"));
+        sa.SetServerRole(LoginModel.SysAdminRole, false);
+        Assert.Contains(LoginModel.SysAdminRole, sa.ServerRoles);
+        Assert.Empty(sa.BuildStatements());
+    }
+
+    [Fact]
+    public void DLG007_8_ExistingLoginStatusChangesEmitConnectAndEnableDisableStatements()
+    {
+        var disable = new LoginModel();
+        disable.LoadExisting(SqlLogin());
+        disable.IsConnectDenied = true;
+        disable.IsDisabled = true;
+        Assert.True(disable.HasChanges);
+        Assert.Equal(
+        [
+            "DENY CONNECT SQL TO [appuser];",
+            "ALTER LOGIN [appuser] DISABLE;"
+        ], disable.BuildStatements());
+
+        var enable = new LoginModel();
+        enable.LoadExisting(SqlLogin() with { IsConnectDenied = true, IsDisabled = true });
+        enable.IsConnectDenied = false;
+        enable.IsDisabled = false;
+        Assert.True(enable.HasChanges);
+        Assert.Equal(
+        [
+            "GRANT CONNECT SQL TO [appuser];",
+            "ALTER LOGIN [appuser] ENABLE;"
+        ], enable.BuildStatements());
+    }
+
+    [Fact]
+    public void DLG007_ExistingLoginCombinedChangesFollowDocumentedOrder()
+    {
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.DefaultDatabase = "Sales";
+        model.SetServerRole("bulkadmin", true);
+        model.SetServerRole("dbcreator", false);
+        model.IsConnectDenied = true;
+        model.IsDisabled = true;
+
+        Assert.Equal(
+        [
+            "ALTER LOGIN [appuser] WITH DEFAULT_DATABASE = [Sales];",
+            "ALTER SERVER ROLE [bulkadmin] ADD MEMBER [appuser];",
+            "ALTER SERVER ROLE [dbcreator] DROP MEMBER [appuser];",
+            "DENY CONNECT SQL TO [appuser];",
+            "ALTER LOGIN [appuser] DISABLE;"
+        ], model.BuildStatements());
+    }
 }
