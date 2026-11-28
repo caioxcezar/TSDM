@@ -291,7 +291,7 @@ public partial class QueryDocumentTests
             Assert.True(size.IsEnabled);
             Assert.Equal(
                 ["100 KB", "500 KB", "1 MB", "2 MB", "5 MB", "Unlimited"],
-                size.Items.Select(item => item is ComboBoxItem { Content: var content } ? content?.ToString() : item?.ToString()).ToArray());
+                size.Items.Select(item => item is ComboBoxItem { Content: var content } ? content?.ToString() ?? string.Empty : item?.ToString() ?? string.Empty).ToArray());
 
             if (Environment.GetEnvironmentVariable("TSDM_Q32_CAPTURE_DIR") is { Length: > 0 } directory)
             {
