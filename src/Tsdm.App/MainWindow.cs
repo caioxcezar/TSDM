@@ -832,6 +832,13 @@ public sealed class MainWindow : Window
         RegisterNewObjectTemplateCommand("NewUser");
         RegisterNewObjectTemplateCommand("NewDatabaseRole");
         RegisterNewObjectTemplateCommand("NewSchema");
+        RegisterNewObjectTemplateCommand("NewView");
+        RegisterNewObjectTemplateCommand("NewTrigger");
+        RegisterNewObjectTemplateCommand("NewStatistics");
+        RegisterNewObjectTemplateCommand("NewClusteredIndex");
+        RegisterNewObjectTemplateCommand("NewNonClusteredIndex");
+        RegisterNewObjectTemplateCommand("NewClusteredColumnstoreIndex");
+        RegisterNewObjectTemplateCommand("NewNonClusteredColumnstoreIndex");
 
         bool HasConnectedQueryEditor() =>
             documents?.VisibleDockables?.OfType<Document>()
@@ -2086,7 +2093,7 @@ public sealed class MainWindow : Window
                 return;
 
             var databaseName = ResolveExplorerDatabaseName(node);
-            var sql = ObjectExplorerNewObjectTemplates.TryBuildTemplate(commandName, databaseName);
+            var sql = ObjectExplorerNewObjectTemplates.TryBuildTemplate(commandName, node);
             if (string.IsNullOrEmpty(sql) || documents == null)
                 return;
 
