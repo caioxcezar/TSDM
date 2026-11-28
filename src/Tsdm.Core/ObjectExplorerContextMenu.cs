@@ -72,12 +72,30 @@ public sealed record ObjectExplorerContextMenuItem(
 }
 
 /// <summary>Constructs Object Explorer context menus from the selected node's type and state
-/// (OE-004 §5, §6, §7; C-SERVER, C-DATABASES, C-SYSDATABASES, C-SNAPSHOTS, C-DATABASE, C-DATABASE-TASKS).</summary>
+/// (OE-004 §5, §6, §7; C-SERVER … C-DATABASE-TASKS, C-TABLES … C-STATISTIC, C-VIEWS, C-VIEW).
+/// Rows whose command is not registered yet (for example DLG-008 designer items or O-20 index and
+/// trigger actions) stay in the menu and render disabled through the command's availability.</summary>
 public static class ObjectExplorerContextMenuBuilder
 {
     /// <summary>Command name used by Object Explorer New Query items so they always target the
     /// selected Object Explorer server and database.</summary>
     public const string NewQueryCommandName = "ObjectExplorerNewQuery";
+
+    /// <summary>Opens an empty Table Designer (DLG-008). Disabled until the designer registers it.</summary>
+    public const string NewTableCommandName = "NewTable";
+
+    /// <summary>Opens the Table Designer for the selected table or table child (DLG-008). Disabled until
+    /// the designer registers it.</summary>
+    public const string DesignTableCommandName = "DesignTable";
+
+    /// <summary>Opens the Table Designer with the caret on a new column row (DLG-008).</summary>
+    public const string NewColumnCommandName = "NewColumn";
+
+    /// <summary>Opens the Table Designer on its Relationships dialog (DLG-008).</summary>
+    public const string NewForeignKeyCommandName = "NewForeignKey";
+
+    /// <summary>Opens the Table Designer on its Check Constraints dialog (DLG-008).</summary>
+    public const string NewConstraintCommandName = "NewConstraint";
 
     private static readonly ObjectExplorerDefaultAction PropertiesDefaultAction = new(
         ObjectExplorerDefaultActionKind.Properties,
@@ -92,6 +110,13 @@ public static class ObjectExplorerContextMenuBuilder
         LabelKey: "ObjectExplorerModify",
         DefaultLabel: "Modify",
         CommandName: "ModifyObject");
+
+    private static readonly ObjectExplorerDefaultAction DesignModifyDefaultAction = new(
+        ObjectExplorerDefaultActionKind.Modify,
+        Name: "ObjectExplorerModify",
+        LabelKey: "ObjectExplorerModify",
+        DefaultLabel: "Modify",
+        CommandName: DesignTableCommandName);
 
     private static readonly ObjectExplorerDefaultAction ViewLogDefaultAction = new(
         ObjectExplorerDefaultActionKind.ViewLog,
@@ -162,8 +187,9 @@ public static class ObjectExplorerContextMenuBuilder
             ObjectExplorerNodeKind.PrimaryKey
                 or ObjectExplorerNodeKind.UniqueKey
                 or ObjectExplorerNodeKind.ForeignKey
-                or ObjectExplorerNodeKind.CheckConstraint
-                or ObjectExplorerNodeKind.Trigger
+                or ObjectExplorerNodeKind.CheckConstraint => DesignModifyDefaultAction,
+
+            ObjectExplorerNodeKind.Trigger
                 or ObjectExplorerNodeKind.DisabledTrigger => ModifyDefaultAction,
 
             ObjectExplorerNodeKind.ErrorLog => ViewLogDefaultAction,
@@ -188,6 +214,21 @@ public static class ObjectExplorerContextMenuBuilder
             ObjectExplorerFolderKind.DatabaseSnapshots => BuildDatabaseSnapshotsFolderMenu(),
             ObjectExplorerFolderKind.Database => BuildDatabaseMenu(node),
             ObjectExplorerFolderKind.Table or ObjectExplorerFolderKind.View => BuildTabularObjectMenu(node, options),
+
+            // Tables and views folders and table child folders (OE-004 §6.4, §6.6, §6.11)
+            ObjectExplorerFolderKind.Tables => BuildTablesFolderMenu(node),
+            ObjectExplorerFolderKind.Views => BuildViewsFolderMenu(node),
+            ObjectExplorerFolderKind.SystemTables
+                or ObjectExplorerFolderKind.SystemViews
+                or ObjectExplorerFolderKind.FileTables
+                or ObjectExplorerFolderKind.ExternalTables
+                or ObjectExplorerFolderKind.GraphTables => BuildSystemFolderMenu(node),
+            ObjectExplorerFolderKind.Columns => BuildColumnsFolderMenu(node),
+            ObjectExplorerFolderKind.Keys => BuildKeysFolderMenu(),
+            ObjectExplorerFolderKind.Constraints => BuildConstraintsFolderMenu(),
+            ObjectExplorerFolderKind.Triggers => BuildTriggersFolderMenu(),
+            ObjectExplorerFolderKind.Indexes => BuildIndexesFolderMenu(node),
+            ObjectExplorerFolderKind.Statistics => BuildStatisticsFolderMenu(),
 
             // Programmability folders and objects (OE-004 §6.4, §6.8, §6.9, §6.11)
             ObjectExplorerFolderKind.Programmability => BuildRefreshOnlyMenu(),
@@ -408,11 +449,17 @@ public static class ObjectExplorerContextMenuBuilder
             ]));
     }
 
-    /// <summary>Baseline Table/View menu preserved for existing commands and tests until O-15 expands it.</summary>
+    /// <summary>OE-004 §6.5 (C-TABLE) and §6.7 (C-VIEW) menus. Tables: New Table..., Design, Select Top n
+    /// Rows, Edit Top n Rows, Script Table as ▸, View Dependencies, ---, Rename, Delete, ---, Refresh,
+    /// Properties. Storage ▸ (`could`) is hidden in phase 1. Views: New View... in place of New Table...;
+    /// Design is hidden because the View Designer is out of scope. System tables and system views have no
+    /// Design, Rename or Delete. No bold item.</summary>
     private static List<ObjectExplorerContextMenuItem> BuildTabularObjectMenu(
         ObjectExplorerNode node,
         ObjectExplorerContextMenuOptions options)
     {
+        var isTable = node.FolderKind == ObjectExplorerFolderKind.Table;
+        var isSystem = isTable ? IsSystemTable(node) : IsSystemView(node);
         var selectLabel = options.SelectTopRows <= 0
             ? "Select All Rows"
             : $"Select Top {options.SelectTopRows} Rows";
@@ -422,32 +469,333 @@ public static class ObjectExplorerContextMenuBuilder
 
         var items = new List<ObjectExplorerContextMenuItem>
         {
-            ObjectExplorerContextMenuItem.Action(
-                "ObjectExplorerSelectTopRows",
-                options.SelectTopRows <= 0 ? "ObjectExplorerSelectAllRows" : "ObjectExplorerSelectTopRows",
-                selectLabel,
-                "SelectTopRows"),
-            ObjectExplorerContextMenuItem.Action(
-                "ObjectExplorerEditTopRows",
-                options.EditTopRows <= 0 ? "ObjectExplorerEditAllRows" : "ObjectExplorerEditTopRows",
-                editLabel,
-                "EditTopRows")
+            isTable
+                ? Item("ObjectExplorerNewTable", "New Table...", NewTableCommandName)
+                : Item("ObjectExplorerNewView", "New View...", "NewView")
+        };
+
+        if (isTable && !isSystem)
+            items.Add(Item("ObjectExplorerDesign", "Design", DesignTableCommandName));
+
+        items.Add(ObjectExplorerContextMenuItem.Action(
+            "ObjectExplorerSelectTopRows",
+            options.SelectTopRows <= 0 ? "ObjectExplorerSelectAllRows" : "ObjectExplorerSelectTopRows",
+            selectLabel,
+            "SelectTopRows"));
+        items.Add(ObjectExplorerContextMenuItem.Action(
+            "ObjectExplorerEditTopRows",
+            options.EditTopRows <= 0 ? "ObjectExplorerEditAllRows" : "ObjectExplorerEditTopRows",
+            editLabel,
+            "EditTopRows"));
+
+        if (ScriptAsMenuBuilder.BuildMenu(node) is { } scriptAsMenu)
+            items.Add(ObjectExplorerContextMenuItem.ScriptAs(scriptAsMenu));
+
+        items.Add(ViewDependenciesItem());
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        if (!isSystem)
+        {
+            items.Add(RenameItem());
+            items.Add(DeleteItem());
+            items.Add(ObjectExplorerContextMenuItem.Separator());
+        }
+        items.Add(RefreshItem());
+        items.Add(PropertiesItem());
+        return items;
+    }
+
+    /// <summary>Returns true when <paramref name="node"/> is a system table (OE-004 §6.5).</summary>
+    public static bool IsSystemTable(ObjectExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return node.FolderKind == ObjectExplorerFolderKind.Table &&
+            (node.Kind == ObjectExplorerNodeKind.SystemTable ||
+             node.Parent?.FolderKind == ObjectExplorerFolderKind.SystemTables);
+    }
+
+    /// <summary>Returns true when <paramref name="node"/> is a system view (OE-004 §6.7 †).</summary>
+    public static bool IsSystemView(ObjectExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return node.FolderKind == ObjectExplorerFolderKind.View &&
+            node.Parent?.FolderKind == ObjectExplorerFolderKind.SystemViews;
+    }
+
+    /// <summary>Returns the table or view that owns <paramref name="node"/> (a table child folder or item),
+    /// or null when the node is not below a table or view.</summary>
+    public static ObjectExplorerNode? FindParentTableOrView(ObjectExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        for (var current = node.Parent; current != null; current = current.Parent)
+        {
+            if (current.FolderKind is ObjectExplorerFolderKind.Table or ObjectExplorerFolderKind.View)
+                return current;
+        }
+        return null;
+    }
+
+    /// <summary>Returns true when the loaded Indexes folder of the table or view that owns
+    /// <paramref name="node"/> already contains a clustered (rowstore or columnstore) index. An Indexes
+    /// folder that has not been loaded yet counts as having none (OE-004 §6.6, C-INDEX-NEW).</summary>
+    public static bool HasClusteredIndex(ObjectExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var owner = node.FolderKind is ObjectExplorerFolderKind.Table or ObjectExplorerFolderKind.View
+            ? node
+            : FindParentTableOrView(node);
+        if (owner == null)
+            return false;
+
+        var indexes = owner.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Indexes);
+        return indexes != null && indexes.Children.Any(IsClusteredIndexNode);
+    }
+
+    private static bool IsClusteredIndexNode(ObjectExplorerNode index) =>
+        index.Kind == ObjectExplorerNodeKind.ClusteredIndex ||
+        index.LabelKey is "ObjectExplorerIndexClustered"
+            or "ObjectExplorerIndexUniqueClustered"
+            or "ObjectExplorerIndexNonUniqueClustered"
+            or "ObjectExplorerIndexClusteredColumnstore";
+
+    /// <summary>OE-004 §6.4 (C-TABLES): New ▸ (Table...), ---, Filter ▸, ---, Refresh. The special table
+    /// kinds of the reference's New ▸ submenu are not carried over.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildTablesFolderMenu(ObjectExplorerNode node) =>
+    [
+        ObjectExplorerContextMenuItem.Submenu(
+            "ObjectExplorerNew",
+            "ObjectExplorerNew",
+            "New",
+            [Item("ObjectExplorerNewTableSubitem", "Table...", NewTableCommandName)]),
+        ObjectExplorerContextMenuItem.Separator(),
+        BuildFilterSubmenu(node),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem()
+    ];
+
+    /// <summary>OE-004 §6.4 (C-VIEWS): New View..., ---, Filter ▸, ---, Refresh.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildViewsFolderMenu(ObjectExplorerNode node) =>
+    [
+        Item("ObjectExplorerNewView", "New View...", "NewView"),
+        ObjectExplorerContextMenuItem.Separator(),
+        BuildFilterSubmenu(node),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem()
+    ];
+
+    /// <summary>OE-004 §6.6 (C-COLUMNS): New Column..., ---, Refresh. View columns cannot be added in a
+    /// designer, so a view's Columns folder shows Refresh only †.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildColumnsFolderMenu(ObjectExplorerNode node)
+    {
+        if (FindParentTableOrView(node)?.FolderKind == ObjectExplorerFolderKind.View)
+            return BuildRefreshOnlyMenu();
+
+        return
+        [
+            Item("ObjectExplorerNewColumn", "New Column...", NewColumnCommandName),
+            ObjectExplorerContextMenuItem.Separator(),
+            RefreshItem()
+        ];
+    }
+
+    /// <summary>OE-004 §6.6 (C-KEYS): New Foreign Key..., ---, Refresh.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildKeysFolderMenu() =>
+    [
+        Item("ObjectExplorerNewForeignKey", "New Foreign Key...", NewForeignKeyCommandName),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem()
+    ];
+
+    /// <summary>OE-004 §6.6 (C-CONSTRAINTS): New Constraint..., ---, Refresh.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildConstraintsFolderMenu() =>
+    [
+        Item("ObjectExplorerNewConstraint", "New Constraint...", NewConstraintCommandName),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem()
+    ];
+
+    /// <summary>OE-004 §6.6 (C-TRIGGERS): New Trigger..., ---, Refresh.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildTriggersFolderMenu() =>
+    [
+        Item("ObjectExplorerNewTrigger", "New Trigger...", "NewTrigger"),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem()
+    ];
+
+    /// <summary>OE-004 §6.6 (C-INDEXES): New Index ▸, Rebuild All, Reorganize All, Disable All, ---,
+    /// Filter ▸, ---, Refresh.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildIndexesFolderMenu(ObjectExplorerNode node) =>
+    [
+        BuildNewIndexSubmenu(node),
+        Item("ObjectExplorerRebuildAll", "Rebuild All", "RebuildAllIndexes"),
+        Item("ObjectExplorerReorganizeAll", "Reorganize All", "ReorganizeAllIndexes"),
+        Item("ObjectExplorerDisableAll", "Disable All", "DisableAllIndexes"),
+        ObjectExplorerContextMenuItem.Separator(),
+        BuildFilterSubmenu(node),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem()
+    ];
+
+    /// <summary>OE-004 §6.6 (C-STATISTICS): New Statistics..., ---, Refresh.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildStatisticsFolderMenu() =>
+    [
+        Item("ObjectExplorerNewStatistics", "New Statistics...", "NewStatistics"),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem()
+    ];
+
+    /// <summary>OE-004 §6.6 (C-INDEX-NEW): Clustered Index..., Non-Clustered Index..., Clustered
+    /// Columnstore Index..., Non-Clustered Columnstore Index...; the clustered items are disabled when the
+    /// table already has a clustered index.</summary>
+    private static ObjectExplorerContextMenuItem BuildNewIndexSubmenu(ObjectExplorerNode node)
+    {
+        var hasClustered = HasClusteredIndex(node);
+        return ObjectExplorerContextMenuItem.Submenu(
+            "ObjectExplorerNewIndex",
+            "ObjectExplorerNewIndex",
+            "New Index",
+            [
+                Item("ObjectExplorerNewClusteredIndex", "Clustered Index...", "NewClusteredIndex", isEnabled: !hasClustered),
+                Item("ObjectExplorerNewNonClusteredIndex", "Non-Clustered Index...", "NewNonClusteredIndex"),
+                Item("ObjectExplorerNewClusteredColumnstoreIndex", "Clustered Columnstore Index...", "NewClusteredColumnstoreIndex", isEnabled: !hasClustered),
+                Item("ObjectExplorerNewNonClusteredColumnstoreIndex", "Non-Clustered Columnstore Index...", "NewNonClusteredColumnstoreIndex")
+            ]);
+    }
+
+    /// <summary>OE-004 §6.6 (C-COLUMN, C-COLUMN-PK): New Column..., Modify, ---, Rename, Delete, ---,
+    /// Refresh, Properties (bold). View columns show Refresh and Properties (bold) only †.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildColumnMenu(ObjectExplorerNode node)
+    {
+        if (FindParentTableOrView(node)?.FolderKind == ObjectExplorerFolderKind.View)
+            return [RefreshItem(), PropertiesItem(isDefault: true)];
+
+        return
+        [
+            Item("ObjectExplorerNewColumn", "New Column...", NewColumnCommandName),
+            Item("ObjectExplorerModify", "Modify", DesignTableCommandName),
+            ObjectExplorerContextMenuItem.Separator(),
+            RenameItem(),
+            DeleteItem(),
+            ObjectExplorerContextMenuItem.Separator(),
+            RefreshItem(),
+            PropertiesItem(isDefault: true)
+        ];
+    }
+
+    /// <summary>OE-004 §6.6 key and constraint menus (C-KEY-PK, C-KEY-UQ, C-KEY-FK, C-CONSTRAINT-CK,
+    /// C-CONSTRAINT-DF). Modify (bold) opens the table designer on the matching page; default
+    /// constraints have no Modify and no bold item.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildKeyOrConstraintMenu(ObjectExplorerNode node)
+    {
+        var items = new List<ObjectExplorerContextMenuItem>();
+        if (node.Kind == ObjectExplorerNodeKind.ForeignKey)
+            items.Add(Item("ObjectExplorerNewForeignKey", "New Foreign Key...", NewForeignKeyCommandName));
+        else if (node.Kind == ObjectExplorerNodeKind.CheckConstraint)
+            items.Add(Item("ObjectExplorerNewConstraint", "New Constraint...", NewConstraintCommandName));
+
+        if (ScriptAsMenuBuilder.BuildMenu(node) is { } scriptAsMenu)
+            items.Add(ObjectExplorerContextMenuItem.ScriptAs(scriptAsMenu));
+
+        if (node.Kind != ObjectExplorerNodeKind.DefaultConstraint)
+            items.Add(Item("ObjectExplorerModify", "Modify", DesignTableCommandName, isDefault: true));
+
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        items.Add(RenameItem());
+        items.Add(DeleteItem());
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        items.Add(RefreshItem());
+        return items;
+    }
+
+    /// <summary>OE-004 §6.6 (C-TRIGGER): New Trigger..., Modify (bold), Script Trigger as ▸, View
+    /// Dependencies, Enable, Disable, ---, Delete, ---, Refresh. Enable is disabled while the trigger is
+    /// enabled and Disable while it is disabled.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildTableTriggerMenu(ObjectExplorerNode node)
+    {
+        var isDisabled = node.Kind == ObjectExplorerNodeKind.DisabledTrigger;
+        var items = new List<ObjectExplorerContextMenuItem>
+        {
+            Item("ObjectExplorerNewTrigger", "New Trigger...", "NewTrigger"),
+            Item("ObjectExplorerModify", "Modify", "ModifyObject", isDefault: true)
+        };
+
+        if (ScriptAsMenuBuilder.BuildMenu(node) is { } scriptAsMenu)
+            items.Add(ObjectExplorerContextMenuItem.ScriptAs(scriptAsMenu));
+
+        items.Add(ViewDependenciesItem());
+        items.Add(Item("ObjectExplorerEnable", "Enable", "EnableTrigger", isEnabled: isDisabled));
+        items.Add(Item("ObjectExplorerDisable", "Disable", "DisableTrigger", isEnabled: !isDisabled));
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        items.Add(DeleteItem());
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        items.Add(RefreshItem());
+        return items;
+    }
+
+    /// <summary>OE-004 §6.6 (C-INDEX-PK, C-INDEX-UQ, C-INDEX-NC): New Index ▸, Script Index as ▸, Rebuild,
+    /// Reorganize, Disable, ---, Rename, Delete, ---, Refresh, Properties (bold). Reorganize and Disable are
+    /// disabled on an index that is already disabled †.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildIndexMenu(ObjectExplorerNode node)
+    {
+        var isDisabled = node.Kind == ObjectExplorerNodeKind.DisabledIndex;
+        var items = new List<ObjectExplorerContextMenuItem> { BuildNewIndexSubmenu(node) };
+
+        if (ScriptAsMenuBuilder.BuildMenu(node) is { } scriptAsMenu)
+            items.Add(ObjectExplorerContextMenuItem.ScriptAs(scriptAsMenu));
+
+        items.Add(Item("ObjectExplorerRebuild", "Rebuild", "RebuildIndex"));
+        items.Add(Item("ObjectExplorerReorganize", "Reorganize", "ReorganizeIndex", isEnabled: !isDisabled));
+        items.Add(Item("ObjectExplorerDisable", "Disable", "DisableIndex", isEnabled: !isDisabled));
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        items.Add(RenameItem());
+        items.Add(DeleteItem());
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        items.Add(RefreshItem());
+        items.Add(PropertiesItem(isDefault: true));
+        return items;
+    }
+
+    /// <summary>OE-004 §6.6 (C-STATISTIC): New Statistics..., Script Statistic as ▸, ---, Delete, ---,
+    /// Refresh, Properties (bold). Script and Delete are disabled for index statistics.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildStatisticMenu(ObjectExplorerNode node)
+    {
+        var items = new List<ObjectExplorerContextMenuItem>
+        {
+            Item("ObjectExplorerNewStatistics", "New Statistics...", "NewStatistics")
         };
 
         if (ScriptAsMenuBuilder.BuildMenu(node) is { } scriptAsMenu)
             items.Add(ObjectExplorerContextMenuItem.ScriptAs(scriptAsMenu));
 
         items.Add(ObjectExplorerContextMenuItem.Separator());
-        if (node.Kind != ObjectExplorerNodeKind.SystemTable && node.Parent?.FolderKind != ObjectExplorerFolderKind.SystemTables)
-        {
-            items.Add(ObjectExplorerContextMenuItem.Action("ObjectExplorerRename", "ObjectExplorerRename", "Rename", "Rename"));
-            items.Add(ObjectExplorerContextMenuItem.Action("ObjectExplorerDelete", "ObjectExplorerDelete", "Delete", "Delete"));
-            items.Add(ObjectExplorerContextMenuItem.Separator());
-        }
-        items.Add(ObjectExplorerContextMenuItem.Action("Refresh", "Refresh", "Refresh", "RefreshObjectExplorer"));
-        items.Add(ObjectExplorerContextMenuItem.Action("ObjectExplorerProperties", "ObjectExplorerProperties", "Properties", "NodeProperties"));
+        items.Add(DeleteItem(isEnabled: !node.IsIndexStatistic));
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        items.Add(RefreshItem());
+        items.Add(PropertiesItem(isDefault: true));
         return items;
     }
+
+    private static ObjectExplorerContextMenuItem Item(
+        string name,
+        string defaultLabel,
+        string commandName,
+        bool isDefault = false,
+        bool isEnabled = true) =>
+        ObjectExplorerContextMenuItem.Action(name, name, defaultLabel, commandName, isDefault, isEnabled);
+
+    private static ObjectExplorerContextMenuItem RefreshItem() =>
+        ObjectExplorerContextMenuItem.Action("Refresh", "Refresh", "Refresh", "RefreshObjectExplorer");
+
+    private static ObjectExplorerContextMenuItem PropertiesItem(bool isDefault = false) =>
+        Item("ObjectExplorerProperties", "Properties", "NodeProperties", isDefault);
+
+    private static ObjectExplorerContextMenuItem RenameItem() =>
+        Item("ObjectExplorerRename", "Rename", "Rename");
+
+    private static ObjectExplorerContextMenuItem DeleteItem(bool isEnabled = true) =>
+        Item("ObjectExplorerDelete", "Delete", "Delete", isEnabled: isEnabled);
+
+    private static ObjectExplorerContextMenuItem ViewDependenciesItem() =>
+        Item("ObjectExplorerViewDependencies", "View Dependencies", "ViewDependencies");
 
     /// <summary>Generic folder and leaf-object menu with OE-004 §5 bold default item support.</summary>
     private static List<ObjectExplorerContextMenuItem> BuildRefreshOnlyMenu() =>
@@ -732,6 +1080,22 @@ public static class ObjectExplorerContextMenuBuilder
         ObjectExplorerNodeKind.Role when IsServerRole(node) => BuildServerRoleMenu(node),
         ObjectExplorerNodeKind.Role or ObjectExplorerNodeKind.ApplicationRole => BuildDatabaseRoleMenu(node),
         ObjectExplorerNodeKind.Schema => BuildSchemaMenu(node),
+        ObjectExplorerNodeKind.Column
+            or ObjectExplorerNodeKind.PrimaryKeyColumn
+            or ObjectExplorerNodeKind.ForeignKeyColumn
+            or ObjectExplorerNodeKind.ComputedColumn => BuildColumnMenu(node),
+        ObjectExplorerNodeKind.PrimaryKey
+            or ObjectExplorerNodeKind.UniqueKey
+            or ObjectExplorerNodeKind.ForeignKey
+            or ObjectExplorerNodeKind.CheckConstraint
+            or ObjectExplorerNodeKind.DefaultConstraint => BuildKeyOrConstraintMenu(node),
+        ObjectExplorerNodeKind.Trigger or ObjectExplorerNodeKind.DisabledTrigger
+            when node.Parent?.FolderKind == ObjectExplorerFolderKind.Triggers => BuildTableTriggerMenu(node),
+        ObjectExplorerNodeKind.Index
+            or ObjectExplorerNodeKind.ClusteredIndex
+            or ObjectExplorerNodeKind.ColumnStoreIndex
+            or ObjectExplorerNodeKind.DisabledIndex => BuildIndexMenu(node),
+        ObjectExplorerNodeKind.Statistics => BuildStatisticMenu(node),
         _ => BuildGenericMenu(node)
     };
 
@@ -943,12 +1307,99 @@ public static class ObjectExplorerContextMenuBuilder
 /// connected query editor instead of a dedicated designer or dialog (OE-004 §6.4, §6.8–§6.10, §7.5; OE-006 §9).</summary>
 public static class ObjectExplorerNewObjectTemplates
 {
-    /// <summary>Builds a T-SQL CREATE template for <paramref name="commandName"/>, or returns null when
-    /// the command does not correspond to a template-backed object type.</summary>
-    public static string? TryBuildTemplate(string commandName, string? databaseName = null)
+    /// <summary>Builds the template for <paramref name="commandName"/> in the context of the selected
+    /// Object Explorer <paramref name="node"/>: its database and, for table-scoped objects (triggers,
+    /// indexes, statistics), the owning table or view.</summary>
+    public static string? TryBuildTemplate(string commandName, ObjectExplorerNode node)
     {
+        ArgumentNullException.ThrowIfNull(node);
+        string? databaseName = null;
+        for (var current = node; current != null && databaseName == null; current = current.Parent)
+        {
+            if (!string.IsNullOrWhiteSpace(current.DatabaseName))
+                databaseName = current.DatabaseName;
+        }
+
+        var owner = node.FolderKind is ObjectExplorerFolderKind.Table or ObjectExplorerFolderKind.View
+            ? node
+            : ObjectExplorerContextMenuBuilder.FindParentTableOrView(node);
+        var ownerName = owner == null
+            ? null
+            : !string.IsNullOrWhiteSpace(owner.ObjectName) ? owner.ObjectName : owner.BaseText;
+        return TryBuildTemplate(
+            commandName,
+            databaseName,
+            owner?.SchemaName,
+            ownerName,
+            owner?.FolderKind == ObjectExplorerFolderKind.View);
+    }
+
+    /// <summary>Builds a T-SQL CREATE template for <paramref name="commandName"/>, or returns null when
+    /// the command does not correspond to a template-backed object type. Table-scoped templates use
+    /// <paramref name="tableSchema"/>.<paramref name="tableName"/>, or a placeholder table when unknown.</summary>
+    public static string? TryBuildTemplate(
+        string commandName,
+        string? databaseName = null,
+        string? tableSchema = null,
+        string? tableName = null,
+        bool tableIsView = false)
+    {
+        var schema = ObjectExplorerCommands.EscapeBracketIdentifier(
+            string.IsNullOrWhiteSpace(tableSchema) ? "dbo" : tableSchema);
+        var table = ObjectExplorerCommands.EscapeBracketIdentifier(
+            string.IsNullOrWhiteSpace(tableName) ? "TableName" : tableName);
+        var target = $"{schema}.{table}";
         var body = commandName switch
         {
+            "NewView" => """
+                SET ANSI_NULLS ON
+                GO
+                SET QUOTED_IDENTIFIER ON
+                GO
+                CREATE VIEW [dbo].[ViewName]
+                AS
+                SELECT 1 AS [Column1];
+                GO
+                """,
+            "NewTrigger" => $"""
+                SET ANSI_NULLS ON
+                GO
+                SET QUOTED_IDENTIFIER ON
+                GO
+                CREATE TRIGGER {schema}.[TriggerName]
+                    ON {target}
+                    {(tableIsView ? "INSTEAD OF INSERT" : "AFTER INSERT, UPDATE, DELETE")}
+                AS
+                BEGIN
+                    SET NOCOUNT ON;
+                END
+                GO
+                """,
+            "NewStatistics" => $"""
+                CREATE STATISTICS [StatisticsName]
+                    ON {target} ([ColumnName]);
+                GO
+                """,
+            "NewClusteredIndex" => $"""
+                CREATE CLUSTERED INDEX [IndexName]
+                    ON {target} ([ColumnName] ASC);
+                GO
+                """,
+            "NewNonClusteredIndex" => $"""
+                CREATE NONCLUSTERED INDEX [IndexName]
+                    ON {target} ([ColumnName] ASC);
+                GO
+                """,
+            "NewClusteredColumnstoreIndex" => $"""
+                CREATE CLUSTERED COLUMNSTORE INDEX [IndexName]
+                    ON {target};
+                GO
+                """,
+            "NewNonClusteredColumnstoreIndex" => $"""
+                CREATE NONCLUSTERED COLUMNSTORE INDEX [IndexName]
+                    ON {target} ([ColumnName]);
+                GO
+                """,
             "NewStoredProcedure" => """
                 SET ANSI_NULLS ON
                 GO

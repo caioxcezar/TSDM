@@ -4407,7 +4407,7 @@
     <comment>Object type display name for Script As (OE-006).</comment>
   </data>
   <data name="ScriptObjectTypeStatistics" xml:space="preserve">
-    <value>Statistics</value>
+    <value>Statistic</value>
     <comment>Object type display name for Script As (OE-006).</comment>
   </data>
   <data name="ScriptObjectTypeSynonym" xml:space="preserve">
@@ -6205,5 +6205,89 @@
   <data name="OptionsIntelliSenseSizeUnlimited" xml:space="preserve">
     <value>Unlimited</value>
     <comment>Maximum script size choice (QE-004 §5).</comment>
+  </data>
+  <data name="ObjectExplorerNewTable" xml:space="preserve">
+    <value>New Table...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerNewTableSubitem" xml:space="preserve">
+    <value>Table...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerDesign" xml:space="preserve">
+    <value>Design</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerNewView" xml:space="preserve">
+    <value>New View...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerNewColumn" xml:space="preserve">
+    <value>New Column...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerNewForeignKey" xml:space="preserve">
+    <value>New Foreign Key...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerNewConstraint" xml:space="preserve">
+    <value>New Constraint...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerNewTrigger" xml:space="preserve">
+    <value>New Trigger...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerEnable" xml:space="preserve">
+    <value>Enable</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerDisable" xml:space="preserve">
+    <value>Disable</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerNewIndex" xml:space="preserve">
+    <value>New Index</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerNewClusteredIndex" xml:space="preserve">
+    <value>Clustered Index...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerNewNonClusteredIndex" xml:space="preserve">
+    <value>Non-Clustered Index...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerNewClusteredColumnstoreIndex" xml:space="preserve">
+    <value>Clustered Columnstore Index...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerNewNonClusteredColumnstoreIndex" xml:space="preserve">
+    <value>Non-Clustered Columnstore Index...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerRebuildAll" xml:space="preserve">
+    <value>Rebuild All</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerReorganizeAll" xml:space="preserve">
+    <value>Reorganize All</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerDisableAll" xml:space="preserve">
+    <value>Disable All</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerRebuild" xml:space="preserve">
+    <value>Rebuild</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerReorganize" xml:space="preserve">
+    <value>Reorganize</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerNewStatistics" xml:space="preserve">
+    <value>New Statistics...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
   </data>
 </root>

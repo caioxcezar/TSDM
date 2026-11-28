@@ -264,10 +264,17 @@ public sealed class ObjectExplorerSession : IServerSession
         """;
 
     internal const string TableStatisticsSql = """
-        SELECT name,
-               stats_id
-        FROM sys.stats
-        WHERE object_id = @id;
+        SELECT s.name,
+               s.stats_id,
+               CAST(CASE WHEN EXISTS (
+                   SELECT 1
+                   FROM sys.indexes AS i
+                   WHERE i.object_id = s.object_id
+                     AND i.index_id = s.stats_id
+                     AND i.index_id > 0)
+                   THEN 1 ELSE 0 END AS bit) AS is_index_stat
+        FROM sys.stats AS s
+        WHERE s.object_id = @id;
         """;
 
     internal const string ServerLoginsSql = """
@@ -1018,7 +1025,8 @@ public sealed class ObjectExplorerSession : IServerSession
 
     private static StatisticsCatalogEntry ReadStatisticsEntry(SqlDataReader reader) => new(
         reader.GetString(0),
-        reader.GetInt32(1));
+        reader.GetInt32(1),
+        reader.GetBoolean(2));
 
     private async Task<List<TEntry>> ReadDatabaseScopedEntriesAsync<TEntry>(
         string databaseName,

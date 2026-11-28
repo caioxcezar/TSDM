@@ -328,6 +328,200 @@ public class ObjectExplorerContextMenuTests
     }
 
     [AvaloniaFact]
+    public async Task OE004_1_12_RightClickTableShowsSpecMenuWithConfiguredTopRowsAndTenScriptRows()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var settings = new SettingsStore(
+            new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName),
+            _ => { });
+        settings.Set(SettingsStore.ObjectExplorerSelectTopRows, 500);
+        var session = new ContextMenuFakeSession();
+        var window = new MainWindow(settings: settings)
+        {
+            Width = 1120,
+            Height = 720,
+            OpenExplorerSession = (_, _, _, _) => Task.FromResult<IServerSession>(session)
+        };
+        window.Show();
+        try
+        {
+            var (explorerView, _, databasesFolder) = await ConnectAndExpandDatabasesAsync(window, session);
+            var (_, customer) = await ExpandToCustomerAsync(window, databasesFolder);
+
+            var customerItem = FindTreeItem(explorerView.Tree, customer);
+            var pos = customerItem.TranslatePoint(new Point(20, 8), window)!.Value;
+            window.MouseDown(pos, MouseButton.Right, RawInputModifiers.None);
+            window.MouseUp(pos, MouseButton.Right, RawInputModifiers.None);
+            Update(window);
+
+            Assert.Same(customer, window.Explorer.SelectedNode);
+            Assert.True(explorerView.NodeContextMenu.IsOpen);
+            var controls = explorerView.NodeContextMenu.Items.Cast<Control>().ToArray();
+            Assert.Equal(
+                [
+                    "New Table...",
+                    "Design",
+                    "Select Top 500 Rows",
+                    "Edit Top 200 Rows",
+                    "Script Table as",
+                    "View Dependencies",
+                    "---",
+                    "Rename",
+                    "Delete",
+                    "---",
+                    "Refresh",
+                    "Properties"
+                ],
+                controls.Select(FormatMenuControl).ToArray());
+            Assert.All(controls.OfType<MenuItem>(), m => Assert.NotEqual(FontWeight.Bold, m.FontWeight));
+
+            // Table Designer rows stay visible but cannot run until DLG-008 registers its commands.
+            var menuItems = controls.OfType<MenuItem>().ToArray();
+            Assert.False(Assert.Single(menuItems, m => m.Name == "ObjectExplorerNewTable").Command!.CanExecute(null));
+            Assert.False(Assert.Single(menuItems, m => m.Name == "ObjectExplorerDesign").Command!.CanExecute(null));
+            Assert.True(Assert.Single(menuItems, m => m.Name == "ObjectExplorerSelectTopRows").Command!.CanExecute(null));
+
+            var scriptAs = Assert.Single(menuItems, m => m.Name == "ObjectExplorerScriptAs");
+            var scriptRows = scriptAs.Items.OfType<MenuItem>().ToArray();
+            Assert.Equal(
+                [
+                    "CREATE To", "ALTER To", "CREATE OR ALTER To", "DROP To", "DROP And CREATE To",
+                    "SELECT To", "INSERT To", "UPDATE To", "DELETE To", "EXECUTE To"
+                ],
+                scriptRows.Select(m => FormatMenuControl(m)).ToArray());
+            Assert.Equal(
+                [true, false, false, true, true, true, true, true, true, false],
+                scriptRows.Select(m => m.IsEnabled).ToArray());
+            AssertNoForbiddenMenuControls(controls);
+            explorerView.NodeContextMenu.Hide();
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE004_2_5_TablesFolderAndIndexesFolderMenusMatchSpec()
+    {
+        var session = new ContextMenuFakeSession();
+        var window = CreateWindow(session);
+        window.Show();
+        try
+        {
+            var (explorerView, _, databasesFolder) = await ConnectAndExpandDatabasesAsync(window, session);
+            var (tables, customer) = await ExpandToCustomerAsync(window, databasesFolder);
+
+            var tablesControls = explorerView.BuildNodeContextMenuItems(tables);
+            Assert.Equal(["New", "---", "Filter", "---", "Refresh"], tablesControls.Select(FormatMenuControl).ToArray());
+            var filter = Assert.Single(tablesControls.OfType<MenuItem>(), m => m.Name == "ObjectExplorerFilter");
+            var filterItems = filter.Items.OfType<MenuItem>().ToArray();
+            Assert.Equal(["Remove Filter", "Filter Settings"], filterItems.Select(m => FormatMenuControl(m)).ToArray());
+            Assert.False(filterItems[0].IsEnabled);
+            var newMenu = Assert.Single(tablesControls.OfType<MenuItem>(), m => m.Name == "ObjectExplorerNew");
+            Assert.Equal(["Table..."], newMenu.Items.OfType<MenuItem>().Select(m => FormatMenuControl(m)).ToArray());
+
+            await window.Explorer.ExpandNodeAsync(customer);
+            var indexes = Assert.Single(customer.Children, c => c.FolderKind == ObjectExplorerFolderKind.Indexes);
+            await window.Explorer.ExpandNodeAsync(indexes);
+            Update(window);
+
+            var indexesControls = explorerView.BuildNodeContextMenuItems(indexes);
+            Assert.Equal(
+                ["New Index", "Rebuild All", "Reorganize All", "Disable All", "---", "Filter", "---", "Refresh"],
+                indexesControls.Select(FormatMenuControl).ToArray());
+            var newIndex = Assert.Single(indexesControls.OfType<MenuItem>(), m => m.Name == "ObjectExplorerNewIndex");
+            var newIndexItems = newIndex.Items.OfType<MenuItem>().ToArray();
+            Assert.Equal(
+                ["Clustered Index...", "Non-Clustered Index...", "Clustered Columnstore Index...", "Non-Clustered Columnstore Index..."],
+                newIndexItems.Select(m => FormatMenuControl(m)).ToArray());
+            // PK_Customer is clustered, so the clustered rows are disabled.
+            Assert.False(newIndexItems[0].IsEnabled);
+            Assert.False(newIndexItems[2].IsEnabled);
+
+            // Non-Clustered Index... opens a CREATE INDEX template on dbo.Customer in Sales.
+            window.Explorer.SelectedNode = indexes;
+            Update(window);
+            Assert.True(newIndexItems[1].Command!.CanExecute(null));
+            newIndexItems[1].Command!.Execute(null);
+            await WaitUntilAsync(window, () => session.OpenedQueryDatabases.Contains("Sales"));
+            await WaitUntilAsync(window, () => window.GetVisualDescendants().OfType<SqlEditor>().Any());
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+            Assert.Contains("CREATE NONCLUSTERED INDEX [IndexName]", editor.Text, StringComparison.Ordinal);
+            Assert.Contains("ON [dbo].[Customer]", editor.Text, StringComparison.Ordinal);
+
+            var pk = Assert.Single(indexes.Children);
+            var pkBold = Assert.Single(explorerView.BuildNodeContextMenuItems(pk).OfType<MenuItem>(), m => m.FontWeight == FontWeight.Bold);
+            Assert.Equal("Properties", pkBold.Header?.ToString());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task O15_CaptureTableContextMenuScreenshotsWhenRequested()
+    {
+        var outputDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_O15_DIR");
+        if (string.IsNullOrWhiteSpace(outputDir))
+            return;
+
+        Directory.CreateDirectory(outputDir);
+        await CaptureThemeAsync(ThemeVariant.Light, Path.Combine(outputDir, "O-15-light.png"));
+        await CaptureThemeAsync(ThemeVariant.Dark, Path.Combine(outputDir, "O-15-dark.png"));
+
+        static async Task CaptureThemeAsync(ThemeVariant theme, string outputPath)
+        {
+            var session = new ContextMenuFakeSession();
+            var window = new MainWindow
+            {
+                Width = 960,
+                Height = 640,
+                RequestedThemeVariant = theme
+            };
+            window.Show();
+            try
+            {
+                var (explorerView, _, databasesFolder) = await ConnectAndExpandDatabasesAsync(window, session);
+                var (_, customer) = await ExpandToCustomerAsync(window, databasesFolder);
+                window.Explorer.SelectedNode = customer;
+                Update(window);
+
+                var customerItem = FindTreeItem(explorerView.Tree, customer);
+                explorerView.ShowContextMenuForNode(customer, customerItem);
+                Update(window);
+                var scriptAs = explorerView.NodeContextMenu.Items.OfType<MenuItem>().Single(m => m.Name == "ObjectExplorerScriptAs");
+                scriptAs.IsSubMenuOpen = true;
+                Update(window);
+
+                using var bitmap = new RenderTargetBitmap(new PixelSize(960, 640), new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(outputPath, new PngBitmapEncoderOptions());
+                explorerView.NodeContextMenu.Hide();
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+    }
+
+    private static async Task<(ObjectExplorerNode Tables, ObjectExplorerNode Customer)> ExpandToCustomerAsync(
+        MainWindow window,
+        ObjectExplorerNode databasesFolder)
+    {
+        var sales = Assert.Single(databasesFolder.Children, c => c.DatabaseName == "Sales");
+        await window.Explorer.ExpandNodeAsync(sales);
+        var tables = Assert.Single(sales.Children, c => c.FolderKind == ObjectExplorerFolderKind.Tables);
+        await window.Explorer.ExpandNodeAsync(tables);
+        Update(window);
+        var customer = Assert.Single(tables.Children, c => c.FolderKind == ObjectExplorerFolderKind.Table);
+        return (tables, customer);
+    }
+
+    [AvaloniaFact]
     public async Task O16_CaptureProgrammabilityAndSecurityContextMenuScreenshotsWhenRequested()
     {
         var outputDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_O16_DIR");
@@ -532,6 +726,35 @@ public class ObjectExplorerContextMenuTests
                     DatabaseName: "Sales", SchemaName: "dbo", ObjectName: "DF_Orders"));
                 onChild(ObjectExplorerDatabases.CreateDatabaseChildFolders("Sales")
                     .Single(f => f.FolderKind == ObjectExplorerFolderKind.Programmability));
+                onChild(ObjectExplorerDatabases.CreateDatabaseChildFolders("Sales")
+                    .Single(f => f.FolderKind == ObjectExplorerFolderKind.Tables));
+            }
+            else if (node.FolderKind == ObjectExplorerFolderKind.Tables && node.DatabaseName == "Sales")
+            {
+                foreach (var child in ObjectExplorerTablesAndViews.CreateTablesFolderChildren(
+                    "Sales",
+                    [new TableCatalogEntry("dbo", "Customer", 201, IsMsShipped: false)]))
+                {
+                    onChild(child);
+                }
+            }
+            else if (node.FolderKind == ObjectExplorerFolderKind.Table && node.DatabaseName == "Sales")
+            {
+                foreach (var child in ObjectExplorerTablesAndViews.CreateTableChildFolders(
+                    "Sales", node.SchemaName, node.ObjectName, node.ObjectId))
+                {
+                    onChild(child);
+                }
+            }
+            else if (node.FolderKind == ObjectExplorerFolderKind.Indexes && node.DatabaseName == "Sales")
+            {
+                foreach (var child in ObjectExplorerTableChildren.CreateIndexes(
+                    [new IndexCatalogEntry("PK_Customer", 1, 1, "CLUSTERED", IsUnique: true, IsPrimaryKey: true, IsUniqueConstraint: false, IsDisabled: false)],
+                    "Sales",
+                    node.SchemaName))
+                {
+                    onChild(child);
+                }
             }
             else if (node.FolderKind == ObjectExplorerFolderKind.Programmability && node.DatabaseName == "Sales")
             {

@@ -637,6 +637,15 @@ public class ObjectExplorerSessionTests
             Assert.Contains("ST_Orders_Total", statNames);
             Assert.All(statistics.Children, child => Assert.Equal(ObjectExplorerNodeKind.Statistics, child.Kind));
 
+            // O-15: index statistics are flagged so their Script and Delete rows are disabled (OE-004 §6.6).
+            foreach (var indexStat in new[] { "PK_Orders", "UQ_Orders_Number", "IX_Orders_CustomerId" })
+                Assert.True(Assert.Single(statistics.Children, child => child.Text == indexStat).IsIndexStatistic);
+            var columnStat = Assert.Single(statistics.Children, child => child.Text == "ST_Orders_Total");
+            Assert.False(columnStat.IsIndexStatistic);
+            var pkStatMenu = ObjectExplorerContextMenuBuilder.Build(Assert.Single(statistics.Children, child => child.Text == "PK_Orders"));
+            Assert.False(Assert.Single(pkStatMenu, item => item.Name == "ObjectExplorerDelete").IsEnabled);
+            Assert.True(Assert.Single(ObjectExplorerContextMenuBuilder.Build(columnStat), item => item.Name == "ObjectExplorerDelete").IsEnabled);
+
             // Heap with no triggers and no indexes hides the expander on empty Triggers and Indexes folders.
             var heap = Assert.Single(tables.Children, child => child.Text == "dbo.HeapNoExtras");
             await model.ExpandNodeAsync(heap);

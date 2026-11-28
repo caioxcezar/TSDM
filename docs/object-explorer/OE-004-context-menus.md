@@ -198,7 +198,9 @@ Rename · Delete · --- · Refresh · Properties. No bold item.
 | 11 | Properties | DLG-006. |
 
 Default action on double-click: expand. (No bold item; Enter on a collapsed table expands it.)
-System tables: no Design, Rename, Delete.
+System tables: no Design, Rename, Delete. Rows whose dialog or action is not built yet (New Table...,
+Design and the other DLG-008 rows, Edit Top n Rows, index and trigger actions) stay in the menu and are
+disabled until their feature registers its command.
 
 ### 6.6 Table child folders and items (C-COLUMNS … C-STATISTIC)
 TSDM rows below are the captured reference menus minus Always Encrypted Wizard, Start
@@ -206,8 +208,8 @@ PowerShell, Policies, Facets and Reports.
 
 | Node | Items |
 | --- | --- |
-| Columns folder | New Column... (opens DLG-008 with the caret on a new row), ---, Refresh |
-| Column (incl. key column) | New Column..., Modify (DLG-008 with this column selected), ---, Rename, Delete, ---, Refresh, **Properties** (read-only property grid: name, type, length, precision, scale, nullable, identity, computed text, collation, default) |
+| Columns folder | New Column... (opens DLG-008 with the caret on a new row), ---, Refresh. Under a view: Refresh only † |
+| Column (incl. key column) | New Column..., Modify (DLG-008 with this column selected), ---, Rename, Delete, ---, Refresh, **Properties** (read-only property grid: name, type, length, precision, scale, nullable, identity, computed text, collation, default). A view column shows Refresh, **Properties** only † |
 | Keys folder | New Foreign Key... (DLG-008 ▸ Relationships), ---, Refresh |
 | Primary key | Script Key as ▸, **Modify** (DLG-008 ▸ Indexes/Keys), ---, Rename, Delete, ---, Refresh |
 | Unique key | Script Constraint as ▸ (sic: the reference uses "Constraint" here), **Modify**, ---, Rename, Delete, ---, Refresh |
@@ -218,7 +220,7 @@ PowerShell, Policies, Facets and Reports.
 | Triggers folder | New Trigger... (template in editor), ---, Refresh |
 | Trigger | New Trigger..., **Modify** (ALTER script in editor), Script Trigger as ▸, View Dependencies, Enable, Disable (the one matching the current state is disabled), ---, Delete, ---, Refresh |
 | Indexes folder (C-INDEXES) | New Index ▸, Rebuild All, Reorganize All, Disable All, ---, Filter ▸, ---, Refresh |
-| Index (C-INDEX-*) | New Index ▸, Script Index as ▸, Rebuild, Reorganize, Disable, ---, Rename, Delete, ---, Refresh, **Properties** (read-only grid). The reference's `Recreate as Columnstore` (disabled, clustered index only) is dropped. |
+| Index (C-INDEX-*) | New Index ▸, Script Index as ▸, Rebuild, Reorganize, Disable, ---, Rename, Delete, ---, Refresh, **Properties** (read-only grid). The reference's `Recreate as Columnstore` (disabled, clustered index only) is dropped. On a disabled index, Reorganize and Disable are disabled † |
 | Statistics folder | New Statistics... (template), ---, Refresh |
 | Statistic | New Statistics..., Script Statistic as ▸ (disabled for index statistics), ---, Delete (disabled for index statistics), ---, Refresh, **Properties** (read-only grid) |
 
@@ -227,8 +229,11 @@ Primary XML Index..., Secondary XML Index..., Spatial Index..., Clustered Column
 Non-Clustered Columnstore Index..., Vector Index..., JSON Index...; items that cannot apply are
 disabled (Clustered Index... when the table already has one; XML/Spatial items without such a
 column). TSDM keeps Clustered Index..., Non-Clustered Index..., Clustered Columnstore Index...,
-Non-Clustered Columnstore Index..., with the same disabling rule. Each opens a CREATE INDEX
-template in a new editor; the reference's New Index dialog is `could`.
+Non-Clustered Columnstore Index..., with the same disabling rule: Clustered Index... and Clustered
+Columnstore Index... are disabled when the table's loaded Indexes folder already lists a clustered
+index (an unloaded folder counts as none †). Each opens a CREATE INDEX template on the owning table in
+a new editor; the reference's New Index dialog is `could`. An index statistic is a `sys.stats` row
+whose `stats_id` matches an `index_id` of the same object.
 
 Rebuild / Reorganize / Disable show a confirmation listing the index and run
 `ALTER INDEX … REBUILD | REORGANIZE | DISABLE` with progress in a small task dialog.
@@ -238,7 +243,7 @@ New View... (template in editor) · Design (present in the reference; hidden in 
 View Designer is out of scope) · Select Top 1000 Rows · Edit Top 200 Rows · Script View as ▸ ·
 View Dependencies · --- · Rename · Delete · --- · Refresh · Properties (read-only grid). The
 reference also shows Full-Text index ▸ (disabled), Policies, Facets, Start PowerShell, Reports.
-No bold item.
+No bold item. System views have no Rename or Delete †.
 
 ### 6.8 Stored procedure node (C-PROC)
 Reference order: New Stored Procedure... · Modify · Execute Stored Procedure... · Script Stored
