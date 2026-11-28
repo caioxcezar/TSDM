@@ -444,6 +444,7 @@ public sealed class MainWindow : Window
         var resettingLayout = false;
         Commands.Global.Register("ResetWindowLayout", async () => await ResetWindowLayoutAsync());
         var queryNumber = 0;
+        var tableDesignerNumber = 0;
         var textFileNumber = 0;
         var openedFileNumber = 0;
         var viewerNumber = 0;
@@ -459,6 +460,10 @@ public sealed class MainWindow : Window
                 ObjectExplorerContextMenuBuilder.NewQueryCommandName,
                 () => _ = OpenNewQueryFromExplorerAsync(),
                 () => Explorer.SelectedServer != null);
+            Commands.Global.Register(
+                ObjectExplorerContextMenuBuilder.NewTableCommandName,
+                OpenNewTableDesignerFromExplorer,
+                CanOpenNewTableDesignerFromExplorer);
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
                 HasConnectedQueryEditor);
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
@@ -727,6 +732,77 @@ public sealed class MainWindow : Window
             startupComplete = true;
             await RunStartupAsync();
         };
+
+        bool CanOpenNewTableDesignerFromExplorer()
+        {
+            if (documents == null || Explorer.SelectedNode is not { } node || node.ServerRoot.Connection == null)
+                return false;
+
+            for (var current = node; current is not null; current = current.Parent)
+            {
+                if (!string.IsNullOrWhiteSpace(current.DatabaseName))
+                    return true;
+            }
+
+            return false;
+        }
+
+        void OpenNewTableDesignerFromExplorer()
+        {
+            if (documents == null || Explorer.SelectedNode is not { } node || node.ServerRoot.Connection is not { } connection)
+                return;
+
+            string? databaseName = null;
+            for (var current = node; current is not null; current = current.Parent)
+            {
+                if (!string.IsNullOrWhiteSpace(current.DatabaseName))
+                {
+                    databaseName = current.DatabaseName;
+                    break;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(databaseName))
+                return;
+
+            var serverName = !string.IsNullOrWhiteSpace(connection.Facts.Server)
+                ? connection.Facts.Server
+                : node.ServerRoot.BaseText;
+            OpenTableDesigner(serverName, databaseName);
+        }
+
+        TableDesignerDocument OpenTableDesigner(string serverName, string databaseName)
+        {
+            var number = ++tableDesignerNumber;
+            var model = new TableDesignerModel(
+                serverName,
+                databaseName,
+                TableDesignerModel.DefaultNewTableName(number));
+            var view = new TableDesignerView(language, model);
+            var designer = new Document
+            {
+                Id = FormattableString.Invariant($"table-designer-{number}"),
+                Content = view
+            };
+            var commands = new CommandScope();
+            designer.SetValue(CommandScopeProperty, commands);
+            var designerDoc = new TableDesignerDocument(this, language, designer, view);
+            designerDoc.Initialize(commands, Commands.Refresh);
+            view.Loaded += FocusFirstCell;
+            if (factory.InsertNewTabsToRight)
+                factory.AddDockable(documents!, designer);
+            else
+                factory.InsertDockable(documents!, designer, 0);
+            factory.SetActiveDockable(designer);
+            UpdateTitle();
+            return designerDoc;
+
+            void FocusFirstCell(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+            {
+                view.Loaded -= FocusFirstCell;
+                view.FocusFirstCell();
+            }
+        }
 
         async Task OpenNewQueryFromExplorerAsync()
         {
@@ -1370,6 +1446,11 @@ public sealed class MainWindow : Window
             if (documents?.ActiveDockable is Document { Content: QueryDocumentView { Editor: var editor } } &&
                 editor.TextArea.Focus())
                 return;
+            if (documents?.ActiveDockable is Document { Content: TableDesignerView designerView })
+            {
+                designerView.FocusFirstCell();
+                return;
+            }
             host.Focus();
         }
 
@@ -1551,6 +1632,7 @@ public sealed class MainWindow : Window
                 _ = document.GetValue(QueryDocument.StateProperty)?.CloseAsync();
                 document.GetValue(PlainTextDocument.StateProperty)?.Close();
                 document.GetValue(SettingsJsonEditor.StateProperty)?.Close();
+                document.GetValue(TableDesignerDocument.StateProperty)?.Close();
                 if (document.Content is OptionsDocumentView optionsView)
                     optionsView.Close();
             }

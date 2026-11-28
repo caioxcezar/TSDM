@@ -379,9 +379,9 @@ public class ObjectExplorerContextMenuTests
                 controls.Select(FormatMenuControl).ToArray());
             Assert.All(controls.OfType<MenuItem>(), m => Assert.NotEqual(FontWeight.Bold, m.FontWeight));
 
-            // Table Designer rows stay visible but cannot run until DLG-008 registers its commands.
+            // New Table is registered by D-26; Design stays disabled until D-29 registers it.
             var menuItems = controls.OfType<MenuItem>().ToArray();
-            Assert.False(Assert.Single(menuItems, m => m.Name == "ObjectExplorerNewTable").Command!.CanExecute(null));
+            Assert.True(Assert.Single(menuItems, m => m.Name == "ObjectExplorerNewTable").Command!.CanExecute(null));
             Assert.False(Assert.Single(menuItems, m => m.Name == "ObjectExplorerDesign").Command!.CanExecute(null));
             Assert.True(Assert.Single(menuItems, m => m.Name == "ObjectExplorerSelectTopRows").Command!.CanExecute(null));
 
