@@ -1969,7 +1969,8 @@ public sealed class MainWindow : Window
                 optionsSettings,
                 serverName,
                 databaseName,
-                catalog);
+                catalog,
+                serverConnection.Facts);
             _ = wizard.ShowDialog(this);
         }
 

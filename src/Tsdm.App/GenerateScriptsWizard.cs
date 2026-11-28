@@ -6,9 +6,16 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Tsdm.Core;
 
 namespace Tsdm.App;
+
+/// <summary>Holds the live models for a Generate Scripts wizard instance so Summary, execution
+/// (D-36/D-37), and tests can read the preserved object selection and scripting options.</summary>
+internal sealed record GenerateScriptsWizardContext(
+    GenerateScriptsChooseObjectsModel ChooseObjects,
+    GenerateScriptsOptionsModel Options);
 
 /// <summary>Builds the Generate Scripts wizard (DLG-009 §4, §5, §7, §8).</summary>
 internal static class GenerateScriptsWizard
@@ -21,7 +28,8 @@ internal static class GenerateScriptsWizard
         SettingsStore settings,
         string serverName,
         string databaseName,
-        IGenerateScriptsObjectCatalog catalog)
+        IGenerateScriptsObjectCatalog catalog,
+        ServerFacts? serverFacts = null)
     {
         ArgumentNullException.ThrowIfNull(language);
         ArgumentNullException.ThrowIfNull(settings);
@@ -29,12 +37,15 @@ internal static class GenerateScriptsWizard
         ArgumentNullException.ThrowIfNull(catalog);
 
         var model = new GenerateScriptsChooseObjectsModel(databaseName);
+        var sourceTarget = GenerateScriptsSourceTargetInfo.FromServerFacts(serverFacts);
+        var optionsModel = new GenerateScriptsOptionsModel(model.Mode, sourceTarget);
         var skipIntroduction = settings.Get(SettingsStore.GenerateScriptsSkipIntroduction);
 
+        WizardWindow? wizard = null;
         var introPage = new GenerateScriptsIntroductionPage(language, settings);
         var chooseObjectsPage = new GenerateScriptsChooseObjectsPage(language, model, catalog);
-        var setOptionsPage = CreatePlaceholderPage(language, "GenerateScriptsSetOptionsPlaceholder");
-        var summaryPage = new GenerateScriptsSummaryPage(language, serverName, model);
+        var setOptionsPage = new GenerateScriptsSetOptionsPage(language, optionsModel, () => wizard!);
+        var summaryPage = new GenerateScriptsSummaryPage(language, serverName, model, optionsModel);
 
         var pages = new WizardPage[]
         {
@@ -53,18 +64,18 @@ internal static class GenerateScriptsWizard
             new(
                 Title: language["GenerateScriptsStepSetScriptingOptions"],
                 Content: setOptionsPage,
-                IsValid: () => true,
+                IsValid: () => optionsModel.CanProceed,
                 Instruction: language["GenerateScriptsSetOptionsInstruction"],
                 HelpUri: HelpUri),
             new(
                 Title: language["GenerateScriptsStepSummary"],
                 Content: summaryPage,
-                IsValid: () => true,
+                IsValid: () => model.CanProceed && optionsModel.CanProceed,
                 Instruction: language["GenerateScriptsSummaryInstruction"],
                 HelpUri: HelpUri)
         };
 
-        var wizard = new WizardWindow(
+        wizard = new WizardWindow(
             title: language["GenerateScriptsTitle"],
             pages: pages,
             executionTitle: language["GenerateScriptsStepSaveScripts"],
@@ -77,22 +88,20 @@ internal static class GenerateScriptsWizard
                 return Task.CompletedTask;
             },
             executionHelp: HelpUri,
-            initialStep: skipIntroduction ? 1 : 0);
+            initialStep: skipIntroduction ? 1 : 0)
+        {
+            Tag = new GenerateScriptsWizardContext(model, optionsModel)
+        };
 
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(GenerateScriptsChooseObjectsModel.Mode))
+                optionsModel.UpdateSelectionMode(model.Mode);
+        };
         model.SelectionChanged += (_, _) => wizard.RefreshValidation();
+        optionsModel.OptionsChanged += (_, _) => wizard.RefreshValidation();
         wizard.Closed += (_, _) => chooseObjectsPage.CancelPendingLoads();
         return wizard;
-    }
-
-    private static Control CreatePlaceholderPage(Localizer language, string messageKey)
-    {
-        var text = new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 12, 0, 0)
-        };
-        text.Bind(TextBlock.TextProperty, LocExtension.Bind(language, messageKey));
-        return text;
     }
 }
 
@@ -567,22 +576,488 @@ internal sealed class GenerateScriptsChooseObjectsPage : Grid
     }
 }
 
-/// <summary>Summary preview page showing source database and selected objects (DLG-009 §4).</summary>
+/// <summary>Set Scripting Options page for the Generate Scripts wizard (DLG-009 §4, §5, §10).
+/// Omits "Save as notebook" per DLG-009 #13 / OQ-039.</summary>
+internal sealed class GenerateScriptsSetOptionsPage : Border
+{
+    private readonly Localizer _language;
+    private readonly GenerateScriptsOptionsModel _model;
+    private readonly Func<Window> _ownerProvider;
+    private readonly RadioButton _saveAsFileRadio;
+    private readonly RadioButton _singleFileRadio;
+    private readonly RadioButton _oneFilePerObjectRadio;
+    private readonly TextBlock _pathLabel;
+    private readonly TextBox _pathBox;
+    private readonly Button _browseButton;
+    private readonly CheckBox _overwriteCheck;
+    private readonly RadioButton _utf8Radio;
+    private readonly RadioButton _unicodeRadio;
+    private readonly RadioButton _ansiRadio;
+    private readonly RadioButton _clipboardRadio;
+    private readonly RadioButton _newQueryWindowRadio;
+    private readonly Button _advancedButton;
+    private readonly Control _fileOptionsPanel;
+    private bool _syncing;
+
+    public GenerateScriptsSetOptionsPage(
+        Localizer language,
+        GenerateScriptsOptionsModel model,
+        Func<Window> ownerProvider)
+    {
+        _language = language;
+        _model = model;
+        _ownerProvider = ownerProvider;
+
+        Name = "GenerateScriptsSetOptionsPage";
+        BorderThickness = new Thickness(1);
+        Margin = new Thickness(0, 10, 0, 0);
+        Padding = new Thickness(12);
+        this.Bind(BorderBrushProperty, new DynamicResourceExtension("BorderBrush"));
+
+        _saveAsFileRadio = new RadioButton
+        {
+            Name = "GenerateScriptsTargetFile",
+            GroupName = "GenerateScriptsTarget",
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _saveAsFileRadio.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "GenerateScriptsSaveAsScriptFile"));
+        _saveAsFileRadio.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "GenerateScriptsSaveAsScriptFile"));
+        _saveAsFileRadio.IsCheckedChanged += (_, _) =>
+        {
+            if (!_syncing && _saveAsFileRadio.IsChecked == true)
+                _model.Target = GenerateScriptsTargetKind.ScriptFile;
+        };
+
+        _advancedButton = new Button
+        {
+            Name = "GenerateScriptsAdvanced",
+            MinWidth = 96,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        _advancedButton.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "GenerateScriptsAdvancedButton"));
+        _advancedButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "GenerateScriptsAdvancedButton"));
+        _advancedButton.Click += async (_, _) => await OpenAdvancedDialogAsync();
+
+        var fileHeaderRow = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Children = { _saveAsFileRadio, _advancedButton }
+        };
+        Grid.SetColumn(_advancedButton, 1);
+
+        var filesToGenerateLabel = new TextBlock
+        {
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        filesToGenerateLabel.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "GenerateScriptsFilesToGenerate"));
+
+        _singleFileRadio = new RadioButton
+        {
+            Name = "GenerateScriptsSingleFile",
+            GroupName = "GenerateScriptsFileMode"
+        };
+        _singleFileRadio.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "GenerateScriptsSingleFile"));
+        _singleFileRadio.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "GenerateScriptsSingleFile"));
+        _singleFileRadio.IsCheckedChanged += (_, _) =>
+        {
+            if (!_syncing && _singleFileRadio.IsChecked == true)
+                _model.FileMode = GenerateScriptsFileMode.SingleFile;
+        };
+
+        _oneFilePerObjectRadio = new RadioButton
+        {
+            Name = "GenerateScriptsOneFilePerObject",
+            GroupName = "GenerateScriptsFileMode"
+        };
+        _oneFilePerObjectRadio.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "GenerateScriptsOneFilePerObject"));
+        _oneFilePerObjectRadio.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "GenerateScriptsOneFilePerObject"));
+        _oneFilePerObjectRadio.IsCheckedChanged += (_, _) =>
+        {
+            if (!_syncing && _oneFilePerObjectRadio.IsChecked == true)
+                _model.FileMode = GenerateScriptsFileMode.OneFilePerObject;
+        };
+
+        var fileModeGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("140,*"),
+            RowDefinitions = new RowDefinitions("Auto,Auto"),
+            RowSpacing = 4,
+            Children = { filesToGenerateLabel, _singleFileRadio, _oneFilePerObjectRadio }
+        };
+        Grid.SetColumn(_singleFileRadio, 1);
+        Grid.SetRow(_oneFilePerObjectRadio, 1);
+        Grid.SetColumn(_oneFilePerObjectRadio, 1);
+
+        _pathLabel = new TextBlock
+        {
+            Name = "GenerateScriptsPathLabel",
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        _pathBox = new TextBox
+        {
+            Name = "GenerateScriptsPathBox",
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        _pathBox.TextChanged += (_, _) =>
+        {
+            if (!_syncing)
+                _model.CurrentPath = _pathBox.Text ?? string.Empty;
+        };
+
+        _browseButton = new Button
+        {
+            Name = "GenerateScriptsBrowse",
+            MinWidth = 34,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        _browseButton.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "GenerateScriptsBrowseButton"));
+        _browseButton.Click += async (_, _) => await BrowsePathAsync();
+
+        var pathGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("140,*,Auto"),
+            ColumnSpacing = 6,
+            Children = { _pathLabel, _pathBox, _browseButton }
+        };
+        Grid.SetColumn(_pathBox, 1);
+        Grid.SetColumn(_browseButton, 2);
+
+        _overwriteCheck = new CheckBox
+        {
+            Name = "GenerateScriptsOverwriteExistingFile"
+        };
+        _overwriteCheck.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "GenerateScriptsOverwriteExistingFile"));
+        _overwriteCheck.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "GenerateScriptsOverwriteExistingFile"));
+        _overwriteCheck.IsCheckedChanged += (_, _) =>
+        {
+            if (!_syncing)
+                _model.OverwriteExistingFile = _overwriteCheck.IsChecked == true;
+        };
+
+        var saveAsLabel = new TextBlock
+        {
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        saveAsLabel.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "GenerateScriptsSaveAsLabel"));
+
+        _utf8Radio = new RadioButton
+        {
+            Name = "GenerateScriptsEncodingUtf8",
+            GroupName = "GenerateScriptsEncoding"
+        };
+        _utf8Radio.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "GenerateScriptsEncodingUtf8"));
+        _utf8Radio.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "GenerateScriptsEncodingUtf8"));
+        _utf8Radio.IsCheckedChanged += (_, _) =>
+        {
+            if (!_syncing && _utf8Radio.IsChecked == true)
+                _model.Encoding = GenerateScriptsFileEncoding.Utf8;
+        };
+
+        _unicodeRadio = new RadioButton
+        {
+            Name = "GenerateScriptsEncodingUnicode",
+            GroupName = "GenerateScriptsEncoding"
+        };
+        _unicodeRadio.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "GenerateScriptsEncodingUnicode"));
+        _unicodeRadio.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "GenerateScriptsEncodingUnicode"));
+        _unicodeRadio.IsCheckedChanged += (_, _) =>
+        {
+            if (!_syncing && _unicodeRadio.IsChecked == true)
+                _model.Encoding = GenerateScriptsFileEncoding.Unicode;
+        };
+
+        _ansiRadio = new RadioButton
+        {
+            Name = "GenerateScriptsEncodingAnsi",
+            GroupName = "GenerateScriptsEncoding"
+        };
+        _ansiRadio.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "GenerateScriptsEncodingAnsi"));
+        _ansiRadio.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "GenerateScriptsEncodingAnsi"));
+        _ansiRadio.IsCheckedChanged += (_, _) =>
+        {
+            if (!_syncing && _ansiRadio.IsChecked == true)
+                _model.Encoding = GenerateScriptsFileEncoding.Ansi;
+        };
+
+        var encodingRadios = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12,
+            Children = { _utf8Radio, _unicodeRadio, _ansiRadio }
+        };
+
+        var encodingGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("140,*"),
+            Children = { saveAsLabel, encodingRadios }
+        };
+        Grid.SetColumn(encodingRadios, 1);
+
+        _fileOptionsPanel = new StackPanel
+        {
+            Name = "GenerateScriptsFileOptionsPanel",
+            Margin = new Thickness(24, 6, 0, 10),
+            Spacing = 10,
+            Children = { fileModeGrid, pathGrid, _overwriteCheck, encodingGrid }
+        };
+
+        _clipboardRadio = new RadioButton
+        {
+            Name = "GenerateScriptsTargetClipboard",
+            GroupName = "GenerateScriptsTarget"
+        };
+        _clipboardRadio.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "GenerateScriptsSaveToClipboard"));
+        _clipboardRadio.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "GenerateScriptsSaveToClipboard"));
+        _clipboardRadio.IsCheckedChanged += (_, _) =>
+        {
+            if (!_syncing && _clipboardRadio.IsChecked == true)
+                _model.Target = GenerateScriptsTargetKind.Clipboard;
+        };
+
+        _newQueryWindowRadio = new RadioButton
+        {
+            Name = "GenerateScriptsTargetNewQueryWindow",
+            GroupName = "GenerateScriptsTarget"
+        };
+        _newQueryWindowRadio.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "GenerateScriptsOpenInNewQueryWindow"));
+        _newQueryWindowRadio.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "GenerateScriptsOpenInNewQueryWindow"));
+        _newQueryWindowRadio.IsCheckedChanged += (_, _) =>
+        {
+            if (!_syncing && _newQueryWindowRadio.IsChecked == true)
+                _model.Target = GenerateScriptsTargetKind.NewQueryWindow;
+        };
+
+        Child = new ScrollViewer
+        {
+            Content = new StackPanel
+            {
+                Spacing = 8,
+                Children =
+                {
+                    fileHeaderRow,
+                    _fileOptionsPanel,
+                    _clipboardRadio,
+                    _newQueryWindowRadio
+                }
+            }
+        };
+
+        _model.OptionsChanged += (_, _) => SyncFromModel();
+        SyncFromModel();
+    }
+
+    internal Func<FilePickerSaveOptions, Task<IStorageFile?>>? PickSaveFile { get; set; }
+    internal Func<FolderPickerOpenOptions, Task<IReadOnlyList<IStorageFolder>>>? PickFolder { get; set; }
+
+    private void SyncFromModel()
+    {
+        _syncing = true;
+        try
+        {
+            _saveAsFileRadio.IsChecked = _model.Target == GenerateScriptsTargetKind.ScriptFile;
+            _clipboardRadio.IsChecked = _model.Target == GenerateScriptsTargetKind.Clipboard;
+            _newQueryWindowRadio.IsChecked = _model.Target == GenerateScriptsTargetKind.NewQueryWindow;
+
+            var fileTarget = _model.IsFileTarget;
+            _fileOptionsPanel.IsEnabled = fileTarget;
+            _singleFileRadio.IsEnabled = fileTarget;
+            _oneFilePerObjectRadio.IsEnabled = fileTarget;
+            _pathBox.IsEnabled = fileTarget;
+            _browseButton.IsEnabled = fileTarget;
+            _overwriteCheck.IsEnabled = fileTarget;
+            _utf8Radio.IsEnabled = fileTarget;
+            _unicodeRadio.IsEnabled = fileTarget;
+            _ansiRadio.IsEnabled = fileTarget;
+
+            _singleFileRadio.IsChecked = _model.FileMode == GenerateScriptsFileMode.SingleFile;
+            _oneFilePerObjectRadio.IsChecked = _model.FileMode == GenerateScriptsFileMode.OneFilePerObject;
+
+            var labelText = _model.IsOneFilePerObject
+                ? _language["GenerateScriptsDirectoryNameLabel"]
+                : _language["GenerateScriptsFileNameLabel"];
+            _pathLabel.Text = labelText;
+            AutomationProperties.SetName(_pathBox, labelText);
+            AutomationProperties.SetName(
+                _browseButton,
+                _language[_model.IsOneFilePerObject
+                    ? "GenerateScriptsBrowseDirectoryName"
+                    : "GenerateScriptsBrowseFileName"]);
+
+            if (!string.Equals(_pathBox.Text ?? string.Empty, _model.CurrentPath, StringComparison.Ordinal))
+                _pathBox.Text = _model.CurrentPath;
+
+            _overwriteCheck.IsChecked = _model.OverwriteExistingFile;
+
+            _utf8Radio.IsChecked = _model.Encoding == GenerateScriptsFileEncoding.Utf8;
+            _unicodeRadio.IsChecked = _model.Encoding == GenerateScriptsFileEncoding.Unicode;
+            _ansiRadio.IsChecked = _model.Encoding == GenerateScriptsFileEncoding.Ansi;
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
+    private async Task BrowsePathAsync()
+    {
+        var owner = _ownerProvider();
+        if (_model.IsOneFilePerObject)
+        {
+            var picker = PickFolder ?? owner.StorageProvider.OpenFolderPickerAsync;
+            var folders = await picker(new FolderPickerOpenOptions
+            {
+                Title = _language["GenerateScriptsSelectFolderDialogTitle"],
+                AllowMultiple = false
+            });
+            var folder = folders.FirstOrDefault();
+            var localPath = folder?.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(localPath))
+                _model.DirectoryPath = localPath;
+        }
+        else
+        {
+            var picker = PickSaveFile ?? owner.StorageProvider.SaveFilePickerAsync;
+            var file = await picker(new FilePickerSaveOptions
+            {
+                Title = _language["GenerateScriptsSaveFileDialogTitle"],
+                SuggestedFileName = Path.GetFileName(_model.SingleFilePath),
+                DefaultExtension = "sql",
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("SQL Files") { Patterns = ["*.sql"] },
+                    FilePickerFileTypes.All
+                ]
+            });
+            var localPath = file?.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(localPath))
+                _model.SingleFilePath = localPath;
+        }
+    }
+
+    private async Task OpenAdvancedDialogAsync()
+    {
+        var owner = _ownerProvider();
+        var dialog = new GenerateScriptsAdvancedOptionsDialog(_language, _model)
+        {
+            RequestedThemeVariant = owner.RequestedThemeVariant
+        };
+        await dialog.ShowDialog(owner);
+    }
+}
+
+/// <summary>Modal Advanced Scripting Options dialog embedding <see cref="PropertyGrid"/>
+/// with the General and Table/View Options categories (DLG-009 §4, §5, §7 rule 12).</summary>
+internal sealed class GenerateScriptsAdvancedOptionsDialog : Window
+{
+    private readonly GenerateScriptsOptionsModel _model;
+    private readonly GenerateScriptsAdvancedOptions _workingBaseline;
+    private readonly IReadOnlyList<PropertyGridEntry> _entries;
+
+    public GenerateScriptsAdvancedOptionsDialog(
+        Localizer language,
+        GenerateScriptsOptionsModel model)
+    {
+        ArgumentNullException.ThrowIfNull(language);
+        ArgumentNullException.ThrowIfNull(model);
+
+        _model = model;
+        _workingBaseline = model.Advanced;
+        _entries = model.BuildAdvancedEntries(key => language[key], _workingBaseline);
+
+        Name = "GenerateScriptsAdvancedOptionsDialog";
+        Title = language["GenerateScriptsAdvancedDialogTitle"];
+        Width = 540;
+        Height = 520;
+        MinWidth = 420;
+        MinHeight = 360;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        ShowInTaskbar = false;
+
+        var caption = new TextBlock
+        {
+            Name = "GenerateScriptsAdvancedCaption",
+            FontWeight = FontWeight.SemiBold,
+            Margin = new Thickness(0, 0, 0, 6)
+        };
+        caption.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "GenerateScriptsAdvancedDialogCaption"));
+
+        // Pass settings: null because DLG-009 §7 rule 12 specifies wizard advanced options are not persisted.
+        Grid = new PropertyGrid(language, settings: null)
+        {
+            Name = "GenerateScriptsAdvancedPropertyGrid"
+        };
+        Grid.SetProperties(_entries);
+
+        var okButton = new Button
+        {
+            Name = "GenerateScriptsAdvancedOk",
+            IsDefault = true,
+            MinWidth = 84,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        okButton.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "DialogOk"));
+        okButton.Click += (_, _) =>
+        {
+            _model.Advanced = GenerateScriptsOptionsModel.FromAdvancedEntries(_entries, _workingBaseline);
+            Close(true);
+        };
+
+        var cancelButton = new Button
+        {
+            Name = "GenerateScriptsAdvancedCancel",
+            IsCancel = true,
+            MinWidth = 84,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        cancelButton.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "WizardCancel"));
+        cancelButton.Click += (_, _) => Close(false);
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 8,
+            Margin = new Thickness(0, 10, 0, 0),
+            Children = { okButton, cancelButton }
+        };
+
+        var layout = new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto,*,Auto"),
+            Margin = new Thickness(12),
+            Children = { caption, Grid, buttons }
+        };
+        Avalonia.Controls.Grid.SetRow(Grid, 1);
+        Avalonia.Controls.Grid.SetRow(buttons, 2);
+
+        Content = layout;
+    }
+
+    internal PropertyGrid Grid { get; }
+    internal IReadOnlyList<PropertyGridEntry> Entries => _entries;
+}
+
+/// <summary>Summary preview page showing source database, target, and preserved scripting options
+/// (DLG-009 §4).</summary>
 internal sealed class GenerateScriptsSummaryPage : Border
 {
     private readonly Localizer _language;
     private readonly string _serverName;
-    private readonly GenerateScriptsChooseObjectsModel _model;
+    private readonly GenerateScriptsChooseObjectsModel _selectionModel;
+    private readonly GenerateScriptsOptionsModel _optionsModel;
     private readonly TreeView _summaryTree;
 
     public GenerateScriptsSummaryPage(
         Localizer language,
         string serverName,
-        GenerateScriptsChooseObjectsModel model)
+        GenerateScriptsChooseObjectsModel selectionModel,
+        GenerateScriptsOptionsModel optionsModel)
     {
         _language = language;
         _serverName = serverName;
-        _model = model;
+        _selectionModel = selectionModel;
+        _optionsModel = optionsModel;
 
         Name = "GenerateScriptsSummaryPage";
         BorderThickness = new Thickness(1);
@@ -595,7 +1070,8 @@ internal sealed class GenerateScriptsSummaryPage : Border
         Child = _summaryTree;
 
         AttachedToVisualTree += (_, _) => RebuildSummary();
-        model.SelectionChanged += (_, _) => RebuildSummary();
+        selectionModel.SelectionChanged += (_, _) => RebuildSummary();
+        optionsModel.OptionsChanged += (_, _) => RebuildSummary();
         RebuildSummary();
     }
 
@@ -603,13 +1079,17 @@ internal sealed class GenerateScriptsSummaryPage : Border
     {
         _summaryTree.Items.Clear();
 
-        var snapshot = _model.CreateSnapshot();
-        var selectedObjectsText = snapshot.Mode == GenerateScriptsSelectionMode.EntireDatabase
+        var selection = _selectionModel.CreateSnapshot();
+        var options = _optionsModel.CreateSnapshot();
+
+        // Source node (expanded)
+        var selectedObjectsText = selection.Mode == GenerateScriptsSelectionMode.EntireDatabase
             ? _language["GenerateScriptsSummaryEntireDatabase"]
-            : BuildSpecificObjectsSummary(snapshot);
+            : BuildSpecificObjectsSummary(selection);
 
         var sourceItem = new TreeViewItem
         {
+            Name = "GenerateScriptsSummarySourceNode",
             Header = _language["GenerateScriptsSummarySource"],
             IsExpanded = true
         };
@@ -619,14 +1099,108 @@ internal sealed class GenerateScriptsSummaryPage : Border
         });
         sourceItem.Items.Add(new TreeViewItem
         {
-            Header = string.Format(CultureInfo.CurrentCulture, _language["GenerateScriptsSummaryDatabase"], snapshot.DatabaseName)
+            Header = string.Format(CultureInfo.CurrentCulture, _language["GenerateScriptsSummaryDatabase"], selection.DatabaseName)
         });
         sourceItem.Items.Add(new TreeViewItem
         {
             Header = string.Format(CultureInfo.CurrentCulture, _language["GenerateScriptsSummarySelectedObjects"], selectedObjectsText)
         });
-
         _summaryTree.Items.Add(sourceItem);
+
+        // Target node (expanded)
+        var targetItem = new TreeViewItem
+        {
+            Name = "GenerateScriptsSummaryTargetNode",
+            Header = _language["GenerateScriptsSummaryTarget"],
+            IsExpanded = true
+        };
+        var destinationText = options.Target switch
+        {
+            GenerateScriptsTargetKind.ScriptFile when options.FileMode == GenerateScriptsFileMode.OneFilePerObject =>
+                _language["GenerateScriptsSummaryDestFilePerObject"],
+            GenerateScriptsTargetKind.ScriptFile =>
+                _language["GenerateScriptsSummaryDestFileSingle"],
+            GenerateScriptsTargetKind.Clipboard =>
+                _language["GenerateScriptsSummaryDestClipboard"],
+            GenerateScriptsTargetKind.NewQueryWindow =>
+                _language["GenerateScriptsSummaryDestNewQueryWindow"],
+            _ => _language["GenerateScriptsSummaryDestFileSingle"]
+        };
+        targetItem.Items.Add(new TreeViewItem
+        {
+            Header = string.Format(CultureInfo.CurrentCulture, _language["GenerateScriptsSummaryDestination"], destinationText)
+        });
+
+        if (options.Target == GenerateScriptsTargetKind.ScriptFile)
+        {
+            var pathKey = options.FileMode == GenerateScriptsFileMode.OneFilePerObject
+                ? "GenerateScriptsSummaryDirectoryName"
+                : "GenerateScriptsSummaryFileName";
+            targetItem.Items.Add(new TreeViewItem
+            {
+                Header = string.Format(CultureInfo.CurrentCulture, _language[pathKey], options.OutputPath)
+            });
+            targetItem.Items.Add(new TreeViewItem
+            {
+                Header = string.Format(
+                    CultureInfo.CurrentCulture,
+                    _language["GenerateScriptsSummaryOverwrite"],
+                    options.OverwriteExistingFile ? _language["PropertyGridTrue"] : _language["PropertyGridFalse"])
+            });
+            var encodingLabel = options.Encoding switch
+            {
+                GenerateScriptsFileEncoding.Utf8 => _language["GenerateScriptsEncodingUtf8"],
+                GenerateScriptsFileEncoding.Unicode => _language["GenerateScriptsEncodingUnicode"],
+                GenerateScriptsFileEncoding.Ansi => _language["GenerateScriptsEncodingAnsi"],
+                _ => _language["GenerateScriptsEncodingUtf8"]
+            };
+            targetItem.Items.Add(new TreeViewItem
+            {
+                Header = string.Format(CultureInfo.CurrentCulture, _language["GenerateScriptsSummaryEncoding"], encodingLabel)
+            });
+        }
+
+        _summaryTree.Items.Add(targetItem);
+
+        // Options node (expanded, with General and Table/View Options collapsed per DLG-009 §4)
+        var optionsItem = new TreeViewItem
+        {
+            Name = "GenerateScriptsSummaryOptionsNode",
+            Header = _language["GenerateScriptsSummaryOptions"],
+            IsExpanded = true
+        };
+
+        var generalNode = new TreeViewItem
+        {
+            Name = "GenerateScriptsSummaryGeneralNode",
+            Header = _language["GenerateScriptsAdvCategoryGeneral"],
+            IsExpanded = false
+        };
+        var tableViewNode = new TreeViewItem
+        {
+            Name = "GenerateScriptsSummaryTableViewNode",
+            Header = _language["GenerateScriptsAdvCategoryTableView"],
+            IsExpanded = false
+        };
+
+        var entries = _optionsModel.BuildAdvancedEntries(key => _language[key], options.Advanced);
+        foreach (var entry in entries)
+        {
+            var displayValue = GenerateScriptsOptionsModel.FormatEntryDisplayValue(entry, key => _language[key]);
+            var row = new TreeViewItem
+            {
+                Header = string.Format(CultureInfo.CurrentCulture, _language["GenerateScriptsSummaryOptionPair"], entry.Label, displayValue)
+            };
+
+            if (string.Equals(entry.Category.Id, GenerateScriptsOptionsModel.GeneralCategoryId, StringComparison.Ordinal))
+                generalNode.Items.Add(row);
+            else
+                tableViewNode.Items.Add(row);
+        }
+
+        optionsItem.Items.Add(generalNode);
+        optionsItem.Items.Add(tableViewNode);
+        _summaryTree.Items.Add(optionsItem);
     }
 
     private string BuildSpecificObjectsSummary(GenerateScriptsSelectionSnapshot snapshot)
