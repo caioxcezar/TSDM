@@ -481,6 +481,8 @@ public sealed class MainWindow : Window
                 () => (documents.VisibleDockables?.Count ?? 0) > 0);
             menuBar.ActiveDestination = () =>
                 (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Destination;
+            menuBar.ActiveToggleState = command =>
+                (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.IsToggled(command) == true;
             DragDrop.SetAllowDrop(this, true);
             AddHandler(DragDrop.DropEvent, async (_, args) =>
             {
@@ -700,6 +702,7 @@ public sealed class MainWindow : Window
             if (activeQuery != null)
             {
                 activeQuery.DestinationChanged -= QueryDestinationChanged;
+                activeQuery.ToggleStateChanged -= QueryDestinationChanged;
                 activeQuery.DatabaseSelectorRequested -= OpenDatabaseSelector;
             }
             sqlEditorBar.BindDocument(null, hasActiveDocument: false);
@@ -1288,6 +1291,7 @@ public sealed class MainWindow : Window
                 if (activeQuery != null)
                 {
                     activeQuery.DestinationChanged -= QueryDestinationChanged;
+                    activeQuery.ToggleStateChanged -= QueryDestinationChanged;
                     activeQuery.DatabaseSelectorRequested -= OpenDatabaseSelector;
                 }
                 activeDocument = selected;
@@ -1297,6 +1301,7 @@ public sealed class MainWindow : Window
                 if (activeQuery != null)
                 {
                     activeQuery.DestinationChanged += QueryDestinationChanged;
+                    activeQuery.ToggleStateChanged += QueryDestinationChanged;
                     activeQuery.DatabaseSelectorRequested += OpenDatabaseSelector;
                 }
                 sqlEditorBar.BindDocument(activeQuery, hasActiveDocument: activeDocument != null);

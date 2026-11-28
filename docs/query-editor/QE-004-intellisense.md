@@ -83,7 +83,9 @@ Local Cache, Insert Snippet, Surround With.
 ### When it is active
 All of: the editor's toggle is on; the editor is connected; not in SQLCMD mode (documented
 limitation); script size ≤ the maximum; engine version supported. Otherwise only keyword
-coloring (QE-002) remains. The source's troubleshooting page lists further cases where
+coloring (QE-002) remains. TSDM measures the script size as the editor text's UTF-8 byte count,
+with 1 KB = 1024 bytes, and checks it again whenever IntelliSense would run. Turning the toggle off,
+switching to SQLCMD mode or growing past the maximum closes an open completion list. The source's troubleshooting page lists further cases where
 completion is unavailable: inside comments and string literals, in code after an unrecoverable
 syntax error above the caret †, and for encrypted or not-yet-cached objects.
 

@@ -30,6 +30,7 @@ internal sealed partial class ShellMenu : Border
     private readonly Localizer _language;
     private readonly MenuItem _query;
     private readonly MenuItem _resultsTo;
+    private readonly List<MenuItem> _toggleItems = [];
     private readonly MenuItem _designer;
     private readonly MenuItem _save;
     private readonly MenuItem _saveAs;
@@ -325,6 +326,7 @@ internal sealed partial class ShellMenu : Border
             Action("About"));
 
         _query = queryMenu;
+        queryMenu.SubmenuOpened += (_, _) => SyncQueryState();
         _designer = tableDesignerMenu;
         _save = save;
         _saveAs = saveAs;
@@ -398,6 +400,7 @@ internal sealed partial class ShellMenu : Border
             var item = Action(key, gesture);
             item.ToggleType = MenuItemToggleType.CheckBox;
             item.Icon = CreateFramedQueryIcon(key);
+            _toggleItems.Add(item);
             return item;
         }
 
@@ -449,9 +452,19 @@ internal sealed partial class ShellMenu : Border
     /// <summary>Destination of the active query editor, or null without one.</summary>
     internal Func<ResultDestination?> ActiveDestination { get; set; } = () => null;
 
+    /// <summary>Toggle state of the active query editor for a command name; false without one.</summary>
+    internal Func<string, bool> ActiveToggleState { get; set; } = _ => false;
+
     /// <summary>Synchronizes Query menu toggle and Results To states with the active editor.</summary>
     internal void SyncQueryState()
     {
+        foreach (var item in _toggleItems)
+        {
+            var on = item.Name is { } name && ActiveToggleState(name);
+            item.IsChecked = on;
+            if (item.Icon is Border toggleFrame)
+                toggleFrame.Classes.Set("selected", on);
+        }
         var current = ActiveDestination();
         foreach (var item in _resultsTo.Items.OfType<MenuItem>())
         {

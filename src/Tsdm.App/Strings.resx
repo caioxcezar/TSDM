@@ -6166,4 +6166,44 @@
     <value>FullText Catalogs</value>
     <comment>FullText Catalogs category in Generate Scripts Choose Objects tree (DLG-009 §4, §5).</comment>
   </data>
+  <data name="OptionsSettingEnableIntelliSense" xml:space="preserve">
+    <value>Enable IntelliSense</value>
+    <comment>Check box in Tools &gt; Options &gt; Text Editor &gt; Transact-SQL &gt; IntelliSense (QE-004 §5).</comment>
+  </data>
+  <data name="OptionsSettingEnableIntelliSenseDescription" xml:space="preserve">
+    <value>Turn IntelliSense on in new query editors. Each editor can still toggle it with IntelliSense Enabled.</value>
+    <comment>Description for Enable IntelliSense (QE-004 §5).</comment>
+  </data>
+  <data name="OptionsSettingIntelliSenseMaxScriptSize" xml:space="preserve">
+    <value>Maximum script size</value>
+    <comment>Drop-down in Tools &gt; Options &gt; Text Editor &gt; Transact-SQL &gt; IntelliSense (QE-004 §5).</comment>
+  </data>
+  <data name="OptionsSettingIntelliSenseMaxScriptSizeDescription" xml:space="preserve">
+    <value>IntelliSense is turned off for scripts larger than this size.</value>
+    <comment>Description for Maximum script size (QE-004 §5).</comment>
+  </data>
+  <data name="OptionsIntelliSenseSize100KB" xml:space="preserve">
+    <value>100 KB</value>
+    <comment>Maximum script size choice (QE-004 §5).</comment>
+  </data>
+  <data name="OptionsIntelliSenseSize500KB" xml:space="preserve">
+    <value>500 KB</value>
+    <comment>Maximum script size choice (QE-004 §5).</comment>
+  </data>
+  <data name="OptionsIntelliSenseSize1MB" xml:space="preserve">
+    <value>1 MB</value>
+    <comment>Maximum script size choice (QE-004 §5).</comment>
+  </data>
+  <data name="OptionsIntelliSenseSize2MB" xml:space="preserve">
+    <value>2 MB</value>
+    <comment>Maximum script size choice (QE-004 §5).</comment>
+  </data>
+  <data name="OptionsIntelliSenseSize5MB" xml:space="preserve">
+    <value>5 MB</value>
+    <comment>Maximum script size choice (QE-004 §5).</comment>
+  </data>
+  <data name="OptionsIntelliSenseSizeUnlimited" xml:space="preserve">
+    <value>Unlimited</value>
+    <comment>Maximum script size choice (QE-004 §5).</comment>
+  </data>
 </root>

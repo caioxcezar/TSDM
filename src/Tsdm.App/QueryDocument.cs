@@ -77,6 +77,12 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private QueryExecutionOptions _queryOptions = QueryExecutionOptions.FromDefaults(settings);
     private bool _sessionOptionsPending;
     private IntelliSenseMetadataCache? _metadataCache;
+    // QE-004 §5: per-editor toggle, defaulted from Options at creation.
+    private bool _intelliSenseEnabled =
+        settings?.Get(SettingsStore.IntelliSenseEnabled) ?? SettingsStore.IntelliSenseEnabled.DefaultValue;
+    // P-23 owns SQLCMD behavior; this editor only tracks the mode so IntelliSense can respect it (QE-004 §7).
+    private bool _sqlCmdMode =
+        settings?.Get(SettingsStore.QueryOpenSqlCmdMode) ?? SettingsStore.QueryOpenSqlCmdMode.DefaultValue;
     internal bool IsSaving { get; private set; }
 
     internal static readonly AttachedProperty<QueryDocument?> StateProperty =
@@ -110,6 +116,51 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
     internal IQuerySession? Session { get; private set; } = session;
     internal IntelliSenseMetadataCache? MetadataCache => _metadataCache;
+
+    /// <summary>The editor's IntelliSense Enabled toggle (QE-004 §5). Off hides every QE-004 feature for this
+    /// editor only.</summary>
+    internal bool IsIntelliSenseEnabled
+    {
+        get => _intelliSenseEnabled;
+        set
+        {
+            if (_intelliSenseEnabled == value)
+                return;
+            _intelliSenseEnabled = value;
+            OnIntelliSenseStateChanged();
+        }
+    }
+
+    /// <summary>The editor's SQLCMD Mode toggle state. IntelliSense is inactive while it is on (QE-004 §7).</summary>
+    internal bool IsSqlCmdMode
+    {
+        get => _sqlCmdMode;
+        set
+        {
+            if (_sqlCmdMode == value)
+                return;
+            _sqlCmdMode = value;
+            OnIntelliSenseStateChanged();
+        }
+    }
+
+    /// <summary>True when completion, quick info, parameter info and squiggles may run for this editor: the
+    /// toggle is on, the editor is connected, not in SQLCMD mode and the script is within the maximum size
+    /// (QE-004 §7 When it is active). Later IntelliSense features gate on this too.</summary>
+    internal bool IsIntelliSenseActive => !IsClosed && IntelliSenseAvailability.IsActive(
+        _intelliSenseEnabled,
+        Session != null,
+        _sqlCmdMode,
+        editor.Text,
+        settings?.Get(SettingsStore.IntelliSenseMaxScriptSize) ?? SettingsStore.IntelliSenseMaxScriptSize.DefaultValue);
+
+    /// <summary>Reports the toggle state shown by menus and toolbars for <paramref name="command"/>.</summary>
+    internal bool IsToggled(string command) => command switch
+    {
+        "IntelliSenseEnabled" => _intelliSenseEnabled,
+        "SqlCmdMode" => _sqlCmdMode,
+        _ => false
+    };
     internal ConnectionProfile? LastProfile => _lastProfile;
     internal bool IsExecuting { get; private set; }
     internal bool IsPreparing => _preparing;
@@ -125,6 +176,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
     internal event EventHandler? DestinationChanged;
     internal event EventHandler? ConnectionChanged;
+    /// <summary>Raised when the IntelliSense Enabled or SQLCMD Mode toggle changes.</summary>
+    internal event EventHandler? ToggleStateChanged;
     internal event EventHandler? DatabaseSelectorRequested;
 
     /// <summary>Destination the next execution uses (QE-006 §5 Result destination).</summary>
@@ -175,9 +228,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         editor.TextChanged += (_, _) => UpdateModified();
         editor.CompletionProvider = ProvideCompletion;
         editor.RegisterCommands(new CommandScope(), commands, registry.Refresh);
-        _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination, keyMap);
+        _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination, keyMap, IsToggled);
         editor.ContextMenu = _contextMenu;
         DestinationChanged += SyncContextMenuDestination;
+        ToggleStateChanged += SyncContextMenuDestination;
         // DLG-010 §5 / SH-007 §7 rule 4: snapshot Query Shortcuts at editor creation so changes
         // apply only to newly opened editors.
         _queryShortcuts = QueryShortcutCatalog.Snapshot(settings);
@@ -203,10 +257,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ParseQuery", async () => await ParseAsync(),
             () => Session != null && !IsExecuting && !_preparing && !IsClosed);
-        commands.Register("ListMembers", () => editor.TriggerCompletion(),
-            () => Session != null && !IsClosed);
-        commands.Register("CompleteWord", () => editor.TriggerCompletion(completeWord: true),
-            () => Session != null && !IsClosed);
+        commands.Register("ListMembers", () => editor.TriggerCompletion(), () => IsIntelliSenseActive);
+        commands.Register("CompleteWord", () => editor.TriggerCompletion(completeWord: true), () => IsIntelliSenseActive);
+        commands.Register("RefreshCache", RefreshLocalCache, () => IsIntelliSenseActive && _metadataCache != null);
+        commands.Register("IntelliSenseEnabled", () => IsIntelliSenseEnabled = !IsIntelliSenseEnabled, () => !IsClosed);
+        commands.Register("SqlCmdMode", () => IsSqlCmdMode = !IsSqlCmdMode, () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("QueryOptions", async () => await ShowQueryOptionsAsync(),
             () => !IsExecuting && !_preparing && !IsClosed);
         foreach (var slot in QueryShortcutCatalog.Slots)
@@ -564,9 +619,26 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _metadataCache.RequestDatabase(session.Database);
     }
 
+    /// <summary>Rebuilds the local cache for the current database (Ctrl+Shift+R; QE-004 §7 Metadata cache 2).</summary>
+    internal void RefreshLocalCache()
+    {
+        if (!IsIntelliSenseActive || _metadataCache is not { } cache)
+            return;
+        editor.DismissCompletion();
+        cache.Refresh(Session?.Database);
+    }
+
+    private void OnIntelliSenseStateChanged()
+    {
+        if (!IsIntelliSenseActive)
+            editor.DismissCompletion();
+        ToggleStateChanged?.Invoke(this, EventArgs.Empty);
+        _refreshCommands();
+    }
+
     private SqlCompletionResult ProvideCompletion(string text, int caretOffset)
     {
-        if (Session is not { } session || IsClosed)
+        if (Session is not { } session || !IsIntelliSenseActive)
             return SqlCompletionResult.Empty(caretOffset);
 
         return SqlCompletionEngine.Complete(

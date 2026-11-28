@@ -183,6 +183,7 @@ internal sealed class SqlEditorToolbar : Border
             if (_document != null)
             {
                 _document.DestinationChanged -= OnDocumentStateChanged;
+                _document.ToggleStateChanged -= OnDocumentStateChanged;
                 _document.ConnectionChanged -= OnDocumentStateChanged;
             }
 
@@ -190,6 +191,7 @@ internal sealed class SqlEditorToolbar : Border
             if (_document != null)
             {
                 _document.DestinationChanged += OnDocumentStateChanged;
+                _document.ToggleStateChanged += OnDocumentStateChanged;
                 _document.ConnectionChanged += OnDocumentStateChanged;
             }
         }
@@ -236,7 +238,7 @@ internal sealed class SqlEditorToolbar : Border
                 "ResultsText" => hasQuery && destination == ResultDestination.Text,
                 "ResultsGrid" => hasQuery && destination == ResultDestination.Grid,
                 "ResultsFile" => hasQuery && destination == ResultDestination.File,
-                "IntelliSenseEnabled" => hasQuery,
+                "IntelliSenseEnabled" => _document?.IsIntelliSenseEnabled == true,
                 _ => false
             };
         }
