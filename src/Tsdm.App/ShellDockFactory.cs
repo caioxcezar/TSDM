@@ -267,6 +267,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
                 textDocument.Close();
             if (document.GetValue(SettingsJsonEditor.StateProperty) is { } jsonEditor)
                 jsonEditor.Close();
+            if (document.GetValue(TableDesignerDocument.StateProperty) is { } tableDesigner)
+                tableDesigner.Close();
             if (document.Content is OptionsDocumentView options)
                 options.Close();
         }

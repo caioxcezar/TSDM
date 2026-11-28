@@ -7762,4 +7762,60 @@
     <value>The FILESTREAM partition scheme used by this table.</value>
     <comment>Property description on the Table Properties Storage page (DLG-006 §4).</comment>
   </data>
+  <data name="TableDesignerColumnNameHeader" xml:space="preserve">
+    <value>Column Name</value>
+    <comment>Header for the first column in the Table Designer grid (DLG-008 §4, §5).</comment>
+  </data>
+  <data name="TableDesignerDataTypeHeader" xml:space="preserve">
+    <value>Data Type</value>
+    <comment>Header for the second column in the Table Designer grid (DLG-008 §4, §5).</comment>
+  </data>
+  <data name="TableDesignerAllowNullsHeader" xml:space="preserve">
+    <value>Allow Nulls</value>
+    <comment>Header for the third column in the Table Designer grid (DLG-008 §4, §5).</comment>
+  </data>
+  <data name="TableDesignerGridName" xml:space="preserve">
+    <value>Table Designer columns</value>
+    <comment>Accessible name for the Table Designer column grid (DLG-008 §4).</comment>
+  </data>
+  <data name="TableDesignerRowSelectorName" xml:space="preserve">
+    <value>Row {0}</value>
+    <comment>Accessible name for a Table Designer row selector button (DLG-008 §5). {0} is the 1-based row number.</comment>
+  </data>
+  <data name="TableDesignerColumnNameCellName" xml:space="preserve">
+    <value>Column Name, Row {0}</value>
+    <comment>Accessible name for the Column Name text box in a Table Designer row (DLG-008 §5). {0} is the 1-based row number.</comment>
+  </data>
+  <data name="TableDesignerDataTypeCellName" xml:space="preserve">
+    <value>Data Type, Row {0}</value>
+    <comment>Accessible name for the Data Type input in a Table Designer row (DLG-008 §5). {0} is the 1-based row number.</comment>
+  </data>
+  <data name="TableDesignerDataTypeDropDownName" xml:space="preserve">
+    <value>Open Data Type list, Row {0}</value>
+    <comment>Accessible name for the Data Type drop-down button in a Table Designer row (DLG-008 §5). {0} is the 1-based row number.</comment>
+  </data>
+  <data name="TableDesignerAllowNullsCellName" xml:space="preserve">
+    <value>Allow Nulls, Row {0}</value>
+    <comment>Accessible name for the Allow Nulls check box in a Table Designer row (DLG-008 §5). {0} is the 1-based row number.</comment>
+  </data>
+  <data name="TableDesignerValidationTitle" xml:space="preserve">
+    <value>Table Designer</value>
+    <comment>Dialog title for Table Designer validation messages (DLG-008 §7).</comment>
+  </data>
+  <data name="TableDesignerInvalidDataType" xml:space="preserve">
+    <value>Invalid data type.</value>
+    <comment>Validation message when leaving a Data Type cell with invalid text (DLG-008 §7).</comment>
+  </data>
+  <data name="TableDesignerDuplicateColumnName" xml:space="preserve">
+    <value>Column names in each table must be unique. Column name '{0}' is specified more than once.</value>
+    <comment>Validation message when leaving a Column Name cell with a duplicate name (DLG-008 §7). {0} is the column name.</comment>
+  </data>
+  <data name="TableDesignerEmptyColumnName" xml:space="preserve">
+    <value>Column name cannot be empty.</value>
+    <comment>Validation message when clearing a committed column's name in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerColumnNameTooLong" xml:space="preserve">
+    <value>Column name cannot exceed {0} characters.</value>
+    <comment>Validation message when a column name exceeds SQL Server's 128-character limit (DLG-008 §5). {0} is the limit.</comment>
+  </data>
 </root>
