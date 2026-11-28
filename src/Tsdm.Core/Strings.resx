@@ -98,4 +98,8 @@
     <value>Action '{0}' is not supported for {1}.</value>
     <comment>Error when an unsupported DDL scripting action is requested for an object family (OE-006). {0} is the action and {1} is the object type name.</comment>
   </data>
+  <data name="LoginMappingChanged" xml:space="preserve">
+    <value>The database user is no longer mapped to this login. Reopen Login Properties to refresh the mapping before removing it.</value>
+    <comment>Error when an existing database user mapping cannot be verified before removal.</comment>
+  </data>
 </root>

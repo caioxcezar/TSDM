@@ -173,7 +173,10 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
             mappings,
             connectDenied,
             isDisabled,
-            isLocked);
+            isLocked)
+        {
+            Sid = sid
+        };
     }
 
     public async Task ApplyAsync(IReadOnlyList<string> statements, CancellationToken cancellationToken = default)

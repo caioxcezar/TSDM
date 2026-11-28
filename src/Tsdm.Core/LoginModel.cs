@@ -54,7 +54,11 @@ public sealed record LoginSnapshot(
     IReadOnlyList<LoginUserMapping> Mappings,
     bool IsConnectDenied,
     bool IsDisabled,
-    bool IsLockedOut);
+    bool IsLockedOut)
+{
+    /// <summary>Server principal identity captured when Login Properties was loaded.</summary>
+    public ReadOnlyMemory<byte> Sid { get; init; }
+}
 
 /// <summary>Dedicated database session for the Login task dialog (DLG-007 §7, §9).</summary>
 public interface ILoginSession : IAsyncDisposable
@@ -630,7 +634,7 @@ public sealed class LoginModel : INotifyPropertyChanged
         }
         foreach (var removed in RemovedMappings)
         {
-            changes.Add(new($"DROP USER {Quote(removed.UserName)};",
+            changes.Add(new(BuildRemoveMapping(name, removed.UserName, original!.Sid),
                 () => RecordMapping(removed.Database, null), removed.Database));
         }
 
@@ -646,6 +650,23 @@ public sealed class LoginModel : INotifyPropertyChanged
         }
 
         return changes;
+    }
+
+    private static string BuildRemoveMapping(string loginName, string userName, ReadOnlyMemory<byte> originalSid)
+    {
+        var snapshotCheck = originalSid.IsEmpty ? string.Empty : $" AND p.sid = 0x{Convert.ToHexString(originalSid.Span)}";
+        var conflict = Literal(Localizer.CoreText("LoginMappingChanged").Replace("%", "%%", StringComparison.Ordinal));
+        return $"""
+            IF NOT EXISTS (
+                SELECT 1
+                FROM sys.database_principals AS u
+                JOIN master.sys.server_principals AS p ON p.sid = u.sid AND p.type = u.type
+                WHERE u.name = {Literal(userName)} AND u.authentication_type <> 2
+                  AND p.name = {Literal(loginName)}{snapshotCheck}
+            )
+                THROW 50000, {conflict}, 1;
+            DROP USER {Quote(userName)};
+            """;
     }
 
     private void AddMappingChanges(List<LoginChange> changes, string login, string loginName,

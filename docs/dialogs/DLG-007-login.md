@@ -149,6 +149,9 @@ Script menu (DLG-002).
 9. For an existing login, OK and Script send one `ALTER LOGIN … WITH` with only the changed General
    options, in the order `PASSWORD`, `DEFAULT_DATABASE`, `DEFAULT_LANGUAGE`, then `CHECK_POLICY = ON`
    before `CHECK_EXPIRATION`, or `CHECK_POLICY = OFF` after it.
+10. Removing a mapping checks that the named database user still maps to the login before dropping
+    it. If the mapping changed, the removal fails and the error asks the user to reopen Login
+    Properties to refresh the mapping.
 
 ## 8. Keyboard shortcuts
 DLG-002.

@@ -399,16 +399,19 @@ public class LoginModelTests
         Assert.Equal("olduser", Assert.Single(model.RemovedMappings).UserName);
         Assert.Equal("dbo", model.FindMapping("Owned")!.UserName);
         Assert.Null(model.FindMapping("Offline"));
+        var statements = model.BuildStatements();
         Assert.Equal(
         [
             "USE [Sales];",
             "ALTER USER [appuser] WITH NAME = [sales]]user], DEFAULT_SCHEMA = [next]]schema];",
             "ALTER ROLE [reporting] ADD MEMBER [sales]]user];",
             "ALTER ROLE [db_datareader] DROP MEMBER [sales]]user];",
-            "USE [Remove];",
-            "DROP USER [olduser];",
-            "USE [master];"
-        ], model.BuildStatements());
+            "USE [Remove];"
+        ], statements.Take(5));
+        Assert.Equal(7, statements.Count);
+        Assert.Contains("p.name = N'appuser'", statements[5], StringComparison.Ordinal);
+        Assert.Contains("DROP USER [olduser];", statements[5], StringComparison.Ordinal);
+        Assert.Equal("USE [master];", statements[6]);
     }
 
     [Fact]

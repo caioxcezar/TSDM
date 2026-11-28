@@ -477,7 +477,9 @@ public class LoginDialogTests
         Click(Find<Button>(Assert.Single(dialog.OwnedWindows), "LoginConfirmDropUsers"));
         await IdleAsync();
         Assert.False(dialog.IsVisible);
-        Assert.Equal(["EXEC [Sales].sys.sp_executesql N'DROP USER [appuser];';"], harness.Session.Executed);
+        var executed = Assert.Single(harness.Session.Executed);
+        Assert.StartsWith("EXEC [Sales].sys.sp_executesql ", executed, StringComparison.Ordinal);
+        Assert.Contains("DROP USER [appuser];", executed, StringComparison.Ordinal);
     }
 
     [AvaloniaTheory]
