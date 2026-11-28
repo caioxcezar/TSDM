@@ -57,7 +57,9 @@ internal sealed class ResultGrid : Grid, IDisposable
         _widthsOverridden = new bool[columns.Count];
         _resizeVersions = new int[columns.Count];
         _layout = new ResultGridLayout(new double[columns.Count], RowHeight);
-        Surface = new ResultGridSurface(_layout, HeaderTexts(), store.Read,
+        Selection = new ResultGridSelection();
+        Selection.SetDimensions(0, columns.Count);
+        Surface = new ResultGridSurface(_layout, Selection, HeaderTexts(), store.Read,
             (column, value) => LinkKind(column, value) != CellLinkKind.None, HeaderTip)
         {
             Name = "ResultCells",
@@ -112,56 +114,48 @@ internal sealed class ResultGrid : Grid, IDisposable
     private void RegisterCommands()
     {
         var scope = new CommandScope();
-        scope.Register("Copy", () => { }, () => RowCount > 0 && Columns.Count > 0);
-        scope.Register("CopyWithHeaders", () => { }, () => RowCount > 0 && Columns.Count > 0);
-        scope.Register("SelectAll", () =>
-        {
-            if (RowCount > 0 && Columns.Count > 0)
-                Surface.MoveCurrentCell(0, 0);
-        }, () => RowCount > 0 && Columns.Count > 0);
-        scope.Register("GridMoveLeft", () => MoveCell(0, -1), () => Surface.CurrentCell != null);
-        scope.Register("GridMoveRight", () => MoveCell(0, 1), () => Surface.CurrentCell != null);
-        scope.Register("GridMoveUp", () => MoveCell(-1, 0), () => Surface.CurrentCell != null);
-        scope.Register("GridMoveDown", () => MoveCell(1, 0), () => Surface.CurrentCell != null);
+        scope.Register("Copy", () => { }, () => Selection.HasSelection);
+        scope.Register("CopyWithHeaders", () => { }, () => Selection.HasSelection);
+        scope.Register("SelectAll", () => Surface.SelectAll(), () => RowCount > 0 && Columns.Count > 0);
+        scope.Register("GridMoveLeft", () => Surface.MoveSelectionBy(0, -1, extend: false), () => Surface.CurrentCell != null);
+        scope.Register("GridMoveRight", () => Surface.MoveSelectionBy(0, 1, extend: false), () => Surface.CurrentCell != null);
+        scope.Register("GridMoveUp", () => Surface.MoveSelectionBy(-1, 0, extend: false), () => Surface.CurrentCell != null);
+        scope.Register("GridMoveDown", () => Surface.MoveSelectionBy(1, 0, extend: false), () => Surface.CurrentCell != null);
         scope.Register("GridMoveRowStart", () =>
         {
-            if (Surface.CurrentCell is { } cell)
-                Surface.MoveCurrentCell(cell.Row, 0);
+            if ((Selection.ActiveCell ?? Surface.CurrentCell) is { } cell)
+                Surface.MoveCurrentCell(cell.Row, 0, extend: false);
         }, () => Surface.CurrentCell != null);
         scope.Register("GridMoveRowEnd", () =>
         {
-            if (Surface.CurrentCell is { } cell)
-                Surface.MoveCurrentCell(cell.Row, Math.Max(0, Columns.Count - 1));
+            if ((Selection.ActiveCell ?? Surface.CurrentCell) is { } cell)
+                Surface.MoveCurrentCell(cell.Row, Math.Max(0, Columns.Count - 1), extend: false);
         }, () => Surface.CurrentCell != null);
-        scope.Register("GridMoveFirstCell", () => Surface.MoveCurrentCell(0, 0), () => Surface.CurrentCell != null);
-        scope.Register("GridMoveLastCell", () => Surface.MoveCurrentCell(Math.Max(0, RowCount - 1), Math.Max(0, Columns.Count - 1)), () => Surface.CurrentCell != null);
-        scope.Register("GridMovePageUp", () => MoveCell(-Math.Max(1, _layout.FullyVisibleRows(Surface.Bounds.Height)), 0), () => Surface.CurrentCell != null);
-        scope.Register("GridMovePageDown", () => MoveCell(Math.Max(1, _layout.FullyVisibleRows(Surface.Bounds.Height)), 0), () => Surface.CurrentCell != null);
-        scope.Register("GridSelectLeft", () => MoveCell(0, -1), () => Surface.CurrentCell != null);
-        scope.Register("GridSelectRight", () => MoveCell(0, 1), () => Surface.CurrentCell != null);
-        scope.Register("GridSelectUp", () => MoveCell(-1, 0), () => Surface.CurrentCell != null);
-        scope.Register("GridSelectDown", () => MoveCell(1, 0), () => Surface.CurrentCell != null);
+        scope.Register("GridMoveFirstCell", () => Surface.MoveCurrentCell(0, 0, extend: false), () => Surface.CurrentCell != null);
+        scope.Register("GridMoveLastCell", () => Surface.MoveCurrentCell(Math.Max(0, RowCount - 1), Math.Max(0, Columns.Count - 1), extend: false), () => Surface.CurrentCell != null);
+        scope.Register("GridMovePageUp", () => Surface.MoveSelectionBy(-Math.Max(1, _layout.FullyVisibleRows(Surface.Bounds.Height)), 0, extend: false), () => Surface.CurrentCell != null);
+        scope.Register("GridMovePageDown", () => Surface.MoveSelectionBy(Math.Max(1, _layout.FullyVisibleRows(Surface.Bounds.Height)), 0, extend: false), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectLeft", () => Surface.MoveSelectionBy(0, -1, extend: true), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectRight", () => Surface.MoveSelectionBy(0, 1, extend: true), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectUp", () => Surface.MoveSelectionBy(-1, 0, extend: true), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectDown", () => Surface.MoveSelectionBy(1, 0, extend: true), () => Surface.CurrentCell != null);
         scope.Register("GridSelectRowStart", () =>
         {
-            if (Surface.CurrentCell is { } cell)
-                Surface.MoveCurrentCell(cell.Row, 0);
+            if ((Selection.ActiveCell ?? Surface.CurrentCell) is { } cell)
+                Surface.MoveCurrentCell(cell.Row, 0, extend: true);
         }, () => Surface.CurrentCell != null);
         scope.Register("GridSelectRowEnd", () =>
         {
-            if (Surface.CurrentCell is { } cell)
-                Surface.MoveCurrentCell(cell.Row, Math.Max(0, Columns.Count - 1));
+            if ((Selection.ActiveCell ?? Surface.CurrentCell) is { } cell)
+                Surface.MoveCurrentCell(cell.Row, Math.Max(0, Columns.Count - 1), extend: true);
         }, () => Surface.CurrentCell != null);
-        scope.Register("GridSelectFirstCell", () => Surface.MoveCurrentCell(0, 0), () => Surface.CurrentCell != null);
-        scope.Register("GridSelectLastCell", () => Surface.MoveCurrentCell(Math.Max(0, RowCount - 1), Math.Max(0, Columns.Count - 1)), () => Surface.CurrentCell != null);
-        scope.Register("GridSelectPageUp", () => MoveCell(-Math.Max(1, _layout.FullyVisibleRows(Surface.Bounds.Height)), 0), () => Surface.CurrentCell != null);
-        scope.Register("GridSelectPageDown", () => MoveCell(Math.Max(1, _layout.FullyVisibleRows(Surface.Bounds.Height)), 0), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectFirstCell", () => Surface.MoveCurrentCell(0, 0, extend: true), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectLastCell", () => Surface.MoveCurrentCell(Math.Max(0, RowCount - 1), Math.Max(0, Columns.Count - 1), extend: true), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectPageUp", () => Surface.MoveSelectionBy(-Math.Max(1, _layout.FullyVisibleRows(Surface.Bounds.Height)), 0, extend: true), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectPageDown", () => Surface.MoveSelectionBy(Math.Max(1, _layout.FullyVisibleRows(Surface.Bounds.Height)), 0, extend: true), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectColumn", () => Surface.SelectCurrentColumn(), () => Surface.CurrentCell != null);
+        scope.Register("GridSelectRow", () => Surface.SelectCurrentRow(), () => Surface.CurrentCell != null);
         SetValue(MainWindow.CommandScopeProperty, scope);
-
-        void MoveCell(int rowDelta, int columnDelta)
-        {
-            if (Surface.CurrentCell is { } cell)
-                Surface.MoveCurrentCell(cell.Row + rowDelta, cell.Column + columnDelta);
-        }
     }
 
     public void RegisterExport(Func<ResultGrid, Task<bool>> save, Func<ResultGrid, bool> canSave)
@@ -176,6 +170,9 @@ internal sealed class ResultGrid : Grid, IDisposable
     }
 
     public ResultRowStore Store { get; }
+
+    /// <summary>Current cell and rectangular selection ranges for this grid (RS-001 §7).</summary>
+    public ResultGridSelection Selection { get; }
 
     /// <summary>Raised when the user opens a hyperlink cell (RS-001 §5).</summary>
     public event EventHandler<CellLinkRequest>? LinkActivated;
