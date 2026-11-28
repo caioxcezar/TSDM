@@ -87,6 +87,11 @@ public sealed class LoginModel : INotifyPropertyChanged
     /// <summary>DLG-007 §4 Server Roles: role every login belongs to; it cannot be removed.</summary>
     public const string PublicRole = "public";
 
+    /// <summary>Fixed server role from which the built-in <c>sa</c> login cannot be removed.</summary>
+    public const string SysAdminRole = "sysadmin";
+
+    private const string SaLoginName = "sa";
+
     private LoginSnapshot? _original;
     private string _loginName = string.Empty;
     private LoginAuthentication _authentication = LoginAuthentication.SqlServer;
@@ -272,12 +277,52 @@ public sealed class LoginModel : INotifyPropertyChanged
         get => _serverRoles;
         set
         {
-            var roles = (value ?? []).Where(role => !string.IsNullOrWhiteSpace(role)).ToList();
+            var roles = (value ?? [])
+                .Where(role => !string.IsNullOrWhiteSpace(role))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
             if (!roles.Contains(PublicRole, StringComparer.OrdinalIgnoreCase))
                 roles.Insert(0, PublicRole);
             _serverRoles = roles;
             OnPropertyChanged();
         }
+    }
+
+    /// <summary>True when membership in <paramref name="role"/> can be toggled on the Server Roles page
+    /// (DLG-007 §5: <c>public</c> is always checked and disabled; <c>sa</c> cannot leave <c>sysadmin</c>).</summary>
+    public bool IsServerRoleEditable(string role)
+    {
+        if (string.IsNullOrWhiteSpace(role) || IsPublic(role))
+            return false;
+        if (!IsNew &&
+            string.Equals(_loginName, SaLoginName, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(role, SysAdminRole, StringComparison.OrdinalIgnoreCase))
+            return false;
+        return true;
+    }
+
+    /// <summary>Adds or removes <paramref name="role"/> on the Server Roles page when editable (DLG-007 §5).</summary>
+    public void SetServerRole(string role, bool isMember)
+    {
+        if (!IsServerRoleEditable(role))
+            return;
+
+        var roles = _serverRoles.ToList();
+        var index = roles.FindIndex(existing => string.Equals(existing, role, StringComparison.OrdinalIgnoreCase));
+        if (isMember)
+        {
+            if (index >= 0)
+                return;
+            roles.Add(role);
+        }
+        else
+        {
+            if (index < 0)
+                return;
+            roles.RemoveAt(index);
+        }
+
+        ServerRoles = roles;
     }
 
     /// <summary>Database users mapped to the login (DLG-007 §4 User Mapping).</summary>
@@ -445,6 +490,25 @@ public sealed class LoginModel : INotifyPropertyChanged
 
         if (BuildAlterOptions(revealPasswords) is { Count: > 0 } options)
             statements.Add($"ALTER LOGIN {login} WITH {string.Join(", ", options)};");
+
+        var original = _original!;
+        var originalRoles = new HashSet<string>(
+            original.ServerRoles.Where(role => !IsPublic(role)),
+            StringComparer.OrdinalIgnoreCase);
+        var currentRoles = new HashSet<string>(
+            _serverRoles.Where(role => !IsPublic(role)),
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var role in _serverRoles.Where(role => !IsPublic(role) && !originalRoles.Contains(role)))
+            statements.Add($"ALTER SERVER ROLE {Quote(role)} ADD MEMBER {login};");
+        foreach (var role in original.ServerRoles.Where(role => !IsPublic(role) && !currentRoles.Contains(role)))
+            statements.Add($"ALTER SERVER ROLE {Quote(role)} DROP MEMBER {login};");
+
+        if (_isConnectDenied != original.IsConnectDenied)
+            statements.Add(_isConnectDenied ? $"DENY CONNECT SQL TO {login};" : $"GRANT CONNECT SQL TO {login};");
+        if (_isDisabled != original.IsDisabled)
+            statements.Add(_isDisabled ? $"ALTER LOGIN {login} DISABLE;" : $"ALTER LOGIN {login} ENABLE;");
+
         return statements;
     }
 

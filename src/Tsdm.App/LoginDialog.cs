@@ -398,16 +398,16 @@ internal sealed class LoginGeneralPage : ScrollViewer
     }
 }
 
-/// <summary>Server Roles page: shows the login's membership (DLG-007 §4). Editing is D-17's scope.</summary>
+/// <summary>Server Roles page: manages the login's fixed and user-defined server role memberships (DLG-007 §4, §5).</summary>
 internal sealed class LoginServerRolesPage : StackPanel
 {
-    private readonly Localizer _language;
     private readonly LoginModel _model;
     private readonly StackPanel _roles = new() { Name = "LoginServerRolesList", Spacing = 2 };
+    private readonly List<(string Role, CheckBox Check)> _checks = [];
+    private bool _syncing;
 
     public LoginServerRolesPage(Localizer language, LoginModel model)
     {
-        _language = language;
         _model = model;
         Name = "LoginServerRolesPage";
         Spacing = 8;
@@ -415,24 +415,62 @@ internal sealed class LoginServerRolesPage : StackPanel
         Children.Add(LoginDialog.Label(language, "LoginServerRolesCaption"));
         Children.Add(LoginDialog.Label(language, "LoginServerRolesLabel"));
         Children.Add(new ScrollViewer { Content = _roles, MaxHeight = 360 });
+        _model.PropertyChanged += (_, _) => SyncFromModel();
         Rebuild();
     }
 
     public void Rebuild()
     {
-        _roles.Children.Clear();
-        var roles = _model.AvailableServerRoles.Count > 0 ? _model.AvailableServerRoles : _model.ServerRoles;
-        foreach (var role in roles)
+        _syncing = true;
+        try
         {
-            var check = new CheckBox
+            _roles.Children.Clear();
+            _checks.Clear();
+            var roles = _model.AvailableServerRoles.Count > 0
+                ? _model.AvailableServerRoles.Concat(_model.ServerRoles).Distinct(StringComparer.OrdinalIgnoreCase)
+                : _model.ServerRoles;
+            foreach (var role in roles)
             {
-                Name = "LoginServerRole",
-                Content = role,
-                IsChecked = _model.ServerRoles.Contains(role, StringComparer.OrdinalIgnoreCase),
-                IsEnabled = false
-            };
-            AutomationProperties.SetName(check, role);
-            _roles.Children.Add(check);
+                var roleName = role;
+                var check = new CheckBox
+                {
+                    Name = "LoginServerRole",
+                    Content = roleName,
+                    IsChecked = _model.ServerRoles.Contains(roleName, StringComparer.OrdinalIgnoreCase),
+                    IsEnabled = _model.IsServerRoleEditable(roleName)
+                };
+                AutomationProperties.SetName(check, roleName);
+                check.IsCheckedChanged += (_, _) =>
+                {
+                    if (!_syncing)
+                        _model.SetServerRole(roleName, check.IsChecked == true);
+                };
+                _checks.Add((roleName, check));
+                _roles.Children.Add(check);
+            }
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
+    public void SyncFromModel()
+    {
+        if (_syncing)
+            return;
+        _syncing = true;
+        try
+        {
+            foreach (var (role, check) in _checks)
+            {
+                check.IsChecked = _model.ServerRoles.Contains(role, StringComparer.OrdinalIgnoreCase);
+                check.IsEnabled = _model.IsServerRoleEditable(role);
+            }
+        }
+        finally
+        {
+            _syncing = false;
         }
     }
 }
@@ -508,7 +546,7 @@ internal sealed class LoginUserMappingPage : Grid
     }
 }
 
-/// <summary>Status page: shows connect permission, enabled state and lockout (DLG-007 §4). Editing is D-17's scope.</summary>
+/// <summary>Status page: manages connect permission, enabled state and shows lockout (DLG-007 §4, §5).</summary>
 internal sealed class LoginStatusPage : Grid
 {
     private readonly LoginModel _model;
@@ -517,6 +555,7 @@ internal sealed class LoginStatusPage : Grid
     private readonly RadioButton _enabled;
     private readonly RadioButton _disabled;
     private readonly CheckBox _lockedOut;
+    private bool _syncing;
 
     public LoginStatusPage(Localizer language, LoginModel model)
     {
@@ -534,12 +573,32 @@ internal sealed class LoginStatusPage : Grid
 
         _grant = Radio(language, "LoginStatusGrant", "LoginConnectPermission", "LoginStatusGrant");
         _deny = Radio(language, "LoginStatusDeny", "LoginConnectPermission", "LoginStatusDeny");
+        _grant.IsCheckedChanged += (_, _) =>
+        {
+            if (!_syncing && _grant.IsChecked == true)
+                _model.IsConnectDenied = false;
+        };
+        _deny.IsCheckedChanged += (_, _) =>
+        {
+            if (!_syncing && _deny.IsChecked == true)
+                _model.IsConnectDenied = true;
+        };
         LoginDialog.Place(this, LoginDialog.Label(language, "LoginStatusConnectLabel"), 1, 0);
         LoginDialog.Place(this, _grant, 1, 1);
         LoginDialog.Place(this, _deny, 1, 2);
 
         _enabled = Radio(language, "LoginStatusEnabled", "LoginEnabledState", "LoginStatusEnabled");
         _disabled = Radio(language, "LoginStatusDisabled", "LoginEnabledState", "LoginStatusDisabled");
+        _enabled.IsCheckedChanged += (_, _) =>
+        {
+            if (!_syncing && _enabled.IsChecked == true)
+                _model.IsDisabled = false;
+        };
+        _disabled.IsCheckedChanged += (_, _) =>
+        {
+            if (!_syncing && _disabled.IsChecked == true)
+                _model.IsDisabled = true;
+        };
         LoginDialog.Place(this, LoginDialog.Label(language, "LoginStatusLoginLabel"), 2, 0);
         LoginDialog.Place(this, _enabled, 2, 1);
         LoginDialog.Place(this, _disabled, 2, 2);
@@ -552,21 +611,33 @@ internal sealed class LoginStatusPage : Grid
         _lockedOut.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "LoginStatusLockedOut"));
         LoginDialog.Named(language, _lockedOut, "LoginStatusLockedOut");
         LoginDialog.Place(this, _lockedOut, 5, 0, 3);
+
+        _model.PropertyChanged += (_, _) => SyncFromModel();
         SyncFromModel();
     }
 
     public void SyncFromModel()
     {
-        _grant.IsChecked = !_model.IsConnectDenied;
-        _deny.IsChecked = _model.IsConnectDenied;
-        _enabled.IsChecked = !_model.IsDisabled;
-        _disabled.IsChecked = _model.IsDisabled;
-        _lockedOut.IsChecked = _model.IsLockedOut;
+        if (_syncing)
+            return;
+        _syncing = true;
+        try
+        {
+            _grant.IsChecked = !_model.IsConnectDenied;
+            _deny.IsChecked = _model.IsConnectDenied;
+            _enabled.IsChecked = !_model.IsDisabled;
+            _disabled.IsChecked = _model.IsDisabled;
+            _lockedOut.IsChecked = _model.IsLockedOut;
+        }
+        finally
+        {
+            _syncing = false;
+        }
     }
 
     private static RadioButton Radio(Localizer language, string name, string group, string resourceKey)
     {
-        var radio = new RadioButton { Name = name, GroupName = group, IsEnabled = false };
+        var radio = new RadioButton { Name = name, GroupName = group };
         radio.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, resourceKey));
         LoginDialog.Named(language, radio, resourceKey);
         return radio;
