@@ -6290,4 +6290,184 @@
     <value>New Statistics...</value>
     <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
   </data>
+  <data name="LoginNewTitle" xml:space="preserve">
+    <value>Login - New</value>
+    <comment>Window title of the Login task dialog when creating a login (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginPropertiesTitle" xml:space="preserve">
+    <value>Login Properties - {0}</value>
+    <comment>Window title of the Login task dialog for an existing login (DLG-007 §4). {0} is the login name.</comment>
+  </data>
+  <data name="LoginNotFound" xml:space="preserve">
+    <value>The login '{0}' no longer exists.</value>
+    <comment>Error when Login Properties opens for a login that was dropped (DLG-007). {0} is the login name.</comment>
+  </data>
+  <data name="LoginPageGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Login dialog page name (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginPageServerRoles" xml:space="preserve">
+    <value>Server Roles</value>
+    <comment>Login dialog page name (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginPageUserMapping" xml:space="preserve">
+    <value>User Mapping</value>
+    <comment>Login dialog page name (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginPageSecurables" xml:space="preserve">
+    <value>Securables</value>
+    <comment>Login dialog page name (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginPageStatus" xml:space="preserve">
+    <value>Status</value>
+    <comment>Login dialog page name (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginSecurablesPlaceholder" xml:space="preserve">
+    <value>Securables are not available yet in TSDM.</value>
+    <comment>Placeholder on the Login dialog Securables page until it is implemented (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginNameLabel" xml:space="preserve">
+    <value>Login name:</value>
+    <comment>Label of the Login name field on the Login General page (DLG-007 §5).</comment>
+  </data>
+  <data name="LoginWindowsHint" xml:space="preserve">
+    <value>Enter the domain account as DOMAIN\name.</value>
+    <comment>Hint under Login name while Windows authentication is selected (DLG-007 §10).</comment>
+  </data>
+  <data name="LoginWindowsAuthentication" xml:space="preserve">
+    <value>Windows authentication</value>
+    <comment>Authentication radio on the Login General page (DLG-007 §5).</comment>
+  </data>
+  <data name="LoginSqlAuthentication" xml:space="preserve">
+    <value>SQL Server authentication</value>
+    <comment>Authentication radio on the Login General page (DLG-007 §5).</comment>
+  </data>
+  <data name="LoginPasswordLabel" xml:space="preserve">
+    <value>Password:</value>
+    <comment>Label of the Password box on the Login General page (DLG-007 §5).</comment>
+  </data>
+  <data name="LoginConfirmPasswordLabel" xml:space="preserve">
+    <value>Confirm password:</value>
+    <comment>Label of the Confirm password box on the Login General page (DLG-007 §5).</comment>
+  </data>
+  <data name="LoginSpecifyOldPassword" xml:space="preserve">
+    <value>Specify old password</value>
+    <comment>Check box on the Login General page (DLG-007 §5).</comment>
+  </data>
+  <data name="LoginOldPasswordLabel" xml:space="preserve">
+    <value>Old password:</value>
+    <comment>Label of the Old password box on the Login General page (DLG-007 §5).</comment>
+  </data>
+  <data name="LoginEnforcePolicy" xml:space="preserve">
+    <value>Enforce password policy</value>
+    <comment>Check box on the Login General page (DLG-007 §5).</comment>
+  </data>
+  <data name="LoginEnforceExpiration" xml:space="preserve">
+    <value>Enforce password expiration</value>
+    <comment>Check box on the Login General page (DLG-007 §5).</comment>
+  </data>
+  <data name="LoginMustChange" xml:space="preserve">
+    <value>User must change password at next login</value>
+    <comment>Check box on the Login General page (DLG-007 §5).</comment>
+  </data>
+  <data name="LoginDefaultDatabaseLabel" xml:space="preserve">
+    <value>Default database:</value>
+    <comment>Label of the Default database drop-down on the Login General page (DLG-007 §5).</comment>
+  </data>
+  <data name="LoginDefaultLanguageLabel" xml:space="preserve">
+    <value>Default language:</value>
+    <comment>Label of the Default language drop-down on the Login General page (DLG-007 §5).</comment>
+  </data>
+  <data name="LoginValidationEmptyName" xml:space="preserve">
+    <value>Enter a login name.</value>
+    <comment>Validation message when Login name is empty (DLG-007 §7.2).</comment>
+  </data>
+  <data name="LoginValidationNameTooLong" xml:space="preserve">
+    <value>Login name must be at most {0} characters.</value>
+    <comment>Validation message when Login name is too long (DLG-007 §7.2). {0} is the max length.</comment>
+  </data>
+  <data name="LoginValidationPasswordMismatch" xml:space="preserve">
+    <value>The password and confirmation password do not match.</value>
+    <comment>Validation message when Password and Confirm password differ (DLG-007 §7.2).</comment>
+  </data>
+  <data name="LoginValidationEmptyOldPassword" xml:space="preserve">
+    <value>Enter the old password.</value>
+    <comment>Validation message when Specify old password is checked without an old password (DLG-007 §5).</comment>
+  </data>
+  <data name="LoginScriptPasswordWarning" xml:space="preserve">
+    <value>Warning: this script contains the password in clear text.</value>
+    <comment>SQL comment at the top of a scripted new SQL login (DLG-007 §7.6).</comment>
+  </data>
+  <data name="LoginServerRolesCaption" xml:space="preserve">
+    <value>Server role is used to grant server-wide security privileges to a user.</value>
+    <comment>Caption on the Login Server Roles page (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginServerRolesLabel" xml:space="preserve">
+    <value>Server roles:</value>
+    <comment>Label of the role list on the Login Server Roles page (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginUsersMappedLabel" xml:space="preserve">
+    <value>Users mapped to this login:</value>
+    <comment>Label of the grid on the Login User Mapping page (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginColMap" xml:space="preserve">
+    <value>Map</value>
+    <comment>Column header on the Login User Mapping grid (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginColDatabase" xml:space="preserve">
+    <value>Database</value>
+    <comment>Column header on the Login User Mapping grid (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginColUser" xml:space="preserve">
+    <value>User</value>
+    <comment>Column header on the Login User Mapping grid (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginColDefaultSchema" xml:space="preserve">
+    <value>Default Schema</value>
+    <comment>Column header on the Login User Mapping grid (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginDatabaseRolesFor" xml:space="preserve">
+    <value>Database role membership for: {0}</value>
+    <comment>Caption of the database role list on the Login User Mapping page (DLG-007 §4). {0} is the database name.</comment>
+  </data>
+  <data name="LoginStatusSettings" xml:space="preserve">
+    <value>Settings</value>
+    <comment>Group caption on the Login Status page (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginStatusConnectLabel" xml:space="preserve">
+    <value>Permission to connect to database engine:</value>
+    <comment>Label on the Login Status page (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginStatusGrant" xml:space="preserve">
+    <value>Grant</value>
+    <comment>Radio on the Login Status page (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginStatusDeny" xml:space="preserve">
+    <value>Deny</value>
+    <comment>Radio on the Login Status page (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginStatusLoginLabel" xml:space="preserve">
+    <value>Login:</value>
+    <comment>Label on the Login Status page (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginStatusEnabled" xml:space="preserve">
+    <value>Enabled</value>
+    <comment>Radio on the Login Status page (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginStatusDisabled" xml:space="preserve">
+    <value>Disabled</value>
+    <comment>Radio on the Login Status page (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginStatusStatus" xml:space="preserve">
+    <value>Status</value>
+    <comment>Group caption on the Login Status page (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginStatusSqlAuthentication" xml:space="preserve">
+    <value>SQL Server authentication:</value>
+    <comment>Label on the Login Status page (DLG-007 §4).</comment>
+  </data>
+  <data name="LoginStatusLockedOut" xml:space="preserve">
+    <value>Login is locked out</value>
+    <comment>Read-only check box on the Login Status page (DLG-007 §5).</comment>
+  </data>
 </root>

@@ -286,6 +286,10 @@ public class ObjectExplorerContextMenuTests
     {
         var session = new ContextMenuFakeSession();
         var window = CreateWindow(session);
+        window.OpenLoginSession = (_, _, _) => Task.FromResult(new TaskDialogSession<ILoginSession>(
+            new StubLoginSession(),
+            new TaskDialogConnection("srv01", "sa", "16.0.1000.6", "Developer", 55, "SQL", "TRUE", "SQL_Latin1_General_CP1_CI_AS"),
+            CanAlter: true));
         window.Show();
         try
         {
@@ -317,7 +321,7 @@ public class ObjectExplorerContextMenuTests
 
             var propertiesDialog = Assert.Single(window.OwnedWindows);
             Assert.Equal("Login Properties - app_login", propertiesDialog.Title);
-            Assert.Single(propertiesDialog.GetVisualDescendants().OfType<PropertyGrid>(), g => g.Name == "ObjectPropertiesGrid");
+            Assert.Single(propertiesDialog.GetVisualDescendants().OfType<LoginGeneralPage>());
             propertiesDialog.Close();
             Update(window);
         }
@@ -819,6 +823,21 @@ public class ObjectExplorerContextMenuTests
 
         public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IQuerySession>(new StubQuerySession(Server, Login, Database));
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class StubLoginSession : ILoginSession
+    {
+        public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new LoginDialogCatalog(["master"], ["English"], ["public"]));
+
+        public Task<LoginSnapshot?> LoadLoginAsync(string loginName, CancellationToken cancellationToken = default) =>
+            Task.FromResult<LoginSnapshot?>(new LoginSnapshot(loginName, LoginAuthentication.SqlServer, true, false, false,
+                "master", null, [], [], false, false, false));
+
+        public Task ApplyAsync(IReadOnlyList<string> statements, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
