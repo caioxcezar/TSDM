@@ -2066,6 +2066,18 @@
     <value>Save Results As...</value>
     <comment>Results text view context menu item (RS-003 §6).</comment>
   </data>
+  <data name="GridCopyMenuAction" xml:space="preserve">
+    <value>Cop_y</value>
+    <comment>Grid context menu command (RS-001 §6). Underscore marks its access key.</comment>
+  </data>
+  <data name="GridCopyWithHeadersMenuAction" xml:space="preserve">
+    <value>Copy with Headers</value>
+    <comment>Grid context menu command (RS-001 §6, RS-002 §5).</comment>
+  </data>
+  <data name="GridSelectAllMenuAction" xml:space="preserve">
+    <value>Select _All</value>
+    <comment>Grid context menu command (RS-001 §6). Underscore marks its access key.</comment>
+  </data>
   <data name="GridExportMenuAction" xml:space="preserve">
     <value>Sa_ve Results As...</value>
     <comment>Grid context menu command. Underscore marks its access key.</comment>

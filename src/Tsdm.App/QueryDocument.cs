@@ -284,6 +284,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _pane.SaveTextResultsRequested += OnSaveTextResultsRequested;
         _pane.ExportGrid = SaveGridResultsAsAsync;
         _pane.CanExportGrid = CanSaveGridResults;
+        _pane.RetainLineBreaksOnCopy = _gridExportRetainLineBreaks;
+        _pane.GridSelectionChanged += (_, _) => _refreshCommands();
         commands.Register("CancelQuery", CancelExecution,
             () => _execution != null && !_userCancellationRequested && !IsClosed);
         _gridRefresh.Tick += (_, _) => RefreshGrids();
