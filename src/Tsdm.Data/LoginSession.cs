@@ -16,7 +16,8 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
         """;
 
     internal const string CatalogSql = """
-        SELECT name FROM sys.databases ORDER BY name;
+        SELECT name, CASE WHEN state = 0 AND user_access <> 1 AND HAS_DBACCESS(name) = 1 THEN 1 ELSE 0 END
+        FROM sys.databases ORDER BY name;
         SELECT alias FROM sys.syslanguages ORDER BY alias;
         SELECT name FROM sys.server_principals WHERE type = 'R'
         ORDER BY CASE WHEN is_fixed_role = 1 OR name = 'public' THEN 0 ELSE 1 END, name;
@@ -71,12 +72,43 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
         command.CommandText = CatalogSql;
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
-        var databases = await ReadStringsAsync(reader, cancellationToken).ConfigureAwait(false);
+        var databases = new List<string>();
+        var inaccessible = new List<string>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var database = reader.GetString(0);
+            databases.Add(database);
+            if (reader.GetInt32(1) == 0)
+                inaccessible.Add(database);
+        }
         await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
         var languages = await ReadStringsAsync(reader, cancellationToken).ConfigureAwait(false);
         await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
         var roles = await ReadStringsAsync(reader, cancellationToken).ConfigureAwait(false);
-        return new LoginDialogCatalog(databases, languages, roles);
+        return new LoginDialogCatalog(databases, languages, roles, inaccessible);
+    }
+
+    public async Task<LoginDatabaseMetadata> LoadDatabaseMetadataAsync(string database,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(database);
+        var db = DeleteObjectSql.QuoteIdentifier(database);
+        await using var command = _connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT name FROM {db}.sys.database_principals WHERE type = 'R'
+            ORDER BY CASE WHEN is_fixed_role = 1 OR principal_id = 0 THEN 0 ELSE 1 END, name;
+            SELECT name FROM {db}.sys.schemas ORDER BY name;
+            SELECT COALESCE(MAX(CASE WHEN state IN ('G', 'W') THEN 1 ELSE 0 END), 0)
+            FROM {db}.sys.database_permissions
+            WHERE grantee_principal_id = 2 AND class = 0 AND type = 'CO';
+            """;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var roles = await ReadStringsAsync(reader, cancellationToken).ConfigureAwait(false);
+        await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
+        var schemas = await ReadStringsAsync(reader, cancellationToken).ConfigureAwait(false);
+        await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
+        var guestEnabled = await reader.ReadAsync(cancellationToken).ConfigureAwait(false) && reader.GetInt32(0) == 1;
+        return new LoginDatabaseMetadata(roles, schemas, guestEnabled);
     }
 
     public async Task<LoginSnapshot?> LoadLoginAsync(string loginName, CancellationToken cancellationToken = default)

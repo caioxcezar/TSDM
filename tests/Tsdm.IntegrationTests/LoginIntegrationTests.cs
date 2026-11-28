@@ -31,6 +31,73 @@ public class LoginIntegrationTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task DLG007_7_MappingCreatesUserWithChosenSchemaAndRoleAndSupportsEditing(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var cleanup = await explorer.OpenQuerySessionAsync(token);
+        var login = $"tsdm_mapping_{Guid.NewGuid():N}";
+        var user = login + "_user";
+        var renamed = login + "_renamed";
+        const string schema = "future]schema";
+
+        try
+        {
+            var opened = await explorer.OpenLoginSessionAsync(null, token);
+            await using var session = opened.Connection;
+            var model = new LoginModel { LoginName = login, Password = "Tsdm!Login#2026x", ConfirmPassword = "Tsdm!Login#2026x" };
+            model.MustChange = false;
+            model.ApplyCatalog(await session.LoadCatalogAsync(token));
+            var metadata = await session.LoadDatabaseMetadataAsync("tempdb", token);
+            Assert.Contains("dbo", metadata.Schemas);
+            Assert.Contains("db_datareader", metadata.Roles);
+            Assert.True(model.CanAccessDatabase("tempdb"));
+
+            model.SetMapped("tempdb", true);
+            model.SetMappingNames("tempdb", user, schema);
+            model.SetDatabaseRole("tempdb", "db_datareader", true);
+            await model.ApplyAsync(session, token);
+
+            var snapshot = await session.LoadLoginAsync(login, token);
+            Assert.NotNull(snapshot);
+            var mapping = Assert.Single(snapshot.Mappings, mapping => mapping.Database == "tempdb");
+            Assert.Equal(user, mapping.UserName);
+            Assert.Equal(schema, mapping.DefaultSchema);
+            Assert.Contains("db_datareader", mapping.Roles);
+
+            model.LoadExisting(snapshot);
+            model.SetMappingNames("tempdb", renamed, "dbo");
+            model.SetDatabaseRole("tempdb", "db_datareader", false);
+            model.SetDatabaseRole("tempdb", "db_datawriter", true);
+            await model.ApplyAsync(session, token);
+            var edited = Assert.Single((await session.LoadLoginAsync(login, token))!.Mappings, entry => entry.Database == "tempdb");
+            Assert.Equal(renamed, edited.UserName);
+            Assert.Equal("dbo", edited.DefaultSchema);
+            Assert.Equal(["db_datawriter"], edited.Roles);
+
+            model.SetMapped("tempdb", false);
+            await model.ApplyAsync(session, token);
+            Assert.DoesNotContain((await session.LoadLoginAsync(login, token))!.Mappings, entry => entry.Database == "tempdb");
+        }
+        finally
+        {
+            await cleanup.ExecuteAsync(
+                $"""
+                IF EXISTS (SELECT 1 FROM tempdb.sys.database_principals WHERE name = N'{user}')
+                    EXEC (N'USE [tempdb]; DROP USER [{user}];');
+                IF EXISTS (SELECT 1 FROM tempdb.sys.database_principals WHERE name = N'{renamed}')
+                    EXEC (N'USE [tempdb]; DROP USER [{renamed}];');
+                IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];
+                """,
+                _ => { },
+                CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task DLG007_5_9_10_CreateLoginWithRoleMappingAndStatusThenAlterOnlyDefaultDatabase(int port)
     {
         var token = TestContext.Current.CancellationToken;

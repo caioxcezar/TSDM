@@ -28,7 +28,18 @@ public sealed record LoginUserMapping(
 public sealed record LoginDialogCatalog(
     IReadOnlyList<string> Databases,
     IReadOnlyList<string> Languages,
-    IReadOnlyList<string> ServerRoles);
+    IReadOnlyList<string> ServerRoles,
+    IReadOnlyList<string>? InaccessibleDatabases = null);
+
+/// <summary>Database-specific choices and the guest CONNECT indicator for User Mapping.</summary>
+public sealed record LoginDatabaseMetadata(
+    IReadOnlyList<string> Roles, IReadOnlyList<string> Schemas, bool IsGuestEnabled);
+
+/// <summary>Reports the failed command without exposing password values.</summary>
+public sealed class LoginStatementException(string statement, Exception innerException) : Exception(innerException.Message, innerException)
+{
+    public string Statement { get; } = statement;
+}
 
 /// <summary>State of an existing login loaded for Login Properties (DLG-007 §7.1, §9).</summary>
 public sealed record LoginSnapshot(
@@ -49,6 +60,8 @@ public sealed record LoginSnapshot(
 public interface ILoginSession : IAsyncDisposable
 {
     Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default);
+
+    Task<LoginDatabaseMetadata> LoadDatabaseMetadataAsync(string database, CancellationToken cancellationToken = default);
 
     /// <summary>Loads an existing login, or returns <see langword="null"/> when it no longer exists.</summary>
     Task<LoginSnapshot?> LoadLoginAsync(string loginName, CancellationToken cancellationToken = default);
@@ -90,6 +103,8 @@ public sealed class LoginModel : INotifyPropertyChanged
     /// <summary>Fixed server role from which the built-in <c>sa</c> login cannot be removed.</summary>
     public const string SysAdminRole = "sysadmin";
 
+    public const string DefaultUserSchema = "dbo";
+
     private const string SaLoginName = "sa";
 
     private LoginSnapshot? _original;
@@ -110,6 +125,7 @@ public sealed class LoginModel : INotifyPropertyChanged
     private IReadOnlyList<string> _availableServerRoles = [];
     private IReadOnlyList<string> _serverRoles = [PublicRole];
     private IReadOnlyList<LoginUserMapping> _mappings = [];
+    private HashSet<string> _inaccessibleDatabases = new(StringComparer.Ordinal);
     private bool _isConnectDenied;
     private bool _isDisabled;
 
@@ -336,6 +352,64 @@ public sealed class LoginModel : INotifyPropertyChanged
         }
     }
 
+    public LoginUserMapping? FindMapping(string database) =>
+        FindMapping(_mappings, database);
+
+    public bool CanAccessDatabase(string database) => !_inaccessibleDatabases.Contains(database);
+
+    public bool CanEditMapping(string database) =>
+        CanAccessDatabase(database) &&
+        !string.Equals(FindMapping(_original?.Mappings ?? [], database)?.UserName, "dbo", StringComparison.Ordinal);
+
+    public void SetMapped(string database, bool mapped)
+    {
+        if (!CanEditMapping(database) || mapped == (FindMapping(database) is not null))
+            return;
+
+        var mapping = mapped
+            ? FindMapping(_original?.Mappings ?? [], database) ?? new(database, string.Empty, DefaultUserSchema, [])
+            : null;
+        Mappings = ReplaceMapping(_mappings, database, mapping);
+    }
+
+    public void SetMappingNames(string database, string userName, string? defaultSchema)
+    {
+        if (CanEditMapping(database) && FindMapping(database) is { } mapping)
+        {
+            var original = FindMapping(_original?.Mappings ?? [], database);
+            var schema = defaultSchema;
+            if (string.IsNullOrWhiteSpace(schema))
+                schema = original is { DefaultSchema: null } ? null : DefaultUserSchema;
+            Mappings = ReplaceMapping(_mappings, database, mapping with { UserName = userName, DefaultSchema = schema });
+        }
+    }
+
+    public void SetDatabaseRole(string database, string role, bool isMember)
+    {
+        if (!CanEditMapping(database) || IsDatabasePublic(role) || FindMapping(database) is not { } mapping)
+            return;
+
+        var roles = mapping.Roles.Where(existing => !string.Equals(existing, role, StringComparison.Ordinal));
+        Mappings = ReplaceMapping(_mappings, database, mapping with { Roles = isMember ? [.. roles, role] : roles.ToArray() });
+    }
+
+    public IReadOnlyList<LoginUserMapping> RemovedMappings =>
+        (_original?.Mappings ?? []).Where(mapping => CanEditMapping(mapping.Database) && FindMapping(mapping.Database) is null).ToArray();
+
+    private static LoginUserMapping? FindMapping(IReadOnlyList<LoginUserMapping> mappings, string database) =>
+        mappings.FirstOrDefault(mapping => string.Equals(mapping.Database, database, StringComparison.Ordinal));
+
+    private static IReadOnlyList<LoginUserMapping> ReplaceMapping(
+        IReadOnlyList<LoginUserMapping> mappings, string database, LoginUserMapping? replacement)
+    {
+        if (FindMapping(mappings, database) is null)
+            return replacement is null ? mappings : [.. mappings, replacement];
+
+        return mappings.Select(mapping => string.Equals(mapping.Database, database, StringComparison.Ordinal)
+                ? replacement : mapping)
+            .OfType<LoginUserMapping>().ToArray();
+    }
+
     /// <summary>Status page: Permission to connect to database engine is Deny.</summary>
     public bool IsConnectDenied
     {
@@ -362,6 +436,7 @@ public sealed class LoginModel : INotifyPropertyChanged
         if (!databases.Contains(_defaultDatabase, StringComparer.OrdinalIgnoreCase))
             databases.Add(_defaultDatabase);
         _databases = databases;
+        _inaccessibleDatabases = new HashSet<string>(catalog.InaccessibleDatabases ?? [], StringComparer.Ordinal);
 
         var languages = new List<string> { DefaultLanguageToken };
         languages.AddRange(catalog.Languages.Where(name => !string.IsNullOrWhiteSpace(name)));
@@ -451,65 +526,193 @@ public sealed class LoginModel : INotifyPropertyChanged
         return sb.ToString();
     }
 
+    /// <summary>Executes changes in order and advances the baseline after each successful statement.</summary>
+    public async Task ApplyAsync(ILoginSession session, CancellationToken cancellationToken)
+    {
+        var changes = BuildChanges(revealPasswords: true);
+        var safeChanges = BuildChanges(revealPasswords: false);
+        for (var index = 0; index < changes.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var change = changes[index];
+            // A database-scoped execution leaves the task session in its original context on both success and failure.
+            var sql = change.Database is { } database
+                ? $"EXEC {Quote(database)}.sys.sp_executesql {Literal(change.Sql)};"
+                : change.Sql;
+            try
+            {
+                await session.ApplyAsync([sql], cancellationToken);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                var safeSql = safeChanges[index].Sql;
+                if (change.Database is { } failedDatabase)
+                    safeSql = $"USE {Quote(failedDatabase)}; {safeSql}";
+                throw new LoginStatementException(safeSql, error);
+            }
+
+            change.MarkApplied();
+        }
+    }
+
+    private sealed record LoginChange(string Sql, Action MarkApplied, string? Database = null);
+
     private List<string> BuildStatements(bool revealPasswords)
     {
         var statements = new List<string>();
+        string? context = null;
+        foreach (var change in BuildChanges(revealPasswords))
+        {
+            if (!string.Equals(context, change.Database, StringComparison.Ordinal))
+            {
+                context = change.Database;
+                statements.Add($"USE {Quote(context ?? DefaultDatabaseName)};");
+            }
+            statements.Add(change.Sql);
+        }
+        if (context is not null)
+            statements.Add($"USE {Quote(DefaultDatabaseName)};");
+        return statements;
+    }
+
+    private List<LoginChange> BuildChanges(bool revealPasswords)
+    {
+        var changes = new List<LoginChange>();
         var name = _loginName.Trim();
         if (name.Length == 0)
-            return statements;
+            return changes;
 
         var login = Quote(name);
-        if (IsNew)
+        var original = _original;
+        if (original is null)
         {
-            statements.Add(BuildCreateLogin(login, revealPasswords));
-
-            foreach (var role in _serverRoles.Where(role => !IsPublic(role)))
-                statements.Add($"ALTER SERVER ROLE {Quote(role)} ADD MEMBER {login};");
-
-            var changedDatabase = false;
-            foreach (var mapping in _mappings.Where(mapping => !string.IsNullOrWhiteSpace(mapping.Database)))
+            changes.Add(new(BuildCreateLogin(login, revealPasswords), () =>
             {
-                var user = Quote(string.IsNullOrWhiteSpace(mapping.UserName) ? name : mapping.UserName.Trim());
-                statements.Add($"USE {Quote(mapping.Database)};");
-                changedDatabase = true;
-                var schema = string.IsNullOrWhiteSpace(mapping.DefaultSchema) ? "dbo" : mapping.DefaultSchema.Trim();
-                statements.Add($"CREATE USER {user} FOR LOGIN {login} WITH DEFAULT_SCHEMA = {Quote(schema)};");
-                foreach (var role in mapping.Roles.Where(role => !IsPublic(role)))
-                    statements.Add($"ALTER ROLE {Quote(role)} ADD MEMBER {user};");
-            }
-
-            if (changedDatabase)
-                statements.Add($"USE {Quote(DefaultDatabaseName)};");
-
-            if (_isConnectDenied)
-                statements.Add($"DENY CONNECT SQL TO {login};");
-            if (_isDisabled)
-                statements.Add($"ALTER LOGIN {login} DISABLE;");
-            return statements;
+                _original = new LoginSnapshot(name, _authentication, IsSqlAuthentication && _enforcePolicy,
+                    IsSqlAuthentication && _enforceExpiration, IsSqlAuthentication && _mustChange,
+                    _defaultDatabase, _defaultLanguage, [], [], false, false, false);
+                MarkPasswordApplied();
+            }));
+        }
+        else if (BuildAlterOptions(revealPasswords) is { Count: > 0 } options)
+        {
+            changes.Add(new($"ALTER LOGIN {login} WITH {string.Join(", ", options)};", () =>
+            {
+                _original = _original! with
+                {
+                    DefaultDatabase = _defaultDatabase,
+                    DefaultLanguage = IsDefaultLanguage(_defaultLanguage) ? _original!.DefaultLanguage : _defaultLanguage,
+                    IsPolicyChecked = _enforcePolicy,
+                    IsExpirationChecked = _enforceExpiration,
+                    IsMustChange = _mustChange,
+                    IsLockedOut = _original!.IsLockedOut && (!_passwordChanged || IsOldPasswordEnabled)
+                };
+                MarkPasswordApplied();
+            }));
         }
 
-        if (BuildAlterOptions(revealPasswords) is { Count: > 0 } options)
-            statements.Add($"ALTER LOGIN {login} WITH {string.Join(", ", options)};");
+        var originalRoles = original?.ServerRoles ?? [];
+        foreach (var role in _serverRoles.Except(originalRoles, StringComparer.OrdinalIgnoreCase).Where(role => !IsPublic(role)))
+        {
+            changes.Add(new($"ALTER SERVER ROLE {Quote(role)} ADD MEMBER {login};",
+                () => _original = _original! with { ServerRoles = [.. _original!.ServerRoles, role] }));
+        }
+        foreach (var role in originalRoles.Except(_serverRoles, StringComparer.OrdinalIgnoreCase).Where(role => !IsPublic(role)))
+        {
+            changes.Add(new($"ALTER SERVER ROLE {Quote(role)} DROP MEMBER {login};",
+                () => _original = _original! with { ServerRoles = _original!.ServerRoles.Except([role], StringComparer.OrdinalIgnoreCase).ToArray() }));
+        }
 
-        var original = _original!;
-        var originalRoles = new HashSet<string>(
-            original.ServerRoles.Where(role => !IsPublic(role)),
-            StringComparer.OrdinalIgnoreCase);
-        var currentRoles = new HashSet<string>(
-            _serverRoles.Where(role => !IsPublic(role)),
-            StringComparer.OrdinalIgnoreCase);
+        foreach (var mapping in _mappings)
+        {
+            if (!string.IsNullOrWhiteSpace(mapping.Database) && CanEditMapping(mapping.Database))
+                AddMappingChanges(changes, login, name, mapping, FindMapping(original?.Mappings ?? [], mapping.Database));
+        }
+        foreach (var removed in RemovedMappings)
+        {
+            changes.Add(new($"DROP USER {Quote(removed.UserName)};",
+                () => RecordMapping(removed.Database, null), removed.Database));
+        }
 
-        foreach (var role in _serverRoles.Where(role => !IsPublic(role) && !originalRoles.Contains(role)))
-            statements.Add($"ALTER SERVER ROLE {Quote(role)} ADD MEMBER {login};");
-        foreach (var role in original.ServerRoles.Where(role => !IsPublic(role) && !currentRoles.Contains(role)))
-            statements.Add($"ALTER SERVER ROLE {Quote(role)} DROP MEMBER {login};");
+        if (_isConnectDenied != (original?.IsConnectDenied ?? false))
+        {
+            changes.Add(new(_isConnectDenied ? $"DENY CONNECT SQL TO {login};" : $"GRANT CONNECT SQL TO {login};",
+                () => _original = _original! with { IsConnectDenied = _isConnectDenied }));
+        }
+        if (_isDisabled != (original?.IsDisabled ?? false))
+        {
+            changes.Add(new(_isDisabled ? $"ALTER LOGIN {login} DISABLE;" : $"ALTER LOGIN {login} ENABLE;",
+                () => _original = _original! with { IsDisabled = _isDisabled }));
+        }
 
-        if (_isConnectDenied != original.IsConnectDenied)
-            statements.Add(_isConnectDenied ? $"DENY CONNECT SQL TO {login};" : $"GRANT CONNECT SQL TO {login};");
-        if (_isDisabled != original.IsDisabled)
-            statements.Add(_isDisabled ? $"ALTER LOGIN {login} DISABLE;" : $"ALTER LOGIN {login} ENABLE;");
+        return changes;
+    }
 
-        return statements;
+    private void AddMappingChanges(List<LoginChange> changes, string login, string loginName,
+        LoginUserMapping mapping, LoginUserMapping? original)
+    {
+        var database = mapping.Database;
+        var userName = string.IsNullOrWhiteSpace(mapping.UserName) ? loginName : mapping.UserName;
+        var user = Quote(userName);
+        var schema = mapping.DefaultSchema;
+
+        if (original is null)
+        {
+            schema = string.IsNullOrWhiteSpace(schema) ? DefaultUserSchema : schema;
+            var created = mapping with { UserName = userName, DefaultSchema = schema, Roles = [] };
+            changes.Add(new($"CREATE USER {user} FOR LOGIN {login} WITH DEFAULT_SCHEMA = {Quote(schema)};",
+                () => RecordMapping(database, created), database));
+        }
+        else
+        {
+            var options = new List<string>();
+            if (!string.Equals(userName, original.UserName, StringComparison.Ordinal))
+                options.Add($"NAME = {user}");
+            if (!string.Equals(schema, original.DefaultSchema, StringComparison.Ordinal))
+            {
+                schema = string.IsNullOrWhiteSpace(schema) ? DefaultUserSchema : schema;
+                options.Add($"DEFAULT_SCHEMA = {Quote(schema)}");
+            }
+
+            if (options.Count > 0)
+            {
+                var updated = original with { UserName = userName, DefaultSchema = schema };
+                changes.Add(new($"ALTER USER {Quote(original.UserName)} WITH {string.Join(", ", options)};",
+                    () => RecordMapping(database, updated), database));
+            }
+        }
+
+        var originalRoles = original?.Roles ?? [];
+        foreach (var role in mapping.Roles.Except(originalRoles, StringComparer.Ordinal).Where(role => !IsDatabasePublic(role)))
+        {
+            changes.Add(new($"ALTER ROLE {Quote(role)} ADD MEMBER {user};", () =>
+            {
+                var applied = FindMapping(_original!.Mappings, database)!;
+                RecordMapping(database, applied with { Roles = [.. applied.Roles, role] });
+            }, database));
+        }
+        foreach (var role in originalRoles.Except(mapping.Roles, StringComparer.Ordinal).Where(role => !IsDatabasePublic(role)))
+        {
+            changes.Add(new($"ALTER ROLE {Quote(role)} DROP MEMBER {user};", () =>
+            {
+                var applied = FindMapping(_original!.Mappings, database)!;
+                RecordMapping(database, applied with { Roles = applied.Roles.Except([role], StringComparer.Ordinal).ToArray() });
+            }, database));
+        }
+    }
+
+    private void RecordMapping(string database, LoginUserMapping? mapping)
+    {
+        _original = _original! with { Mappings = ReplaceMapping(_original!.Mappings, database, mapping) };
+    }
+
+    private void MarkPasswordApplied()
+    {
+        _passwordChanged = false;
+        _specifyOldPassword = false;
+        _oldPassword = string.Empty;
+        _password = IsSqlAuthentication ? PasswordMask : string.Empty;
+        _confirmPassword = _password;
     }
 
     private string BuildCreateLogin(string login, bool revealPasswords)
@@ -627,6 +830,8 @@ public sealed class LoginModel : INotifyPropertyChanged
     }
 
     private static bool IsPublic(string role) => string.Equals(role, PublicRole, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsDatabasePublic(string role) => string.Equals(role, PublicRole, StringComparison.Ordinal);
 
     private static bool IsDefaultLanguage(string language) =>
         string.IsNullOrWhiteSpace(language) || string.Equals(language, DefaultLanguageToken, StringComparison.Ordinal);

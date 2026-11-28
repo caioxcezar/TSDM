@@ -371,4 +371,93 @@ public class LoginModelTests
             "ALTER LOGIN [appuser] DISABLE;"
         ], model.BuildStatements());
     }
+
+    [Fact]
+    public void DLG007_7_ExistingMappingsScriptOnlyChangedUsersAndRoles()
+    {
+        var model = new LoginModel();
+        model.ApplyCatalog(new LoginDialogCatalog(["Sales", "Remove", "Owned", "Offline"], [], [], ["Offline"]));
+        var snapshot = SqlLogin();
+        model.LoadExisting(snapshot with
+        {
+            Mappings =
+            [
+                .. snapshot.Mappings,
+                new("Remove", "olduser", "dbo", []),
+                new("Owned", "dbo", "dbo", [])
+            ]
+        });
+
+        model.SetMappingNames("Sales", "sales]user", "next]schema");
+        model.SetDatabaseRole("Sales", "reporting", true);
+        model.SetDatabaseRole("Sales", "db_datareader", false);
+        model.SetDatabaseRole("Sales", "public", false);
+        model.SetMapped("Remove", false);
+        model.SetMapped("Owned", false);
+        model.SetMapped("Offline", true);
+
+        Assert.Equal("olduser", Assert.Single(model.RemovedMappings).UserName);
+        Assert.Equal("dbo", model.FindMapping("Owned")!.UserName);
+        Assert.Null(model.FindMapping("Offline"));
+        Assert.Equal(
+        [
+            "USE [Sales];",
+            "ALTER USER [appuser] WITH NAME = [sales]]user], DEFAULT_SCHEMA = [next]]schema];",
+            "ALTER ROLE [reporting] ADD MEMBER [sales]]user];",
+            "ALTER ROLE [db_datareader] DROP MEMBER [sales]]user];",
+            "USE [Remove];",
+            "DROP USER [olduser];",
+            "USE [master];"
+        ], model.BuildStatements());
+    }
+
+    [Fact]
+    public async Task DLG007_7_FailedRoleChangeKeepsOnlyUnappliedChangesPending()
+    {
+        var model = new LoginModel { LoginName = "appuser", Password = "Password#1", ConfirmPassword = "Password#1" };
+        model.SetMapped("Sales", true);
+        model.SetDatabaseRole("Sales", "reporting", true);
+
+        await using var session = new RetrySession();
+        var token = TestContext.Current.CancellationToken;
+        var error = await Assert.ThrowsAsync<LoginStatementException>(() => model.ApplyAsync(session, token));
+        Assert.Equal("USE [Sales]; ALTER ROLE [reporting] ADD MEMBER [appuser];", error.Statement);
+        Assert.False(model.IsNew);
+        Assert.Equal(["USE [Sales];", "ALTER ROLE [reporting] ADD MEMBER [appuser];", "USE [master];"], model.BuildStatements());
+
+        await model.ApplyAsync(session, token);
+        Assert.False(model.HasChanges);
+        Assert.Equal(3, session.Applied.Count);
+        Assert.Single(session.Applied, sql => sql.StartsWith("CREATE LOGIN", StringComparison.Ordinal));
+        Assert.Single(session.Applied, sql => sql.Contains("CREATE USER", StringComparison.Ordinal));
+    }
+
+    private sealed class RetrySession : ILoginSession
+    {
+        private bool _fail = true;
+        public List<string> Applied { get; } = [];
+
+        public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<LoginDatabaseMetadata> LoadDatabaseMetadataAsync(string database, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<LoginSnapshot?> LoadLoginAsync(string loginName, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task ApplyAsync(IReadOnlyList<string> statements, CancellationToken cancellationToken = default)
+        {
+            var statement = Assert.Single(statements);
+            if (_fail && statement.Contains("ALTER ROLE", StringComparison.Ordinal))
+            {
+                _fail = false;
+                throw new InvalidOperationException("Role change failed.");
+            }
+            Applied.Add(statement);
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 }

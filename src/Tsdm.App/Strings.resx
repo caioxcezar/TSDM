@@ -6886,6 +6886,54 @@
     <value>Default Schema</value>
     <comment>Column header on the Login User Mapping grid (DLG-007 §4).</comment>
   </data>
+  <data name="LoginMapDatabaseName" xml:space="preserve">
+    <value>Map login to {0}</value>
+    <comment>Accessible label for the database mapping checkbox. {0} is a database name.</comment>
+  </data>
+  <data name="LoginMappedUserName" xml:space="preserve">
+    <value>User for {0}</value>
+    <comment>Accessible label for the database user textbox. {0} is a database name.</comment>
+  </data>
+  <data name="LoginMappedSchemaName" xml:space="preserve">
+    <value>Default schema for {0}</value>
+    <comment>Accessible label for the default schema textbox. {0} is a database name.</comment>
+  </data>
+  <data name="LoginBrowseSchemaTitle" xml:space="preserve">
+    <value>Browse for Schemas</value>
+    <comment>Title and accessible label for the schema picker in Login User Mapping.</comment>
+  </data>
+  <data name="LoginBrowseSchemaButton" xml:space="preserve">
+    <value>...</value>
+    <comment>Button that opens the schema picker.</comment>
+  </data>
+  <data name="LoginDatabaseGuestFor" xml:space="preserve">
+    <value>Guest account enabled for: {0}</value>
+    <comment>Read-only checkbox label. {0} is a database name.</comment>
+  </data>
+  <data name="LoginDropMappedUsersTitle" xml:space="preserve">
+    <value>Drop mapped users</value>
+    <comment>Title of the confirmation shown when removing login mappings.</comment>
+  </data>
+  <data name="LoginDropMappedUsersMessage" xml:space="preserve">
+    <value>Do you want to drop these database users?</value>
+    <comment>Prompt before applying changes that drop one or more mapped users.</comment>
+  </data>
+  <data name="LoginDropMappedUsersYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Confirms dropping the listed database users when applying Login changes.</comment>
+  </data>
+  <data name="LoginDropMappedUsersNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Declines to apply Login changes that drop the listed database users.</comment>
+  </data>
+  <data name="LoginMappedUserInDatabase" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>An item in the drop-users confirmation. {0} is the user name and {1} is the database name.</comment>
+  </data>
+  <data name="LoginStatementFailed" xml:space="preserve">
+    <value>The following statement failed: {0}</value>
+    <comment>Error detail showing the SQL statement that could not be applied. {0} is SQL.</comment>
+  </data>
   <data name="LoginDatabaseRolesFor" xml:space="preserve">
     <value>Database role membership for: {0}</value>
     <comment>Caption of the database role list on the Login User Mapping page (DLG-007 §4). {0} is the database name.</comment>

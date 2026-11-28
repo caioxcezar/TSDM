@@ -15,9 +15,10 @@ namespace Tsdm.UiTests;
 public class LoginDialogTests
 {
     private static readonly LoginDialogCatalog Catalog = new(
-        Databases: ["master", "model", "msdb", "Sales", "tempdb"],
+        Databases: ["master", "model", "msdb", "Offline", "Sales", "tempdb"],
         Languages: ["Deutsch", "us_english"],
-        ServerRoles: ["bulkadmin", "dbcreator", "diskadmin", "processadmin", "public", "securityadmin", "serveradmin", "setupadmin", "sysadmin"]);
+        ServerRoles: ["bulkadmin", "dbcreator", "diskadmin", "processadmin", "public", "securityadmin", "serveradmin", "setupadmin", "sysadmin"],
+        InaccessibleDatabases: ["Offline"]);
 
     private static readonly LoginSnapshot ExistingLogin = new(
         Name: "appuser",
@@ -213,7 +214,7 @@ public class LoginDialogTests
 
         pages.SelectedIndex = 2;
         await IdleAsync();
-        Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(), text => text.Name == "LoginMappedUser" && text.Text == "appuser");
+        Assert.Contains(dialog.GetVisualDescendants().OfType<TextBox>(), text => text.Name == "LoginMappedUser" && text.Text == "appuser");
         Assert.Equal("Database role membership for: Sales", Find<TextBlock>(dialog, "LoginDatabaseRolesCaption").Text);
 
         pages.SelectedIndex = 4;
@@ -320,6 +321,129 @@ public class LoginDialogTests
         Assert.Equal(ObjectExplorerNodeKind.DisabledLogin, selected.Kind);
         Assert.Equal("login.disabled", ObjectExplorerIcons.KeyFor(selected.Kind));
     }
+
+    [AvaloniaFact]
+    public async Task DLG007_7_UserMappingCreatesChosenUserSchemaAndRole()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenNewAsync();
+        Find<TextBox>(dialog, "LoginName").Text = "newuser";
+        Find<TextBox>(dialog, "LoginPassword").Text = "Password#1";
+        Find<TextBox>(dialog, "LoginConfirmPassword").Text = "Password#1";
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 2;
+        await IdleAsync();
+
+        var rows = Find<ListBox>(dialog, "LoginUserMappingGrid");
+        var guest = Find<CheckBox>(dialog, "LoginDatabaseGuest");
+        Assert.True(guest.IsChecked);
+        Assert.False(guest.IsEnabled);
+        Assert.False(MappingRow(rows, "Offline").IsEnabled);
+
+        var sales = MappingRow(rows, "Sales");
+        rows.SelectedItem = sales;
+        await IdleAsync();
+        Assert.Equal("Guest account enabled for: Sales", guest.Content);
+        Assert.False(guest.IsChecked);
+        Find<CheckBox>(sales, "LoginMapDatabase").IsChecked = true;
+        var user = Find<TextBox>(sales, "LoginMappedUser");
+        var schema = Find<TextBox>(sales, "LoginMappedSchema");
+        Assert.Equal("newuser", user.Text);
+        Assert.Equal("dbo", schema.Text);
+        user.Text = "salesuser";
+
+        Click(Find<Button>(sales, "LoginBrowseSchema"));
+        await IdleAsync();
+        var picker = Assert.Single(dialog.OwnedWindows);
+        Find<ListBox>(picker, "LoginSchemaChoices").SelectedItem = "reporting";
+        Click(Find<Button>(picker, "LoginSelectSchema"));
+        await IdleAsync();
+        Assert.Equal("reporting", schema.Text);
+
+        var roles = Find<StackPanel>(dialog, "LoginDatabaseRolesList").Children.OfType<CheckBox>();
+        var publicRole = roles.Single(check => Equals(check.Content, "public"));
+        Assert.True(publicRole.IsChecked);
+        Assert.False(publicRole.IsEnabled);
+        roles.Single(check => Equals(check.Content, "SalesReporting")).IsChecked = true;
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.False(dialog.IsVisible);
+        Assert.Equal(
+        [
+            "CREATE LOGIN [newuser] WITH PASSWORD = N'Password#1' MUST_CHANGE, DEFAULT_DATABASE = [master], CHECK_EXPIRATION = ON, CHECK_POLICY = ON;",
+            "EXEC [Sales].sys.sp_executesql N'CREATE USER [salesuser] FOR LOGIN [newuser] WITH DEFAULT_SCHEMA = [reporting];';",
+            "EXEC [Sales].sys.sp_executesql N'ALTER ROLE [SalesReporting] ADD MEMBER [salesuser];';"
+        ], harness.Session.Executed);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG007_7_UnmappingRequiresConfirmationAndListsTheUser()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 2;
+        await IdleAsync();
+
+        var rows = Find<ListBox>(dialog, "LoginUserMappingGrid");
+        Find<CheckBox>(MappingRow(rows, "Sales"), "LoginMapDatabase").IsChecked = false;
+        var ok = Find<Button>(dialog, "TaskOK");
+        Click(ok);
+        await IdleAsync();
+
+        var prompt = Assert.Single(dialog.OwnedWindows);
+        Assert.Contains("appuser (Sales)", prompt.GetVisualDescendants().OfType<ListBox>().Single().Items.Cast<string>());
+        Click(prompt.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "No")));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(harness.Session.Executed);
+
+        Click(ok);
+        await IdleAsync();
+        Click(Find<Button>(Assert.Single(dialog.OwnedWindows), "LoginConfirmDropUsers"));
+        await IdleAsync();
+        Assert.False(dialog.IsVisible);
+        Assert.Equal(["EXEC [Sales].sys.sp_executesql N'DROP USER [appuser];';"], harness.Session.Executed);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG007_D18_CaptureScreenshots(bool dark)
+    {
+        var directory = Environment.GetEnvironmentVariable("TSDM_D18_CAPTURE_DIR");
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        try
+        {
+            using var harness = new MainWindowHarness();
+            var dialog = await harness.OpenPropertiesAsync("appuser");
+            try
+            {
+                Find<ListBox>(dialog, "TaskPages").SelectedIndex = 2;
+                await IdleAsync();
+                Directory.CreateDirectory(directory);
+                dialog.UpdateLayout();
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(dialog);
+                bitmap.Save(Path.Combine(directory, $"D-18-user-mapping-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        }
+        finally
+        {
+            app.RequestedThemeVariant = previousTheme;
+        }
+    }
+
+    private static ListBoxItem MappingRow(ListBox rows, string database) =>
+        rows.Items.OfType<ListBoxItem>().Single(item => Equals(item.Tag, database));
 
     [AvaloniaFact]
     public async Task DLG007_11_NoWindowsPrincipalPickerIsShown()
@@ -532,6 +656,9 @@ public class LoginDialogTests
 
         public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Catalog);
+
+        public Task<LoginDatabaseMetadata> LoadDatabaseMetadataAsync(string database, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new LoginDatabaseMetadata(["db_accessadmin", "db_backupoperator", "db_datareader", "db_datawriter", "public", "SalesReporting"], ["dbo", "reporting"], database == "master"));
 
         public Task<LoginSnapshot?> LoadLoginAsync(string loginName, CancellationToken cancellationToken = default) =>
             Task.FromResult<LoginSnapshot?>(loginName switch

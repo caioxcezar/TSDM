@@ -58,9 +58,19 @@ internal static class LoginDialog
             open: openSession,
             apply: async (session, progress, cancellationToken) =>
             {
-                var statements = model.BuildStatements();
                 progress.Report(10);
-                await session.ApplyAsync(statements, cancellationToken);
+                try
+                {
+                    await model.ApplyAsync(session, cancellationToken);
+                }
+                catch (LoginStatementException error)
+                {
+                    throw new InvalidOperationException(language.Format("LoginStatementFailed", error.Statement), error.InnerException);
+                }
+                finally
+                {
+                    generalPage.SyncFromModel();
+                }
                 progress.Report(100);
             },
             hasChanges: () => catalogLoaded && model.HasChanges,
@@ -112,8 +122,67 @@ internal static class LoginDialog
             pages: pages,
             workflow: workflow,
             helpUri: CreateLoginHelpUri);
+        mappingPage.RunPageAction = window.RunPageActionAsync;
+        window.ConfirmApplyAsync = () => ConfirmRemovedMappingsAsync(window, language, model.RemovedMappings);
         model.PropertyChanged += (_, _) => window.RefreshActionState();
         return window;
+    }
+
+    private static Task<bool> ConfirmRemovedMappingsAsync(Window owner, Localizer language,
+        IReadOnlyList<LoginUserMapping> mappings)
+    {
+        if (mappings.Count == 0)
+            return Task.FromResult(true);
+
+        var users = new ListBox
+        {
+            ItemsSource = mappings.Select(mapping => language.Format("LoginMappedUserInDatabase", mapping.UserName, mapping.Database)).ToArray(),
+            MaxHeight = 220
+        };
+        Named(language, users, "LoginDropMappedUsersTitle");
+        var message = Label(language, "LoginDropMappedUsersMessage");
+        var dialog = CreatePicker(language, "LoginDropMappedUsersTitle",
+            new StackPanel { Spacing = 8, Children = { message, users } }, "LoginDropMappedUsersYes", "LoginDropMappedUsersNo",
+            "LoginConfirmDropUsers", out var yes);
+        yes.Click += (_, _) => dialog.Close(true);
+        return dialog.ShowDialog<bool>(owner);
+    }
+
+    internal static Window CreatePicker(Localizer language, string title, Control content, string acceptKey,
+        string cancelKey, string acceptName, out Button accept)
+    {
+        accept = new Button { Name = acceptName, IsDefault = true, MinWidth = 80 };
+        accept.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, acceptKey));
+        var cancel = new Button { IsCancel = true, MinWidth = 80 };
+        cancel.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, cancelKey));
+
+        var dialog = new Window
+        {
+            Width = 420,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(16),
+                Spacing = 12,
+                Children =
+                {
+                    content,
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Spacing = 8,
+                        Children = { accept, cancel }
+                    }
+                }
+            }
+        };
+        dialog.Bind(Window.TitleProperty, LocExtension.Bind(language, title));
+        cancel.Click += (_, _) => dialog.Close();
+        return dialog;
     }
 
     internal static TextBlock Placeholder(Localizer language, string resourceKey)
@@ -475,74 +544,226 @@ internal sealed class LoginServerRolesPage : StackPanel
     }
 }
 
-/// <summary>User Mapping page: shows the login's database users (DLG-007 §4). Editing is D-18's scope.</summary>
+/// <summary>User Mapping page (DLG-007 §4, §5, §7).</summary>
 internal sealed class LoginUserMappingPage : Grid
 {
+    private const string MappingColumns = "40,*,*,1.3*";
     private readonly Localizer _language;
     private readonly LoginModel _model;
-    private readonly Grid _rows = new() { Name = "LoginUserMappingGrid", ColumnDefinitions = new ColumnDefinitions("48,*,*,*"), ColumnSpacing = 8, RowSpacing = 4 };
+    private readonly ListBox _rows = new() { Name = "LoginUserMappingGrid" };
+    private readonly CheckBox _guest = new() { Name = "LoginDatabaseGuest", IsEnabled = false };
     private readonly TextBlock _rolesCaption;
     private readonly StackPanel _roles = new() { Name = "LoginDatabaseRolesList", Spacing = 2 };
+    private readonly Dictionary<string, LoginDatabaseMetadata> _metadata = new(StringComparer.Ordinal);
+    private bool _rebuilding;
 
     public LoginUserMappingPage(Localizer language, LoginModel model)
     {
         _language = language;
         _model = model;
         Name = "LoginUserMappingPage";
-        RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto");
-        RowSpacing = 8;
+        RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto,*");
+        RowSpacing = 6;
         Margin = new Thickness(4);
 
         LoginDialog.Place(this, LoginDialog.Label(language, "LoginUsersMappedLabel"), 0, 0);
-        var border = new Border { BorderThickness = new Thickness(1), Padding = new Thickness(4), Child = new ScrollViewer { Content = _rows } };
-        border.Bind(Border.BorderBrushProperty, new DynamicResourceExtension("BorderBrush"));
-        LoginDialog.Place(this, border, 1, 0);
-        _rolesCaption = new TextBlock { Name = "LoginDatabaseRolesCaption", TextWrapping = TextWrapping.Wrap };
-        LoginDialog.Place(this, _rolesCaption, 2, 0);
-        LoginDialog.Place(this, _roles, 3, 0);
-        Rebuild();
-    }
+        LoginDialog.Named(language, _rows, "LoginUsersMappedLabel");
+        _rows.SelectionChanged += async (_, args) =>
+        {
+            if (!_rebuilding && ReferenceEquals(args.Source, _rows))
+                await RefreshDetailsAsync();
+        };
+        AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(async () =>
+        {
+            if (TopLevel.GetTopLevel(this) is not null)
+                await RefreshDetailsAsync();
+        });
 
-    public void Rebuild()
-    {
-        _rows.Children.Clear();
-        _rows.RowDefinitions.Clear();
-        _rows.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        var table = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions(MappingColumns), ColumnSpacing = 8, Margin = new Thickness(8, 2) };
         string[] headers = ["LoginColMap", "LoginColDatabase", "LoginColUser", "LoginColDefaultSchema"];
         for (var column = 0; column < headers.Length; column++)
         {
-            var header = LoginDialog.Label(_language, headers[column]);
-            header.FontWeight = FontWeight.SemiBold;
-            LoginDialog.Place(_rows, header, 0, column);
+            var label = LoginDialog.Label(language, headers[column]);
+            label.FontWeight = FontWeight.SemiBold;
+            LoginDialog.Place(header, label, 0, column);
         }
+        LoginDialog.Place(table, header, 0, 0);
+        LoginDialog.Place(table, _rows, 1, 0);
+        LoginDialog.Place(this, Bordered(table), 1, 0);
+        LoginDialog.Place(this, _guest, 2, 0);
+        _rolesCaption = new TextBlock { Name = "LoginDatabaseRolesCaption", TextWrapping = TextWrapping.Wrap };
+        LoginDialog.Place(this, _rolesCaption, 3, 0);
+        LoginDialog.Place(this, Bordered(new ScrollViewer { Content = _roles }), 4, 0);
+    }
 
-        var row = 1;
-        foreach (var database in _model.Databases)
+    public Func<Func<ILoginSession, CancellationToken, Task>, Task>? RunPageAction { get; set; }
+
+    public void Rebuild()
+    {
+        _rebuilding = true;
+        _rows.ItemsSource = _model.Databases.Select(BuildRow).ToArray();
+        var items = _rows.Items.Cast<ListBoxItem>();
+        _rows.SelectedItem = items.FirstOrDefault(item => item.IsEnabled && _model.FindMapping((string)item.Tag!) is not null)
+            ?? items.FirstOrDefault(item => item.IsEnabled);
+        _rebuilding = false;
+        ShowDatabaseDetails(SelectedDatabase);
+    }
+
+    private string? SelectedDatabase => (_rows.SelectedItem as ListBoxItem)?.Tag as string;
+
+    private async Task RefreshDetailsAsync()
+    {
+        ShowDatabaseDetails(SelectedDatabase);
+        if (SelectedDatabase is { } database && !_metadata.ContainsKey(database) && RunPageAction is { } run)
+            await run(LoadSelectedAsync);
+    }
+
+    private async Task LoadSelectedAsync(ILoginSession session, CancellationToken cancellationToken)
+    {
+        while (SelectedDatabase is { } database && !_metadata.ContainsKey(database))
         {
-            var mapping = _model.Mappings.FirstOrDefault(m => string.Equals(m.Database, database, StringComparison.OrdinalIgnoreCase));
-            _rows.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            var map = new CheckBox { Name = "LoginMapDatabase", IsChecked = mapping is not null, IsEnabled = false };
-            AutomationProperties.SetName(map, database);
-            LoginDialog.Place(_rows, map, row, 0);
-            LoginDialog.Place(_rows, new TextBlock { Text = database, VerticalAlignment = VerticalAlignment.Center }, row, 1);
-            LoginDialog.Place(_rows, new TextBlock { Name = "LoginMappedUser", Text = mapping?.UserName ?? string.Empty, VerticalAlignment = VerticalAlignment.Center }, row, 2);
-            LoginDialog.Place(_rows, new TextBlock { Text = mapping?.DefaultSchema ?? string.Empty, VerticalAlignment = VerticalAlignment.Center }, row, 3);
-            row++;
+            _metadata[database] = await session.LoadDatabaseMetadataAsync(database, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        ShowDatabaseDetails(SelectedDatabase);
+    }
+
+    private ListBoxItem BuildRow(string database)
+    {
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions(MappingColumns), ColumnSpacing = 8 };
+        var item = new ListBoxItem
+        {
+            Tag = database,
+            Content = row,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(8, 1),
+            IsEnabled = _model.CanAccessDatabase(database)
+        };
+        AutomationProperties.SetName(item, database);
+        var map = new CheckBox { Name = "LoginMapDatabase", MinWidth = 0 };
+        AutomationProperties.SetName(map, _language.Format("LoginMapDatabaseName", database));
+        var user = new TextBox { Name = "LoginMappedUser", MaxLength = LoginModel.MaxLoginNameLength };
+        AutomationProperties.SetName(user, _language.Format("LoginMappedUserName", database));
+        var schema = new TextBox { Name = "LoginMappedSchema", MaxLength = LoginModel.MaxLoginNameLength };
+        AutomationProperties.SetName(schema, _language.Format("LoginMappedSchemaName", database));
+        var browse = new Button { Name = "LoginBrowseSchema" };
+        browse.Bind(ContentControl.ContentProperty, LocExtension.Bind(_language, "LoginBrowseSchemaButton"));
+        LoginDialog.Named(_language, browse, "LoginBrowseSchemaTitle");
+        var schemaCell = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 4 };
+        LoginDialog.Place(schemaCell, schema, 0, 0);
+        LoginDialog.Place(schemaCell, browse, 0, 1);
+
+        LoginDialog.Place(row, map, 0, 0);
+        LoginDialog.Place(row, new TextBlock { Text = database, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }, 0, 1);
+        LoginDialog.Place(row, user, 0, 2);
+        LoginDialog.Place(row, schemaCell, 0, 3);
+
+        var syncing = false;
+        void Sync()
+        {
+            syncing = true;
+            var mapping = _model.FindMapping(database);
+            var editable = _model.CanEditMapping(database);
+            map.IsChecked = mapping is not null;
+            map.IsEnabled = editable;
+            user.IsEnabled = schema.IsEnabled = browse.IsEnabled = editable && mapping is not null;
+            user.Text = mapping is { UserName.Length: 0 } ? _model.LoginName.Trim() : mapping?.UserName;
+            schema.Text = mapping?.DefaultSchema;
+            syncing = false;
         }
 
+        void SelectRow() => _rows.SelectedItem = item;
+        // Select on interaction, including keyboard focus on any editable cell.
+        foreach (var control in new Control[] { map, user, schema, browse })
+            control.GotFocus += (_, _) => SelectRow();
+
+        map.IsCheckedChanged += (_, _) =>
+        {
+            if (syncing)
+                return;
+            _model.SetMapped(database, map.IsChecked == true);
+            if (ReferenceEquals(_rows.SelectedItem, item))
+                ShowDatabaseDetails(database);
+            else
+                SelectRow();
+            Sync();
+        };
+        user.PropertyChanged += (_, args) =>
+        {
+            if (!syncing && args.Property == TextBox.TextProperty && _model.FindMapping(database) is { } mapping)
+                _model.SetMappingNames(database, user.Text ?? string.Empty, mapping.DefaultSchema);
+        };
+        schema.PropertyChanged += (_, args) =>
+        {
+            if (!syncing && args.Property == TextBox.TextProperty && _model.FindMapping(database) is { } mapping)
+                _model.SetMappingNames(database, mapping.UserName, schema.Text);
+        };
+        browse.Click += async (_, _) =>
+        {
+            await RefreshDetailsAsync();
+            if (TopLevel.GetTopLevel(this) is not Window owner || !_metadata.TryGetValue(database, out var metadata))
+                return;
+
+            var selected = await BrowseSchemaAsync(owner, metadata.Schemas, schema.Text);
+            if (selected is not null)
+                schema.Text = selected;
+        };
+        _model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(LoginModel.LoginName) && _model.FindMapping(database) is { UserName.Length: 0 })
+                Sync();
+        };
+        Sync();
+        return item;
+    }
+
+    private async Task<string?> BrowseSchemaAsync(Window owner, IReadOnlyList<string> schemas, string? current)
+    {
+        var list = new ListBox { Name = "LoginSchemaChoices", ItemsSource = schemas, SelectedItem = current, Height = 220 };
+        LoginDialog.Named(_language, list, "LoginBrowseSchemaTitle");
+        var dialog = LoginDialog.CreatePicker(_language, "LoginBrowseSchemaTitle", list, "ErrorOk", "WizardCancel",
+            "LoginSelectSchema", out var ok);
+        ok.IsEnabled = list.SelectedItem is not null;
+        list.SelectionChanged += (_, _) => ok.IsEnabled = list.SelectedItem is not null;
+        ok.Click += (_, _) => dialog.Close(list.SelectedItem);
+        return await dialog.ShowDialog<string?>(owner);
+    }
+
+    private void ShowDatabaseDetails(string? database)
+    {
         _roles.Children.Clear();
-        var first = _model.Mappings.FirstOrDefault();
-        _rolesCaption.IsVisible = first is not null;
-        if (first is null)
+        _guest.IsVisible = _rolesCaption.IsVisible = database is not null;
+        if (database is null)
             return;
 
-        _rolesCaption.Text = _language.Format("LoginDatabaseRolesFor", first.Database);
-        foreach (var role in first.Roles.Append(LoginModel.PublicRole).Distinct(StringComparer.OrdinalIgnoreCase))
+        _metadata.TryGetValue(database, out var metadata);
+        _guest.Content = _language.Format("LoginDatabaseGuestFor", database);
+        _guest.IsChecked = metadata?.IsGuestEnabled == true;
+        _rolesCaption.Text = _language.Format("LoginDatabaseRolesFor", database);
+        var mapping = _model.FindMapping(database);
+        var roles = (metadata?.Roles ?? []).Concat(mapping?.Roles ?? []).Append(LoginModel.PublicRole)
+            .Distinct(StringComparer.Ordinal);
+        foreach (var role in roles)
         {
-            var check = new CheckBox { Name = "LoginDatabaseRole", Content = role, IsChecked = true, IsEnabled = false };
-            AutomationProperties.SetName(check, role);
+            var isPublic = string.Equals(role, LoginModel.PublicRole, StringComparison.Ordinal);
+            var check = new CheckBox
+            {
+                Name = "LoginDatabaseRole",
+                Content = role,
+                IsEnabled = !isPublic && mapping is not null && _model.CanEditMapping(database),
+                IsChecked = mapping is not null && (isPublic || mapping.Roles.Contains(role, StringComparer.Ordinal))
+            };
+            check.IsCheckedChanged += (_, _) => _model.SetDatabaseRole(database, role, check.IsChecked == true);
             _roles.Children.Add(check);
         }
+    }
+
+    private static Border Bordered(Control child)
+    {
+        var border = new Border { BorderThickness = new Thickness(1), Padding = new Thickness(2), Child = child };
+        border.Bind(Border.BorderBrushProperty, new DynamicResourceExtension("BorderBrush"));
+        return border;
     }
 }
 
