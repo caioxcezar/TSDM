@@ -160,19 +160,24 @@ public class LoginModelTests
         };
 
         var script = model.BuildScript("Warning: clear text.");
-        var lines = script.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        var statements = model.BuildStatements();
+        var roleChange = statements[4];
+        Assert.Contains("u.name = N'appuser'", roleChange, StringComparison.Ordinal);
+        Assert.Contains("p.name = N'appuser'", roleChange, StringComparison.Ordinal);
+        Assert.Contains("THROW 50000", roleChange, StringComparison.Ordinal);
+        Assert.EndsWith("ALTER ROLE [db_datareader] ADD MEMBER [appuser];", roleChange, StringComparison.Ordinal);
         Assert.Equal(
         [
-            "-- Warning: clear text.",
             "CREATE LOGIN [appuser] WITH PASSWORD = N'pw' MUST_CHANGE, DEFAULT_DATABASE = [Sales], CHECK_EXPIRATION = ON, CHECK_POLICY = ON;",
             "ALTER SERVER ROLE [dbcreator] ADD MEMBER [appuser];",
             "USE [Sales];",
             "CREATE USER [appuser] FOR LOGIN [appuser] WITH DEFAULT_SCHEMA = [dbo];",
-            "ALTER ROLE [db_datareader] ADD MEMBER [appuser];",
+            roleChange,
             "USE [master];",
             "DENY CONNECT SQL TO [appuser];",
             "ALTER LOGIN [appuser] DISABLE;"
-        ], lines);
+        ], statements);
+        Assert.Equal(string.Join(Environment.NewLine, ["-- Warning: clear text.", .. statements, string.Empty]), script);
     }
 
     [Fact]
@@ -430,7 +435,6 @@ public class LoginModelTests
         await using var session = new RetrySession();
         var token = TestContext.Current.CancellationToken;
         var error = await Assert.ThrowsAsync<LoginStatementException>(() => model.ApplyAsync(session, token));
-        Assert.Equal("USE [Sales]; ALTER ROLE [reporting] ADD MEMBER [appuser];", error.Statement);
         Assert.False(model.IsNew);
         var pending = model.BuildStatements();
         Assert.Equal(3, pending.Count);
@@ -438,6 +442,7 @@ public class LoginModelTests
         Assert.Contains("u.name = N'appuser'", pending[1], StringComparison.Ordinal);
         Assert.EndsWith("ALTER ROLE [reporting] ADD MEMBER [appuser];", pending[1], StringComparison.Ordinal);
         Assert.Equal("USE [master];", pending[2]);
+        Assert.Equal($"USE [Sales]; {pending[1]}", error.Statement);
 
         await model.ApplyAsync(session, token);
         Assert.False(model.HasChanges);

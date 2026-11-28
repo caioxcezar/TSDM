@@ -368,12 +368,17 @@ public class LoginDialogTests
         Click(Find<Button>(dialog, "TaskOK"));
         await IdleAsync();
         Assert.False(dialog.IsVisible);
+        var commands = harness.Session.Executed;
+        Assert.Equal(3, commands.Count);
         Assert.Equal(
         [
             "CREATE LOGIN [newuser] WITH PASSWORD = N'Password#1' MUST_CHANGE, DEFAULT_DATABASE = [master], CHECK_EXPIRATION = ON, CHECK_POLICY = ON;",
-            "EXEC [Sales].sys.sp_executesql N'CREATE USER [salesuser] FOR LOGIN [newuser] WITH DEFAULT_SCHEMA = [reporting];';",
-            "EXEC [Sales].sys.sp_executesql N'ALTER ROLE [SalesReporting] ADD MEMBER [salesuser];';"
-        ], harness.Session.Executed);
+            "EXEC [Sales].sys.sp_executesql N'CREATE USER [salesuser] FOR LOGIN [newuser] WITH DEFAULT_SCHEMA = [reporting];';"
+        ], commands.Take(2));
+        Assert.StartsWith("EXEC [Sales].sys.sp_executesql N'IF NOT EXISTS", commands[2], StringComparison.Ordinal);
+        Assert.Contains("u.name = N''salesuser''", commands[2], StringComparison.Ordinal);
+        Assert.Contains("p.name = N''newuser''", commands[2], StringComparison.Ordinal);
+        Assert.EndsWith("ALTER ROLE [SalesReporting] ADD MEMBER [salesuser];';", commands[2], StringComparison.Ordinal);
     }
 
     [AvaloniaFact]

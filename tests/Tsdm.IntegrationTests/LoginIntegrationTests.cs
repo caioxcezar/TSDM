@@ -187,6 +187,113 @@ public class LoginIntegrationTests
     }
 
     [Theory]
+    [InlineData(15417, false)]
+    [InlineData(15417, true)]
+    [InlineData(15422, false)]
+    [InlineData(15422, true)]
+    [InlineData(15425, false)]
+    [InlineData(15425, true)]
+    public async Task DLG007_7_NewMappingRoleAssignmentRejectsChangedLogin(int port, bool runScript)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var otherSession = await explorer.OpenQuerySessionAsync(token);
+        var login = $"tsdm_new_mapping_{Guid.NewGuid():N}";
+        var otherLogin = login + "_other";
+        var user = login + "_user";
+
+        try
+        {
+            await otherSession.ExecuteAsync(
+                $"""
+                CREATE LOGIN [{login}] WITH PASSWORD = N'Tsdm!Login#2026x';
+                CREATE LOGIN [{otherLogin}] WITH PASSWORD = N'Tsdm!Login#2026x';
+                """, _ => { }, token);
+
+            var opened = await explorer.OpenLoginSessionAsync(login, token);
+            await using var session = opened.Connection;
+            var model = new LoginModel();
+            model.ApplyCatalog(await session.LoadCatalogAsync(token));
+            var snapshot = await session.LoadLoginAsync(login, token);
+            Assert.NotNull(snapshot);
+            Assert.DoesNotContain(snapshot.Mappings, mapping => mapping.Database == "tempdb");
+            model.LoadExisting(snapshot);
+            model.SetMapped("tempdb", true);
+            model.SetMappingNames("tempdb", user, "dbo");
+            model.SetDatabaseRole("tempdb", "db_datareader", true);
+
+            // Run the intervening change on a separate connection after CREATE USER has committed.
+            Task RemapUserAsync() => otherSession.ExecuteAsync(
+                $"EXEC tempdb.sys.sp_executesql N'ALTER USER [{user}] WITH LOGIN = [{otherLogin}];';",
+                _ => { }, token);
+
+            Exception? conflict;
+            if (runScript)
+            {
+                var openedScript = await explorer.OpenLoginSessionAsync(null, token);
+                await using var scriptSession = openedScript.Connection;
+                var script = model.BuildScript();
+                var createUser = $"CREATE USER [{user}] FOR LOGIN [{login}] WITH DEFAULT_SCHEMA = [dbo];";
+                var position = script.IndexOf(createUser, StringComparison.Ordinal);
+                Assert.True(position >= 0);
+                var afterCreate = position + createUser.Length;
+                await scriptSession.ApplyAsync([script[..afterCreate]], token);
+                await RemapUserAsync();
+                conflict = await Record.ExceptionAsync(() => scriptSession.ApplyAsync([script[afterCreate..]], token));
+            }
+            else
+            {
+                await using var applySession = new InterleavedLoginSession(session, RemapUserAsync);
+                var error = await Record.ExceptionAsync(() => model.ApplyAsync(applySession, token));
+                conflict = Assert.IsType<LoginStatementException>(error).InnerException;
+                var pending = model.BuildStatements();
+                Assert.DoesNotContain(pending, sql => sql.Contains("CREATE USER", StringComparison.Ordinal));
+                Assert.Contains(pending, sql => sql.Contains("ADD MEMBER", StringComparison.Ordinal));
+            }
+
+            var otherSnapshot = await session.LoadLoginAsync(otherLogin, token);
+            Assert.NotNull(otherSnapshot);
+            var mapping = Assert.Single(otherSnapshot.Mappings, entry => entry.Database == "tempdb");
+            Assert.Equal(user, mapping.UserName);
+            Assert.DoesNotContain("db_datareader", mapping.Roles);
+            Assert.NotNull(conflict);
+            Assert.Contains("Reopen Login Properties", conflict.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await otherSession.ExecuteAsync(
+                $"""
+                IF EXISTS (SELECT 1 FROM tempdb.sys.database_principals WHERE name = N'{user}')
+                    EXEC (N'USE [tempdb]; DROP USER [{user}];');
+                IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];
+                IF SUSER_ID(N'{otherLogin}') IS NOT NULL DROP LOGIN [{otherLogin}];
+                """, _ => { }, CancellationToken.None);
+        }
+    }
+
+    private sealed class InterleavedLoginSession(ILoginSession session, Func<Task> afterCreateUser) : ILoginSession
+    {
+        public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
+            session.LoadCatalogAsync(cancellationToken);
+
+        public Task<LoginDatabaseMetadata> LoadDatabaseMetadataAsync(string database, CancellationToken cancellationToken = default) =>
+            session.LoadDatabaseMetadataAsync(database, cancellationToken);
+
+        public Task<LoginSnapshot?> LoadLoginAsync(string loginName, CancellationToken cancellationToken = default) =>
+            session.LoadLoginAsync(loginName, cancellationToken);
+
+        public async Task ApplyAsync(IReadOnlyList<string> statements, CancellationToken cancellationToken = default)
+        {
+            var statement = Assert.Single(statements);
+            await session.ApplyAsync(statements, cancellationToken);
+            if (statement.Contains("CREATE USER", StringComparison.Ordinal))
+                await afterCreateUser();
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    [Theory]
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]

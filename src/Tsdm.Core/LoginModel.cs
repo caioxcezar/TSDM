@@ -706,6 +706,7 @@ public sealed class LoginModel : INotifyPropertyChanged
         }
 
         var originalRoles = original?.Roles ?? [];
+        // Use the resulting name after CREATE USER or a rename, and verify it before each role change.
         foreach (var role in mapping.Roles.Except(originalRoles, StringComparer.Ordinal).Where(role => !IsDatabasePublic(role)))
         {
             changes.Add(new(BuildRoleChange($"ALTER ROLE {Quote(role)} ADD MEMBER {user};"), () =>
@@ -723,9 +724,8 @@ public sealed class LoginModel : INotifyPropertyChanged
             }, database));
         }
 
-        // A preceding ALTER USER may have renamed the mapping. Role changes use its resulting name.
         string BuildRoleChange(string statement) =>
-            original is null ? statement : GuardMappingChange(statement, loginName, userName, originalSid);
+            GuardMappingChange(statement, loginName, userName, originalSid);
     }
 
     private void RecordMapping(string database, LoginUserMapping? mapping)
