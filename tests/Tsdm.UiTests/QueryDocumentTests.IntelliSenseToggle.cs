@@ -1,9 +1,12 @@
 using System.Collections.ObjectModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Tsdm.App;
@@ -265,6 +268,44 @@ public partial class QueryDocumentTests
             window.KeyPress(Key.J, RawInputModifiers.Control, PhysicalKey.J, null);
             Dispatcher.UIThread.RunJobs();
             Assert.True(view.Editor.CompletionPopup.IsOpen);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void QE004_IntelliSenseOptionsPage_MaximumScriptSizeFollowsEnableIntelliSense(bool dark)
+    {
+        using var paths = new TemporaryMessageSettings();
+        var window = new MainWindow(settings: paths.Store) { Width = 1100, Height = 700 };
+        window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        window.Show();
+        try
+        {
+            var options = OpenQueryDefaultsPage(window, "textEditor.transactSql.intelliSense");
+            var enable = QueryDefault<CheckBox, bool>(options, SettingsStore.IntelliSenseEnabled);
+            var size = QueryDefault<ComboBox, IntelliSenseMaximumScriptSize>(options, SettingsStore.IntelliSenseMaxScriptSize);
+            Assert.Equal("Enable IntelliSense", enable.Content);
+            Assert.True(enable.IsChecked);
+            Assert.True(size.IsEnabled);
+            Assert.Equal(
+                ["100 KB", "500 KB", "1 MB", "2 MB", "5 MB", "Unlimited"],
+                size.Items.Select(item => item is ComboBoxItem { Content: var content } ? content?.ToString() : item?.ToString()).ToArray());
+
+            if (Environment.GetEnvironmentVariable("TSDM_Q32_CAPTURE_DIR") is { Length: > 0 } directory)
+            {
+                Directory.CreateDirectory(directory);
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(Path.Combine(directory, $"Q-32-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+            }
+
+            enable.IsChecked = false;
+            Update(window);
+            Assert.False(paths.Store.Get(SettingsStore.IntelliSenseEnabled));
+            size = QueryDefault<ComboBox, IntelliSenseMaximumScriptSize>(options, SettingsStore.IntelliSenseMaxScriptSize);
+            Assert.False(size.IsEnabled);
         }
         finally { window.Close(); }
     }
