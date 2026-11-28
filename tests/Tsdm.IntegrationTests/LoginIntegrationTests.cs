@@ -1,0 +1,160 @@
+using Tsdm.Core;
+using Tsdm.Data;
+using Xunit;
+
+namespace Tsdm.IntegrationTests;
+
+[CollectionDefinition(nameof(LoginMappingIsolation), DisableParallelization = true)]
+public sealed class LoginMappingIsolation;
+
+/// <summary>Loading a login reads every accessible database, so these tests run alone: other tests that
+/// drop databases with SET SINGLE_USER WITH ROLLBACK IMMEDIATE would otherwise kill the session.</summary>
+[Collection(nameof(LoginMappingIsolation))]
+public class LoginIntegrationTests
+{
+    private static async Task<ObjectExplorerSession> Open(int port)
+    {
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
+        var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), "sa")
+        {
+            TrustServerCertificate = true
+        };
+        return await ObjectExplorerSession.OpenAsync(
+            profile,
+            token => SqlConnections.OpenAsync(profile, password!, token, pooled: true),
+            token => SqlConnections.OpenAsync(profile, password!, token, pooled: false),
+            TestContext.Current.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG007_5_9_10_CreateLoginWithRoleMappingAndStatusThenAlterOnlyDefaultDatabase(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var cleanup = await explorer.OpenQuerySessionAsync(token);
+        var loginName = $"tsdm_login_{Guid.NewGuid():N}";
+
+        try
+        {
+            var created = await explorer.OpenLoginSessionAsync(null, token);
+            Assert.True(created.CanAlter);
+            await using (var session = created.Connection)
+            {
+                var model = new LoginModel();
+                model.ApplyCatalog(await session.LoadCatalogAsync(token));
+                Assert.Contains("tempdb", model.Databases);
+                Assert.Contains("English", model.Languages);
+                Assert.Contains("dbcreator", model.AvailableServerRoles);
+
+                model.LoginName = loginName;
+                model.Password = "Tsdm!Login#2026x";
+                model.ConfirmPassword = model.Password;
+                model.ServerRoles = ["dbcreator"];
+                model.Mappings = [new LoginUserMapping("tempdb", loginName, "dbo", ["db_datareader"])];
+                model.IsDisabled = true;
+                Assert.Null(model.Validate());
+
+                await session.ApplyAsync(model.BuildStatements(), token);
+            }
+
+            var opened = await explorer.OpenLoginSessionAsync(loginName, token);
+            Assert.True(opened.CanAlter);
+            await using (var session = opened.Connection)
+            {
+                var snapshot = await session.LoadLoginAsync(loginName, token);
+                Assert.NotNull(snapshot);
+                Assert.Equal(LoginAuthentication.SqlServer, snapshot!.Authentication);
+                Assert.True(snapshot.IsPolicyChecked);
+                Assert.True(snapshot.IsExpirationChecked);
+                Assert.True(snapshot.IsMustChange);
+                Assert.True(snapshot.IsDisabled);
+                Assert.False(snapshot.IsConnectDenied);
+                Assert.Equal("master", snapshot.DefaultDatabase);
+                Assert.Contains("dbcreator", snapshot.ServerRoles);
+                var mapping = Assert.Single(snapshot.Mappings);
+                Assert.Equal("tempdb", mapping.Database);
+                Assert.Equal(loginName, mapping.UserName);
+                Assert.Equal("dbo", mapping.DefaultSchema);
+                Assert.Contains("db_datareader", mapping.Roles);
+
+                var model = new LoginModel();
+                model.ApplyCatalog(await session.LoadCatalogAsync(token));
+                model.LoadExisting(snapshot);
+                model.DefaultDatabase = "tempdb";
+                var statement = Assert.Single(model.BuildStatements());
+                Assert.Equal($"ALTER LOGIN [{loginName}] WITH DEFAULT_DATABASE = [tempdb];", statement);
+                await session.ApplyAsync([statement], token);
+
+                var reloaded = await session.LoadLoginAsync(loginName, token);
+                Assert.Equal("tempdb", reloaded!.DefaultDatabase);
+            }
+        }
+        finally
+        {
+            await cleanup.ExecuteAsync(
+                $"""
+                IF EXISTS (SELECT 1 FROM tempdb.sys.database_principals WHERE name = N'{loginName}')
+                    EXEC (N'USE [tempdb]; DROP USER [{loginName}];');
+                IF SUSER_ID(N'{loginName}') IS NOT NULL DROP LOGIN [{loginName}];
+                """,
+                _ => { },
+                CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG007_PolicyAndPasswordAlterStatementsAreAcceptedByTheEngine(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var cleanup = await explorer.OpenQuerySessionAsync(token);
+        var loginName = $"tsdm_login_{Guid.NewGuid():N}";
+
+        try
+        {
+            var taskSession = await explorer.OpenLoginSessionAsync(null, token);
+            await using var session = taskSession.Connection;
+            var model = new LoginModel { LoginName = loginName, Password = "Tsdm!Login#2026x", ConfirmPassword = "Tsdm!Login#2026x" };
+            model.ApplyCatalog(await session.LoadCatalogAsync(token));
+            model.MustChange = false;
+            await session.ApplyAsync(model.BuildStatements(), token);
+
+            // Turning the policy off also clears expiration in one ALTER LOGIN.
+            var off = new LoginModel();
+            off.LoadExisting((await session.LoadLoginAsync(loginName, token))!);
+            off.EnforcePolicy = false;
+            await session.ApplyAsync(off.BuildStatements(), token);
+            var afterOff = (await session.LoadLoginAsync(loginName, token))!;
+            Assert.False(afterOff.IsPolicyChecked);
+            Assert.False(afterOff.IsExpirationChecked);
+
+            // Policy and expiration back on with a new password that must change at next login.
+            var on = new LoginModel();
+            on.LoadExisting(afterOff);
+            on.Password = "Tsdm!Login#2027y";
+            on.ConfirmPassword = on.Password;
+            on.EnforcePolicy = true;
+            on.EnforceExpiration = true;
+            on.MustChange = true;
+            await session.ApplyAsync(on.BuildStatements(), token);
+            var afterOn = (await session.LoadLoginAsync(loginName, token))!;
+            Assert.True(afterOn.IsPolicyChecked);
+            Assert.True(afterOn.IsExpirationChecked);
+            Assert.True(afterOn.IsMustChange);
+        }
+        finally
+        {
+            await cleanup.ExecuteAsync(
+                $"IF SUSER_ID(N'{loginName}') IS NOT NULL DROP LOGIN [{loginName}];",
+                _ => { },
+                CancellationToken.None);
+        }
+    }
+}

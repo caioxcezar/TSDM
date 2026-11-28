@@ -93,6 +93,9 @@ public sealed class MainWindow : Window
 
     internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<INewDatabaseSession>>>? OpenNewDatabaseSession { get; set; }
 
+    /// <summary>Test hook: opens the Login dialog session (login name null for Login - New).</summary>
+    internal Func<ObjectExplorerNode, string?, CancellationToken, Task<TaskDialogSession<ILoginSession>>>? OpenLoginSession { get; set; }
+
     internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<IServerPropertiesSession>>>? OpenServerPropertiesSession { get; set; }
 
     internal Func<ObjectExplorerNode, string, CancellationToken, Task<TaskDialogSession<IDatabasePropertiesSession>>>? OpenDatabasePropertiesSession { get; set; }
@@ -241,6 +244,7 @@ public sealed class MainWindow : Window
         Commands.Global.Register("RemoveObjectExplorerFilter", RemoveExplorerFilter, () => Explorer.CanRemoveFilter);
         Commands.Global.Register("RefreshObjectExplorer", RefreshExplorerNode, () => Explorer.CanRefresh);
         Commands.Global.Register("NewDatabase", OpenNewDatabaseDialog, CanOpenNewDatabase);
+        Commands.Global.Register("NewLogin", () => OpenLoginDialog(null), CanOpenNewLogin);
         Commands.Global.Register("GenerateScripts", OpenGenerateScriptsWizard, CanGenerateScripts);
         Commands.Global.Register("NodeProperties", OpenNodePropertiesDialog, CanOpenNodeProperties);
         Commands.Global.Register("DeleteObject", OpenDeleteObjectDialogForSelectedNode, CanDeleteSelectedNode);
@@ -1885,6 +1889,44 @@ public sealed class MainWindow : Window
             dialog.Show(this);
         }
 
+        bool CanOpenNewLogin() => Explorer.SelectedNode?.ServerRoot.Connection is not null;
+
+        // DLG-007 §7.1: Logins ▸ New Login..., Security ▸ New ▸ Login..., or login ▸ Properties.
+        void OpenLoginDialog(string? loginName)
+        {
+            if (Explorer.SelectedNode is not { } node ||
+                node.ServerRoot.Connection is not { } serverConnection)
+                return;
+
+            var serverRoot = node.ServerRoot;
+            var facts = serverConnection.Facts;
+            var serverName = !string.IsNullOrWhiteSpace(facts.Server) ? facts.Server : serverRoot.BaseText;
+            var dialog = LoginDialog.Create(
+                language,
+                serverName,
+                facts.Login,
+                loginName,
+                openSession: token =>
+                {
+                    if (OpenLoginSession is { } customOpen)
+                        return customOpen(serverRoot, loginName, token);
+                    if (serverConnection is IServerSession serverSession)
+                        return serverSession.OpenLoginSessionAsync(loginName, token);
+                    throw new NotSupportedException(language["NewQueryConnectError"]);
+                },
+                onApplied: name => _ = Explorer.RefreshAndSelectLoginAsync(serverRoot, name));
+
+            dialog.OpenScriptInQueryWindow = async (sql, token) =>
+            {
+                IQuerySession? session = null;
+                if (serverConnection is IServerSession serverSession)
+                    session = await serverSession.OpenQuerySessionAsync(token);
+                await OpenScriptQueryAsync(sql, session);
+            };
+
+            dialog.Show(this);
+        }
+
         bool CanGenerateScripts() =>
             Explorer.SelectedNode is { FolderKind: ObjectExplorerFolderKind.Database } node &&
             node.ServerRoot.Connection is not null &&
@@ -2018,6 +2060,14 @@ public sealed class MainWindow : Window
                     dialog.Show(this);
                     return;
                 }
+            }
+
+            if (node.Kind is ObjectExplorerNodeKind.Login or ObjectExplorerNodeKind.DisabledLogin &&
+                node.ServerRoot.Connection is not null &&
+                !string.IsNullOrWhiteSpace(node.ObjectName))
+            {
+                OpenLoginDialog(node.ObjectName);
+                return;
             }
 
             var fallbackDialog = ObjectPropertiesDialog.Create(language, node, optionsSettings);

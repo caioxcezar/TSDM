@@ -101,14 +101,14 @@ three password-policy boxes checked and disabled, Default database `master`, Def
 | Windows authentication | radio | same | reference default | new login only | For a domain principal `DOMAIN\name`. |
 | SQL Server authentication | radio | same | **selected** (Linux adaptation) | new login only | Enables the password group. |
 | Password / Confirm password | password boxes | same | empty | SQL authentication | Must match. For existing logins both show a fixed mask; editing either marks the password as changed. |
-| Specify old password | check + password | same | off | existing login, password changed | Sends `OLD_PASSWORD`. |
+| Specify old password | check + password | same | off | existing login, password changed | Sends `OLD_PASSWORD`. The `ALTER LOGIN` grammar does not allow `MUST_CHANGE` or `UNLOCK` together with `OLD_PASSWORD`, so TSDM omits them when an old password is given. |
 | Enforce password policy | check | same | on | SQL authentication | `CHECK_POLICY`. |
 | Enforce password expiration | check | same | on | policy on | `CHECK_EXPIRATION`. |
-| User must change password at next login | check | same | on | expiration on | `MUST_CHANGE`. |
+| User must change password at next login | check | same | on | expiration on; for an existing login also a changed password | `MUST_CHANGE`. The engine accepts it only with `PASSWORD =`, so for an existing login it is enabled once either password box is edited. |
 | Mapped to certificate / asymmetric key | radio + drop-down | same | off | new login only (could) | Lists `sys.certificates` / `sys.asymmetric_keys` of master. |
 | Map to Credential + Add / Remove + grid | check, drop-down, buttons, grid | same | off | could | |
 | Default database | drop-down | `Default database:` | `master` | always | All databases. |
-| Default language | drop-down | `Default language:` | `<default>` | always | `sys.syslanguages` aliases. |
+| Default language | drop-down | `Default language:` | `<default>` | always | `sys.syslanguages` aliases. An existing login's `default_language_name` is shown as its alias. `<default>` omits `DEFAULT_LANGUAGE`. |
 
 ### Other pages
 | Control | Behavior |
@@ -140,11 +140,15 @@ Script menu (DLG-002).
 5. Failure in the middle: error box lists the failing statement; earlier statements stay
    applied; the dialog remains open with remaining changes pending †.
 6. Passwords are never included in clear text in scripts produced by **Script** for existing
-   logins; for new logins the script contains the typed password in an `N'…'` literal (as the
-   action would send it) and a comment warns about it †.
+   logins (the literal is `N'********'`); for new logins the script contains the typed password in
+   an `N'…'` literal (as the action would send it), preceded by the comment
+   `-- Warning: this script contains the password in clear text.` †
 7. Databases the current login cannot access are listed in User Mapping but disabled.
 8. A login mapped to a Windows principal on an engine that does not support integrated
    authentication fails on OK with the server's error.
+9. For an existing login, OK and Script send one `ALTER LOGIN … WITH` with only the changed General
+   options, in the order `PASSWORD`, `DEFAULT_DATABASE`, `DEFAULT_LANGUAGE`, then `CHECK_POLICY = ON`
+   before `CHECK_EXPIRATION`, or `CHECK_POLICY = OFF` after it.
 
 ## 8. Keyboard shortcuts
 DLG-002.

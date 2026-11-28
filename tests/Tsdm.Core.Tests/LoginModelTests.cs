@@ -1,0 +1,287 @@
+using Tsdm.Core;
+using Xunit;
+
+namespace Tsdm.Core.Tests;
+
+public class LoginModelTests
+{
+    private static LoginSnapshot SqlLogin(
+        string defaultDatabase = "master",
+        bool policy = true,
+        bool expiration = false,
+        bool locked = false) => new(
+        Name: "appuser",
+        Authentication: LoginAuthentication.SqlServer,
+        IsPolicyChecked: policy,
+        IsExpirationChecked: expiration,
+        IsMustChange: false,
+        DefaultDatabase: defaultDatabase,
+        DefaultLanguage: "us_english",
+        ServerRoles: ["dbcreator"],
+        Mappings: [new LoginUserMapping("Sales", "appuser", "dbo", ["db_datareader"])],
+        IsConnectDenied: false,
+        IsDisabled: false,
+        IsLockedOut: locked);
+
+    [Fact]
+    public void DLG007_2_NewLoginDefaultsToSqlAuthenticationWithPolicyBoxesEnabledAndChecked()
+    {
+        var model = new LoginModel();
+
+        Assert.True(model.IsNew);
+        Assert.Equal(LoginAuthentication.SqlServer, model.Authentication);
+        Assert.True(model.IsPasswordEnabled);
+        Assert.True(model.EnforcePolicy);
+        Assert.True(model.EnforceExpiration);
+        Assert.True(model.MustChange);
+        Assert.True(model.IsEnforcePolicyEnabled);
+        Assert.True(model.IsEnforceExpirationEnabled);
+        Assert.True(model.IsMustChangeEnabled);
+        Assert.Equal("master", model.DefaultDatabase);
+        Assert.Equal("<default>", model.DefaultLanguage);
+    }
+
+    [Fact]
+    public void DLG007_3_UncheckingEnforcePolicyDisablesAndUnchecksDependents()
+    {
+        var model = new LoginModel { EnforcePolicy = false };
+
+        Assert.False(model.EnforcePolicy);
+        Assert.False(model.EnforceExpiration);
+        Assert.False(model.MustChange);
+        Assert.False(model.IsEnforceExpirationEnabled);
+        Assert.False(model.IsMustChangeEnabled);
+
+        // Dependents stay off when re-enabling the policy; they become editable again.
+        model.EnforcePolicy = true;
+        Assert.False(model.EnforceExpiration);
+        Assert.True(model.IsEnforceExpirationEnabled);
+        Assert.False(model.IsMustChangeEnabled);
+    }
+
+    [Fact]
+    public void DLG007_5_UncheckingExpirationUnchecksAndDisablesMustChange()
+    {
+        var model = new LoginModel { EnforceExpiration = false };
+
+        Assert.True(model.EnforcePolicy);
+        Assert.False(model.MustChange);
+        Assert.False(model.IsMustChangeEnabled);
+    }
+
+    [Fact]
+    public void DLG007_WindowsAuthenticationDisablesPasswordGroupAndChecksPolicyBoxes()
+    {
+        var model = new LoginModel { EnforcePolicy = false };
+        model.Authentication = LoginAuthentication.Windows;
+
+        Assert.False(model.IsPasswordEnabled);
+        Assert.False(model.IsEnforcePolicyEnabled);
+        Assert.False(model.IsEnforceExpirationEnabled);
+        Assert.False(model.IsMustChangeEnabled);
+        Assert.True(model.EnforcePolicy && model.EnforceExpiration && model.MustChange);
+        Assert.True(model.ShowWindowsHint);
+    }
+
+    [Fact]
+    public void DLG007_4_MismatchedPasswordsFailValidation()
+    {
+        var model = new LoginModel { LoginName = "appuser", Password = "Secret#1", ConfirmPassword = "Secret#2" };
+
+        Assert.Equal(LoginValidationErrorKind.PasswordMismatch, model.Validate());
+
+        model.ConfirmPassword = "Secret#1";
+        Assert.Null(model.Validate());
+    }
+
+    [Fact]
+    public void DLG007_EmptyNameFailsValidation()
+    {
+        var model = new LoginModel { Password = "a", ConfirmPassword = "a" };
+        Assert.Equal(LoginValidationErrorKind.EmptyLoginName, model.Validate());
+
+        model.LoginName = new string('x', LoginModel.MaxLoginNameLength + 1);
+        Assert.Equal(LoginValidationErrorKind.LoginNameTooLong, model.Validate());
+    }
+
+    [Fact]
+    public void DLG007_5_NewSqlLoginBuildsCreateLoginStatement()
+    {
+        var model = new LoginModel
+        {
+            LoginName = "app]user",
+            Password = "O'Brien#1",
+            ConfirmPassword = "O'Brien#1",
+            DefaultDatabase = "Sales",
+            DefaultLanguage = "us_english"
+        };
+
+        var statement = Assert.Single(model.BuildStatements());
+        Assert.Equal(
+            "CREATE LOGIN [app]]user] WITH PASSWORD = N'O''Brien#1' MUST_CHANGE, DEFAULT_DATABASE = [Sales], " +
+            "DEFAULT_LANGUAGE = [us_english], CHECK_EXPIRATION = ON, CHECK_POLICY = ON;",
+            statement);
+    }
+
+    [Fact]
+    public void DLG007_NewLoginWithoutPolicyOmitsMustChangeAndDefaultLanguage()
+    {
+        var model = new LoginModel { LoginName = "svc", Password = "p", ConfirmPassword = "p", EnforcePolicy = false };
+
+        Assert.Equal(
+            "CREATE LOGIN [svc] WITH PASSWORD = N'p', DEFAULT_DATABASE = [master], CHECK_EXPIRATION = OFF, CHECK_POLICY = OFF;",
+            Assert.Single(model.BuildStatements()));
+    }
+
+    [Fact]
+    public void DLG007_NewWindowsLoginUsesFromWindows()
+    {
+        var model = new LoginModel { LoginName = @"CORP\alice" };
+        model.Authentication = LoginAuthentication.Windows;
+
+        Assert.Equal(
+            @"CREATE LOGIN [CORP\alice] FROM WINDOWS WITH DEFAULT_DATABASE = [master];",
+            Assert.Single(model.BuildStatements()));
+    }
+
+    [Fact]
+    public void DLG007_9_ScriptForNewLoginFollowsDocumentedOrder()
+    {
+        var model = new LoginModel
+        {
+            LoginName = "appuser",
+            Password = "pw",
+            ConfirmPassword = "pw",
+            DefaultDatabase = "Sales",
+            ServerRoles = ["dbcreator"],
+            Mappings = [new LoginUserMapping("Sales", "appuser", "dbo", ["db_datareader", "public"])],
+            IsConnectDenied = true,
+            IsDisabled = true
+        };
+
+        var script = model.BuildScript("Warning: clear text.");
+        var lines = script.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(
+        [
+            "-- Warning: clear text.",
+            "CREATE LOGIN [appuser] WITH PASSWORD = N'pw' MUST_CHANGE, DEFAULT_DATABASE = [Sales], CHECK_EXPIRATION = ON, CHECK_POLICY = ON;",
+            "ALTER SERVER ROLE [dbcreator] ADD MEMBER [appuser];",
+            "USE [Sales];",
+            "CREATE USER [appuser] FOR LOGIN [appuser] WITH DEFAULT_SCHEMA = [dbo];",
+            "ALTER ROLE [db_datareader] ADD MEMBER [appuser];",
+            "USE [master];",
+            "DENY CONNECT SQL TO [appuser];",
+            "ALTER LOGIN [appuser] DISABLE;"
+        ], lines);
+    }
+
+    [Fact]
+    public void DLG007_PublicRoleIsAlwaysPresentAndNeverScripted()
+    {
+        var model = new LoginModel { LoginName = "a", Password = "p", ConfirmPassword = "p", ServerRoles = [] };
+
+        Assert.Contains(LoginModel.PublicRole, model.ServerRoles);
+        Assert.DoesNotContain(model.BuildStatements(), statement => statement.Contains("SERVER ROLE", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DLG007_10_ExistingLoginLoadsRolesMappingsAndStatusAndIsReadOnlyForNameAndAuthentication()
+    {
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin() with { IsDisabled = true, IsConnectDenied = true });
+
+        Assert.False(model.IsNew);
+        Assert.False(model.IsLoginNameEditable);
+        Assert.False(model.IsAuthenticationEditable);
+        Assert.Equal(LoginModel.PasswordMask, model.Password);
+        Assert.Equal(LoginModel.PasswordMask, model.ConfirmPassword);
+        Assert.Contains("dbcreator", model.ServerRoles);
+        Assert.Contains(LoginModel.PublicRole, model.ServerRoles);
+        Assert.Equal("Sales", Assert.Single(model.Mappings).Database);
+        Assert.True(model.IsDisabled);
+        Assert.True(model.IsConnectDenied);
+        Assert.False(model.HasChanges);
+        Assert.Empty(model.BuildStatements());
+
+        model.LoginName = "renamed";
+        model.Authentication = LoginAuthentication.Windows;
+        Assert.Equal("appuser", model.LoginName);
+        Assert.Equal(LoginAuthentication.SqlServer, model.Authentication);
+    }
+
+    [Fact]
+    public void DLG007_10_ChangingOnlyDefaultDatabaseScriptsSingleAlterLogin()
+    {
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.DefaultDatabase = "Sales";
+
+        Assert.True(model.HasChanges);
+        Assert.Equal("ALTER LOGIN [appuser] WITH DEFAULT_DATABASE = [Sales];", Assert.Single(model.BuildStatements()));
+        Assert.Equal("ALTER LOGIN [appuser] WITH DEFAULT_DATABASE = [Sales];" + Environment.NewLine,
+            model.BuildScript("ignored for existing logins"));
+    }
+
+    [Fact]
+    public void DLG007_ExistingLoginPasswordChangeIsMaskedInScriptButSentOnApply()
+    {
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin(locked: true));
+
+        Assert.False(model.IsSpecifyOldPasswordEnabled);
+        Assert.False(model.IsMustChangeEnabled);
+        model.Password = "New#1";
+        model.ConfirmPassword = "New#1";
+        Assert.True(model.IsSpecifyOldPasswordEnabled);
+        model.SpecifyOldPassword = true;
+        Assert.Equal(LoginValidationErrorKind.EmptyOldPassword, model.Validate());
+        model.OldPassword = "Old#1";
+        Assert.Null(model.Validate());
+
+        Assert.Equal("ALTER LOGIN [appuser] WITH PASSWORD = N'New#1' OLD_PASSWORD = N'Old#1';",
+            Assert.Single(model.BuildStatements()));
+        var script = model.BuildScript();
+        Assert.DoesNotContain("New#1", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Old#1", script, StringComparison.Ordinal);
+        Assert.Contains("PASSWORD = N'********'", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DLG007_NewPasswordForLockedLoginUnlocksIt()
+    {
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin(locked: true, expiration: true));
+        model.Password = "New#1";
+        model.ConfirmPassword = "New#1";
+        Assert.True(model.IsMustChangeEnabled);
+        model.MustChange = true;
+
+        Assert.Equal("ALTER LOGIN [appuser] WITH PASSWORD = N'New#1' MUST_CHANGE UNLOCK;", Assert.Single(model.BuildStatements()));
+    }
+
+    [Fact]
+    public void DLG007_ExistingLoginPolicyChangesOrderPolicyAndExpiration()
+    {
+        var off = new LoginModel();
+        off.LoadExisting(SqlLogin(policy: true, expiration: true));
+        off.EnforcePolicy = false;
+        Assert.Equal("ALTER LOGIN [appuser] WITH CHECK_EXPIRATION = OFF, CHECK_POLICY = OFF;", Assert.Single(off.BuildStatements()));
+
+        var on = new LoginModel();
+        on.LoadExisting(SqlLogin(policy: false, expiration: false));
+        on.EnforcePolicy = true;
+        on.EnforceExpiration = true;
+        Assert.Equal("ALTER LOGIN [appuser] WITH CHECK_POLICY = ON, CHECK_EXPIRATION = ON;", Assert.Single(on.BuildStatements()));
+    }
+
+    [Fact]
+    public void DLG007_CatalogAddsDefaultTokensAndKeepsCurrentValues()
+    {
+        var model = new LoginModel();
+        model.ApplyCatalog(new LoginDialogCatalog(["Sales", "tempdb"], ["Deutsch", "us_english"], ["public", "sysadmin"]));
+
+        Assert.Equal(["master", "Sales", "tempdb"], model.Databases);
+        Assert.Equal(["<default>", "Deutsch", "us_english"], model.Languages);
+        Assert.Equal(["public", "sysadmin"], model.AvailableServerRoles);
+    }
+}
