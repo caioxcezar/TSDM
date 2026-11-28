@@ -39,6 +39,8 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
     private readonly Button _ok;
     private TaskDialogSession<TSession>? _session;
     private CancellationTokenSource? _operation;
+    private bool _isPageSwitchOperation;
+    private bool _pendingPageSwitch;
     private bool _closed;
 
     /// <summary>Optional handler for Script Action to New Query Window; defaults to opening a query editor on the owner MainWindow.</summary>
@@ -94,8 +96,18 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
         _list.SelectedIndex = 0;
         _list.SelectionChanged += async (_, _) =>
         {
-            if (_session is { } session && _operation is null && _list.SelectedIndex >= 0)
-                await RunAsync(token => ShowPageAsync(session, token), closeOnError: () => true);
+            if (_session is not { } session || _list.SelectedIndex < 0)
+                return;
+
+            if (_operation is null)
+            {
+                await SwitchToSelectedPageAsync(session);
+            }
+            else if (_isPageSwitchOperation)
+            {
+                _pendingPageSwitch = true;
+                await _operation.CancelAsync();
+            }
         };
 
         _help.Bind(ContentProperty, LocExtension.Bind(_language, "ErrorHelp"));
@@ -407,12 +419,23 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
         }
     }
 
+    private async Task SwitchToSelectedPageAsync(TaskDialogSession<TSession> session)
+    {
+        do
+        {
+            _pendingPageSwitch = false;
+            await RunAsync(token => ShowPageAsync(session, token), closeOnError: () => true, allowPageSwitch: true);
+        }
+        while (_pendingPageSwitch && !_closed && _session is not null && _list.SelectedIndex >= 0);
+    }
+
     private async Task RunAsync(Func<CancellationToken, Task> run, Func<bool> closeOnError,
-        Func<string?>? statusAfter = null)
+        Func<string?>? statusAfter = null, bool allowPageSwitch = false)
     {
         using var operation = new CancellationTokenSource();
         _operation = operation;
-        SetBusy(true);
+        _isPageSwitchOperation = allowPageSwitch;
+        SetBusy(true, allowPageSwitch: allowPageSwitch);
         var failed = false;
         try
         {
@@ -435,6 +458,7 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
         finally
         {
             _operation = null;
+            _isPageSwitchOperation = false;
             if (_closed)
                 await DisposeSessionAsync();
             else
@@ -451,9 +475,9 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
         }
     }
 
-    private void SetBusy(bool busy, bool failed = false, string? statusText = null)
+    private void SetBusy(bool busy, bool failed = false, string? statusText = null, bool allowPageSwitch = false)
     {
-        _list.IsEnabled = !busy;
+        _list.IsEnabled = !busy || allowPageSwitch;
         _page.IsEnabled = !busy;
         _details.IsEnabled = !busy && _session is not null;
         _script.IsEnabled = !busy && _session is not null && _workflow.CanScript;
