@@ -194,17 +194,17 @@ public class ObjectExplorerScriptAsTests
 
             var target = FindTargetItem(explorerView, tableNode, ScriptAsAction.Create, ScriptAsTarget.File);
             target.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            await IdleAsync();
+            var expected = SampleCreateTableSql.ReplaceLineEndings("\n");
+            var bytes = await WaitForFileBytesAsync(window, targetPath, 3 + Encoding.UTF8.GetByteCount(expected));
 
             Assert.NotNull(capturedOptions);
             Assert.Equal("dbo.Customer.Table.sql", capturedOptions.SuggestedFileName);
             Assert.Equal("sql", capturedOptions.DefaultExtension);
             Assert.Equal(initialDocCount, dock.VisibleDockables?.OfType<Document>().Count() ?? 0);
 
-            var bytes = await File.ReadAllBytesAsync(targetPath);
             Assert.True(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF);
             var written = Encoding.UTF8.GetString(bytes[3..]);
-            Assert.Equal(SampleCreateTableSql.ReplaceLineEndings("\n"), written);
+            Assert.Equal(expected, written);
         }
         finally
         {
@@ -242,11 +242,10 @@ public class ObjectExplorerScriptAsTests
 
             FindTargetItem(explorerView, tableNode, ScriptAsAction.Select, ScriptAsTarget.File)
                 .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            await IdleAsync();
+            var fileBytes = await WaitForFileBytesAsync(window, targetPath, 3 + Encoding.UTF8.GetByteCount(generated));
 
             var dock = FindDock(window);
             var editorSql = Assert.IsType<QueryDocumentView>(Assert.IsType<Document>(dock.ActiveDockable).Content).Editor.Text;
-            var fileBytes = await File.ReadAllBytesAsync(targetPath);
             var fileSql = Encoding.UTF8.GetString(fileBytes[3..]);
 
             Assert.Equal(generated, editorSql);
@@ -409,6 +408,31 @@ public class ObjectExplorerScriptAsTests
     {
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+    }
+
+    private static async Task<byte[]> WaitForFileBytesAsync(MainWindow window, string path, int minBytes)
+    {
+        byte[] bytes = [];
+        for (var i = 0; i < 200; i++)
+        {
+            await IdleAsync();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            try
+            {
+                bytes = await File.ReadAllBytesAsync(path);
+                if (bytes.Length >= minBytes)
+                    return bytes;
+            }
+            catch (IOException)
+            {
+                // File stream may still be open for writing.
+            }
+
+            await Task.Delay(10);
+        }
+
+        return bytes;
     }
 
     private sealed class ScriptFakeServerSession(ConnectionProfile profile) : IServerSession
