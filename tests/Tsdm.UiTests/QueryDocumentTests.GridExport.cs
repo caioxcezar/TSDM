@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
@@ -46,7 +47,7 @@ public partial class QueryDocumentTests
             window.MouseUp(point, MouseButton.Right);
             Update(window);
             Assert.True(menu.IsOpen);
-            var command = Assert.IsType<MenuItem>(Assert.Single(menu.Items));
+            var command = Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == "GridSaveResultsAs");
             command.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.Close();
 
@@ -328,6 +329,70 @@ public partial class QueryDocumentTests
             using var process = Process.Start(new ProcessStartInfo(utility, arguments))!;
             await process.WaitForExitAsync(TestContext.Current.CancellationToken);
             return process.ExitCode;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RS002_1_2_3_MainWindowCopyAndCopyWithHeadersActOnFocusedGridAndHonorRetainOption()
+    {
+        static async Task TwoSets(Action<BatchEvent> receive)
+        {
+            await SelectTwoCustomers(receive);
+            receive(new BatchEvent.Columns(1, [new("Note", "nvarchar", true), new("Value", "int", true)]));
+            receive(new BatchEvent.Row(1, ["a\r\nb\tc", "1"]));
+            receive(new BatchEvent.Row(1, [null, "2"]));
+            receive(new BatchEvent.SetEnd(1));
+        }
+
+        var session = new FakeQuerySession
+        {
+            OnExecute = TwoSets,
+            Sibling = new FakeQuerySession { OnExecute = TwoSets }
+        };
+        using var paths = new TemporaryMessageSettings();
+        var window = new MainWindow(settings: paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            await State(tab).ExecuteAsync();
+            Update(window);
+
+            var grids = Pane(tab).Grids;
+            Assert.Equal(2, grids.Count);
+            Assert.True(grids[1].Surface.Focus());
+            grids[1].Surface.SelectAll();
+            Update(window);
+
+            // Edit -> Copy mirrors Copy on the focused grid.
+            var edit = Assert.Single(window.GetVisualDescendants().OfType<MenuItem>(), item => item.Name == "EditMenu");
+            var copy = Assert.Single(edit.Items.OfType<MenuItem>(), item => item.Name == "Copy");
+            Assert.True(copy.Command!.CanExecute(null));
+            copy.Command.Execute(null);
+            Update(window);
+            Assert.Equal("a  b c\t1\r\nNULL\t2", await window.Clipboard!.TryGetTextAsync());
+
+            // Ctrl+Shift+C invokes CopyWithHeaders via MainWindow key bindings.
+            window.KeyPress(Key.C, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.C, null);
+            Update(window);
+            Assert.Equal("Note\tValue\r\na  b c\t1\r\nNULL\t2", await window.Clipboard!.TryGetTextAsync());
+
+            // Enabling Retain CR/LF on copy or save applies to new query windows.
+            paths.Store.Set(SettingsStore.GridExportRetainLineBreaks, true);
+            var retainedTab = OpenSelect(window);
+            await State(retainedTab).ExecuteAsync();
+            Update(window);
+            var retainedGrid = Pane(retainedTab).Grids[1];
+            Assert.True(retainedGrid.Surface.Focus());
+            retainedGrid.Surface.SelectAll();
+            Update(window);
+            window.KeyPress(Key.C, RawInputModifiers.Control, PhysicalKey.C, null);
+            Update(window);
+            Assert.Equal("a\r\nb\tc\t1\r\nNULL\t2", await window.Clipboard!.TryGetTextAsync());
+        }
+        finally
+        {
+            window.Close();
         }
     }
 

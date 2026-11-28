@@ -6,6 +6,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
@@ -761,6 +763,115 @@ public sealed class ResultGridTests : IDisposable
             window.MouseMove(linkCell, RawInputModifiers.LeftMouseButton);
             window.MouseUp(linkCell, MouseButton.Left);
             Assert.Empty(opened);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task RS002_1_2_5_TwoByTwoSelection_CtrlCAndCtrlShiftCCopyWithAndWithoutHeadersAndNull()
+    {
+        var (window, grid) = Show(
+            ["ColA", "ColB", "ColC"],
+            [
+                ["a", "b", "x"],
+                ["c", null, "y"],
+                ["e", "f", "z"]
+            ]);
+        try
+        {
+            var surface = grid.Surface;
+            window.MouseDown(CellPoint(surface, 0, 0), MouseButton.Left);
+            window.MouseUp(CellPoint(surface, 0, 0), MouseButton.Left);
+            window.MouseDown(CellPoint(surface, 1, 1), MouseButton.Left, RawInputModifiers.Shift);
+            window.MouseUp(CellPoint(surface, 1, 1), MouseButton.Left, RawInputModifiers.Shift);
+
+            window.KeyPress(Key.C, RawInputModifiers.Control, PhysicalKey.C, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("a\tb\r\nc\tNULL", await window.Clipboard!.TryGetTextAsync());
+
+            window.KeyPress(Key.C, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.C, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("ColA\tColB\r\na\tb\r\nc\tNULL", await window.Clipboard!.TryGetTextAsync());
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task RS002_3_6_CopyReplacesControlCharsByDefaultAndCopiesWideValueInFull()
+    {
+        string longValue = new('w', 500);
+        const string withControls = "Line one\r\nLine two\twith tab";
+        var (window, grid) = Show(["Notes", "Wide"], [[withControls, longValue]]);
+        try
+        {
+            var surface = grid.Surface;
+            var clipped = surface.LastFrameTexts.Single(text => text.Cell == new GridCell(0, 1)).Text;
+            Assert.EndsWith("...", clipped, StringComparison.Ordinal);
+
+            window.MouseDown(new Point(5, 5), MouseButton.Left);
+            window.MouseUp(new Point(5, 5), MouseButton.Left);
+            window.KeyPress(Key.C, RawInputModifiers.Control, PhysicalKey.C, null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal($"Line one  Line two with tab\t{longValue}", await window.Clipboard!.TryGetTextAsync());
+
+            grid.RetainLineBreaksOnCopy = true;
+            window.KeyPress(Key.C, RawInputModifiers.Control, PhysicalKey.C, null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal($"{withControls}\t{longValue}", await window.Clipboard!.TryGetTextAsync());
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RS002_7_WholeColumnCopyAndContextMenuItemsWork(bool dark)
+    {
+        var (window, grid) = Show(
+            ["Id", "Name", ""],
+            [
+                ["1", "Ana", "10"],
+                ["2", "Bruno", null],
+                ["3", "Carla", "30"]
+            ],
+            theme: dark ? ThemeVariant.Dark : ThemeVariant.Light);
+        try
+        {
+            var surface = grid.Surface;
+            window.MouseDown(ColumnHeaderPoint(surface, 1), MouseButton.Left);
+            window.MouseUp(ColumnHeaderPoint(surface, 1), MouseButton.Left);
+
+            window.KeyPress(Key.C, RawInputModifiers.Control, PhysicalKey.C, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Ana\r\nBruno\r\nCarla", await window.Clipboard!.TryGetTextAsync());
+
+            // Unnamed column uses "(No column name)" when copying with headers via context menu.
+            window.MouseDown(ColumnHeaderPoint(surface, 2), MouseButton.Left);
+            window.MouseUp(ColumnHeaderPoint(surface, 2), MouseButton.Left);
+
+            var menu = Assert.IsType<ContextMenu>(surface.ContextMenu);
+            var names = menu.Items.OfType<MenuItem>().Select(item => item.Name ?? string.Empty).ToArray();
+            Assert.Equal(["GridCopy", "GridCopyWithHeaders", "GridSelectAll", "GridSaveResultsAs"], names);
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_R06_SCREENSHOTS") is { Length: > 0 } directory)
+            {
+                menu.Open(surface);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(Path.Combine(directory, $"R-06-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+                menu.Close();
+            }
+
+            var copyWithHeaders = menu.Items.OfType<MenuItem>().Single(item => item.Name == "GridCopyWithHeaders");
+            Assert.Equal(KeyGesture.Parse("Ctrl+Shift+C"), copyWithHeaders.InputGesture);
+            copyWithHeaders.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("(No column name)\r\n10\r\nNULL\r\n30", await window.Clipboard!.TryGetTextAsync());
         }
         finally { window.Close(); }
     }

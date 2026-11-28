@@ -3,6 +3,8 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Threading;
 using Tsdm.Core;
@@ -37,19 +39,22 @@ internal sealed class ResultGrid : Grid, IDisposable
     private readonly int[] _resizeVersions;
     private readonly bool _jsonInTextAsLink;
     private readonly Dictionary<string, bool> _jsonValues = new(StringComparer.Ordinal);
+    private Func<ResultGrid, Task<bool>>? _saveExport;
+    private Func<ResultGrid, bool>? _canSaveExport;
     private long _jsonCachedChars;
     private int _fittedRows;
     private bool _syncing;
     private bool _disposed;
 
     public ResultGrid(Localizer language, IReadOnlyList<ResultColumn> columns, ResultRowStore store,
-        bool jsonInTextAsLink = true)
+        bool jsonInTextAsLink = true, bool retainLineBreaksOnCopy = false)
     {
         _language = language;
         Store = store;
         _columns = columns;
         Columns = [.. columns.Select(column => column.Name)];
         _jsonInTextAsLink = jsonInTextAsLink;
+        RetainLineBreaksOnCopy = retainLineBreaksOnCopy;
         Classes.Add("resultsGrid");
         SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.ResultsGrid);
         _headerWidths = new double[columns.Count];
@@ -89,6 +94,9 @@ internal sealed class ResultGrid : Grid, IDisposable
             if (Store.Read(cell.Row)[cell.Column] is { } value && LinkKind(cell.Column, value) is var kind and not CellLinkKind.None)
                 LinkActivated?.Invoke(this, new CellLinkRequest(Columns[cell.Column], kind, value));
         };
+        Surface.SelectionChanged += (_, _) => SelectionChanged?.Invoke(this, EventArgs.Empty);
+        Surface.CopyRequested += (_, includeHeaders) => _ = CopySelectionAsync(includeHeaders);
+        Surface.ContextMenu = BuildContextMenu();
         Surface.SizeChanged += (_, _) => SyncBars();
         Surface.PropertyChanged += (_, args) =>
         {
@@ -114,8 +122,8 @@ internal sealed class ResultGrid : Grid, IDisposable
     private void RegisterCommands()
     {
         var scope = new CommandScope();
-        scope.Register("Copy", () => { }, () => Selection.HasSelection);
-        scope.Register("CopyWithHeaders", () => { }, () => Selection.HasSelection);
+        scope.Register("Copy", () => _ = CopySelectionAsync(includeHeaders: false), () => Selection.HasSelection);
+        scope.Register("CopyWithHeaders", () => _ = CopySelectionAsync(includeHeaders: true), () => Selection.HasSelection);
         scope.Register("SelectAll", () => Surface.SelectAll(), () => RowCount > 0 && Columns.Count > 0);
         scope.Register("GridMoveLeft", () => Surface.MoveSelectionBy(0, -1, extend: false), () => Surface.CurrentCell != null);
         scope.Register("GridMoveRight", () => Surface.MoveSelectionBy(0, 1, extend: false), () => Surface.CurrentCell != null);
@@ -160,19 +168,87 @@ internal sealed class ResultGrid : Grid, IDisposable
 
     public void RegisterExport(Func<ResultGrid, Task<bool>> save, Func<ResultGrid, bool> canSave)
     {
+        _saveExport = save;
+        _canSaveExport = canSave;
         GetValue(MainWindow.CommandScopeProperty)!.Register("SaveResultsAs", async () => await save(this), () => canSave(this));
-        var item = new MenuItem { Name = "GridSaveResultsAs" };
-        item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "GridExportMenuAction"));
-        item.Click += async (_, _) => await save(this);
-        var menu = new ContextMenu { Items = { item } };
-        menu.Opening += (_, _) => item.IsEnabled = canSave(this);
-        Surface.ContextMenu = menu;
+    }
+
+    /// <summary>Copies the selected cells to the clipboard as tab-delimited text (RS-002 §7).</summary>
+    public async Task<bool> CopySelectionAsync(bool includeHeaders)
+    {
+        if (_disposed || !Selection.HasSelection)
+            return false;
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is null)
+            return false;
+        var text = GridResultClipboard.Format(Selection, Surface.Headers, Store, includeHeaders, RetainLineBreaksOnCopy);
+        await clipboard.SetTextAsync(text);
+        return true;
+    }
+
+    private ContextMenu BuildContextMenu()
+    {
+        var copy = CreateItem("GridCopy", "GridCopyMenuAction", KeyGesture.Parse("Ctrl+C"));
+        copy.Click += async (_, _) => await CopySelectionAsync(includeHeaders: false);
+
+        var copyWithHeaders = CreateItem("GridCopyWithHeaders", "GridCopyWithHeadersMenuAction", KeyGesture.Parse("Ctrl+Shift+C"));
+        copyWithHeaders.Click += async (_, _) => await CopySelectionAsync(includeHeaders: true);
+
+        var selectAll = CreateItem("GridSelectAll", "GridSelectAllMenuAction", KeyGesture.Parse("Ctrl+A"));
+        selectAll.Click += (_, _) => Surface.SelectAll();
+
+        var save = CreateItem("GridSaveResultsAs", "GridExportMenuAction");
+        save.Click += async (_, _) =>
+        {
+            if (_saveExport is { } export)
+                await export(this);
+        };
+
+        var menu = new ContextMenu
+        {
+            Name = "ResultGridContextMenu",
+            Items =
+            {
+                copy,
+                copyWithHeaders,
+                selectAll,
+                new Separator(),
+                save
+            }
+        };
+
+        void SyncEnabled()
+        {
+            bool hasSelection = Selection.HasSelection;
+            copy.IsEnabled = hasSelection;
+            copyWithHeaders.IsEnabled = hasSelection;
+            selectAll.IsEnabled = RowCount > 0 && Columns.Count > 0;
+            save.IsEnabled = _canSaveExport?.Invoke(this) ?? false;
+        }
+
+        menu.Opening += (_, _) => SyncEnabled();
+        menu.Opened += (_, _) => SyncEnabled();
+        SyncEnabled();
+        return menu;
+
+        MenuItem CreateItem(string name, string labelKey, KeyGesture? gesture = null)
+        {
+            var item = new MenuItem { Name = name, InputGesture = gesture };
+            item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, labelKey));
+            return item;
+        }
     }
 
     public ResultRowStore Store { get; }
 
+    /// <summary>Whether "Retain CR/LF on copy or save" is enabled for this grid (RS-002 §7).</summary>
+    public bool RetainLineBreaksOnCopy { get; set; }
+
     /// <summary>Current cell and rectangular selection ranges for this grid (RS-001 §7).</summary>
     public ResultGridSelection Selection { get; }
+
+    /// <summary>Raised when the grid selection changes.</summary>
+    public event EventHandler? SelectionChanged;
 
     /// <summary>Raised when the user opens a hyperlink cell (RS-001 §5).</summary>
     public event EventHandler<CellLinkRequest>? LinkActivated;

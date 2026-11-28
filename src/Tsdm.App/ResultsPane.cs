@@ -108,6 +108,9 @@ internal sealed class ResultsPane : DockPanel
     /// (RS-001 §5; QE-008 Grid "JSON as link").</summary>
     public bool JsonInTextAsLink { get; set; } = SettingsStore.DisplayJsonAsHyperlink.DefaultValue;
 
+    /// <summary>"Retain CR/LF on copy or save" for grids added from now on (RS-002 §7).</summary>
+    public bool RetainLineBreaksOnCopy { get; set; } = SettingsStore.GridExportRetainLineBreaks.DefaultValue;
+
     /// <summary>"Scroll as results are received" for Results to Text (RS-003 §5, §7).</summary>
     public bool ScrollTextAsReceived { get; set; } = SettingsStore.ResultsToTextScrollAsReceived.DefaultValue;
 
@@ -116,6 +119,9 @@ internal sealed class ResultsPane : DockPanel
 
     /// <summary>Raised when the user opens a hyperlink cell of any grid (RS-001 §5).</summary>
     public event EventHandler<CellLinkRequest>? LinkActivated;
+
+    /// <summary>Raised when the selection of any results grid changes.</summary>
+    public event EventHandler? GridSelectionChanged;
 
     /// <summary>Raised when the user invokes Save Results As... from the text view context menu (RS-003 §6).</summary>
     public event EventHandler? SaveTextResultsRequested;
@@ -166,10 +172,11 @@ internal sealed class ResultsPane : DockPanel
     /// <summary>Adds a grid below the existing ones, with a splitter between neighbors (QE-006 §7).</summary>
     public ResultGrid AddGrid(IReadOnlyList<ResultColumn> columns, ResultRowStore store)
     {
-        var grid = new ResultGrid(_language, columns, store, JsonInTextAsLink);
+        var grid = new ResultGrid(_language, columns, store, JsonInTextAsLink, RetainLineBreaksOnCopy);
         if (ExportGrid is { } export && CanExportGrid is { } canExport)
             grid.RegisterExport(export, canExport);
         grid.LinkActivated += (_, request) => LinkActivated?.Invoke(this, request);
+        grid.SelectionChanged += (_, _) => GridSelectionChanged?.Invoke(this, EventArgs.Empty);
         double weight = 1;
         if (_gridList.Count > 0)
         {

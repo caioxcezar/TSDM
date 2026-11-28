@@ -127,6 +127,11 @@ internal sealed class ResultGridSurface : Control
     public event EventHandler<GridCell>? LinkActivated;
     public event Action<int, double>? ColumnResized;
     public event EventHandler<int>? ColumnAutoFitRequested;
+    /// <summary>Raised when the grid selection changes.</summary>
+    public event EventHandler? SelectionChanged;
+    /// <summary>Raised when Ctrl+C or Ctrl+Shift+C is pressed directly on the surface;
+    /// the argument is <see langword="true"/> for Copy with Headers.</summary>
+    public event EventHandler<bool>? CopyRequested;
 
     public ResultGridLayout Layout { get; }
 
@@ -267,6 +272,7 @@ internal sealed class ResultGridSurface : Control
         Selection.SetDimensions(rowCount, Layout.ColumnCount);
         SetOffsets(_firstRow, _horizontalOffset);
         InvalidateVisual();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void SetHeaders(IReadOnlyList<string> headers)
@@ -285,6 +291,7 @@ internal sealed class ResultGridSurface : Control
         Selection.MoveTo(row, column, extend);
         ScrollCellIntoView(Selection.ActiveCell ?? Selection.FocusCell);
         InvalidateVisual();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Moves or extends the selection relative to the active end and scrolls it into view.</summary>
@@ -295,6 +302,7 @@ internal sealed class ResultGridSurface : Control
         Selection.MoveBy(rowDelta, columnDelta, extend);
         ScrollCellIntoView(Selection.ActiveCell ?? Selection.FocusCell);
         InvalidateVisual();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Selects every cell in the grid (RS-001 §7 Selection 4: Ctrl+A).</summary>
@@ -304,6 +312,7 @@ internal sealed class ResultGridSurface : Control
             return;
         Selection.SelectAll();
         InvalidateVisual();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Selects the whole column of the current cell (RS-001 §7 Selection 4: Ctrl+Space).</summary>
@@ -313,6 +322,7 @@ internal sealed class ResultGridSurface : Control
             return;
         Selection.SelectCurrentColumn();
         InvalidateVisual();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Selects the whole row of the current cell (RS-001 §7 Selection 4: Shift+Space).</summary>
@@ -322,6 +332,7 @@ internal sealed class ResultGridSurface : Control
             return;
         Selection.SelectCurrentRow();
         InvalidateVisual();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void ScrollCellIntoView(GridCell? cell)
@@ -399,6 +410,7 @@ internal sealed class ResultGridSurface : Control
                 _drag = (e.Pointer, DragMode.Columns);
                 e.Pointer.Capture(this);
                 InvalidateVisual();
+                SelectionChanged?.Invoke(this, EventArgs.Empty);
             }
             else if (target.Column == -1)
             {
@@ -406,6 +418,7 @@ internal sealed class ResultGridSurface : Control
                 _drag = (e.Pointer, DragMode.Rows);
                 e.Pointer.Capture(this);
                 InvalidateVisual();
+                SelectionChanged?.Invoke(this, EventArgs.Empty);
             }
             else
             {
@@ -416,6 +429,7 @@ internal sealed class ResultGridSurface : Control
                 if (!shift && !control && e.KeyModifiers == KeyModifiers.None && IsLinkCell(target))
                     _pressedLink = target;
                 InvalidateVisual();
+                SelectionChanged?.Invoke(this, EventArgs.Empty);
             }
         }
         else if (properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed
@@ -424,6 +438,7 @@ internal sealed class ResultGridSurface : Control
             Selection.SelectCell(rightHit.Row, rightHit.Column);
             ScrollCellIntoView(rightHit);
             InvalidateVisual();
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
         }
         e.Handled = true;
     }
@@ -620,6 +635,13 @@ internal sealed class ResultGridSurface : Control
         bool alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
         if (alt)
             return;
+        if (e.Key == Key.C && control)
+        {
+            if (Selection.HasSelection)
+                CopyRequested?.Invoke(this, shift);
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.A && control && !shift)
         {
             SelectAll();
