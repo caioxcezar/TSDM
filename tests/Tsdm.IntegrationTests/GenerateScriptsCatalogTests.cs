@@ -10,6 +10,7 @@ namespace Tsdm.IntegrationTests;
 
 /// <summary>D-34: Verify SMO Generate Scripts object category discovery, lazy object listing,
 /// and URN resolution against SQL Server 2017/2022/2025 (DLG-009 §5, §7, §9).</summary>
+[Collection(nameof(SmoScriptingCollection))]
 public class GenerateScriptsCatalogTests
 {
     [Theory]
