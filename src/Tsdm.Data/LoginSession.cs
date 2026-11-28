@@ -45,7 +45,7 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
         JOIN sys.server_principals AS p ON p.principal_id = sp.grantee_principal_id
         WHERE p.name = @name AND sp.type = 'COSQ' AND sp.state = 'D';
 
-        SELECT name FROM sys.databases WHERE state = 0 AND HAS_DBACCESS(name) = 1 ORDER BY name;
+        SELECT name FROM sys.databases WHERE state = 0 AND user_access <> 1 AND HAS_DBACCESS(name) = 1 ORDER BY name;
         """;
 
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
@@ -194,8 +194,10 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
             var roles = await ReadStringsAsync(reader, cancellationToken).ConfigureAwait(false);
             return new LoginUserMapping(database, userName, schema, roles);
         }
-        catch (SqlException)
+        catch (SqlException) when (_connection.State == ConnectionState.Open)
         {
+            // A fatal error (for example a concurrent SET SINGLE_USER WITH ROLLBACK IMMEDIATE) closes the
+            // connection; that propagates instead of failing the next database with a closed connection.
             // DLG-007 §7.7: a database the current login cannot read is listed without a mapping.
             return null;
         }
