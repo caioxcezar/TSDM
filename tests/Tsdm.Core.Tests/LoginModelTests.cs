@@ -380,6 +380,7 @@ public class LoginModelTests
         var snapshot = SqlLogin();
         model.LoadExisting(snapshot with
         {
+            Sid = new byte[] { 0xDE, 0xAD },
             Mappings =
             [
                 .. snapshot.Mappings,
@@ -400,18 +401,23 @@ public class LoginModelTests
         Assert.Equal("dbo", model.FindMapping("Owned")!.UserName);
         Assert.Null(model.FindMapping("Offline"));
         var statements = model.BuildStatements();
-        Assert.Equal(
-        [
-            "USE [Sales];",
-            "ALTER USER [appuser] WITH NAME = [sales]]user], DEFAULT_SCHEMA = [next]]schema];",
-            "ALTER ROLE [reporting] ADD MEMBER [sales]]user];",
-            "ALTER ROLE [db_datareader] DROP MEMBER [sales]]user];",
-            "USE [Remove];"
-        ], statements.Take(5));
         Assert.Equal(7, statements.Count);
-        Assert.Contains("p.name = N'appuser'", statements[5], StringComparison.Ordinal);
-        Assert.Contains("DROP USER [olduser];", statements[5], StringComparison.Ordinal);
+        Assert.Equal("USE [Sales];", statements[0]);
+        Assert.Equal("USE [Remove];", statements[4]);
         Assert.Equal("USE [master];", statements[6]);
+        AssertGuardedMappingChange(statements[1], "appuser",
+            "ALTER USER [appuser] WITH NAME = [sales]]user], DEFAULT_SCHEMA = [next]]schema];");
+        AssertGuardedMappingChange(statements[2], "sales]user", "ALTER ROLE [reporting] ADD MEMBER [sales]]user];");
+        AssertGuardedMappingChange(statements[3], "sales]user", "ALTER ROLE [db_datareader] DROP MEMBER [sales]]user];");
+        AssertGuardedMappingChange(statements[5], "olduser", "DROP USER [olduser];");
+    }
+
+    private static void AssertGuardedMappingChange(string batch, string user, string change)
+    {
+        Assert.Contains($"u.name = N'{user}'", batch, StringComparison.Ordinal);
+        Assert.Contains("p.name = N'appuser' AND p.sid = 0xDEAD", batch, StringComparison.Ordinal);
+        Assert.Contains("THROW 50000", batch, StringComparison.Ordinal);
+        Assert.EndsWith(change, batch, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -426,7 +432,12 @@ public class LoginModelTests
         var error = await Assert.ThrowsAsync<LoginStatementException>(() => model.ApplyAsync(session, token));
         Assert.Equal("USE [Sales]; ALTER ROLE [reporting] ADD MEMBER [appuser];", error.Statement);
         Assert.False(model.IsNew);
-        Assert.Equal(["USE [Sales];", "ALTER ROLE [reporting] ADD MEMBER [appuser];", "USE [master];"], model.BuildStatements());
+        var pending = model.BuildStatements();
+        Assert.Equal(3, pending.Count);
+        Assert.Equal("USE [Sales];", pending[0]);
+        Assert.Contains("u.name = N'appuser'", pending[1], StringComparison.Ordinal);
+        Assert.EndsWith("ALTER ROLE [reporting] ADD MEMBER [appuser];", pending[1], StringComparison.Ordinal);
+        Assert.Equal("USE [master];", pending[2]);
 
         await model.ApplyAsync(session, token);
         Assert.False(model.HasChanges);

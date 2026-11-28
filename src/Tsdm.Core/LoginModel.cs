@@ -630,11 +630,12 @@ public sealed class LoginModel : INotifyPropertyChanged
         foreach (var mapping in _mappings)
         {
             if (!string.IsNullOrWhiteSpace(mapping.Database) && CanEditMapping(mapping.Database))
-                AddMappingChanges(changes, login, name, mapping, FindMapping(original?.Mappings ?? [], mapping.Database));
+                AddMappingChanges(changes, login, name, original?.Sid ?? default,
+                    mapping, FindMapping(original?.Mappings ?? [], mapping.Database));
         }
         foreach (var removed in RemovedMappings)
         {
-            changes.Add(new(BuildRemoveMapping(name, removed.UserName, original!.Sid),
+            changes.Add(new(GuardMappingChange($"DROP USER {Quote(removed.UserName)};", name, removed.UserName, original!.Sid),
                 () => RecordMapping(removed.Database, null), removed.Database));
         }
 
@@ -652,7 +653,7 @@ public sealed class LoginModel : INotifyPropertyChanged
         return changes;
     }
 
-    private static string BuildRemoveMapping(string loginName, string userName, ReadOnlyMemory<byte> originalSid)
+    private static string GuardMappingChange(string statement, string loginName, string userName, ReadOnlyMemory<byte> originalSid)
     {
         var snapshotCheck = originalSid.IsEmpty ? string.Empty : $" AND p.sid = 0x{Convert.ToHexString(originalSid.Span)}";
         var conflict = Literal(Localizer.CoreText("LoginMappingChanged").Replace("%", "%%", StringComparison.Ordinal));
@@ -665,12 +666,12 @@ public sealed class LoginModel : INotifyPropertyChanged
                   AND p.name = {Literal(loginName)}{snapshotCheck}
             )
                 THROW 50000, {conflict}, 1;
-            DROP USER {Quote(userName)};
+            {statement}
             """;
     }
 
     private void AddMappingChanges(List<LoginChange> changes, string login, string loginName,
-        LoginUserMapping mapping, LoginUserMapping? original)
+        ReadOnlyMemory<byte> originalSid, LoginUserMapping mapping, LoginUserMapping? original)
     {
         var database = mapping.Database;
         var userName = string.IsNullOrWhiteSpace(mapping.UserName) ? loginName : mapping.UserName;
@@ -698,7 +699,8 @@ public sealed class LoginModel : INotifyPropertyChanged
             if (options.Count > 0)
             {
                 var updated = original with { UserName = userName, DefaultSchema = schema };
-                changes.Add(new($"ALTER USER {Quote(original.UserName)} WITH {string.Join(", ", options)};",
+                var statement = $"ALTER USER {Quote(original.UserName)} WITH {string.Join(", ", options)};";
+                changes.Add(new(GuardMappingChange(statement, loginName, original.UserName, originalSid),
                     () => RecordMapping(database, updated), database));
             }
         }
@@ -706,7 +708,7 @@ public sealed class LoginModel : INotifyPropertyChanged
         var originalRoles = original?.Roles ?? [];
         foreach (var role in mapping.Roles.Except(originalRoles, StringComparer.Ordinal).Where(role => !IsDatabasePublic(role)))
         {
-            changes.Add(new($"ALTER ROLE {Quote(role)} ADD MEMBER {user};", () =>
+            changes.Add(new(BuildRoleChange($"ALTER ROLE {Quote(role)} ADD MEMBER {user};"), () =>
             {
                 var applied = FindMapping(_original!.Mappings, database)!;
                 RecordMapping(database, applied with { Roles = [.. applied.Roles, role] });
@@ -714,12 +716,16 @@ public sealed class LoginModel : INotifyPropertyChanged
         }
         foreach (var role in originalRoles.Except(mapping.Roles, StringComparer.Ordinal).Where(role => !IsDatabasePublic(role)))
         {
-            changes.Add(new($"ALTER ROLE {Quote(role)} DROP MEMBER {user};", () =>
+            changes.Add(new(BuildRoleChange($"ALTER ROLE {Quote(role)} DROP MEMBER {user};"), () =>
             {
                 var applied = FindMapping(_original!.Mappings, database)!;
                 RecordMapping(database, applied with { Roles = applied.Roles.Except([role], StringComparer.Ordinal).ToArray() });
             }, database));
         }
+
+        // A preceding ALTER USER may have renamed the mapping. Role changes use its resulting name.
+        string BuildRoleChange(string statement) =>
+            original is null ? statement : GuardMappingChange(statement, loginName, userName, originalSid);
     }
 
     private void RecordMapping(string database, LoginUserMapping? mapping)
