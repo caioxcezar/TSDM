@@ -377,6 +377,81 @@ public class LoginDialogTests
     }
 
     [AvaloniaFact]
+    public async Task DLG007_7_SchemaBrowseEnablesAfterDatabaseMetadataLoads()
+    {
+        using var harness = new MainWindowHarness();
+        var metadata = new TaskCompletionSource<LoginDatabaseMetadata>(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Session.LoadMetadata = (database, token) => database == "Sales" ? metadata.Task.WaitAsync(token) : null;
+        var dialog = await harness.OpenNewAsync();
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 2;
+        await IdleAsync();
+
+        var rows = Find<ListBox>(dialog, "LoginUserMappingGrid");
+        var sales = MappingRow(rows, "Sales");
+        Find<CheckBox>(sales, "LoginMapDatabase").IsChecked = true;
+        var browse = Find<Button>(sales, "LoginBrowseSchema");
+        Assert.Same(sales, rows.SelectedItem);
+        Assert.False(browse.IsEffectivelyEnabled);
+
+        metadata.SetResult(new LoginDatabaseMetadata([], ["dbo", "reporting"], false));
+        await IdleAsync();
+        Assert.True(browse.IsEffectivelyEnabled);
+        Click(browse);
+        await IdleAsync();
+        var picker = Assert.Single(dialog.OwnedWindows);
+        var choices = Find<ListBox>(picker, "LoginSchemaChoices");
+        choices.SelectedItem = "reporting";
+        Click(Find<Button>(picker, "LoginSelectSchema"));
+        await IdleAsync();
+        Assert.Equal("reporting", Find<TextBox>(sales, "LoginMappedSchema").Text);
+        dialog.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG007_7_PartiallySavedLoginAppearsInExplorerWhenClosing(bool discardViaCancel)
+    {
+        using var harness = new MainWindowHarness();
+        harness.Session.ApplyFailure = statement => statement.Contains("CREATE USER", StringComparison.Ordinal)
+            ? new InvalidOperationException("The database user already exists.")
+            : null;
+        var dialog = await harness.OpenNewAsync();
+        Find<TextBox>(dialog, "LoginName").Text = "newuser";
+        Find<TextBox>(dialog, "LoginPassword").Text = "Password#1";
+        Find<TextBox>(dialog, "LoginConfirmPassword").Text = "Password#1";
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 2;
+        await IdleAsync();
+
+        var sales = MappingRow(Find<ListBox>(dialog, "LoginUserMappingGrid"), "Sales");
+        var map = Find<CheckBox>(sales, "LoginMapDatabase");
+        map.IsChecked = true;
+        await IdleAsync();
+        var ok = Find<Button>(dialog, "TaskOK");
+        Click(ok);
+        await IdleAsync();
+
+        var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        Click(Find<Button>(error, "ErrorOk"));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.True(map.IsChecked);
+
+        if (discardViaCancel)
+            Click(Find<Button>(dialog, "TaskCancel"));
+        else
+        {
+            map.IsChecked = false;
+            Click(ok);
+        }
+        await IdleAsync();
+
+        Assert.False(dialog.IsVisible);
+        Assert.StartsWith("CREATE LOGIN [newuser]", Assert.Single(harness.Session.Executed), StringComparison.Ordinal);
+        Assert.Contains(harness.LoginsFolder.Children, child => child.ObjectName == "newuser");
+    }
+
+    [AvaloniaFact]
     public async Task DLG007_7_UnmappingRequiresConfirmationAndListsTheUser()
     {
         using var harness = new MainWindowHarness();
@@ -653,11 +728,14 @@ public class LoginDialogTests
     private sealed class FakeLoginSession(Action<IReadOnlyList<string>> onApply) : ILoginSession
     {
         public List<string> Executed { get; } = [];
+        public Func<string, CancellationToken, Task<LoginDatabaseMetadata>?>? LoadMetadata { get; set; }
+        public Func<string, Exception?>? ApplyFailure { get; set; }
 
         public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Catalog);
 
         public Task<LoginDatabaseMetadata> LoadDatabaseMetadataAsync(string database, CancellationToken cancellationToken = default) =>
+            LoadMetadata?.Invoke(database, cancellationToken) ??
             Task.FromResult(new LoginDatabaseMetadata(["db_accessadmin", "db_backupoperator", "db_datareader", "db_datawriter", "public", "SalesReporting"], ["dbo", "reporting"], database == "master"));
 
         public Task<LoginSnapshot?> LoadLoginAsync(string loginName, CancellationToken cancellationToken = default) =>
@@ -671,6 +749,11 @@ public class LoginDialogTests
 
         public Task ApplyAsync(IReadOnlyList<string> statements, CancellationToken cancellationToken = default)
         {
+            foreach (var statement in statements)
+            {
+                if (ApplyFailure?.Invoke(statement) is { } error)
+                    return Task.FromException(error);
+            }
             onApply(statements);
             Executed.AddRange(statements);
             return Task.CompletedTask;

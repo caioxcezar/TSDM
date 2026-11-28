@@ -59,9 +59,12 @@ internal static class LoginDialog
             apply: async (session, progress, cancellationToken) =>
             {
                 progress.Report(10);
+                var wasNew = model.IsNew;
+                var applied = false;
                 try
                 {
                     await model.ApplyAsync(session, cancellationToken);
+                    applied = true;
                 }
                 catch (LoginStatementException error)
                 {
@@ -70,11 +73,13 @@ internal static class LoginDialog
                 finally
                 {
                     generalPage.SyncFromModel();
+                    // CREATE LOGIN can succeed even if a later mapping fails or is cancelled.
+                    if (applied || (wasNew && !model.IsNew))
+                        onApplied?.Invoke(model.LoginName.Trim());
                 }
                 progress.Report(100);
             },
             hasChanges: () => catalogLoaded && model.HasChanges,
-            refresh: () => onApplied?.Invoke(model.LoginName.Trim()),
             script: (_, cancellationToken) =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -555,6 +560,7 @@ internal sealed class LoginUserMappingPage : Grid
     private readonly TextBlock _rolesCaption;
     private readonly StackPanel _roles = new() { Name = "LoginDatabaseRolesList", Spacing = 2 };
     private readonly Dictionary<string, LoginDatabaseMetadata> _metadata = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Button> _schemaBrowseButtons = new(StringComparer.Ordinal);
     private bool _rebuilding;
 
     public LoginUserMappingPage(Localizer language, LoginModel model)
@@ -602,6 +608,7 @@ internal sealed class LoginUserMappingPage : Grid
     public void Rebuild()
     {
         _rebuilding = true;
+        _schemaBrowseButtons.Clear();
         _rows.ItemsSource = _model.Databases.Select(BuildRow).ToArray();
         var items = _rows.Items.Cast<ListBoxItem>();
         _rows.SelectedItem = items.FirstOrDefault(item => item.IsEnabled && _model.FindMapping((string)item.Tag!) is not null)
@@ -623,8 +630,10 @@ internal sealed class LoginUserMappingPage : Grid
     {
         while (SelectedDatabase is { } database && !_metadata.ContainsKey(database))
         {
-            _metadata[database] = await session.LoadDatabaseMetadataAsync(database, cancellationToken);
+            var metadata = await session.LoadDatabaseMetadataAsync(database, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+            _metadata[database] = metadata;
+            UpdateSchemaBrowseButton(database);
         }
         ShowDatabaseDetails(SelectedDatabase);
     }
@@ -648,6 +657,7 @@ internal sealed class LoginUserMappingPage : Grid
         var schema = new TextBox { Name = "LoginMappedSchema", MaxLength = LoginModel.MaxLoginNameLength };
         AutomationProperties.SetName(schema, _language.Format("LoginMappedSchemaName", database));
         var browse = new Button { Name = "LoginBrowseSchema" };
+        _schemaBrowseButtons.Add(database, browse);
         browse.Bind(ContentControl.ContentProperty, LocExtension.Bind(_language, "LoginBrowseSchemaButton"));
         LoginDialog.Named(_language, browse, "LoginBrowseSchemaTitle");
         var schemaCell = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 4 };
@@ -667,7 +677,8 @@ internal sealed class LoginUserMappingPage : Grid
             var editable = _model.CanEditMapping(database);
             map.IsChecked = mapping is not null;
             map.IsEnabled = editable;
-            user.IsEnabled = schema.IsEnabled = browse.IsEnabled = editable && mapping is not null;
+            user.IsEnabled = schema.IsEnabled = editable && mapping is not null;
+            UpdateSchemaBrowseButton(database);
             user.Text = mapping is { UserName.Length: 0 } ? _model.LoginName.Trim() : mapping?.UserName;
             schema.Text = mapping?.DefaultSchema;
             syncing = false;
@@ -701,10 +712,11 @@ internal sealed class LoginUserMappingPage : Grid
         };
         browse.Click += async (_, _) =>
         {
-            await RefreshDetailsAsync();
-            if (TopLevel.GetTopLevel(this) is not Window owner || !_metadata.TryGetValue(database, out var metadata))
+            if (!browse.IsEffectivelyEnabled || TopLevel.GetTopLevel(this) is not Window owner ||
+                !_metadata.TryGetValue(database, out var metadata))
                 return;
 
+            SelectRow();
             var selected = await BrowseSchemaAsync(owner, metadata.Schemas, schema.Text);
             if (selected is not null)
                 schema.Text = selected;
@@ -717,6 +729,10 @@ internal sealed class LoginUserMappingPage : Grid
         Sync();
         return item;
     }
+
+    private void UpdateSchemaBrowseButton(string database) =>
+        _schemaBrowseButtons[database].IsEnabled = _metadata.ContainsKey(database) &&
+            _model.CanEditMapping(database) && _model.FindMapping(database) is not null;
 
     private async Task<string?> BrowseSchemaAsync(Window owner, IReadOnlyList<string> schemas, string? current)
     {
