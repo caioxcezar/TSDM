@@ -694,6 +694,7 @@ public static class DefaultKeyBindings
         Bind("ListMembers", "Ctrl+J", KeyBindingScopes.QueryEditor);
         Bind("CompleteWord", "Ctrl+Space", KeyBindingScopes.QueryEditor);
         Bind("CompleteWord", "Alt+Right", KeyBindingScopes.QueryEditor);
+        Bind("RefreshCache", "Ctrl+Shift+R", KeyBindingScopes.QueryEditor);
         Bind("TemplateParameters", "Ctrl+Shift+M", KeyBindingScopes.QueryEditor);
         Bind("OpenServerInExplorer", "Alt+F8", KeyBindingScopes.QueryEditor);
         Bind("QueryShortcutSpHelp", "Alt+F1", KeyBindingScopes.QueryEditor);

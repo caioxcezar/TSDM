@@ -8,7 +8,9 @@ namespace Tsdm.App;
 internal sealed class QueryEditorContextMenu : ContextMenu
 {
     private readonly MenuItem _resultsTo;
+    private readonly List<MenuItem> _toggleItems = [];
     private readonly Func<ResultDestination> _getDestination;
+    private readonly Func<string, bool> _isToggled;
     private readonly KeyBindingMap? _keyMap;
     private readonly List<(MenuItem Item, string Command, KeyGesture? FallbackGesture)> _shortcutItems = [];
 
@@ -19,9 +21,11 @@ internal sealed class QueryEditorContextMenu : ContextMenu
         CommandRegistry commands,
         SqlEditor editor,
         Func<ResultDestination> getDestination,
-        KeyBindingMap? keyMap = null)
+        KeyBindingMap? keyMap = null,
+        Func<string, bool>? isToggled = null)
     {
         _getDestination = getDestination;
+        _isToggled = isToggled ?? (_ => false);
         _keyMap = keyMap;
 
         var connection = Branch("QueryConnectionMenu",
@@ -106,6 +110,7 @@ internal sealed class QueryEditorContextMenu : ContextMenu
             var item = Action(key, gesture);
             item.ToggleType = MenuItemToggleType.CheckBox;
             item.Icon = ShellMenu.CreateFramedQueryIcon(key);
+            _toggleItems.Add(item);
             return item;
         }
 
@@ -125,6 +130,13 @@ internal sealed class QueryEditorContextMenu : ContextMenu
     /// <summary>Synchronizes the Results To radio checkmarks, icon frames and shortcuts.</summary>
     internal void SyncState()
     {
+        foreach (var item in _toggleItems)
+        {
+            var on = item.Name is { } name && _isToggled(name);
+            item.IsChecked = on;
+            if (item.Icon is Border toggleFrame)
+                toggleFrame.Classes.Set("selected", on);
+        }
         var current = _getDestination();
         foreach (var item in _resultsTo.Items.OfType<MenuItem>())
         {

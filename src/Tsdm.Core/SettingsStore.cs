@@ -228,6 +228,13 @@ public sealed class SettingsStore
     /// <summary>QE-001 §7 Closing 3 / QE-005 §7: check <c>@@TRANCOUNT</c> before closing or disconnecting a query connection (default on).</summary>
     public static readonly Setting<bool> CheckOpenTransactionsOnClose = new("queryExecution.checkOpenTransactionsOnClose", true);
 
+    /// <summary>QE-004 §5 Enable IntelliSense: default for the IntelliSense Enabled toggle of new editors.</summary>
+    public static readonly Setting<bool> IntelliSenseEnabled = new("textEditor.transactSql.intelliSense.enable", true);
+
+    /// <summary>QE-004 §5 Maximum script size; above it IntelliSense is off for that script.</summary>
+    public static readonly Setting<IntelliSenseMaximumScriptSize> IntelliSenseMaxScriptSize =
+        new("textEditor.transactSql.intelliSense.maximumScriptSize", IntelliSenseMaximumScriptSize.Size1MB);
+
     public static readonly Setting<bool> QueryOpenSqlCmdMode = new("queryExecution.general.openSqlCmdMode", false);
     public static readonly Setting<bool> QueryIncludeActualExecutionPlan = new("queryExecution.general.includeActualExecutionPlan", false);
     public static readonly Setting<bool> QueryIncludeClientStatistics = new("queryExecution.general.includeClientStatistics", false);
