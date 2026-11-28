@@ -10,6 +10,7 @@ using Xunit;
 namespace Tsdm.IntegrationTests;
 
 /// <summary>O-29: Module scripting action mapping, replay across object families, and encrypted module handling (OE-006 §5, §7, §9, §11 #6, #13).</summary>
+[Collection(nameof(SmoScriptingCollection))]
 public class ModuleScriptingReplayTests
 {
     [Theory]

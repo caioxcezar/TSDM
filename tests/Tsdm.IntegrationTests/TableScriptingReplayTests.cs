@@ -10,6 +10,7 @@ using Xunit;
 namespace Tsdm.IntegrationTests;
 
 /// <summary>O-27: SMO table definition replay and catalog comparison (OE-006 §7, §9, §11 #3, #5).</summary>
+[Collection(nameof(SmoScriptingCollection))]
 public class TableScriptingReplayTests
 {
     [Theory]

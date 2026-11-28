@@ -6066,9 +6066,461 @@
     <value>Specify how scripts should be saved.</value>
     <comment>Instruction header on the Generate Scripts Set Scripting Options page (DLG-009 §4).</comment>
   </data>
-  <data name="GenerateScriptsSetOptionsPlaceholder" xml:space="preserve">
-    <value>Scripting target and advanced options will be configured here.</value>
-    <comment>Placeholder text on the Generate Scripts Set Scripting Options page until D-35.</comment>
+  <data name="GenerateScriptsSaveAsScriptFile" xml:space="preserve">
+    <value>Save as script file</value>
+    <comment>Target radio button on the Generate Scripts Set Scripting Options page (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsFilesToGenerate" xml:space="preserve">
+    <value>Files to generate:</value>
+    <comment>Label for single vs. per-object file mode radios on Set Scripting Options (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsSingleFile" xml:space="preserve">
+    <value>Single script file</value>
+    <comment>Radio button to generate a single SQL script file (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsOneFilePerObject" xml:space="preserve">
+    <value>One script file per object</value>
+    <comment>Radio button to generate one SQL script file per database object (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsFileNameLabel" xml:space="preserve">
+    <value>File name:</value>
+    <comment>Label for the script file path input when Single script file is selected (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsDirectoryNameLabel" xml:space="preserve">
+    <value>Directory name:</value>
+    <comment>Label for the output directory input when One script file per object is selected (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsBrowseButton" xml:space="preserve">
+    <value>...</value>
+    <comment>Browse button next to the file/directory path input on Set Scripting Options (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsBrowseFileName" xml:space="preserve">
+    <value>Browse for script file</value>
+    <comment>Accessible name for the file browse button on Set Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsBrowseDirectoryName" xml:space="preserve">
+    <value>Browse for output directory</value>
+    <comment>Accessible name for the directory browse button on Set Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsSaveFileDialogTitle" xml:space="preserve">
+    <value>Save Script As</value>
+    <comment>Title of the save file picker for Generate Scripts.</comment>
+  </data>
+  <data name="GenerateScriptsSelectFolderDialogTitle" xml:space="preserve">
+    <value>Select Output Directory</value>
+    <comment>Title of the folder picker for Generate Scripts one file per object.</comment>
+  </data>
+  <data name="GenerateScriptsOverwriteExistingFile" xml:space="preserve">
+    <value>Overwrite existing file</value>
+    <comment>Checkbox to overwrite an existing script file on Set Scripting Options (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsSaveAsLabel" xml:space="preserve">
+    <value>Save as:</value>
+    <comment>Label for the text encoding radios on Set Scripting Options (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsEncodingUtf8" xml:space="preserve">
+    <value>UTF-8 text</value>
+    <comment>Radio button for UTF-8 script file encoding, TSDM default (DLG-009 §5, §10).</comment>
+  </data>
+  <data name="GenerateScriptsEncodingUnicode" xml:space="preserve">
+    <value>Unicode text</value>
+    <comment>Radio button for UTF-16 LE with BOM script file encoding (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsEncodingAnsi" xml:space="preserve">
+    <value>ANSI text</value>
+    <comment>Radio button for Windows-1252 ANSI script file encoding (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsSaveToClipboard" xml:space="preserve">
+    <value>Save to clipboard</value>
+    <comment>Target radio button to copy generated scripts to the clipboard (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsOpenInNewQueryWindow" xml:space="preserve">
+    <value>Open in new query window</value>
+    <comment>Target radio button to open generated scripts in a new query editor (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvancedButton" xml:space="preserve">
+    <value>Advanced</value>
+    <comment>Button that opens the Advanced Scripting Options modal sub-dialog (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvancedDialogTitle" xml:space="preserve">
+    <value>Advanced Scripting Options</value>
+    <comment>Window title of the Advanced Scripting Options modal dialog (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsAdvancedDialogCaption" xml:space="preserve">
+    <value>Options</value>
+    <comment>Header caption above the property grid in Advanced Scripting Options (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsAdvCategoryGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>General category in Advanced Scripting Options (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvCategoryTableView" xml:space="preserve">
+    <value>Table/View Options</value>
+    <comment>Table/View Options category in Advanced Scripting Options (DLG-009 §4, §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDropCreate_Create" xml:space="preserve">
+    <value>Script CREATE</value>
+    <comment>Choice for Script DROP and CREATE option (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDropCreate_Drop" xml:space="preserve">
+    <value>Script DROP</value>
+    <comment>Choice for Script DROP and CREATE option (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDropCreate_DropAndCreate" xml:space="preserve">
+    <value>Script DROP and CREATE</value>
+    <comment>Choice for Script DROP and CREATE option (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvStats_None" xml:space="preserve">
+    <value>Do not script statistics</value>
+    <comment>Choice for Script Statistics option (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvStats_Statistics" xml:space="preserve">
+    <value>Script statistics</value>
+    <comment>Choice for Script Statistics option (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvStats_Histograms" xml:space="preserve">
+    <value>Script statistics and histograms</value>
+    <comment>Choice for Script Statistics option (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDataTypes_SchemaOnly" xml:space="preserve">
+    <value>Schema only</value>
+    <comment>Choice for Types of data to script option (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDataTypes_DataOnly" xml:space="preserve">
+    <value>Data only</value>
+    <comment>Choice for Types of data to script option (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDataTypes_SchemaAndData" xml:space="preserve">
+    <value>Schema and data</value>
+    <comment>Choice for Types of data to script option (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdv_AnsiPadding" xml:space="preserve">
+    <value>ANSI Padding</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_AnsiPadding" xml:space="preserve">
+    <value>Generates ANSI padding statements.</value>
+    <comment>Description for ANSI Padding in Advanced Scripting Options (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsAdv_AppendToFile" xml:space="preserve">
+    <value>Append to File</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_AppendToFile" xml:space="preserve">
+    <value>Appends the generated script to the end of the output file instead of overwriting it.</value>
+    <comment>Description for Append to File in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_CheckForObjectExistence" xml:space="preserve">
+    <value>Check for object existence</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_CheckForObjectExistence" xml:space="preserve">
+    <value>Checks whether an object exists before creating or dropping it.</value>
+    <comment>Description for Check for object existence in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ContinueScriptingOnError" xml:space="preserve">
+    <value>Continue scripting on Error</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ContinueScriptingOnError" xml:space="preserve">
+    <value>Continues generating scripts for remaining objects if an error occurs.</value>
+    <comment>Description for Continue scripting on Error in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ConvertUddtsToBaseTypes" xml:space="preserve">
+    <value>Convert UDDTs to Base Types</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ConvertUddtsToBaseTypes" xml:space="preserve">
+    <value>Converts user-defined data types to their underlying base types.</value>
+    <comment>Description for Convert UDDTs to Base Types in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_GenerateScriptForDependentObjects" xml:space="preserve">
+    <value>Generate Script for Dependent Objects</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_GenerateScriptForDependentObjects" xml:space="preserve">
+    <value>Includes objects that the selected objects depend on.</value>
+    <comment>Description for Generate Script for Dependent Objects in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_IncludeDescriptiveHeaders" xml:space="preserve">
+    <value>Include Descriptive Headers</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_IncludeDescriptiveHeaders" xml:space="preserve">
+    <value>Adds descriptive header comments for each scripted object.</value>
+    <comment>Description for Include Descriptive Headers in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_IncludeScriptingParametersHeader" xml:space="preserve">
+    <value>Include Scripting Parameters Header</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_IncludeScriptingParametersHeader" xml:space="preserve">
+    <value>Adds a comment header listing the scripting parameters used.</value>
+    <comment>Description for Include Scripting Parameters Header in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_IncludeSystemConstraintNames" xml:space="preserve">
+    <value>Include system constraint names</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_IncludeSystemConstraintNames" xml:space="preserve">
+    <value>Includes system-generated names for declarative referential integrity constraints.</value>
+    <comment>Description for Include system constraint names in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_IncludeUnsupportedStatements" xml:space="preserve">
+    <value>Include unsupported statements</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_IncludeUnsupportedStatements" xml:space="preserve">
+    <value>Includes statements that may not be supported on other engine editions or versions.</value>
+    <comment>Description for Include unsupported statements in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_SchemaQualifyObjectNames" xml:space="preserve">
+    <value>Schema qualify object names.</value>
+    <comment>Advanced Scripting Options General row; trailing period matches reference capture (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_SchemaQualifyObjectNames" xml:space="preserve">
+    <value>Qualifies object names with their schema name.</value>
+    <comment>Description for Schema qualify object names in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptBindings" xml:space="preserve">
+    <value>Script Bindings</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptBindings" xml:space="preserve">
+    <value>Scripts sp_bindefault and sp_bindrule statements for bound defaults and rules.</value>
+    <comment>Description for Script Bindings in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptCollation" xml:space="preserve">
+    <value>Script Collation</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptCollation" xml:space="preserve">
+    <value>Includes column and database collation clauses in the generated script.</value>
+    <comment>Description for Script Collation in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptDefaults" xml:space="preserve">
+    <value>Script Defaults</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptDefaults" xml:space="preserve">
+    <value>Includes default constraints for table columns.</value>
+    <comment>Description for Script Defaults in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptDropAndCreate" xml:space="preserve">
+    <value>Script DROP and CREATE</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptDropAndCreate" xml:space="preserve">
+    <value>Controls whether CREATE, DROP, or both DROP and CREATE statements are generated.</value>
+    <comment>Description for Script DROP and CREATE in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptExtendedProperties" xml:space="preserve">
+    <value>Script Extended Properties</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptExtendedProperties" xml:space="preserve">
+    <value>Includes extended properties defined on the scripted objects.</value>
+    <comment>Description for Script Extended Properties in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptForServerVersion" xml:space="preserve">
+    <value>Script for Server Version</value>
+    <comment>Advanced Scripting Options General read-only row fixed to source (DLG-009 §5, OE-006 §7.7).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptForServerVersion" xml:space="preserve">
+    <value>Targets the source server version (fixed to the connected server).</value>
+    <comment>Description for Script for Server Version in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptForDatabaseEngineEdition" xml:space="preserve">
+    <value>Script for the database engine edition</value>
+    <comment>Advanced Scripting Options General read-only row fixed to source (DLG-009 §5, OE-006 §7.7).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptForDatabaseEngineEdition" xml:space="preserve">
+    <value>Targets the source database engine edition (fixed to the connected server).</value>
+    <comment>Description for Script for the database engine edition in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptForDatabaseEngineType" xml:space="preserve">
+    <value>Script for the database engine type</value>
+    <comment>Advanced Scripting Options General read-only row fixed to source (DLG-009 §5, OE-006 §7.7).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptForDatabaseEngineType" xml:space="preserve">
+    <value>Targets the source database engine type (fixed to the connected server).</value>
+    <comment>Description for Script for the database engine type in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptLogins" xml:space="preserve">
+    <value>Script Logins</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptLogins" xml:space="preserve">
+    <value>Includes server logins associated with scripted database users.</value>
+    <comment>Description for Script Logins in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptObjectLevelPermissions" xml:space="preserve">
+    <value>Script Object-Level Permissions</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptObjectLevelPermissions" xml:space="preserve">
+    <value>Includes GRANT, DENY, and REVOKE permissions for scripted objects.</value>
+    <comment>Description for Script Object-Level Permissions in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptOwner" xml:space="preserve">
+    <value>Script Owner</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptOwner" xml:space="preserve">
+    <value>Includes object ownership authorization statements.</value>
+    <comment>Description for Script Owner in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptStatistics" xml:space="preserve">
+    <value>Script Statistics</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptStatistics" xml:space="preserve">
+    <value>Controls whether statistics and histograms are included in the script.</value>
+    <comment>Description for Script Statistics in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptUseDatabase" xml:space="preserve">
+    <value>Script USE DATABASE</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptUseDatabase" xml:space="preserve">
+    <value>Includes a USE [database] statement at the start of the script.</value>
+    <comment>Description for Script USE DATABASE in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_TypesOfDataToScript" xml:space="preserve">
+    <value>Types of data to script</value>
+    <comment>Advanced Scripting Options General row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_TypesOfDataToScript" xml:space="preserve">
+    <value>Selects whether to script schema only, data only, or both schema and data.</value>
+    <comment>Description for Types of data to script in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptChangeTracking" xml:space="preserve">
+    <value>Script Change Tracking</value>
+    <comment>Advanced Scripting Options Table/View Options row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptChangeTracking" xml:space="preserve">
+    <value>Includes change tracking settings on tables.</value>
+    <comment>Description for Script Change Tracking in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptCheckConstraints" xml:space="preserve">
+    <value>Script Check Constraints</value>
+    <comment>Advanced Scripting Options Table/View Options row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptCheckConstraints" xml:space="preserve">
+    <value>Includes CHECK constraints for tables.</value>
+    <comment>Description for Script Check Constraints in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptDataCompressionOptions" xml:space="preserve">
+    <value>Script Data Compression Options</value>
+    <comment>Advanced Scripting Options Table/View Options row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptDataCompressionOptions" xml:space="preserve">
+    <value>Includes data compression options for tables and indexes.</value>
+    <comment>Description for Script Data Compression Options in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptForeignKeys" xml:space="preserve">
+    <value>Script Foreign Keys</value>
+    <comment>Advanced Scripting Options Table/View Options row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptForeignKeys" xml:space="preserve">
+    <value>Includes foreign key constraints for tables.</value>
+    <comment>Description for Script Foreign Keys in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptFullTextIndexes" xml:space="preserve">
+    <value>Script Full-Text Indexes</value>
+    <comment>Advanced Scripting Options Table/View Options row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptFullTextIndexes" xml:space="preserve">
+    <value>Includes full-text indexes defined on tables and views.</value>
+    <comment>Description for Script Full-Text Indexes in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptIndexes" xml:space="preserve">
+    <value>Script Indexes</value>
+    <comment>Advanced Scripting Options Table/View Options row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptIndexes" xml:space="preserve">
+    <value>Includes clustered, nonclustered, and XML indexes for tables and views.</value>
+    <comment>Description for Script Indexes in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptPrimaryKeys" xml:space="preserve">
+    <value>Script Primary Keys</value>
+    <comment>Advanced Scripting Options Table/View Options row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptPrimaryKeys" xml:space="preserve">
+    <value>Includes primary key constraints for tables.</value>
+    <comment>Description for Script Primary Keys in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptTriggers" xml:space="preserve">
+    <value>Script Triggers</value>
+    <comment>Advanced Scripting Options Table/View Options row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptTriggers" xml:space="preserve">
+    <value>Includes DML triggers defined on tables and views.</value>
+    <comment>Description for Script Triggers in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptUniqueKeys" xml:space="preserve">
+    <value>Script Unique Keys</value>
+    <comment>Advanced Scripting Options Table/View Options row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptUniqueKeys" xml:space="preserve">
+    <value>Includes unique key constraints for tables.</value>
+    <comment>Description for Script Unique Keys in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsAdv_ScriptXmlCompressionOptions" xml:space="preserve">
+    <value>Script Xml Compression Options</value>
+    <comment>Advanced Scripting Options Table/View Options row (DLG-009 §5).</comment>
+  </data>
+  <data name="GenerateScriptsAdvDesc_ScriptXmlCompressionOptions" xml:space="preserve">
+    <value>Includes XML compression options for tables and indexes.</value>
+    <comment>Description for Script Xml Compression Options in Advanced Scripting Options.</comment>
+  </data>
+  <data name="GenerateScriptsSummaryTarget" xml:space="preserve">
+    <value>Target</value>
+    <comment>Root Target node in the Generate Scripts Summary tree (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsSummaryDestination" xml:space="preserve">
+    <value>Destination: {0}</value>
+    <comment>Destination row under Target in the Generate Scripts Summary tree (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsSummaryDestFileSingle" xml:space="preserve">
+    <value>Save to file</value>
+    <comment>Destination description for single script file target in Summary.</comment>
+  </data>
+  <data name="GenerateScriptsSummaryDestFilePerObject" xml:space="preserve">
+    <value>Save to one file per object</value>
+    <comment>Destination description for one file per object target in Summary.</comment>
+  </data>
+  <data name="GenerateScriptsSummaryDestClipboard" xml:space="preserve">
+    <value>Save to clipboard</value>
+    <comment>Destination description for clipboard target in Summary (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsSummaryDestNewQueryWindow" xml:space="preserve">
+    <value>Save to new query window</value>
+    <comment>Destination description for new query window target in Summary (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsSummaryFileName" xml:space="preserve">
+    <value>File name: {0}</value>
+    <comment>File path row under Target in the Generate Scripts Summary tree.</comment>
+  </data>
+  <data name="GenerateScriptsSummaryDirectoryName" xml:space="preserve">
+    <value>Directory name: {0}</value>
+    <comment>Directory path row under Target in the Generate Scripts Summary tree.</comment>
+  </data>
+  <data name="GenerateScriptsSummaryOverwrite" xml:space="preserve">
+    <value>Overwrite existing file: {0}</value>
+    <comment>Overwrite flag row under Target in the Generate Scripts Summary tree.</comment>
+  </data>
+  <data name="GenerateScriptsSummaryEncoding" xml:space="preserve">
+    <value>Save as: {0}</value>
+    <comment>Encoding row under Target in the Generate Scripts Summary tree.</comment>
+  </data>
+  <data name="GenerateScriptsSummaryOptions" xml:space="preserve">
+    <value>Options</value>
+    <comment>Root Options node in the Generate Scripts Summary tree (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsSummaryOptionPair" xml:space="preserve">
+    <value>{0}: {1}</value>
+    <comment>Option name/value row under Options in the Generate Scripts Summary tree.</comment>
   </data>
   <data name="GenerateScriptsSummaryInstruction" xml:space="preserve">
     <value>Review your selections.</value>

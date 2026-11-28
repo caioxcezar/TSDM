@@ -11,6 +11,7 @@ namespace Tsdm.IntegrationTests;
 
 /// <summary>O-31: Verify SMO scripts and catalog equivalence for databases, logins, server roles,
 /// database users, database roles and schemas (OE-006 §5, §9).</summary>
+[Collection(nameof(SmoScriptingCollection))]
 public class DatabaseAndSecurityScriptingTests
 {
     [Theory]

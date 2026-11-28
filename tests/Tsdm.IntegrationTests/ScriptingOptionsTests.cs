@@ -9,6 +9,7 @@ using Xunit;
 namespace Tsdm.IntegrationTests;
 
 /// <summary>O-26: Object Explorer ▸ Scripting options mapped to SMO (OE-006 §7.2, §9).</summary>
+[Collection(nameof(SmoScriptingCollection))]
 public class ScriptingOptionsTests
 {
     [Theory]

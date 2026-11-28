@@ -10,6 +10,7 @@ namespace Tsdm.IntegrationTests;
 
 /// <summary>O-30: DML and EXECUTE template generation from live SMO metadata on SQL 2017/2022/2025
 /// (OE-006 §5, §7, §9, §11 #7–#9, #12, #14).</summary>
+[Collection(nameof(SmoScriptingCollection))]
 public class DmlAndExecuteTemplateTests
 {
     [Theory]

@@ -12,6 +12,7 @@ namespace Tsdm.IntegrationTests;
 
 /// <summary>O-28: SMO replay and catalog equivalence for indexes, foreign keys, triggers,
 /// extended properties, and full database CREATE To replay (OE-006 §7, §9, §11 #4).</summary>
+[Collection(nameof(SmoScriptingCollection))]
 public class TableExtrasAndEquivalenceReplayTests
 {
     [Theory]
