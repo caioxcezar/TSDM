@@ -297,6 +297,7 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
             _activeRowIndex = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(ActiveRow));
+            OnPropertyChanged(nameof(ActiveRowIsPrimaryKey));
         }
     }
 
@@ -547,6 +548,86 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
         }
 
         return false;
+    }
+
+    /// <summary>True when the active row is part of the primary key, so the command reads
+    /// <c>Remove Primary Key</c> (DLG-008 §6 item 1).</summary>
+    public bool ActiveRowIsPrimaryKey => ActiveRow is { IsPlaceholder: false, IsPrimaryKey: true };
+
+    /// <summary>True when Set/Remove Primary Key applies: at least one named, non-computed column is selected
+    /// or active (DLG-008 §6 item 1).</summary>
+    public bool CanTogglePrimaryKey() => ActiveRowIsPrimaryKey || PrimaryKeyCandidates().Any();
+
+    /// <summary>Selected defined columns that would join the key and still allow nulls (DLG-008 §7 Save
+    /// option 6, Warn on null primary keys).</summary>
+    public IReadOnlyList<TableDesignerColumn> NullablePrimaryKeyCandidates() =>
+        ActiveRowIsPrimaryKey ? [] : PrimaryKeyCandidates().Where(row => row.AllowNulls).ToArray();
+
+    /// <summary>Set Primary Key / Remove Primary Key (DLG-008 §6 item 1, §11 #5). When the active row is part of
+    /// the key, the whole key is removed; otherwise the selected columns become the key, replacing any previous key,
+    /// and their Allow Nulls is cleared.</summary>
+    public bool TogglePrimaryKey()
+    {
+        if (ActiveRowIsPrimaryKey)
+        {
+            foreach (var row in DefinedColumns)
+                row.IsPrimaryKey = false;
+            IsModified = true;
+            OnPropertyChanged(nameof(ActiveRowIsPrimaryKey));
+            return true;
+        }
+
+        var candidates = PrimaryKeyCandidates().ToHashSet();
+        if (candidates.Count == 0)
+            return false;
+
+        foreach (var row in DefinedColumns)
+        {
+            var inKey = candidates.Contains(row);
+            row.IsPrimaryKey = inKey;
+            if (inKey)
+                row.AllowNulls = false;
+        }
+
+        IsModified = true;
+        OnPropertyChanged(nameof(ActiveRowIsPrimaryKey));
+        return true;
+    }
+
+    /// <summary>Primary key columns in grid order.</summary>
+    public IReadOnlyList<TableDesignerColumn> PrimaryKeyColumns =>
+        DefinedColumns.Where(row => row.IsPrimaryKey && row.ColumnName.Length > 0).ToArray();
+
+    /// <summary>True when the designer has something to create: at least one named column (DLG-008 §7 New table).</summary>
+    public bool HasNamedColumns => DefinedColumns.Any(row => row.ColumnName.Length > 0);
+
+    /// <summary>Applies a successful save: the table takes <paramref name="tableName"/>, becomes an existing table
+    /// and is no longer modified (DLG-008 §7 New table 4, §11 #7).</summary>
+    public void CompleteSave(string tableName)
+    {
+        TableName = tableName;
+        IsNewTable = false;
+        IsModified = false;
+    }
+
+    private IEnumerable<TableDesignerColumn> PrimaryKeyCandidates()
+    {
+        var any = false;
+        for (var i = 0; i < Rows.Count; i++)
+        {
+            var row = Rows[i];
+            if (row.IsSelected && IsKeyable(row))
+            {
+                any = true;
+                yield return row;
+            }
+        }
+
+        if (!any && ActiveRow is { } active && IsKeyable(active))
+            yield return active;
+
+        static bool IsKeyable(TableDesignerColumn row) =>
+            !row.IsPlaceholder && row.ColumnName.Length > 0 && !row.IsComputed;
     }
 
     /// <summary>Sets Default Value or Binding (DLG-008 §5).</summary>

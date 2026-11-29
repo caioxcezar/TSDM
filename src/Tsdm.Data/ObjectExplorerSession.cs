@@ -49,6 +49,13 @@ public interface IServerSession : IObjectExplorerConnection
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Login session is not supported by this session.");
 
+    /// <summary>Opens a dedicated connection in <paramref name="databaseName"/> for Table Designer saves
+    /// (DLG-008 §7 Save and change script 10).</summary>
+    Task<ITableDesignerSession> OpenTableDesignerSessionAsync(
+        string databaseName,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Table Designer session is not supported by this session.");
+
     /// <summary>Opens a dedicated task dialog session for Delete Object and Object Dependencies (DLG-011 §7, §9; OE-004 §6.12).</summary>
     Task<TaskDialogSession<IDeleteObjectSession>> OpenDeleteObjectSessionAsync(
         CancellationToken cancellationToken = default) =>
@@ -1602,6 +1609,25 @@ public sealed class ObjectExplorerSession : IServerSession
             new SqlDeleteObjectSession(raw.Connection),
             raw.Facts,
             raw.CanAlter);
+    }
+
+    public async Task<ITableDesignerSession> OpenTableDesignerSessionAsync(
+        string databaseName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var connection = await _openQuery(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await connection.ChangeDatabaseAsync(databaseName, cancellationToken).ConfigureAwait(false);
+            return new SqlTableDesignerSession(connection);
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 
     /// <summary>Opens a dedicated connection for one task dialog using the server's connection parameters.
