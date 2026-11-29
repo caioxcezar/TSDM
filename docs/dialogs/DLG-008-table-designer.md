@@ -195,9 +195,11 @@ and set the primary key?` (Yes/No) †. The constraint is named `PK_<table>` and
    Re-creation = create `Tmp_<name>`, copy data with `INSERT … SELECT` (with
    `IDENTITY_INSERT` when needed), drop old, rename, recreate keys/indexes/constraints/
    triggers/permissions, all in one transaction.
-   TSDM presentation (OQ-021 best guesses †): the new table keeps the current column names, so
-   the recreated objects apply unchanged; column renames (`sp_rename`) and description changes
-   follow the rebuild. Named default constraints are dropped from the old table first and reused
+   TSDM presentation (OQ-021 best guesses †): the new table takes the final column names, and
+   each column is copied from its current name. The recreated keys, indexes, foreign keys,
+   permissions and extended properties follow renamed columns. Bracketed column names in check
+   constraints, index filters and unchanged computed formulas are renamed too. Trigger bodies
+   are recreated as stored. Named default constraints are dropped from the old table first and reused
    for unchanged defaults; changed or new defaults get server-generated names, as in place.
    Identity, computed and `rowversion` columns are handled as in §9; new columns are filled by
    their defaults. Data space, data compression and lock escalation are kept. Keys, rowstore
@@ -205,8 +207,7 @@ and set the primary key?` (Yes/No) †. The constraint is named `PK_<table>` and
    `NOCHECK` states. Triggers keep their SET options, disabled state and First/Last order.
    Object and column permissions are kept, as are extended properties on the table, its columns
    and the recreated objects. Objects on deleted columns are not recreated.
-   Statistics created by users are not recreated. As in place, SQL Server refuses to rename a
-   column that a filtered index's filter uses; the save then rolls back.
+   Statistics created by users are not recreated.
 4. Option **Prevent saving changes that require table re-creation** (default on; documented):
    when on and a re-creation is needed, Save fails with a message naming the option; nothing is
    executed. When it is off, TSDM rebuilds the table unless it uses something the rebuild cannot

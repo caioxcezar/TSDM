@@ -1,13 +1,14 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Tsdm.Core;
 
 public static partial class TableDesignerScript
 {
     /// <summary>Plans the rebuild of an existing table whose edits cannot be made in place (DLG-008 §7 Save 3, §9
-    /// Re-creation). The new table keeps the current column names so that the recreated keys, indexes, constraints,
-    /// triggers, permissions and extended properties apply unchanged; renames and description edits follow.</summary>
+    /// Re-creation). The new table takes the final column names. The recreated keys, indexes, constraints,
+    /// permissions and extended properties follow renamed columns; trigger bodies are recreated as stored.</summary>
     public static IReadOnlyList<string> PlanRecreation(TableDesignerModel model, TableDesignerRecreationSource source)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -18,13 +19,8 @@ public static partial class TableDesignerScript
 
         var draft = model.DefinedColumns.Where(row => row.ColumnName.Length > 0).ToArray();
         var retained = draft.Where(baseline.Columns.ContainsKey).ToArray();
-        var currentNames = retained.Select(row => baseline.Columns[row].Name)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var deleted = baseline.ColumnOrder.Where(row => !retained.Contains(row))
-            .Select(row => baseline.Columns[row].Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var columnNames = draft.ToDictionary(row => row, row => baseline.Columns.TryGetValue(row, out var original)
-            ? original.Name
-            : currentNames.Contains(row.ColumnName) ? TemporaryColumnName() : row.ColumnName);
+        var names = new ColumnNameMap(retained.ToDictionary(row => baseline.Columns[row].Name, row => row.ColumnName,
+            StringComparer.OrdinalIgnoreCase));
 
         var table = QualifiedName(model);
         var temporaryName = TableDesignerRecreationSource.TemporaryTablePrefix + model.TableName;
@@ -41,21 +37,22 @@ public static partial class TableDesignerScript
                 batches.Add($"ALTER TABLE {table} DROP CONSTRAINT {Identifier(constraint)}\n");
         }
 
-        batches.Add(CreateTemporaryTable(model, source, temporary, draft, columnNames));
+        batches.Add(CreateTemporaryTable(model, source, temporary, draft, names));
         if (!string.Equals(source.LockEscalation, TableDesignerRecreationSource.DefaultLockEscalation, StringComparison.OrdinalIgnoreCase))
             batches.Add($"ALTER TABLE {temporary} SET (LOCK_ESCALATION = {source.LockEscalation})\n");
-        if (CopyData(table, temporary, retained, columnNames) is { } copy)
+        if (CopyData(model, table, temporary, retained) is { } copy)
             batches.Add(copy);
         batches.Add($"DROP TABLE {table}\n");
         batches.Add($"EXECUTE sys.sp_rename {UnicodeLiteral($"{DelimitedIdentifier(model.SchemaName)}.{DelimitedIdentifier(temporaryName)}")}, " +
             $"{UnicodeLiteral(model.TableName)}, N'OBJECT'\n");
 
         var recreated = new HashSet<string>(StringComparer.Ordinal);
-        AddIndexes(model, source, draft, columnNames, deleted, recreated, batches);
+        AddIndexes(model, source, draft, names, recreated, batches);
         foreach (var check in source.CheckConstraints ?? [])
         {
             batches.Add($"ALTER TABLE {table} WITH {(check.IsNotTrusted ? "NOCHECK" : "CHECK")} ADD CONSTRAINT " +
-                $"{Identifier(check.Name)} CHECK{(check.IsNotForReplication ? " NOT FOR REPLICATION" : "")} {check.Definition}\n");
+                $"{Identifier(check.Name)} CHECK{(check.IsNotForReplication ? " NOT FOR REPLICATION" : "")} " +
+                $"{names.Rewrite(check.Definition)}\n");
             if (check.IsDisabled)
                 batches.Add($"ALTER TABLE {table} NOCHECK CONSTRAINT {Identifier(check.Name)}\n");
             recreated.Add(check.Name);
@@ -63,11 +60,16 @@ public static partial class TableDesignerScript
 
         foreach (var key in foreignKeys.Except(referencing).Concat(referencing))
         {
-            var removed = IsTable(model, key.ParentSchema, key.ParentTable) && key.Columns.Any(deleted.Contains) ||
-                IsTable(model, key.ReferencedSchema, key.ReferencedTable) && key.ReferencedColumns.Any(deleted.Contains);
-            if (removed)
+            var parent = IsTable(model, key.ParentSchema, key.ParentTable);
+            var referenced = IsTable(model, key.ReferencedSchema, key.ReferencedTable);
+            if (parent && !names.ContainsAll(key.Columns) || referenced && !names.ContainsAll(key.ReferencedColumns))
                 continue;
-            batches.Add(AddForeignKey(key));
+            var mapped = key with
+            {
+                Columns = parent ? key.Columns.Select(names.Map).ToArray() : key.Columns,
+                ReferencedColumns = referenced ? key.ReferencedColumns.Select(names.Map).ToArray() : key.ReferencedColumns
+            };
+            batches.Add(AddForeignKey(mapped));
             if (key.IsDisabled)
                 batches.Add($"ALTER TABLE {TableName(key.ParentSchema, key.ParentTable)} NOCHECK CONSTRAINT {Identifier(key.Name)}\n");
             recreated.Add(key.Name);
@@ -76,33 +78,51 @@ public static partial class TableDesignerScript
         AddTriggers(model, source, recreated, batches);
         foreach (var permission in source.Permissions ?? [])
         {
-            if (permission.Column is { } column && deleted.Contains(column))
+            if (permission.Column is { } column && !names.Contains(column))
                 continue;
             var withGrant = permission.State == "GRANT_WITH_GRANT_OPTION";
-            var columns = permission.Column is { } name ? $" ({Identifier(name)})" : "";
+            var columns = permission.Column is { } name ? $" ({Identifier(names.Map(name))})" : "";
             batches.Add($"{(withGrant ? "GRANT" : permission.State)} {permission.Permission} ON {table}{columns} " +
                 $"TO {Identifier(permission.Grantee)}{(withGrant ? " WITH GRANT OPTION" : "")}\n");
         }
 
         foreach (var property in source.ExtendedProperties ?? [])
         {
-            var kept = property.Level2Type switch
+            if (property.Level2Type == "COLUMN")
             {
-                null => true,
-                "COLUMN" => !deleted.Contains(property.Level2Name ?? ""),
-                _ => recreated.Contains(property.Level2Name ?? "")
-            };
-            if (kept)
+                if (names.Contains(property.Level2Name ?? ""))
+                    batches.Add(AddExtendedProperty(property with { Level2Name = names.Map(property.Level2Name!) }));
+            }
+            else if (property.Level2Type is null || recreated.Contains(property.Level2Name ?? ""))
                 batches.Add(AddExtendedProperty(property));
         }
 
-        AddRenames(model, draft.Select(row => (columnNames[row], row.ColumnName)).ToArray(), columnNames.Values, batches);
         AddDescriptionChanges(model, draft, baseline, batches);
         return batches;
     }
 
+    /// <summary>Maps the table's current column names to their names in the draft.</summary>
+    private sealed partial class ColumnNameMap(Dictionary<string, string> names)
+    {
+        public bool Contains(string name) => names.ContainsKey(name);
+
+        public bool ContainsAll(IEnumerable<string> columns) => columns.All(names.ContainsKey);
+
+        public string Map(string name) => names[name];
+
+        /// <summary>Renames the bracketed column references in a definition stored by SQL Server.</summary>
+        public string Rewrite(string definition) => BracketedIdentifier().Replace(definition, match =>
+        {
+            var name = match.Groups[1].Value.Replace("]]", "]", StringComparison.Ordinal);
+            return names.TryGetValue(name, out var newName) ? DelimitedIdentifier(newName) : match.Value;
+        });
+
+        [GeneratedRegex(@"\[((?:[^\]]|\]\])+)\]")]
+        private static partial Regex BracketedIdentifier();
+    }
+
     private static string CreateTemporaryTable(TableDesignerModel model, TableDesignerRecreationSource source,
-        string temporary, TableDesignerColumn[] draft, Dictionary<TableDesignerColumn, string> columnNames)
+        string temporary, TableDesignerColumn[] draft, ColumnNameMap names)
     {
         var baseline = model.Baseline!;
         var sb = new StringBuilder("CREATE TABLE ").Append(temporary).Append("\n\t(\n");
@@ -112,8 +132,10 @@ public static partial class TableDesignerScript
             baseline.Columns.TryGetValue(row, out var original);
             var constraint = original is { DefaultConstraint: { } name } && original.DefaultValue == row.DefaultValue
                 ? name : null;
-            sb.Append('\t').Append(ColumnDefinitionWithDefault(row, constraint, columnNames[row]))
-                .Append(i < draft.Length - 1 ? ",\n" : "\n");
+            var column = ColumnDefinitionWithDefault(row, constraint);
+            if (original is not null && row.IsComputed && original.ComputedFormula == row.ComputedFormula)
+                column = $"{Identifier(row.ColumnName)} AS ({names.Rewrite(row.ComputedFormula)}){(row.IsPersisted ? " PERSISTED" : "")}";
+            sb.Append('\t').Append(column).Append(i < draft.Length - 1 ? ",\n" : "\n");
         }
 
         sb.Append("\t)  ON ").Append(DelimitedIdentifier(source.DataSpace ?? DefaultFilegroup));
@@ -122,15 +144,15 @@ public static partial class TableDesignerScript
         return sb.Append('\n').ToString();
     }
 
-    private static string? CopyData(string table, string temporary, TableDesignerColumn[] retained,
-        Dictionary<TableDesignerColumn, string> columnNames)
+    private static string? CopyData(TableDesignerModel model, string table, string temporary, TableDesignerColumn[] retained)
     {
         var copied = retained.Where(row => !row.IsComputed && !IsRowVersion(row)).ToArray();
         if (copied.Length == 0)
             return null;
 
-        var columns = string.Join(", ", copied.Select(row => Identifier(columnNames[row])));
-        var insert = $"INSERT INTO {temporary} ({columns})\n\tSELECT {columns} FROM {table} WITH (HOLDLOCK TABLOCKX)\n";
+        var target = string.Join(", ", copied.Select(row => Identifier(row.ColumnName)));
+        var sourceColumns = string.Join(", ", copied.Select(row => Identifier(model.Baseline!.Columns[row].Name)));
+        var insert = $"INSERT INTO {temporary} ({target})\n\tSELECT {sourceColumns} FROM {table} WITH (HOLDLOCK TABLOCKX)\n";
         return copied.Any(row => row.IsIdentity)
             ? $"SET IDENTITY_INSERT {temporary} ON\n{insert}SET IDENTITY_INSERT {temporary} OFF\n"
             : insert;
@@ -141,18 +163,22 @@ public static partial class TableDesignerScript
         row.DataType.Equals("rowversion", StringComparison.OrdinalIgnoreCase);
 
     private static void AddIndexes(TableDesignerModel model, TableDesignerRecreationSource source,
-        TableDesignerColumn[] draft, Dictionary<TableDesignerColumn, string> columnNames, HashSet<string> deleted,
-        HashSet<string> recreated, List<string> batches)
+        TableDesignerColumn[] draft, ColumnNameMap names, HashSet<string> recreated, List<string> batches)
     {
         var keyChanged = model.Baseline!.PrimaryKeyChanged;
         var indexes = (source.Indexes ?? [])
-            .Where(index => !(index.IsPrimaryKey && keyChanged) && !index.Columns.Any(column => deleted.Contains(column.Name)))
+            .Where(index => !(index.IsPrimaryKey && keyChanged) && names.ContainsAll(index.Columns.Select(column => column.Name)))
+            .Select(index => index with
+            {
+                Columns = index.Columns.Select(column => column with { Name = names.Map(column.Name) }).ToArray(),
+                Filter = index.Filter is { } filter ? names.Rewrite(filter) : null
+            })
             .ToList();
         if (keyChanged && model.PrimaryKeyColumns.Count > 0)
         {
             var clustered = !indexes.Any(index => index.IsClustered);
             indexes.Add(new(PrimaryKeyConstraintName(model.TableName),
-                model.PrimaryKeyColumns.Where(draft.Contains).Select(row => new TableDesignerIndexColumn(columnNames[row])).ToArray(),
+                model.PrimaryKeyColumns.Where(draft.Contains).Select(row => new TableDesignerIndexColumn(row.ColumnName)).ToArray(),
                 IsPrimaryKey: true, IsUnique: true, IsClustered: clustered, DataSpace: source.DataSpace));
         }
 

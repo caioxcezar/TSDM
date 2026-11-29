@@ -87,7 +87,7 @@ public class TableDesignerRecreationTests
     }
 
     [Fact]
-    public void DLG008_9_RecreationRenamesAfterRebuildAndSkipsObjectsOnDeletedColumns()
+    public void DLG008_9_RecreationUsesFinalNamesAndSkipsObjectsOnDeletedColumns()
     {
         var model = InsertMiddle(Customers());
         Assert.True(model.CommitColumnName(2, "FullName").Succeeded);
@@ -96,35 +96,52 @@ public class TableDesignerRecreationTests
 
         var batches = TableDesignerScript.PlanRecreation(model, Source);
 
-        Assert.Contains("\tName nvarchar(100) NULL CONSTRAINT DF_Customers_Name DEFAULT (N'')\n", batches[2], StringComparison.Ordinal);
+        Assert.Contains("\tFullName nvarchar(100) NULL CONSTRAINT DF_Customers_Name DEFAULT (N'')\n", batches[2], StringComparison.Ordinal);
         Assert.DoesNotContain("Score", batches[2], StringComparison.Ordinal);
+        Assert.Contains("INSERT INTO dbo.Tmp_Customers (CustomerId, FullName)\n\tSELECT CustomerId, Name FROM dbo.Customers", batches[3],
+            StringComparison.Ordinal);
         Assert.DoesNotContain(batches, batch => batch.Contains("IX_Customers_Name", StringComparison.Ordinal));
         Assert.DoesNotContain(batches, batch => batch.StartsWith("DENY", StringComparison.Ordinal));
-        Assert.Contains("CK_Customers_Score", Assert.Single(batches, batch => batch.Contains("CHECK (", StringComparison.Ordinal)),
-            StringComparison.Ordinal);
+        Assert.DoesNotContain(batches, batch => batch.Contains("sp_rename N'[dbo].[Customers]", StringComparison.Ordinal));
         Assert.Equal([
-            "EXECUTE sys.sp_rename N'[dbo].[Customers].[Name]', N'FullName', N'COLUMN'\n",
+            "EXECUTE sys.sp_addextendedproperty N'MS_Description', N'Full name', N'SCHEMA', N'dbo', N'TABLE', N'Customers', " +
+                "N'COLUMN', N'FullName'\n",
             "EXECUTE sys.sp_updateextendedproperty N'MS_Description', N'Display name', N'SCHEMA', N'dbo', N'TABLE', " +
                 "N'Customers', N'COLUMN', N'FullName'\n"
         ], batches.Skip(batches.Count - 2));
     }
 
     [Fact]
-    public void DLG008_9_NewColumnTakingARenamedColumnsNameUsesATemporaryName()
+    public void DLG008_9_RenamedColumnsAreRenamedInStoredDefinitionsAndColumnLists()
     {
-        var model = Customers();
-        Assert.True(model.CommitColumnName(1, "FullName").Succeeded);
-        var row = model.InsertColumnAbove(1);
-        Assert.True(model.CommitColumnName(row, "Name").Succeeded);
+        var model = InsertMiddle(Customers());
+        Assert.True(model.CommitColumnName(3, "Rating").Succeeded);
+        Assert.True(model.CommitColumnName(2, "Score").Succeeded);
 
-        var batches = TableDesignerScript.PlanRecreation(model, new());
+        var batches = TableDesignerScript.PlanRecreation(model, Source);
 
-        var create = batches.Single(batch => batch.StartsWith("CREATE TABLE", StringComparison.Ordinal));
-        Assert.Matches(@"\tTsdm_[0-9a-f]{32} nchar\(10\) NULL,\n\tName nvarchar\(100\)", create);
-        var renames = batches.Where(batch => batch.Contains("N'COLUMN'", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(4, renames.Length);
-        Assert.EndsWith(", N'FullName', N'COLUMN'\n", renames[^1], StringComparison.Ordinal);
-        Assert.EndsWith(", N'Name', N'COLUMN'\n", renames[^2], StringComparison.Ordinal);
+        Assert.Contains("\tScore nvarchar(100) NULL CONSTRAINT DF_Customers_Name DEFAULT (N''),\n\tRating int NULL\n", batches[2],
+            StringComparison.Ordinal);
+        Assert.Contains("INSERT INTO dbo.Tmp_Customers (CustomerId, Score, Rating)\n\tSELECT CustomerId, Name, Score FROM", batches[3],
+            StringComparison.Ordinal);
+        Assert.Contains("CREATE NONCLUSTERED INDEX IX_Customers_Name ON dbo.Customers (Score DESC) INCLUDE (Rating) " +
+            "WHERE ([Rating]>(0)) WITH (FILLFACTOR = 80) ON [PRIMARY]\n", batches);
+        Assert.Contains("ALTER TABLE dbo.Customers WITH CHECK ADD CONSTRAINT CK_Customers_Score CHECK ([Rating]>=(0))\n", batches);
+        Assert.Contains("DENY UPDATE ON dbo.Customers (Rating) TO reader\n", batches);
+    }
+
+    [Fact]
+    public void DLG008_9_UnchangedComputedFormulaFollowsRenamedColumns()
+    {
+        var model = TableDesignerModel.OpenExisting("srv", "Sales", "dbo", "Totals", new(
+            [new("Amount", "int"), new("Doubled", "int", ComputedFormula: "([Amount]*(2))", IsPersisted: true)], []));
+        Assert.True(model.CommitColumnName(0, "Price").Succeeded);
+        var row = model.InsertColumnAbove(0);
+        Assert.True(model.CommitColumnName(row, "Id").Succeeded);
+
+        var create = TableDesignerScript.PlanRecreation(model, new())[0];
+
+        Assert.Contains("\tDoubled AS (([Price]*(2))) PERSISTED\n", create, StringComparison.Ordinal);
     }
 
     [Fact]

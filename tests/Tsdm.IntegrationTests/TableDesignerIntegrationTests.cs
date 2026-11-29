@@ -425,7 +425,7 @@ public class TableDesignerIntegrationTests
                 Score int NULL CONSTRAINT CK_Customers_Score CHECK (Score >= 0),
                 Code char(4) NULL CONSTRAINT UQ_Customers_Code UNIQUE,
                 Version rowversion);
-            CREATE INDEX IX_Customers_Name ON dbo.Customers (Name DESC) INCLUDE (Score) WHERE Code IS NOT NULL;
+            CREATE INDEX IX_Customers_Name ON dbo.Customers (Name DESC) INCLUDE (Score) WHERE Score > 0;
             CREATE TABLE dbo.Orders (
                 OrderId int NOT NULL PRIMARY KEY,
                 CustomerId int NOT NULL CONSTRAINT FK_Orders_Customers REFERENCES dbo.Customers (CustomerId) ON DELETE CASCADE);
@@ -500,7 +500,7 @@ public class TableDesignerIntegrationTests
                 SELECT STUFF((SELECT N',' + name FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.Customers')
                     AND name IS NOT NULL ORDER BY name FOR XML PATH('')), 1, 1, N'');
                 """, token));
-            Assert.Equal("([Code] IS NOT NULL)|Rating", await Scalar(admin, """
+            Assert.Equal("([Rating]>(0))|Rating", await Scalar(admin, """
                 SELECT i.filter_definition + N'|' + c.name FROM sys.indexes AS i
                 JOIN sys.index_columns AS ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 1
                 JOIN sys.columns AS c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
