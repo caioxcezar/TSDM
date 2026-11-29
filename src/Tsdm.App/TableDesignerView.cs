@@ -26,18 +26,24 @@ internal sealed class TableDesignerView : UserControl
     private const double DataTypeWidth = 160;
     private const double AllowNullsWidth = 88;
     private const double RowHeight = 24;
+    private const double ColumnPropertiesHeight = 240;
 
     private readonly Localizer _language;
     private readonly StackPanel _rowsPanel;
     private readonly List<RowControls> _rowControls = [];
+    private readonly PropertyGrid _columnProperties;
+    private IReadOnlyList<PropertyGridEntry> _propertyEntries = [];
+    private TableDesignerColumn? _propertiesColumn;
     private bool _syncingModel;
+    private bool _syncingProperties;
+    private bool _propertiesRefreshPending;
 
     internal TableDesignerModel Model { get; }
 
     /// <summary>Raised when committing a cell edit fails validation (DLG-008 §7).</summary>
     internal event Action<TableDesignerEditResult>? ValidationFailed;
 
-    internal TableDesignerView(Localizer language, TableDesignerModel model)
+    internal TableDesignerView(Localizer language, TableDesignerModel model, SettingsStore? settings = null)
     {
         ArgumentNullException.ThrowIfNull(language);
         ArgumentNullException.ThrowIfNull(model);
@@ -61,11 +67,41 @@ internal sealed class TableDesignerView : UserControl
             Content = _rowsPanel
         };
 
-        var root = new DockPanel { LastChildFill = true };
+        var columnGrid = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(header, Avalonia.Controls.Dock.Top);
-        root.Children.Add(header);
-        root.Children.Add(scroller);
+        columnGrid.Children.Add(header);
+        columnGrid.Children.Add(scroller);
+
+        _columnProperties = new PropertyGrid(language, settings, settingsScope: "tableDesignerColumnProperties")
+        {
+            Name = "TableDesignerColumnProperties",
+            CommitTextOnLostFocus = true
+        };
+        _columnProperties.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "TableDesignerColumnPropertiesTab"));
+
+        var splitter = new GridSplitter
+        {
+            Name = "TableDesignerSplitter",
+            ResizeDirection = GridResizeDirection.Rows,
+            Height = 4
+        };
+        splitter.Bind(BackgroundProperty, new DynamicResourceExtension("BorderBrush"));
+        splitter.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "TableDesignerSplitterName"));
+
+        var root = new Grid
+        {
+            RowDefinitions =
+            {
+                new RowDefinition(1, GridUnitType.Star) { MinHeight = RowHeight * 2 },
+                new RowDefinition(GridLength.Auto),
+                new RowDefinition(ColumnPropertiesHeight, GridUnitType.Pixel) { MinHeight = RowHeight * 2 }
+            },
+            Children = { columnGrid, splitter, BuildColumnPropertiesPane() }
+        };
+        Grid.SetRow(splitter, 1);
+        Grid.SetRow(root.Children[2], 2);
         root.Bind(BackgroundProperty, new DynamicResourceExtension("SurfaceBrush"));
+        root.AddHandler(KeyDownEvent, HandleViewKeyDown, RoutingStrategies.Tunnel);
 
         Content = root;
 
@@ -73,6 +109,127 @@ internal sealed class TableDesignerView : UserControl
         Model.PropertyChanged += OnModelPropertyChanged;
 
         RebuildRows();
+        RefreshColumnProperties();
+    }
+
+    /// <summary>Entries currently shown in the Column Properties pane (DLG-008 §5).</summary>
+    internal IReadOnlyList<PropertyGridEntry> ColumnPropertyEntries => _propertyEntries;
+
+    internal PropertyGrid ColumnPropertiesGrid => _columnProperties;
+
+    /// <summary>F6 moves focus between the column grid and Column Properties (DLG-008 §8).</summary>
+    internal void SwitchPane()
+    {
+        if (_columnProperties.IsKeyboardFocusWithin)
+            FocusRowColumnName(Math.Max(0, Model.ActiveRowIndex));
+        else
+            _columnProperties.FocusRows();
+    }
+
+    private Control BuildColumnPropertiesPane()
+    {
+        var tabText = new TextBlock
+        {
+            Name = "TableDesignerColumnPropertiesTab",
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        tabText.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, "TableDesignerColumnPropertiesTab"));
+        var tab = new Border
+        {
+            Padding = new Thickness(8, 3),
+            BorderThickness = new Thickness(1, 1, 1, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Child = tabText
+        };
+        tab.Bind(BackgroundProperty, new DynamicResourceExtension("SurfaceBrush"));
+        tab.Bind(BorderBrushProperty, new DynamicResourceExtension("SystemControlForegroundBaseLowBrush"));
+
+        var body = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = _columnProperties };
+        body.Bind(BorderBrushProperty, new DynamicResourceExtension("SystemControlForegroundBaseLowBrush"));
+
+        var pane = new DockPanel { LastChildFill = true, Margin = new Thickness(4, 4, 4, 0) };
+        DockPanel.SetDock(tab, Avalonia.Controls.Dock.Top);
+        pane.Children.Add(tab);
+        pane.Children.Add(body);
+        return pane;
+    }
+
+    private void HandleViewKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F6 && e.KeyModifiers == KeyModifiers.None)
+        {
+            SwitchPane();
+            e.Handled = true;
+        }
+    }
+
+    private void RefreshColumnProperties()
+    {
+        _propertiesRefreshPending = false;
+        var column = Model.ActiveRow;
+        if (!ReferenceEquals(column, _propertiesColumn))
+        {
+            if (_propertiesColumn != null)
+                _propertiesColumn.PropertyChanged -= OnPropertiesColumnChanged;
+            _propertiesColumn = column;
+            if (column != null)
+                column.PropertyChanged += OnPropertiesColumnChanged;
+        }
+
+        var fresh = TableDesignerColumnProperties.Build(Model, column, key => _language[key]);
+        if (SameShape(_propertyEntries, fresh))
+        {
+            _syncingProperties = true;
+            try
+            {
+                for (var i = 0; i < fresh.Count; i++)
+                    _propertyEntries[i].Value = fresh[i].Value;
+            }
+            finally
+            {
+                _syncingProperties = false;
+            }
+
+            return;
+        }
+
+        foreach (var entry in _propertyEntries)
+            entry.PropertyChanged -= OnPropertyEntryChanged;
+        _propertyEntries = fresh;
+        foreach (var entry in fresh)
+            entry.PropertyChanged += OnPropertyEntryChanged;
+        _columnProperties.SetProperties(fresh);
+    }
+
+    private static bool SameShape(IReadOnlyList<PropertyGridEntry> current, IReadOnlyList<PropertyGridEntry> fresh) =>
+        current.Count == fresh.Count && current.Count > 0 &&
+        current.Zip(fresh).All(pair =>
+            string.Equals(pair.First.Id, pair.Second.Id, StringComparison.Ordinal) &&
+            pair.First.Editor == pair.Second.Editor &&
+            pair.First.Choices.Count == pair.Second.Choices.Count);
+
+    private void ScheduleColumnPropertiesRefresh()
+    {
+        if (_propertiesRefreshPending)
+            return;
+        _propertiesRefreshPending = true;
+        Dispatcher.UIThread.Post(RefreshColumnProperties, DispatcherPriority.Background);
+    }
+
+    private void OnPropertiesColumnChanged(object? sender, PropertyChangedEventArgs e) => ScheduleColumnPropertiesRefresh();
+
+    private void OnPropertyEntryChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_syncingProperties || sender is not PropertyGridEntry entry || _propertiesColumn is null)
+            return;
+
+        var rowIndex = Model.Rows.IndexOf(_propertiesColumn);
+        var result = TableDesignerColumnProperties.Apply(Model, rowIndex, entry.Id, entry.Value,
+            _language["TableDesignerCollationDatabaseDefault"]);
+        ScheduleColumnPropertiesRefresh();
+        if (!result.Succeeded)
+            ValidationFailed?.Invoke(result);
     }
 
     internal int RowCount => _rowControls.Count;
@@ -111,6 +268,10 @@ internal sealed class TableDesignerView : UserControl
     {
         Model.Rows.CollectionChanged -= OnRowsCollectionChanged;
         Model.PropertyChanged -= OnModelPropertyChanged;
+        if (_propertiesColumn != null)
+            _propertiesColumn.PropertyChanged -= OnPropertiesColumnChanged;
+        foreach (var entry in _propertyEntries)
+            entry.PropertyChanged -= OnPropertyEntryChanged;
         foreach (var row in _rowControls)
             row.Detach();
         _rowControls.Clear();
@@ -211,6 +372,7 @@ internal sealed class TableDesignerView : UserControl
         {
             for (var i = 0; i < _rowControls.Count; i++)
                 _rowControls[i].UpdateIndicators(i == Model.ActiveRowIndex);
+            RefreshColumnProperties();
         }
         else if (e.PropertyName == nameof(TableDesignerModel.AvailableDataTypes))
         {
@@ -519,6 +681,8 @@ internal sealed class TableDesignerView : UserControl
             if (_syncingModel)
                 return;
             Model.SetAllowNulls(ctrl.RowIndex, ctrl.AllowNullsCheckBox.IsChecked == true);
+            if (ctrl.AllowNullsCheckBox.IsChecked != ctrl.Column.AllowNulls)
+                Dispatcher.UIThread.Post(() => ctrl.AllowNullsCheckBox.IsChecked = ctrl.Column.AllowNulls);
         };
     }
 
@@ -836,6 +1000,7 @@ internal sealed class TableDesignerView : UserControl
             TypeList = typeList;
             AllowNullsCheckBox = allowNullsCheckBox;
             Column.PropertyChanged += OnColumnPropertyChanged;
+            UpdateComputed();
         }
 
         public void SetRowIndex(int index, Localizer language)
@@ -863,6 +1028,13 @@ internal sealed class TableDesignerView : UserControl
 
         public void Detach() => Column.PropertyChanged -= OnColumnPropertyChanged;
 
+        /// <summary>A computed column's Data Type cell is read-only (DLG-008 §5).</summary>
+        private void UpdateComputed()
+        {
+            DataTypeBox.IsReadOnly = Column.IsComputed;
+            DropDownButton.IsEnabled = !Column.IsComputed;
+        }
+
         private void OnColumnPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             switch (e.PropertyName)
@@ -883,6 +1055,9 @@ internal sealed class TableDesignerView : UserControl
                     KeyGlyph.IsVisible = Column.IsPrimaryKey;
                     if (Column.IsPrimaryKey)
                         ActiveArrow.IsVisible = false;
+                    break;
+                case nameof(TableDesignerColumn.IsComputed):
+                    UpdateComputed();
                     break;
                 case nameof(TableDesignerColumn.IsSelected):
                     if (Column.IsSelected)

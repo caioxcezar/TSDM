@@ -93,6 +93,10 @@ internal sealed class TableDesignerDocument
             TableDesignerEditErrorKind.EmptyColumnName => _language["TableDesignerEmptyColumnName"],
             TableDesignerEditErrorKind.ColumnNameTooLong =>
                 _language.Format("TableDesignerColumnNameTooLong", TableDesignerModel.MaxColumnNameLength),
+            TableDesignerEditErrorKind.IdentityNotAllowed =>
+                _language.Format("TableDesignerIdentityNotAllowed", result.ConflictingValue ?? string.Empty),
+            TableDesignerEditErrorKind.InvalidIdentityValue => _language["TableDesignerInvalidIdentityValue"],
+            TableDesignerEditErrorKind.RowGuidNotAllowed => _language["TableDesignerRowGuidNotAllowed"],
             _ => _language["TableDesignerInvalidDataType"]
         };
 

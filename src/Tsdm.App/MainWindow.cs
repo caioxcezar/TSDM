@@ -779,7 +779,7 @@ public sealed class MainWindow : Window
                 serverName,
                 databaseName,
                 TableDesignerModel.DefaultNewTableName(number));
-            var view = new TableDesignerView(language, model);
+            var view = new TableDesignerView(language, model, settings ?? app?.Settings);
             var designer = new Document
             {
                 Id = FormattableString.Invariant($"table-designer-{number}"),

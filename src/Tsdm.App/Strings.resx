@@ -7886,4 +7886,276 @@
     <value>Column name cannot exceed {0} characters.</value>
     <comment>Validation message when a column name exceeds SQL Server's 128-character limit (DLG-008 §5). {0} is the limit.</comment>
   </data>
+  <data name="TableDesignerColumnPropertiesTab" xml:space="preserve">
+    <value>Column Properties</value>
+    <comment>Caption of the Column Properties tab under the Table Designer column grid (DLG-008 §4).</comment>
+  </data>
+  <data name="TableDesignerSplitterName" xml:space="preserve">
+    <value>Column grid and Column Properties splitter</value>
+    <comment>Accessible name of the splitter between the Table Designer grid and Column Properties (DLG-008 §4).</comment>
+  </data>
+  <data name="TableDesignerCategoryGeneral" xml:space="preserve">
+    <value>(General)</value>
+    <comment>Column Properties category (DLG-008 §5). Keep the parentheses so it sorts first.</comment>
+  </data>
+  <data name="TableDesignerCategoryTableDesigner" xml:space="preserve">
+    <value>Table Designer</value>
+    <comment>Column Properties category (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Yes value in Table Designer Column Properties (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerNo" xml:space="preserve">
+    <value>No</value>
+    <comment>No value in Table Designer Column Properties (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerCollationDatabaseDefault" xml:space="preserve">
+    <value>&lt;database default&gt;</value>
+    <comment>Collation value meaning the database default collation (DLG-008 §4, §5).</comment>
+  </data>
+  <data name="TableDesignerIdentityNotAllowed" xml:space="preserve">
+    <value>Identity is not supported for data type '{0}'. Use an integer type or decimal/numeric with scale 0.</value>
+    <comment>Validation message in Table Designer (DLG-008 §5). {0} is the column data type.</comment>
+  </data>
+  <data name="TableDesignerInvalidIdentityValue" xml:space="preserve">
+    <value>Identity seed and increment must be whole numbers, and the increment cannot be 0.</value>
+    <comment>Validation message in Table Designer Column Properties (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerRowGuidNotAllowed" xml:space="preserve">
+    <value>RowGuid requires the uniqueidentifier data type.</value>
+    <comment>Validation message in Table Designer Column Properties (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyName" xml:space="preserve">
+    <value>(Name)</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyNameDescription" xml:space="preserve">
+    <value>The name of the column.</value>
+    <comment>Description pane text for the Table Designer Column Properties row '(Name)' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyAllowNulls" xml:space="preserve">
+    <value>Allow Nulls</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyAllowNullsDescription" xml:space="preserve">
+    <value>Whether the column accepts null values.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Allow Nulls' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyDataType" xml:space="preserve">
+    <value>Data Type</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyDataTypeDescription" xml:space="preserve">
+    <value>The data type of the column, without its size.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Data Type' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyDefaultValue" xml:space="preserve">
+    <value>Default Value or Binding</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyDefaultValueDescription" xml:space="preserve">
+    <value>The default value or expression used when no value is supplied, for example (getdate()) or ((0)).</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Default Value or Binding' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyLength" xml:space="preserve">
+    <value>Length</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyLengthDescription" xml:space="preserve">
+    <value>The maximum number of characters or bytes for character and binary types. MAX means up to 2 GB.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Length' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyPrecision" xml:space="preserve">
+    <value>Precision</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyPrecisionDescription" xml:space="preserve">
+    <value>The maximum total number of decimal digits for decimal and numeric types.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Precision' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyScale" xml:space="preserve">
+    <value>Scale</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyScaleDescription" xml:space="preserve">
+    <value>The number of digits to the right of the decimal point, or fractional-second digits for time types.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Scale' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyCollation" xml:space="preserve">
+    <value>Collation</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyCollationDescription" xml:space="preserve">
+    <value>The collation used for character data. &lt;database default&gt; uses the database collation.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Collation' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyComputedColumnSpecification" xml:space="preserve">
+    <value>Computed Column Specification</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyComputedColumnSpecificationDescription" xml:space="preserve">
+    <value>The formula that computes this column's value, and whether the value is stored.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Computed Column Specification' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyFormula" xml:space="preserve">
+    <value>(Formula)</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyFormulaDescription" xml:space="preserve">
+    <value>The expression that computes the column's value. A formula makes the data type read-only.</value>
+    <comment>Description pane text for the Table Designer Column Properties row '(Formula)' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsPersisted" xml:space="preserve">
+    <value>Is Persisted</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsPersistedDescription" xml:space="preserve">
+    <value>Whether the computed value is physically stored in the table.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Is Persisted' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyCondensedDataType" xml:space="preserve">
+    <value>Condensed Data Type</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyCondensedDataTypeDescription" xml:space="preserve">
+    <value>The data type with its size, for example nvarchar(50). Edits are parsed back into the type and size.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Condensed Data Type' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyDescription" xml:space="preserve">
+    <value>Description</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyDescriptionDescription" xml:space="preserve">
+    <value>Text describing the column, stored as the MS_Description extended property.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Description' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyDeterministic" xml:space="preserve">
+    <value>Deterministic</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyDeterministicDescription" xml:space="preserve">
+    <value>Whether the column always returns the same result for the same input.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Deterministic' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIndexable" xml:space="preserve">
+    <value>Indexable</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIndexableDescription" xml:space="preserve">
+    <value>Whether the column can be used as an index key.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Indexable' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsColumnSet" xml:space="preserve">
+    <value>Is Columnset</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsColumnSetDescription" xml:space="preserve">
+    <value>Whether the column is a column set for sparse columns.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Is Columnset' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertySize" xml:space="preserve">
+    <value>Size</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertySizeDescription" xml:space="preserve">
+    <value>The column's storage size in bytes. -1 means a large-value type.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Size' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIdentitySpecification" xml:space="preserve">
+    <value>Identity Specification</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIdentitySpecificationDescription" xml:space="preserve">
+    <value>Whether the column is an identity column, and its seed and increment.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Identity Specification' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsIdentity" xml:space="preserve">
+    <value>(Is Identity)</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsIdentityDescription" xml:space="preserve">
+    <value>Whether the column generates sequential values. Only one column per table can be an identity column.</value>
+    <comment>Description pane text for the Table Designer Column Properties row '(Is Identity)' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIdentityIncrement" xml:space="preserve">
+    <value>Identity Increment</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIdentityIncrementDescription" xml:space="preserve">
+    <value>The value added to the previous identity value for each new row. Blank means 1.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Identity Increment' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIdentitySeed" xml:space="preserve">
+    <value>Identity Seed</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIdentitySeedDescription" xml:space="preserve">
+    <value>The identity value of the first row. Blank means 1.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Identity Seed' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsSparse" xml:space="preserve">
+    <value>Is Sparse</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsSparseDescription" xml:space="preserve">
+    <value>Whether the column is optimized for storing null values.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Is Sparse' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyRowGuid" xml:space="preserve">
+    <value>RowGuid</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyRowGuidDescription" xml:space="preserve">
+    <value>Whether the column is the table's row GUID column. uniqueidentifier columns only.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'RowGuid' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyFullTextSpecification" xml:space="preserve">
+    <value>Full-text Specification</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyFullTextSpecificationDescription" xml:space="preserve">
+    <value>Whether the column is full-text indexed. Shown for reference; full-text editing is not supported.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Full-text Specification' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyHasNonSqlServerSubscriber" xml:space="preserve">
+    <value>Has Non-SQL Server Subscriber</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyHasNonSqlServerSubscriberDescription" xml:space="preserve">
+    <value>Whether the column is published to a non-SQL Server subscriber. Shown for reference.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Has Non-SQL Server Subscriber' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsDtsPublished" xml:space="preserve">
+    <value>Is DTS-published</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsDtsPublishedDescription" xml:space="preserve">
+    <value>Whether the column is published by a data transformation package. Shown for reference.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Is DTS-published' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsMergePublished" xml:space="preserve">
+    <value>Is Merge-published</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsMergePublishedDescription" xml:space="preserve">
+    <value>Whether the column is part of a merge publication. Shown for reference.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Is Merge-published' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsNotForReplication" xml:space="preserve">
+    <value>Is Not For Replication</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsNotForReplicationDescription" xml:space="preserve">
+    <value>Whether identity values are kept when replication agents insert rows. Shown for reference.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Is Not For Replication' (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsReplicated" xml:space="preserve">
+    <value>Is Replicated</value>
+    <comment>Column Properties label in Table Designer (DLG-008 §5).</comment>
+  </data>
+  <data name="TableDesignerPropertyIsReplicatedDescription" xml:space="preserve">
+    <value>Whether the column is replicated. Shown for reference.</value>
+    <comment>Description pane text for the Table Designer Column Properties row 'Is Replicated' (DLG-008 §5).</comment>
+  </data>
 </root>
