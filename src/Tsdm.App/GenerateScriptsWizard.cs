@@ -152,35 +152,45 @@ internal static class GenerateScriptsExecution
         }
 
         reporter.FinishList();
-        if (result.HasErrors)
-            return;
 
+        // DLG-009 §7 rule 8: with Continue scripting on Error, failed objects keep their Error
+        // rows and every other object is still delivered to the target.
         var (targetKey, deliver) = options.Target switch
         {
             GenerateScriptsTargetKind.NewQueryWindow => (
                 "GenerateScriptsActionSaveToNewQueryWindow",
                 openInQueryWindow is null
                     ? null
-                    : (Func<string, Task>)(text => openInQueryWindow(text, cancellationToken))),
-            GenerateScriptsTargetKind.Clipboard => ("GenerateScriptsActionSaveToClipboard", copyToClipboard),
-            _ => ("GenerateScriptsActionSaveToFile", (Func<string, Task>?)null)
+                    : (Func<Task>)(() => openInQueryWindow(result.ToScript(), cancellationToken))),
+            GenerateScriptsTargetKind.Clipboard => (
+                "GenerateScriptsActionSaveToClipboard",
+                (Func<Task>)(() => copyToClipboard(result.ToScript()))),
+            _ => (
+                "GenerateScriptsActionSaveToFile",
+                (Func<Task>)(() => GenerateScriptsFileTarget.WriteAsync(
+                    GenerateScriptsFileTarget.BuildFiles(result, options),
+                    options,
+                    cancellationToken: cancellationToken)))
         };
 
         string targetName = language[targetKey];
         progress.Report(new WizardProgress(ObjectsPercent, TargetActionId,
             new WizardAction(targetName, WizardActionStatus.InProgress)));
-        if (deliver is null)
+        cancellationToken.ThrowIfCancellationRequested();
+        try
         {
-            // File targets, per-object files and their encodings are delivered by D-37.
+            ArgumentNullException.ThrowIfNull(deliver);
+            await deliver();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // DLG-009 §4 Save Scripts: a failed delivery shows Error on its row.
             progress.Report(new WizardProgress(100, TargetActionId, new WizardAction(
                 targetName,
                 WizardActionStatus.Error,
-                [new OperationError(language["GenerateScriptsSaveToFilePending"])])));
+                [new OperationError(exception.Message)])));
             return;
         }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        await deliver(result.ToScript());
         progress.Report(new WizardProgress(100, TargetActionId, new WizardAction(targetName, WizardActionStatus.Success)));
     }
 

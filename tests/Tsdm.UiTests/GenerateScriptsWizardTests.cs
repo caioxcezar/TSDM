@@ -16,7 +16,7 @@ using Xunit;
 
 namespace Tsdm.UiTests;
 
-public class GenerateScriptsWizardTests
+public partial class GenerateScriptsWizardTests
 {
     [AvaloniaFact]
     public async Task DLG009_1_DatabaseTasksGenerateScriptsOpensWizardWithFiveSteps()
