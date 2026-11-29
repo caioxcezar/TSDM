@@ -179,7 +179,7 @@ public class TableDesignerIntegrationTests
 
             Assert.Equal(objectId, await Scalar(admin, "SELECT OBJECT_ID(N'dbo.Customers');", token));
             Assert.Equal("Ada", await Scalar(admin, "SELECT Name FROM dbo.Customers WHERE CustomerId = 4;", token));
-            Assert.Equal(512, await Scalar(admin, "SELECT COL_LENGTH(N'dbo.Customers', N'Email');", token));
+            Assert.Equal((short)512, await Scalar(admin, "SELECT COL_LENGTH(N'dbo.Customers', N'Email');", token));
             Assert.Equal(2, await Scalar(admin, """
                 SELECT COUNT(*) FROM sys.indexes
                 WHERE object_id = OBJECT_ID(N'dbo.Customers') AND name IN (N'CustomerKey', N'IX_Customers_Name');
@@ -232,7 +232,7 @@ public class TableDesignerIntegrationTests
             model.SetAllowNulls(2, true);
             await session.ExecuteInTransactionAsync(TableDesignerScript.PlanChanges(model).Batches, 30, token);
             Assert.Equal(7, await Scalar(admin, "SELECT CustomerId FROM dbo.Customers;", token));
-            Assert.Equal(4, await Scalar(admin, "SELECT COL_LENGTH(N'dbo.Customers', N'Flag');", token));
+            Assert.Equal((short)4, await Scalar(admin, "SELECT COL_LENGTH(N'dbo.Customers', N'Flag');", token));
         }
         finally
         {
@@ -276,7 +276,7 @@ public class TableDesignerIntegrationTests
             await session.ExecuteInTransactionAsync(plan.Batches, 30, token);
             model.CompleteSave(model.TableName);
             Assert.Empty(TableDesignerScript.PlanChanges(model).Batches);
-            Assert.Equal(200, await Scalar(admin, "SELECT COL_LENGTH(N'dbo.[Customer Table]', N'Customer Name');", token));
+            Assert.Equal((short)200, await Scalar(admin, "SELECT COL_LENGTH(N'dbo.[Customer Table]', N'Customer Name');", token));
             Assert.Null(await Scalar(admin, "SELECT COL_LENGTH(N'dbo.[Customer Table]', N'Obsolete');", token));
             Assert.Equal("Grace", await Scalar(admin, """
                 INSERT INTO dbo.[Customer Table](Id) VALUES (1);
