@@ -528,6 +528,55 @@ public class GenerateScriptsWizardTests
     }
 
     [AvaloniaFact]
+    public async Task D36_CaptureSaveScriptsScreenshotsWhenRequested()
+    {
+        var outputDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_D36_DIR");
+        if (string.IsNullOrWhiteSpace(outputDir))
+            return;
+
+        Directory.CreateDirectory(outputDir);
+        await CaptureThemeAsync(ThemeVariant.Light, Path.Combine(outputDir, "D-36-light.png"));
+        await CaptureThemeAsync(ThemeVariant.Dark, Path.Combine(outputDir, "D-36-dark.png"));
+
+        static async Task CaptureThemeAsync(ThemeVariant theme, string path)
+        {
+            using var env = new IsolatedSettingsEnv();
+            var (window, session, _) = CreateWindow();
+            window.CreateGenerateScriptsGenerator = (_, _) => new FakeGenerateScriptsGenerator();
+            window.RequestedThemeVariant = theme;
+            window.Show();
+            try
+            {
+                await ConnectAndSelectSalesAsync(window, session);
+                var wizard = await OpenGenerateScriptsWizardAsync(window);
+                wizard.RequestedThemeVariant = theme;
+                Click(Find<Button>(wizard, "WizardNext"));
+                Update(wizard);
+                Click(Find<Button>(wizard, "WizardNext"));
+                Update(wizard);
+                Find<RadioButton>(wizard, "GenerateScriptsTargetNewQueryWindow").IsChecked = true;
+                Update(wizard);
+                Click(Find<Button>(wizard, "WizardNext"));
+                Update(wizard);
+                Click(Find<Button>(wizard, "WizardNext"));
+                await WaitUntilAsync(wizard, () => window.GetVisualDescendants().OfType<QueryDocumentView>().Any());
+                Update(wizard);
+
+                var width = (int)Math.Ceiling(wizard.Bounds.Width > 0 ? wizard.Bounds.Width : wizard.Width);
+                var height = (int)Math.Ceiling(wizard.Bounds.Height > 0 ? wizard.Bounds.Height : wizard.Height);
+                using var bitmap = new RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
+                bitmap.Render(wizard);
+                bitmap.Save(path, new PngBitmapEncoderOptions());
+                wizard.Close();
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task D35_CaptureSetOptionsAndAdvancedScreenshotsWhenRequested()
     {
         var outputDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_D35_DIR");
@@ -677,6 +726,97 @@ public class GenerateScriptsWizardTests
         return sales;
     }
 
+    [AvaloniaFact]
+    public async Task DLG009_7_SummaryListsSourceTargetAndObjectsAndNextStartsGeneration()
+    {
+        using var env = new IsolatedSettingsEnv();
+        var (window, session, _) = CreateWindow();
+        var generator = new FakeGenerateScriptsGenerator();
+        window.CreateGenerateScriptsGenerator = (_, _) => generator;
+        window.Show();
+        try
+        {
+            await ConnectAndSelectSalesAsync(window, session);
+            var wizard = await OpenGenerateScriptsWizardAsync(window);
+            Click(Find<Button>(wizard, "WizardNext"));
+            Update(wizard);
+
+            // Choose two tables and a procedure.
+            var tree = Find<TreeView>(wizard, "GenerateScriptsObjectTree");
+            await WaitUntilAsync(wizard, () => tree.Items.Count == 3);
+            Find<RadioButton>(wizard, "GenerateScriptsSpecificObjects").IsChecked = true;
+            Update(wizard);
+            foreach (var (category, names) in new[]
+            {
+                ("GenerateScriptsCategory_Tables", new[] { "dbo.Customers", "dbo.Orders" }),
+                ("GenerateScriptsCategory_StoredProcedures", new[] { "dbo.uspGetOrders" })
+            })
+            {
+                var categoryItem = Assert.Single(tree.Items.OfType<TreeViewItem>(), i => i.Name == category);
+                categoryItem.IsExpanded = true;
+                await WaitUntilAsync(wizard, () =>
+                    categoryItem.Items.OfType<TreeViewItem>().Any(i => i.Name == $"GenerateScriptsObject_{names[0]}"));
+                foreach (var name in names)
+                {
+                    var item = Assert.Single(categoryItem.Items.OfType<TreeViewItem>(), i => i.Name == $"GenerateScriptsObject_{name}");
+                    ClickCheckBox(wizard, Assert.IsAssignableFrom<CheckBox>(item.Header));
+                }
+            }
+            Update(wizard);
+            Click(Find<Button>(wizard, "WizardNext"));
+            Update(wizard);
+
+            Find<RadioButton>(wizard, "GenerateScriptsTargetNewQueryWindow").IsChecked = true;
+            Update(wizard);
+            Click(Find<Button>(wizard, "WizardNext"));
+            Update(wizard);
+            AssertCurrentStep(wizard, "Summary");
+
+            // Summary lists the source database, the target and the selected objects.
+            var summaryTree = Find<TreeView>(wizard, "GenerateScriptsSummaryTree");
+            var rootItems = summaryTree.Items.OfType<TreeViewItem>().ToArray();
+            var sourceRows = rootItems[0].Items.OfType<TreeViewItem>().Select(i => i.Header?.ToString() ?? string.Empty).ToArray();
+            Assert.Contains("Database: Sales", sourceRows);
+            var selectedObjects = Assert.Single(sourceRows, r => r.StartsWith("Selected Objects:", StringComparison.Ordinal));
+            Assert.Contains("dbo.Customers", selectedObjects, StringComparison.Ordinal);
+            Assert.Contains("dbo.Orders", selectedObjects, StringComparison.Ordinal);
+            Assert.Contains("dbo.uspGetOrders", selectedObjects, StringComparison.Ordinal);
+            var targetRows = rootItems[1].Items.OfType<TreeViewItem>().Select(i => i.Header?.ToString() ?? string.Empty).ToArray();
+            Assert.Contains("Destination: Save to new query window", targetRows);
+            Assert.Null(generator.Selection);
+
+            // Next from Summary starts generation and moves to Save Scripts.
+            Click(Find<Button>(wizard, "WizardNext"));
+            await WaitUntilAsync(wizard, () => window.GetVisualDescendants().OfType<QueryDocumentView>().Any());
+            Update(wizard);
+            AssertCurrentStep(wizard, "Save Scripts");
+            Assert.False(Find<Button>(wizard, "WizardNext").IsEnabled);
+            Assert.False(Find<Button>(wizard, "WizardPrevious").IsEnabled);
+
+            Assert.NotNull(generator.Selection);
+            Assert.Equal("Sales", generator.Selection!.DatabaseName);
+            Assert.Equal(GenerateScriptsSelectionMode.SpecificObjects, generator.Selection.Mode);
+            Assert.Equal(
+                ["dbo.Customers", "dbo.Orders", "dbo.uspGetOrders"],
+                generator.Selection.CheckedObjects.Select(o => o.DisplayName).Order(StringComparer.Ordinal).ToArray());
+            Assert.Equal(GenerateScriptsTargetKind.NewQueryWindow, generator.Options!.Target);
+
+            var texts = wizard.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text ?? string.Empty).ToArray();
+            Assert.Contains("Getting the list of objects from 'Sales'.", texts);
+            Assert.Contains("Preparing dbo.Customers", texts);
+            Assert.Contains("Preparing dbo.Orders", texts);
+            Assert.Contains("Preparing dbo.uspGetOrders", texts);
+            Assert.Contains("Save to new query window", texts);
+
+            var query = Assert.Single(window.GetVisualDescendants().OfType<QueryDocumentView>());
+            Assert.Equal(generator.Result.ToScript(), query.Editor.Text.ReplaceLineEndings("\n"));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static async Task<WizardWindow> OpenGenerateScriptsWizardAsync(MainWindow window)
     {
         var command = window.Commands["GenerateScripts"];
@@ -793,6 +933,59 @@ public class GenerateScriptsWizardTests
             });
     }
 
+    private sealed class FakeGenerateScriptsGenerator : IGenerateScriptsGenerator
+    {
+        public GenerateScriptsSelectionSnapshot? Selection { get; private set; }
+
+        public GenerateScriptsOptionsSnapshot? Options { get; private set; }
+
+        public GenerateScriptsGenerationResult Result { get; } = new("Sales",
+        [
+            new(GenerateScriptsUnitKind.DatabaseContext, "Database", null, "Sales", ["USE [Sales]"]),
+            new(GenerateScriptsUnitKind.Object, "Table", "dbo", "Customers", ["CREATE TABLE [dbo].[Customers] ([CustomerId] int NOT NULL)"]),
+            new(GenerateScriptsUnitKind.Object, "Table", "dbo", "Orders", ["CREATE TABLE [dbo].[Orders] ([OrderId] int NOT NULL)"]),
+            new(GenerateScriptsUnitKind.Object, "StoredProcedure", "dbo", "uspGetOrders", ["CREATE PROCEDURE [dbo].[uspGetOrders] AS SELECT 1"])
+        ]);
+
+        public Task<GenerateScriptsGenerationResult> GenerateAsync(
+            GenerateScriptsSelectionSnapshot selection,
+            GenerateScriptsOptionsSnapshot options,
+            IProgress<GenerateScriptsGenerationProgress>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            Selection = selection;
+            Options = options;
+            progress?.Report(new(GenerateScriptsGenerationStage.GettingObjectList, 0, 0, selection.DatabaseName, null));
+            var objects = Result.Units.Where(u => u.Kind != GenerateScriptsUnitKind.DatabaseContext).ToArray();
+            for (int i = 0; i < objects.Length; i++)
+            {
+                progress?.Report(new(GenerateScriptsGenerationStage.PreparingObject, i, objects.Length, objects[i].DisplayName, null));
+                progress?.Report(new(GenerateScriptsGenerationStage.PreparingObject, i, objects.Length, objects[i].DisplayName, objects[i]));
+            }
+            return Task.FromResult(Result);
+        }
+    }
+
+    private sealed class FakeQuerySession : IQuerySession
+    {
+        public string Server => "srv01";
+        public string Login => "sa";
+        public int Spid => 57;
+        public string Database => "master";
+
+        public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IQuerySession>(new FakeQuerySession());
+
+        public Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
+            CancellationToken cancellationToken = default)
+        {
+            receive(new BatchEvent.BatchEnd(true));
+            return Task.FromResult(new BatchResult(BatchOutcome.Succeeded, true));
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     private sealed class FakeServerSession : IServerSession
     {
         private static readonly DatabaseCatalogEntry[] Catalog =
@@ -819,10 +1012,10 @@ public class GenerateScriptsWizardTests
         }
 
         public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            Task.FromResult<IQuerySession>(new FakeQuerySession());
 
         public Task<IQuerySession> OpenQuerySessionAsync(string databaseName, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            Task.FromResult<IQuerySession>(new FakeQuerySession());
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
@@ -29,7 +30,10 @@ internal static class GenerateScriptsWizard
         string serverName,
         string databaseName,
         IGenerateScriptsObjectCatalog catalog,
-        ServerFacts? serverFacts = null)
+        ServerFacts? serverFacts = null,
+        IGenerateScriptsGenerator? generator = null,
+        Func<string, CancellationToken, Task>? openInQueryWindow = null,
+        Func<string, Task>? copyToClipboard = null)
     {
         ArgumentNullException.ThrowIfNull(language);
         ArgumentNullException.ThrowIfNull(settings);
@@ -79,14 +83,16 @@ internal static class GenerateScriptsWizard
             title: language["GenerateScriptsTitle"],
             pages: pages,
             executionTitle: language["GenerateScriptsStepSaveScripts"],
-            execute: (progress, _) =>
-            {
-                progress.Report(new WizardProgress(
-                    100,
-                    "generate-scripts-placeholder",
-                    new WizardAction(language["GenerateScriptsSaveScriptsPlaceholder"], WizardActionStatus.Success)));
-                return Task.CompletedTask;
-            },
+            // DLG-009 §7 rule 4: Next from Summary starts generation on the Save Scripts page.
+            execute: (progress, token) => GenerateScriptsExecution.RunAsync(
+                language,
+                generator,
+                model.CreateSnapshot(),
+                optionsModel.CreateSnapshot(),
+                openInQueryWindow,
+                copyToClipboard ?? (Func<string, Task>)(text => wizard!.Clipboard?.SetTextAsync(text) ?? Task.CompletedTask),
+                progress,
+                token),
             executionHelp: HelpUri,
             initialStep: skipIntroduction ? 1 : 0)
         {
@@ -102,6 +108,144 @@ internal static class GenerateScriptsWizard
         optionsModel.OptionsChanged += (_, _) => wizard.RefreshValidation();
         wizard.Closed += (_, _) => chooseObjectsPage.CancelPendingLoads();
         return wizard;
+    }
+}
+
+/// <summary>Runs Generate Scripts generation and delivers the script on the Save Scripts page
+/// (DLG-009 §4 Save Scripts, §7 rules 4–10).</summary>
+internal static class GenerateScriptsExecution
+{
+    private const string ListActionId = "generate-scripts-list";
+    private const string TargetActionId = "generate-scripts-target";
+    private const int ListPercent = 5;
+    private const int ObjectsPercent = 90;
+
+    public static async Task RunAsync(
+        Localizer language,
+        IGenerateScriptsGenerator? generator,
+        GenerateScriptsSelectionSnapshot selection,
+        GenerateScriptsOptionsSnapshot options,
+        Func<string, CancellationToken, Task>? openInQueryWindow,
+        Func<string, Task> copyToClipboard,
+        IProgress<WizardProgress> progress,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(generator);
+
+        string listName = string.Format(
+            CultureInfo.CurrentCulture,
+            language["GenerateScriptsActionGettingObjects"],
+            selection.DatabaseName);
+        progress.Report(new WizardProgress(0, ListActionId, new WizardAction(listName, WizardActionStatus.InProgress)));
+
+        var reporter = new GenerationReporter(language, progress, listName);
+        GenerateScriptsGenerationResult result;
+        try
+        {
+            result = await generator.GenerateAsync(selection, options, reporter, cancellationToken);
+        }
+        catch (GenerateScriptsException exception)
+        {
+            // DLG-009 §7 rule 8: the run stops at the first failing object, which shows Error.
+            reporter.Fail(exception);
+            return;
+        }
+
+        reporter.FinishList();
+        if (result.HasErrors)
+            return;
+
+        var (targetKey, deliver) = options.Target switch
+        {
+            GenerateScriptsTargetKind.NewQueryWindow => (
+                "GenerateScriptsActionSaveToNewQueryWindow",
+                openInQueryWindow is null
+                    ? null
+                    : (Func<string, Task>)(text => openInQueryWindow(text, cancellationToken))),
+            GenerateScriptsTargetKind.Clipboard => ("GenerateScriptsActionSaveToClipboard", copyToClipboard),
+            _ => ("GenerateScriptsActionSaveToFile", (Func<string, Task>?)null)
+        };
+
+        string targetName = language[targetKey];
+        progress.Report(new WizardProgress(ObjectsPercent, TargetActionId,
+            new WizardAction(targetName, WizardActionStatus.InProgress)));
+        if (deliver is null)
+        {
+            // File targets, per-object files and their encodings are delivered by D-37.
+            progress.Report(new WizardProgress(100, TargetActionId, new WizardAction(
+                targetName,
+                WizardActionStatus.Error,
+                [new OperationError(language["GenerateScriptsSaveToFilePending"])])));
+            return;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        await deliver(result.ToScript());
+        progress.Report(new WizardProgress(100, TargetActionId, new WizardAction(targetName, WizardActionStatus.Success)));
+    }
+
+    /// <summary>Maps generation progress to Save Scripts rows: one Getting the list row, then one
+    /// Preparing row per object (DLG-009 §4).</summary>
+    private sealed class GenerationReporter(Localizer language, IProgress<WizardProgress> progress, string listName)
+        : IProgress<GenerateScriptsGenerationProgress>
+    {
+        private int _currentIndex = -1;
+        private int _total;
+        private string? _currentName;
+        private bool _listDone;
+
+        public void Report(GenerateScriptsGenerationProgress value)
+        {
+            if (value.Stage != GenerateScriptsGenerationStage.PreparingObject)
+                return;
+
+            FinishList();
+            _currentIndex = value.Index;
+            _total = value.Total;
+            _currentName = value.DisplayName;
+            var unit = value.Unit;
+            var status = unit is null
+                ? WizardActionStatus.InProgress
+                : unit.Failed ? WizardActionStatus.Error : WizardActionStatus.Success;
+            IReadOnlyList<OperationError>? errors = unit?.Error is { } error ? [new OperationError(error)] : null;
+            progress.Report(new WizardProgress(
+                Percent(unit is null ? value.Index : value.Index + 1),
+                ObjectActionId(value.Index),
+                new WizardAction(PreparingName(value.DisplayName), status, errors)));
+        }
+
+        public void FinishList()
+        {
+            if (_listDone)
+                return;
+            _listDone = true;
+            progress.Report(new WizardProgress(ListPercent, ListActionId,
+                new WizardAction(listName, WizardActionStatus.Success)));
+        }
+
+        public void Fail(GenerateScriptsException exception)
+        {
+            var errors = new[] { new OperationError(exception.Message) };
+            if (_currentIndex < 0)
+            {
+                progress.Report(new WizardProgress(100, ListActionId,
+                    new WizardAction(listName, WizardActionStatus.Error, errors)));
+                return;
+            }
+            progress.Report(new WizardProgress(
+                Percent(_currentIndex + 1),
+                ObjectActionId(_currentIndex),
+                new WizardAction(PreparingName(_currentName ?? exception.ObjectName), WizardActionStatus.Error, errors)));
+        }
+
+        private int Percent(int done) =>
+            _total <= 0 ? ListPercent : ListPercent + (ObjectsPercent - ListPercent) * done / _total;
+
+        private static string ObjectActionId(int index) =>
+            string.Create(CultureInfo.InvariantCulture, $"generate-scripts-object-{index}");
+
+        private string PreparingName(string? displayName) =>
+            string.Format(CultureInfo.CurrentCulture, language["GenerateScriptsActionPreparing"], displayName);
     }
 }
 
