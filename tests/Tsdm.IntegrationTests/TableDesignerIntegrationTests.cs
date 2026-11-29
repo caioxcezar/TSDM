@@ -175,7 +175,7 @@ public class TableDesignerIntegrationTests
             var plan = TableDesignerScript.PlanChanges(model);
             Assert.False(plan.RequiresRecreation);
             Assert.Equal("ALTER TABLE dbo.Customers ADD Email nvarchar(256) NULL\n", Assert.Single(plan.Batches));
-            await session.ExecuteInTransactionAsync(plan.Batches, 30, token);
+            await session.SaveChangesAsync(model.SchemaName, model.TableName, plan.Batches, 30, token);
 
             Assert.Equal(objectId, await Scalar(admin, "SELECT OBJECT_ID(N'dbo.Customers');", token));
             Assert.Equal("Ada", await Scalar(admin, "SELECT Name FROM dbo.Customers WHERE CustomerId = 4;", token));
@@ -184,6 +184,70 @@ public class TableDesignerIntegrationTests
                 SELECT COUNT(*) FROM sys.indexes
                 WHERE object_id = OBJECT_ID(N'dbo.Customers') AND name IN (N'CustomerKey', N'IX_Customers_Name');
                 """, token));
+        }
+        finally
+        {
+            await DropDatabase(admin, dbName);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417, false)]
+    [InlineData(15417, true)]
+    [InlineData(15422, false)]
+    [InlineData(15422, true)]
+    [InlineData(15425, false)]
+    [InlineData(15425, true)]
+    public async Task DLG008_8_AppendWithDefaultCanBeSavedAndItsDefaultRemovedInTheNextSave(int port, bool rename)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenScriptingConnectionAsync(token);
+        var dbName = $"tsdm_d29_{Guid.NewGuid():N}";
+        await Execute(admin, $"CREATE DATABASE [{dbName}];", token);
+        try
+        {
+            await admin.ChangeDatabaseAsync(dbName, token);
+            await Execute(admin, """
+                CREATE TABLE dbo.Customers (Name int NULL CONSTRAINT DF_Customers_Name DEFAULT (7));
+                """, token);
+            await using var session = await explorer.OpenTableDesignerSessionAsync(dbName, token);
+            var table = Assert.IsType<TableDesignerTable>(await session.LoadTableAsync("dbo", "Customers", token));
+            var model = TableDesignerModel.OpenExisting("srv", dbName, "dbo", "Customers", table);
+
+            var columnName = rename ? "Name" : new string('N', 120);
+            if (rename)
+                Assert.True(model.CommitColumnName(0, "FullName").Succeeded);
+            Assert.True(model.CommitColumnName(1, columnName).Succeeded);
+            Assert.True(model.CommitDataType(1, "int").Succeeded);
+            Assert.True(model.SetDefaultValue(1, "(0)").Succeeded);
+
+            var plan = TableDesignerScript.PlanChanges(model);
+            Assert.False(plan.RequiresRecreation);
+            Assert.Equal(rename ? 2 : 1, plan.Batches.Count);
+            Assert.Equal($"ALTER TABLE dbo.Customers ADD {columnName} int NULL DEFAULT (0)\n", plan.Batches[^1]);
+            var defaults = await session.SaveChangesAsync(model.SchemaName, model.TableName, plan.Batches, 30, token);
+            model.CompleteSave(model.TableName, defaults);
+            Assert.False(model.IsModified);
+
+            var saved = Assert.IsType<TableDesignerTable>(await session.LoadTableAsync("dbo", "Customers", token));
+            var actualConstraint = Assert.IsType<string>(saved.Columns[1].DefaultConstraint);
+            Assert.Equal(actualConstraint, defaults[columnName]);
+            Assert.Equal("DF_Customers_Name", saved.Columns[0].DefaultConstraint);
+            Assert.Equal(0, await Scalar(admin, $"""
+                INSERT INTO dbo.Customers DEFAULT VALUES;
+                SELECT [{columnName}] FROM dbo.Customers;
+                """, token));
+
+            Assert.True(model.SetDefaultValue(1, "").Succeeded);
+            plan = TableDesignerScript.PlanChanges(model);
+            Assert.Equal($"ALTER TABLE dbo.Customers DROP CONSTRAINT {TableDesignerScript.Identifier(actualConstraint)}\n",
+                Assert.Single(plan.Batches));
+            defaults = await session.SaveChangesAsync(model.SchemaName, model.TableName, plan.Batches, 30, token);
+            model.CompleteSave(model.TableName, defaults);
+            saved = Assert.IsType<TableDesignerTable>(await session.LoadTableAsync("dbo", "Customers", token));
+            Assert.Equal("DF_Customers_Name", saved.Columns[0].DefaultConstraint);
+            Assert.Null(saved.Columns[1].DefaultConstraint);
         }
         finally
         {
@@ -221,7 +285,7 @@ public class TableDesignerIntegrationTests
             var plan = TableDesignerScript.PlanChanges(model);
 
             var failure = await Assert.ThrowsAsync<TableDesignerBatchException>(
-                () => session.ExecuteInTransactionAsync(plan.Batches, 30, token));
+                () => session.SaveChangesAsync(model.SchemaName, model.TableName, plan.Batches, 30, token));
             Assert.Equal(2, failure.BatchIndex);
             Assert.IsType<SqlException>(failure.InnerException);
             Assert.Equal(7, await Scalar(admin, "SELECT Id FROM dbo.Customers;", token));
@@ -230,7 +294,7 @@ public class TableDesignerIntegrationTests
             Assert.Null(await Scalar(admin, "SELECT COL_LENGTH(N'dbo.Customers', N'Flag');", token));
 
             model.SetAllowNulls(2, true);
-            await session.ExecuteInTransactionAsync(TableDesignerScript.PlanChanges(model).Batches, 30, token);
+            await session.SaveChangesAsync(model.SchemaName, model.TableName, TableDesignerScript.PlanChanges(model).Batches, 30, token);
             Assert.Equal(7, await Scalar(admin, "SELECT CustomerId FROM dbo.Customers;", token));
             Assert.Equal((short)4, await Scalar(admin, "SELECT COL_LENGTH(N'dbo.Customers', N'Flag');", token));
         }
@@ -273,8 +337,8 @@ public class TableDesignerIntegrationTests
 
             var plan = TableDesignerScript.PlanChanges(model);
             Assert.False(plan.RequiresRecreation);
-            await session.ExecuteInTransactionAsync(plan.Batches, 30, token);
-            model.CompleteSave(model.TableName);
+            var defaults = await session.SaveChangesAsync(model.SchemaName, model.TableName, plan.Batches, 30, token);
+            model.CompleteSave(model.TableName, defaults);
             Assert.Empty(TableDesignerScript.PlanChanges(model).Batches);
             Assert.Equal((short)200, await Scalar(admin, "SELECT COL_LENGTH(N'dbo.[Customer Table]', N'Customer Name');", token));
             Assert.Null(await Scalar(admin, "SELECT COL_LENGTH(N'dbo.[Customer Table]', N'Obsolete');", token));
@@ -290,7 +354,7 @@ public class TableDesignerIntegrationTests
             model.SetDefaultValue(1, "");
             model.TogglePrimaryKey();
             plan = TableDesignerScript.PlanChanges(model);
-            await session.ExecuteInTransactionAsync(plan.Batches, 30, token);
+            await session.SaveChangesAsync(model.SchemaName, model.TableName, plan.Batches, 30, token);
             saved = Assert.IsType<TableDesignerTable>(await session.LoadTableAsync("dbo", "Customer Table", token));
             Assert.Null(saved.PrimaryKeyName);
             Assert.Null(saved.Columns[1].DefaultConstraint);

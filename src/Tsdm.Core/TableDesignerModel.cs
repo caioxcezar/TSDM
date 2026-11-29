@@ -646,12 +646,12 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
 
     /// <summary>Applies a successful save: the table takes <paramref name="tableName"/>, becomes an existing table
     /// and is no longer modified (DLG-008 §7 New table 4, §11 #7).</summary>
-    public void CompleteSave(string tableName)
+    public void CompleteSave(string tableName, IReadOnlyDictionary<string, string>? defaultConstraints = null)
     {
         if (IsNewTable)
             TableName = tableName;
         Baseline ??= new TableDesignerBaseline(this);
-        Baseline.AcceptChanges();
+        Baseline.AcceptChanges(defaultConstraints);
         IsNewTable = false;
         IsModified = false;
     }

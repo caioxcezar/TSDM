@@ -49,7 +49,7 @@ internal sealed class TableDesignerBaseline(TableDesignerModel model)
         _keyColumns = model.PrimaryKeyColumns.ToHashSet();
     }
 
-    internal void AcceptChanges()
+    internal void AcceptChanges(IReadOnlyDictionary<string, string>? defaultConstraints)
     {
         if (PrimaryKeyChanged)
         {
@@ -66,8 +66,13 @@ internal sealed class TableDesignerBaseline(TableDesignerModel model)
         {
             Columns.TryGetValue(row, out var original);
             var sameDefault = original?.DefaultValue == row.DefaultValue;
-            var constraint = sameDefault ? original?.DefaultConstraint
-                : row.DefaultValue.Length == 0 ? null : TableDesignerScript.DefaultConstraintName(model.TableName, row.ColumnName);
+            var constraint = defaultConstraints?.GetValueOrDefault(row.ColumnName);
+            if (defaultConstraints is null)
+            {
+                constraint = sameDefault ? original?.DefaultConstraint
+                    : model.IsNewTable && row.DefaultValue.Length > 0
+                        ? TableDesignerScript.DefaultConstraintName(model.TableName, row.ColumnName) : null;
+            }
             Columns[row] = new(row.ColumnName, row.DataType, row.AllowNulls, row.DefaultValue, constraint,
                 row.Collation, row.ComputedFormula, row.IsPersisted, row.Description, row.IsIdentity,
                 row.IdentitySeed, row.IdentityIncrement, row.IsSparse, row.IsRowGuid,

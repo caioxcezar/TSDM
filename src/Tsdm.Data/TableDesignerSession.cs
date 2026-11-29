@@ -125,6 +125,23 @@ public sealed class SqlTableDesignerSession(SqlConnection connection) : ITableDe
         int? commandTimeoutSeconds,
         CancellationToken cancellationToken = default)
     {
+        await ExecuteInTransactionAsync(batches, commandTimeoutSeconds, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<IReadOnlyDictionary<string, string>> SaveChangesAsync(
+        string schemaName,
+        string tableName,
+        IReadOnlyList<string> batches,
+        int? commandTimeoutSeconds,
+        CancellationToken cancellationToken = default) =>
+        ExecuteInTransactionAsync(batches, commandTimeoutSeconds, (schemaName, tableName), cancellationToken);
+
+    private async Task<IReadOnlyDictionary<string, string>> ExecuteInTransactionAsync(
+        IReadOnlyList<string> batches,
+        int? commandTimeoutSeconds,
+        (string Schema, string Table)? changedTable,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(batches);
         await using var transaction = (SqlTransaction)await _connection.BeginTransactionAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -147,7 +164,29 @@ public sealed class SqlTableDesignerSession(SqlConnection connection) : ITableDe
                 }
             }
 
+            var defaults = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (changedTable is { } table)
+            {
+                await using var command = _connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = """
+                    SELECT c.name, dc.name
+                    FROM sys.columns AS c
+                    JOIN sys.default_constraints AS dc ON dc.object_id = c.default_object_id
+                    WHERE c.object_id = OBJECT_ID(QUOTENAME(@schema) + N'.' + QUOTENAME(@table));
+                    """;
+                command.Parameters.Add("@schema", SqlDbType.NVarChar, 128).Value = table.Schema;
+                command.Parameters.Add("@table", SqlDbType.NVarChar, 128).Value = table.Table;
+                if (commandTimeoutSeconds is { } timeout)
+                    command.CommandTimeout = timeout;
+
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    defaults.Add(reader.GetString(0), reader.GetString(1));
+            }
+
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return defaults;
         }
         catch
         {

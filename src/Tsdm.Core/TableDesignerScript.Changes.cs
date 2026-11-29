@@ -55,15 +55,12 @@ public static partial class TableDesignerScript
             if (!original.IsRowGuid && row.IsRowGuid)
                 batches.Add($"ALTER TABLE {table} ALTER COLUMN {column} ADD ROWGUIDCOL\n");
             if (original.DefaultValue != row.DefaultValue && row.DefaultValue.Length > 0)
-            {
-                var constraint = Identifier(DefaultConstraintName(model.TableName, row.ColumnName));
-                batches.Add($"ALTER TABLE {table} ADD CONSTRAINT {constraint} DEFAULT {row.DefaultValue} FOR {column}\n");
-            }
+                batches.Add($"ALTER TABLE {table} ADD DEFAULT {row.DefaultValue} FOR {column}\n");
         }
 
         var appended = draft.Skip(retained.Length).ToArray();
         foreach (var row in appended)
-            batches.Add($"ALTER TABLE {table} ADD {ColumnDefinition(row, model.TableName)}\n");
+            batches.Add($"ALTER TABLE {table} ADD {ColumnDefinitionWithDefault(row, defaultConstraint: null)}\n");
 
         if (baseline.PrimaryKeyChanged && AddPrimaryKey(model) is { } newKey)
             batches.Add(newKey);

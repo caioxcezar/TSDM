@@ -148,14 +148,19 @@ internal sealed class TableDesignerDocument
                 batches = plan.Batches;
             }
 
+            IReadOnlyDictionary<string, string>? defaultConstraints = null;
             if (batches.Count > 0)
             {
                 if (_openSession == null)
                     throw new NotSupportedException(_language["NewQueryConnectError"]);
                 await using var session = await _openSession(_model.DatabaseName, CancellationToken.None);
-                await session.ExecuteInTransactionAsync(batches, TableDesignerSaveOptions.CommandTimeoutSeconds(_settings));
+                var timeout = TableDesignerSaveOptions.CommandTimeoutSeconds(_settings);
+                if (creating)
+                    await session.ExecuteInTransactionAsync(batches, timeout);
+                else
+                    defaultConstraints = await session.SaveChangesAsync(_model.SchemaName, name, batches, timeout);
             }
-            _model.CompleteSave(name);
+            _model.CompleteSave(name, defaultConstraints);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

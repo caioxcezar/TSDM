@@ -211,13 +211,19 @@ public partial class TableDesignerTests
         }
 
         public Task ExecuteInTransactionAsync(IReadOnlyList<string> batches, int? commandTimeoutSeconds,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<string, string>> SaveChangesAsync(
+            string schemaName, string tableName, IReadOnlyList<string> batches, int? commandTimeoutSeconds,
             CancellationToken cancellationToken = default)
         {
+            Assert.Equal("dbo", schemaName);
+            Assert.Equal("Customers", tableName);
             Batches = batches;
             Timeout = commandTimeoutSeconds;
             if (Fail)
                 throw new TableDesignerBatchException(1, new InvalidOperationException("The new column cannot contain nulls."));
-            return Task.CompletedTask;
+            return Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

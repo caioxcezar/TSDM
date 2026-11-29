@@ -181,7 +181,8 @@ and set the primary key?` (Yes/No) †. The constraint is named `PK_<table>` and
    primary key. Existing indexes and other constraints are left in place by the in-place save.
    Editing relationships, indexes and check constraints belongs to their respective sub-dialogs.
 2. Edits are collected in memory. Save computes the change from the loaded or last saved schema
-   and applies it to the table in its database.
+   and applies it to the table in its database. SQL Server names default constraints added by
+   an in-place save, and TSDM records those names in the saved baseline for later edits.
 
 ### Save and change script
 1. On Save TSDM computes the difference and generates a change script.

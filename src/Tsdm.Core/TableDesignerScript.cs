@@ -26,7 +26,11 @@ public static partial class TableDesignerScript
     {
         ArgumentNullException.ThrowIfNull(column);
         ArgumentException.ThrowIfNullOrWhiteSpace(tableName);
+        return ColumnDefinitionWithDefault(column, DefaultConstraintName(tableName, column.ColumnName));
+    }
 
+    private static string ColumnDefinitionWithDefault(TableDesignerColumn column, string? defaultConstraint)
+    {
         var sb = new StringBuilder(Identifier(column.ColumnName));
         if (column.IsComputed)
         {
@@ -50,8 +54,9 @@ public static partial class TableDesignerScript
             sb.Append(" ROWGUIDCOL");
         if (column.DefaultValue.Length > 0)
         {
-            sb.Append(" CONSTRAINT ").Append(Identifier(DefaultConstraintName(tableName, column.ColumnName)))
-                .Append(" DEFAULT ").Append(column.DefaultValue);
+            if (defaultConstraint is not null)
+                sb.Append(" CONSTRAINT ").Append(Identifier(defaultConstraint));
+            sb.Append(" DEFAULT ").Append(column.DefaultValue);
         }
 
         return sb.ToString();

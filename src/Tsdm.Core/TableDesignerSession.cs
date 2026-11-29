@@ -16,6 +16,15 @@ public interface ITableDesignerSession : IAsyncDisposable
         IReadOnlyList<string> batches,
         int? commandTimeoutSeconds,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Applies an in-place save and returns the resulting default constraint names by column.
+    /// Reads the names before committing so that a metadata read failure also rolls back the changes.</summary>
+    Task<IReadOnlyDictionary<string, string>> SaveChangesAsync(
+        string schemaName,
+        string tableName,
+        IReadOnlyList<string> batches,
+        int? commandTimeoutSeconds,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>Reports the first failed statement after rolling back the designer transaction.</summary>
