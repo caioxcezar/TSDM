@@ -65,13 +65,19 @@ public static partial class TableDesignerScript
         if (baseline.PrimaryKeyChanged && AddPrimaryKey(model) is { } newKey)
             batches.Add(newKey);
 
+        AddDescriptionChanges(model, draft, baseline, batches);
+        return new(batches);
+    }
+
+    private static void AddDescriptionChanges(TableDesignerModel model, IEnumerable<TableDesignerColumn> draft,
+        TableDesignerBaseline baseline, List<string> batches)
+    {
         foreach (var row in draft)
         {
             baseline.Columns.TryGetValue(row, out var original);
             if ((original?.Description ?? string.Empty) != row.Description)
                 batches.Add(ChangeColumnDescription(model, row, original?.HasDescription == true));
         }
-        return new(batches);
     }
 
     private static bool NeedsRecreation(TableDesignerColumn row, TableDesignerColumnDefinition original) =>
@@ -89,18 +95,24 @@ public static partial class TableDesignerScript
     }
 
     private static void AddRenames(TableDesignerModel model, TableDesignerColumn[] retained,
-        TableDesignerBaseline baseline, List<string> batches)
+        TableDesignerBaseline baseline, List<string> batches) =>
+        AddRenames(model, retained.Select(row => (baseline.Columns[row].Name, row.ColumnName)).ToArray(),
+            retained.Select(row => baseline.Columns[row].Name), batches);
+
+    /// <summary>Renames columns from their current to their final names, going through temporary names when a
+    /// final name is still taken by another current column.</summary>
+    private static void AddRenames(TableDesignerModel model, (string OldName, string NewName)[] columns,
+        IEnumerable<string> currentNames, List<string> batches)
     {
-        var originalNames = retained.Select(row => baseline.Columns[row].Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var renames = retained.Select(row => (OldName: baseline.Columns[row].Name, NewName: row.ColumnName))
-            .Where(rename => rename.OldName != rename.NewName).ToArray();
+        var taken = currentNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var renames = columns.Where(rename => rename.OldName != rename.NewName).ToArray();
         if (renames.Any(rename => !string.Equals(rename.OldName, rename.NewName, StringComparison.OrdinalIgnoreCase)
-            && originalNames.Contains(rename.NewName)))
+            && taken.Contains(rename.NewName)))
         {
             for (var index = 0; index < renames.Length; index++)
             {
                 var (oldName, newName) = renames[index];
-                var temporaryName = $"Tsdm_{Guid.NewGuid():N}";
+                var temporaryName = TemporaryColumnName();
                 batches.Add(RenameColumn(model, oldName, temporaryName));
                 renames[index] = (temporaryName, newName);
             }
@@ -109,6 +121,8 @@ public static partial class TableDesignerScript
         foreach (var (oldName, newName) in renames)
             batches.Add(RenameColumn(model, oldName, newName));
     }
+
+    private static string TemporaryColumnName() => $"Tsdm_{Guid.NewGuid():N}";
 
     private static string RenameColumn(TableDesignerModel model, string oldName, string newName) =>
         $"EXECUTE sys.sp_rename {UnicodeLiteral(ColumnPath(model, oldName))}, {UnicodeLiteral(newName)}, N'COLUMN'\n";

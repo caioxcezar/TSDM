@@ -29,9 +29,10 @@ public static partial class TableDesignerScript
         return ColumnDefinitionWithDefault(column, DefaultConstraintName(tableName, column.ColumnName));
     }
 
-    private static string ColumnDefinitionWithDefault(TableDesignerColumn column, string? defaultConstraint)
+    private static string ColumnDefinitionWithDefault(
+        TableDesignerColumn column, string? defaultConstraint, string? columnName = null)
     {
-        var sb = new StringBuilder(Identifier(column.ColumnName));
+        var sb = new StringBuilder(Identifier(columnName ?? column.ColumnName));
         if (column.IsComputed)
         {
             sb.Append(" AS (").Append(column.ComputedFormula).Append(')');
