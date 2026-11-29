@@ -278,6 +278,19 @@ public partial class TableDesignerTests
                 [], "PK_Customers", ["CustomerId"], IsReadOnly: ReadOnly);
         }
 
+        public TableDesignerRecreationSource Source { get; init; } = new(Indexes:
+            [new("PK_Customers", [new("CustomerId")], IsPrimaryKey: true, IsUnique: true, IsClustered: true)]);
+        public bool RecreationSourceLoaded { get; private set; }
+
+        public Task<TableDesignerRecreationSource?> LoadRecreationSourceAsync(string schemaName, string tableName,
+            CancellationToken cancellationToken = default)
+        {
+            Assert.Equal("dbo", schemaName);
+            Assert.Equal("Customers", tableName);
+            RecreationSourceLoaded = true;
+            return Task.FromResult<TableDesignerRecreationSource?>(Source);
+        }
+
         public Task ExecuteInTransactionAsync(IReadOnlyList<string> batches, int? commandTimeoutSeconds,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
 

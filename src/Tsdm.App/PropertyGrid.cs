@@ -257,6 +257,9 @@ public sealed class PropertyGrid : UserControl
                     ItemTemplate = new FuncDataTemplate<PropertyChoice>((choice, _) =>
                     {
                         var item = new TextBlock();
+                        // Avalonia also builds the template for an empty selection box (null item).
+                        if (choice is null)
+                            return item;
                         if (property.Editor == PropertyEditorKind.Boolean)
                             item.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, choice.Label));
                         else

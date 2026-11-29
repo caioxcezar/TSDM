@@ -114,6 +114,16 @@ internal sealed class TableDesignerDocument
         var previousName = _model.TableName;
         var name = previousName;
         IReadOnlyList<string> batches = [];
+        ITableDesignerSession? session = null;
+        async Task ReleaseSessionAsync()
+        {
+            if (session is { } open)
+            {
+                session = null;
+                await open.DisposeAsync();
+            }
+        }
+
         IsSaving = true;
         _view.IsEnabled = false;
         _refreshCommands();
@@ -137,33 +147,47 @@ internal sealed class TableDesignerDocument
             else
             {
                 var plan = TableDesignerScript.PlanChanges(_model);
+                batches = plan.Batches;
                 if (plan.RequiresRecreation)
                 {
                     var prevent = _settings?.Get(SettingsStore.DesignerPreventSavingChangesRequiringTableRecreation)
                         ?? SettingsStore.DesignerPreventSavingChangesRequiringTableRecreation.DefaultValue;
-                    await ShowErrorAsync(_language[prevent
-                        ? "TableDesignerRecreationPrevented" : "TableDesignerRecreationUnavailable"], []);
-                    return false;
+                    if (prevent)
+                    {
+                        await ShowErrorAsync(_language["TableDesignerRecreationPrevented"], []);
+                        return false;
+                    }
+
+                    session = await OpenSessionAsync();
+                    var source = await session.LoadRecreationSourceAsync(_model.SchemaName, name)
+                        ?? throw new InvalidOperationException(_language.Format("TableDesignerTableUnavailable",
+                            $"{_model.SchemaName}.{name}"));
+                    if (source.Blocker != TableDesignerRecreationBlocker.None)
+                    {
+                        await ReleaseSessionAsync();
+                        await ShowErrorAsync(_language[RecreationBlockedKey(source.Blocker)], []);
+                        return false;
+                    }
+                    batches = TableDesignerScript.PlanRecreation(_model, source);
                 }
-                batches = plan.Batches;
             }
 
             IReadOnlyDictionary<string, string>? defaultConstraints = null;
             if (batches.Count > 0)
             {
-                if (_openSession == null)
-                    throw new NotSupportedException(_language["NewQueryConnectError"]);
-                await using var session = await _openSession(_model.DatabaseName, CancellationToken.None);
+                session ??= await OpenSessionAsync();
                 var timeout = TableDesignerSaveOptions.CommandTimeoutSeconds(_settings);
                 if (creating)
                     await session.ExecuteInTransactionAsync(batches, timeout);
                 else
                     defaultConstraints = await session.SaveChangesAsync(_model.SchemaName, name, batches, timeout);
             }
+            await ReleaseSessionAsync();
             _model.CompleteSave(name, defaultConstraints);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            await ReleaseSessionAsync();
             if (creating)
             {
                 _model.TableName = previousName;
@@ -176,6 +200,7 @@ internal sealed class TableDesignerDocument
         }
         finally
         {
+            await ReleaseSessionAsync();
             _view.IsEnabled = true;
             IsSaving = false;
             _refreshCommands();
@@ -187,6 +212,22 @@ internal sealed class TableDesignerDocument
             _onTableCreated?.Invoke(_model);
         return true;
     }
+
+    private static string RecreationBlockedKey(TableDesignerRecreationBlocker blocker) => blocker switch
+    {
+        TableDesignerRecreationBlocker.Partitioned => "TableDesignerRecreationBlockedPartitioned",
+        TableDesignerRecreationBlocker.UnsupportedIndex => "TableDesignerRecreationBlockedUnsupportedIndex",
+        TableDesignerRecreationBlocker.FullTextIndex => "TableDesignerRecreationBlockedFullTextIndex",
+        TableDesignerRecreationBlocker.ChangeTracking => "TableDesignerRecreationBlockedChangeTracking",
+        TableDesignerRecreationBlocker.Replication => "TableDesignerRecreationBlockedReplication",
+        TableDesignerRecreationBlocker.UnscriptableTrigger => "TableDesignerRecreationBlockedUnscriptableTrigger",
+        TableDesignerRecreationBlocker.BoundDefaultOrRule => "TableDesignerRecreationBlockedBoundDefaultOrRule",
+        _ => "TableDesignerRecreationBlockedSchemaBoundReference"
+    };
+
+    private Task<ITableDesignerSession> OpenSessionAsync() =>
+        _openSession?.Invoke(_model.DatabaseName, CancellationToken.None)
+            ?? throw new NotSupportedException(_language["NewQueryConnectError"]);
 
     private async Task ShowChangeFailureAsync(string name, IReadOnlyList<string> batches, Exception error)
     {
