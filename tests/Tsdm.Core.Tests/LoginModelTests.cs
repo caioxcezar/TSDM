@@ -160,19 +160,24 @@ public class LoginModelTests
         };
 
         var script = model.BuildScript("Warning: clear text.");
-        var lines = script.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        var statements = model.BuildStatements();
+        var roleChange = statements[4];
+        Assert.Contains("u.name = N'appuser'", roleChange, StringComparison.Ordinal);
+        Assert.Contains("p.name = N'appuser'", roleChange, StringComparison.Ordinal);
+        Assert.Contains("THROW 50000", roleChange, StringComparison.Ordinal);
+        Assert.EndsWith("ALTER ROLE [db_datareader] ADD MEMBER [appuser];", roleChange, StringComparison.Ordinal);
         Assert.Equal(
         [
-            "-- Warning: clear text.",
             "CREATE LOGIN [appuser] WITH PASSWORD = N'pw' MUST_CHANGE, DEFAULT_DATABASE = [Sales], CHECK_EXPIRATION = ON, CHECK_POLICY = ON;",
             "ALTER SERVER ROLE [dbcreator] ADD MEMBER [appuser];",
             "USE [Sales];",
             "CREATE USER [appuser] FOR LOGIN [appuser] WITH DEFAULT_SCHEMA = [dbo];",
-            "ALTER ROLE [db_datareader] ADD MEMBER [appuser];",
+            roleChange,
             "USE [master];",
             "DENY CONNECT SQL TO [appuser];",
             "ALTER LOGIN [appuser] DISABLE;"
-        ], lines);
+        ], statements);
+        Assert.Equal(string.Join(Environment.NewLine, ["-- Warning: clear text.", .. statements, string.Empty]), script);
     }
 
     [Fact]
@@ -370,5 +375,108 @@ public class LoginModelTests
             "DENY CONNECT SQL TO [appuser];",
             "ALTER LOGIN [appuser] DISABLE;"
         ], model.BuildStatements());
+    }
+
+    [Fact]
+    public void DLG007_7_ExistingMappingsScriptOnlyChangedUsersAndRoles()
+    {
+        var model = new LoginModel();
+        model.ApplyCatalog(new LoginDialogCatalog(["Sales", "Remove", "Owned", "Offline"], [], [], ["Offline"]));
+        var snapshot = SqlLogin();
+        model.LoadExisting(snapshot with
+        {
+            Sid = new byte[] { 0xDE, 0xAD },
+            Mappings =
+            [
+                .. snapshot.Mappings,
+                new("Remove", "olduser", "dbo", []),
+                new("Owned", "dbo", "dbo", [])
+            ]
+        });
+
+        model.SetMappingNames("Sales", "sales]user", "next]schema");
+        model.SetDatabaseRole("Sales", "reporting", true);
+        model.SetDatabaseRole("Sales", "db_datareader", false);
+        model.SetDatabaseRole("Sales", "public", false);
+        model.SetMapped("Remove", false);
+        model.SetMapped("Owned", false);
+        model.SetMapped("Offline", true);
+
+        Assert.Equal("olduser", Assert.Single(model.RemovedMappings).UserName);
+        Assert.Equal("dbo", model.FindMapping("Owned")!.UserName);
+        Assert.Null(model.FindMapping("Offline"));
+        var statements = model.BuildStatements();
+        Assert.Equal(7, statements.Count);
+        Assert.Equal("USE [Sales];", statements[0]);
+        Assert.Equal("USE [Remove];", statements[4]);
+        Assert.Equal("USE [master];", statements[6]);
+        AssertGuardedMappingChange(statements[1], "appuser",
+            "ALTER USER [appuser] WITH NAME = [sales]]user], DEFAULT_SCHEMA = [next]]schema];");
+        AssertGuardedMappingChange(statements[2], "sales]user", "ALTER ROLE [reporting] ADD MEMBER [sales]]user];");
+        AssertGuardedMappingChange(statements[3], "sales]user", "ALTER ROLE [db_datareader] DROP MEMBER [sales]]user];");
+        AssertGuardedMappingChange(statements[5], "olduser", "DROP USER [olduser];");
+    }
+
+    private static void AssertGuardedMappingChange(string batch, string user, string change)
+    {
+        Assert.Contains($"u.name = N'{user}'", batch, StringComparison.Ordinal);
+        Assert.Contains("p.name = N'appuser' AND p.sid = 0xDEAD", batch, StringComparison.Ordinal);
+        Assert.Contains("THROW 50000", batch, StringComparison.Ordinal);
+        Assert.EndsWith(change, batch, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DLG007_7_FailedRoleChangeKeepsOnlyUnappliedChangesPending()
+    {
+        var model = new LoginModel { LoginName = "appuser", Password = "Password#1", ConfirmPassword = "Password#1" };
+        model.SetMapped("Sales", true);
+        model.SetDatabaseRole("Sales", "reporting", true);
+
+        await using var session = new RetrySession();
+        var token = TestContext.Current.CancellationToken;
+        var error = await Assert.ThrowsAsync<LoginStatementException>(() => model.ApplyAsync(session, token));
+        Assert.False(model.IsNew);
+        var pending = model.BuildStatements();
+        Assert.Equal(3, pending.Count);
+        Assert.Equal("USE [Sales];", pending[0]);
+        Assert.Contains("u.name = N'appuser'", pending[1], StringComparison.Ordinal);
+        Assert.EndsWith("ALTER ROLE [reporting] ADD MEMBER [appuser];", pending[1], StringComparison.Ordinal);
+        Assert.Equal("USE [master];", pending[2]);
+        Assert.Equal($"USE [Sales]; {pending[1]}", error.Statement);
+
+        await model.ApplyAsync(session, token);
+        Assert.False(model.HasChanges);
+        Assert.Equal(3, session.Applied.Count);
+        Assert.Single(session.Applied, sql => sql.StartsWith("CREATE LOGIN", StringComparison.Ordinal));
+        Assert.Single(session.Applied, sql => sql.Contains("CREATE USER", StringComparison.Ordinal));
+    }
+
+    private sealed class RetrySession : ILoginSession
+    {
+        private bool _fail = true;
+        public List<string> Applied { get; } = [];
+
+        public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<LoginDatabaseMetadata> LoadDatabaseMetadataAsync(string database, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<LoginSnapshot?> LoadLoginAsync(string loginName, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task ApplyAsync(IReadOnlyList<string> statements, CancellationToken cancellationToken = default)
+        {
+            var statement = Assert.Single(statements);
+            if (_fail && statement.Contains("ALTER ROLE", StringComparison.Ordinal))
+            {
+                _fail = false;
+                throw new InvalidOperationException("Role change failed.");
+            }
+            Applied.Add(statement);
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

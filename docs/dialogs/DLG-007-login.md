@@ -149,6 +149,10 @@ Script menu (DLG-002).
 9. For an existing login, OK and Script send one `ALTER LOGIN … WITH` with only the changed General
    options, in the order `PASSWORD`, `DEFAULT_DATABASE`, `DEFAULT_LANGUAGE`, then `CHECK_POLICY = ON`
    before `CHECK_EXPIRATION`, or `CHECK_POLICY = OFF` after it.
+10. OK and Script check that the named database user still maps to the login before renaming it,
+    changing its default schema or role memberships, or removing the mapping. If the mapping
+    changed, the statement fails and the error asks the user to reopen Login Properties to refresh
+    the mapping.
 
 ## 8. Keyboard shortcuts
 DLG-002.

@@ -56,6 +56,15 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
     /// Defaults to closing on completion; Delete Object returns false when any row failed (DLG-011 §7.4).</summary>
     public Func<bool>? ShouldCloseAfterApply { get; set; }
 
+    /// <summary>Optional confirmation after validation and before any changes are applied.</summary>
+    public Func<Task<bool>>? ConfirmApplyAsync { get; set; }
+
+    /// <summary>Runs an interactive page command using the dialog's dedicated session.</summary>
+    public Task RunPageActionAsync(Func<TSession, CancellationToken, Task> action) =>
+        _operation is null && _session is { } session
+            ? RunAsync(token => action(session.Connection, token), closeOnError: () => false, allowPageInteraction: true)
+            : Task.CompletedTask;
+
     /// <summary>Optional extra predicate for enabling the OK button (for example, Delete Object requires at
     /// least one row not yet in Success state, DLG-011 §5).</summary>
     public Func<bool>? CanAccept { get; set; }
@@ -307,6 +316,9 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
             }
 
             _validation.IsVisible = false;
+            if (ConfirmApplyAsync is { } confirm && !await confirm())
+                return;
+            token.ThrowIfCancellationRequested();
             _stop.IsVisible = true;
             var operation = _operation;
             var progress = new Progress<int>(percent =>
@@ -430,12 +442,12 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
     }
 
     private async Task RunAsync(Func<CancellationToken, Task> run, Func<bool> closeOnError,
-        Func<string?>? statusAfter = null, bool allowPageSwitch = false)
+        Func<string?>? statusAfter = null, bool allowPageSwitch = false, bool allowPageInteraction = false)
     {
         using var operation = new CancellationTokenSource();
         _operation = operation;
         _isPageSwitchOperation = allowPageSwitch;
-        SetBusy(true, allowPageSwitch: allowPageSwitch);
+        SetBusy(true, allowPageSwitch: allowPageSwitch, allowPageInteraction: allowPageInteraction);
         var failed = false;
         try
         {
@@ -475,10 +487,10 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
         }
     }
 
-    private void SetBusy(bool busy, bool failed = false, string? statusText = null, bool allowPageSwitch = false)
+    private void SetBusy(bool busy, bool failed = false, string? statusText = null, bool allowPageSwitch = false, bool allowPageInteraction = false)
     {
         _list.IsEnabled = !busy || allowPageSwitch;
-        _page.IsEnabled = !busy;
+        _page.IsEnabled = !busy || allowPageInteraction;
         _details.IsEnabled = !busy && _session is not null;
         _script.IsEnabled = !busy && _session is not null && _workflow.CanScript;
         _ok.IsEnabled = !busy && _session is { CanAlter: true } && (CanAccept?.Invoke() ?? true);

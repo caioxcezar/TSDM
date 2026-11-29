@@ -832,6 +832,9 @@ public class ObjectExplorerContextMenuTests
         public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new LoginDialogCatalog(["master"], ["English"], ["public"]));
 
+        public Task<LoginDatabaseMetadata> LoadDatabaseMetadataAsync(string database, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new LoginDatabaseMetadata([], [], false));
+
         public Task<LoginSnapshot?> LoadLoginAsync(string loginName, CancellationToken cancellationToken = default) =>
             Task.FromResult<LoginSnapshot?>(new LoginSnapshot(loginName, LoginAuthentication.SqlServer, true, false, false,
                 "master", null, [], [], false, false, false));
