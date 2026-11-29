@@ -157,6 +157,26 @@ grid's column width in the reference (`Check Existing Data On Creat…`); TSDM w
    Properties; the default is `dbo` (documented).
 4. After saving, the tab title shows the real name and the Tables folder refreshes.
 
+TSDM presentation (OQ-021 best guesses †): Choose Name is titled `Choose Name` with the prompt
+`Enter a name for the table:`; OK is disabled while the name is blank. Saving a table without any
+named column shows `Add at least one column before saving the table.` instead of the prompt. The
+creation runs as the §9 `CREATE TABLE`, then the primary key, then one `sp_addextendedproperty`
+per column Description, all in one transaction in the table's database. A failure rolls back and
+reports `Unable to create table '<name>'. No changes were saved.` with the server error, and the
+designer keeps its `Table_<n>` title and modified state. Save, Save All and the close prompt's
+Save use the same path. Until in-place change scripts land (D-29), Save is disabled once a
+table exists.
+
+### Primary key
+Set Primary Key makes the selected rows (or the current row) the key, replacing any previous key,
+and clears their Allow Nulls. The key glyph replaces the `▶` marker in the row selector. When
+the current row is part of the key, the command reads Remove Primary Key and removes the whole
+key; Allow Nulls stays cleared. Computed columns and the empty new-column row cannot join the key.
+With **Warn on null primary keys** on, setting a key over columns that allow nulls first asks
+`One or more columns selected for the primary key allow nulls. Clear Allow Nulls on those columns
+and set the primary key?` (Yes/No) †. The constraint is named `PK_<table>` and created
+`CLUSTERED`.
+
 ### Existing table (Design)
 1. Loads columns, keys, indexes, constraints.
 2. Edits are collected in memory; nothing is sent until Save.

@@ -49,7 +49,7 @@ IDs are stable; never reuse one.
 
 | ID | Spec | Question | Best guess | Why still open |
 | --- | --- | --- | --- | --- |
-| OQ-021 | DLG-008 | When re-creation is used; post-save notifications; the Choose Name dialog for a new table. | DLG-008 §7. | Menu, toolbar, sub-dialogs, change script and close prompt are captured; anything after Save needs saving, which the rules forbid. |
+| OQ-021 | DLG-008 | When re-creation is used; post-save notifications; the Choose Name dialog for a new table. | DLG-008 §7 (Choose Name: title `Choose Name`, prompt `Enter a name for the table:`, pre-filled `Table_<n>`, OK/Cancel). | Menu, toolbar, sub-dialogs, change script and close prompt are captured; anything after Save needs saving, which the rules forbid. |
 
 ## Phase 2
 

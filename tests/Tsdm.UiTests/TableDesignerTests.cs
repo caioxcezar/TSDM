@@ -18,7 +18,7 @@ using Xunit;
 
 namespace Tsdm.UiTests;
 
-public class TableDesignerTests
+public partial class TableDesignerTests
 {
     [AvaloniaFact]
     public async Task DLG008_1_TablesNewTableOpensTabWithTitleAndThreeColumnGrid()
@@ -529,6 +529,10 @@ public class TableDesignerTests
 
     private sealed class TableDesignerFakeConnection : IObjectExplorerConnection
     {
+        /// <summary>Tables listed under Sales ▸ Tables; each load of that folder increments <see cref="TablesLoads"/>.</summary>
+        public List<string> Tables { get; } = [];
+        public int TablesLoads { get; private set; }
+
         public ConnectionProfile Profile { get; } = new("srv01", "sa");
         public ServerFacts Facts { get; } = new("srv01", "16.0.4175.1", "sa", "master");
 
@@ -560,6 +564,19 @@ public class TableDesignerTests
                     LabelKey: "ObjectExplorerTables",
                     HasLazyChildren: true,
                     DatabaseName: "Sales"));
+            }
+            else if (node.FolderKind == ObjectExplorerFolderKind.Tables)
+            {
+                TablesLoads++;
+                foreach (var table in Tables)
+                {
+                    onChild(new ObjectExplorerNodeDescriptor(
+                        Key: $"table:Sales.dbo.{table}",
+                        Text: $"dbo.{table}",
+                        Kind: ObjectExplorerNodeKind.Table,
+                        FolderKind: ObjectExplorerFolderKind.Table,
+                        DatabaseName: "Sales"));
+                }
             }
 
             return Task.CompletedTask;

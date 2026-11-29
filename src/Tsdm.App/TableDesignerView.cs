@@ -1014,8 +1014,11 @@ internal sealed class TableDesignerView : UserControl
             AutomationProperties.SetName(AllowNullsCheckBox, language.Format("TableDesignerAllowNullsCellName", displayRow));
         }
 
+        private bool _isActive;
+
         public void UpdateIndicators(bool isActive)
         {
+            _isActive = isActive;
             ActiveArrow.IsVisible = isActive && !Column.IsPrimaryKey;
             KeyGlyph.IsVisible = Column.IsPrimaryKey;
             if (Column.IsSelected)
@@ -1053,8 +1056,7 @@ internal sealed class TableDesignerView : UserControl
                     break;
                 case nameof(TableDesignerColumn.IsPrimaryKey):
                     KeyGlyph.IsVisible = Column.IsPrimaryKey;
-                    if (Column.IsPrimaryKey)
-                        ActiveArrow.IsVisible = false;
+                    ActiveArrow.IsVisible = _isActive && !Column.IsPrimaryKey;
                     break;
                 case nameof(TableDesignerColumn.IsComputed):
                     UpdateComputed();

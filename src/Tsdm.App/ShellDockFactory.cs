@@ -227,6 +227,32 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             });
             return false;
         }
+        if (document.GetValue(TableDesignerDocument.StateProperty) is { } tableDesigner)
+        {
+            if (tableDesigner.IsSaving || _pendingClose.Contains(document))
+                return false;
+            if (!document.IsModified)
+                return true;
+
+            _pendingClose.Add(document);
+            Dispatcher.UIThread.Post(async () =>
+            {
+                try
+                {
+                    if (await tableDesigner.ConfirmCloseAsync() && document.Owner is IDock)
+                    {
+                        _approvedClose = document;
+                        CloseDockable(document);
+                    }
+                }
+                finally
+                {
+                    _approvedClose = null;
+                    _pendingClose.Remove(document);
+                }
+            });
+            return false;
+        }
         if (document.GetValue(SettingsJsonEditor.StateProperty) is { } jsonEditor)
         {
             if (jsonEditor.IsSaving || _pendingClose.Contains(document))
