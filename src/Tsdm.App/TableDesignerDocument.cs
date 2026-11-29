@@ -21,6 +21,7 @@ internal sealed class TableDesignerDocument
     private readonly Action<TableDesignerModel>? _onTableCreated;
     private Action _refreshCommands = () => { };
     private bool _closed;
+    private bool _validationFailed;
 
     internal static readonly AttachedProperty<TableDesignerDocument?> StateProperty =
         AvaloniaProperty.RegisterAttached<TableDesignerDocument, Document, TableDesignerDocument?>("State");
@@ -69,23 +70,24 @@ internal sealed class TableDesignerDocument
         {
             _view.InsertColumnAtActiveRow();
             _refreshCommands();
-        });
+        }, () => CanEdit);
         commands.Register("DeleteColumn", () =>
         {
             _view.DeleteSelectedColumns();
             _refreshCommands();
-        }, () => _model.CanDeleteSelectedColumns());
-        commands.Register("PrimaryKey", async () => await TogglePrimaryKeyAsync(), () => _model.CanTogglePrimaryKey());
+        }, () => CanEdit && _model.CanDeleteSelectedColumns());
+        commands.Register("PrimaryKey", async () => await TogglePrimaryKeyAsync(), () => CanEdit && _model.CanTogglePrimaryKey());
         commands.Register("SaveDocument", async () => await SaveAsync(), () => CanSave);
     }
 
-    /// <summary>Save applies to a new table until in-place change scripts exist (D-29).</summary>
-    internal bool CanSave => !IsSaving && _model.IsNewTable;
+    private bool CanEdit => !_closed && !IsSaving && !_model.IsReadOnly;
+
+    internal bool CanSave => CanEdit;
 
     /// <summary>Set Primary Key / Remove Primary Key (DLG-008 §6 item 1, §7 Save option 6, §11 #5).</summary>
     internal async Task TogglePrimaryKeyAsync()
     {
-        if (!_model.CanTogglePrimaryKey())
+        if (!CanEdit || !_model.CanTogglePrimaryKey())
             return;
         var warn = _settings?.Get(SettingsStore.DesignerWarnOnNullPrimaryKeys)
             ?? SettingsStore.DesignerWarnOnNullPrimaryKeys.DefaultValue;
@@ -96,50 +98,107 @@ internal sealed class TableDesignerDocument
         _refreshCommands();
     }
 
-    /// <summary>Saves a new table: asks for its name, then runs the creation script in one transaction
-    /// (DLG-008 §7 New table 3–4, §11 #7). Returns true when the designer is no longer modified.</summary>
+    /// <summary>Applies a new or existing table's design in a single transaction (DLG-008 §7).</summary>
     internal async Task<bool> SaveAsync()
     {
-        if (_closed || !CanSave)
+        if (!CanSave)
             return false;
 
-        if (!_model.HasNamedColumns)
-        {
-            await ShowErrorAsync(_language["TableDesignerNoColumns"], []);
-            return false;
-        }
-
-        var name = await new ChooseNameDialog(_language, _model.TableName).ShowDialog<string?>(_owner);
-        if (string.IsNullOrWhiteSpace(name) || _closed)
+        _validationFailed = false;
+        _view.CommitFocusedEditor();
+        if (_validationFailed)
             return false;
 
-        IsSaving = true;
-        _refreshCommands();
+        var focused = _view.IsKeyboardFocusWithin ? _owner.FocusManager?.GetFocusedElement() : null;
+        var creating = _model.IsNewTable;
         var previousName = _model.TableName;
+        var name = previousName;
+        IReadOnlyList<string> batches = [];
+        IsSaving = true;
+        _view.IsEnabled = false;
+        _refreshCommands();
         try
         {
-            _model.TableName = name;
-            var batches = TableDesignerScript.NewTableBatches(_model);
-            if (_openSession == null)
-                throw new NotSupportedException(_language["NewQueryConnectError"]);
-            await using (var session = await _openSession(_model.DatabaseName, CancellationToken.None))
+            if (!_model.HasNamedColumns)
+            {
+                await ShowErrorAsync(_language["TableDesignerNoColumns"], []);
+                return false;
+            }
+
+            if (creating)
+            {
+                var selectedName = await new ChooseNameDialog(_language, name).ShowDialog<string?>(_owner);
+                if (string.IsNullOrWhiteSpace(selectedName) || _closed)
+                    return false;
+                name = selectedName;
+                _model.TableName = name;
+                batches = TableDesignerScript.NewTableBatches(_model);
+            }
+            else
+            {
+                var plan = TableDesignerScript.PlanChanges(_model);
+                if (plan.RequiresRecreation)
+                {
+                    var prevent = _settings?.Get(SettingsStore.DesignerPreventSavingChangesRequiringTableRecreation)
+                        ?? SettingsStore.DesignerPreventSavingChangesRequiringTableRecreation.DefaultValue;
+                    await ShowErrorAsync(_language[prevent
+                        ? "TableDesignerRecreationPrevented" : "TableDesignerRecreationUnavailable"], []);
+                    return false;
+                }
+                batches = plan.Batches;
+            }
+
+            if (batches.Count > 0)
+            {
+                if (_openSession == null)
+                    throw new NotSupportedException(_language["NewQueryConnectError"]);
+                await using var session = await _openSession(_model.DatabaseName, CancellationToken.None);
                 await session.ExecuteInTransactionAsync(batches, TableDesignerSaveOptions.CommandTimeoutSeconds(_settings));
+            }
             _model.CompleteSave(name);
-            (_owner as MainWindow)?.Status.ShowItemsSaved();
-            _onTableCreated?.Invoke(_model);
-            return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _model.TableName = previousName;
-            await ShowErrorAsync(_language.Format("TableDesignerSaveFailed", name), OperationErrors.Capture(ex));
+            if (creating)
+            {
+                _model.TableName = previousName;
+                await ShowErrorAsync(_language.Format("TableDesignerSaveFailed", name),
+                    OperationErrors.Capture(ex is TableDesignerBatchException batch ? batch.InnerException! : ex));
+            }
+            else
+                await ShowChangeFailureAsync(name, batches, ex);
             return false;
         }
         finally
         {
+            _view.IsEnabled = true;
             IsSaving = false;
             _refreshCommands();
+            focused?.Focus();
         }
+
+        (_owner as MainWindow)?.Status.ShowItemsSaved();
+        if (creating)
+            _onTableCreated?.Invoke(_model);
+        return true;
+    }
+
+    private async Task ShowChangeFailureAsync(string name, IReadOnlyList<string> batches, Exception error)
+    {
+        var details = new List<OperationError>();
+        if (error is TableDesignerBatchException batch)
+        {
+            for (var index = 0; index < batches.Count; index++)
+            {
+                var key = index == batch.BatchIndex ? "TableDesignerSaveStepFailed"
+                    : index < batch.BatchIndex ? "TableDesignerSaveStepRolledBack" : "TableDesignerSaveStepSkipped";
+                details.Add(new OperationError(_language.Format(key, index + 1, batches[index].Trim())));
+            }
+            error = batch.InnerException!;
+        }
+        details.AddRange(OperationErrors.Capture(error));
+        await new ErrorDialog(_language["TableDesignerPostSaveTitle"], _language.Format("TableDesignerChangeFailed", name),
+            details).ShowDialog(_owner);
     }
 
     /// <summary>Closing a modified designer asks Save / Don't Save / Cancel (DLG-008 §7 Closing, §11 #12).</summary>
@@ -179,6 +238,7 @@ internal sealed class TableDesignerDocument
         if (_closed || result.Succeeded)
             return;
 
+        _validationFailed = true;
         var message = result.ErrorKind switch
         {
             TableDesignerEditErrorKind.InvalidDataType => _language["TableDesignerInvalidDataType"],

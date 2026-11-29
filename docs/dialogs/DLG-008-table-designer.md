@@ -164,8 +164,7 @@ creation runs as the §9 `CREATE TABLE`, then the primary key, then one `sp_adde
 per column Description, all in one transaction in the table's database. A failure rolls back and
 reports `Unable to create table '<name>'. No changes were saved.` with the server error, and the
 designer keeps its `Table_<n>` title and modified state. Save, Save All and the close prompt's
-Save use the same path. Until in-place change scripts land (D-29), Save is disabled once a
-table exists.
+Save use the same path. A successful creation establishes the baseline for edits made in that tab.
 
 ### Primary key
 Set Primary Key makes the selected rows (or the current row) the key, replacing any previous key,
@@ -178,8 +177,11 @@ and set the primary key?` (Yes/No) †. The constraint is named `PK_<table>` and
 `CLUSTERED`.
 
 ### Existing table (Design)
-1. Loads columns, keys, indexes, constraints.
-2. Edits are collected in memory; nothing is sent until Save.
+1. Opens from Object Explorer ▸ table ▸ Design. The draft starts from the table's columns and
+   primary key. Existing indexes and other constraints are left in place by the in-place save.
+   Editing relationships, indexes and check constraints belongs to their respective sub-dialogs.
+2. Edits are collected in memory. Save computes the change from the loaded or last saved schema
+   and applies it to the table in its database.
 
 ### Save and change script
 1. On Save TSDM computes the difference and generates a change script.
@@ -194,7 +196,8 @@ and set the primary key?` (Yes/No) †. The constraint is named `PK_<table>` and
    triggers/permissions, all in one transaction.
 4. Option **Prevent saving changes that require table re-creation** (default on; documented):
    when on and a re-creation is needed, Save fails with a message naming the option; nothing is
-   executed.
+   executed. The in-place designer also refuses those edits when the option is off, until
+   the re-creation path lands (D-30).
 5. Option **Warn about tables affected** (documented): before saving a change that touches other
    tables (relationships), a dialog lists the tables and asks Yes/No.
 6. Option **Warn on null primary keys** (documented): warns when a column chosen for the
@@ -214,7 +217,9 @@ and set the primary key?` (Yes/No) †. The constraint is named `PK_<table>` and
 10. The script runs in a transaction with the options timeout (**Transaction time-out after**,
     default 30 s; **Override connection string time-out value for table designer updates**, on).
     Failure rolls back, shows a Post-Save Notifications dialog listing each step and the error
-    †, and the designer stays modified.
+    †, and the designer stays modified. TSDM lists the SQL statements marked rolled back,
+    failed or skipped and includes the SQL Server diagnostic. Correcting the draft and saving
+    again computes the change from the last successful baseline.
 11. Not supported: memory-optimized, temporal (history) editing, graph, external and
     partitioned-table repartitioning. Opening such a table shows the columns read-only with a
     banner explaining †.

@@ -4,14 +4,17 @@ using System.Text;
 namespace Tsdm.Core;
 
 /// <summary>Renders Table Designer columns as T-SQL in the layout of DLG-008 §9.</summary>
-public static class TableDesignerScript
+public static partial class TableDesignerScript
 {
     /// <summary>Filegroup appended to <c>CREATE TABLE</c> until table properties are editable (DLG-008 §9).</summary>
     public const string DefaultFilegroup = "PRIMARY";
 
     /// <summary>Formats an identifier, bracket-quoting it only when it is not a regular identifier.</summary>
     public static string Identifier(string name) =>
-        SqlIdentifierQuoting.FormatForInsertion(name, vocabulary: SqlVocabulary.Latest);
+        name.StartsWith('@') || name.StartsWith('#') ? DelimitedIdentifier(name)
+            : SqlIdentifierQuoting.FormatForInsertion(name, vocabulary: SqlVocabulary.Latest);
+
+    private static string DelimitedIdentifier(string name) => $"[{name.Replace("]", "]]", StringComparison.Ordinal)}]";
 
     /// <summary>Default constraint name used for a column default: <c>DF_&lt;table&gt;_&lt;column&gt;</c>.</summary>
     public static string DefaultConstraintName(string tableName, string columnName) =>
@@ -33,9 +36,7 @@ public static class TableDesignerScript
             return sb.ToString();
         }
 
-        sb.Append(' ').Append(DataTypeText(column));
-        if (column.Collation is { } collation)
-            sb.Append(" COLLATE ").Append(collation);
+        sb.Append(' ').Append(TypeAndCollation(column));
         if (column.IsSparse)
             sb.Append(" SPARSE");
         sb.Append(column.AllowNulls ? " NULL" : " NOT NULL");
@@ -125,6 +126,11 @@ public static class TableDesignerScript
         $"{Identifier(model.SchemaName)}.{Identifier(model.TableName)}";
 
     private static string UnicodeLiteral(string value) => $"N'{value.Replace("'", "''", StringComparison.Ordinal)}'";
+
+    private static string TypeAndCollation(TableDesignerColumn column) =>
+        column.Collation is { } collation
+            ? $"{DataTypeText(column)} COLLATE {Identifier(collation)}"
+            : DataTypeText(column);
 
     private static string DataTypeText(TableDesignerColumn column)
     {

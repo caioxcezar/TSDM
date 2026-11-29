@@ -449,6 +449,7 @@ public sealed class MainWindow : Window
         Commands.Global.Register("ResetWindowLayout", async () => await ResetWindowLayoutAsync());
         var queryNumber = 0;
         var tableDesignerNumber = 0;
+        var newTableNumber = 0;
         var textFileNumber = 0;
         var openedFileNumber = 0;
         var viewerNumber = 0;
@@ -468,6 +469,10 @@ public sealed class MainWindow : Window
                 ObjectExplorerContextMenuBuilder.NewTableCommandName,
                 OpenNewTableDesignerFromExplorer,
                 CanOpenNewTableDesignerFromExplorer);
+            Commands.Global.Register(
+                ObjectExplorerContextMenuBuilder.DesignTableCommandName,
+                async () => await OpenExistingTableDesignerAsync(),
+                CanOpenExistingTableDesigner);
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
                 HasConnectedQueryEditor);
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
@@ -775,17 +780,79 @@ public sealed class MainWindow : Window
             var serverName = !string.IsNullOrWhiteSpace(connection.Facts.Server)
                 ? connection.Facts.Server
                 : node.ServerRoot.BaseText;
-            OpenTableDesigner(node.ServerRoot, connection, serverName, databaseName);
+            var model = new TableDesignerModel(serverName, databaseName,
+                TableDesignerModel.DefaultNewTableName(++newTableNumber));
+            OpenTableDesigner(node.ServerRoot, connection, model);
+        }
+
+        ObjectExplorerNode? SelectedDesignTable()
+        {
+            for (var node = Explorer.SelectedNode; node != null; node = node.Parent)
+            {
+                if (node is
+                    {
+                        FolderKind: ObjectExplorerFolderKind.Table, DatabaseName: not null,
+                        SchemaName: not null, ObjectName: not null
+                    } && !ObjectExplorerContextMenuBuilder.IsSystemTable(node))
+                    return node;
+            }
+            return null;
+        }
+
+        bool CanOpenExistingTableDesigner() =>
+            SelectedDesignTable() is { ServerRoot.Connection: { } connection } &&
+            (connection is IServerSession || OpenTableDesignerSession != null);
+
+        async Task OpenExistingTableDesignerAsync()
+        {
+            if (SelectedDesignTable() is not
+                {
+                    DatabaseName: { } databaseName, SchemaName: { } schemaName,
+                    ObjectName: { } tableName, ServerRoot: { Connection: { } connection } serverRoot
+                })
+                return;
+
+            var name = ObjectExplorerTablesAndViews.FormatSchemaQualifiedName(schemaName, tableName);
+            try
+            {
+                await using var session = await OpenDesignerSession(serverRoot, connection, databaseName, CancellationToken.None);
+                var table = await session.LoadTableAsync(schemaName, tableName);
+                if (!IsVisible)
+                    return;
+                if (table == null)
+                {
+                    await new ErrorDialog(language["TableDesignerOpenTitle"], language.Format("TableDesignerTableUnavailable", name), [])
+                        .ShowDialog(this);
+                    return;
+                }
+
+                var serverName = !string.IsNullOrWhiteSpace(connection.Facts.Server)
+                    ? connection.Facts.Server : serverRoot.BaseText;
+                OpenTableDesigner(serverRoot, connection,
+                    TableDesignerModel.OpenExisting(serverName, databaseName, schemaName, tableName, table));
+            }
+            catch (Exception error) when (error is DbException or InvalidOperationException or NotSupportedException or CertificateValidationException)
+            {
+                if (IsVisible)
+                    await new ErrorDialog(language["TableDesignerOpenTitle"], language.Format("TableDesignerOpenFailed", name),
+                        OperationErrors.Capture(error)).ShowDialog(this);
+            }
+        }
+
+        Task<ITableDesignerSession> OpenDesignerSession(ObjectExplorerNode serverRoot, IObjectExplorerConnection connection,
+            string database, CancellationToken token)
+        {
+            if (OpenTableDesignerSession is { } customOpen)
+                return customOpen(serverRoot, database, token);
+            if (connection is IServerSession serverSession)
+                return serverSession.OpenTableDesignerSessionAsync(database, token);
+            throw new NotSupportedException(language["NewQueryConnectError"]);
         }
 
         TableDesignerDocument OpenTableDesigner(
-            ObjectExplorerNode serverRoot, IObjectExplorerConnection connection, string serverName, string databaseName)
+            ObjectExplorerNode serverRoot, IObjectExplorerConnection connection, TableDesignerModel model)
         {
             var number = ++tableDesignerNumber;
-            var model = new TableDesignerModel(
-                serverName,
-                databaseName,
-                TableDesignerModel.DefaultNewTableName(number));
             var view = new TableDesignerView(language, model, settings ?? app?.Settings);
             var designer = new Document
             {
@@ -795,14 +862,7 @@ public sealed class MainWindow : Window
             var commands = new CommandScope();
             designer.SetValue(CommandScopeProperty, commands);
             var designerDoc = new TableDesignerDocument(this, language, designer, view, settings ?? app?.Settings,
-                openSession: (database, token) =>
-                {
-                    if (OpenTableDesignerSession is { } customOpen)
-                        return customOpen(serverRoot, database, token);
-                    if (connection is IServerSession serverSession)
-                        return serverSession.OpenTableDesignerSessionAsync(database, token);
-                    throw new NotSupportedException(language["NewQueryConnectError"]);
-                },
+                openSession: (database, token) => OpenDesignerSession(serverRoot, connection, database, token),
                 onTableCreated: created => RefreshTablesFolder(serverRoot, created.DatabaseName));
             designerDoc.Initialize(commands, Commands.Refresh);
             view.Loaded += FocusFirstCell;

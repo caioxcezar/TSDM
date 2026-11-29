@@ -211,8 +211,8 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
 
         ServerName = serverName.Trim();
         DatabaseName = databaseName.Trim();
-        _schemaName = schemaName.Trim();
-        _tableName = tableName.Trim();
+        _schemaName = isNewTable ? schemaName.Trim() : schemaName;
+        _tableName = isNewTable ? tableName.Trim() : tableName;
         _isNewTable = isNewTable;
 
         if (userDefinedTypes != null)
@@ -220,6 +220,47 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
 
         Rows.Add(CreatePlaceholderRow());
         Rows[0].IsSelected = true;
+    }
+
+    internal TableDesignerBaseline? Baseline { get; private set; }
+
+    public bool IsReadOnly { get; private init; }
+
+    public static TableDesignerModel OpenExisting(
+        string serverName, string databaseName, string schemaName, string tableName, TableDesignerTable table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        var model = new TableDesignerModel(serverName, databaseName, tableName, schemaName,
+            isNewTable: false, table.UserDefinedTypes)
+        { IsReadOnly = table.IsReadOnly };
+        var keyColumns = (table.PrimaryKeyColumns ?? []).ToHashSet(StringComparer.Ordinal);
+        foreach (var column in table.Columns)
+        {
+            TableDesignerDataTypeCatalog.TryParse(column.DataType, out var type, model._userDefinedTypes);
+            model.Rows.Insert(model.Rows.Count - 1, new TableDesignerColumn
+            {
+                ColumnName = column.Name,
+                DataType = type?.FormattedText ?? column.DataType,
+                DataTypeSpec = type,
+                AllowNulls = column.AllowNulls,
+                DefaultValue = column.DefaultValue,
+                Collation = column.Collation,
+                ComputedFormula = column.ComputedFormula,
+                IsPersisted = column.IsPersisted,
+                Description = column.Description,
+                IsIdentity = column.IsIdentity,
+                IdentitySeed = column.IdentitySeed,
+                IdentityIncrement = column.IdentityIncrement,
+                IsSparse = column.IsSparse,
+                IsRowGuid = column.IsRowGuid,
+                IsPrimaryKey = keyColumns.Contains(column.Name)
+            });
+        }
+
+        model.SelectRow(0);
+        model.Baseline = new TableDesignerBaseline(model);
+        model.Baseline.Load(table, model.DefinedColumns);
+        return model;
     }
 
     public static string DefaultNewTableName(int sessionNumber) =>
@@ -454,7 +495,9 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
             return TableDesignerEditResult.Fail(TableDesignerEditErrorKind.InvalidDataType, newDataType);
 
         var formatted = spec.FormattedText;
-        var changed = !string.Equals(row.DataType, formatted, StringComparison.Ordinal);
+        if (string.Equals(row.DataType, formatted, StringComparison.Ordinal))
+            return TableDesignerEditResult.Ok;
+
         row.DataType = formatted;
         row.DataTypeSpec = spec;
         if (!TableDesignerDataTypeCatalog.SupportsIdentity(spec))
@@ -464,7 +507,7 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
         if (!TableDesignerDataTypeCatalog.SupportsCollation(spec))
             row.Collation = null;
 
-        if (!row.IsPlaceholder && changed)
+        if (!row.IsPlaceholder)
             IsModified = true;
 
         return TableDesignerEditResult.Ok;
@@ -605,7 +648,10 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
     /// and is no longer modified (DLG-008 §7 New table 4, §11 #7).</summary>
     public void CompleteSave(string tableName)
     {
-        TableName = tableName;
+        if (IsNewTable)
+            TableName = tableName;
+        Baseline ??= new TableDesignerBaseline(this);
+        Baseline.AcceptChanges();
         IsNewTable = false;
         IsModified = false;
     }

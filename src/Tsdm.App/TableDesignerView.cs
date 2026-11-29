@@ -57,6 +57,7 @@ internal sealed class TableDesignerView : UserControl
         _rowsPanel = new StackPanel
         {
             Name = "TableDesignerRowsPanel",
+            IsEnabled = !model.IsReadOnly,
             Orientation = Orientation.Vertical
         };
 
@@ -75,7 +76,8 @@ internal sealed class TableDesignerView : UserControl
         _columnProperties = new PropertyGrid(language, settings, settingsScope: "tableDesignerColumnProperties")
         {
             Name = "TableDesignerColumnProperties",
-            CommitTextOnLostFocus = true
+            CommitTextOnLostFocus = true,
+            IsEnabled = !model.IsReadOnly
         };
         _columnProperties.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "TableDesignerColumnPropertiesTab"));
 
@@ -103,7 +105,18 @@ internal sealed class TableDesignerView : UserControl
         root.Bind(BackgroundProperty, new DynamicResourceExtension("SurfaceBrush"));
         root.AddHandler(KeyDownEvent, HandleViewKeyDown, RoutingStrategies.Tunnel);
 
-        Content = root;
+        if (model.IsReadOnly)
+        {
+            var banner = new TextBlock { Margin = new Thickness(8), TextWrapping = TextWrapping.Wrap };
+            banner.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "TableDesignerReadOnly"));
+            var panel = new DockPanel();
+            DockPanel.SetDock(banner, Avalonia.Controls.Dock.Top);
+            panel.Children.Add(banner);
+            panel.Children.Add(root);
+            Content = panel;
+        }
+        else
+            Content = root;
 
         Model.Rows.CollectionChanged += OnRowsCollectionChanged;
         Model.PropertyChanged += OnModelPropertyChanged;
@@ -233,6 +246,31 @@ internal sealed class TableDesignerView : UserControl
     }
 
     internal int RowCount => _rowControls.Count;
+
+    internal void CommitFocusedEditor()
+    {
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox editor)
+            return;
+
+        var active = Model.ActiveRowIndex;
+        if (active >= 0 && active < _rowControls.Count)
+        {
+            var row = _rowControls[active];
+            if (ReferenceEquals(editor, row.ColumnNameBox))
+            {
+                CommitColumnNameFromUi(row);
+                return;
+            }
+            if (ReferenceEquals(editor, row.DataTypeBox))
+            {
+                CommitDataTypeFromUi(row);
+                return;
+            }
+        }
+
+        if (_columnProperties.IsKeyboardFocusWithin)
+            BindingOperations.GetBindingExpressionBase(editor, TextBox.TextProperty)?.UpdateSource();
+    }
 
     internal void FocusFirstCell()
     {
