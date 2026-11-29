@@ -103,6 +103,7 @@ public sealed class MainWindow : Window
     internal Func<ObjectExplorerNode, string, string, string, CancellationToken, Task<TaskDialogSession<ITablePropertiesSession>>>? OpenTablePropertiesSession { get; set; }
 
     internal Func<ObjectExplorerNode, string, IGenerateScriptsObjectCatalog>? CreateGenerateScriptsCatalog { get; set; }
+    internal Func<ObjectExplorerNode, string, IGenerateScriptsGenerator>? CreateGenerateScriptsGenerator { get; set; }
 
     internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<IDeleteObjectSession>>>? OpenDeleteObjectSession { get; set; }
 
@@ -2036,15 +2037,20 @@ public sealed class MainWindow : Window
                 : node.ServerRoot.BaseText;
 
             IGenerateScriptsObjectCatalog catalog;
+            IGenerateScriptsGenerator generator;
             if (CreateGenerateScriptsCatalog is { } customCatalog)
             {
                 catalog = customCatalog(node, databaseName);
+                generator = CreateGenerateScriptsGenerator?.Invoke(node, databaseName)
+                    ?? new SmoGenerateScriptsGenerator(_ => throw new NotSupportedException(language["NewQueryConnectError"]));
             }
             else if (serverConnection is IServerSession serverSession)
             {
                 catalog = new SmoGenerateScriptsObjectCatalog(
                     serverSession.OpenScriptingConnectionAsync,
                     databaseName);
+                generator = CreateGenerateScriptsGenerator?.Invoke(node, databaseName)
+                    ?? new SmoGenerateScriptsGenerator(serverSession.OpenScriptingConnectionAsync);
             }
             else
             {
@@ -2057,7 +2063,16 @@ public sealed class MainWindow : Window
                 serverName,
                 databaseName,
                 catalog,
-                serverConnection.Facts);
+                serverConnection.Facts,
+                generator,
+                // DLG-009 §7 rule 10: a new editor connected to the same server.
+                openInQueryWindow: async (sql, token) =>
+                {
+                    IQuerySession? session = null;
+                    if (serverConnection is IServerSession scriptSession)
+                        session = await scriptSession.OpenQuerySessionAsync(token);
+                    await OpenScriptQueryAsync(sql, session);
+                });
             _ = wizard.ShowDialog(this);
         }
 

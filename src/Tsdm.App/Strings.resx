@@ -6562,9 +6562,29 @@
     <value>None</value>
     <comment>Selected Objects summary text when no specific objects are selected (DLG-009 §4).</comment>
   </data>
-  <data name="GenerateScriptsSaveScriptsPlaceholder" xml:space="preserve">
-    <value>Script generation execution will be implemented in D-36/D-37.</value>
-    <comment>Placeholder execution action in Generate Scripts Save Scripts step until D-36/D-37.</comment>
+  <data name="GenerateScriptsSaveToFilePending" xml:space="preserve">
+    <value>Saving scripts to files will be implemented in D-37.</value>
+    <comment>Error detail on the Save to file row in Generate Scripts Save Scripts until file targets land (D-37).</comment>
+  </data>
+  <data name="GenerateScriptsActionGettingObjects" xml:space="preserve">
+    <value>Getting the list of objects from '{0}'.</value>
+    <comment>Save Scripts action row while objects are resolved (DLG-009 §4). {0} = database name.</comment>
+  </data>
+  <data name="GenerateScriptsActionPreparing" xml:space="preserve">
+    <value>Preparing {0}</value>
+    <comment>Save Scripts action row for one scripted object (DLG-009 §4). {0} = schema.object.</comment>
+  </data>
+  <data name="GenerateScriptsActionSaveToFile" xml:space="preserve">
+    <value>Save to file</value>
+    <comment>Save Scripts action row for the script file target (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsActionSaveToClipboard" xml:space="preserve">
+    <value>Save to clipboard</value>
+    <comment>Save Scripts action row for the clipboard target (DLG-009 §4).</comment>
+  </data>
+  <data name="GenerateScriptsActionSaveToNewQueryWindow" xml:space="preserve">
+    <value>Save to new query window</value>
+    <comment>Save Scripts action row for the new query window target (DLG-009 §4).</comment>
   </data>
   <data name="GenerateScriptsCategoryTables" xml:space="preserve">
     <value>Tables</value>
