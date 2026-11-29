@@ -4,6 +4,11 @@ namespace Tsdm.Core;
 /// script 10).</summary>
 public interface ITableDesignerSession : IAsyncDisposable
 {
+    Task<TableDesignerTable?> LoadTableAsync(
+        string schemaName,
+        string tableName,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Runs <paramref name="batches"/> in order inside one transaction and commits; on any error the
     /// transaction is rolled back and the error is rethrown. <paramref name="commandTimeoutSeconds"/> overrides the
     /// connection's command time-out when set (Designers ▸ Table Options).</summary>
@@ -11,6 +16,23 @@ public interface ITableDesignerSession : IAsyncDisposable
         IReadOnlyList<string> batches,
         int? commandTimeoutSeconds,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Applies an in-place save and returns the resulting default constraint names by column.
+    /// Reads the names before committing so that a metadata read failure also rolls back the changes.</summary>
+    Task<IReadOnlyDictionary<string, string>> SaveChangesAsync(
+        string schemaName,
+        string tableName,
+        IReadOnlyList<string> batches,
+        int? commandTimeoutSeconds,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>Reports a failure after rolling back the designer transaction.</summary>
+public sealed class TableDesignerBatchException(int batchIndex, Exception innerException)
+    : Exception(innerException.Message, innerException)
+{
+    /// <summary>The failed statement index, or the batch count if every statement ran before the error.</summary>
+    public int BatchIndex { get; } = batchIndex;
 }
 
 /// <summary>Resolves the Table Designer save time-out from the Designers ▸ Table Options settings (DLG-008 §7 10).</summary>

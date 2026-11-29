@@ -15,6 +15,7 @@ using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.Controls;
 using Dock.Model.Core;
+using Dock.Model.Core.Events;
 using Tsdm.Core;
 using Tsdm.Data;
 using Tsdm.Scripting;
@@ -449,6 +450,7 @@ public sealed class MainWindow : Window
         Commands.Global.Register("ResetWindowLayout", async () => await ResetWindowLayoutAsync());
         var queryNumber = 0;
         var tableDesignerNumber = 0;
+        var newTableNumber = 0;
         var textFileNumber = 0;
         var openedFileNumber = 0;
         var viewerNumber = 0;
@@ -468,6 +470,10 @@ public sealed class MainWindow : Window
                 ObjectExplorerContextMenuBuilder.NewTableCommandName,
                 OpenNewTableDesignerFromExplorer,
                 CanOpenNewTableDesignerFromExplorer);
+            Commands.Global.Register(
+                ObjectExplorerContextMenuBuilder.DesignTableCommandName,
+                async () => await OpenExistingTableDesignerAsync(),
+                CanOpenExistingTableDesigner);
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
                 HasConnectedQueryEditor);
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
@@ -775,50 +781,149 @@ public sealed class MainWindow : Window
             var serverName = !string.IsNullOrWhiteSpace(connection.Facts.Server)
                 ? connection.Facts.Server
                 : node.ServerRoot.BaseText;
-            OpenTableDesigner(node.ServerRoot, connection, serverName, databaseName);
+            var model = new TableDesignerModel(serverName, databaseName,
+                TableDesignerModel.DefaultNewTableName(++newTableNumber));
+            OpenTableDesigner(node.ServerRoot, connection, model);
         }
 
-        TableDesignerDocument OpenTableDesigner(
-            ObjectExplorerNode serverRoot, IObjectExplorerConnection connection, string serverName, string databaseName)
+        ObjectExplorerNode? SelectedDesignTable()
         {
-            var number = ++tableDesignerNumber;
-            var model = new TableDesignerModel(
-                serverName,
-                databaseName,
-                TableDesignerModel.DefaultNewTableName(number));
-            var view = new TableDesignerView(language, model, settings ?? app?.Settings);
-            var designer = new Document
+            for (var node = Explorer.SelectedNode; node != null; node = node.Parent)
             {
-                Id = FormattableString.Invariant($"table-designer-{number}"),
-                Content = view
-            };
-            var commands = new CommandScope();
-            designer.SetValue(CommandScopeProperty, commands);
-            var designerDoc = new TableDesignerDocument(this, language, designer, view, settings ?? app?.Settings,
-                openSession: (database, token) =>
+                if (node is
+                    {
+                        FolderKind: ObjectExplorerFolderKind.Table, DatabaseName: not null,
+                        SchemaName: not null, ObjectName: not null
+                    } && !ObjectExplorerContextMenuBuilder.IsSystemTable(node))
+                    return node;
+            }
+            return null;
+        }
+
+        bool CanOpenExistingTableDesigner() =>
+            SelectedDesignTable() is { ServerRoot.Connection: { } connection } &&
+            (connection is IServerSession || OpenTableDesignerSession != null);
+
+        async Task OpenExistingTableDesignerAsync()
+        {
+            if (SelectedDesignTable() is not
                 {
-                    if (OpenTableDesignerSession is { } customOpen)
-                        return customOpen(serverRoot, database, token);
-                    if (connection is IServerSession serverSession)
-                        return serverSession.OpenTableDesignerSessionAsync(database, token);
-                    throw new NotSupportedException(language["NewQueryConnectError"]);
-                },
+                    DatabaseName: { } databaseName, SchemaName: { } schemaName,
+                    ObjectName: { } tableName, ServerRoot: { Connection: { } connection } serverRoot
+                })
+                return;
+
+            var name = ObjectExplorerTablesAndViews.FormatSchemaQualifiedName(schemaName, tableName);
+            var serverName = !string.IsNullOrWhiteSpace(connection.Facts.Server)
+                ? connection.Facts.Server : serverRoot.BaseText;
+            var designer = CreateTableDesignerTab();
+            designer.Title = $"{serverName}.{databaseName} - {name}";
+            var tabContent = new Border { Child = TableDesignerView.CreateLoadingSpinner(language) };
+            designer.Content = tabContent;
+            designer.SetValue(IsTableDesignerProperty, true);
+
+            using var loading = new CancellationTokenSource();
+            factory.DockableClosed += OnTabClosed;
+            Closed += OnWindowClosed;
+            try
+            {
+                ShowTableDesignerTab(designer);
+                TableDesignerTable? table;
+                await using (var session = await OpenDesignerSession(serverRoot, connection, databaseName, loading.Token))
+                    table = await session.LoadTableAsync(schemaName, tableName, loading.Token);
+
+                if (loading.IsCancellationRequested)
+                    return;
+                if (table == null)
+                {
+                    factory.CloseDockable(designer);
+                    await new ErrorDialog(language["TableDesignerOpenTitle"], language.Format("TableDesignerTableUnavailable", name), [])
+                        .ShowDialog(this);
+                    return;
+                }
+
+                tabContent.Child = InitializeTableDesigner(designer, serverRoot, connection,
+                    TableDesignerModel.OpenExisting(serverName, databaseName, schemaName, tableName, table));
+            }
+            catch (OperationCanceledException) when (loading.IsCancellationRequested)
+            {
+            }
+            catch (Exception error) when (error is DbException or InvalidOperationException or NotSupportedException or CertificateValidationException)
+            {
+                if (!loading.IsCancellationRequested)
+                {
+                    factory.CloseDockable(designer);
+                    await new ErrorDialog(language["TableDesignerOpenTitle"], language.Format("TableDesignerOpenFailed", name),
+                        OperationErrors.Capture(error)).ShowDialog(this);
+                }
+            }
+            finally
+            {
+                factory.DockableClosed -= OnTabClosed;
+                Closed -= OnWindowClosed;
+            }
+
+            void OnTabClosed(object? sender, DockableClosedEventArgs args)
+            {
+                if (args.Dockable == designer)
+                    loading.Cancel();
+            }
+
+            void OnWindowClosed(object? sender, EventArgs args) => loading.Cancel();
+        }
+
+        Task<ITableDesignerSession> OpenDesignerSession(ObjectExplorerNode serverRoot, IObjectExplorerConnection connection,
+            string database, CancellationToken token)
+        {
+            if (OpenTableDesignerSession is { } customOpen)
+                return customOpen(serverRoot, database, token);
+            if (connection is IServerSession serverSession)
+                return serverSession.OpenTableDesignerSessionAsync(database, token);
+            throw new NotSupportedException(language["NewQueryConnectError"]);
+        }
+
+        void OpenTableDesigner(
+            ObjectExplorerNode serverRoot, IObjectExplorerConnection connection, TableDesignerModel model)
+        {
+            var designer = CreateTableDesignerTab();
+            designer.Content = InitializeTableDesigner(designer, serverRoot, connection, model);
+            ShowTableDesignerTab(designer);
+        }
+
+        Document CreateTableDesignerTab() => new()
+        {
+            Id = FormattableString.Invariant($"table-designer-{++tableDesignerNumber}")
+        };
+
+        TableDesignerView InitializeTableDesigner(Document designer,
+            ObjectExplorerNode serverRoot, IObjectExplorerConnection connection, TableDesignerModel model)
+        {
+            var view = new TableDesignerView(language, model, settings ?? app?.Settings);
+            var commands = new CommandScope();
+            var designerDoc = new TableDesignerDocument(this, language, designer, view, settings ?? app?.Settings,
+                openSession: (database, token) => OpenDesignerSession(serverRoot, connection, database, token),
                 onTableCreated: created => RefreshTablesFolder(serverRoot, created.DatabaseName));
             designerDoc.Initialize(commands, Commands.Refresh);
             view.Loaded += FocusFirstCell;
+            designer.SetValue(CommandScopeProperty, commands);
+            return view;
+
+            void FocusFirstCell(object? sender, RoutedEventArgs args)
+            {
+                view.Loaded -= FocusFirstCell;
+                if (designer.Owner is IDocumentDock dock && dock.ActiveDockable == designer)
+                    view.FocusFirstCell();
+            }
+        }
+
+        void ShowTableDesignerTab(Document designer)
+        {
             if (factory.InsertNewTabsToRight)
                 factory.AddDockable(documents!, designer);
             else
                 factory.InsertDockable(documents!, designer, 0);
             factory.SetActiveDockable(designer);
             UpdateTitle();
-            return designerDoc;
-
-            void FocusFirstCell(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
-            {
-                view.Loaded -= FocusFirstCell;
-                view.FocusFirstCell();
-            }
         }
 
         // DLG-008 §7 New table 4: the Tables folder of the database refreshes after a new table is saved.
@@ -1472,7 +1577,7 @@ public sealed class MainWindow : Window
             if (documents?.ActiveDockable is Document { Content: QueryDocumentView { Editor: var editor } } &&
                 editor.TextArea.Focus())
                 return;
-            if (documents?.ActiveDockable is Document { Content: TableDesignerView designerView })
+            if ((documents?.ActiveDockable as Document)?.GetValue(TableDesignerDocument.StateProperty)?.View is { } designerView)
             {
                 designerView.FocusFirstCell();
                 return;

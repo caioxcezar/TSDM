@@ -81,11 +81,10 @@ public static class ObjectExplorerContextMenuBuilder
     /// selected Object Explorer server and database.</summary>
     public const string NewQueryCommandName = "ObjectExplorerNewQuery";
 
-    /// <summary>Opens an empty Table Designer (DLG-008). Disabled until the designer registers it.</summary>
+    /// <summary>Opens an empty Table Designer (DLG-008).</summary>
     public const string NewTableCommandName = "NewTable";
 
-    /// <summary>Opens the Table Designer for the selected table or table child (DLG-008). Disabled until
-    /// the designer registers it.</summary>
+    /// <summary>Opens the Table Designer for the selected table or table child (DLG-008).</summary>
     public const string DesignTableCommandName = "DesignTable";
 
     /// <summary>Opens the Table Designer with the caret on a new column row (DLG-008).</summary>

@@ -8174,6 +8174,54 @@
     <value>Unable to create table '{0}'. No changes were saved.</value>
     <comment>Table Designer save error; {0} is the table name (DLG-008 §7, OQ-021 best guess).</comment>
   </data>
+  <data name="TableDesignerOpenTitle" xml:space="preserve">
+    <value>Table Designer</value>
+    <comment>Title of the error dialog when loading an existing table fails.</comment>
+  </data>
+  <data name="TableDesignerLoading" xml:space="preserve">
+    <value>Loading table design</value>
+    <comment>Accessible name of the spinner shown while loading an existing table.</comment>
+  </data>
+  <data name="TableDesignerTableUnavailable" xml:space="preserve">
+    <value>The table {0} could not be found or its metadata is unavailable.</value>
+    <comment>Shown if SQL Server returns no table. {0} is the schema-qualified table name.</comment>
+  </data>
+  <data name="TableDesignerOpenFailed" xml:space="preserve">
+    <value>Unable to open {0} in Table Designer.</value>
+    <comment>Shown when loading a table fails. {0} is the schema-qualified table name.</comment>
+  </data>
+  <data name="TableDesignerReadOnly" xml:space="preserve">
+    <value>The columns are read-only because this table uses schema features that Table Designer cannot edit.</value>
+    <comment>Banner for an existing table with unsupported schema features.</comment>
+  </data>
+  <data name="TableDesignerRecreationPrevented" xml:space="preserve">
+    <value>This design requires table re-creation. The option “Prevent saving changes that require table re-creation” is enabled.</value>
+    <comment>Shown when an edit requires table re-creation and the option is enabled. Keep the option label consistent with Table Options.</comment>
+  </data>
+  <data name="TableDesignerRecreationUnavailable" xml:space="preserve">
+    <value>This design requires table re-creation, which is not available yet.</value>
+    <comment>Shown when the user allows table re-creation but the designer cannot perform it.</comment>
+  </data>
+  <data name="TableDesignerPostSaveTitle" xml:space="preserve">
+    <value>Post-Save Notifications</value>
+    <comment>Title of the existing table save failure dialog.</comment>
+  </data>
+  <data name="TableDesignerChangeFailed" xml:space="preserve">
+    <value>Unable to save changes to {0}.</value>
+    <comment>Heading of the failed save dialog. {0} is the table name.</comment>
+  </data>
+  <data name="TableDesignerSaveStepRolledBack" xml:space="preserve">
+    <value>Step {0} was rolled back. {1}</value>
+    <comment>Statement run before an error rolled back the transaction. {0} is the step number and {1} is SQL.</comment>
+  </data>
+  <data name="TableDesignerSaveStepFailed" xml:space="preserve">
+    <value>Step {0} failed. {1}</value>
+    <comment>Statement that failed during a save. {0} is the step number and {1} is SQL.</comment>
+  </data>
+  <data name="TableDesignerSaveStepSkipped" xml:space="preserve">
+    <value>Step {0} was skipped. {1}</value>
+    <comment>Statement that did not run because a previous step failed. {0} is the step number and {1} is SQL.</comment>
+  </data>
   <data name="TableDesignerNoColumns" xml:space="preserve">
     <value>Add at least one column before saving the table.</value>
     <comment>Table Designer message when saving a new table without columns (DLG-008 §7, best guess).</comment>

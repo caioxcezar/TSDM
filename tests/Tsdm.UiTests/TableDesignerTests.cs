@@ -531,6 +531,7 @@ public partial class TableDesignerTests
     {
         /// <summary>Tables listed under Sales ▸ Tables; each load of that folder increments <see cref="TablesLoads"/>.</summary>
         public List<string> Tables { get; } = [];
+        public ObjectExplorerNodeKind TableKind { get; init; } = ObjectExplorerNodeKind.Table;
         public int TablesLoads { get; private set; }
 
         public ConnectionProfile Profile { get; } = new("srv01", "sa");
@@ -573,9 +574,11 @@ public partial class TableDesignerTests
                     onChild(new ObjectExplorerNodeDescriptor(
                         Key: $"table:Sales.dbo.{table}",
                         Text: $"dbo.{table}",
-                        Kind: ObjectExplorerNodeKind.Table,
+                        Kind: TableKind,
                         FolderKind: ObjectExplorerFolderKind.Table,
-                        DatabaseName: "Sales"));
+                        DatabaseName: "Sales",
+                        SchemaName: "dbo",
+                        ObjectName: table));
                 }
             }
 

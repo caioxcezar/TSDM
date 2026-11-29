@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -14,6 +15,7 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Tsdm.Core;
+using Path = Avalonia.Controls.Shapes.Path;
 
 namespace Tsdm.App;
 
@@ -43,6 +45,35 @@ internal sealed class TableDesignerView : UserControl
     /// <summary>Raised when committing a cell edit fails validation (DLG-008 §7).</summary>
     internal event Action<TableDesignerEditResult>? ValidationFailed;
 
+    internal static Control CreateLoadingSpinner(Localizer language)
+    {
+        var arc = new Path
+        {
+            Data = Geometry.Parse("M 13,1 A 12,12 0 1 1 1,13"),
+            StrokeThickness = 2,
+            Width = 26,
+            Height = 26,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        arc.Bind(Shape.StrokeProperty, new DynamicResourceExtension("SystemControlForegroundBaseHighBrush"));
+        var spinner = new Border { Name = "TableDesignerLoading", Child = arc };
+        spinner.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "TableDesignerLoading"));
+        var rotation = new Animation { Duration = TimeSpan.FromSeconds(1), IterationCount = IterationCount.Infinite };
+        rotation.Children.Add(new KeyFrame
+        {
+            Cue = new Cue(0),
+            Setters = { new Setter(RotateTransform.AngleProperty, 0d) }
+        });
+        rotation.Children.Add(new KeyFrame
+        {
+            Cue = new Cue(1),
+            Setters = { new Setter(RotateTransform.AngleProperty, 360d) }
+        });
+        spinner.Styles.Add(new Style(selector => selector.OfType<Path>()) { Animations = { rotation } });
+        return spinner;
+    }
+
     internal TableDesignerView(Localizer language, TableDesignerModel model, SettingsStore? settings = null)
     {
         ArgumentNullException.ThrowIfNull(language);
@@ -57,6 +88,7 @@ internal sealed class TableDesignerView : UserControl
         _rowsPanel = new StackPanel
         {
             Name = "TableDesignerRowsPanel",
+            IsEnabled = !model.IsReadOnly,
             Orientation = Orientation.Vertical
         };
 
@@ -75,7 +107,8 @@ internal sealed class TableDesignerView : UserControl
         _columnProperties = new PropertyGrid(language, settings, settingsScope: "tableDesignerColumnProperties")
         {
             Name = "TableDesignerColumnProperties",
-            CommitTextOnLostFocus = true
+            CommitTextOnLostFocus = true,
+            IsEnabled = !model.IsReadOnly
         };
         _columnProperties.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "TableDesignerColumnPropertiesTab"));
 
@@ -103,7 +136,18 @@ internal sealed class TableDesignerView : UserControl
         root.Bind(BackgroundProperty, new DynamicResourceExtension("SurfaceBrush"));
         root.AddHandler(KeyDownEvent, HandleViewKeyDown, RoutingStrategies.Tunnel);
 
-        Content = root;
+        if (model.IsReadOnly)
+        {
+            var banner = new TextBlock { Margin = new Thickness(8), TextWrapping = TextWrapping.Wrap };
+            banner.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "TableDesignerReadOnly"));
+            var panel = new DockPanel();
+            DockPanel.SetDock(banner, Avalonia.Controls.Dock.Top);
+            panel.Children.Add(banner);
+            panel.Children.Add(root);
+            Content = panel;
+        }
+        else
+            Content = root;
 
         Model.Rows.CollectionChanged += OnRowsCollectionChanged;
         Model.PropertyChanged += OnModelPropertyChanged;
@@ -233,6 +277,31 @@ internal sealed class TableDesignerView : UserControl
     }
 
     internal int RowCount => _rowControls.Count;
+
+    internal void CommitFocusedEditor()
+    {
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox editor)
+            return;
+
+        var active = Model.ActiveRowIndex;
+        if (active >= 0 && active < _rowControls.Count)
+        {
+            var row = _rowControls[active];
+            if (ReferenceEquals(editor, row.ColumnNameBox))
+            {
+                CommitColumnNameFromUi(row);
+                return;
+            }
+            if (ReferenceEquals(editor, row.DataTypeBox))
+            {
+                CommitDataTypeFromUi(row);
+                return;
+            }
+        }
+
+        if (_columnProperties.IsKeyboardFocusWithin)
+            BindingOperations.GetBindingExpressionBase(editor, TextBox.TextProperty)?.UpdateSource();
+    }
 
     internal void FocusFirstCell()
     {
