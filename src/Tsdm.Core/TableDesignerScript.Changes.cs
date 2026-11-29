@@ -65,13 +65,19 @@ public static partial class TableDesignerScript
         if (baseline.PrimaryKeyChanged && AddPrimaryKey(model) is { } newKey)
             batches.Add(newKey);
 
+        AddDescriptionChanges(model, draft, baseline, batches);
+        return new(batches);
+    }
+
+    private static void AddDescriptionChanges(TableDesignerModel model, IEnumerable<TableDesignerColumn> draft,
+        TableDesignerBaseline baseline, List<string> batches)
+    {
         foreach (var row in draft)
         {
             baseline.Columns.TryGetValue(row, out var original);
             if ((original?.Description ?? string.Empty) != row.Description)
                 batches.Add(ChangeColumnDescription(model, row, original?.HasDescription == true));
         }
-        return new(batches);
     }
 
     private static bool NeedsRecreation(TableDesignerColumn row, TableDesignerColumnDefinition original) =>

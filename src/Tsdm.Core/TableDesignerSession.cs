@@ -9,6 +9,13 @@ public interface ITableDesignerSession : IAsyncDisposable
         string tableName,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Reads what a rebuild must recreate around the table's columns, or null when the table no longer
+    /// exists (DLG-008 §7 Save 3).</summary>
+    Task<TableDesignerRecreationSource?> LoadRecreationSourceAsync(
+        string schemaName,
+        string tableName,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Runs <paramref name="batches"/> in order inside one transaction and commits; on any error the
     /// transaction is rolled back and the error is rethrown. <paramref name="commandTimeoutSeconds"/> overrides the
     /// connection's command time-out when set (Designers ▸ Table Options).</summary>

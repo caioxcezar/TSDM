@@ -416,6 +416,199 @@ public class TableDesignerIntegrationTests
         }
     }
 
+    private static async Task CreateRecreationFixture(SqlConnection admin, CancellationToken token)
+    {
+        await Execute(admin, """
+            CREATE TABLE dbo.Customers (
+                CustomerId int NOT NULL IDENTITY (5, 1) CONSTRAINT PK_Customers PRIMARY KEY CLUSTERED,
+                Name nvarchar(100) NOT NULL CONSTRAINT DF_Customers_Name DEFAULT (N'unknown'),
+                Score int NULL CONSTRAINT CK_Customers_Score CHECK (Score >= 0),
+                Code char(4) NULL CONSTRAINT UQ_Customers_Code UNIQUE,
+                Version rowversion);
+            CREATE INDEX IX_Customers_Name ON dbo.Customers (Name DESC) INCLUDE (Score) WHERE Score > 0;
+            CREATE TABLE dbo.Orders (
+                OrderId int NOT NULL PRIMARY KEY,
+                CustomerId int NOT NULL CONSTRAINT FK_Orders_Customers REFERENCES dbo.Customers (CustomerId) ON DELETE CASCADE);
+            CREATE ROLE reader;
+            GRANT SELECT ON dbo.Customers TO reader;
+            DENY UPDATE ON dbo.Customers (Score) TO reader;
+            EXECUTE sys.sp_addextendedproperty N'MS_Description', N'Customer table', N'SCHEMA', N'dbo', N'TABLE', N'Customers';
+            EXECUTE sys.sp_addextendedproperty N'MS_Description', N'Display name', N'SCHEMA', N'dbo', N'TABLE', N'Customers',
+                N'COLUMN', N'Name';
+            INSERT INTO dbo.Customers (Name, Score, Code) VALUES (N'Ada', 3, 'A1'), (N'Grace', 0, 'G1');
+            INSERT INTO dbo.Orders (OrderId, CustomerId) VALUES (1, 6);
+            """, token);
+        await Execute(admin, "CREATE TRIGGER dbo.TR_Customers ON dbo.Customers AFTER INSERT AS SET NOCOUNT ON;", token);
+        await Execute(admin, "DISABLE TRIGGER dbo.TR_Customers ON dbo.Customers;", token);
+    }
+
+    private static TableDesignerModel InsertEmailInTheMiddle(TableDesignerModel model)
+    {
+        var row = model.InsertColumnAbove(1);
+        Assert.True(model.CommitColumnName(row, "Email").Succeeded);
+        Assert.True(model.CommitDataType(row, "nvarchar(256)").Succeeded);
+        return model;
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG008_9_InsertInTheMiddleRebuildsTheTableAndPreservesDataAndDependents(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenScriptingConnectionAsync(token);
+        var dbName = $"tsdm_d30_{Guid.NewGuid():N}";
+        await Execute(admin, $"CREATE DATABASE [{dbName}];", token);
+        try
+        {
+            await admin.ChangeDatabaseAsync(dbName, token);
+            await CreateRecreationFixture(admin, token);
+            await using var session = await explorer.OpenTableDesignerSessionAsync(dbName, token);
+            var table = Assert.IsType<TableDesignerTable>(await session.LoadTableAsync("dbo", "Customers", token));
+            var model = InsertEmailInTheMiddle(TableDesignerModel.OpenExisting("srv", dbName, "dbo", "Customers", table));
+            Assert.True(model.CommitColumnName(3, "Rating").Succeeded);
+            Assert.True(TableDesignerScript.PlanChanges(model).RequiresRecreation);
+
+            var source = Assert.IsType<TableDesignerRecreationSource>(
+                await session.LoadRecreationSourceAsync("dbo", "Customers", token));
+            Assert.Equal(TableDesignerRecreationBlocker.None, source.Blocker);
+            var batches = TableDesignerScript.PlanRecreation(model, source);
+            var defaults = await session.SaveChangesAsync(model.SchemaName, model.TableName, batches, 30, token);
+            model.CompleteSave(model.TableName, defaults);
+
+            Assert.Equal("CustomerId,Email,Name,Rating,Code,Version", await Scalar(admin, """
+                SELECT STUFF((SELECT N',' + name FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.Customers')
+                    ORDER BY column_id FOR XML PATH('')), 1, 1, N'');
+                """, token));
+            Assert.Equal("5:Ada:3:A1|6:Grace:0:G1", await Scalar(admin, """
+                SELECT STUFF((SELECT N'|' + CONCAT(CustomerId, N':', Name, N':', Rating, N':', RTRIM(Code))
+                    FROM dbo.Customers WHERE Email IS NULL ORDER BY CustomerId FOR XML PATH('')), 1, 1, N'');
+                """, token));
+            Assert.Null(await Scalar(admin, "SELECT OBJECT_ID(N'dbo.Tmp_Customers');", token));
+            Assert.Equal(7, await Scalar(admin, """
+                INSERT INTO dbo.Customers (Email) VALUES (N'x@example.com');
+                SELECT CONVERT(int, SCOPE_IDENTITY());
+                """, token));
+            Assert.Equal("unknown", await Scalar(admin, "SELECT Name FROM dbo.Customers WHERE CustomerId = 7;", token));
+            Assert.Equal("DF_Customers_Name", defaults["Name"]);
+            Assert.Equal("CK_Customers_Score:([Rating]>=(0))", await Scalar(admin, """
+                SELECT name + N':' + definition FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(N'dbo.Customers');
+                """, token));
+            Assert.Equal("IX_Customers_Name,PK_Customers,UQ_Customers_Code", await Scalar(admin, """
+                SELECT STUFF((SELECT N',' + name FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.Customers')
+                    AND name IS NOT NULL ORDER BY name FOR XML PATH('')), 1, 1, N'');
+                """, token));
+            Assert.Equal("([Rating]>(0))|Rating", await Scalar(admin, """
+                SELECT i.filter_definition + N'|' + c.name FROM sys.indexes AS i
+                JOIN sys.index_columns AS ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 1
+                JOIN sys.columns AS c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                WHERE i.object_id = OBJECT_ID(N'dbo.Customers') AND i.name = N'IX_Customers_Name';
+                """, token));
+            Assert.Equal("CASCADE", await Scalar(admin, """
+                SELECT delete_referential_action_desc FROM sys.foreign_keys
+                WHERE name = N'FK_Orders_Customers' AND referenced_object_id = OBJECT_ID(N'dbo.Customers') AND is_not_trusted = 0;
+                """, token));
+            Assert.Equal(true, await Scalar(admin, """
+                SELECT is_disabled FROM sys.triggers WHERE name = N'TR_Customers' AND parent_id = OBJECT_ID(N'dbo.Customers');
+                """, token));
+            Assert.Equal("DENY UPDATE Rating|GRANT SELECT ", await Scalar(admin, """
+                SELECT STUFF((SELECT N'|' + p.state_desc + N' ' + p.permission_name + N' ' + COALESCE(c.name, N'')
+                    FROM sys.database_permissions AS p
+                    LEFT JOIN sys.columns AS c ON c.object_id = p.major_id AND c.column_id = p.minor_id
+                    WHERE p.class = 1 AND p.major_id = OBJECT_ID(N'dbo.Customers')
+                    ORDER BY p.state_desc FOR XML PATH('')), 1, 1, N'');
+                """, token));
+            Assert.Equal("Customer table|Display name", await Scalar(admin, """
+                SELECT STUFF((SELECT N'|' + CONVERT(nvarchar(4000), value) FROM sys.extended_properties
+                    WHERE class = 1 AND major_id = OBJECT_ID(N'dbo.Customers') ORDER BY minor_id FOR XML PATH('')), 1, 1, N'');
+                """, token));
+            Assert.Equal(1, await Scalar(admin, "SELECT COUNT(*) FROM dbo.Orders WHERE CustomerId = 6;", token));
+
+            var reloaded = Assert.IsType<TableDesignerTable>(await session.LoadTableAsync("dbo", "Customers", token));
+            Assert.Equal(["CustomerId", "Email", "Name", "Rating", "Code", "Version"], reloaded.Columns.Select(column => column.Name));
+            Assert.Equal("Display name", reloaded.Columns[2].Description);
+            Assert.Empty(TableDesignerScript.PlanChanges(model).Batches);
+        }
+        finally
+        {
+            await DropDatabase(admin, dbName);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG008_11_FailedRebuildRollsBackAndLeavesTheTableIntact(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenScriptingConnectionAsync(token);
+        var dbName = $"tsdm_d30_{Guid.NewGuid():N}";
+        await Execute(admin, $"CREATE DATABASE [{dbName}];", token);
+        try
+        {
+            await admin.ChangeDatabaseAsync(dbName, token);
+            await CreateRecreationFixture(admin, token);
+            var objectId = await Scalar(admin, "SELECT OBJECT_ID(N'dbo.Customers');", token);
+            await using var session = await explorer.OpenTableDesignerSessionAsync(dbName, token);
+            var table = Assert.IsType<TableDesignerTable>(await session.LoadTableAsync("dbo", "Customers", token));
+            var model = InsertEmailInTheMiddle(TableDesignerModel.OpenExisting("srv", dbName, "dbo", "Customers", table));
+            model.SetAllowNulls(1, false);
+            var source = Assert.IsType<TableDesignerRecreationSource>(
+                await session.LoadRecreationSourceAsync("dbo", "Customers", token));
+            var batches = TableDesignerScript.PlanRecreation(model, source);
+
+            var error = await Assert.ThrowsAsync<TableDesignerBatchException>(() =>
+                session.SaveChangesAsync(model.SchemaName, model.TableName, batches, 30, token));
+            Assert.StartsWith("SET IDENTITY_INSERT", batches[error.BatchIndex], StringComparison.Ordinal);
+
+            Assert.Equal(objectId, await Scalar(admin, "SELECT OBJECT_ID(N'dbo.Customers');", token));
+            Assert.Null(await Scalar(admin, "SELECT OBJECT_ID(N'dbo.Tmp_Customers');", token));
+            Assert.Equal(2, await Scalar(admin, "SELECT COUNT(*) FROM dbo.Customers;", token));
+            Assert.NotNull(await Scalar(admin, "SELECT OBJECT_ID(N'dbo.FK_Orders_Customers');", token));
+            Assert.NotNull(await Scalar(admin, "SELECT OBJECT_ID(N'dbo.DF_Customers_Name');", token));
+        }
+        finally
+        {
+            await DropDatabase(admin, dbName);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG008_9_SchemaBoundReferenceBlocksTheRebuild(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenScriptingConnectionAsync(token);
+        var dbName = $"tsdm_d30_{Guid.NewGuid():N}";
+        await Execute(admin, $"CREATE DATABASE [{dbName}];", token);
+        try
+        {
+            await admin.ChangeDatabaseAsync(dbName, token);
+            await CreateRecreationFixture(admin, token);
+            await using var session = await explorer.OpenTableDesignerSessionAsync(dbName, token);
+            var source = Assert.IsType<TableDesignerRecreationSource>(
+                await session.LoadRecreationSourceAsync("dbo", "Customers", token));
+            Assert.Equal(TableDesignerRecreationBlocker.None, source.Blocker);
+
+            await Execute(admin, "CREATE VIEW dbo.CustomerNames WITH SCHEMABINDING AS SELECT Name FROM dbo.Customers;", token);
+            source = Assert.IsType<TableDesignerRecreationSource>(
+                await session.LoadRecreationSourceAsync("dbo", "Customers", token));
+            Assert.Equal(TableDesignerRecreationBlocker.SchemaBoundReference, source.Blocker);
+            Assert.Null(await session.LoadRecreationSourceAsync("dbo", "Missing", token));
+        }
+        finally
+        {
+            await DropDatabase(admin, dbName);
+        }
+    }
+
     private static async Task Execute(SqlConnection connection, string sql, CancellationToken token)
     {
         await using var command = connection.CreateCommand();

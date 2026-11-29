@@ -344,6 +344,9 @@ public partial class TableDesignerTests
         public Task<TableDesignerTable?> LoadTableAsync(string schemaName, string tableName,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
+        public Task<TableDesignerRecreationSource?> LoadRecreationSourceAsync(string schemaName, string tableName,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task<IReadOnlyDictionary<string, string>> SaveChangesAsync(
             string schemaName, string tableName, IReadOnlyList<string> batches, int? commandTimeoutSeconds,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();

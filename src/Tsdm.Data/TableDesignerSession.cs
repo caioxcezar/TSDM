@@ -6,7 +6,7 @@ using Tsdm.Core;
 namespace Tsdm.Data;
 
 /// <summary>SqlClient session that applies Table Designer saves in one transaction (DLG-008 §7 10, §9).</summary>
-public sealed class SqlTableDesignerSession(SqlConnection connection) : ITableDesignerSession
+public sealed partial class SqlTableDesignerSession(SqlConnection connection) : ITableDesignerSession
 {
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
 

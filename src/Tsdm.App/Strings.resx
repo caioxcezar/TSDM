@@ -8198,9 +8198,37 @@
     <value>This design requires table re-creation. The option “Prevent saving changes that require table re-creation” is enabled.</value>
     <comment>Shown when an edit requires table re-creation and the option is enabled. Keep the option label consistent with Table Options.</comment>
   </data>
-  <data name="TableDesignerRecreationUnavailable" xml:space="preserve">
-    <value>This design requires table re-creation, which is not available yet.</value>
-    <comment>Shown when the user allows table re-creation but the designer cannot perform it.</comment>
+  <data name="TableDesignerRecreationBlockedPartitioned" xml:space="preserve">
+    <value>This design requires table re-creation, but Table Designer cannot re-create this table because it is partitioned. No changes were saved.</value>
+    <comment>Shown when the option allows re-creation but the table uses a feature the rebuild cannot reproduce.</comment>
+  </data>
+  <data name="TableDesignerRecreationBlockedUnsupportedIndex" xml:space="preserve">
+    <value>This design requires table re-creation, but Table Designer cannot re-create this table because it has an XML, spatial, columnstore or hash index. No changes were saved.</value>
+    <comment>Shown when the option allows re-creation but the table uses a feature the rebuild cannot reproduce.</comment>
+  </data>
+  <data name="TableDesignerRecreationBlockedFullTextIndex" xml:space="preserve">
+    <value>This design requires table re-creation, but Table Designer cannot re-create this table because it has a full-text index. No changes were saved.</value>
+    <comment>Shown when the option allows re-creation but the table uses a feature the rebuild cannot reproduce.</comment>
+  </data>
+  <data name="TableDesignerRecreationBlockedChangeTracking" xml:space="preserve">
+    <value>This design requires table re-creation, but Table Designer cannot re-create this table because change tracking or change data capture is enabled on it. No changes were saved.</value>
+    <comment>Shown when the option allows re-creation but the table uses a feature the rebuild cannot reproduce.</comment>
+  </data>
+  <data name="TableDesignerRecreationBlockedReplication" xml:space="preserve">
+    <value>This design requires table re-creation, but Table Designer cannot re-create this table because it is published for replication. No changes were saved.</value>
+    <comment>Shown when the option allows re-creation but the table uses a feature the rebuild cannot reproduce.</comment>
+  </data>
+  <data name="TableDesignerRecreationBlockedUnscriptableTrigger" xml:space="preserve">
+    <value>This design requires table re-creation, but Table Designer cannot re-create this table because it has an encrypted or CLR trigger. No changes were saved.</value>
+    <comment>Shown when the option allows re-creation but the table uses a feature the rebuild cannot reproduce.</comment>
+  </data>
+  <data name="TableDesignerRecreationBlockedBoundDefaultOrRule" xml:space="preserve">
+    <value>This design requires table re-creation, but Table Designer cannot re-create this table because one of its columns uses a bound default or rule. No changes were saved.</value>
+    <comment>Shown when the option allows re-creation but the table uses a feature the rebuild cannot reproduce.</comment>
+  </data>
+  <data name="TableDesignerRecreationBlockedSchemaBoundReference" xml:space="preserve">
+    <value>This design requires table re-creation, but Table Designer cannot re-create this table because a schema-bound view or function references it. No changes were saved.</value>
+    <comment>Shown when the option allows re-creation but the table uses a feature the rebuild cannot reproduce.</comment>
   </data>
   <data name="TableDesignerPostSaveTitle" xml:space="preserve">
     <value>Post-Save Notifications</value>
