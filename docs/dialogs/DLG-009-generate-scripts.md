@@ -204,13 +204,22 @@ None beyond the property grid menu.
    unsuitable for large databases; TSDM streams rows to the target and, for clipboard/new-window
    targets, refuses above 50 MB of script with a message to use a file target †.
 8. **Errors.** With "Continue scripting on Error" False the run stops at the first failing
-   object (row `Error`, link opens the error box); True continues and marks failed rows.
+   object (row `Error`, link opens the error box) and nothing is delivered to the target; True
+   continues, marks failed rows, and delivers every other object to the target, which then shows
+   its own `Save to …` row.
 9. **Cancel** during generation stops after the current object; partial files remain and the
    result grid shows `Stopped` †.
 10. **Targets.** Single file: written once at the end (or appended when Append to File = True).
-    Per object: one file each in the directory. Clipboard: whole script as text. New query
-    window: a new editor connected to the same server (the source: if none is open a new one is
-    opened as the target).
+    Per object: one file each in the directory, created when missing. Each file starts with the
+    `USE` statement that precedes its object (when Script USE DATABASE is on) so it runs on its
+    own; the DROP and CREATE passes of one object share its file; foreign keys and DML triggers,
+    scripted as separate units, get their own files (`<schema>.<name>.ForeignKey.sql`,
+    `<schema>.<name>.Trigger.sql`). Characters that cannot appear in a file name become `_`.
+    Failed objects are left out. When a target file exists and both Overwrite existing file and
+    Append to File are off, nothing is written and the `Save to file` row shows `Error` with the
+    path †. Appending to a non-empty file does not repeat the byte order mark. Clipboard: whole
+    script as text. New query window: a new editor connected to the same server (the source: if
+    none is open a new one is opened as the target).
 11. **Finish** closes. `Save Report` writes the action grid.
 12. Advanced option choices made here are not persisted (documented: "aren't remembered");
     change the defaults in DLG-010.

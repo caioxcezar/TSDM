@@ -6562,10 +6562,6 @@
     <value>None</value>
     <comment>Selected Objects summary text when no specific objects are selected (DLG-009 §4).</comment>
   </data>
-  <data name="GenerateScriptsSaveToFilePending" xml:space="preserve">
-    <value>Saving scripts to files will be implemented in D-37.</value>
-    <comment>Error detail on the Save to file row in Generate Scripts Save Scripts until file targets land (D-37).</comment>
-  </data>
   <data name="GenerateScriptsActionGettingObjects" xml:space="preserve">
     <value>Getting the list of objects from '{0}'.</value>
     <comment>Save Scripts action row while objects are resolved (DLG-009 §4). {0} = database name.</comment>

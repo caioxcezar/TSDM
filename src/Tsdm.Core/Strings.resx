@@ -102,4 +102,8 @@
     <value>The database user is no longer mapped to this login. Reopen Login Properties to refresh the mapping before changing it.</value>
     <comment>Error when the identity of a database user cannot be verified before editing or removing its mapping.</comment>
   </data>
+  <data name="GenerateScriptsFileExists" xml:space="preserve">
+    <value>The file '{0}' already exists. Turn on Overwrite existing file or choose another name.</value>
+    <comment>Generate Scripts Save to file error when Overwrite existing file is off (DLG-009 §5). {0} is the file path.</comment>
+  </data>
 </root>

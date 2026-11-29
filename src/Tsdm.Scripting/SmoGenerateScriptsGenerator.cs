@@ -124,7 +124,11 @@ public sealed class SmoGenerateScriptsGenerator : IGenerateScriptsGenerator
                 var scripter = GetScripter(
                     step.Action == GenerateScriptsStepAction.Drop,
                     entry.Kind is GenerateScriptsUnitKind.ForeignKey or GenerateScriptsUnitKind.Trigger);
-                var batches = scripter.EnumScript(new Urn[] { urnByKey[entry.Key] })
+                var urn = urnByKey[entry.Key];
+                // DLG-009 §7 rule 13: encrypted modules are skipped with a row-level error.
+                if (IsEncrypted(server, urn))
+                    throw new SmoException(Localizer.CoreText("ScriptErrorEncrypted"));
+                var batches = scripter.EnumScript(new Urn[] { urn })
                     .Where(batch => !string.IsNullOrWhiteSpace(batch))
                     .ToArray();
                 unit = new GenerateScriptsUnit(entry.Kind, entry.TypeName, entry.SchemaName, entry.ObjectName, batches);
@@ -285,6 +289,18 @@ public sealed class SmoGenerateScriptsGenerator : IGenerateScriptsGenerator
 
         return result;
     }
+
+    private static bool IsEncrypted(Server server, Urn urn) =>
+        urn.Type is nameof(View) or nameof(StoredProcedure) or nameof(UserDefinedFunction) or nameof(Trigger) or "DdlTrigger" &&
+        server.GetSmoObject(urn) switch
+        {
+            View view => view.IsEncrypted,
+            StoredProcedure procedure => procedure.IsEncrypted,
+            UserDefinedFunction function => function.IsEncrypted,
+            Trigger trigger => trigger.IsEncrypted,
+            DatabaseDdlTrigger trigger => trigger.IsEncrypted,
+            _ => false
+        };
 
     private static bool IsSystemObject(Server server, Urn urn)
     {
