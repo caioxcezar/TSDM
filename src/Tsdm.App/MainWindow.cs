@@ -96,6 +96,9 @@ public sealed class MainWindow : Window
     /// <summary>Test hook: opens the Login dialog session (login name null for Login - New).</summary>
     internal Func<ObjectExplorerNode, string?, CancellationToken, Task<TaskDialogSession<ILoginSession>>>? OpenLoginSession { get; set; }
 
+    /// <summary>Test hook replacing the Table Designer save session (server root, database).</summary>
+    internal Func<ObjectExplorerNode, string, CancellationToken, Task<ITableDesignerSession>>? OpenTableDesignerSession { get; set; }
+
     internal Func<ObjectExplorerNode, CancellationToken, Task<TaskDialogSession<IServerPropertiesSession>>>? OpenServerPropertiesSession { get; set; }
 
     internal Func<ObjectExplorerNode, string, CancellationToken, Task<TaskDialogSession<IDatabasePropertiesSession>>>? OpenDatabasePropertiesSession { get; set; }
@@ -493,6 +496,9 @@ public sealed class MainWindow : Window
                 () => (documents.VisibleDockables?.Count ?? 0) > 0);
             menuBar.ActiveDestination = () =>
                 (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Destination;
+            menuBar.ActivePrimaryKeyRemoves = () =>
+                (documents.ActiveDockable as Document)?.GetValue(TableDesignerDocument.StateProperty)?.Model
+                .ActiveRowIsPrimaryKey == true;
             menuBar.ActiveToggleState = command =>
                 (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.IsToggled(command) == true;
             DragDrop.SetAllowDrop(this, true);
@@ -769,10 +775,11 @@ public sealed class MainWindow : Window
             var serverName = !string.IsNullOrWhiteSpace(connection.Facts.Server)
                 ? connection.Facts.Server
                 : node.ServerRoot.BaseText;
-            OpenTableDesigner(serverName, databaseName);
+            OpenTableDesigner(node.ServerRoot, connection, serverName, databaseName);
         }
 
-        TableDesignerDocument OpenTableDesigner(string serverName, string databaseName)
+        TableDesignerDocument OpenTableDesigner(
+            ObjectExplorerNode serverRoot, IObjectExplorerConnection connection, string serverName, string databaseName)
         {
             var number = ++tableDesignerNumber;
             var model = new TableDesignerModel(
@@ -787,7 +794,16 @@ public sealed class MainWindow : Window
             };
             var commands = new CommandScope();
             designer.SetValue(CommandScopeProperty, commands);
-            var designerDoc = new TableDesignerDocument(this, language, designer, view);
+            var designerDoc = new TableDesignerDocument(this, language, designer, view, settings ?? app?.Settings,
+                openSession: (database, token) =>
+                {
+                    if (OpenTableDesignerSession is { } customOpen)
+                        return customOpen(serverRoot, database, token);
+                    if (connection is IServerSession serverSession)
+                        return serverSession.OpenTableDesignerSessionAsync(database, token);
+                    throw new NotSupportedException(language["NewQueryConnectError"]);
+                },
+                onTableCreated: created => RefreshTablesFolder(serverRoot, created.DatabaseName));
             designerDoc.Initialize(commands, Commands.Refresh);
             view.Loaded += FocusFirstCell;
             if (factory.InsertNewTabsToRight)
@@ -803,6 +819,14 @@ public sealed class MainWindow : Window
                 view.Loaded -= FocusFirstCell;
                 view.FocusFirstCell();
             }
+        }
+
+        // DLG-008 §7 New table 4: the Tables folder of the database refreshes after a new table is saved.
+        void RefreshTablesFolder(ObjectExplorerNode serverRoot, string databaseName)
+        {
+            var tables = ObjectExplorerContextMenuBuilder.FindTablesFolder(serverRoot, databaseName);
+            if (tables != null && (tables.IsExpanded || tables.HasCompletedLoad || tables.HasPartialLoad))
+                _ = Explorer.RefreshNodeAsync(tables);
         }
 
         async Task OpenNewQueryFromExplorerAsync()
@@ -951,6 +975,7 @@ public sealed class MainWindow : Window
                 var saved = document.GetValue(QueryDocument.StateProperty) is { } query ? await query.SaveAsync()
                     : document.GetValue(PlainTextDocument.StateProperty) is { } textDoc ? await textDoc.SaveAsync()
                     : document.GetValue(SettingsJsonEditor.StateProperty) is { } jsonEditor ? await jsonEditor.SaveAsync()
+                    : document.GetValue(TableDesignerDocument.StateProperty) is { } tableDesigner ? await tableDesigner.SaveAsync()
                     : document.Content is not ValueViewer viewer || await viewer.SaveAsync();
                 if (!saved)
                     return;
@@ -1682,7 +1707,8 @@ public sealed class MainWindow : Window
             factory.GetOpenDocuments(layout).Any(doc =>
                 doc.GetValue(QueryDocument.StateProperty) is { IsSaving: true } or { IsPreparing: true }
                 || doc.GetValue(PlainTextDocument.StateProperty) is { IsSaving: true }
-                || doc.GetValue(SettingsJsonEditor.StateProperty) is { IsSaving: true });
+                || doc.GetValue(SettingsJsonEditor.StateProperty) is { IsSaving: true }
+                || doc.GetValue(TableDesignerDocument.StateProperty) is { IsSaving: true });
 
         IReadOnlyList<CloseDocumentEntry> BuildCloseEntries()
         {
@@ -1708,6 +1734,15 @@ public sealed class MainWindow : Window
                         IsExecuting: false,
                         ShouldCheckOpenTransactions: false,
                         SaveAsync: () => textDoc.SaveAsync()));
+                }
+                else if (doc.GetValue(TableDesignerDocument.StateProperty) is { } tableDesigner)
+                {
+                    entries.Add(new CloseDocumentEntry(
+                        tableDesigner.SavePromptItem,
+                        doc.IsModified,
+                        IsExecuting: false,
+                        ShouldCheckOpenTransactions: false,
+                        SaveAsync: () => tableDesigner.SaveAsync()));
                 }
                 else if (doc.GetValue(SettingsJsonEditor.StateProperty) is { } jsonEditor)
                 {

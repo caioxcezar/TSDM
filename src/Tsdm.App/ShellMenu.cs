@@ -32,6 +32,8 @@ internal sealed partial class ShellMenu : Border
     private readonly MenuItem _resultsTo;
     private readonly List<MenuItem> _toggleItems = [];
     private readonly MenuItem _designer;
+    private readonly MenuItem _primaryKey;
+    private bool _primaryKeyRemoves;
     private readonly MenuItem _save;
     private readonly MenuItem _saveAs;
     private readonly MenuItem _advancedSaveOptions;
@@ -259,8 +261,9 @@ internal sealed partial class ShellMenu : Border
             resultsTo,
             new Separator(),
             Action("QueryOptions"));
+        var primaryKey = Action("PrimaryKey");
         var tableDesignerMenu = Branch("TableDesignerMenu",
-            Action("PrimaryKey"),
+            primaryKey,
             Action("InsertColumn"),
             Action("DeleteColumn"),
             new Separator(),
@@ -328,6 +331,8 @@ internal sealed partial class ShellMenu : Border
         _query = queryMenu;
         queryMenu.SubmenuOpened += (_, _) => SyncQueryState();
         _designer = tableDesignerMenu;
+        _primaryKey = primaryKey;
+        tableDesignerMenu.SubmenuOpened += (_, _) => SyncDesignerState();
         _save = save;
         _saveAs = saveAs;
         _advancedSaveOptions = advancedSaveOptions;
@@ -475,11 +480,26 @@ internal sealed partial class ShellMenu : Border
         }
     }
 
+    /// <summary>True when the active Table Designer row is part of the key (DLG-008 §6 item 1).</summary>
+    internal Func<bool> ActivePrimaryKeyRemoves { get; set; } = () => false;
+
+    /// <summary>Reads <c>Remove Primary Key</c> instead of <c>Set Primary Key</c> when the current row is
+    /// part of the key (DLG-008 §6 item 1, M-TABLEDESIGNER).</summary>
+    internal void SyncDesignerState()
+    {
+        var removes = ActivePrimaryKeyRemoves();
+        if (removes == _primaryKeyRemoves)
+            return;
+        _primaryKeyRemoves = removes;
+        _primaryKey.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, removes ? "RemovePrimaryKey" : "PrimaryKey"));
+    }
+
     internal void UpdateContext(string? documentName, bool query, bool designer, bool editorActive, bool editorFocused,
         bool gridFocused = false)
     {
         _query.IsVisible = query;
         _designer.IsVisible = designer;
+        SyncDesignerState();
         _refresh.IsVisible = _refreshSeparator.IsVisible = !editorFocused;
         _insertFileAsText.IsVisible = editorActive;
         _saveGridResults.IsVisible = gridFocused;

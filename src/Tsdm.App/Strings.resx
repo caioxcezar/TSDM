@@ -8158,4 +8158,36 @@
     <value>Whether the column is replicated. Shown for reference.</value>
     <comment>Description pane text for the Table Designer Column Properties row 'Is Replicated' (DLG-008 §5).</comment>
   </data>
+  <data name="RemovePrimaryKey" xml:space="preserve">
+    <value>Remove Primary Key</value>
+    <comment>Table Designer menu label when the current row is part of the primary key (DLG-008 §6, M-TABLEDESIGNER).</comment>
+  </data>
+  <data name="TableDesignerChooseNameTitle" xml:space="preserve">
+    <value>Choose Name</value>
+    <comment>Title of the dialog that names a new table on save (DLG-008 §7, OQ-021 best guess).</comment>
+  </data>
+  <data name="TableDesignerChooseNamePrompt" xml:space="preserve">
+    <value>Enter a name for the table:</value>
+    <comment>Prompt and accessible name of the table name box in Choose Name (DLG-008 §7, OQ-021 best guess).</comment>
+  </data>
+  <data name="TableDesignerSaveTitle" xml:space="preserve">
+    <value>Table Designer</value>
+    <comment>Title of Table Designer save error messages (DLG-008 §7).</comment>
+  </data>
+  <data name="TableDesignerSaveFailed" xml:space="preserve">
+    <value>Unable to create table '{0}'. No changes were saved.</value>
+    <comment>Table Designer save error; {0} is the table name (DLG-008 §7, OQ-021 best guess).</comment>
+  </data>
+  <data name="TableDesignerNoColumns" xml:space="preserve">
+    <value>Add at least one column before saving the table.</value>
+    <comment>Table Designer message when saving a new table without columns (DLG-008 §7, best guess).</comment>
+  </data>
+  <data name="TableDesignerNullPrimaryKeyTitle" xml:space="preserve">
+    <value>Table Designer</value>
+    <comment>Title of the Warn on null primary keys prompt (DLG-008 §7 option 6).</comment>
+  </data>
+  <data name="TableDesignerNullPrimaryKeyMessage" xml:space="preserve">
+    <value>One or more columns selected for the primary key allow nulls. Clear Allow Nulls on those columns and set the primary key?</value>
+    <comment>Warn on null primary keys prompt text (DLG-008 §7 option 6, best guess).</comment>
+  </data>
 </root>

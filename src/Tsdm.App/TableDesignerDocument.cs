@@ -1,7 +1,10 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Dock.Model.Avalonia.Controls;
 using Tsdm.Core;
+using Tsdm.Data;
 
 namespace Tsdm.App;
 
@@ -13,6 +16,9 @@ internal sealed class TableDesignerDocument
     private readonly Document _tab;
     private readonly TableDesignerView _view;
     private readonly TableDesignerModel _model;
+    private readonly SettingsStore? _settings;
+    private readonly Func<string, CancellationToken, Task<ITableDesignerSession>>? _openSession;
+    private readonly Action<TableDesignerModel>? _onTableCreated;
     private Action _refreshCommands = () => { };
     private bool _closed;
 
@@ -22,13 +28,29 @@ internal sealed class TableDesignerDocument
     internal TableDesignerModel Model => _model;
     internal TableDesignerView View => _view;
 
-    internal TableDesignerDocument(Window owner, Localizer language, Document tab, TableDesignerView view)
+    /// <summary>True while a save is running; the tab cannot close meanwhile.</summary>
+    internal bool IsSaving { get; private set; }
+
+    /// <summary>The item text shown in the Save changes prompt (T-SAVEPROMPT).</summary>
+    internal string SavePromptItem => _language.Format("ModifiedDocumentName", _model.Title);
+
+    internal TableDesignerDocument(
+        Window owner,
+        Localizer language,
+        Document tab,
+        TableDesignerView view,
+        SettingsStore? settings = null,
+        Func<string, CancellationToken, Task<ITableDesignerSession>>? openSession = null,
+        Action<TableDesignerModel>? onTableCreated = null)
     {
         _owner = owner;
         _language = language;
         _tab = tab;
         _view = view;
         _model = view.Model;
+        _settings = settings;
+        _openSession = openSession;
+        _onTableCreated = onTableCreated;
     }
 
     internal void Initialize(CommandScope commands, Action refreshCommands)
@@ -53,6 +75,78 @@ internal sealed class TableDesignerDocument
             _view.DeleteSelectedColumns();
             _refreshCommands();
         }, () => _model.CanDeleteSelectedColumns());
+        commands.Register("PrimaryKey", async () => await TogglePrimaryKeyAsync(), () => _model.CanTogglePrimaryKey());
+        commands.Register("SaveDocument", async () => await SaveAsync(), () => CanSave);
+    }
+
+    /// <summary>Save applies to a new table until in-place change scripts exist (D-29).</summary>
+    internal bool CanSave => !IsSaving && _model.IsNewTable;
+
+    /// <summary>Set Primary Key / Remove Primary Key (DLG-008 §6 item 1, §7 Save option 6, §11 #5).</summary>
+    internal async Task TogglePrimaryKeyAsync()
+    {
+        if (!_model.CanTogglePrimaryKey())
+            return;
+        var warn = _settings?.Get(SettingsStore.DesignerWarnOnNullPrimaryKeys)
+            ?? SettingsStore.DesignerWarnOnNullPrimaryKeys.DefaultValue;
+        if (warn && _model.NullablePrimaryKeyCandidates().Count > 0 &&
+            !await ConfirmAsync("TableDesignerNullPrimaryKeyTitle", "TableDesignerNullPrimaryKeyMessage"))
+            return;
+        _model.TogglePrimaryKey();
+        _refreshCommands();
+    }
+
+    /// <summary>Saves a new table: asks for its name, then runs the creation script in one transaction
+    /// (DLG-008 §7 New table 3–4, §11 #7). Returns true when the designer is no longer modified.</summary>
+    internal async Task<bool> SaveAsync()
+    {
+        if (_closed || !CanSave)
+            return false;
+
+        if (!_model.HasNamedColumns)
+        {
+            await ShowErrorAsync(_language["TableDesignerNoColumns"], []);
+            return false;
+        }
+
+        var name = await new ChooseNameDialog(_language, _model.TableName).ShowDialog<string?>(_owner);
+        if (string.IsNullOrWhiteSpace(name) || _closed)
+            return false;
+
+        IsSaving = true;
+        _refreshCommands();
+        var previousName = _model.TableName;
+        try
+        {
+            _model.TableName = name;
+            var batches = TableDesignerScript.NewTableBatches(_model);
+            if (_openSession == null)
+                throw new NotSupportedException(_language["NewQueryConnectError"]);
+            await using (var session = await _openSession(_model.DatabaseName, CancellationToken.None))
+                await session.ExecuteInTransactionAsync(batches, TableDesignerSaveOptions.CommandTimeoutSeconds(_settings));
+            _model.CompleteSave(name);
+            (_owner as MainWindow)?.Status.ShowItemsSaved();
+            _onTableCreated?.Invoke(_model);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _model.TableName = previousName;
+            await ShowErrorAsync(_language.Format("TableDesignerSaveFailed", name), OperationErrors.Capture(ex));
+            return false;
+        }
+        finally
+        {
+            IsSaving = false;
+            _refreshCommands();
+        }
+    }
+
+    /// <summary>Closing a modified designer asks Save / Don't Save / Cancel (DLG-008 §7 Closing, §11 #12).</summary>
+    internal async Task<bool> ConfirmCloseAsync()
+    {
+        var choice = await new SaveChangesDialog(_language, [SavePromptItem]).ShowDialog<SaveChangesChoice>(_owner);
+        return choice == SaveChangesChoice.Discard || choice == SaveChangesChoice.Save && await SaveAsync();
     }
 
     internal void Close()
@@ -70,7 +164,7 @@ internal sealed class TableDesignerDocument
     {
         if (e.PropertyName == nameof(TableDesignerModel.Title))
             UpdateTitle();
-        else if (e.PropertyName == nameof(TableDesignerModel.ActiveRowIndex))
+        else if (e.PropertyName is nameof(TableDesignerModel.ActiveRowIndex) or nameof(TableDesignerModel.IsNewTable))
             _refreshCommands();
     }
 
@@ -104,6 +198,53 @@ internal sealed class TableDesignerDocument
             _language["TableDesignerValidationTitle"],
             message,
             [new OperationError(message)]).ShowDialog(_owner);
+    }
+
+    private async Task ShowErrorAsync(string message, IReadOnlyList<OperationError> details) =>
+        await new ErrorDialog(_language["TableDesignerSaveTitle"], message,
+            details.Count > 0 ? details : [new OperationError(message)]).ShowDialog(_owner);
+
+    private async Task<bool> ConfirmAsync(string titleKey, string messageKey)
+    {
+        var dialog = new Window
+        {
+            Name = "TableDesignerConfirmDialog",
+            Width = 420,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            CanMinimize = false,
+            CanMaximize = false,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        dialog.Bind(Window.TitleProperty, LocExtension.Bind(_language, titleKey));
+        var message = new TextBlock { Name = "ConfirmMessage", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        message.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, messageKey));
+        var yes = new Button { Name = "Yes", MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = true };
+        yes.Classes.Add("accent");
+        yes.Bind(ContentControl.ContentProperty, LocExtension.Bind(_language, "ResetWindowLayoutYes"));
+        yes.Click += (_, _) => dialog.Close(true);
+        var no = new Button { Name = "No", MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center, IsCancel = true };
+        no.Bind(ContentControl.ContentProperty, LocExtension.Bind(_language, "ResetWindowLayoutNo"));
+        no.Click += (_, _) => dialog.Close(false);
+        AutomationProperties.SetName(dialog, _language[titleKey]);
+        dialog.Content = new StackPanel
+        {
+            Margin = new Thickness(16),
+            Spacing = 12,
+            Children =
+            {
+                message,
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Spacing = 8,
+                    Children = { yes, no }
+                }
+            }
+        };
+        return await dialog.ShowDialog<bool>(_owner);
     }
 
     private void UpdateTitle() => _tab.Title = _model.Title;

@@ -521,6 +521,19 @@ public static class ObjectExplorerContextMenuBuilder
             node.Parent?.FolderKind == ObjectExplorerFolderKind.SystemViews;
     }
 
+    /// <summary>Returns the Tables folder of <paramref name="databaseName"/> under <paramref name="serverRoot"/>
+    /// (Databases ▸ database ▸ Tables), or null when that branch is not loaded (DLG-008 §7 New table 4).</summary>
+    public static ObjectExplorerNode? FindTablesFolder(ObjectExplorerNode serverRoot, string databaseName)
+    {
+        ArgumentNullException.ThrowIfNull(serverRoot);
+        var database = serverRoot.Children
+            .Where(child => child.FolderKind == ObjectExplorerFolderKind.Databases)
+            .SelectMany(folder => folder.Children)
+            .FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Database &&
+                                     string.Equals(child.DatabaseName, databaseName, StringComparison.OrdinalIgnoreCase));
+        return database?.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+    }
+
     /// <summary>Returns the table or view that owns <paramref name="node"/> (a table child folder or item),
     /// or null when the node is not below a table or view.</summary>
     public static ObjectExplorerNode? FindParentTableOrView(ObjectExplorerNode node)

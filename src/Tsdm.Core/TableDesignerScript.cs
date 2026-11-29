@@ -62,7 +62,7 @@ public static class TableDesignerScript
         ArgumentNullException.ThrowIfNull(model);
 
         var sb = new StringBuilder();
-        sb.Append("CREATE TABLE ").Append(Identifier(model.SchemaName)).Append('.').Append(Identifier(model.TableName)).Append('\n');
+        sb.Append("CREATE TABLE ").Append(QualifiedName(model)).Append('\n');
         sb.Append("\t(\n");
         var columns = model.DefinedColumns.Where(column => column.ColumnName.Length > 0).ToArray();
         for (var i = 0; i < columns.Length; i++)
@@ -74,6 +74,57 @@ public static class TableDesignerScript
         sb.Append("\t)  ON [").Append(DefaultFilegroup).Append("]\n");
         return sb.ToString();
     }
+
+    /// <summary>Primary key constraint name: <c>PK_&lt;table&gt;</c> (DLG-008 §6 Indexes/Keys, §9).</summary>
+    public static string PrimaryKeyConstraintName(string tableName) => $"PK_{tableName}";
+
+    /// <summary>The primary key statement for the designer's key columns, or null without a key (DLG-008 §9).</summary>
+    public static string? AddPrimaryKey(TableDesignerModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var columns = model.PrimaryKeyColumns;
+        if (columns.Count == 0)
+            return null;
+
+        return $"ALTER TABLE {QualifiedName(model)} ADD CONSTRAINT {Identifier(PrimaryKeyConstraintName(model.TableName))} " +
+               $"PRIMARY KEY CLUSTERED ({string.Join(", ", columns.Select(column => Identifier(column.ColumnName)))})\n";
+    }
+
+    /// <summary>The <c>MS_Description</c> extended property statement for one column (DLG-008 §5 Description).</summary>
+    public static string AddColumnDescription(TableDesignerModel model, TableDesignerColumn column)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(column);
+        return "EXECUTE sp_addextendedproperty N'MS_Description', " +
+               $"{UnicodeLiteral(column.Description)}, N'SCHEMA', {UnicodeLiteral(model.SchemaName)}, " +
+               $"N'TABLE', {UnicodeLiteral(model.TableName)}, N'COLUMN', {UnicodeLiteral(column.ColumnName)}\n";
+    }
+
+    /// <summary>The batches that create a new table: <c>CREATE TABLE</c>, then the primary key and column
+    /// descriptions, each as its own batch (DLG-008 §7 New table, §9, §11 #7).</summary>
+    public static IReadOnlyList<string> NewTableBatches(TableDesignerModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var batches = new List<string> { CreateTable(model) };
+        if (AddPrimaryKey(model) is { } primaryKey)
+            batches.Add(primaryKey);
+        foreach (var column in model.DefinedColumns)
+        {
+            if (column.ColumnName.Length > 0 && column.Description.Length > 0)
+                batches.Add(AddColumnDescription(model, column));
+        }
+
+        return batches;
+    }
+
+    /// <summary>The new-table script in the reference layout, batches separated by <c>GO</c> (DLG-008 §9).</summary>
+    public static string NewTableScript(TableDesignerModel model) =>
+        string.Concat(NewTableBatches(model).Select(batch => batch + "GO\n"));
+
+    private static string QualifiedName(TableDesignerModel model) =>
+        $"{Identifier(model.SchemaName)}.{Identifier(model.TableName)}";
+
+    private static string UnicodeLiteral(string value) => $"N'{value.Replace("'", "''", StringComparison.Ordinal)}'";
 
     private static string DataTypeText(TableDesignerColumn column)
     {
