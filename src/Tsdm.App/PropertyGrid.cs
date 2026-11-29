@@ -123,11 +123,25 @@ public sealed class PropertyGrid : UserControl
     /// <summary>Opens the host's editor and returns a replacement value or null to cancel.</summary>
     public Func<PropertyGridEntry, Task<string?>>? EditInDialog { get; init; }
 
+    /// <summary>When true, text editors write their value when they lose focus or on Enter instead of on
+    /// every keystroke, so hosts can validate whole values.</summary>
+    public bool CommitTextOnLostFocus { get; init; }
+
     public void SetProperties(IEnumerable<PropertyGridEntry> entries)
     {
         var selectedId = SelectedProperty?.Id;
         _entries = entries.ToArray();
         RefreshRows(_entries.FirstOrDefault(entry => string.Equals(entry.Id, selectedId, StringComparison.Ordinal)));
+    }
+
+    /// <summary>Moves keyboard focus into the property rows, selecting the first property if none is.</summary>
+    public void FocusRows()
+    {
+        if (_rows.SelectedItem is null)
+            _rows.SelectedItem = _rows.Items.OfType<PropertyGridEntry>().FirstOrDefault();
+        if (_rows.SelectedIndex >= 0 && _rows.ContainerFromIndex(_rows.SelectedIndex) is { } row && row.Focus())
+            return;
+        _rows.Focus();
     }
 
     private RadioButton SortButton(string resource, bool selected)
@@ -150,13 +164,22 @@ public sealed class PropertyGrid : UserControl
 
     private void RefreshRows(object? selection)
     {
-        var ordered = _entries.OrderBy(entry => entry.Label, StringComparer.CurrentCultureIgnoreCase);
+        var ids = _entries.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+        var ordered = _entries.OrderBy(entry => entry.Label, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        var children = ordered.Where(IsNested).ToLookup(entry => entry.ParentId!, StringComparer.Ordinal);
+        IEnumerable<PropertyGridEntry> WithChildren(IEnumerable<PropertyGridEntry> parents) =>
+            parents.SelectMany(parent => children[parent.Id].Prepend(parent));
+        var topLevel = ordered.Where(entry => !IsNested(entry));
         _rows.ItemsSource = _categorized
-            ? ordered.GroupBy(entry => entry.Category)
+            ? topLevel.GroupBy(entry => entry.Category)
                 .OrderBy(group => group.Key.Label, StringComparer.CurrentCultureIgnoreCase)
-                .SelectMany(group => _collapsed.Contains(group.Key.Id) ? [group.Key] : new object[] { group.Key }.Concat(group))
+                .SelectMany(group => _collapsed.Contains(group.Key.Id)
+                    ? [group.Key]
+                    : new object[] { group.Key }.Concat(WithChildren(group)))
                 .ToArray()
-            : ordered.ToArray();
+            : WithChildren(topLevel).ToArray();
+
+        bool IsNested(PropertyGridEntry entry) => entry.ParentId is { } parent && ids.Contains(parent);
         _rows.SelectedItem = selection;
         if (_rows.SelectedIndex >= 0)
             _rows.ScrollIntoView(_rows.SelectedIndex);
@@ -200,7 +223,7 @@ public sealed class PropertyGrid : UserControl
         {
             Text = property.Label,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(_categorized ? 16 : 6, 0, 4, 0),
+            Margin = new Thickness((_categorized ? 16 : 6) + (property.ParentId is null ? 0 : 12), 0, 4, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
         var editor = CreateEditor(property);
@@ -257,7 +280,21 @@ public sealed class PropertyGrid : UserControl
             default:
                 var readOnly = property.Editor == PropertyEditorKind.ReadOnly;
                 var text = new TextBox { IsReadOnly = readOnly, ContextFlyout = null };
-                text.Bind(TextBox.TextProperty, ValueBinding(property, readOnly ? BindingMode.OneWay : BindingMode.TwoWay));
+                var binding = ValueBinding(property, readOnly ? BindingMode.OneWay : BindingMode.TwoWay);
+                if (CommitTextOnLostFocus && !readOnly)
+                {
+                    binding.UpdateSourceTrigger = UpdateSourceTrigger.LostFocus;
+                    text.KeyDown += (_, e) =>
+                    {
+                        if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
+                        {
+                            BindingOperations.GetBindingExpressionBase(text, TextBox.TextProperty)?.UpdateSource();
+                            e.Handled = true;
+                        }
+                    };
+                }
+
+                text.Bind(TextBox.TextProperty, binding);
                 if (readOnly)
                 {
                     text.Background = null;

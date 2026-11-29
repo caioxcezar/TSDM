@@ -85,6 +85,14 @@ While the designer is active:
 | | RowGuid | Yes/No | uniqueidentifier only. |
 | | Full-text Specification ▸ (Is Full-text Indexed, Full-text type column, Language, Statistical Semantics); Has Non-SQL Server Subscriber; Is DTS-published; Is Merge-published; Is Not For Replication; Is Replicated | — | Documented, but shown read-only in TSDM (full-text and replication editing are out of scope). |
 
+TSDM presentation: the pane uses the shared property grid (SH-008). The ▸ sub-properties of
+Identity Specification and Computed Column Specification are indented rows directly under their
+summary row, which shows `Yes`/`No` or the formula; they are always visible rather than collapsed.
+Properties that do not apply to the current type stay listed but read-only (gray). Text values are
+applied on Enter or when the editor loses focus, and an invalid value shows the validation message
+and reverts. The empty new-column row shows no properties. Default Value or Binding is a plain
+text box and Collation has no `[...]` picker yet; type the expression or collation name.
+
 ### Table properties (Properties window, documented names)
 (Identity) Name, Database Name, Description (`...` editor), Schema (drop-down of schemas), Server
 Name; Table Designer: Identity Column (numeric columns only), Is Indexable, Is Replicated; Regular

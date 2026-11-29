@@ -15,6 +15,14 @@ public sealed record TableDesignerDataTypeSpec(
     public string FormattedText => CondensedText ?? BaseType;
 }
 
+/// <summary>Type argument edited separately in Column Properties (DLG-008 §5).</summary>
+public enum TableDesignerTypeArgument
+{
+    Length,
+    Precision,
+    Scale
+}
+
 /// <summary>Standard SQL Server data types with default sizes, user-defined type formatting, and
 /// parser/validator for typed column data-type specifications (DLG-008 §5, §7, §11).</summary>
 public static class TableDesignerDataTypeCatalog
@@ -195,6 +203,125 @@ public static class TableDesignerDataTypeCatalog
             _ => false
         };
     }
+
+    /// <summary>Base type names offered by the (General) Data Type drop-down, without sizes (DLG-008 §5).</summary>
+    public static IReadOnlyList<string> BaseTypeNames { get; } = StandardTypes
+        .Select(type => type.Split('(')[0])
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
+    private static readonly HashSet<string> IdentityIntegerTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "bigint", "int", "smallint", "tinyint"
+    };
+
+    private static readonly HashSet<string> CharacterTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "char", "nchar", "varchar", "nvarchar", "text", "ntext"
+    };
+
+    private static readonly HashSet<string> LengthTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "char", "nchar", "varchar", "nvarchar", "binary", "varbinary"
+    };
+
+    private static readonly HashSet<string> TemporalScaleTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "time", "datetime2", "datetimeoffset"
+    };
+
+    /// <summary>Identity is allowed on integer types and zero-scale decimal/numeric (DLG-008 §5).</summary>
+    public static bool SupportsIdentity(TableDesignerDataTypeSpec? spec) =>
+        spec is { IsUserDefined: false } &&
+        (IdentityIntegerTypes.Contains(spec.BaseType) || (IsDecimal(spec) && spec.Scale.GetValueOrDefault() == 0));
+
+    /// <summary>RowGuid applies to uniqueidentifier only (DLG-008 §5).</summary>
+    public static bool SupportsRowGuid(TableDesignerDataTypeSpec? spec) =>
+        spec is { IsUserDefined: false } && string.Equals(spec.BaseType, "uniqueidentifier", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Collation applies to character types only (DLG-008 §5).</summary>
+    public static bool SupportsCollation(TableDesignerDataTypeSpec? spec) =>
+        spec is { IsUserDefined: false } && CharacterTypes.Contains(spec.BaseType);
+
+    public static bool SupportsArgument(TableDesignerDataTypeSpec? spec, TableDesignerTypeArgument argument) =>
+        spec is { IsUserDefined: false } && argument switch
+        {
+            TableDesignerTypeArgument.Length => LengthTypes.Contains(spec.BaseType),
+            TableDesignerTypeArgument.Precision => IsDecimal(spec),
+            _ => IsDecimal(spec) || TemporalScaleTypes.Contains(spec.BaseType)
+        };
+
+    /// <summary>Rebuilds the type text with one argument replaced, or null when the value is not a number
+    /// (or <c>MAX</c> for Length) or the argument does not apply.</summary>
+    public static string? WithArgument(TableDesignerDataTypeSpec spec, TableDesignerTypeArgument argument, string? value)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        var text = value?.Trim() ?? string.Empty;
+        if (!SupportsArgument(spec, argument))
+            return null;
+        if (argument == TableDesignerTypeArgument.Length && string.Equals(text, "max", StringComparison.OrdinalIgnoreCase))
+            return $"{spec.BaseType}(MAX)";
+        if (!TryParseNonNegativeInt(text, out var number))
+            return null;
+
+        return argument switch
+        {
+            TableDesignerTypeArgument.Length => string.Create(CultureInfo.InvariantCulture, $"{spec.BaseType}({number})"),
+            TableDesignerTypeArgument.Precision => string.Create(CultureInfo.InvariantCulture,
+                $"{spec.BaseType}({number}, {spec.Scale.GetValueOrDefault()})"),
+            _ when IsDecimal(spec) => string.Create(CultureInfo.InvariantCulture,
+                $"{spec.BaseType}({spec.Precision.GetValueOrDefault(18)}, {number})"),
+            _ => string.Create(CultureInfo.InvariantCulture, $"{spec.BaseType}({number})")
+        };
+    }
+
+    /// <summary>Storage size in bytes as reported by <c>sys.columns.max_length</c>; -1 for MAX and
+    /// large-value types (DLG-008 §5: <c>varchar(max)</c> shows -1). Null for user-defined types.</summary>
+    public static int? ByteSize(TableDesignerDataTypeSpec? spec)
+    {
+        if (spec is null || spec.IsUserDefined)
+            return null;
+        if (spec.IsMax)
+            return -1;
+
+        var scale = spec.Scale.GetValueOrDefault(7);
+        return spec.BaseType.ToLowerInvariant() switch
+        {
+            "bit" or "tinyint" => 1,
+            "smallint" => 2,
+            "int" or "real" or "smallmoney" or "smalldatetime" => 4,
+            "bigint" or "money" or "datetime" or "timestamp" or "rowversion" => 8,
+            "float" => spec.Precision.GetValueOrDefault(53) <= 24 ? 4 : 8,
+            "date" => 3,
+            "time" => scale <= 2 ? 3 : scale <= 4 ? 4 : 5,
+            "datetime2" => scale <= 2 ? 6 : scale <= 4 ? 7 : 8,
+            "datetimeoffset" => scale <= 2 ? 8 : scale <= 4 ? 9 : 10,
+            "decimal" or "numeric" => spec.Precision.GetValueOrDefault(18) switch
+            {
+                <= 9 => 5,
+                <= 19 => 9,
+                <= 28 => 13,
+                _ => 17
+            },
+            "char" or "varchar" or "binary" or "varbinary" => spec.Length.GetValueOrDefault(),
+            "nchar" or "nvarchar" => spec.Length.GetValueOrDefault() * 2,
+            "uniqueidentifier" => 16,
+            "text" or "ntext" or "image" => 16,
+            "sysname" => 256,
+            "hierarchyid" => 892,
+            "sql_variant" => 8016,
+            _ => -1
+        };
+    }
+
+    /// <summary>Whether the type can be an index key column (large-value and spatial types cannot).</summary>
+    public static bool IsIndexable(TableDesignerDataTypeSpec? spec) =>
+        spec is not null && !spec.IsMax &&
+        !(spec.BaseType.ToLowerInvariant() is "text" or "ntext" or "image" or "xml" or "geography" or "geometry");
+
+    private static bool IsDecimal(TableDesignerDataTypeSpec spec) =>
+        spec.BaseType.Equals("decimal", StringComparison.OrdinalIgnoreCase) ||
+        spec.BaseType.Equals("numeric", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryParseFloat(string? argsText, out TableDesignerDataTypeSpec spec)
     {

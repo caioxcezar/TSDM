@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
@@ -287,6 +288,195 @@ public class TableDesignerTests
                 window.Close();
             }
         }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG008_4_SelectingRowShowsColumnPropertiesWithGeneralAndTableDesigner()
+    {
+        var connection = new TableDesignerFakeConnection();
+        var window = CreateWindow(connection);
+        window.Show();
+        try
+        {
+            var view = await OpenNewDesignerAsync(window, connection);
+            view.Model.CommitColumnName(0, "CustomerId");
+            view.Model.CommitDataType(0, "int");
+            view.Model.CommitColumnName(1, "Name");
+            view.Model.CommitDataType(1, "nvarchar(50)");
+            Update(window);
+
+            var tab = Assert.Single(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "TableDesignerColumnPropertiesTab");
+            Assert.Equal("Column Properties", tab.Text);
+
+            Click(window, view.GetVisualDescendants().OfType<Button>().Where(b => b.Name == "RowSelector").ElementAt(1));
+            Update(window);
+
+            var list = Assert.Single(view.ColumnPropertiesGrid.GetVisualDescendants().OfType<ListBox>());
+            var items = list.Items.ToArray();
+            Assert.Equal(new[] { "(General)", "Table Designer" }, items.OfType<PropertyCategory>().Select(c => c.Label));
+            var general = items.TakeWhile(item => item is not PropertyCategory { Id: "TableDesigner" }).OfType<PropertyGridEntry>();
+            Assert.Equal(new[] { "(Name)", "Allow Nulls", "Data Type", "Default Value or Binding", "Length", "Precision", "Scale" },
+                general.Select(e => e.Label));
+            Assert.Equal("Name", PropertyText(view, "(Name)").Text);
+            Assert.Equal("50", PropertyText(view, "Length").Text);
+            Assert.Equal("nvarchar(50)", PropertyText(view, "Condensed Data Type").Text);
+            var entries = items.OfType<PropertyGridEntry>().Select(e => e.Id).ToList();
+            Assert.Equal(entries.IndexOf("IdentitySpecification") + 1, entries.IndexOf("IsIdentity"));
+
+            // Editing Length in Column Properties updates the grid's Data Type cell.
+            var length = PropertyText(view, "Length");
+            Click(window, length);
+            length.SelectAll();
+            window.KeyTextInput("120");
+            Assert.Equal("nvarchar(50)", view.Model.Rows[1].DataType);
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            Update(window);
+            Assert.Equal("nvarchar(120)", view.Model.Rows[1].DataType);
+            Assert.Equal("nvarchar(120)", GetDataTypeBox(view, 1).Text);
+            Assert.Equal("nvarchar(120)", PropertyText(view, "Condensed Data Type").Text);
+
+            // Selecting another row follows it; the empty new-column row shows nothing.
+            Click(window, view.GetVisualDescendants().OfType<Button>().Where(b => b.Name == "RowSelector").ElementAt(0));
+            Update(window);
+            Assert.Equal("CustomerId", PropertyText(view, "(Name)").Text);
+            Click(window, view.GetVisualDescendants().OfType<Button>().Where(b => b.Name == "RowSelector").ElementAt(2));
+            Update(window);
+            Assert.Empty(view.ColumnPropertyEntries);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG008_6_SettingIsIdentityYesOnIntColumnScriptsIdentity11()
+    {
+        var connection = new TableDesignerFakeConnection();
+        var window = CreateWindow(connection);
+        window.Show();
+        try
+        {
+            var view = await OpenNewDesignerAsync(window, connection);
+            var nameBox = GetColumnNameBox(view, 0);
+            nameBox.Focus();
+            nameBox.Text = "CustomerId";
+            window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            GetDataTypeBox(view, 0).Text = "int";
+            window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            Update(window);
+            Assert.True(GetAllowNullsCheckBox(view, 0).IsChecked);
+
+            var identity = PropertyEditor<ComboBox>(view, "(Is Identity)");
+            Assert.Equal("No", identity.SelectedValue);
+            identity.SelectedValue = "Yes";
+            Update(window);
+
+            Assert.True(view.Model.Rows[0].IsIdentity);
+            Assert.False(GetAllowNullsCheckBox(view, 0).IsChecked);
+            Assert.Equal("Yes", PropertyText(view, "Identity Specification").Text);
+            Assert.Equal("1", PropertyText(view, "Identity Seed").Text);
+            Assert.Equal("1", PropertyText(view, "Identity Increment").Text);
+            Assert.Contains("CustomerId int NOT NULL IDENTITY (1, 1)", TableDesignerScript.CreateTable(view.Model), StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG008_F6SwitchesBetweenColumnGridAndColumnProperties()
+    {
+        var connection = new TableDesignerFakeConnection();
+        var window = CreateWindow(connection);
+        window.Show();
+        try
+        {
+            var view = await OpenNewDesignerAsync(window, connection);
+            view.Model.CommitColumnName(0, "CustomerId");
+            Update(window);
+            var nameBox = GetColumnNameBox(view, 0);
+            nameBox.Focus();
+            Update(window);
+
+            window.KeyPressQwerty(PhysicalKey.F6, RawInputModifiers.None);
+            Update(window);
+            Assert.True(view.ColumnPropertiesGrid.IsKeyboardFocusWithin);
+
+            window.KeyPressQwerty(PhysicalKey.F6, RawInputModifiers.None);
+            Update(window);
+            Assert.True(nameBox.IsFocused);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task D27_CaptureColumnPropertiesScreenshotsWhenRequested()
+    {
+        var outputDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_D27_DIR");
+        if (string.IsNullOrWhiteSpace(outputDir))
+            return;
+
+        Directory.CreateDirectory(outputDir);
+        foreach (var (theme, file) in new[] { (ThemeVariant.Light, "D-27-light.png"), (ThemeVariant.Dark, "D-27-dark.png") })
+        {
+            var window = new MainWindow { Width = 1040, Height = 720, RequestedThemeVariant = theme };
+            window.Show();
+            try
+            {
+                var view = await OpenNewDesignerAsync(window, new TableDesignerFakeConnection());
+                view.Model.CommitColumnName(0, "CustomerId");
+                view.Model.CommitDataType(0, "int");
+                view.Model.SetIsIdentity(0, true);
+                view.Model.CommitColumnName(1, "Name");
+                view.Model.CommitDataType(1, "nvarchar(50)");
+                view.Model.CommitColumnName(2, "CreatedAt");
+                view.Model.CommitDataType(2, "datetime2(7)");
+                view.Model.SelectRow(0);
+                Update(window);
+
+                using var bitmap = new RenderTargetBitmap(new PixelSize(1040, 720), new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(Path.Combine(outputDir, file), new PngBitmapEncoderOptions());
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+    }
+
+    private static async Task<TableDesignerView> OpenNewDesignerAsync(MainWindow window, TableDesignerFakeConnection connection)
+    {
+        var (_, tablesFolder) = await ConnectAndExpandTablesAsync(window, connection);
+        window.Explorer.SelectedNode = tablesFolder;
+        window.Commands.Refresh();
+        window.Commands[ObjectExplorerContextMenuBuilder.NewTableCommandName].Execute(null);
+        Update(window);
+        var active = Assert.IsType<Document>(GetDocumentDock(window).ActiveDockable);
+        return Assert.IsType<TableDesignerView>(active.Content);
+    }
+
+    private static TextBox PropertyText(TableDesignerView view, string label) => PropertyEditor<TextBox>(view, label);
+
+    private static T PropertyEditor<T>(TableDesignerView view, string label) where T : Control
+    {
+        var list = Assert.Single(view.ColumnPropertiesGrid.GetVisualDescendants().OfType<ListBox>());
+        list.ScrollIntoView(Assert.Single(list.Items.OfType<PropertyGridEntry>(), e => e.Label == label));
+        Update(Assert.IsAssignableFrom<Window>(TopLevel.GetTopLevel(view)));
+        return Assert.Single(view.ColumnPropertiesGrid.GetVisualDescendants().OfType<T>(), t => AutomationProperties.GetName(t) == label);
+    }
+
+    private static void Click(Window window, Control control)
+    {
+        var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
+        Update(window);
     }
 
     private static MainWindow CreateWindow(IObjectExplorerConnection connection) =>

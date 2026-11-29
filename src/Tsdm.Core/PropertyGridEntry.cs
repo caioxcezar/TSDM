@@ -18,7 +18,7 @@ public sealed record PropertyCategory(string Id, string Label);
 public sealed class PropertyGridEntry(
     string id, string label, PropertyCategory category, string description, string value,
     PropertyEditorKind editor = PropertyEditorKind.ReadOnly, string? defaultValue = null,
-    IReadOnlyList<PropertyChoice>? choices = null) : INotifyPropertyChanged
+    IReadOnlyList<PropertyChoice>? choices = null, string? parentId = null) : INotifyPropertyChanged
 {
     private string _value = value;
 
@@ -28,6 +28,9 @@ public sealed class PropertyGridEntry(
     public string Description { get; } = description;
     public PropertyEditorKind Editor { get; } = editor;
     public IReadOnlyList<PropertyChoice> Choices { get; } = choices?.ToArray() ?? [];
+
+    /// <summary>Id of the expandable parent row this entry is nested under, or null for a top-level row.</summary>
+    public string? ParentId { get; } = parentId;
     public bool CanReset => Editor != PropertyEditorKind.ReadOnly && defaultValue is not null;
 
     public string Value

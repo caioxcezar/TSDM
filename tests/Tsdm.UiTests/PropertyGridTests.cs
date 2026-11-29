@@ -234,6 +234,58 @@ public class PropertyGridTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public void ChildEntriesFollowTheirParentInBothSortModes()
+    {
+        var grid = CreateGrid();
+        var spec = new PropertyGridEntry("spec", "Identity Specification", General, "", "Yes");
+        var seed = new PropertyGridEntry("seed", "Identity Seed", General, "", "1", parentId: "spec");
+        var flag = new PropertyGridEntry("flag", "(Is Identity)", General, "", "Yes", parentId: "spec");
+        var alpha = new PropertyGridEntry("alpha", "Alpha", General, "", "a");
+        var zulu = new PropertyGridEntry("zulu", "Zulu", General, "", "z");
+        var orphan = new PropertyGridEntry("orphan", "Orphan", General, "", "o", parentId: "missing");
+        grid.SetProperties([zulu, seed, spec, alpha, flag, orphan]);
+        var window = Show(grid);
+        try
+        {
+            var list = Find<ListBox>(grid);
+            Assert.Equal(new object[] { General, alpha, spec, flag, seed, orphan, zulu }, list.Items.Cast<object>());
+
+            grid.GetVisualDescendants().OfType<RadioButton>().Last().IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(new object[] { alpha, spec, flag, seed, orphan, zulu }, list.Items.Cast<object>());
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void CommitTextOnLostFocusWritesOnEnterOrFocusLossOnly()
+    {
+        var grid = new PropertyGrid(((DesktopApp)Application.Current!).Language) { CommitTextOnLostFocus = true };
+        var name = new PropertyGridEntry("name", "Name", General, "", "Sales", PropertyEditorKind.Text);
+        var other = new PropertyGridEntry("other", "Other", General, "", "x", PropertyEditorKind.Text);
+        grid.SetProperties([name, other]);
+        var window = Show(grid);
+        try
+        {
+            var boxes = grid.GetVisualDescendants().OfType<TextBox>().ToArray();
+            var text = boxes.Single(box => AutomationProperties.GetName(box) == "Name");
+            Click(window, text);
+            text.SelectAll();
+            window.KeyTextInput("Support");
+            Assert.Equal("Sales", name.Value);
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            Assert.Equal("Support", name.Value);
+
+            text.SelectAll();
+            window.KeyTextInput("Archive");
+            Assert.Equal("Support", name.Value);
+            Click(window, boxes.Single(box => AutomationProperties.GetName(box) == "Other"));
+            Assert.Equal("Archive", name.Value);
+        }
+        finally { window.Close(); }
+    }
+
     private static PropertyGrid CreateGrid(SettingsStore? settings = null) =>
         new(((DesktopApp)Application.Current!).Language, settings);
 
