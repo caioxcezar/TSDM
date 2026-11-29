@@ -12,7 +12,10 @@ public enum TableDesignerEditErrorKind
     EmptyColumnName,
     ColumnNameTooLong,
     DuplicateColumnName,
-    InvalidDataType
+    InvalidDataType,
+    IdentityNotAllowed,
+    InvalidIdentityValue,
+    RowGuidNotAllowed
 }
 
 /// <summary>Outcome of committing a Table Designer cell edit.</summary>
@@ -37,6 +40,16 @@ public sealed class TableDesignerColumn : INotifyPropertyChanged
     private bool _isPrimaryKey;
     private bool _isSelected;
     private TableDesignerDataTypeSpec? _dataTypeSpec;
+    private string _defaultValue = string.Empty;
+    private string? _collation;
+    private string _computedFormula = string.Empty;
+    private bool _isPersisted;
+    private string _description = string.Empty;
+    private bool _isIdentity;
+    private long _identitySeed = TableDesignerModel.DefaultIdentityValue;
+    private long _identityIncrement = TableDesignerModel.DefaultIdentityValue;
+    private bool _isSparse;
+    private bool _isRowGuid;
 
     public string ColumnName
     {
@@ -82,6 +95,79 @@ public sealed class TableDesignerColumn : INotifyPropertyChanged
         internal set => SetField(ref _dataTypeSpec, value);
     }
 
+    /// <summary>Default Value or Binding expression, e.g. <c>(getdate())</c> (DLG-008 §5).</summary>
+    public string DefaultValue
+    {
+        get => _defaultValue;
+        internal set => SetField(ref _defaultValue, value);
+    }
+
+    /// <summary>Column collation; null means the database default (DLG-008 §5).</summary>
+    public string? Collation
+    {
+        get => _collation;
+        internal set => SetField(ref _collation, value);
+    }
+
+    /// <summary>Computed Column Specification (Formula); empty for a regular column (DLG-008 §5).</summary>
+    public string ComputedFormula
+    {
+        get => _computedFormula;
+        internal set
+        {
+            if (!string.Equals(_computedFormula, value, StringComparison.Ordinal))
+            {
+                SetField(ref _computedFormula, value);
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsComputed)));
+            }
+        }
+    }
+
+    public bool IsComputed => _computedFormula.Length > 0;
+
+    public bool IsPersisted
+    {
+        get => _isPersisted;
+        internal set => SetField(ref _isPersisted, value);
+    }
+
+    /// <summary>Column description, stored as the <c>MS_Description</c> extended property (DLG-008 §5).</summary>
+    public string Description
+    {
+        get => _description;
+        internal set => SetField(ref _description, value);
+    }
+
+    public bool IsIdentity
+    {
+        get => _isIdentity;
+        internal set => SetField(ref _isIdentity, value);
+    }
+
+    public long IdentitySeed
+    {
+        get => _identitySeed;
+        internal set => SetField(ref _identitySeed, value);
+    }
+
+    public long IdentityIncrement
+    {
+        get => _identityIncrement;
+        internal set => SetField(ref _identityIncrement, value);
+    }
+
+    public bool IsSparse
+    {
+        get => _isSparse;
+        internal set => SetField(ref _isSparse, value);
+    }
+
+    public bool IsRowGuid
+    {
+        get => _isRowGuid;
+        internal set => SetField(ref _isRowGuid, value);
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
@@ -98,6 +184,9 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
 {
     public const int MaxColumnNameLength = 128;
     public const string DefaultSchemaName = "dbo";
+
+    /// <summary>Identity seed and increment used when the value is blank (DLG-008 §5, documented).</summary>
+    public const long DefaultIdentityValue = 1;
 
     private readonly List<string> _userDefinedTypes = [];
     private string _schemaName;
@@ -367,6 +456,12 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
         var changed = !string.Equals(row.DataType, formatted, StringComparison.Ordinal);
         row.DataType = formatted;
         row.DataTypeSpec = spec;
+        if (!TableDesignerDataTypeCatalog.SupportsIdentity(spec))
+            row.IsIdentity = false;
+        if (!TableDesignerDataTypeCatalog.SupportsRowGuid(spec))
+            row.IsRowGuid = false;
+        if (!TableDesignerDataTypeCatalog.SupportsCollation(spec))
+            row.Collation = null;
 
         if (!row.IsPlaceholder && changed)
             IsModified = true;
@@ -381,7 +476,7 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
             return;
 
         var row = Rows[rowIndex];
-        if (row.IsPrimaryKey && allowNulls)
+        if ((row.IsPrimaryKey || row.IsIdentity) && allowNulls)
             return;
 
         if (row.AllowNulls == allowNulls)
@@ -452,6 +547,123 @@ public sealed class TableDesignerModel : INotifyPropertyChanged
         }
 
         return false;
+    }
+
+    /// <summary>Sets Default Value or Binding (DLG-008 §5).</summary>
+    public TableDesignerEditResult SetDefaultValue(int rowIndex, string? value) =>
+        Update(rowIndex, row => row.DefaultValue, (row, v) => row.DefaultValue = v, (value ?? string.Empty).Trim());
+
+    /// <summary>Sets the collation; blank or the database-default marker clears it (DLG-008 §5).</summary>
+    public TableDesignerEditResult SetCollation(int rowIndex, string? collation)
+    {
+        var trimmed = collation?.Trim();
+        var normalized = string.IsNullOrEmpty(trimmed) ? null : trimmed;
+        if (normalized != null && GetDefinedRow(rowIndex) is { DataTypeSpec: var spec } &&
+            !TableDesignerDataTypeCatalog.SupportsCollation(spec))
+            return TableDesignerEditResult.Ok;
+        return Update(rowIndex, row => row.Collation, (row, v) => row.Collation = v, normalized);
+    }
+
+    /// <summary>Sets the Computed Column Specification (Formula) (DLG-008 §5).</summary>
+    public TableDesignerEditResult SetComputedFormula(int rowIndex, string? formula)
+    {
+        var result = Update(rowIndex, row => row.ComputedFormula, (row, v) => row.ComputedFormula = v,
+            (formula ?? string.Empty).Trim());
+        if (GetDefinedRow(rowIndex) is { IsComputed: false } row && row.IsPersisted)
+            row.IsPersisted = false;
+        return result;
+    }
+
+    public TableDesignerEditResult SetIsPersisted(int rowIndex, bool persisted)
+    {
+        if (persisted && GetDefinedRow(rowIndex) is { IsComputed: false })
+            return TableDesignerEditResult.Ok;
+        return Update(rowIndex, row => row.IsPersisted, (row, v) => row.IsPersisted = v, persisted);
+    }
+
+    /// <summary>Sets the column Description (<c>MS_Description</c>) (DLG-008 §5).</summary>
+    public TableDesignerEditResult SetDescription(int rowIndex, string? description) =>
+        Update(rowIndex, row => row.Description, (row, v) => row.Description = v, description ?? string.Empty);
+
+    /// <summary>Sets (Is Identity). Only integer and zero-scale decimal/numeric columns qualify; one
+    /// identity column per table, so another identity column is cleared; identity unchecks Allow Nulls
+    /// (DLG-008 §5).</summary>
+    public TableDesignerEditResult SetIsIdentity(int rowIndex, bool isIdentity)
+    {
+        if (GetDefinedRow(rowIndex) is not { } row)
+            return TableDesignerEditResult.Ok;
+        if (row.IsIdentity == isIdentity)
+            return TableDesignerEditResult.Ok;
+        if (isIdentity && !TableDesignerDataTypeCatalog.SupportsIdentity(row.DataTypeSpec))
+            return TableDesignerEditResult.Fail(TableDesignerEditErrorKind.IdentityNotAllowed, row.DataType);
+
+        if (isIdentity)
+        {
+            foreach (var other in DefinedColumns)
+                other.IsIdentity = false;
+            row.AllowNulls = false;
+        }
+
+        row.IsIdentity = isIdentity;
+        IsModified = true;
+        return TableDesignerEditResult.Ok;
+    }
+
+    /// <summary>Sets Identity Seed; blank means 1 (DLG-008 §5, documented).</summary>
+    public TableDesignerEditResult SetIdentitySeed(int rowIndex, string? value) =>
+        SetIdentityValue(rowIndex, value, row => row.IdentitySeed, (row, v) => row.IdentitySeed = v, allowZero: true);
+
+    /// <summary>Sets Identity Increment; blank means 1 (DLG-008 §5, documented).</summary>
+    public TableDesignerEditResult SetIdentityIncrement(int rowIndex, string? value) =>
+        SetIdentityValue(rowIndex, value, row => row.IdentityIncrement, (row, v) => row.IdentityIncrement = v, allowZero: false);
+
+    public TableDesignerEditResult SetIsSparse(int rowIndex, bool sparse) =>
+        Update(rowIndex, row => row.IsSparse, (row, v) => row.IsSparse = v, sparse);
+
+    /// <summary>Sets RowGuid; uniqueidentifier columns only (DLG-008 §5).</summary>
+    public TableDesignerEditResult SetIsRowGuid(int rowIndex, bool rowGuid)
+    {
+        if (rowGuid && GetDefinedRow(rowIndex) is { } row && !TableDesignerDataTypeCatalog.SupportsRowGuid(row.DataTypeSpec))
+            return TableDesignerEditResult.Fail(TableDesignerEditErrorKind.RowGuidNotAllowed, row.DataType);
+        return Update(rowIndex, r => r.IsRowGuid, (r, v) => r.IsRowGuid = v, rowGuid);
+    }
+
+    /// <summary>Applies a Length, Precision or Scale edit from Column Properties by rebuilding the type text
+    /// and committing it like a grid edit (DLG-008 §5).</summary>
+    public TableDesignerEditResult SetTypeArgument(int rowIndex, TableDesignerTypeArgument argument, string? value)
+    {
+        if (GetDefinedRow(rowIndex) is not { DataTypeSpec: { } spec })
+            return TableDesignerEditResult.Ok;
+        var text = TableDesignerDataTypeCatalog.WithArgument(spec, argument, value);
+        return text == null
+            ? TableDesignerEditResult.Fail(TableDesignerEditErrorKind.InvalidDataType, value)
+            : CommitDataType(rowIndex, text);
+    }
+
+    private TableDesignerEditResult SetIdentityValue(
+        int rowIndex, string? value, Func<TableDesignerColumn, long> get, Action<TableDesignerColumn, long> set, bool allowZero)
+    {
+        var trimmed = value?.Trim();
+        long parsed;
+        if (string.IsNullOrEmpty(trimmed))
+            parsed = DefaultIdentityValue;
+        else if (!long.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out parsed) ||
+                 (!allowZero && parsed == 0))
+            return TableDesignerEditResult.Fail(TableDesignerEditErrorKind.InvalidIdentityValue, trimmed);
+        return Update(rowIndex, get, set, parsed);
+    }
+
+    private TableDesignerColumn? GetDefinedRow(int rowIndex) =>
+        rowIndex >= 0 && rowIndex < Rows.Count && !Rows[rowIndex].IsPlaceholder ? Rows[rowIndex] : null;
+
+    private TableDesignerEditResult Update<T>(
+        int rowIndex, Func<TableDesignerColumn, T> get, Action<TableDesignerColumn, T> set, T value)
+    {
+        if (GetDefinedRow(rowIndex) is not { } row || EqualityComparer<T>.Default.Equals(get(row), value))
+            return TableDesignerEditResult.Ok;
+        set(row, value);
+        IsModified = true;
+        return TableDesignerEditResult.Ok;
     }
 
     private static TableDesignerColumn CreatePlaceholderRow() => new() { IsPlaceholder = true };
