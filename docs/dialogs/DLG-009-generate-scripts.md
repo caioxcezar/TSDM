@@ -188,9 +188,15 @@ None beyond the property grid menu.
 3. Choose Objects loads the object lists asynchronously per type on expansion.
 4. Summary → **Next** starts generation (documented: "To begin generating scripts, select
    Next"); the wizard moves to Save Scripts and Previous/Next become disabled.
-5. **Ordering.** Objects are scripted in dependency order (schemas, types, tables, then views/
-   functions/procedures by dependency, then foreign keys and triggers at the end) so the output
-   runs top to bottom on an empty database.
+5. **Ordering.** Objects are scripted in dependency order so the output runs top to bottom on an
+   empty server: the database (`CREATE DATABASE` and its options), users and roles, schemas and
+   full-text catalogs, then types, sequences, tables, views, functions, procedures and synonyms
+   in dependency order (a table follows the functions its computed columns use, a view follows
+   the views it reads), then database DDL triggers, then every foreign key, then DML triggers.
+   Tables are scripted without their foreign keys and triggers, so cyclic foreign keys replay.
+   With Script USE DATABASE on, `USE [master]` precedes the database and `USE [<db>]` precedes
+   the first object. Script DROP emits the same units in reverse order; Script DROP and CREATE
+   emits that DROP pass followed by the CREATE pass.
 6. **Dependent objects** option on: objects required by the selection are added.
 7. **Data** ("Schema and data"/"Data only"): one `INSERT` per row, batched with `GO` every 100
    rows †, wrapped by `SET IDENTITY_INSERT … ON/OFF` for identity tables; binary as `0x…`;
