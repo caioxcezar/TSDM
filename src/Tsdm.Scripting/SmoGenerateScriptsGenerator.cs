@@ -1,0 +1,333 @@
+using Microsoft.Data.SqlClient;
+using Microsoft.SqlServer.Management.Common;
+using Microsoft.SqlServer.Management.Sdk.Sfc;
+using Microsoft.SqlServer.Management.Smo;
+using Tsdm.Core;
+
+namespace Tsdm.Scripting;
+
+/// <summary>Runs Generate Scripts generation with SMO in dependency order (DLG-009 §7 rules 4–9, §9).</summary>
+public sealed class SmoGenerateScriptsGenerator : IGenerateScriptsGenerator
+{
+    private static readonly HashSet<string> DependencyOrderedTypes = new(StringComparer.Ordinal)
+    {
+        nameof(Table),
+        nameof(View),
+        nameof(StoredProcedure),
+        nameof(UserDefinedFunction),
+        nameof(UserDefinedDataType),
+        nameof(UserDefinedTableType),
+        nameof(UserDefinedType),
+        nameof(UserDefinedAggregate),
+        nameof(XmlSchemaCollection),
+        nameof(Sequence),
+        nameof(Synonym),
+        nameof(PartitionFunction),
+        nameof(PartitionScheme),
+        nameof(SqlAssembly)
+    };
+
+    private readonly Func<CancellationToken, Task<SqlConnection>> _openConnection;
+
+    public SmoGenerateScriptsGenerator(Func<CancellationToken, Task<SqlConnection>> openConnection)
+    {
+        ArgumentNullException.ThrowIfNull(openConnection);
+        _openConnection = openConnection;
+    }
+
+    public async Task<GenerateScriptsGenerationResult> GenerateAsync(
+        GenerateScriptsSelectionSnapshot selection,
+        GenerateScriptsOptionsSnapshot options,
+        IProgress<GenerateScriptsGenerationProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(options);
+        await using var connection = await _openConnection(cancellationToken).ConfigureAwait(false);
+        return await Task.Run(
+            () => Generate(new Server(new ServerConnection(connection)), selection, options, progress, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Scripts <paramref name="selection"/> on <paramref name="server"/> in dependency order
+    /// with the wizard's options. Run on a background thread.</summary>
+    public static GenerateScriptsGenerationResult Generate(
+        Server server,
+        GenerateScriptsSelectionSnapshot selection,
+        GenerateScriptsOptionsSnapshot options,
+        IProgress<GenerateScriptsGenerationProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(options);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        progress?.Report(new GenerateScriptsGenerationProgress(
+            GenerateScriptsGenerationStage.GettingObjectList, 0, 0, selection.DatabaseName, null));
+
+        var configuration = GenerateScriptsOptionsMapper.ToSmo(options, server);
+        var urns = SmoGenerateScriptsObjectCatalog.ResolveUrns(server, selection);
+        var database = server.Databases[selection.DatabaseName]
+            ?? throw SmoScriptingException.NotFound(SmoObjectFamily.Database, selection.DatabaseName);
+
+        var (createOrder, urnByKey) = BuildCreateOrder(server, database, urns, configuration, cancellationToken);
+        var steps = GenerateScriptsPlanner.BuildSteps(
+            createOrder,
+            database.Name,
+            configuration.DropAndCreate,
+            configuration.PrimaryOptions.IncludeDatabaseContext);
+
+        // Script DROP puts ScriptDrops in the primary options; Script DROP and CREATE adds drop options.
+        var dropSource = configuration.DropOptions ?? configuration.PrimaryOptions;
+        var scripters = new Dictionary<(bool Drop, bool Extra), Scripter>();
+        Scripter GetScripter(bool drop, bool extra)
+        {
+            if (!scripters.TryGetValue((drop, extra), out var scripter))
+            {
+                scripter = new Scripter(server)
+                {
+                    Options = ForUnit(drop ? dropSource : configuration.PrimaryOptions, extra)
+                };
+                scripters[(drop, extra)] = scripter;
+            }
+            return scripter;
+        }
+
+        int total = steps.Count(step => step.Action != GenerateScriptsStepAction.UseDatabase);
+        int index = 0;
+        var units = new List<GenerateScriptsUnit>(steps.Count);
+        foreach (var step in steps)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (step.Action == GenerateScriptsStepAction.UseDatabase)
+            {
+                units.Add(new GenerateScriptsUnit(
+                    GenerateScriptsUnitKind.DatabaseContext,
+                    "Database",
+                    null,
+                    step.ContextDatabase!,
+                    [GenerateScriptsPlanner.UseStatement(step.ContextDatabase!)]));
+                continue;
+            }
+
+            var entry = step.Entry!;
+            string displayName = string.IsNullOrWhiteSpace(entry.SchemaName)
+                ? entry.ObjectName
+                : $"{entry.SchemaName}.{entry.ObjectName}";
+            progress?.Report(new GenerateScriptsGenerationProgress(
+                GenerateScriptsGenerationStage.PreparingObject, index, total, displayName, null));
+
+            GenerateScriptsUnit unit;
+            try
+            {
+                var scripter = GetScripter(
+                    step.Action == GenerateScriptsStepAction.Drop,
+                    entry.Kind is GenerateScriptsUnitKind.ForeignKey or GenerateScriptsUnitKind.Trigger);
+                var batches = scripter.EnumScript(new Urn[] { urnByKey[entry.Key] })
+                    .Where(batch => !string.IsNullOrWhiteSpace(batch))
+                    .ToArray();
+                unit = new GenerateScriptsUnit(entry.Kind, entry.TypeName, entry.SchemaName, entry.ObjectName, batches);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                string reason = GetReason(exception);
+                if (!configuration.ContinueScriptingOnError)
+                {
+                    throw new GenerateScriptsException(
+                        displayName,
+                        Localizer.CoreText("ScriptFailedWithReason", entry.TypeName, displayName, reason),
+                        exception);
+                }
+                unit = new GenerateScriptsUnit(entry.Kind, entry.TypeName, entry.SchemaName, entry.ObjectName, [], reason);
+            }
+
+            units.Add(unit);
+            progress?.Report(new GenerateScriptsGenerationProgress(
+                GenerateScriptsGenerationStage.PreparingObject, index, total, displayName, unit));
+            index++;
+        }
+
+        return new GenerateScriptsGenerationResult(database.Name, units);
+    }
+
+    /// <summary>Resolves the create order: tiers from <see cref="GenerateScriptsUnitKind"/>, with
+    /// schema-scoped objects ordered by SMO's dependency walker. Foreign keys and DML triggers of
+    /// scripted tables and views are split out so they run after every table.</summary>
+    private static (IReadOnlyList<GenerateScriptsPlanEntry> Order, Dictionary<string, Urn> UrnByKey) BuildCreateOrder(
+        Server server,
+        Database database,
+        Urn[] selected,
+        GenerateScriptsSmoConfiguration configuration,
+        CancellationToken cancellationToken)
+    {
+        var entries = new List<GenerateScriptsPlanEntry>();
+        var urnByKey = new Dictionary<string, Urn>(StringComparer.Ordinal);
+
+        void Add(Urn urn, GenerateScriptsUnitKind kind, string? schema = null)
+        {
+            urnByKey.TryAdd(urn.Value, urn);
+            entries.Add(new GenerateScriptsPlanEntry(
+                kind,
+                urn.Type,
+                schema ?? NullIfEmpty(urn.GetAttribute("Schema")),
+                urn.GetAttribute("Name") ?? urn.Value,
+                urn.Value));
+        }
+
+        var orderable = new List<Urn>();
+        foreach (var urn in selected)
+        {
+            switch (urn.Type)
+            {
+                case nameof(Database):
+                    Add(urn, GenerateScriptsUnitKind.Database);
+                    break;
+                case nameof(User):
+                case "Role":
+                case nameof(ApplicationRole):
+                    Add(urn, GenerateScriptsUnitKind.Principal);
+                    break;
+                case nameof(Schema):
+                case nameof(FullTextCatalog):
+                    Add(urn, GenerateScriptsUnitKind.Container);
+                    break;
+                case "DdlTrigger":
+                    Add(urn, GenerateScriptsUnitKind.DatabaseTrigger);
+                    break;
+                default:
+                    orderable.Add(urn);
+                    break;
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var ordered = OrderByDependencies(server, database, orderable, configuration.PrimaryOptions.WithDependencies);
+        foreach (var urn in ordered)
+            Add(urn, GenerateScriptsUnitKind.Object);
+
+        bool scriptSchema = configuration.PrimaryOptions.ScriptSchema;
+        bool scriptsCreate = configuration.DropAndCreate != GenerateScriptsDropAndCreate.ScriptDrop;
+        foreach (var urn in ordered)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!scriptSchema)
+                break;
+
+            var smoObject = server.GetSmoObject(urn);
+            if (smoObject is Table table)
+            {
+                if (configuration.PrimaryOptions.DriForeignKeys)
+                {
+                    foreach (ForeignKey foreignKey in table.ForeignKeys)
+                        Add(foreignKey.Urn, GenerateScriptsUnitKind.ForeignKey, table.Schema);
+                }
+                if (configuration.PrimaryOptions.Triggers && scriptsCreate)
+                {
+                    foreach (Trigger trigger in table.Triggers)
+                        Add(trigger.Urn, GenerateScriptsUnitKind.Trigger, table.Schema);
+                }
+            }
+            else if (smoObject is View view && configuration.PrimaryOptions.Triggers && scriptsCreate)
+            {
+                foreach (Trigger trigger in view.Triggers)
+                    Add(trigger.Urn, GenerateScriptsUnitKind.Trigger, view.Schema);
+            }
+        }
+
+        return (GenerateScriptsPlanner.OrderForCreate(entries), urnByKey);
+    }
+
+    /// <summary>Orders schema-scoped objects so every object follows the objects it depends on
+    /// (DLG-009 §7 rules 5–6, §9 <c>sys.sql_expression_dependencies</c>, <c>sys.foreign_keys</c>).
+    /// With <paramref name="withDependencies"/>, objects the selection needs are added.</summary>
+    private static IReadOnlyList<Urn> OrderByDependencies(
+        Server server,
+        Database database,
+        IReadOnlyList<Urn> objects,
+        bool withDependencies)
+    {
+        if (objects.Count == 0)
+            return [];
+
+        var selectedKeys = new HashSet<string>(objects.Select(urn => urn.Value), StringComparer.Ordinal);
+        var walker = new DependencyWalker(server);
+        var tree = walker.DiscoverDependencies(objects.ToArray(), DependencyType.Parents);
+        var walked = walker.WalkDependencies(tree);
+
+        var result = new List<Urn>(objects.Count);
+        var added = new HashSet<string>(StringComparer.Ordinal);
+        foreach (DependencyCollectionNode node in walked)
+        {
+            var urn = node.Urn;
+            if (urn is null || !added.Add(urn.Value))
+                continue;
+            if (selectedKeys.Contains(urn.Value))
+            {
+                result.Add(urn);
+                continue;
+            }
+            if (withDependencies &&
+                DependencyOrderedTypes.Contains(urn.Type) &&
+                string.Equals(urn.Parent?.GetAttribute("Name"), database.Name, StringComparison.Ordinal) &&
+                !IsSystemObject(server, urn))
+            {
+                result.Add(urn);
+            }
+        }
+
+        // The walker skips objects it cannot resolve; keep every selected object.
+        foreach (var urn in objects)
+        {
+            if (added.Add(urn.Value))
+                result.Add(urn);
+        }
+
+        return result;
+    }
+
+    private static bool IsSystemObject(Server server, Urn urn)
+    {
+        try
+        {
+            return server.GetSmoObject(urn) switch
+            {
+                Table table => table.IsSystemObject,
+                View view => view.IsSystemObject,
+                StoredProcedure procedure => procedure.IsSystemObject,
+                UserDefinedFunction function => function.IsSystemObject,
+                _ => false
+            };
+        }
+        catch (Exception exception) when (exception is SmoException or ArgumentException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>Options for scripting one unit: the caller owns ordering and context. Tables and
+    /// views leave out foreign keys and triggers, which are scripted as their own units
+    /// (<paramref name="extra"/>) after every table.</summary>
+    private static ScriptingOptions ForUnit(ScriptingOptions source, bool extra) =>
+        new(source)
+        {
+            WithDependencies = false,
+            IncludeDatabaseContext = false,
+            DriForeignKeys = extra,
+            Triggers = extra,
+            ScriptBatchTerminator = false,
+            ToFileOnly = false,
+            FileName = null
+        };
+
+    private static string GetReason(Exception exception)
+    {
+        var current = exception;
+        while (current.InnerException is not null)
+            current = current.InnerException;
+        return current.Message;
+    }
+
+    private static string? NullIfEmpty(string? value) =>
+        string.IsNullOrEmpty(value) ? null : value;
+}
