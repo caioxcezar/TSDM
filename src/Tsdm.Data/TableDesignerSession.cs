@@ -180,9 +180,16 @@ public sealed class SqlTableDesignerSession(SqlConnection connection) : ITableDe
                 if (commandTimeoutSeconds is { } timeout)
                     command.CommandTimeout = timeout;
 
-                await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                    defaults.Add(reader.GetString(0), reader.GetString(1));
+                try
+                {
+                    await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                        defaults.Add(reader.GetString(0), reader.GetString(1));
+                }
+                catch (Exception error) when (error is SqlException or InvalidOperationException)
+                {
+                    throw new TableDesignerBatchException(batches.Count, error);
+                }
             }
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

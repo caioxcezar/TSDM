@@ -259,6 +259,56 @@ public class TableDesignerIntegrationTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task DLG008_11_DefaultMetadataReadFailureRollsBackAllAlterStatements(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenScriptingConnectionAsync(token);
+        var dbName = $"tsdm_d29_{Guid.NewGuid():N}";
+        await Execute(admin, $"CREATE DATABASE [{dbName}];", token);
+        try
+        {
+            await admin.ChangeDatabaseAsync(dbName, token);
+            await Execute(admin, """
+                CREATE TABLE dbo.Customers (Id int NOT NULL);
+                CREATE USER Designer WITHOUT LOGIN;
+                GRANT ALTER ON dbo.Customers TO Designer;
+                DENY SELECT ON sys.default_constraints TO Designer;
+                """, token);
+
+            var connection = await explorer.OpenScriptingConnectionAsync(token);
+            await using var session = new SqlTableDesignerSession(connection);
+            await connection.ChangeDatabaseAsync(dbName, token);
+            await Execute(connection, "EXECUTE AS USER = N'Designer';", token);
+            string[] batches =
+            [
+                "ALTER TABLE dbo.Customers ADD Email nvarchar(256) NULL;",
+                "ALTER TABLE dbo.Customers ADD Flag int NULL DEFAULT (0);"
+            ];
+
+            var failure = await Assert.ThrowsAsync<TableDesignerBatchException>(
+                () => session.SaveChangesAsync("dbo", "Customers", batches, 30, token));
+            Assert.Equal(batches.Length, failure.BatchIndex);
+            var error = Assert.IsType<SqlException>(failure.InnerException);
+            Assert.Equal(229, error.Number);
+            Assert.Contains("default_constraints", error.Message, StringComparison.Ordinal);
+            Assert.Null(await Scalar(admin, "SELECT COL_LENGTH(N'dbo.Customers', N'Email');", token));
+            Assert.Null(await Scalar(admin, "SELECT COL_LENGTH(N'dbo.Customers', N'Flag');", token));
+
+            await Execute(connection, "REVERT;", token);
+            var defaults = await session.SaveChangesAsync("dbo", "Customers", batches, 30, token);
+            Assert.True(defaults.ContainsKey("Flag"));
+        }
+        finally
+        {
+            await DropDatabase(admin, dbName);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task DLG008_11_FailingAlterRollsBackEarlierStatementsAndCanBeRetried(int port)
     {
         var token = TestContext.Current.CancellationToken;

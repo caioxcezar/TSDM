@@ -13,6 +13,38 @@ namespace Tsdm.UiTests;
 public partial class TableDesignerTests
 {
     [AvaloniaFact]
+    public async Task DLG008_DesignShowsSpinnerWhileMetadataLoads()
+    {
+        var connection = new TableDesignerFakeConnection();
+        var load = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new ExistingDesignerSession { BeforeLoad = load.Task };
+        var window = CreateWindow(connection);
+        window.Show();
+        try
+        {
+            await StartExistingDesignerAsync(window, connection, session);
+            var dock = GetDocumentDock(window);
+            var tab = Assert.IsType<Document>(dock.ActiveDockable);
+            Assert.Equal("srv01.Sales - dbo.Customers", tab.Title);
+            await WaitUntilAsync(window, () => window.GetVisualDescendants().OfType<Border>()
+                .Any(control => control.Name == "TableDesignerLoading" && control.IsEffectivelyVisible));
+            Assert.True(session.LoadStarted);
+            Assert.False(window.Commands["SaveDocument"].CanExecute(null));
+
+            load.SetResult();
+            await WaitUntilAsync(window, () => tab.GetValue(TableDesignerDocument.StateProperty)?.View is { } view
+                && view.GetVisualDescendants().OfType<TextBox>().Any(control => control.Name == "ColumnNameBox"));
+            Assert.Same(tab, dock.ActiveDockable);
+            Assert.Equal("CustomerId", GetColumnNameBox(tab.GetValue(TableDesignerDocument.StateProperty)!.View, 0).Text);
+        }
+        finally
+        {
+            load.TrySetResult();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task DLG008_8_DesignLoadsColumnsAndCtrlSAppendsWithOneAlterTable()
     {
         var connection = new TableDesignerFakeConnection();
@@ -90,6 +122,31 @@ public partial class TableDesignerTests
     }
 
     [AvaloniaFact]
+    public async Task DLG008_11_DefaultMetadataReadFailureListsEveryStatementAsRolledBack()
+    {
+        var connection = new TableDesignerFakeConnection();
+        var session = new ExistingDesignerSession { FailMetadataRead = true };
+        var window = CreateWindow(connection);
+        window.Show();
+        try
+        {
+            var (tab, view) = await OpenExistingDesignerAsync(window, connection, session);
+            var dialog = await FailExistingSaveAsync(window, view);
+            var messages = dialog.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            Assert.Contains(messages, text => text?.Contains("Step 1 was rolled back.", StringComparison.Ordinal) == true);
+            Assert.Contains(messages, text => text?.Contains("Step 2 was rolled back.", StringComparison.Ordinal) == true);
+            Assert.Contains(messages, text => text?.Contains("Default constraint metadata is unavailable.", StringComparison.Ordinal) == true);
+            Assert.True(tab.IsModified);
+            Assert.Equal("Flag", view.Model.Rows[3].ColumnName);
+            ClickButton(dialog, "ErrorOk");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task DLG008_DesignCanDisplayUnsupportedTableColumnsReadOnly()
     {
         var connection = new TableDesignerFakeConnection { TableKind = ObjectExplorerNodeKind.TemporalTable };
@@ -158,6 +215,16 @@ public partial class TableDesignerTests
     private static async Task<(Document Tab, TableDesignerView View)> OpenExistingDesignerAsync(
         MainWindow window, TableDesignerFakeConnection connection, ExistingDesignerSession session)
     {
+        await StartExistingDesignerAsync(window, connection, session);
+        var dock = GetDocumentDock(window);
+        await WaitUntilAsync(window, () => (dock.ActiveDockable as Document)?.GetValue(TableDesignerDocument.StateProperty) != null);
+        var tab = Assert.IsType<Document>(dock.ActiveDockable);
+        return (tab, tab.GetValue(TableDesignerDocument.StateProperty)!.View);
+    }
+
+    private static async Task StartExistingDesignerAsync(
+        MainWindow window, TableDesignerFakeConnection connection, ExistingDesignerSession session)
+    {
         connection.Tables.Add("Customers");
         window.OpenTableDesignerSession = (_, database, _) =>
         {
@@ -173,10 +240,6 @@ public partial class TableDesignerTests
             item => item.Name == "ObjectExplorerDesign");
         Assert.True(design.Command!.CanExecute(null));
         design.Command.Execute(null);
-        var dock = GetDocumentDock(window);
-        await WaitUntilAsync(window, () => dock.ActiveDockable is Document { Content: TableDesignerView });
-        var tab = Assert.IsType<Document>(dock.ActiveDockable);
-        return (tab, Assert.IsType<TableDesignerView>(tab.Content));
     }
 
     private static async Task<ErrorDialog> FailExistingSaveAsync(MainWindow window, TableDesignerView view)
@@ -198,16 +261,21 @@ public partial class TableDesignerTests
         public IReadOnlyList<string> Batches { get; private set; } = [];
         public int? Timeout { get; private set; }
         public bool Fail { get; set; }
+        public bool FailMetadataRead { get; init; }
         public bool ReadOnly { get; init; }
+        public Task BeforeLoad { get; init; } = Task.CompletedTask;
+        public bool LoadStarted { get; private set; }
 
-        public Task<TableDesignerTable?> LoadTableAsync(string schemaName, string tableName,
+        public async Task<TableDesignerTable?> LoadTableAsync(string schemaName, string tableName,
             CancellationToken cancellationToken = default)
         {
             Assert.Equal("dbo", schemaName);
             Assert.Equal("Customers", tableName);
-            return Task.FromResult<TableDesignerTable?>(new(
+            LoadStarted = true;
+            await BeforeLoad.WaitAsync(cancellationToken);
+            return new(
                 [new("CustomerId", "int", AllowNulls: false, IsIdentity: true), new("Name", "nvarchar(100)")],
-                [], "PK_Customers", ["CustomerId"], IsReadOnly: ReadOnly));
+                [], "PK_Customers", ["CustomerId"], IsReadOnly: ReadOnly);
         }
 
         public Task ExecuteInTransactionAsync(IReadOnlyList<string> batches, int? commandTimeoutSeconds,
@@ -223,6 +291,8 @@ public partial class TableDesignerTests
             Timeout = commandTimeoutSeconds;
             if (Fail)
                 throw new TableDesignerBatchException(1, new InvalidOperationException("The new column cannot contain nulls."));
+            if (FailMetadataRead)
+                throw new TableDesignerBatchException(batches.Count, new InvalidOperationException("Default constraint metadata is unavailable."));
             return Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
         }
 

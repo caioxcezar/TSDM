@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -14,6 +15,7 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Tsdm.Core;
+using Path = Avalonia.Controls.Shapes.Path;
 
 namespace Tsdm.App;
 
@@ -42,6 +44,35 @@ internal sealed class TableDesignerView : UserControl
 
     /// <summary>Raised when committing a cell edit fails validation (DLG-008 §7).</summary>
     internal event Action<TableDesignerEditResult>? ValidationFailed;
+
+    internal static Control CreateLoadingSpinner(Localizer language)
+    {
+        var arc = new Path
+        {
+            Data = Geometry.Parse("M 13,1 A 12,12 0 1 1 1,13"),
+            StrokeThickness = 2,
+            Width = 26,
+            Height = 26,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        arc.Bind(Shape.StrokeProperty, new DynamicResourceExtension("SystemControlForegroundBaseHighBrush"));
+        var spinner = new Border { Name = "TableDesignerLoading", Child = arc };
+        spinner.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "TableDesignerLoading"));
+        var rotation = new Animation { Duration = TimeSpan.FromSeconds(1), IterationCount = IterationCount.Infinite };
+        rotation.Children.Add(new KeyFrame
+        {
+            Cue = new Cue(0),
+            Setters = { new Setter(RotateTransform.AngleProperty, 0d) }
+        });
+        rotation.Children.Add(new KeyFrame
+        {
+            Cue = new Cue(1),
+            Setters = { new Setter(RotateTransform.AngleProperty, 360d) }
+        });
+        spinner.Styles.Add(new Style(selector => selector.OfType<Path>()) { Animations = { rotation } });
+        return spinner;
+    }
 
     internal TableDesignerView(Localizer language, TableDesignerModel model, SettingsStore? settings = null)
     {

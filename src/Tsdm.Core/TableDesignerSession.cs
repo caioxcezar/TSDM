@@ -27,10 +27,11 @@ public interface ITableDesignerSession : IAsyncDisposable
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>Reports the first failed statement after rolling back the designer transaction.</summary>
+/// <summary>Reports a failure after rolling back the designer transaction.</summary>
 public sealed class TableDesignerBatchException(int batchIndex, Exception innerException)
     : Exception(innerException.Message, innerException)
 {
+    /// <summary>The failed statement index, or the batch count if every statement ran before the error.</summary>
     public int BatchIndex { get; } = batchIndex;
 }
 
