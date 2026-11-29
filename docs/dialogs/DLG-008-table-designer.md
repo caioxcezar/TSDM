@@ -195,10 +195,25 @@ and set the primary key?` (Yes/No) †. The constraint is named `PK_<table>` and
    Re-creation = create `Tmp_<name>`, copy data with `INSERT … SELECT` (with
    `IDENTITY_INSERT` when needed), drop old, rename, recreate keys/indexes/constraints/
    triggers/permissions, all in one transaction.
+   TSDM presentation (OQ-021 best guesses †): the new table keeps the current column names, so
+   the recreated objects apply unchanged; column renames (`sp_rename`) and description changes
+   follow the rebuild. Named default constraints are dropped from the old table first and reused
+   for unchanged defaults; changed or new defaults get server-generated names, as in place.
+   Identity, computed and `rowversion` columns are handled as in §9; new columns are filled by
+   their defaults. Data space, data compression and lock escalation are kept. Keys, rowstore
+   indexes, check constraints and foreign keys keep their options, including disabled and
+   `NOCHECK` states. Triggers keep their SET options, disabled state and First/Last order.
+   Object and column permissions are kept, as are extended properties on the table, its columns
+   and the recreated objects. Objects on deleted columns are not recreated.
+   Statistics created by users are not recreated. As in place, SQL Server refuses to rename a
+   column that a filtered index's filter uses; the save then rolls back.
 4. Option **Prevent saving changes that require table re-creation** (default on; documented):
    when on and a re-creation is needed, Save fails with a message naming the option; nothing is
-   executed. The in-place designer also refuses those edits when the option is off, until
-   the re-creation path lands (D-30).
+   executed. When it is off, TSDM rebuilds the table unless it uses something the rebuild cannot
+   reproduce. In that case Save names the reason and nothing is executed †. The reasons are
+   partitioning; XML, spatial, columnstore or hash indexes; a full-text index; change tracking or
+   change data capture; replication; encrypted or CLR triggers; bound defaults or rules; and
+   schema-bound views or functions that reference the table.
 5. Option **Warn about tables affected** (documented): before saving a change that touches other
    tables (relationships), a dialog lists the tables and asks Yes/No.
 6. Option **Warn on null primary keys** (documented): warns when a column chosen for the
