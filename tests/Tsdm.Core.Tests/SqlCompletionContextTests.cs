@@ -106,6 +106,7 @@ public class SqlCompletionContextTests
 
         Assert.Equal(SqlCompletionContextKind.Columns, result.ContextKind);
         Assert.Contains(result.Items, item => item is { Label: "@name", Kind: SqlCompletionItemKind.Variable });
+        Assert.Equal(SqlCompletionItemKind.Column, result.Items[0].Kind);
     }
 
     [Fact]

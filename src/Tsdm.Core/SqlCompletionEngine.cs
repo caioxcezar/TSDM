@@ -1121,6 +1121,7 @@ public static partial class SqlCompletionEngine
             _ => 4
         },
         SqlCompletionContextKind.DataType => kind == SqlCompletionItemKind.DataType ? 0 : 1,
+        SqlCompletionContextKind.Columns => kind == SqlCompletionItemKind.Column ? 0 : 1,
         _ => 0
     };
 
