@@ -243,6 +243,143 @@ public class NewDatabaseDialogTests
         dialog.Close();
     }
 
+    [AvaloniaFact]
+    public async Task DLG005_11_PathBrowseListsServerFoldersAndReturnsChosenFolderToRow()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+        var page = Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage");
+        var logRow = page.Model.Files[1];
+
+        var picker = await OpenPickerAsync(dialog, rowIndex: 1);
+        Assert.Equal("Locate Folder - srv01", picker.Title);
+        // Every listing came from the dialog's SQL session, walking down to the row's current path.
+        Assert.Equal(["/", "/var", "/var/opt", "/var/opt/mssql", "/var/opt/mssql/log"], harness.Session.ListedPaths);
+
+        var tree = Find<TreeView>(picker, "ServerPathFolders");
+        var selected = Assert.IsAssignableFrom<TreeViewItem>(tree.SelectedItem);
+        Assert.Equal("log", selected.Header);
+        Assert.True(selected.Bounds.Height > 0); // folder rows are themed and visible
+        Assert.Equal("/var/opt/mssql/log", Find<TextBox>(picker, "ServerPathSelectedPath").Text);
+        var mssql = Assert.IsAssignableFrom<TreeViewItem>(selected.Parent);
+        Assert.Equal(["data", "log"], FolderNames(mssql)); // directories only, sorted
+
+        tree.SelectedItem = mssql.Items.OfType<TreeViewItem>().Single(item => Equals(item.Header, "data"));
+        await IdleAsync();
+        Assert.Equal("/var/opt/mssql/data", Find<TextBox>(picker, "ServerPathSelectedPath").Text);
+        var ok = Find<Button>(picker, "ServerPathOk");
+        Assert.True(ok.IsEnabled);
+        Click(ok);
+        await IdleAsync();
+
+        Assert.False(picker.IsVisible);
+        Assert.Equal("/var/opt/mssql/data", logRow.Path);
+        Assert.Equal("/var/opt/mssql/data", Find<TextBox>(RowControl(dialog, 1), "FilePath").Text);
+        Assert.Equal("/var/opt/mssql/data", page.Model.Files[0].Path);
+        page.Model.DatabaseName = "Shop";
+        Assert.Contains("FILENAME = N'/var/opt/mssql/data/Shop_log.ldf'", page.Model.BuildScript(), StringComparison.Ordinal);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG005_11_CancelKeepsTypedPathAndPathStaysEditable()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+        var page = Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage");
+        var pathBox = Find<TextBox>(RowControl(dialog, 0), "FilePath");
+        Assert.False(pathBox.IsReadOnly);
+        pathBox.Text = "/var/opt/mssql/data/";
+        await IdleAsync();
+
+        var picker = await OpenPickerAsync(dialog, rowIndex: 0);
+        var tree = Find<TreeView>(picker, "ServerPathFolders");
+        var data = Assert.IsAssignableFrom<TreeViewItem>(tree.SelectedItem);
+        Assert.Equal("data", data.Header);
+        Assert.Equal(["archive"], FolderNames(data));
+        tree.SelectedItem = data.Items.OfType<TreeViewItem>().Single();
+        await IdleAsync();
+        Click(Find<Button>(picker, "ServerPathCancel"));
+        await IdleAsync();
+
+        Assert.False(picker.IsVisible);
+        Assert.Equal("/var/opt/mssql/data/", page.Model.Files[0].Path);
+        Assert.Equal("/var/opt/mssql/data/", pathBox.Text);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG005_7_PickerWithoutBrowsePermissionSaysPathMustBeTyped()
+    {
+        using var harness = new MainWindowHarness();
+        harness.Session.CanBrowse = false;
+        var dialog = await harness.OpenDialogAsync();
+
+        var picker = await OpenPickerAsync(dialog, rowIndex: 0);
+        Assert.Equal("Cannot browse server folders", Find<TextBlock>(picker, "ServerPathStatus").Text);
+        Assert.False(Find<Button>(picker, "ServerPathOk").IsEnabled);
+        Click(Find<Button>(picker, "ServerPathCancel"));
+        await IdleAsync();
+
+        Assert.Equal("/var/opt/mssql/data", Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage").Model.Files[0].Path);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG005_4_FilePickerFiltersFilesAndReturnsWindowsPath()
+    {
+        var listed = new List<string>();
+        var folders = new Dictionary<string, IReadOnlyList<ServerFileSystemEntry>>(StringComparer.Ordinal)
+        {
+            [@"D:\"] = [new("Backup", true)],
+            [@"D:\Backup"] = [new("shop.BAK", false), new("notes.txt", false), new("old", true)]
+        };
+        var owner = new Window { Width = 800, Height = 600 };
+        owner.Show();
+        var picker = new ServerPathPicker(((DesktopApp)Application.Current!).Language, "win01", ServerPath.Parse(@"d:\backup")!,
+            (path, _) =>
+            {
+                listed.Add(path);
+                return Task.FromResult<IReadOnlyList<ServerFileSystemEntry>?>(folders.GetValueOrDefault(path, []));
+            },
+            [new ServerFileFilter("Backup Files (*.bak)", "*.bak")]);
+        var result = picker.PickAsync(owner, CancellationToken.None);
+        await IdleAsync();
+
+        Assert.Equal("Locate File - win01", picker.Title);
+        Assert.Equal([@"D:\", @"D:\Backup"], listed); // server names win over the typed case
+        var files = Find<ListBox>(picker, "ServerPathFiles");
+        Assert.Equal(["shop.BAK"], files.ItemsSource!.Cast<string>());
+        Assert.False(Find<Button>(picker, "ServerPathOk").IsEnabled);
+
+        Find<ComboBox>(picker, "ServerPathFileFilter").SelectedIndex = 1; // All Files
+        await IdleAsync();
+        Assert.Equal(["notes.txt", "shop.BAK"], files.ItemsSource!.Cast<string>());
+
+        files.SelectedItem = "shop.BAK";
+        await IdleAsync();
+        Assert.Equal("shop.BAK", Find<TextBox>(picker, "ServerPathFileName").Text);
+        Click(Find<Button>(picker, "ServerPathOk"));
+        await IdleAsync();
+
+        Assert.Equal(@"D:\Backup\shop.BAK", await result);
+        owner.Close();
+    }
+
+    private static async Task<ServerPathPicker> OpenPickerAsync(Window dialog, int rowIndex)
+    {
+        Click(Find<Button>(RowControl(dialog, rowIndex), "FilePathBrowse"));
+        await IdleAsync();
+        await IdleAsync();
+        return Assert.Single(dialog.OwnedWindows.OfType<ServerPathPicker>());
+    }
+
+    private static Control RowControl(Window dialog, int rowIndex) =>
+        Assert.IsType<ListBoxItem>(Find<ListBox>(dialog, "NewDatabaseFilesList").ContainerFromIndex(rowIndex));
+
+    private static string[] FolderNames(TreeViewItem folder) =>
+        folder.Items.OfType<TreeViewItem>().Where(item => item.IsVisible).Select(item => (string)item.Header!).ToArray();
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -270,6 +407,33 @@ public class NewDatabaseDialogTests
                     bitmap.Save(Path.Combine(directory, $"D-12-{(dark ? "dark" : "light")}.png"),
                         new PngBitmapEncoderOptions());
                 }
+
+                var pickerDirectory = Environment.GetEnvironmentVariable("TSDM_D05_CAPTURE_DIR");
+                if (!string.IsNullOrWhiteSpace(pickerDirectory))
+                {
+                    // The files grid scrolled to the Path column, showing each row's browse button.
+                    Directory.CreateDirectory(pickerDirectory);
+                    var grid = Find<Grid>(dialog, "NewDatabaseFilesGrid").FindAncestorOfType<ScrollViewer>()!;
+                    grid.Offset = new Vector(grid.Extent.Width, 0);
+                    await IdleAsync();
+                    dialog.UpdateLayout();
+                    using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                    bitmap.Render(dialog);
+                    bitmap.Save(Path.Combine(pickerDirectory, $"D-05-grid-{(dark ? "dark" : "light")}.png"),
+                        new PngBitmapEncoderOptions());
+                }
+
+                var picker = await OpenPickerAsync(dialog, rowIndex: 0);
+                if (!string.IsNullOrWhiteSpace(pickerDirectory))
+                {
+                    picker.UpdateLayout();
+                    using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(picker.ClientSize, 1), new Vector(96, 96));
+                    bitmap.Render(picker);
+                    bitmap.Save(Path.Combine(pickerDirectory, $"D-05-{(dark ? "dark" : "light")}.png"),
+                        new PngBitmapEncoderOptions());
+                }
+
+                picker.Close();
             }
             finally
             {
@@ -359,8 +523,30 @@ public class NewDatabaseDialogTests
             return Task.CompletedTask;
         }
 
+        public bool CanBrowse { get; set; } = true;
+
+        public List<string> ListedPaths { get; } = [];
+
+        public Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default)
+        {
+            ListedPaths.Add(path);
+            return Task.FromResult(CanBrowse
+                ? ServerFolders.GetValueOrDefault(path, [])
+                : null);
+        }
+
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
+
+    private static readonly Dictionary<string, IReadOnlyList<ServerFileSystemEntry>?> ServerFolders = new(StringComparer.Ordinal)
+    {
+        ["/"] = [new("var", true), new("etc", true), new(".dockerenv", false)],
+        ["/var"] = [new("opt", true)],
+        ["/var/opt"] = [new("mssql", true)],
+        ["/var/opt/mssql"] = [new("log", true), new("data", true), new("mssql.conf", false)],
+        ["/var/opt/mssql/data"] = [new("master.mdf", false), new("archive", true)],
+        ["/var/opt/mssql/log"] = [new("errorlog", false)]
+    };
 
     private sealed class FakeExplorerConnection(List<string> databases) : IObjectExplorerConnection
     {

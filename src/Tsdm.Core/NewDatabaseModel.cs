@@ -95,6 +95,9 @@ public interface INewDatabaseSession : IAsyncDisposable
 {
     Task<NewDatabaseDefaults> LoadDefaultsAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Lists immediate entries on the server, or returns null when browsing is unavailable.</summary>
+    Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default);
+
     Task CreateDatabaseAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default);
 }
 
@@ -346,6 +349,15 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public NewDatabaseDefaults Defaults => _defaults;
+
+    /// <summary>Where the server folder picker starts for a row: its typed path when it is absolute,
+    /// otherwise the server's default path for the file type.</summary>
+    public ServerPath BrowseLocation(DatabaseFileRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        var defaultPath = row.FileType == DatabaseFileType.Log ? _defaults.DefaultLogPath : _defaults.DefaultDataPath;
+        return ServerPath.Parse(row.Path.Trim()) ?? ServerPath.Parse(defaultPath) ?? ServerPath.Parse(NewDatabaseDefaults.FallbackPath)!;
+    }
 
     public ObservableCollection<DatabaseFileRow> Files { get; } = [];
 

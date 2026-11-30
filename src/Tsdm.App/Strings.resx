@@ -8306,4 +8306,56 @@
     <value>One or more columns selected for the primary key allow nulls. Clear Allow Nulls on those columns and set the primary key?</value>
     <comment>Warn on null primary keys prompt text (DLG-008 §7 option 6, best guess).</comment>
   </data>
+  <data name="DialogCancel" xml:space="preserve">
+    <value>Cancel</value>
+    <comment>Standard Cancel button label in dialogs.</comment>
+  </data>
+  <data name="ServerPathLocateFolder" xml:space="preserve">
+    <value>Locate Folder - {0}</value>
+    <comment>Title of the server folder picker; {0} is the server name (DLG-005 §4).</comment>
+  </data>
+  <data name="ServerPathLocateFile" xml:space="preserve">
+    <value>Locate File - {0}</value>
+    <comment>Title of the server file picker; {0} is the server name (DLG-005 §4).</comment>
+  </data>
+  <data name="ServerPathFolderPrompt" xml:space="preserve">
+    <value>Select the folder:</value>
+    <comment>Caption above the server folder tree (DLG-005 §4).</comment>
+  </data>
+  <data name="ServerPathFiles" xml:space="preserve">
+    <value>Files</value>
+    <comment>Accessible name of the file list in the server file picker (DLG-005 §4).</comment>
+  </data>
+  <data name="ServerPathAllFiles" xml:space="preserve">
+    <value>All Files (*)</value>
+    <comment>Last entry of the file type filter in the server file picker (DLG-005 §4, best guess).</comment>
+  </data>
+  <data name="ServerPathSelectedPath" xml:space="preserve">
+    <value>Selected path:</value>
+    <comment>Label of the read-only selected path box in the server path picker (DLG-005 §4).</comment>
+  </data>
+  <data name="ServerPathFileName" xml:space="preserve">
+    <value>File name:</value>
+    <comment>Label of the file name box in the server file picker (DLG-005 §4).</comment>
+  </data>
+  <data name="ServerPathFileType" xml:space="preserve">
+    <value>Files of type:</value>
+    <comment>Label of the file type filter in the server file picker (DLG-005 §4).</comment>
+  </data>
+  <data name="ServerPathLoading" xml:space="preserve">
+    <value>Loading…</value>
+    <comment>Status shown while the server path picker lists a folder.</comment>
+  </data>
+  <data name="ServerPathUnavailable" xml:space="preserve">
+    <value>Cannot browse server folders</value>
+    <comment>Status shown when the login may not list server folders; the path must be typed (DLG-005 §7.7).</comment>
+  </data>
+  <data name="NewDatabaseBrowsePath" xml:space="preserve">
+    <value>...</value>
+    <comment>Browse button in the Path cell of the New Database files grid (DLG-005 §5).</comment>
+  </data>
+  <data name="NewDatabaseBrowsePathName" xml:space="preserve">
+    <value>Browse server folders</value>
+    <comment>Accessible name of the Path browse button in the New Database files grid (DLG-005 §5).</comment>
+  </data>
 </root>

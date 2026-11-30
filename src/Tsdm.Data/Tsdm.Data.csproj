@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Tsdm.Data.Tests" />
+    <InternalsVisibleTo Include="Tsdm.IntegrationTests" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" />
     <PackageReference Include="Microsoft.Identity.Client.Extensions.Msal" />
