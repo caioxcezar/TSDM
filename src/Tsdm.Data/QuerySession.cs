@@ -17,6 +17,10 @@ public interface IQuerySession : IAsyncDisposable
     /// <summary>Connected engine major version (for example 14 for SQL Server 2017, 17 for 2025),
     /// or null when unknown.</summary>
     int? EngineMajorVersion => null;
+    /// <summary>Full engine version reported at login (QE-007 §5).</summary>
+    string? EngineVersion => null;
+    /// <summary>Engine release level reported at login, for example RTM or SP3 (QE-007 §5).</summary>
+    string? EngineProductLevel => null;
     /// <summary>Connection parameters used to open this session, for pre-filling DLG-001 (QE-005 §7).</summary>
     ConnectionProfile? Profile => null;
     /// <summary>Optional custom status bar color (<c>#RRGGBB</c>) attached to this connection (QE-007 §7).</summary>
@@ -76,7 +80,7 @@ public sealed class QuerySession : IQuerySession
     private readonly SqlConnection _connection;
 
     private QuerySession(string server, Func<CancellationToken, Task<SqlConnection>> open,
-        SqlConnection connection, string login, int spid, ConnectionProfile? profile)
+        SqlConnection connection, string login, int spid, string version, string? productLevel, ConnectionProfile? profile)
     {
         Server = server;
         _open = open;
@@ -84,7 +88,9 @@ public sealed class QuerySession : IQuerySession
         Login = login;
         Spid = spid;
         Profile = profile;
-        EngineMajorVersion = ParseEngineMajorVersion(connection.ServerVersion);
+        EngineVersion = version;
+        EngineMajorVersion = ParseEngineMajorVersion(EngineVersion);
+        EngineProductLevel = productLevel;
     }
 
     public string Server { get; }
@@ -92,6 +98,8 @@ public sealed class QuerySession : IQuerySession
     public int Spid { get; }
     public string Database => _connection.Database;
     public int? EngineMajorVersion { get; }
+    public string EngineVersion { get; }
+    public string? EngineProductLevel { get; }
     public ConnectionProfile? Profile { get; }
     public string? CustomColor => Profile?.CustomColor;
 
@@ -115,12 +123,18 @@ public sealed class QuerySession : IQuerySession
         try
         {
             using var command = connection.CreateCommand();
-            command.CommandText = "SELECT @@SPID, SUSER_SNAME();";
+            command.CommandText = """
+                SELECT @@SPID, SUSER_SNAME(),
+                       CONVERT(nvarchar(128), SERVERPROPERTY('ProductVersion')),
+                       CONVERT(nvarchar(128), SERVERPROPERTY('ProductLevel'));
+                """;
             using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
             var spid = Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture);
             var login = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
-            return new QuerySession(server, open, connection, login, spid, profile);
+            var version = reader.IsDBNull(2) ? connection.ServerVersion : reader.GetString(2);
+            var productLevel = reader.IsDBNull(3) ? null : reader.GetString(3);
+            return new QuerySession(server, open, connection, login, spid, version, productLevel, profile);
         }
         catch
         {

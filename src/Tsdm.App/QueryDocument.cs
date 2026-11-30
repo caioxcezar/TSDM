@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Avalonia;
@@ -32,6 +33,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private readonly DocumentFileWatcher _fileWatcher = new();
     private readonly ResultsPane _pane = view.ResultsPane;
     private readonly DispatcherTimer _gridRefresh = new() { Interval = GridRefreshInterval };
+    private readonly Stopwatch _elapsed = new();
+    private long _returnedRows;
     private string _savedText = string.Empty;
     private IStorageFile? _file;
     private string? _filePath;
@@ -224,7 +227,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         editor.BatchSeparator = _queryOptions.BatchSeparator;
         language.PropertyChanged += LanguageChanged;
         UpdateTitle();
-        UpdateConnectionStatusBar(Session != null ? language["QueryConnectedStatus"] : language["QueryDisconnectedStatus"]);
+        UpdateConnectionStatusBar(Session != null ? "QueryConnectedStatus" : "QueryDisconnectedStatus");
         editor.TextChanged += (_, _) => UpdateModified();
         editor.CompletionProvider = ProvideCompletion;
         editor.RegisterCommands(new CommandScope(), commands, registry.Refresh);
@@ -288,7 +291,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _pane.GridSelectionChanged += (_, _) => _refreshCommands();
         commands.Register("CancelQuery", CancelExecution,
             () => _execution != null && !_userCancellationRequested && !IsClosed);
-        _gridRefresh.Tick += (_, _) => RefreshGrids();
+        _gridRefresh.Tick += (_, _) =>
+        {
+            RefreshGrids();
+            RefreshStatusMetrics();
+        };
 
         // A change applies to the next execution; results on screen stay as they are (QE-006 §7).
         void RegisterDestination(string name, ResultDestination destination) =>
@@ -372,7 +379,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _pane.Clear(destination);
         _pane.ShowTabs(ResultTabs.For(destination, ResultRunState.Executing, 0));
         view.ResultsVisible = true;
-        view.Status.Text = language["QueryExecutingStatus"];
+        _returnedRows = 0;
+        _elapsed.Restart();
+        RefreshStatusMetrics();
+        view.SetStatus("QueryExecutingStatus");
         _gridRefresh.Start();
         UpdateTitle();
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
@@ -512,7 +522,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             await DisposeMetadataCacheAsync();
             await DisposeSessionQuietlyAsync(current);
             UpdateTitle();
-            UpdateConnectionStatusBar(language["QueryDisconnectedStatus"]);
+            UpdateConnectionStatusBar("QueryDisconnectedStatus");
             ConnectionChanged?.Invoke(this, EventArgs.Empty);
             return true;
         }
@@ -573,26 +583,27 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         _preparing = true;
         _refreshCommands();
-        IQuerySession? connected;
+        view.SetStatus("QueryConnectingStatus");
         try
         {
-            connected = await _connect(CurrentProfile());
+            var connected = await _connect(CurrentProfile());
+            if (connected == null)
+                return false;
+            if (IsClosed)
+            {
+                await DisposeSessionQuietlyAsync(connected);
+                return false;
+            }
+            await AttachSessionAsync(connected);
+            return true;
         }
         finally
         {
+            if (!IsClosed && Session == null)
+                view.SetStatus("QueryDisconnectedStatus");
             _preparing = false;
             _refreshCommands();
         }
-        if (connected == null)
-            return false;
-        if (IsClosed)
-        {
-            await DisposeSessionQuietlyAsync(connected);
-            return false;
-        }
-        await AttachSessionAsync(connected);
-        _refreshCommands();
-        return true;
     }
 
     private async Task AttachSessionAsync(IQuerySession connected)
@@ -607,7 +618,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _databaseCache.Reset(connected.Database);
         StartMetadataCache(connected);
         UpdateTitle();
-        UpdateConnectionStatusBar(language["QueryConnectedStatus"]);
+        _elapsed.Reset();
+        _returnedRows = 0;
+        UpdateConnectionStatusBar("QueryConnectedStatus");
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
         await ApplySessionOptionsQuietlyAsync(connected, _queryOptions.BuildFullSessionBatches(),
             _queryOptions.SuppressUnsupportedSettingErrors);
@@ -798,18 +811,25 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             };
     }
 
-    private void UpdateConnectionStatusBar(string? statusText = null)
+    private void UpdateConnectionStatusBar(string? statusKey = null)
     {
+        if (statusKey != null)
+            view.SetStatus(statusKey);
         if (Session is { } current)
         {
             var loginDisplay = language.Format("QueryStatusLoginFormat", current.Login, current.Spid);
-            view.UpdateConnectionStatus(statusText, current.Server, loginDisplay, current.Database, current.CustomColor);
+            view.UpdateConnectionStatus(current.Server, current.EngineVersion, current.EngineProductLevel,
+                loginDisplay, _lastObservedDatabase, current.CustomColor);
         }
         else
         {
-            view.UpdateConnectionStatus(statusText, null, null, null, null);
+            view.UpdateConnectionStatus(null, null, null, null, null, null);
         }
+        RefreshStatusMetrics();
     }
+
+    private void RefreshStatusMetrics() =>
+        view.UpdateStatusMetrics(Session != null, _elapsed.Elapsed, _returnedRows);
 
     private async Task<bool> ResolveOpenTransactionsAsync(IQuerySession current, Action? beforePrompt = null)
     {
@@ -964,9 +984,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _userCancellationRequested = true;
         _gate.Cancel();
         _gridRefresh.Stop();
+        _elapsed.Stop();
+        RefreshStatusMetrics();
         _pane.DiscardPendingText();
         RequestExecutionStop(execution);
-        view.Status.Text = language["QueryCancellingStatus"];
+        view.SetStatus("QueryCancellingStatus");
         _refreshCommands();
     }
 
@@ -1040,6 +1062,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 StartResultSet(columns.Items);
                 break;
             case BatchEvent.Row row when _runDestination == ResultDestination.Grid:
+                _returnedRows++;
                 if (_grid == null)
                     break;
                 _grid.Store.Append(row.Cells);
@@ -1047,6 +1070,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                     RefreshGrids();
                 break;
             case BatchEvent.Row row:
+                _returnedRows++;
                 WriteText(_formatter?.Row(row.Cells) ?? string.Empty);
                 break;
             case BatchEvent.SetEnd:
@@ -1054,6 +1078,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                     RefreshGrids();
                 else
                     WriteText("\n");
+                RefreshStatusMetrics();
                 _afterResultSet = true;
                 break;
             case BatchEvent.RowCount { Count: >= 0 } count:
@@ -1260,6 +1285,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (IsClosed || !ReferenceEquals(_execution, execution) ||
             (!_gate.Accepts(run) && !_userCancellationRequested))
             return;
+        _elapsed.Stop();
+        _gridRefresh.Stop();
         if (_cancelRequest is { } request)
             await request;
         if (IsClosed)
@@ -1283,7 +1310,6 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
 
         IsExecuting = false;
-        _gridRefresh.Stop();
         if (_userCancellationRequested && !_reportFailed)
         {
             string notice = language["QueryCanceledMessage"];
@@ -1325,13 +1351,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 state = ResultRunState.Succeeded;
         }
         _pane.ShowTabs(ResultTabs.For(_runDestination, state, _resultSets));
-        var completionStatus = language[state switch
+        var completionStatusKey = state switch
         {
-            ResultRunState.Succeeded => "QuerySucceededStatus",
             ResultRunState.Canceled => "QueryCanceledStatus",
             _ when Session == null => "QueryDisconnectedStatus",
+            ResultRunState.Succeeded => "QuerySucceededStatus",
             _ => "QueryErrorsStatus"
-        }];
+        };
         if (Session is { } activeSession)
             RememberProfile(activeSession);
         if (!parseOnly && _queryOptions.DisconnectAfterExecution && Session is { } toDisconnect)
@@ -1347,7 +1373,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 return;
             ConnectionChanged?.Invoke(this, EventArgs.Empty);
         }
-        UpdateConnectionStatusBar(completionStatus);
+        UpdateConnectionStatusBar(completionStatusKey);
         UpdateTitle();
         SyncDatabaseFromSession(Session?.Database, notifyEvenIfUnchanged: true);
         _refreshCommands();
@@ -1371,6 +1397,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             editor.ContextMenu = null;
         _contextMenu = null;
         _gridRefresh.Stop();
+        _elapsed.Stop();
         _pane.DiscardPendingText();
         var execution = _execution;
         if (execution != null)
@@ -1391,7 +1418,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private void LanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (args.PropertyName == "Item[]")
+        {
             UpdateTitle();
+            UpdateConnectionStatusBar();
+        }
     }
 
     private void SyncContextMenuDestination(object? sender, EventArgs args) => _contextMenu?.SyncState();

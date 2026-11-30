@@ -28,6 +28,10 @@ public class QuerySessionTests
         Assert.Equal("master", session.Database);
         Assert.InRange(session.Spid, 1, short.MaxValue);
         Assert.Equal(expectedMajorVersion, session.EngineMajorVersion);
+        Assert.True(Version.TryParse(session.EngineVersion, out var version));
+        Assert.Equal(expectedMajorVersion, version.Major);
+        Assert.True(version.Revision >= 0);
+        Assert.False(string.IsNullOrWhiteSpace(session.EngineProductLevel));
 
         var result = await session.ExecuteAsync("USE tempdb;", _ => { }, TestContext.Current.CancellationToken);
         Assert.Equal(BatchOutcome.Succeeded, result.Outcome);
@@ -38,6 +42,29 @@ public class QuerySessionTests
         Assert.Equal("sa", sibling.Login);
         Assert.Equal("tempdb", sibling.Database);
         Assert.NotEqual(session.Spid, sibling.Spid);
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE007_SessionStreamsResultRowsSeparatelyFromAffectedRowsAndReportsMsdb(int port)
+    {
+        await using var session = await Open(port);
+        var events = new List<BatchEvent>();
+        var result = await session.ExecuteAsync("""
+            USE msdb;
+            CREATE TABLE #StatusRows (n int);
+            INSERT #StatusRows VALUES (1), (2), (3), (4), (5);
+            SELECT n FROM #StatusRows WHERE n <= 3;
+            SELECT n FROM #StatusRows;
+            """, events.Add, TestContext.Current.CancellationToken);
+
+        Assert.Equal(BatchOutcome.Succeeded, result.Outcome);
+        Assert.Equal("msdb", Assert.Single(events.OfType<BatchEvent.DatabaseChanged>()).Database);
+        Assert.Equal([3, 5], events.OfType<BatchEvent.Row>().GroupBy(row => row.Set).Select(set => set.Count()));
+        Assert.Contains(events.TakeWhile(item => item is not BatchEvent.Columns),
+            item => item is BatchEvent.RowCount { Count: 5 });
     }
 
     [Theory]

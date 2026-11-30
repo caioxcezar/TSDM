@@ -3178,6 +3178,18 @@
     <value>Disconnected.</value>
     <comment>Query editor status bar text when disconnected (QE-005 §7, QE-007 §5, OQ-005).</comment>
   </data>
+  <data name="QueryConnectingStatus" xml:space="preserve">
+    <value>Connecting...</value>
+    <comment>Query editor status bar text while connecting (QE-007 §5, OQ-005).</comment>
+  </data>
+  <data name="QueryStatusServerFormat" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>Query editor status bar server panel. {0} is the server name and {1} is its version with release level if available.</comment>
+  </data>
+  <data name="QueryStatusVersionFormat" xml:space="preserve">
+    <value>{0} {1}</value>
+    <comment>SQL Server release. {0} is the engine version and {1} is the release level, for example 17.0 RTM.</comment>
+  </data>
   <data name="QueryStatusLoginFormat" xml:space="preserve">
     <value>{0} ({1})</value>
     <comment>Query editor status bar login panel (QE-007 §5). {0} is the login name, {1} is the SPID.</comment>
@@ -3185,6 +3197,10 @@
   <data name="QueryStatusBarName" xml:space="preserve">
     <value>Query editor status bar</value>
     <comment>Accessible name for the query editor status bar (QE-007).</comment>
+  </data>
+  <data name="QueryStatusRowsFormat" xml:space="preserve">
+    <value>{0} rows</value>
+    <comment>Total result rows returned, including zero and one. {0} is the count formatted with regional digit grouping.</comment>
   </data>
   <data name="UncommittedTransactionsPrompt" xml:space="preserve">
     <value>There are uncommitted transactions. Do you wish to commit these transactions before closing the window?</value>
