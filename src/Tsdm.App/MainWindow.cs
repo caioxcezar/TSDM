@@ -63,6 +63,10 @@ public sealed class MainWindow : Window
 
     internal BookmarkStore Bookmarks { get; } = new();
 
+    internal NavigationHistory NavigationHistory { get; } = new();
+
+    internal SearchSessionState SearchState { get; } = new();
+
     /// <summary>Optional confirmation seam for Clear Bookmarks (QE-002 §7 Bookmarks 3). Defaults to
     /// showing <see cref="ConfirmClearBookmarksDialog"/>.</summary>
     internal Func<Task<bool>>? ConfirmClearBookmarks { get; set; }
@@ -215,6 +219,7 @@ public sealed class MainWindow : Window
         AvaloniaObject? activeDocument = null;
         QueryDocument? activeQuery = null;
         Control? focusedControl = null;
+        var isNavigatingHistory = false;
         var chordFallbackTimer = new DispatcherTimer();
         chordFallbackTimer.Tick += (_, _) =>
         {
@@ -555,6 +560,20 @@ public sealed class MainWindow : Window
             Commands.Global.Register("ClearDocumentBookmarks", async () => await ClearActiveDocumentBookmarksAsync(),
                 () => GetActiveEditorInfo() is { } info && Bookmarks.HasDocumentBookmarks(info.Key));
 
+            // QE-002 §7 Navigation & SH-003 §5 Navigate Backward/Forward (Q-26)
+            NavigationHistory.Changed += (_, _) => Commands.Refresh();
+            toolbar.BackwardNavigationEntries = () =>
+                NavigationHistory.GetBackwardEntries(canNavigate: IsNavigationLocationReachable);
+            Commands.Global.RegisterParameterized("NavigateBackward",
+                steps => _ = NavigateHistoryAsync(forward: false, steps),
+                _ => NavigationHistory.HasReachableBackward(IsNavigationLocationReachable));
+            Commands.Global.RegisterParameterized("NavigateForward",
+                steps => _ = NavigateHistoryAsync(forward: true, steps),
+                _ => NavigationHistory.HasReachableForward(IsNavigationLocationReachable));
+            Commands.Global.Register("SelectToLastNavigation",
+                SelectToLastNavigationLocation,
+                CanSelectToLastNavigation);
+
             (Document Doc, SqlEditor Editor, string Key, string FileName, string? FilePath, int Line)? GetActiveEditorInfo()
             {
                 if (documents?.ActiveDockable is not Document doc)
@@ -658,6 +677,84 @@ public sealed class MainWindow : Window
             Document? FindDocumentByBookmarkKey(string key) =>
                 factory.GetOpenDocuments(layout)
                     .FirstOrDefault(doc => string.Equals(GetBookmarkDocumentKey(doc), key, StringComparison.Ordinal));
+
+            bool IsNavigationLocationReachable(NavigationLocation location) =>
+                FindDocumentByBookmarkKey(location.DocumentKey) != null ||
+                (!string.IsNullOrWhiteSpace(location.FilePath) && File.Exists(location.FilePath));
+
+            async Task NavigateHistoryAsync(bool forward, object? stepsParameter)
+            {
+                var steps = stepsParameter is int requested and > 0 ? requested : 1;
+                var liveLocation = documents?.ActiveDockable is Document currentDoc &&
+                    GetDocumentEditor(currentDoc) is { } currentEditor
+                    ? BuildNavigationLocation(currentDoc, currentEditor)
+                    : null;
+
+                var destination = forward
+                    ? NavigationHistory.NavigateForward(steps, liveLocation, IsNavigationLocationReachable)
+                    : NavigationHistory.NavigateBackward(steps, liveLocation, IsNavigationLocationReachable);
+                if (destination == null)
+                    return;
+
+                EndActiveIncrementalSearch();
+                isNavigatingHistory = true;
+                try
+                {
+                    var targetDoc = FindDocumentByBookmarkKey(destination.DocumentKey);
+                    if (targetDoc == null && !string.IsNullOrWhiteSpace(destination.FilePath) && File.Exists(destination.FilePath))
+                    {
+                        var storageFile = await StorageProvider.TryGetFileFromPathAsync(destination.FilePath);
+                        if (storageFile != null)
+                        {
+                            await OpenStorageFilesAsync([storageFile], OpenConnectionMode.Disconnected);
+                            targetDoc = FindDocumentByBookmarkKey(destination.DocumentKey)
+                                ?? FindDocumentByBookmarkKey(CanonicalFilePath.Resolve(destination.FilePath));
+                        }
+                    }
+
+                    if (targetDoc == null)
+                        return;
+
+                    factory.SetActiveDockable(targetDoc);
+                    GetDocumentEditor(targetDoc)?.GoToLocation(destination.Line, destination.Column);
+                }
+                finally
+                {
+                    isNavigatingHistory = false;
+                    Commands.Refresh();
+                }
+            }
+
+            bool CanSelectToLastNavigation() =>
+                GetActiveEditorInfo() is { } info &&
+                NavigationHistory.Previous is { } previous &&
+                string.Equals(previous.DocumentKey, info.Key, StringComparison.Ordinal);
+
+            void SelectToLastNavigationLocation()
+            {
+                if (GetActiveEditorInfo() is not { } info ||
+                    NavigationHistory.Previous is not { } previous ||
+                    !string.Equals(previous.DocumentKey, info.Key, StringComparison.Ordinal) ||
+                    info.Editor.Document is not { LineCount: > 0 } document)
+                    return;
+
+                var targetLine = Math.Clamp(previous.Line, 1, document.LineCount);
+                var docLine = document.GetLineByNumber(targetLine);
+                var targetColumn = Math.Clamp(previous.Column, 1, docLine.Length + 1);
+                var targetOffset = docLine.Offset + targetColumn - 1;
+                var anchor = info.Editor.CaretOffset;
+                isNavigatingHistory = true;
+                try
+                {
+                    info.Editor.TextArea.Selection = AvaloniaEdit.Editing.Selection.Create(info.Editor.TextArea, anchor, targetOffset);
+                    info.Editor.CaretOffset = targetOffset;
+                    info.Editor.TextArea.Caret.BringCaretToView();
+                }
+                finally
+                {
+                    isNavigatingHistory = false;
+                }
+            }
             menuBar.ActiveDestination = () =>
                 (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Destination;
             menuBar.ActivePrimaryKeyRemoves = () =>
@@ -719,6 +816,7 @@ public sealed class MainWindow : Window
                         var canonical = CanonicalFilePath.Resolve(path);
                         query.SetValue(BookmarkDocumentKeyProperty, canonical);
                         Bookmarks.UpdateDocumentIdentity(previousKey, canonical, Path.GetFileName(path), path);
+                        NavigationHistory.UpdateDocumentIdentity(previousKey, canonical, Path.GetFileName(path), path);
                     }
                 }
             };
@@ -734,10 +832,13 @@ public sealed class MainWindow : Window
                 queryDoc.LoadScript(initialText);
             }
             editor.AttachBookmarks(Bookmarks, () => GetBookmarkDocumentKey(query));
+            editor.IncrementalSearch.Attach(Status, SearchState);
+            editor.IncrementalSearch.Ended += (_, _) => RecordEditorLocation(query, editor);
             editor.TextArea.Caret.PositionChanged += (_, _) =>
             {
                 if (Bookmarks.HasDocumentBookmarks(GetBookmarkDocumentKey(query)))
                     Commands.Refresh();
+                RecordEditorLocation(query, editor);
             };
             editor.KeyDown += async (_, args) =>
             {
@@ -1431,6 +1532,7 @@ public sealed class MainWindow : Window
                         var canonical = CanonicalFilePath.Resolve(path);
                         tab.SetValue(BookmarkDocumentKeyProperty, canonical);
                         Bookmarks.UpdateDocumentIdentity(previousKey, canonical, Path.GetFileName(path), path);
+                        NavigationHistory.UpdateDocumentIdentity(previousKey, canonical, Path.GetFileName(path), path);
                     }
                 }
             };
@@ -1442,10 +1544,13 @@ public sealed class MainWindow : Window
                     tab.SetValue(BookmarkDocumentKeyProperty, loadedCanonical);
             }
             editor.AttachBookmarks(Bookmarks, () => GetBookmarkDocumentKey(tab));
+            editor.IncrementalSearch.Attach(Status, SearchState);
+            editor.IncrementalSearch.Ended += (_, _) => RecordEditorLocation(tab, editor);
             editor.TextArea.Caret.PositionChanged += (_, _) =>
             {
                 if (Bookmarks.HasDocumentBookmarks(GetBookmarkDocumentKey(tab)))
                     Commands.Refresh();
+                RecordEditorLocation(tab, editor);
             };
             if (factory.InsertNewTabsToRight)
                 factory.AddDockable(documents, tab);
@@ -1611,6 +1716,12 @@ public sealed class MainWindow : Window
                 return true;
             }
 
+            if (source?.FindAncestorOfType<SqlEditor>(includeSelf: true) is { } searchEditor &&
+                searchEditor.IncrementalSearch.TryHandleKeyDown(e, KeyEngine.IsWaitingForChord))
+            {
+                return true;
+            }
+
             if (KeyStrokeAdapter.FromKeyEvent(e) is not { } stroke)
                 return false;
 
@@ -1704,11 +1815,53 @@ public sealed class MainWindow : Window
                 databaseSelector.FocusAndOpen();
         }
 
+        SqlEditor? GetDocumentEditor(AvaloniaObject? doc) => doc switch
+        {
+            Document { Content: QueryDocumentView view } => view.Editor,
+            Document { Content: SqlEditor textEditor } => textEditor,
+            _ => null
+        };
+
+        NavigationLocation? BuildNavigationLocation(Document doc, SqlEditor editor)
+        {
+            var key = GetBookmarkDocumentKey(doc);
+            if (string.IsNullOrEmpty(key))
+                return null;
+            var queryState = doc.GetValue(QueryDocument.StateProperty);
+            var textState = doc.GetValue(PlainTextDocument.StateProperty);
+            var fileName = queryState?.FileName ?? textState?.FileName ?? doc.Title ?? key;
+            var filePath = queryState?.FilePath ?? textState?.FilePath;
+            var line = Math.Max(1, editor.TextArea.Caret.Line);
+            var column = Math.Max(1, editor.TextArea.Caret.Column);
+            var preview = string.Empty;
+            if (editor.Document is { LineCount: > 0 } document && line <= document.LineCount)
+            {
+                var docLine = document.GetLineByNumber(line);
+                preview = document.GetText(docLine.Offset, docLine.Length);
+            }
+            return new NavigationLocation(key, fileName, filePath, line, column, preview);
+        }
+
+        void RecordEditorLocation(Document doc, SqlEditor editor)
+        {
+            if (isNavigatingHistory || editor.IncrementalSearch.IsActive || documents?.ActiveDockable != doc)
+                return;
+            if (BuildNavigationLocation(doc, editor) is { } location)
+                NavigationHistory.Record(location);
+        }
+
+        void EndActiveIncrementalSearch()
+        {
+            if (GetDocumentEditor(activeDocument) is { IncrementalSearch.IsActive: true } activeEditor)
+                activeEditor.IncrementalSearch.End(restoreStatus: true);
+        }
+
         void UpdateTitle()
         {
             var selected = documents?.ActiveDockable as AvaloniaObject;
             if (selected != activeDocument)
             {
+                EndActiveIncrementalSearch();
                 if (activeDocument is Document prevDoc && prevDoc.Id != "options")
                     previousDocument = prevDoc;
                 if (activeDocument is Document { Content: OptionsDocumentView prevOptions })
@@ -1732,6 +1885,8 @@ public sealed class MainWindow : Window
                     activeQuery.DatabaseSelectorRequested += OpenDatabaseSelector;
                 }
                 sqlEditorBar.BindDocument(activeQuery, hasActiveDocument: activeDocument != null);
+                if (activeDocument is Document newDoc && GetDocumentEditor(newDoc) is { } newEditor)
+                    RecordEditorLocation(newDoc, newEditor);
             }
 
             UpdateMenu();
@@ -1951,6 +2106,17 @@ public sealed class MainWindow : Window
         {
             if (e.Dockable is Document { Content: OptionsDocumentView closedOptions })
                 lastOptionsCategoryId = closedOptions.SelectedCategoryId;
+            if (e.Dockable is Document closedDoc)
+            {
+                GetDocumentEditor(closedDoc)?.IncrementalSearch.Detach();
+                var closedKey = GetBookmarkDocumentKey(closedDoc);
+                var closedFilePath = closedDoc.GetValue(QueryDocument.StateProperty)?.FilePath
+                    ?? closedDoc.GetValue(PlainTextDocument.StateProperty)?.FilePath;
+                if (!string.IsNullOrEmpty(closedKey) && string.IsNullOrWhiteSpace(closedFilePath))
+                    NavigationHistory.RemoveDocument(closedKey);
+                else
+                    Commands.Refresh();
+            }
         };
         _requestClose = RequestCloseInternalAsync;
         _handleUserClosing = HandleUserClosing;
@@ -1964,6 +2130,7 @@ public sealed class MainWindow : Window
             layout.ExitWindows.Execute(null);
             foreach (var document in openDocuments)
             {
+                GetDocumentEditor(document)?.IncrementalSearch.Detach();
                 _ = document.GetValue(QueryDocument.StateProperty)?.CloseAsync();
                 document.GetValue(PlainTextDocument.StateProperty)?.Close();
                 document.GetValue(SettingsJsonEditor.StateProperty)?.Close();

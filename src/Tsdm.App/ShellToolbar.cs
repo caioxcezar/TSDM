@@ -58,6 +58,9 @@ internal sealed class ShellToolbar : Border
     /// <summary>The active document's editor, for the Undo and Redo step lists.</summary>
     public Func<SqlEditor?>? ActiveEditor { get; set; }
 
+    /// <summary>Recent backward navigation locations for the Navigate Backward drop-down (SH-003 §5, Q-26).</summary>
+    public Func<IReadOnlyList<NavigationDropDownEntry>>? BackwardNavigationEntries { get; set; }
+
     public ShellToolbar(Localizer language, CommandRegistry commands, SettingsStore? settings,
         KeyBindingMap? keyMap = null)
     {
@@ -222,11 +225,31 @@ internal sealed class ShellToolbar : Border
         return new Entry(spec, control, overflowItem, checkItem);
     }
 
-    // NavigateBackward's recent-locations list belongs to navigation history (Q-26) and starts empty.
     private void FillDropDown(string command, MenuFlyout flyout)
     {
         switch (command)
         {
+            case "NavigateBackward":
+                // SH-003 §5 control 1: recent locations from navigation history (QE-002 §7, Q-26).
+                flyout.Opening += (_, _) =>
+                {
+                    flyout.Items.Clear();
+                    var entries = BackwardNavigationEntries?.Invoke() ?? [];
+                    foreach (var entry in entries)
+                    {
+                        var loc = entry.Location;
+                        var label = string.IsNullOrEmpty(loc.LinePreview)
+                            ? _language.Format("NavigateLocationEntry", loc.FileName, loc.Line)
+                            : _language.Format("NavigateLocationEntryWithPreview", loc.FileName, loc.Line, loc.LinePreview);
+                        flyout.Items.Add(new MenuItem
+                        {
+                            Header = label.Replace("_", "__", StringComparison.Ordinal),
+                            Command = _commands["NavigateBackward"],
+                            CommandParameter = entry.StepsBack
+                        });
+                    }
+                };
+                break;
             case "OpenFile":
                 foreach (var name in OpenMenuCommands)
                 {

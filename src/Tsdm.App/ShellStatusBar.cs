@@ -129,7 +129,9 @@ internal sealed class ShellStatusBar : Border
         return message.Kind switch
         {
             ShellStatusKind.IncrementalSearch => language.Format(
-                message.NotFound ? "IncrementalSearchNotFoundStatus" : "IncrementalSearchStatus",
+                message.Reverse
+                    ? (message.NotFound ? "ReverseIncrementalSearchNotFoundStatus" : "ReverseIncrementalSearchStatus")
+                    : (message.NotFound ? "IncrementalSearchNotFoundStatus" : "IncrementalSearchStatus"),
                 message.SearchText ?? string.Empty),
             ShellStatusKind.ItemsSaved => language["ItemsSavedStatus"],
             ShellStatusKind.ScriptingObject => language.Format("ScriptAsStatusScripting", message.SearchText ?? string.Empty),

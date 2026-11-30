@@ -850,6 +850,14 @@
     <value>Incremental Search: {0} (not found)</value>
     <comment>Application status when incremental search finds no match (SH-005 §7). {0} is the typed search text.</comment>
   </data>
+  <data name="ReverseIncrementalSearchStatus" xml:space="preserve">
+    <value>Reverse Incremental Search: {0}</value>
+    <comment>Application status while reverse incremental search is active (QE-002 §7, SH-007 §7.8). {0} is the typed search text.</comment>
+  </data>
+  <data name="ReverseIncrementalSearchNotFoundStatus" xml:space="preserve">
+    <value>Reverse Incremental Search: {0} (not found)</value>
+    <comment>Application status when reverse incremental search finds no match (QE-002 §7, SH-007 §7.8). {0} is the typed search text.</comment>
+  </data>
   <data name="ItemsSavedStatus" xml:space="preserve">
     <value>Item(s) Saved</value>
     <comment>Application status shown for a few seconds after a file is saved (SH-005 §7, OQ-005).</comment>
@@ -1109,6 +1117,10 @@
   <data name="IncrementalSearch" xml:space="preserve">
     <value>Incremental Search</value>
     <comment>Main menu label.</comment>
+  </data>
+  <data name="ReverseIncrementalSearch" xml:space="preserve">
+    <value>Reverse Incremental Search</value>
+    <comment>Command name for reverse incremental search (SH-007 §7.8).</comment>
   </data>
   <data name="ToggleLineComment" xml:space="preserve">
     <value>Toggle Line Comment</value>
@@ -1405,6 +1417,14 @@
   <data name="NavigateForward" xml:space="preserve">
     <value>Navigate Forward</value>
     <comment>Main menu label.</comment>
+  </data>
+  <data name="NavigateLocationEntry" xml:space="preserve">
+    <value>{0} (Line {1})</value>
+    <comment>Navigate Backward drop-down menu item when the recorded line is blank (SH-003 §5). {0} is the file name and {1} is the 1-based line number.</comment>
+  </data>
+  <data name="NavigateLocationEntryWithPreview" xml:space="preserve">
+    <value>{0} (Line {1}): {2}</value>
+    <comment>Navigate Backward drop-down menu item with a preview of the line text (SH-003 §5). {0} is the file name, {1} is the 1-based line number, and {2} is the trimmed line text.</comment>
   </data>
   <data name="PropertiesWindow" xml:space="preserve">
     <value>Properties Window</value>
