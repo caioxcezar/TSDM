@@ -8358,4 +8358,96 @@
     <value>Browse server folders</value>
     <comment>Accessible name of the Path browse button in the New Database files grid (DLG-005 §5).</comment>
   </data>
+  <data name="BookmarkDefaultName" xml:space="preserve">
+    <value>Bookmark{0}</value>
+    <comment>Default sequential name for a new editor bookmark (QE-002 §7 Bookmarks).</comment>
+  </data>
+  <data name="BookmarkDefaultFolderName" xml:space="preserve">
+    <value>Folder{0}</value>
+    <comment>Default sequential name for a new folder in the Bookmarks window (QE-002 §7 Bookmarks).</comment>
+  </data>
+  <data name="BookmarkEnableCheckBoxName" xml:space="preserve">
+    <value>Enable bookmark {0}</value>
+    <comment>Accessible name of the enable check box on a Bookmarks window row (QE-002 §7 Bookmarks).</comment>
+  </data>
+  <data name="BookmarksToggleTooltip" xml:space="preserve">
+    <value>Toggle a bookmark on the current line</value>
+    <comment>Tooltip for the toggle bookmark toolbar button in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksNewFolderTooltip" xml:space="preserve">
+    <value>New folder</value>
+    <comment>Tooltip for the new folder toolbar button in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksPreviousTooltip" xml:space="preserve">
+    <value>Move the caret to previous bookmark</value>
+    <comment>Tooltip for the previous bookmark toolbar button in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksNextTooltip" xml:space="preserve">
+    <value>Move the caret to next bookmark</value>
+    <comment>Tooltip for the next bookmark toolbar button in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksPreviousInFolderTooltip" xml:space="preserve">
+    <value>Move the caret to previous bookmark in the current folder</value>
+    <comment>Tooltip for the previous bookmark in folder toolbar button in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksNextInFolderTooltip" xml:space="preserve">
+    <value>Move the caret to next bookmark in the current folder</value>
+    <comment>Tooltip for the next bookmark in folder toolbar button in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksToggleAllTooltip" xml:space="preserve">
+    <value>Disable/Enable All Bookmarks</value>
+    <comment>Tooltip for the disable/enable all bookmarks toolbar button in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksDeleteTooltip" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Tooltip for the delete toolbar button in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksColumnName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Column header for bookmark name in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksColumnFile" xml:space="preserve">
+    <value>File</value>
+    <comment>Column header for file name in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksColumnLine" xml:space="preserve">
+    <value>Line</value>
+    <comment>Column header for line number in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Context menu item to delete a bookmark or folder in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksRename" xml:space="preserve">
+    <value>Rename</value>
+    <comment>Context menu item to rename a bookmark or folder in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksDisableBookmark" xml:space="preserve">
+    <value>Disable Bookmark</value>
+    <comment>Context menu item to disable an enabled bookmark in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksEnableBookmark" xml:space="preserve">
+    <value>Enable Bookmark</value>
+    <comment>Context menu item to enable a disabled bookmark in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksDisableAll" xml:space="preserve">
+    <value>Disable All Bookmarks</value>
+    <comment>Context menu item to disable all bookmarks in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="BookmarksEnableAll" xml:space="preserve">
+    <value>Enable All Bookmarks</value>
+    <comment>Context menu item to enable all bookmarks in the Bookmarks window (QE-002 §7 Bookmarks 4).</comment>
+  </data>
+  <data name="ConfirmClearBookmarksPrompt" xml:space="preserve">
+    <value>Are you sure you want to delete all of the bookmarks in this document? This action cannot be undone.</value>
+    <comment>Confirmation message shown before clearing bookmarks in the active document (QE-002 §7 Bookmarks 3).</comment>
+  </data>
+  <data name="DialogYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Affirmative button in confirmation dialogs.</comment>
+  </data>
+  <data name="DialogNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Negative button in confirmation dialogs.</comment>
+  </data>
 </root>

@@ -57,7 +57,10 @@ internal sealed class SqlEditor : TextEditor
         SetValue(MainWindow.IsTextEditorProperty, true);
         SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.TextEditor);
         Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "SqlEditorName"));
-        IndicatorMargin = new EditorStripMargin("IndicatorMargin", IndicatorMarginWidth);
+        IndicatorMargin = new BookmarkIndicatorMargin(IndicatorMarginWidth);
+        IndicatorMargin.Bind(BookmarkIndicatorMargin.BookmarkBrushProperty, IndicatorMargin.GetResourceObservable("BookmarkBrush"));
+        IndicatorMargin.Bind(BookmarkIndicatorMargin.BookmarkBorderBrushProperty, IndicatorMargin.GetResourceObservable("BookmarkBorderBrush"));
+        IndicatorMargin.Bind(BookmarkIndicatorMargin.BookmarkDisabledBrushProperty, IndicatorMargin.GetResourceObservable("BookmarkDisabledBrush"));
         OutliningMargin = new EditorStripMargin("OutliningMargin", OutliningMarginWidth);
         ChangeBar = new ChangeBarMargin();
         ChangeBar.Bind(ChangeBarMargin.UnsavedBrushProperty, ChangeBar.GetResourceObservable("ChangeBarUnsavedBrush"));
@@ -102,9 +105,12 @@ internal sealed class SqlEditor : TextEditor
         ActualThemeVariantChanged += (_, _) => RefreshHighlighting();
     }
 
-    public EditorStripMargin IndicatorMargin { get; }
+    public BookmarkIndicatorMargin IndicatorMargin { get; }
     public ChangeBarMargin ChangeBar { get; }
     public EditorStripMargin OutliningMargin { get; }
+
+    internal void AttachBookmarks(BookmarkStore? store, Func<string?>? documentKeyProvider) =>
+        IndicatorMargin.Attach(store, documentKeyProvider);
     public EditorOptions EditorOptions { get; private set; } = EditorOptions.Default;
 
     /// <summary>Per-editor zoom percentage in <c>20..400</c> (QE-002 §4.1, default <c>100</c>).</summary>
