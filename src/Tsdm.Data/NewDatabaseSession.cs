@@ -105,6 +105,9 @@ public sealed class SqlNewDatabaseSession(SqlConnection connection) : INewDataba
         }
     }
 
+    public Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default) =>
+        SqlServerDirectory.ListAsync(_connection, path, cancellationToken);
+
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
 
     internal static int PagesToMb(int pages) =>
