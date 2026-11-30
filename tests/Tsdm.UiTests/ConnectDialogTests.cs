@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -1076,7 +1077,7 @@ public class ConnectDialogTests
     }
 
     [AvaloniaFact]
-    public async Task C07_ColorPickerLocalizesSwatchTooltipAndAccessibleNames()
+    public async Task C07_ColorPickerLocalizesLabelsAndSuppressesStockSpectrumTooltip()
     {
         var app = Assert.IsType<DesktopApp>(Application.Current);
         var previousCulture = app.Language.Culture.Name;
@@ -1110,8 +1111,10 @@ public class ConnectDialogTests
             var slider = Assert.Single(picker.GetVisualDescendants().OfType<ColorSlider>(),
                 control => control.Name == "ColorSpectrumThirdComponentSlider");
             Assert.Equal("Ajuste de espectro de teste", AutomationProperties.GetName(slider));
+            AssertSpectrumTooltipSuppressed(picker, "pt-BR");
 
             app.SelectLanguage("en");
+            AssertSpectrumTooltipSuppressed(picker, "en");
             view.SelectedIndex = (int)ColorViewTab.Palette;
             Dispatcher.UIThread.RunJobs();
             picker.UpdateLayout();
@@ -1124,6 +1127,23 @@ public class ConnectDialogTests
         {
             owner.Close();
             app.SelectLanguage(previousCulture);
+        }
+
+        static void AssertSpectrumTooltipSuppressed(Window picker, string culture)
+        {
+            Assert.Equal(culture, CultureInfo.CurrentUICulture.Name);
+            var spectrum = Assert.Single(picker.GetVisualDescendants().OfType<ColorSpectrum>());
+            var marker = Assert.Single(spectrum.GetVisualDescendants().OfType<Panel>(),
+                panel => panel.Name == "PART_SelectionEllipsePanel");
+            Assert.True(Find<Button>(picker, "ApplyConnectionColor").Focus());
+            spectrum.Color = Colors.Red;
+            Assert.True(spectrum.Focus());
+            Assert.False(ToolTip.GetIsOpen(marker));
+
+            // The stock control can write the tooltip text again when the selection changes.
+            spectrum.Color = Colors.Blue;
+            ToolTip.SetIsOpen(marker, true);
+            Assert.False(ToolTip.GetIsOpen(marker));
         }
     }
 

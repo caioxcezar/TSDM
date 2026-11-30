@@ -247,6 +247,15 @@ internal sealed class ConnectDialog : Window
                     input.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionColorHex"));
                 if (e.NameScope.Find<ColorSlider>("ColorSpectrumThirdComponentSlider") is { } slider)
                     slider.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionColorSpectrumAdjustment"));
+                if (e.NameScope.Find<ColorSpectrum>("ColorSpectrum") is { } spectrum)
+                {
+                    spectrum.TemplateApplied += (_, spectrumTemplate) =>
+                    {
+                        // Avalonia writes an English color name here again whenever the color changes.
+                        if (spectrumTemplate.NameScope.Find<Panel>("PART_SelectionEllipsePanel") is { } marker)
+                            ToolTip.AddToolTipOpeningHandler(marker, (_, opening) => opening.Cancel = true);
+                    };
+                }
             };
             var apply = CreateButton("ApplyConnectionColor", "DialogOk");
             apply.IsDefault = true;
