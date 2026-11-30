@@ -256,6 +256,47 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaTheory]
+    [InlineData(BatchOutcome.Succeeded, "Query executed successfully.")]
+    [InlineData(BatchOutcome.Failed, "Query completed with errors.")]
+    [InlineData(BatchOutcome.ConnectionLost, "Disconnected.")]
+    public async Task QE007_DisconnectAfterExecutionShowsRunStatusAndClearsPanels(
+        BatchOutcome outcome, string expectedStatus)
+    {
+        var session = new FakeQuerySession
+        {
+            RunBatch = (receive, _) =>
+            {
+                if (outcome == BatchOutcome.Failed)
+                    receive(new BatchEvent.Diagnostic(8134, 16, 1, 1, null, "Divide by zero error encountered."));
+                return Task.FromResult(new BatchResult(outcome, outcome != BatchOutcome.ConnectionLost));
+            }
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            var query = State(tab);
+            await query.ApplyQueryOptionsAsync(query.QueryOptions with { DisconnectAfterExecution = true });
+
+            await query.ExecuteAsync();
+            Update(window);
+
+            Assert.Null(query.Session);
+            Assert.True(session.Disposed);
+            Assert.Equal(expectedStatus, view.Status.Text);
+            Assert.All(new[] { view.ServerStatus, view.LoginStatus, view.DatabaseStatus, view.ElapsedStatus, view.RowsStatus },
+                panel =>
+                {
+                    Assert.Equal(string.Empty, panel.Text);
+                    Assert.False(panel.IsVisible);
+                });
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
     [InlineData(ResultDestination.Grid)]
     [InlineData(ResultDestination.Text)]
     public async Task QE007_MultipleResultSetsSumRowsAndEachRunResetsCount(ResultDestination destination)

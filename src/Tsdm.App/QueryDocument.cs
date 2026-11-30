@@ -1351,6 +1351,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 state = ResultRunState.Succeeded;
         }
         _pane.ShowTabs(ResultTabs.For(_runDestination, state, _resultSets));
+        var completionStatusKey = state switch
+        {
+            ResultRunState.Canceled => "QueryCanceledStatus",
+            _ when Session == null => "QueryDisconnectedStatus",
+            ResultRunState.Succeeded => "QuerySucceededStatus",
+            _ => "QueryErrorsStatus"
+        };
         if (Session is { } activeSession)
             RememberProfile(activeSession);
         if (!parseOnly && _queryOptions.DisconnectAfterExecution && Session is { } toDisconnect)
@@ -1366,13 +1373,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 return;
             ConnectionChanged?.Invoke(this, EventArgs.Empty);
         }
-        UpdateConnectionStatusBar(state switch
-        {
-            ResultRunState.Canceled => "QueryCanceledStatus",
-            _ when Session == null => "QueryDisconnectedStatus",
-            ResultRunState.Succeeded => "QuerySucceededStatus",
-            _ => "QueryErrorsStatus"
-        });
+        UpdateConnectionStatusBar(completionStatusKey);
         UpdateTitle();
         SyncDatabaseFromSession(Session?.Database, notifyEvenIfUnchanged: true);
         _refreshCommands();
