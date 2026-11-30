@@ -67,7 +67,10 @@ Same layout as the corresponding pages of DLG-004 (Options header fields default
 +-------------------------------------------------------------+
 ```
 For file selection (backup/restore) the same dialog adds a file list, a `Files of type` filter
-and a `File name` box.
+(the caller's filters followed by `All Files (*)` †) and a `File name` box. The tree opens
+expanded down to the row's current path (or the server default path when the cell does not hold
+an absolute path); OK is enabled once the root has been listed. Cancel leaves the cell unchanged,
+and the Path cell stays editable whether or not the picker was used.
 
 ## 5. Controls
 
@@ -108,6 +111,11 @@ Script menu (DLG-002).
 7. The server folder picker lists folders with
    `sys.dm_os_enumerate_filesystem` (engine 14+) or `xp_dirtree` as fallback; if neither is
    permitted the picker shows "Cannot browse server folders" and the path must be typed.
+   Folders are listed one level at a time when expanded (`WHERE level = 0` on the DMF, depth 1 on
+   `xp_dirtree`; the DMF recurses otherwise). Names are compared with the server's syntax: case
+   sensitive for `/` paths, case insensitive for drive and UNC paths. On Linux the server's `/`
+   also lists the SQL Server platform layer's own entries (`binn`, `Windows`, …) because that is
+   what the server sees.
 8. Creating a database can take long with large initial sizes: Progress shows `Executing`,
    OK/Cancel are disabled, `Stop action now` cancels the statement.
 
