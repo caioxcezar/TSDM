@@ -34,6 +34,7 @@ internal sealed class BookmarkIndicatorMargin : AbstractMargin
     public static readonly StyledProperty<IBrush?> BookmarkDisabledBrushProperty =
         AvaloniaProperty.Register<BookmarkIndicatorMargin, IBrush?>(nameof(BookmarkDisabledBrush));
 
+    private readonly bool _tracksDocumentLineChanges;
     private BookmarkStore? _store;
     private Func<string?>? _documentKeyProvider;
     private bool _subscribed;
@@ -41,8 +42,9 @@ internal sealed class BookmarkIndicatorMargin : AbstractMargin
     static BookmarkIndicatorMargin() =>
         AffectsRender<BookmarkIndicatorMargin>(BookmarkBrushProperty, BookmarkBorderBrushProperty, BookmarkDisabledBrushProperty);
 
-    public BookmarkIndicatorMargin(double width)
+    public BookmarkIndicatorMargin(double width, bool tracksDocumentLineChanges = true)
     {
+        _tracksDocumentLineChanges = tracksDocumentLineChanges;
         Name = "IndicatorMargin";
         Width = width;
     }
@@ -118,10 +120,10 @@ internal sealed class BookmarkIndicatorMargin : AbstractMargin
 
     protected override void OnDocumentChanged(TextDocument? oldDocument, TextDocument? newDocument)
     {
-        if (oldDocument != null)
+        if (_tracksDocumentLineChanges && oldDocument != null)
             oldDocument.Changed -= DocumentEdited;
         base.OnDocumentChanged(oldDocument, newDocument);
-        if (newDocument != null)
+        if (_tracksDocumentLineChanges && newDocument != null)
             newDocument.Changed += DocumentEdited;
         InvalidateVisual();
     }
@@ -225,6 +227,83 @@ internal sealed class BookmarkIndicatorMargin : AbstractMargin
     }
 }
 
+/// <summary>Shared line-change state for one <see cref="TextDocument"/> so split editor views
+/// render identical unsaved/saved change bars without duplicating document subscriptions.</summary>
+internal sealed class ChangeBarTracker
+{
+    private readonly Dictionary<DocumentLine, LineChange> _lines = [];
+    private TextDocument? _document;
+    private bool _isTracking = true;
+
+    public event EventHandler? Changed;
+
+    public bool IsTracking
+    {
+        get => _isTracking;
+        set
+        {
+            if (_isTracking == value)
+                return;
+            _isTracking = value;
+            if (!value)
+                Reset();
+            else
+                Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public bool HasChanges => _lines.Count > 0;
+
+    public void AttachDocument(TextDocument? document)
+    {
+        if (ReferenceEquals(_document, document))
+            return;
+        if (_document != null)
+            _document.Changed -= DocumentEdited;
+        _lines.Clear();
+        _document = document;
+        if (_document != null)
+            _document.Changed += DocumentEdited;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public LineChange GetChange(DocumentLine? line) =>
+        line != null && _lines.TryGetValue(line, out var change) ? change : LineChange.None;
+
+    public void MarkSaved()
+    {
+        foreach (var line in _lines.Keys.ToArray())
+        {
+            if (line.IsDeleted)
+                _lines.Remove(line);
+            else
+                _lines[line] = LineChange.Saved;
+        }
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void Reset()
+    {
+        _lines.Clear();
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void DocumentEdited(object? sender, DocumentChangeEventArgs e)
+    {
+        if (!_isTracking || _document is not { } document)
+            return;
+        var first = document.GetLineByOffset(Math.Min(e.Offset, document.TextLength));
+        var last = document.GetLineByOffset(Math.Min(e.Offset + e.InsertionLength, document.TextLength));
+        for (var line = first; line != null; line = line.NextLine)
+        {
+            _lines[line] = LineChange.Unsaved;
+            if (line == last)
+                break;
+        }
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+}
+
 /// <summary>Change bar (QE-002 §4, Track changes): lines edited since the last save are marked
 /// with <c>ChangeBarUnsavedBrush</c>, and edited lines that have been saved with
 /// <c>ChangeBarSavedBrush</c> †.</summary>
@@ -238,17 +317,23 @@ internal sealed class ChangeBarMargin : AbstractMargin
     public static readonly StyledProperty<IBrush?> SavedBrushProperty =
         AvaloniaProperty.Register<ChangeBarMargin, IBrush?>(nameof(SavedBrush));
 
-    private readonly Dictionary<DocumentLine, LineChange> _lines = [];
-    private bool _isTracking = true;
+    private readonly ChangeBarTracker _tracker;
+    private readonly bool _ownsTrackerDocument;
 
     static ChangeBarMargin() =>
         AffectsRender<ChangeBarMargin>(UnsavedBrushProperty, SavedBrushProperty);
 
-    public ChangeBarMargin()
+    public ChangeBarMargin(ChangeBarTracker? sharedTracker = null)
     {
+        _tracker = sharedTracker ?? new ChangeBarTracker();
+        _ownsTrackerDocument = sharedTracker == null;
         Name = "ChangeBar";
         Width = BarWidth;
+        IsVisible = _tracker.IsTracking;
+        _tracker.Changed += TrackerChanged;
     }
+
+    internal ChangeBarTracker Tracker => _tracker;
 
     public IBrush? UnsavedBrush
     {
@@ -265,51 +350,33 @@ internal sealed class ChangeBarMargin : AbstractMargin
     /// <summary>When off, the bar is hidden and edits are not recorded.</summary>
     public bool IsTracking
     {
-        get => _isTracking;
+        get => _tracker.IsTracking;
         set
         {
-            _isTracking = IsVisible = value;
-            if (!value)
-                Reset();
+            IsVisible = value;
+            _tracker.IsTracking = value;
         }
     }
 
     public LineChange GetChange(int lineNumber)
     {
         var line = Document?.GetLineByNumber(lineNumber);
-        return line != null && _lines.TryGetValue(line, out var change) ? change : LineChange.None;
+        return _tracker.GetChange(line);
     }
 
     /// <summary>Turns the unsaved marks into saved marks.</summary>
-    public void MarkSaved()
-    {
-        foreach (var line in _lines.Keys.ToArray())
-        {
-            if (line.IsDeleted)
-                _lines.Remove(line);
-            else
-                _lines[line] = LineChange.Saved;
-        }
-        InvalidateVisual();
-    }
+    public void MarkSaved() => _tracker.MarkSaved();
 
     /// <summary>Clears all marks, for example after loading a file.</summary>
-    public void Reset()
-    {
-        _lines.Clear();
-        InvalidateVisual();
-    }
+    public void Reset() => _tracker.Reset();
 
     protected override Size MeasureOverride(Size availableSize) => new(Width, 0);
 
     protected override void OnDocumentChanged(TextDocument? oldDocument, TextDocument? newDocument)
     {
-        if (oldDocument != null)
-            oldDocument.Changed -= DocumentEdited;
-        _lines.Clear();
         base.OnDocumentChanged(oldDocument, newDocument);
-        if (newDocument != null)
-            newDocument.Changed += DocumentEdited;
+        if (_ownsTrackerDocument)
+            _tracker.AttachDocument(newDocument);
         InvalidateVisual();
     }
 
@@ -322,33 +389,25 @@ internal sealed class ChangeBarMargin : AbstractMargin
             newTextView.ScrollOffsetChanged += Redraw;
     }
 
-    private void Redraw(object? sender, EventArgs e) => InvalidateVisual();
-
-    private void DocumentEdited(object? sender, DocumentChangeEventArgs e)
+    private void TrackerChanged(object? sender, EventArgs e)
     {
-        if (!_isTracking || Document is not { } document)
-            return;
-        var first = document.GetLineByOffset(Math.Min(e.Offset, document.TextLength));
-        var last = document.GetLineByOffset(Math.Min(e.Offset + e.InsertionLength, document.TextLength));
-        for (var line = first; line != null; line = line.NextLine)
-        {
-            _lines[line] = LineChange.Unsaved;
-            if (line == last)
-                break;
-        }
+        IsVisible = _tracker.IsTracking;
         InvalidateVisual();
     }
 
+    private void Redraw(object? sender, EventArgs e) => InvalidateVisual();
+
     public override void Render(DrawingContext context)
     {
-        if (TextView is not { VisualLinesValid: true } view || _lines.Count == 0)
+        if (TextView is not { VisualLinesValid: true } view || !_tracker.HasChanges)
             return;
         foreach (var visual in view.VisualLines)
         {
             var change = LineChange.None;
             for (var line = visual.FirstDocumentLine; line != null; line = line.NextLine)
             {
-                if (_lines.TryGetValue(line, out var mark) && mark > change)
+                var mark = _tracker.GetChange(line);
+                if (mark > change)
                     change = mark;
                 if (line == visual.LastDocumentLine)
                     break;

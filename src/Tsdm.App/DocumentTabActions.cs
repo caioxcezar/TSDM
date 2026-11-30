@@ -101,7 +101,7 @@ public sealed class DocumentTabActions : StackPanel
             item.Click += (_, _) =>
             {
                 factory.SetActiveDockable(document);
-                if (document is Document { Content: QueryDocumentView { Editor: var editor } })
+                if (document is Document { Content: QueryDocumentView { ActiveEditor: var editor } })
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => editor.TextArea.Focus());
             };
             flyout.Items.Add(item);

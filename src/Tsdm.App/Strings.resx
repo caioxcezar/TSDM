@@ -1842,6 +1842,22 @@
     <value>SQL editor</value>
     <comment>Accessible name of the SQL text editor.</comment>
   </data>
+  <data name="SqlEditorSecondaryName" xml:space="preserve">
+    <value>SQL editor (split pane)</value>
+    <comment>Accessible name of the secondary split pane of a SQL text editor (QE-001).</comment>
+  </data>
+  <data name="EditorSplitHandleTooltip" xml:space="preserve">
+    <value>Split</value>
+    <comment>Tooltip on the split handle above the editor vertical scrollbar (QE-001 §5).</comment>
+  </data>
+  <data name="EditorSplitHandleName" xml:space="preserve">
+    <value>Split editor</value>
+    <comment>Accessible name of the drag handle that splits the SQL editor into two panes (QE-001 §5).</comment>
+  </data>
+  <data name="EditorSplitDividerName" xml:space="preserve">
+    <value>Resize split editor panes</value>
+    <comment>Accessible name of the horizontal divider between two split SQL editor panes (QE-001 §5).</comment>
+  </data>
   <data name="SqlEditorTab" xml:space="preserve">
     <value>SQLQuery{0}.sql</value>
     <comment>Default SQL document name. {0} is the query number.</comment>

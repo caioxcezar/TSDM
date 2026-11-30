@@ -76,6 +76,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private Task _running = Task.CompletedTask;
     private Action _refreshCommands = () => { };
     private QueryEditorContextMenu? _contextMenu;
+    private QueryEditorContextMenu? _secondaryContextMenu;
+    private CommandScope? _documentCommands;
+    private CommandRegistry? _commandRegistry;
     private IReadOnlyDictionary<string, string> _queryShortcuts = new Dictionary<string, string>(StringComparer.Ordinal);
     private QueryExecutionOptions _queryOptions = QueryExecutionOptions.FromDefaults(settings);
     private bool _sessionOptionsPending;
@@ -208,6 +211,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _number = number;
         if (!Enum.IsDefined(_destination))
             _destination = SettingsStore.QueryResultsDestination.DefaultValue;
+        _documentCommands = commands;
+        _commandRegistry = registry;
         _refreshCommands = registry.Refresh;
         if (connect != null)
             _connect = connect;
@@ -223,8 +228,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             StartMetadataCache(initial);
         }
         view.DatabaseStatus.DoubleTapped += (_, _) => DatabaseSelectorRequested?.Invoke(this, EventArgs.Empty);
-        editor.EngineMajorVersion = Session?.EngineMajorVersion;
-        editor.BatchSeparator = _queryOptions.BatchSeparator;
+        view.SecondaryEditorCreated += OnSecondaryEditorCreated;
+        view.SplitChanged += (_, _) => _refreshCommands();
+        SetEngineMajorVersion(Session?.EngineMajorVersion);
+        SetBatchSeparator(_queryOptions.BatchSeparator);
         language.PropertyChanged += LanguageChanged;
         UpdateTitle();
         UpdateConnectionStatusBar(Session != null ? "QueryConnectedStatus" : "QueryDisconnectedStatus");
@@ -260,8 +267,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         commands.Register("ExecuteQuery", async () => await ExecuteAsync(), () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ParseQuery", async () => await ParseAsync(),
             () => Session != null && !IsExecuting && !_preparing && !IsClosed);
-        commands.Register("ListMembers", () => editor.TriggerCompletion(), () => IsIntelliSenseActive);
-        commands.Register("CompleteWord", () => editor.TriggerCompletion(completeWord: true), () => IsIntelliSenseActive);
+        commands.Register("ListMembers", () => ActiveEditor.TriggerCompletion(), () => IsIntelliSenseActive);
+        commands.Register("CompleteWord", () => ActiveEditor.TriggerCompletion(completeWord: true), () => IsIntelliSenseActive);
         commands.Register("RefreshCache", RefreshLocalCache, () => IsIntelliSenseActive && _metadataCache != null);
         commands.Register("IntelliSenseEnabled", () => IsIntelliSenseEnabled = !IsIntelliSenseEnabled, () => !IsClosed);
         commands.Register("SqlCmdMode", () => IsSqlCmdMode = !IsSqlCmdMode, () => !IsExecuting && !_preparing && !IsClosed);
@@ -275,8 +282,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                       !string.IsNullOrWhiteSpace(_queryShortcuts.GetValueOrDefault(commandName)));
         }
         commands.Register("ShowResultsPane", () => view.ResultsVisible = !view.ResultsVisible, () => _hasRun);
-        commands.Register("NextPane", ToggleEditorAndResultsFocus, () => view.ResultsVisible);
-        commands.Register("PreviousPane", ToggleEditorAndResultsFocus, () => view.ResultsVisible);
+        commands.Register("SplitTab", () => view.ToggleSplit(), () => !IsClosed);
+        commands.Register("NextPane", () => CyclePane(1), CanCyclePane);
+        commands.Register("PreviousPane", () => CyclePane(-1), CanCyclePane);
         commands.Register("NextResultTab", () => _pane.SelectAdjacentTab(1), () => view.ResultsVisible);
         commands.Register("PreviousResultTab", () => _pane.SelectAdjacentTab(-1), () => view.ResultsVisible);
         RegisterDestination("ResultsText", ResultDestination.Text);
@@ -301,15 +309,76 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         void RegisterDestination(string name, ResultDestination destination) =>
             commands.Register(name, () => Destination = destination, () => !IsExecuting && !_preparing && !IsClosed);
 
-        void ToggleEditorAndResultsFocus()
+        bool CanCyclePane() => view.IsSplit || view.ResultsVisible;
+
+        void CyclePane(int delta)
         {
-            if (!view.ResultsVisible)
+            var panes = new List<Action>(3) { () => editor.TextArea.Focus() };
+            var current = -1;
+
+            if (editor.IsKeyboardFocusWithin || editor.TextArea.IsFocused)
+                current = 0;
+
+            if (view.IsSplit && view.SecondaryEditor is { } secondary)
+            {
+                if (secondary.IsKeyboardFocusWithin || secondary.TextArea.IsFocused)
+                    current = panes.Count;
+                panes.Add(() => secondary.TextArea.Focus());
+            }
+
+            if (view.ResultsVisible)
+            {
+                if (_pane.IsKeyboardFocusWithin)
+                    current = panes.Count;
+                panes.Add(() => _pane.FocusActiveTabContent());
+            }
+
+            if (panes.Count < 2)
                 return;
-            if (editor.TextArea.IsFocused)
-                _pane.FocusActiveTabContent();
-            else
-                editor.TextArea.Focus();
+
+            if (current < 0)
+                current = view.IsSplit && ReferenceEquals(view.ActiveEditor, view.SecondaryEditor) ? 1 : 0;
+
+            var next = EditorSplitLayout.CyclePaneIndex(current, panes.Count, delta);
+            panes[next]();
         }
+    }
+
+    private SqlEditor ActiveEditor => view.ActiveEditor;
+
+    private void OnSecondaryEditorCreated(object? sender, SqlEditor secondary)
+    {
+        secondary.EngineMajorVersion = Session?.EngineMajorVersion;
+        secondary.BatchSeparator = _queryOptions.BatchSeparator;
+        secondary.CompletionProvider = ProvideCompletion;
+        if (_documentCommands != null && _commandRegistry != null)
+        {
+            secondary.RegisterCommands(new CommandScope(), _documentCommands, _commandRegistry.Refresh,
+                registerDocumentCommands: false);
+            _secondaryContextMenu = new QueryEditorContextMenu(
+                language, _commandRegistry, secondary, () => Destination, keyMap, IsToggled);
+            secondary.ContextMenu = _secondaryContextMenu;
+        }
+    }
+
+    private void SetEngineMajorVersion(int? version)
+    {
+        editor.EngineMajorVersion = version;
+        if (view.SecondaryEditor is { } secondary)
+            secondary.EngineMajorVersion = version;
+    }
+
+    private void SetBatchSeparator(string separator)
+    {
+        editor.BatchSeparator = separator;
+        if (view.SecondaryEditor is { } secondary)
+            secondary.BatchSeparator = separator;
+    }
+
+    private void DismissCompletionAll()
+    {
+        editor.DismissCompletion();
+        view.SecondaryEditor?.DismissCompletion();
     }
 
     /// <summary>Runs the selection, or the whole text when nothing is selected, batch by batch
@@ -334,11 +403,12 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         if (!_queryShortcuts.TryGetValue(commandName, out var configured) || string.IsNullOrWhiteSpace(configured))
             return;
-        var selected = editor.TextArea.Selection.IsEmpty
+        var active = ActiveEditor;
+        var selected = active.TextArea.Selection.IsEmpty
             ? null
-            : editor.TextArea.Selection is AvaloniaEdit.Editing.RectangleSelection rectSelection
-                ? EditorRectangularSelection.GetRectangularText(editor, rectSelection, "\n")
-                : editor.TextArea.Selection.GetText();
+            : active.TextArea.Selection is AvaloniaEdit.Editing.RectangleSelection rectSelection
+                ? EditorRectangularSelection.GetRectangularText(active, rectSelection, "\n")
+                : active.TextArea.Selection.GetText();
         var batch = QueryShortcutCatalog.BuildBatch(configured, selected);
         if (string.IsNullOrWhiteSpace(batch))
             return;
@@ -398,12 +468,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     /// executed). A box selection yields its fragments joined by line breaks.</summary>
     private (string Text, int FirstLine) CaptureText()
     {
-        var selection = editor.TextArea.Selection;
+        var active = ActiveEditor;
+        var selection = active.TextArea.Selection;
         if (selection.IsEmpty)
-            return (editor.Text, 1);
+            return (active.Text, 1);
 
         var text = selection is AvaloniaEdit.Editing.RectangleSelection rectSelection
-            ? EditorRectangularSelection.GetRectangularText(editor, rectSelection, "\n")
+            ? EditorRectangularSelection.GetRectangularText(active, rectSelection, "\n")
             : selection.GetText();
         return (text, Math.Min(selection.StartPosition.Line, selection.EndPosition.Line));
     }
@@ -523,8 +594,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 return false;
 
             Session = null;
-            editor.EngineMajorVersion = null;
-            editor.DismissCompletion();
+            SetEngineMajorVersion(null);
+            DismissCompletionAll();
             _lastObservedDatabase = null;
             _databaseCache.Clear();
             await DisposeMetadataCacheAsync();
@@ -621,7 +692,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         RememberProfile(connected);
         connected.CommandTimeoutSeconds = _queryOptions.ExecutionTimeoutSeconds;
         _sessionOptionsPending = true;
-        editor.EngineMajorVersion = connected.EngineMajorVersion;
+        SetEngineMajorVersion(connected.EngineMajorVersion);
         _lastObservedDatabase = connected.Database;
         _databaseCache.Reset(connected.Database);
         StartMetadataCache(connected);
@@ -647,14 +718,14 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         if (!IsIntelliSenseActive || _metadataCache is not { } cache)
             return;
-        editor.DismissCompletion();
+        DismissCompletionAll();
         cache.Refresh(Session?.Database);
     }
 
     private void OnIntelliSenseStateChanged()
     {
         if (!IsIntelliSenseActive)
-            editor.DismissCompletion();
+            DismissCompletionAll();
         ToggleStateChanged?.Invoke(this, EventArgs.Empty);
         _refreshCommands();
     }
@@ -736,7 +807,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
 
         _queryOptions = normalized;
-        editor.BatchSeparator = normalized.BatchSeparator;
+        SetBatchSeparator(normalized.BatchSeparator);
         return true;
     }
 
@@ -1191,13 +1262,14 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
     private void NavigateToEditor(int? lineNumber)
     {
+        var active = ActiveEditor;
         if (lineNumber is int target)
         {
-            var line = editor.Document.GetLineByNumber(Math.Clamp(target, 1, editor.Document.LineCount));
-            editor.Select(line.Offset, line.Length);
-            editor.ScrollToLine(line.LineNumber);
+            var line = active.Document.GetLineByNumber(Math.Clamp(target, 1, active.Document.LineCount));
+            active.Select(line.Offset, line.Length);
+            active.ScrollToLine(line.LineNumber);
         }
-        editor.TextArea.Focus();
+        active.TextArea.Focus();
     }
 
     private void StartResultSet(IReadOnlyList<ResultColumn> columns)
@@ -1306,8 +1378,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (!result.CanReuseConnection && Session is { } disconnected)
         {
             Session = null;
-            editor.EngineMajorVersion = null;
-            editor.DismissCompletion();
+            SetEngineMajorVersion(null);
+            DismissCompletionAll();
             _lastObservedDatabase = null;
             _databaseCache.Clear();
             await DisposeMetadataCacheAsync();
@@ -1371,8 +1443,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (!parseOnly && _queryOptions.DisconnectAfterExecution && Session is { } toDisconnect)
         {
             Session = null;
-            editor.EngineMajorVersion = null;
-            editor.DismissCompletion();
+            SetEngineMajorVersion(null);
+            DismissCompletionAll();
             _lastObservedDatabase = null;
             _databaseCache.Clear();
             await DisposeMetadataCacheAsync();
@@ -1399,11 +1471,16 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             await Task.WhenAny(exportWrite);
         _fileWatcher.Dispose();
         language.PropertyChanged -= LanguageChanged;
+        view.SecondaryEditorCreated -= OnSecondaryEditorCreated;
         DestinationChanged -= SyncContextMenuDestination;
+        ToggleStateChanged -= SyncContextMenuDestination;
         _pane.SaveTextResultsRequested -= OnSaveTextResultsRequested;
         if (ReferenceEquals(editor.ContextMenu, _contextMenu))
             editor.ContextMenu = null;
+        if (view.SecondaryEditor is { } secondary && ReferenceEquals(secondary.ContextMenu, _secondaryContextMenu))
+            secondary.ContextMenu = null;
         _contextMenu = null;
+        _secondaryContextMenu = null;
         _gridRefresh.Stop();
         _elapsed.Stop();
         _pane.DiscardPendingText();
@@ -1432,7 +1509,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
     }
 
-    private void SyncContextMenuDestination(object? sender, EventArgs args) => _contextMenu?.SyncState();
+    private void SyncContextMenuDestination(object? sender, EventArgs args)
+    {
+        _contextMenu?.SyncState();
+        _secondaryContextMenu?.SyncState();
+    }
 
     private void UpdateTitle()
     {

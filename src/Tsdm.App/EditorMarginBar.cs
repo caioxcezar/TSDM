@@ -6,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.VisualTree;
 using AvaloniaEdit.Editing;
 using Tsdm.Core;
 
@@ -15,7 +16,8 @@ namespace Tsdm.App;
 internal sealed class EditorMarginBar : Border
 {
     private readonly Localizer _language;
-    private readonly SqlEditor _editor;
+    private SqlEditor _activeEditor;
+    private SqlEditor _scrollEditor;
     private readonly DropDownButton _zoom;
     private readonly ScrollBar _scrollBar;
     private readonly TextBlock _caret;
@@ -32,7 +34,8 @@ internal sealed class EditorMarginBar : Border
     public EditorMarginBar(Localizer language, SqlEditor editor)
     {
         _language = language;
-        _editor = editor;
+        _activeEditor = editor;
+        _scrollEditor = editor;
         Classes.Add("queryMarginBar");
         Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "EditorMarginName"));
 
@@ -42,8 +45,8 @@ internal sealed class EditorMarginBar : Border
             var preset = new MenuItem { Header = EditorZoom.FormatPercent(percent) };
             preset.Click += (_, _) =>
             {
-                editor.ZoomPercent = percent;
-                editor.TextArea.Focus();
+                _activeEditor.ZoomPercent = percent;
+                _activeEditor.TextArea.Focus();
             };
             zoomPresets.Items.Add(preset);
         }
@@ -68,27 +71,18 @@ internal sealed class EditorMarginBar : Border
             if (!_updatingScrollBar && _scrollViewer is { } scrollViewer)
                 scrollViewer.Offset = new Vector(_scrollBar.Value, scrollViewer.Offset.Y);
         };
-        editor.TemplateApplied += (_, args) =>
-        {
-            if (_scrollViewer != null)
-                _scrollViewer.ScrollChanged -= OnEditorScrollChanged;
-            _scrollViewer = args.NameScope.Find<ScrollViewer>("PART_ScrollViewer");
-            if (_scrollViewer != null)
-                _scrollViewer.ScrollChanged += OnEditorScrollChanged;
-            UpdateScrollBar();
-        };
 
         _caret = Label("MarginCaret");
         var caretCell = new Border { Child = _caret, Focusable = true, Classes = { "queryMarginCaret" } };
         caretCell.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "GoToLineTitle"));
         caretCell.Bind(ToolTip.TipProperty, LocExtension.Bind(language, "GoToLineTitle"));
-        caretCell.DoubleTapped += async (_, _) => await editor.ShowGoToLineDialogAsync();
+        caretCell.DoubleTapped += async (_, _) => await _activeEditor.ShowGoToLineDialogAsync();
         caretCell.KeyDown += async (_, args) =>
         {
             if (args.Key is Key.Enter or Key.Space)
             {
                 args.Handled = true;
-                await editor.ShowGoToLineDialogAsync();
+                await _activeEditor.ShowGoToLineDialogAsync();
             }
         };
         _selection = Label("MarginSelection");
@@ -114,21 +108,8 @@ internal sealed class EditorMarginBar : Border
         };
         Child = new MarginLayout(tools, details);
 
-        editor.PropertyChanged += (_, args) =>
-        {
-            if (args.Property == SqlEditor.ZoomPercentProperty)
-                UpdateZoom();
-            else if (args.Property == SqlEditor.WordWrapProperty)
-                UpdateScrollBar();
-        };
-        editor.TextArea.Caret.PositionChanged += (_, _) => UpdateCaret();
-        editor.TextArea.SelectionChanged += (_, _) => UpdateSelection();
-        editor.TextChanged += (_, _) => UpdateDocumentText();
-        editor.Options.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName == nameof(editor.Options.ConvertTabsToSpaces))
-                UpdateIndentation();
-        };
+        SubscribeActiveEditor(editor);
+        SubscribeScrollEditor(editor);
         AttachedToVisualTree += (_, _) =>
         {
             language.PropertyChanged += OnLanguageChanged;
@@ -140,6 +121,103 @@ internal sealed class EditorMarginBar : Border
         UpdateScrollBar();
         UpdateDocumentText();
         UpdateFileFormat();
+    }
+
+    /// <summary>Rebinds caret, selection, zoom and Go To Line indicators to the focused split pane.</summary>
+    public void SetActiveEditor(SqlEditor editor)
+    {
+        if (ReferenceEquals(_activeEditor, editor))
+            return;
+        UnsubscribeActiveEditor(_activeEditor);
+        _activeEditor = editor;
+        SubscribeActiveEditor(editor);
+        UpdateZoom();
+        UpdateDocumentText();
+    }
+
+    /// <summary>Rebinds the margin horizontal scrollbar to the bottom-most editor pane.</summary>
+    public void SetScrollEditor(SqlEditor editor)
+    {
+        if (ReferenceEquals(_scrollEditor, editor))
+            return;
+        UnsubscribeScrollEditor(_scrollEditor);
+        _scrollEditor = editor;
+        SubscribeScrollEditor(editor);
+        UpdateScrollBar();
+    }
+
+    private void SubscribeActiveEditor(SqlEditor editor)
+    {
+        editor.PropertyChanged += OnActiveEditorPropertyChanged;
+        editor.TextArea.Caret.PositionChanged += OnActiveCaretPositionChanged;
+        editor.TextArea.SelectionChanged += OnActiveSelectionChanged;
+        editor.TextChanged += OnActiveTextChanged;
+        editor.Options.PropertyChanged += OnActiveOptionsPropertyChanged;
+    }
+
+    private void UnsubscribeActiveEditor(SqlEditor editor)
+    {
+        editor.PropertyChanged -= OnActiveEditorPropertyChanged;
+        editor.TextArea.Caret.PositionChanged -= OnActiveCaretPositionChanged;
+        editor.TextArea.SelectionChanged -= OnActiveSelectionChanged;
+        editor.TextChanged -= OnActiveTextChanged;
+        editor.Options.PropertyChanged -= OnActiveOptionsPropertyChanged;
+    }
+
+    private void SubscribeScrollEditor(SqlEditor editor)
+    {
+        editor.TemplateApplied += OnScrollEditorTemplateApplied;
+        editor.PropertyChanged += OnScrollEditorPropertyChanged;
+        AttachScrollViewer(editor.GetVisualDescendants().OfType<ScrollViewer>()
+            .FirstOrDefault(sv => sv.Name == "PART_ScrollViewer"));
+    }
+
+    private void UnsubscribeScrollEditor(SqlEditor editor)
+    {
+        editor.TemplateApplied -= OnScrollEditorTemplateApplied;
+        editor.PropertyChanged -= OnScrollEditorPropertyChanged;
+        AttachScrollViewer(null);
+    }
+
+    private void AttachScrollViewer(ScrollViewer? viewer)
+    {
+        if (ReferenceEquals(_scrollViewer, viewer))
+            return;
+        if (_scrollViewer != null)
+            _scrollViewer.ScrollChanged -= OnEditorScrollChanged;
+        _scrollViewer = viewer;
+        if (_scrollViewer != null)
+            _scrollViewer.ScrollChanged += OnEditorScrollChanged;
+    }
+
+    private void OnScrollEditorTemplateApplied(object? sender, TemplateAppliedEventArgs args)
+    {
+        AttachScrollViewer(args.NameScope.Find<ScrollViewer>("PART_ScrollViewer"));
+        UpdateScrollBar();
+    }
+
+    private void OnScrollEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+    {
+        if (args.Property == SqlEditor.WordWrapProperty)
+            UpdateScrollBar();
+    }
+
+    private void OnActiveEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+    {
+        if (args.Property == SqlEditor.ZoomPercentProperty)
+            UpdateZoom();
+    }
+
+    private void OnActiveCaretPositionChanged(object? sender, EventArgs args) => UpdateCaret();
+
+    private void OnActiveSelectionChanged(object? sender, EventArgs args) => UpdateSelection();
+
+    private void OnActiveTextChanged(object? sender, EventArgs args) => UpdateDocumentText();
+
+    private void OnActiveOptionsPropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(_activeEditor.Options.ConvertTabsToSpaces))
+            UpdateIndentation();
     }
 
     public void BindFileCommands(CommandRegistry commands)
@@ -185,7 +263,7 @@ internal sealed class EditorMarginBar : Border
         UpdateIndentation();
     }
 
-    private void UpdateZoom() => _zoom.Content = EditorZoom.FormatPercent(_editor.ZoomPercent);
+    private void UpdateZoom() => _zoom.Content = EditorZoom.FormatPercent(_activeEditor.ZoomPercent);
 
     private void OnEditorScrollChanged(object? sender, ScrollChangedEventArgs args) => UpdateScrollBar();
 
@@ -195,10 +273,10 @@ internal sealed class EditorMarginBar : Border
         _updatingScrollBar = true;
         try
         {
-            _scrollBar.IsVisible = !_editor.WordWrap;
+            _scrollBar.IsVisible = !_scrollEditor.WordWrap;
             _scrollBar.Maximum = Math.Max(0, (_scrollViewer?.Extent.Width ?? 0) - viewportWidth);
             _scrollBar.ViewportSize = viewportWidth;
-            _scrollBar.SmallChange = ((ILogicalScrollable)_editor.TextArea.TextView).ScrollSize.Width;
+            _scrollBar.SmallChange = ((ILogicalScrollable)_scrollEditor.TextArea.TextView).ScrollSize.Width;
             _scrollBar.LargeChange = viewportWidth;
             _scrollBar.Value = _scrollViewer?.Offset.X ?? 0;
         }
@@ -210,16 +288,16 @@ internal sealed class EditorMarginBar : Border
 
     private void UpdateCaret()
     {
-        var caret = _editor.TextArea.Caret;
+        var caret = _activeEditor.TextArea.Caret;
         _caret.Text = _language.Format("EditorMarginCaret", caret.Line, caret.Column);
     }
 
     private void UpdateSelection()
     {
-        var selection = _editor.TextArea.Selection;
+        var selection = _activeEditor.TextArea.Selection;
         var characters = selection.Length;
         _selection.IsVisible = characters > 0;
-        if (characters == 0 || _editor.Document is not { } document)
+        if (characters == 0 || _activeEditor.Document is not { } document)
             return;
 
         int lines;
@@ -245,7 +323,7 @@ internal sealed class EditorMarginBar : Border
     }
 
     private void UpdateIndentation() =>
-        _indentation.Text = _language[_editor.EditorOptions.UsesSpaceIndentation(_editor.Text)
+        _indentation.Text = _language[_activeEditor.EditorOptions.UsesSpaceIndentation(_activeEditor.Text)
             ? "EditorMarginSpaces"
             : "EditorMarginTabs"];
 
