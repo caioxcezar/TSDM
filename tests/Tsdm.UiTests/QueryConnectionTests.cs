@@ -1,7 +1,11 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
@@ -15,6 +19,169 @@ namespace Tsdm.UiTests;
 
 public class QueryConnectionTests
 {
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task C07_DLG001_14_QE007_7_8_CustomColorFollowsExplorerAndIsIsolatedForDirectQuery(bool dark)
+    {
+        var directory = Directory.CreateTempSubdirectory("tsdm-color-history-");
+        var paths = new AppPaths(directory.FullName, "", "", "");
+        var history = new ConnectionHistory(paths, _ => { });
+        var app = Application.Current!;
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var window = new MainWindow(history: history)
+        {
+            Width = 1100,
+            Height = 700,
+            OpenExplorerSession = (profile, _, _, _) =>
+                Task.FromResult<IServerSession>(new FakeExplorerServer(profile, ["Sales"], firstSpid: 60)),
+            OpenQuerySession = (profile, _, _, _) => Task.FromResult<IQuerySession>(
+                new FakeQuerySession { Profile = profile, Server = profile.Server, Login = profile.Login })
+        };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
+            var file = MenuItemNamed(menu, "FileMenu");
+            RunMenuItem(MenuItemNamed(file, "ConnectObjectExplorer"));
+            var explorerDialog = await WaitForDialogAsync<ConnectDialog>(window);
+            FindControl<TextBox>(explorerDialog, "ServerName").Text = "srv-color";
+            FindControl<TextBox>(explorerDialog, "Login").Text = "sql-user";
+            ShowConnectionProperties(explorerDialog);
+            var select = FindControl<Button>(explorerDialog, "SelectCustomColor");
+            Assert.False(select.IsEnabled);
+            FindControl<CheckBox>(explorerDialog, "UseCustomColor").IsChecked = true;
+            Assert.True(select.IsEnabled);
+
+            var picker = await OpenColorPicker(explorerDialog);
+            Capture(picker, "picker");
+            ChooseHex(picker, "#FF0000");
+            AssertColor(Colors.Red, FindControl<Border>(explorerDialog, "CustomColorPreview").Background);
+            Capture(explorerDialog, "preview");
+            ClickButton(explorerDialog, "Connect");
+            await WaitUntilAsync(() => window.Explorer.Roots.Count == 1);
+            var persistedHistory = new ConnectionHistory(paths, _ => { });
+            persistedHistory.Reload();
+            Assert.Equal("#FF0000", Assert.Single(persistedHistory.Entries).CustomColor);
+
+            var first = await OpenFromExplorer(1);
+            var second = await OpenFromExplorer(2);
+            AssertStatusBar(first, Colors.Red, Colors.Black);
+            AssertStatusBar(second, Colors.Red, Colors.Black);
+            Capture(window, "editor");
+
+            var newMenu = MenuItemNamed(file, "NewMenu");
+            RunMenuItem(MenuItemNamed(newMenu, "DatabaseEngineQuery"));
+            var queryDialog = await WaitForDialogAsync<ConnectDialog>(window);
+            ShowConnectionProperties(queryDialog);
+            var preview = FindControl<Border>(queryDialog, "CustomColorPreview");
+            AssertColor(Colors.Red, preview.Background);
+
+            picker = await OpenColorPicker(queryDialog);
+            var palette = picker.GetVisualDescendants().OfType<ListBox>()
+                .Single(box => box.Items.OfType<Color>().Any());
+            palette.SelectedIndex = 0;
+            Assert.Equal(Assert.IsType<Color>(palette.SelectedItem), FindControl<ColorView>(picker, "ConnectionColorView").Color);
+            ClickButton(picker, "CancelConnectionColor");
+            AssertColor(Colors.Red, preview.Background);
+
+            picker = await OpenColorPicker(queryDialog);
+            ChooseHex(picker, "#152A45");
+            ClickButton(queryDialog, "Connect");
+            await WaitUntilAsync(() => dock.VisibleDockables?.Count == 3);
+            Update(window);
+
+            var direct = Assert.IsType<Document>(dock.ActiveDockable);
+            AssertStatusBar(direct, Color.Parse("#152A45"), Colors.White);
+            AssertStatusBar(first, Colors.Red, Colors.Black);
+            AssertStatusBar(second, Colors.Red, Colors.Black);
+            AssertStatusBar(await OpenFromExplorer(4), Colors.Red, Colors.Black);
+
+            async Task<Document> OpenFromExplorer(int count)
+            {
+                window.Commands[ObjectExplorerContextMenuBuilder.NewQueryCommandName].Execute(null);
+                await WaitUntilAsync(() => dock.VisibleDockables?.Count == count);
+                Update(window);
+                return Assert.IsType<Document>(dock.ActiveDockable);
+            }
+        }
+        finally
+        {
+            window.Close();
+            app.RequestedThemeVariant = previousTheme;
+            directory.Delete(recursive: true);
+        }
+
+        void Capture(Window target, string subject)
+        {
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_C07_DIR") is not { Length: > 0 } output)
+                return;
+
+            Update(target);
+            Directory.CreateDirectory(output);
+            using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(target.ClientSize, 1), new Vector(96, 96));
+            bitmap.Render(target);
+            bitmap.Save(Path.Combine(output, $"C-07-{subject}-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+        }
+
+        static void ShowConnectionProperties(ConnectDialog dialog)
+        {
+            ClickButton(dialog, "Options");
+            FindControl<TabControl>(dialog, "ConnectionOptionsTabs").SelectedIndex = 1;
+            Update(dialog);
+        }
+
+        static async Task<Window> OpenColorPicker(ConnectDialog dialog)
+        {
+            ClickButton(dialog, "SelectCustomColor");
+            var picker = await WaitForDialogAsync<Window>(dialog, child => child.Name == "ConnectionColorPicker");
+            Update(picker);
+            return picker;
+        }
+
+        static void ChooseHex(Window picker, string hex)
+        {
+            var view = FindControl<ColorView>(picker, "ConnectionColorView");
+            Assert.Equal((int)ColorViewTab.Palette, view.SelectedIndex);
+            var tabs = FindControl<TabControl>(picker, "PART_TabControl");
+            var components = Assert.IsType<TabItem>(tabs.Items[(int)ColorViewTab.Components]);
+            Assert.Equal("Color components", AutomationProperties.GetName(components));
+            tabs.SelectedItem = components;
+            Update(picker);
+            var input = FindControl<TextBox>(picker, "PART_HexTextBox");
+            Assert.Equal("Hexadecimal color", AutomationProperties.GetName(input));
+            Assert.True(input.Focus());
+            input.Text = hex;
+            Assert.True(FindControl<Button>(picker, "ApplyConnectionColor").Focus());
+            Assert.Equal(Color.Parse(hex), view.Color);
+            ClickButton(picker, "ApplyConnectionColor");
+        }
+
+        static MenuItem MenuItemNamed(ItemsControl parent, string name) =>
+            Assert.Single(parent.Items.OfType<MenuItem>(), item => item.Name == name);
+
+        static void RunMenuItem(MenuItem item)
+        {
+            Assert.True(item.Command!.CanExecute(item.CommandParameter));
+            item.Command.Execute(item.CommandParameter);
+        }
+
+        static void AssertStatusBar(Document tab, Color background, Color foreground)
+        {
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            AssertColor(background, view.StatusBar.Background);
+            AssertColor(foreground, view.Status.Foreground);
+            AssertColor(foreground, view.ServerStatus.Foreground);
+            AssertColor(foreground, view.LoginStatus.Foreground);
+            AssertColor(foreground, view.DatabaseStatus.Foreground);
+        }
+
+        static void AssertColor(Color expected, IBrush? brush) =>
+            Assert.Equal(expected, Assert.IsAssignableFrom<ISolidColorBrush>(brush).Color);
+    }
+
     [AvaloniaFact]
     public async Task QE005_1_ConnectionSubmenuListsItemsInOrderAndUpdatesEnabledStates()
     {

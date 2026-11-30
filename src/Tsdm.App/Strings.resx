@@ -674,6 +674,34 @@
     <value>Select...</value>
     <comment>Button opening the custom connection color picker.</comment>
   </data>
+  <data name="ConnectionColorPickerTitle" xml:space="preserve">
+    <value>Select Status Bar Color</value>
+    <comment>Title of the query editor status bar color picker.</comment>
+  </data>
+  <data name="ConnectionColorSpectrum" xml:space="preserve">
+    <value>Color spectrum</value>
+    <comment>Accessible name for the spectrum tab in the connection color picker.</comment>
+  </data>
+  <data name="ConnectionColorPalette" xml:space="preserve">
+    <value>Color palette</value>
+    <comment>Accessible name for the palette tab in the connection color picker.</comment>
+  </data>
+  <data name="ConnectionColorComponents" xml:space="preserve">
+    <value>Color components</value>
+    <comment>Accessible name for the RGB and HSV components tab in the connection color picker.</comment>
+  </data>
+  <data name="ConnectionColorHex" xml:space="preserve">
+    <value>Hexadecimal color</value>
+    <comment>Accessible name for the hexadecimal color input in the connection color picker.</comment>
+  </data>
+  <data name="ConnectionColorSwatch" xml:space="preserve">
+    <value>Color {0}</value>
+    <comment>Tooltip and accessible name for a palette swatch. {0} is the RGB color in #RRGGBB format.</comment>
+  </data>
+  <data name="ConnectionColorSpectrumAdjustment" xml:space="preserve">
+    <value>Spectrum adjustment</value>
+    <comment>Accessible name for the slider that adjusts the color component outside the two-dimensional spectrum.</comment>
+  </data>
   <data name="ConnectionResetAll" xml:space="preserve">
     <value>Reset All</value>
     <comment>Button restoring all Connection Properties tab fields to defaults.</comment>

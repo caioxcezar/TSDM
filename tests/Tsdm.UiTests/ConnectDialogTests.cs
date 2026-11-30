@@ -1,6 +1,9 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -8,6 +11,7 @@ using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Tsdm.App;
 using Tsdm.Core;
@@ -1069,6 +1073,77 @@ public class ConnectDialogTests
         finally
         {
             owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C07_ColorPickerLocalizesLabelsAndSuppressesStockSpectrumTooltip()
+    {
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousCulture = app.Language.Culture.Name;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            app.SelectLanguage("pt-BR");
+            var dialog = CreateDialog();
+            _ = dialog.ShowDialog(owner);
+            Click(Find<Button>(dialog, "Options"));
+            Find<TabControl>(dialog, "ConnectionOptionsTabs").SelectedIndex = 1;
+            Find<CheckBox>(dialog, "UseCustomColor").IsChecked = true;
+            Click(Find<Button>(dialog, "SelectCustomColor"));
+
+            var picker = await WaitForWindow<Window>(dialog);
+            Dispatcher.UIThread.RunJobs();
+            picker.UpdateLayout();
+            var palette = Assert.Single(picker.GetVisualDescendants().OfType<ListBox>());
+            var color = Assert.IsType<Color>(palette.Items[0]);
+            var hex = FormattableString.Invariant($"#{color.R:X2}{color.G:X2}{color.B:X2}");
+            var swatch = Assert.IsType<ListBoxItem>(palette.ContainerFromIndex(0));
+            var swatchPeer = ControlAutomationPeer.CreatePeerForElement(swatch);
+            Assert.Equal($"Cor de teste {hex}", ToolTip.GetTip(swatch));
+            Assert.Equal($"Cor de teste {hex}", swatchPeer!.GetName());
+
+            var view = Find<ColorView>(picker, "ConnectionColorView");
+            view.SelectedIndex = (int)ColorViewTab.Spectrum;
+            Dispatcher.UIThread.RunJobs();
+            picker.UpdateLayout();
+            var slider = Assert.Single(picker.GetVisualDescendants().OfType<ColorSlider>(),
+                control => control.Name == "ColorSpectrumThirdComponentSlider");
+            Assert.Equal("Ajuste de espectro de teste", AutomationProperties.GetName(slider));
+            AssertSpectrumTooltipSuppressed(picker, "pt-BR");
+
+            app.SelectLanguage("en");
+            AssertSpectrumTooltipSuppressed(picker, "en");
+            view.SelectedIndex = (int)ColorViewTab.Palette;
+            Dispatcher.UIThread.RunJobs();
+            picker.UpdateLayout();
+            swatch = Assert.IsType<ListBoxItem>(palette.ContainerFromIndex(0));
+            Assert.Equal($"Color {hex}", ToolTip.GetTip(swatch));
+            Assert.Equal($"Color {hex}", ControlAutomationPeer.CreatePeerForElement(swatch)!.GetName());
+            Assert.Equal("Spectrum adjustment", AutomationProperties.GetName(slider));
+        }
+        finally
+        {
+            owner.Close();
+            app.SelectLanguage(previousCulture);
+        }
+
+        static void AssertSpectrumTooltipSuppressed(Window picker, string culture)
+        {
+            Assert.Equal(culture, CultureInfo.CurrentUICulture.Name);
+            var spectrum = Assert.Single(picker.GetVisualDescendants().OfType<ColorSpectrum>());
+            var marker = Assert.Single(spectrum.GetVisualDescendants().OfType<Panel>(),
+                panel => panel.Name == "PART_SelectionEllipsePanel");
+            Assert.True(Find<Button>(picker, "ApplyConnectionColor").Focus());
+            spectrum.Color = Colors.Red;
+            Assert.True(spectrum.Focus());
+            Assert.False(ToolTip.GetIsOpen(marker));
+
+            // The stock control can write the tooltip text again when the selection changes.
+            spectrum.Color = Colors.Blue;
+            ToolTip.SetIsOpen(marker, true);
+            Assert.False(ToolTip.GetIsOpen(marker));
         }
     }
 
