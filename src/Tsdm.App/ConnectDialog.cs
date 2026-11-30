@@ -206,6 +206,70 @@ internal sealed class ConnectDialog : Window
                 : null;
         }
         useCustomColor.IsCheckedChanged += (_, _) => selectCustomColor.IsEnabled = useCustomColor.IsChecked == true;
+        selectCustomColor.Click += async (_, _) =>
+        {
+            var colorView = new ColorView
+            {
+                Name = "ConnectionColorView",
+                Color = selectedCustomColor is { } hex ? Color.Parse(hex) : Colors.Khaki,
+                IsAlphaEnabled = false,
+                IsAlphaVisible = false,
+                SelectedIndex = (int)ColorViewTab.Palette
+            };
+            colorView.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionColorPickerTitle"));
+            colorView.TemplateApplied += (_, e) =>
+            {
+                if (e.NameScope.Find<TabControl>("PART_TabControl") is { } tabs)
+                {
+                    NameTab(ColorViewTab.Spectrum, "ConnectionColorSpectrum");
+                    NameTab(ColorViewTab.Palette, "ConnectionColorPalette");
+                    NameTab(ColorViewTab.Components, "ConnectionColorComponents");
+
+                    void NameTab(ColorViewTab tab, string key)
+                    {
+                        if ((int)tab < tabs.Items.Count && tabs.Items[(int)tab] is TabItem item)
+                            item.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, key));
+                    }
+                }
+                if (e.NameScope.Find<TextBox>("PART_HexTextBox") is { } input)
+                    input.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionColorHex"));
+            };
+            var apply = CreateButton("ApplyConnectionColor", "DialogOk");
+            apply.IsDefault = true;
+            var dismiss = CreateButton("CancelConnectionColor", "ConnectionCancel");
+            dismiss.IsCancel = true;
+            var picker = new Window
+            {
+                Name = "ConnectionColorPicker",
+                SizeToContent = SizeToContent.WidthAndHeight,
+                CanResize = false,
+                CanMinimize = false,
+                CanMaximize = false,
+                ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Content = new StackPanel
+                {
+                    Margin = new Thickness(12),
+                    Spacing = 12,
+                    Children =
+                    {
+                        colorView,
+                        new StackPanel
+                        {
+                            Orientation = Orientation.Horizontal,
+                            HorizontalAlignment = HorizontalAlignment.Right,
+                            Spacing = 8,
+                            Children = { apply, dismiss }
+                        }
+                    }
+                }
+            };
+            picker.Bind(TitleProperty, LocExtension.Bind(language, "ConnectionColorPickerTitle"));
+            apply.Click += (_, _) => picker.Close(colorView.Color);
+            dismiss.Click += (_, _) => picker.Close();
+            if (await picker.ShowDialog<Color?>(this) is { } color)
+                ApplyCustomColor(FormattableString.Invariant($"#{color.R:X2}{color.G:X2}{color.B:X2}"));
+        };
 
         var resetAll = CreateButton("ResetAll", "ConnectionResetAll");
         resetAll.HorizontalAlignment = HorizontalAlignment.Right;
