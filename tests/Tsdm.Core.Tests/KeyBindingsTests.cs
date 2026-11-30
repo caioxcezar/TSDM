@@ -56,6 +56,22 @@ public class KeyBindingsTests
     }
 
     [Fact]
+    public void SH007_UnregisteredSingleKeyBindingReturnsNotHandledSoNativeControlHandlesIt()
+    {
+        var registry = new CommandRegistry();
+        var map = new KeyBindingMap();
+        map.Add("DeleteCharLeft", "Backspace", KeyBindingScopes.TextEditor);
+        var engine = new KeyBindingEngine(map, registry);
+
+        var result = engine.HandleKey(KeyStroke.Parse("Backspace"),
+            [KeyBindingScopes.TextEditor, KeyBindingScopes.Global]);
+
+        Assert.Equal(KeyBindingOutcome.NotHandled, result.Outcome);
+        Assert.False(result.Handled);
+        Assert.Equal("DeleteCharLeft", result.Command);
+    }
+
+    [Fact]
     public void SH007_3_TwoStepChordUpdatesWaitingStatusExecutesAndEscCancels()
     {
         var registry = new CommandRegistry();
