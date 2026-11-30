@@ -41,6 +41,7 @@ internal sealed class SettingsJsonEditor : TextEditor
         Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "SettingsJsonEditorName"));
         ShowLineNumbers = true;
         WordWrap = false;
+        EditorRectangularSelection.InstallClipboardHandlers(this);
         tab.SetValue(StateProperty, this);
 
         ActualThemeVariantChanged += (_, _) => RefreshHighlighting();
@@ -69,6 +70,7 @@ internal sealed class SettingsJsonEditor : TextEditor
         focus.Register("Paste", Paste, () => CanPaste);
         focus.Register("Delete", Delete, () => CanDelete);
         focus.Register("SelectAll", SelectAll, () => CanSelectAll);
+        EditorRectangularSelection.RegisterBoxSelectCommands(this, focus);
         document.Register("SaveDocument", async () => await SaveAsync());
         document.Register("SaveDocumentAs", async () => await SaveAsync());
         TextArea.SelectionChanged += (_, _) => refresh();

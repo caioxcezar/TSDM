@@ -334,7 +334,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         if (!_queryShortcuts.TryGetValue(commandName, out var configured) || string.IsNullOrWhiteSpace(configured))
             return;
-        var selected = editor.TextArea.Selection.IsEmpty ? null : editor.TextArea.Selection.GetText();
+        var selected = editor.TextArea.Selection.IsEmpty
+            ? null
+            : editor.TextArea.Selection is AvaloniaEdit.Editing.RectangleSelection rectSelection
+                ? EditorRectangularSelection.GetRectangularText(editor, rectSelection, "\n")
+                : editor.TextArea.Selection.GetText();
         var batch = QueryShortcutCatalog.BuildBatch(configured, selected);
         if (string.IsNullOrWhiteSpace(batch))
             return;
@@ -395,9 +399,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private (string Text, int FirstLine) CaptureText()
     {
         var selection = editor.TextArea.Selection;
-        return selection.IsEmpty
-            ? (editor.Text, 1)
-            : (selection.GetText(), Math.Min(selection.StartPosition.Line, selection.EndPosition.Line));
+        if (selection.IsEmpty)
+            return (editor.Text, 1);
+
+        var text = selection is AvaloniaEdit.Editing.RectangleSelection rectSelection
+            ? EditorRectangularSelection.GetRectangularText(editor, rectSelection, "\n")
+            : selection.GetText();
+        return (text, Math.Min(selection.StartPosition.Line, selection.EndPosition.Line));
     }
 
     internal void SetAvailableDatabases(IReadOnlyList<string> databases)
