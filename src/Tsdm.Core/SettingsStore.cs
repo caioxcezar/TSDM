@@ -171,6 +171,9 @@ public sealed class SettingsStore
     /// as command names.</summary>
     public static readonly Setting<string[]> SqlEditorToolbarRemovedButtons = new("environment.sqlEditorToolbarRemovedButtons", []);
 
+    /// <summary>QE-002 §7 Bookmarks 5 / SH-001 §5: Text Editor toolbar visibility (unchecked by default).</summary>
+    public static readonly Setting<bool> ShowTextEditorToolbar = new("environment.showTextEditorToolbar", false);
+
     public static readonly Setting<string> Language = new("environment.language", "system");
 
     public static readonly Setting<bool> ConnectDialogOptionsExpanded = new("connection.connectDialog.optionsExpanded", false);

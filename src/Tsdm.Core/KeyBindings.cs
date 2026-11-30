@@ -826,6 +826,14 @@ public static class DefaultKeyBindings
         Bind("ToggleOvertype", "Insert", KeyBindingScopes.TextEditor);
         Bind("DeleteAllText", "Ctrl+Shift+Del", KeyBindingScopes.TextEditor);
 
+        // SH-007 §7.6 Bookmarks (S)
+        Bind("ToggleBookmark", "Ctrl+K, Ctrl+K", KeyBindingScopes.TextEditor);
+        Bind("NextBookmark", "Ctrl+K, Ctrl+N", KeyBindingScopes.Global);
+        Bind("PreviousBookmark", "Ctrl+K, Ctrl+P", KeyBindingScopes.Global);
+        Bind("NextBookmarkInFolder", "Ctrl+Shift+K, Ctrl+Shift+N", KeyBindingScopes.Global);
+        Bind("PreviousBookmarkInFolder", "Ctrl+Shift+K, Ctrl+Shift+P", KeyBindingScopes.Global);
+        Bind("ClearBookmarks", "Ctrl+K, Ctrl+L", KeyBindingScopes.TextEditor);
+
         // SH-007 §7.9 Trees (Object Explorer and others) (M) + §10 Linux numeric keypad adaptation
         Bind("TreeExpandNode", "Right", KeyBindingScopes.ObjectExplorer);
         Bind("TreeExpandNode", "Add", KeyBindingScopes.ObjectExplorer);
