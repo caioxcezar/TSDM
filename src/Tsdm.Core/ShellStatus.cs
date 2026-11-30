@@ -14,7 +14,11 @@ public enum ShellStatusKind
 
 /// <summary>Structured application state text (SH-005 §7). Formatting into localized text
 /// happens in the UI layer.</summary>
-public readonly record struct ShellStatusMessage(ShellStatusKind Kind, string? SearchText = null, bool NotFound = false)
+public readonly record struct ShellStatusMessage(
+    ShellStatusKind Kind,
+    string? SearchText = null,
+    bool NotFound = false,
+    bool Reverse = false)
 {
     public static readonly ShellStatusMessage Ready = new(ShellStatusKind.Ready);
 }
@@ -37,9 +41,9 @@ public sealed class ShellStatus : IDisposable
 
     public event EventHandler? Changed;
 
-    /// <summary>Shows <c>Incremental Search: text</c>, with <c>(not found)</c> on a miss.</summary>
-    public void ShowIncrementalSearch(string text, bool found) =>
-        Set(new ShellStatusMessage(ShellStatusKind.IncrementalSearch, text ?? string.Empty, !found));
+    /// <summary>Shows <c>Incremental Search: text</c> (or reverse), with <c>(not found)</c> on a miss.</summary>
+    public void ShowIncrementalSearch(string text, bool found, bool reverse = false) =>
+        Set(new ShellStatusMessage(ShellStatusKind.IncrementalSearch, text ?? string.Empty, !found, reverse));
 
     /// <summary>Returns to <c>Ready</c> when incremental search ends.</summary>
     public void EndIncrementalSearch()
