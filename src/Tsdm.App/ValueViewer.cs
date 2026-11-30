@@ -39,6 +39,7 @@ internal sealed class ValueViewer : TextEditor
         IsReadOnly = true;
         ShowLineNumbers = true;
         WordWrap = false;
+        EditorRectangularSelection.InstallClipboardHandlers(this);
         Text = CellLink.Format(kind, value);
         _foldings = FoldingManager.Install(TextArea);
         _foldings.UpdateFoldings(
@@ -63,6 +64,7 @@ internal sealed class ValueViewer : TextEditor
         SetValue(MainWindow.CommandScopeProperty, focus);
         focus.Register("Copy", Copy, () => CanCopy);
         focus.Register("SelectAll", SelectAll, () => CanSelectAll);
+        EditorRectangularSelection.RegisterBoxSelectCommands(this, focus);
         document.Register("SaveDocument", async () => await SaveAsync());
         document.Register("SaveDocumentAs", async () => await SaveAsync(saveAs: true));
         TextArea.SelectionChanged += (_, _) => refresh();

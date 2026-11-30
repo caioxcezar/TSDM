@@ -528,7 +528,7 @@ public sealed class KeyBindingEngine
             if (Map.ResolveChord(first, stroke, activeScopes) is { } chordMatch)
             {
                 SetStatus(KeyBindingStatus.Ready);
-                return Execute(chordMatch);
+                return Execute(chordMatch, requireRegisteredHandler: false);
             }
 
             SetStatus(new KeyBindingStatus(KeyBindingStatusKind.UnboundChord, first, stroke));
@@ -553,7 +553,7 @@ public sealed class KeyBindingEngine
         {
             if (Status.Kind != KeyBindingStatusKind.Ready)
                 SetStatus(KeyBindingStatus.Ready);
-            return Execute(singleMatch);
+            return Execute(singleMatch, requireRegisteredHandler: true);
         }
 
         if (Status.Kind == KeyBindingStatusKind.UnboundChord)
@@ -571,7 +571,7 @@ public sealed class KeyBindingEngine
         PendingChordFirst = null;
         _pendingFallback = null;
         SetStatus(KeyBindingStatus.Ready);
-        return Execute(fallback);
+        return Execute(fallback, requireRegisteredHandler: true);
     }
 
     /// <summary>Aborts an in-progress chord and resets the status bar to Ready.</summary>
@@ -586,8 +586,11 @@ public sealed class KeyBindingEngine
         return true;
     }
 
-    private KeyBindingResult Execute(KeyBindingEntry entry)
+    private KeyBindingResult Execute(KeyBindingEntry entry, bool requireRegisteredHandler)
     {
+        if (requireRegisteredHandler && !_commands.HasHandler(entry.Command))
+            return new KeyBindingResult(KeyBindingOutcome.NotHandled, entry.Command);
+
         var command = _commands[entry.Command];
         if (!command.CanExecute(null))
             return new KeyBindingResult(KeyBindingOutcome.Disabled, entry.Command);

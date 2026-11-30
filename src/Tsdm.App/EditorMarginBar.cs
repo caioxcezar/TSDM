@@ -6,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
+using AvaloniaEdit.Editing;
 using Tsdm.Core;
 
 namespace Tsdm.App;
@@ -221,16 +222,24 @@ internal sealed class EditorMarginBar : Border
         if (characters == 0 || _editor.Document is not { } document)
             return;
 
-        var lines = 0;
-        var lastCountedLine = 0;
-        foreach (var segment in selection.Segments)
+        int lines;
+        if (selection is RectangleSelection)
         {
-            if (segment.Length == 0 || segment.EndOffset > document.TextLength)
-                continue;
-            var firstLine = document.GetLineByOffset(segment.StartOffset).LineNumber;
-            var lastLine = document.GetLineByOffset(segment.EndOffset - 1).LineNumber;
-            lines += Math.Max(0, lastLine - Math.Max(lastCountedLine, firstLine - 1));
-            lastCountedLine = lastLine;
+            lines = Math.Abs(selection.EndPosition.Line - selection.StartPosition.Line) + 1;
+        }
+        else
+        {
+            lines = 0;
+            var lastCountedLine = 0;
+            foreach (var segment in selection.Segments)
+            {
+                if (segment.Length == 0 || segment.EndOffset > document.TextLength)
+                    continue;
+                var firstLine = document.GetLineByOffset(segment.StartOffset).LineNumber;
+                var lastLine = document.GetLineByOffset(segment.EndOffset - 1).LineNumber;
+                lines += Math.Max(0, lastLine - Math.Max(lastCountedLine, firstLine - 1));
+                lastCountedLine = lastLine;
+            }
         }
         _selection.Text = _language.Format("EditorMarginSelection", characters, lines);
     }

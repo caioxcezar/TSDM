@@ -8,6 +8,9 @@ public sealed class TypingUndoGrouping
 {
     private CharacterKind _kind = CharacterKind.None;
     private int _end = -1;
+    private int _rectStartLine = -1;
+    private int _rectEndLine = -1;
+    private int _rectColumn = -1;
 
     /// <summary>Returns true when <paramref name="text"/>, typed at <paramref name="offset"/>
     /// with nothing selected, continues the current step; then records it as the latest typing.</summary>
@@ -16,9 +19,35 @@ public sealed class TypingUndoGrouping
         ArgumentNullException.ThrowIfNull(text);
         var kind = Classify(text);
         var continues = !replacesSelection && kind is CharacterKind.Word or CharacterKind.Blank
-            && kind == _kind && offset == _end;
+            && kind == _kind && offset == _end && _rectStartLine < 0;
         _kind = replacesSelection ? CharacterKind.None : kind;
         _end = offset + text.Length;
+        _rectStartLine = -1;
+        _rectEndLine = -1;
+        _rectColumn = -1;
+        return continues;
+    }
+
+    /// <summary>Returns true when <paramref name="text"/>, typed across a rectangular selection
+    /// spanning <paramref name="startLine"/>..<paramref name="endLine"/> at <paramref name="column"/>
+    /// with a zero-width box selection, continues the current word/blank undo step.</summary>
+    public bool ContinuesRectangular(string text, int startLine, int endLine, int column, bool replacesSelection)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (startLine > endLine)
+            (startLine, endLine) = (endLine, startLine);
+
+        var kind = Classify(text);
+        var continues = !replacesSelection && kind is CharacterKind.Word or CharacterKind.Blank
+            && kind == _kind
+            && startLine == _rectStartLine
+            && endLine == _rectEndLine
+            && column == _rectColumn;
+        _kind = replacesSelection ? CharacterKind.None : kind;
+        _end = -1;
+        _rectStartLine = startLine;
+        _rectEndLine = endLine;
+        _rectColumn = column + text.Length;
         return continues;
     }
 
@@ -27,6 +56,9 @@ public sealed class TypingUndoGrouping
     {
         _kind = CharacterKind.None;
         _end = -1;
+        _rectStartLine = -1;
+        _rectEndLine = -1;
+        _rectColumn = -1;
     }
 
     private static CharacterKind Classify(string text)

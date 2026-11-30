@@ -95,6 +95,7 @@ internal sealed class SqlEditor : TextEditor
         AddHandler(KeyUpEvent, HandleEditorKeyUp, RoutingStrategies.Tunnel);
         AddHandler(PointerWheelChangedEvent, HandlePointerWheelChanged, RoutingStrategies.Tunnel);
         RemoveConflictingKeyBindings();
+        EditorRectangularSelection.InstallClipboardHandlers(this);
 
         ApplyOptions(EditorOptions.FromSettings(_settings));
         RefreshTypography();
@@ -188,6 +189,7 @@ internal sealed class SqlEditor : TextEditor
             // AvaloniaEdit uses one width for tab stops and indentation; Q-07 indents by IndentSize.
             Options.IndentationSize = normalized.TabSize;
             Options.ConvertTabsToSpaces = normalized.InsertSpaces;
+            Options.EnableRectangularSelection = true;
             Options.EnableVirtualSpace = normalized.VirtualSpace;
             Options.CutCopyWholeLine = normalized.CutCopyWholeLine;
             Options.EnableTextDragDrop = normalized.DragDropEditing;
@@ -320,6 +322,7 @@ internal sealed class SqlEditor : TextEditor
         focus.Register("SelectAll", SelectAll, () => CanSelectAll);
         focus.Register("SelectCurrentWord", SelectCurrentWord, () => Document != null);
         focus.Register("SwapSelectionAnchor", SwapSelectionAnchorAndEnd, () => Document != null && !TextArea.Selection.IsEmpty);
+        EditorRectangularSelection.RegisterBoxSelectCommands(this, focus);
         focus.Register("GoToMatchingBrace", () => JumpOrSelectToDelimiter(extendSelection: false), () => Document != null);
         focus.Register("SelectToMatchingBrace", () => JumpOrSelectToDelimiter(extendSelection: true), () => Document != null);
         focus.Register("ViewTop", () => MoveCaretToViewEdge(top: true, extendSelection: false), () => Document != null);
@@ -631,9 +634,20 @@ internal sealed class SqlEditor : TextEditor
         finally { _arrangingMargins = false; }
     }
 
+    internal void BreakTypingUndoGroup()
+    {
+        EndTyping();
+        _typing.Break();
+    }
+
     private void BeginTyping(object? sender, TextInputEventArgs e)
     {
-        if (_completionPopup.IsOpen && !string.IsNullOrEmpty(e.Text) && e.Text.Length == 1 &&
+        var isMultilineRectangle = TextArea.Selection is RectangleSelection activeRect &&
+            activeRect.StartPosition.Line != activeRect.EndPosition.Line;
+        if (isMultilineRectangle && _completionPopup.IsOpen)
+            DismissCompletion();
+
+        if (!isMultilineRectangle && _completionPopup.IsOpen && !string.IsNullOrEmpty(e.Text) && e.Text.Length == 1 &&
             SqlCompletionPolicy.IsCommitCharacter(e.Text[0]))
         {
             // A typed qualifier can already be an alias even when the list highlights another name.
@@ -651,8 +665,27 @@ internal sealed class SqlEditor : TextEditor
         if (string.IsNullOrEmpty(e.Text) || Document is not { } document)
             return;
         var undo = document.UndoStack;
-        var continues = _typing.Continues(e.Text, CaretOffset, !TextArea.Selection.IsEmpty)
-            && ReferenceEquals(undo.LastGroupDescriptor, _burst);
+        bool continues;
+        if (TextArea.Selection is RectangleSelection rectSelection)
+        {
+            var startLine = Math.Min(rectSelection.StartPosition.Line, rectSelection.EndPosition.Line);
+            var endLine = Math.Max(rectSelection.StartPosition.Line, rectSelection.EndPosition.Line);
+            var startCol = rectSelection.StartPosition.VisualColumn >= 0
+                ? rectSelection.StartPosition.VisualColumn
+                : rectSelection.StartPosition.Column - 1;
+            var endCol = rectSelection.EndPosition.VisualColumn >= 0
+                ? rectSelection.EndPosition.VisualColumn
+                : rectSelection.EndPosition.Column - 1;
+            var column = Math.Min(startCol, endCol);
+            continues = _typing.ContinuesRectangular(e.Text, startLine, endLine, column, !rectSelection.IsEmpty)
+                && ReferenceEquals(undo.LastGroupDescriptor, _burst);
+        }
+        else
+        {
+            continues = _typing.Continues(e.Text, CaretOffset, !TextArea.Selection.IsEmpty)
+                && ReferenceEquals(undo.LastGroupDescriptor, _burst);
+        }
+
         if (continues)
         {
             undo.StartContinuedUndoGroup(_burst);
@@ -675,6 +708,12 @@ internal sealed class SqlEditor : TextEditor
         var end = Math.Min(line.EndOffset, CaretOffset + 6);
         if (SqlDelimiterMatcher.MayHaveCompletedDelimiter(Document.GetText(start, end - start), CaretOffset - start))
             _delimiterHighlight.Show(SqlDelimiterMatcher.FindAtTypedCharacter(Text, CaretOffset - 1, _batchSeparator));
+
+        if (TextArea.Selection is RectangleSelection rect && rect.StartPosition.Line != rect.EndPosition.Line)
+        {
+            DismissCompletion();
+            return;
+        }
 
         if (CompletionProvider != null && !string.IsNullOrEmpty(e.Text) && e.Text.Length == 1)
         {

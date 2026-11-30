@@ -98,6 +98,13 @@ public sealed class CommandRegistry
             command.NotifyChanged();
     }
 
+    /// <summary>Returns whether any active scope currently has a handler registered for <paramref name="name"/>.</summary>
+    public bool HasHandler(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return Resolve(name) != null;
+    }
+
     private CommandScope.Handler? Resolve(string name) =>
         _focused?.Find(name) ?? _document?.Find(name) ?? Global.Find(name);
 
