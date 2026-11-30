@@ -217,6 +217,28 @@ public class QuerySessionTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task QE005_OverlappingSessionCallsWaitInsteadOfFailingWithoutMars(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+
+        // The editor connection has no MARS; concurrent calls must be serialized by the session.
+        var list1 = session.ListDatabasesAsync(ct);
+        var list2 = session.ListDatabasesAsync(ct);
+        var change = session.ChangeDatabaseAsync("msdb", ct);
+        var count = session.GetOpenTransactionCountAsync(ct);
+        await Task.WhenAll(list1, list2, change, count);
+
+        Assert.Contains("master", await list1);
+        Assert.Contains("master", await list2);
+        Assert.Equal(0, await count);
+        Assert.Equal("msdb", session.Database);
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task QE005_4_QE003_13_ExecuteUseMsdbAndUseTempdbEmitDatabaseChanged(int port)
     {
         var ct = TestContext.Current.CancellationToken;

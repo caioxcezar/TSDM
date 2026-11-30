@@ -78,6 +78,29 @@ public sealed class QuerySession : IQuerySession
 
     private readonly Func<CancellationToken, Task<SqlConnection>> _open;
     private readonly SqlConnection _connection;
+    // The connection has no MARS. Run one command at a time so overlapping UI requests
+    // (for example a database list refresh and a USE) wait instead of failing.
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    private async Task<T> RunExclusiveAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await action().ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private Task RunExclusiveAsync(Func<Task> action, CancellationToken cancellationToken) =>
+        RunExclusiveAsync(async () =>
+        {
+            await action().ConfigureAwait(false);
+            return true;
+        }, cancellationToken);
 
     private QuerySession(string server, Func<CancellationToken, Task<SqlConnection>> open,
         SqlConnection connection, string login, int spid, string version, string? productLevel, ConnectionProfile? profile)
@@ -167,7 +190,10 @@ public sealed class QuerySession : IQuerySession
         }, cancellationToken, siblingProfile).ConfigureAwait(false);
     }
 
-    public async Task<int?> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default)
+    public Task<int?> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default) =>
+        RunExclusiveAsync(() => GetOpenTransactionCountCoreAsync(cancellationToken), cancellationToken);
+
+    private async Task<int?> GetOpenTransactionCountCoreAsync(CancellationToken cancellationToken)
     {
         await using var command = _connection.CreateCommand();
         command.CommandText = OpenTransactionCountSql;
@@ -175,14 +201,20 @@ public sealed class QuerySession : IQuerySession
         return result is null or DBNull ? null : Convert.ToInt32(result, CultureInfo.InvariantCulture);
     }
 
-    public async Task CommitTransactionsAsync(CancellationToken cancellationToken = default)
+    public Task CommitTransactionsAsync(CancellationToken cancellationToken = default) =>
+        RunExclusiveAsync(() => CommitTransactionsCoreAsync(cancellationToken), cancellationToken);
+
+    private async Task CommitTransactionsCoreAsync(CancellationToken cancellationToken)
     {
         await using var command = _connection.CreateCommand();
         command.CommandText = CommitOpenTransactionsSql;
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default) =>
+        RunExclusiveAsync(() => ListDatabasesCoreAsync(cancellationToken), cancellationToken);
+
+    private async Task<IReadOnlyList<string>> ListDatabasesCoreAsync(CancellationToken cancellationToken)
     {
         await using var command = _connection.CreateCommand();
         command.CommandText = ListDatabasesSql;
@@ -196,36 +228,48 @@ public sealed class QuerySession : IQuerySession
         return AvailableDatabaseList.Normalize(databases, Database);
     }
 
-    public async Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken = default)
+    public Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken = default)
+    {
+        var sql = BuildUseDatabaseSql(database);
+        return RunExclusiveAsync(() => ExecuteNonQueryCoreAsync(sql, cancellationToken), cancellationToken);
+    }
+
+    private async Task ExecuteNonQueryCoreAsync(string sql, CancellationToken cancellationToken)
     {
         await using var command = _connection.CreateCommand();
-        command.CommandText = BuildUseDatabaseSql(database);
+        command.CommandText = sql;
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public int? CommandTimeoutSeconds { get; set; }
 
-    public async Task ApplyOptionsAsync(string sql, CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(sql))
-            return;
-        await using var command = _connection.CreateCommand();
-        command.CommandText = sql;
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
+    public Task ApplyOptionsAsync(string sql, CancellationToken cancellationToken = default) =>
+        string.IsNullOrWhiteSpace(sql)
+            ? Task.CompletedTask
+            : RunExclusiveAsync(() => ExecuteNonQueryCoreAsync(sql, cancellationToken), cancellationToken);
 
     public IIntelliSenseMetadataSource CreateMetadataSource() =>
         new SqlIntelliSenseMetadataSource(_open, EngineMajorVersion);
 
     public Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
         CancellationToken cancellationToken = default) =>
+        RunExclusiveAsync(() => ExecuteCoreAsync(sql, receive, cancellationToken), cancellationToken);
+
+    private Task<BatchResult> ExecuteCoreAsync(string sql, Action<BatchEvent> receive,
+        CancellationToken cancellationToken) =>
         SqlBatchExecutor.ExecuteAsync(_connection, sql, receive, cancellationToken, CommandTimeoutSeconds);
 
-    public async Task<BatchResult> ParseAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
+    public Task<BatchResult> ParseAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
         int firstLine = 1, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(batches);
         ArgumentNullException.ThrowIfNull(receive);
+        return RunExclusiveAsync(() => ParseCoreAsync(batches, receive, firstLine, cancellationToken), cancellationToken);
+    }
+
+    private async Task<BatchResult> ParseCoreAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
+        int firstLine, CancellationToken cancellationToken)
+    {
         if (batches.Count == 0 || cancellationToken.IsCancellationRequested)
             return new BatchResult(cancellationToken.IsCancellationRequested ? BatchOutcome.Canceled : BatchOutcome.Succeeded, true);
 
@@ -258,7 +302,8 @@ public sealed class QuerySession : IQuerySession
             {
                 if (_connection.State == ConnectionState.Open)
                 {
-                    var cleanup = await ExecuteAsync(resetSql, ReceiveDiagnostic).ConfigureAwait(false);
+                    var cleanup = await ExecuteCoreAsync(resetSql, ReceiveDiagnostic, CancellationToken.None)
+                        .ConfigureAwait(false);
                     reset = cleanup is { Outcome: BatchOutcome.Succeeded, CanReuseConnection: true };
                 }
             }
@@ -284,5 +329,7 @@ public sealed class QuerySession : IQuerySession
         }
     }
 
+    // _gate is not disposed: SemaphoreSlim without AvailableWaitHandle holds no unmanaged
+    // resources, and a command still finishing may release it after the session is disposed.
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
 }
