@@ -4,12 +4,16 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
+using Avalonia.Data;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Tsdm.Core;
 using Tsdm.Data;
@@ -229,6 +233,9 @@ internal sealed class ConnectDialog : Window
                     NameTab(ColorViewTab.Spectrum, "ConnectionColorSpectrum");
                     NameTab(ColorViewTab.Palette, "ConnectionColorPalette");
                     NameTab(ColorViewTab.Components, "ConnectionColorComponents");
+                    if ((int)ColorViewTab.Palette < tabs.Items.Count &&
+                        tabs.Items[(int)ColorViewTab.Palette] is TabItem { Content: ListBox palette })
+                        LocalizeColorPalette(palette, language);
 
                     void NameTab(ColorViewTab tab, string key)
                     {
@@ -238,6 +245,8 @@ internal sealed class ConnectDialog : Window
                 }
                 if (e.NameScope.Find<TextBox>("PART_HexTextBox") is { } input)
                     input.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionColorHex"));
+                if (e.NameScope.Find<ColorSlider>("ColorSpectrumThirdComponentSlider") is { } slider)
+                    slider.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionColorSpectrumAdjustment"));
             };
             var apply = CreateButton("ApplyConnectionColor", "DialogOk");
             apply.IsDefault = true;
@@ -273,7 +282,7 @@ internal sealed class ConnectDialog : Window
             apply.Click += (_, _) => picker.Close(colorView.Color);
             dismiss.Click += (_, _) => picker.Close();
             if (await picker.ShowDialog<Color?>(this) is { } color)
-                ApplyCustomColor(FormattableString.Invariant($"#{color.R:X2}{color.G:X2}{color.B:X2}"));
+                ApplyCustomColor(FormatRgbHex(color));
         };
 
         var resetAll = CreateButton("ResetAll", "ConnectionResetAll");
@@ -1344,4 +1353,35 @@ internal sealed class ConnectDialog : Window
             return button;
         }
     }
+
+    private static void LocalizeColorPalette(ListBox palette, Localizer language)
+    {
+        // Keep the Fluent swatch layers and put both labels on the selectable item.
+        palette.ItemTemplate = new FuncDataTemplate<Color>((color, _) =>
+        {
+            var checkered = new Border();
+            checkered.Bind(BackgroundProperty, new DynamicResourceExtension("ColorControlCheckeredBackgroundBrush"));
+            return new Panel
+            {
+                Children = { checkered, new Border { Background = new SolidColorBrush(color) } }
+            };
+        });
+        var label = new MultiBinding
+        {
+            Bindings = { LocExtension.Bind(language, "ConnectionColorSwatch"), new Binding() },
+            Converter = new FuncMultiValueConverter<object, string?>(values => values is [string format, Color color]
+                ? string.Format(CultureInfo.InvariantCulture, format, FormatRgbHex(color))
+                : null)
+        };
+        palette.Styles.Add(new Style(selector => selector.OfType<ListBoxItem>())
+        {
+            Setters =
+            {
+                new Setter(AutomationProperties.NameProperty, label),
+                new Setter(ToolTip.TipProperty, label)
+            }
+        });
+    }
+
+    private static string FormatRgbHex(Color color) => FormattableString.Invariant($"#{color.R:X2}{color.G:X2}{color.B:X2}");
 }

@@ -694,6 +694,14 @@
     <value>Hexadecimal color</value>
     <comment>Accessible name for the hexadecimal color input in the connection color picker.</comment>
   </data>
+  <data name="ConnectionColorSwatch" xml:space="preserve">
+    <value>Color {0}</value>
+    <comment>Tooltip and accessible name for a palette swatch. {0} is the RGB color in #RRGGBB format.</comment>
+  </data>
+  <data name="ConnectionColorSpectrumAdjustment" xml:space="preserve">
+    <value>Spectrum adjustment</value>
+    <comment>Accessible name for the slider that adjusts the color component outside the two-dimensional spectrum.</comment>
+  </data>
   <data name="ConnectionResetAll" xml:space="preserve">
     <value>Reset All</value>
     <comment>Button restoring all Connection Properties tab fields to defaults.</comment>

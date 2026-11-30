@@ -50,4 +50,12 @@
     <value>Test Auto Hide</value>
     <comment>Test fixture only.</comment>
   </data>
+  <data name="ConnectionColorSwatch" xml:space="preserve">
+    <value>Cor de teste {0}</value>
+    <comment>Test fixture only.</comment>
+  </data>
+  <data name="ConnectionColorSpectrumAdjustment" xml:space="preserve">
+    <value>Ajuste de espectro de teste</value>
+    <comment>Test fixture only.</comment>
+  </data>
 </root>

@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -8,6 +10,7 @@ using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Tsdm.App;
 using Tsdm.Core;
@@ -1069,6 +1072,58 @@ public class ConnectDialogTests
         finally
         {
             owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C07_ColorPickerLocalizesSwatchTooltipAndAccessibleNames()
+    {
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousCulture = app.Language.Culture.Name;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            app.SelectLanguage("pt-BR");
+            var dialog = CreateDialog();
+            _ = dialog.ShowDialog(owner);
+            Click(Find<Button>(dialog, "Options"));
+            Find<TabControl>(dialog, "ConnectionOptionsTabs").SelectedIndex = 1;
+            Find<CheckBox>(dialog, "UseCustomColor").IsChecked = true;
+            Click(Find<Button>(dialog, "SelectCustomColor"));
+
+            var picker = await WaitForWindow<Window>(dialog);
+            Dispatcher.UIThread.RunJobs();
+            picker.UpdateLayout();
+            var palette = Assert.Single(picker.GetVisualDescendants().OfType<ListBox>());
+            var color = Assert.IsType<Color>(palette.Items[0]);
+            var hex = FormattableString.Invariant($"#{color.R:X2}{color.G:X2}{color.B:X2}");
+            var swatch = Assert.IsType<ListBoxItem>(palette.ContainerFromIndex(0));
+            var swatchPeer = ControlAutomationPeer.CreatePeerForElement(swatch);
+            Assert.Equal($"Cor de teste {hex}", ToolTip.GetTip(swatch));
+            Assert.Equal($"Cor de teste {hex}", swatchPeer!.GetName());
+
+            var view = Find<ColorView>(picker, "ConnectionColorView");
+            view.SelectedIndex = (int)ColorViewTab.Spectrum;
+            Dispatcher.UIThread.RunJobs();
+            picker.UpdateLayout();
+            var slider = Assert.Single(picker.GetVisualDescendants().OfType<ColorSlider>(),
+                control => control.Name == "ColorSpectrumThirdComponentSlider");
+            Assert.Equal("Ajuste de espectro de teste", AutomationProperties.GetName(slider));
+
+            app.SelectLanguage("en");
+            view.SelectedIndex = (int)ColorViewTab.Palette;
+            Dispatcher.UIThread.RunJobs();
+            picker.UpdateLayout();
+            swatch = Assert.IsType<ListBoxItem>(palette.ContainerFromIndex(0));
+            Assert.Equal($"Color {hex}", ToolTip.GetTip(swatch));
+            Assert.Equal($"Color {hex}", ControlAutomationPeer.CreatePeerForElement(swatch)!.GetName());
+            Assert.Equal("Spectrum adjustment", AutomationProperties.GetName(slider));
+        }
+        finally
+        {
+            owner.Close();
+            app.SelectLanguage(previousCulture);
         }
     }
 
