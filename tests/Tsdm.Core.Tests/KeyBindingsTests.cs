@@ -536,4 +536,27 @@ public class KeyBindingsTests
         Assert.Equal("Delete",
             engine.HandleKey(KeyStroke.Parse("Del"), [KeyBindingScopes.ObjectExplorer, KeyBindingScopes.Global]).Command);
     }
+
+    [Fact]
+    public void SH007_8_IncrementalSearchDefaultBindingsResolveInTextEditorScope()
+    {
+        var registry = new CommandRegistry();
+        var calls = new List<string>();
+        registry.Global.Register("IncrementalSearch", () => calls.Add("forward"));
+        registry.Global.Register("ReverseIncrementalSearch", () => calls.Add("reverse"));
+
+        var map = DefaultKeyBindings.CreateMap();
+        var engine = new KeyBindingEngine(map, registry);
+        string[] editorScopes = [KeyBindingScopes.TextEditor, KeyBindingScopes.QueryEditor, KeyBindingScopes.Document, KeyBindingScopes.Global];
+
+        var forward = engine.HandleKey(KeyStroke.Parse("Ctrl+I"), editorScopes);
+        Assert.Equal(KeyBindingOutcome.Executed, forward.Outcome);
+        Assert.Equal("IncrementalSearch", forward.Command);
+
+        var reverse = engine.HandleKey(KeyStroke.Parse("Ctrl+Shift+I"), editorScopes);
+        Assert.Equal(KeyBindingOutcome.Executed, reverse.Outcome);
+        Assert.Equal("ReverseIncrementalSearch", reverse.Command);
+
+        Assert.Equal(["forward", "reverse"], calls);
+    }
 }
