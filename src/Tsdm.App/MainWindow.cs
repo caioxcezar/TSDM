@@ -61,6 +61,12 @@ public sealed class MainWindow : Window
 
     internal ObjectExplorerModel Explorer { get; } = new();
 
+    internal BookmarkStore Bookmarks { get; } = new();
+
+    /// <summary>Optional confirmation seam for Clear Bookmarks (QE-002 §7 Bookmarks 3). Defaults to
+    /// showing <see cref="ConfirmClearBookmarksDialog"/>.</summary>
+    internal Func<Task<bool>>? ConfirmClearBookmarks { get; set; }
+
     internal string StatusText => _statusText;
 
     /// <summary>Application status bar state text (SH-005 §7).</summary>
@@ -144,6 +150,15 @@ public sealed class MainWindow : Window
     internal static readonly AttachedProperty<string?> CanonicalPathProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, Document, string?>("CanonicalPath");
 
+    internal static readonly AttachedProperty<string?> BookmarkDocumentKeyProperty =
+        AvaloniaProperty.RegisterAttached<MainWindow, Document, string?>("BookmarkDocumentKey");
+
+    internal static string? GetBookmarkDocumentKey(Document document)
+    {
+        var canonical = document.GetValue(CanonicalPathProperty);
+        return !string.IsNullOrWhiteSpace(canonical) ? canonical : document.GetValue(BookmarkDocumentKeyProperty);
+    }
+
     public static readonly AttachedProperty<string?> DocumentTooltipProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, Document, string?>("DocumentTooltip");
 
@@ -220,7 +235,7 @@ public sealed class MainWindow : Window
             optionsSettings = new SettingsStore(ephemeralPaths, _ => { });
         }
 
-        var factory = new ShellDockFactory(language, Commands, Explorer, HandleShortcutKeyDown) { Settings = optionsSettings };
+        var factory = new ShellDockFactory(language, Commands, Explorer, Bookmarks, HandleShortcutKeyDown) { Settings = optionsSettings };
         var layout = factory.CreateLayout();
         try
         {
@@ -261,6 +276,7 @@ public sealed class MainWindow : Window
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", () => _ = RequestCloseAsync());
         Commands.Global.Register("ObjectExplorer", () => factory.ShowObjectExplorer(layout));
+        Commands.Global.Register("BookmarksWindow", () => factory.ShowBookmarks(layout));
         AddHandler(KeyDownEvent, (_, e) =>
         {
             if (HandleShortcutKeyDown(e) || (!e.Handled && ToolPositionMenu.HandleShortcut(e)))
@@ -362,6 +378,16 @@ public sealed class MainWindow : Window
             KeyMap);
         DockPanel.SetDock(sqlEditorBar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(sqlEditorBar);
+
+        var textEditorBar = new TextEditorToolbar(
+            language,
+            Commands,
+            optionsSettings,
+            toolbar.CreateVisibilityItems(),
+            toolbar.SetTextEditorVisible,
+            KeyMap);
+        DockPanel.SetDock(textEditorBar, Avalonia.Controls.Dock.Top);
+        shell.Children.Add(textEditorBar);
 
         // SH-005: the bar always exists so "Show status bar" can hide and show it immediately.
         var statusBar = new ShellStatusBar(language, Notifications);
@@ -500,6 +526,133 @@ public sealed class MainWindow : Window
                 () => (documents.VisibleDockables?.OfType<Document>().Count() ?? 0) > 1);
             Commands.Global.Register("OpenDocumentsList", OpenActiveFilesDropDown,
                 () => (documents.VisibleDockables?.Count ?? 0) > 0);
+
+            // QE-002 §7 Bookmarks (Q-24)
+            factory.BookmarkNavigateRequested += entry => _ = NavigateToBookmarkAsync(entry);
+            factory.BookmarkSelectionChanged += (_, _) => Commands.Refresh();
+            Bookmarks.Changed += (_, _) => Commands.Refresh();
+
+            Commands.Global.Register("ToggleBookmark", ToggleActiveBookmark,
+                () => GetActiveEditorInfo() != null);
+            Commands.Global.Register("EnableBookmark", ToggleActiveBookmarkEnabled,
+                () => GetActiveEditorInfo() is { } info && Bookmarks.FindBookmarkAt(info.Key, info.Line) != null);
+            Commands.Global.Register("EnableAllBookmarks", () => Bookmarks.ToggleAllEnabled(),
+                () => Bookmarks.HasBookmarks);
+            Commands.Global.Register("NextBookmark", () => _ = NavigateAdjacentBookmarkAsync(forward: true, documentOnly: false, folderOnly: false),
+                () => Bookmarks.HasEnabledBookmarks);
+            Commands.Global.Register("PreviousBookmark", () => _ = NavigateAdjacentBookmarkAsync(forward: false, documentOnly: false, folderOnly: false),
+                () => Bookmarks.HasEnabledBookmarks);
+            Commands.Global.Register("NextBookmarkInFolder", () => _ = NavigateAdjacentBookmarkAsync(forward: true, documentOnly: false, folderOnly: true),
+                () => factory.BookmarksView?.ActiveFolderId is { } fid && Bookmarks.HasEnabledBookmarksInFolder(fid));
+            Commands.Global.Register("PreviousBookmarkInFolder", () => _ = NavigateAdjacentBookmarkAsync(forward: false, documentOnly: false, folderOnly: true),
+                () => factory.BookmarksView?.ActiveFolderId is { } fid && Bookmarks.HasEnabledBookmarksInFolder(fid));
+            Commands.Global.Register("NextDocumentBookmark", () => _ = NavigateAdjacentBookmarkAsync(forward: true, documentOnly: true, folderOnly: false),
+                () => GetActiveEditorInfo() is { } info && Bookmarks.HasEnabledDocumentBookmarks(info.Key));
+            Commands.Global.Register("PreviousDocumentBookmark", () => _ = NavigateAdjacentBookmarkAsync(forward: false, documentOnly: true, folderOnly: false),
+                () => GetActiveEditorInfo() is { } info && Bookmarks.HasEnabledDocumentBookmarks(info.Key));
+            Commands.Global.Register("ClearBookmarks", async () => await ClearActiveDocumentBookmarksAsync(),
+                () => GetActiveEditorInfo() is { } info && Bookmarks.HasDocumentBookmarks(info.Key));
+            Commands.Global.Register("ClearDocumentBookmarks", async () => await ClearActiveDocumentBookmarksAsync(),
+                () => GetActiveEditorInfo() is { } info && Bookmarks.HasDocumentBookmarks(info.Key));
+
+            (Document Doc, SqlEditor Editor, string Key, string FileName, string? FilePath, int Line)? GetActiveEditorInfo()
+            {
+                if (documents?.ActiveDockable is not Document doc)
+                    return null;
+                var editor = doc.Content switch
+                {
+                    QueryDocumentView view => view.Editor,
+                    SqlEditor textEditor => textEditor,
+                    _ => null
+                };
+                if (editor == null)
+                    return null;
+                var key = GetBookmarkDocumentKey(doc);
+                if (string.IsNullOrEmpty(key))
+                    return null;
+                var queryState = doc.GetValue(QueryDocument.StateProperty);
+                var textState = doc.GetValue(PlainTextDocument.StateProperty);
+                var fileName = queryState?.FileName ?? textState?.FileName ?? doc.Title ?? key;
+                var filePath = queryState?.FilePath ?? textState?.FilePath;
+                var line = Math.Max(1, editor.TextArea.Caret.Line);
+                return (doc, editor, key, fileName, filePath, line);
+            }
+
+            void ToggleActiveBookmark()
+            {
+                if (GetActiveEditorInfo() is not { } info)
+                    return;
+                Bookmarks.Toggle(info.Key, info.FileName, info.FilePath, info.Line,
+                    n => language.Format("BookmarkDefaultName", n));
+            }
+
+            void ToggleActiveBookmarkEnabled()
+            {
+                if (GetActiveEditorInfo() is not { } info)
+                    return;
+                Bookmarks.ToggleEnabledAt(info.Key, info.Line);
+            }
+
+            async Task ClearActiveDocumentBookmarksAsync()
+            {
+                if (GetActiveEditorInfo() is not { } info || !Bookmarks.HasDocumentBookmarks(info.Key))
+                    return;
+                var confirmed = ConfirmClearBookmarks != null
+                    ? await ConfirmClearBookmarks()
+                    : await new ConfirmClearBookmarksDialog(language).ShowDialog<bool>(this);
+                if (confirmed)
+                    Bookmarks.ClearDocument(info.Key);
+            }
+
+            async Task NavigateAdjacentBookmarkAsync(bool forward, bool documentOnly, bool folderOnly)
+            {
+                var activeInfo = GetActiveEditorInfo();
+                var openOrder = factory.GetOpenDocuments(layout)
+                    .Select(GetBookmarkDocumentKey)
+                    .Where(k => !string.IsNullOrEmpty(k))
+                    .Cast<string>()
+                    .ToArray();
+                Guid? folderId = folderOnly ? factory.BookmarksView?.ActiveFolderId : null;
+                if (folderOnly && folderId == null)
+                    return;
+
+                var target = forward
+                    ? Bookmarks.FindNext(activeInfo?.Key, activeInfo?.Line ?? 0, openOrder, folderId, documentOnly)
+                    : Bookmarks.FindPrevious(activeInfo?.Key, activeInfo?.Line ?? 0, openOrder, folderId, documentOnly);
+                if (target != null)
+                    await NavigateToBookmarkAsync(target);
+            }
+
+            async Task NavigateToBookmarkAsync(BookmarkEntry entry)
+            {
+                var targetDoc = FindDocumentByBookmarkKey(entry.DocumentKey);
+                if (targetDoc == null && !string.IsNullOrWhiteSpace(entry.FilePath) && File.Exists(entry.FilePath))
+                {
+                    var storageFile = await StorageProvider.TryGetFileFromPathAsync(entry.FilePath);
+                    if (storageFile != null)
+                    {
+                        await OpenStorageFilesAsync([storageFile], OpenConnectionMode.Disconnected);
+                        targetDoc = FindDocumentByBookmarkKey(entry.DocumentKey)
+                            ?? FindDocumentByBookmarkKey(CanonicalFilePath.Resolve(entry.FilePath));
+                    }
+                }
+                if (targetDoc == null)
+                    return;
+
+                factory.SetActiveDockable(targetDoc);
+                var editor = targetDoc.Content switch
+                {
+                    QueryDocumentView view => view.Editor,
+                    SqlEditor textEditor => textEditor,
+                    _ => null
+                };
+                editor?.GoToLine(entry.LineNumber);
+                factory.BookmarksView?.SelectBookmark(entry.Id);
+            }
+
+            Document? FindDocumentByBookmarkKey(string key) =>
+                factory.GetOpenDocuments(layout)
+                    .FirstOrDefault(doc => string.Equals(GetBookmarkDocumentKey(doc), key, StringComparison.Ordinal));
             menuBar.ActiveDestination = () =>
                 (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Destination;
             menuBar.ActivePrimaryKeyRemoves = () =>
@@ -544,19 +697,43 @@ public sealed class MainWindow : Window
                     : FormattableString.Invariant($"query-file-{++openedFileNumber}"),
                 Content = view
             };
+            var fallbackBookmarkKey = $"doc:{Guid.NewGuid():N}";
+            query.SetValue(BookmarkDocumentKeyProperty, fallbackBookmarkKey);
             var commands = new CommandScope();
             query.SetValue(CommandScopeProperty, commands);
             var queryDoc = new QueryDocument(this, language, query, view, session, optionsSettings, KeyMap)
             {
                 PickFile = options => (PickSaveFile ?? StorageProvider.SaveFilePickerAsync)(options),
                 GetInitialFolder = GetInitialFolderAsync,
-                FileSaved = RememberFileDirectory
+                FileSaved = path =>
+                {
+                    RememberFileDirectory(path);
+                    if (!string.IsNullOrWhiteSpace(path))
+                    {
+                        var previousKey = query.GetValue(BookmarkDocumentKeyProperty) ?? fallbackBookmarkKey;
+                        var canonical = CanonicalFilePath.Resolve(path);
+                        query.SetValue(BookmarkDocumentKeyProperty, canonical);
+                        Bookmarks.UpdateDocumentIdentity(previousKey, canonical, Path.GetFileName(path), path);
+                    }
+                }
             };
             queryDoc.Initialize(number, commands, Commands, ConnectQuery);
             if (file != null && decoded != null)
+            {
                 queryDoc.LoadFile(file, decoded);
+                if (query.GetValue(CanonicalPathProperty) is { Length: > 0 } loadedCanonical)
+                    query.SetValue(BookmarkDocumentKeyProperty, loadedCanonical);
+            }
             else if (initialText != null)
+            {
                 queryDoc.LoadScript(initialText);
+            }
+            editor.AttachBookmarks(Bookmarks, () => GetBookmarkDocumentKey(query));
+            editor.TextArea.Caret.PositionChanged += (_, _) =>
+            {
+                if (Bookmarks.HasDocumentBookmarks(GetBookmarkDocumentKey(query)))
+                    Commands.Refresh();
+            };
             editor.KeyDown += async (_, args) =>
             {
                 if (args.Key != Key.F1 || args.KeyModifiers != KeyModifiers.None
@@ -1232,17 +1409,39 @@ public sealed class MainWindow : Window
                     : FormattableString.Invariant($"text-file-{++openedFileNumber}"),
                 Content = editor
             };
+            var fallbackBookmarkKey = $"doc:{Guid.NewGuid():N}";
+            tab.SetValue(BookmarkDocumentKeyProperty, fallbackBookmarkKey);
             var docCommands = new CommandScope();
             tab.SetValue(CommandScopeProperty, docCommands);
             var textDoc = new PlainTextDocument(this, language, tab, editor)
             {
                 PickFile = options => (PickSaveFile ?? StorageProvider.SaveFilePickerAsync)(options),
                 GetInitialFolder = GetInitialFolderAsync,
-                FileSaved = RememberFileDirectory
+                FileSaved = path =>
+                {
+                    RememberFileDirectory(path);
+                    if (!string.IsNullOrWhiteSpace(path))
+                    {
+                        var previousKey = tab.GetValue(BookmarkDocumentKeyProperty) ?? fallbackBookmarkKey;
+                        var canonical = CanonicalFilePath.Resolve(path);
+                        tab.SetValue(BookmarkDocumentKeyProperty, canonical);
+                        Bookmarks.UpdateDocumentIdentity(previousKey, canonical, Path.GetFileName(path), path);
+                    }
+                }
             };
             textDoc.Initialize(number, docCommands, Commands.Refresh);
             if (file != null && decoded != null)
+            {
                 textDoc.LoadFile(file, decoded);
+                if (tab.GetValue(CanonicalPathProperty) is { Length: > 0 } loadedCanonical)
+                    tab.SetValue(BookmarkDocumentKeyProperty, loadedCanonical);
+            }
+            editor.AttachBookmarks(Bookmarks, () => GetBookmarkDocumentKey(tab));
+            editor.TextArea.Caret.PositionChanged += (_, _) =>
+            {
+                if (Bookmarks.HasDocumentBookmarks(GetBookmarkDocumentKey(tab)))
+                    Commands.Refresh();
+            };
             if (factory.InsertNewTabsToRight)
                 factory.AddDockable(documents, tab);
             else
@@ -1947,6 +2146,7 @@ public sealed class MainWindow : Window
                 host.Layout = layout;
                 toolbar.ResetLayout();
                 sqlEditorBar.ResetLayout();
+                textEditorBar.ResetLayout();
                 UpdateTitle();
                 Commands.Refresh();
                 store?.Reset();

@@ -136,7 +136,7 @@
     <Setter Property="Padding" Value="{DynamicResource MenuPadding}" />
     <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
   </Style>
-  <Style Selector="Border.menuBar, Border.toolbar, Border.sqlEditorToolbar, Border.gridHeader">
+  <Style Selector="Border.menuBar, Border.toolbar, Border.sqlEditorToolbar, Border.textEditorToolbar, Border.gridHeader">
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
     <Setter Property="BorderThickness" Value="{DynamicResource BottomBorder}" />
   </Style>
@@ -172,7 +172,7 @@
   <Style Selector="Path.menuIcon.accent">
     <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
   </Style>
-  <Style Selector="Border.toolbar, Border.sqlEditorToolbar">
+  <Style Selector="Border.toolbar, Border.sqlEditorToolbar, Border.textEditorToolbar">
     <Setter Property="MinHeight" Value="{DynamicResource ToolbarHeight}" />
     <Setter Property="Padding" Value="{DynamicResource ToolbarPadding}" />
     <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />

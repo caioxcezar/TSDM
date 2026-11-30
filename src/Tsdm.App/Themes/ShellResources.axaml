@@ -10,6 +10,9 @@
       <SolidColorBrush x:Key="PropertyGridReadOnlyBrush" Color="#595959" />
       <SolidColorBrush x:Key="ChangeBarUnsavedBrush" Color="#E0B000" />
       <SolidColorBrush x:Key="ChangeBarSavedBrush" Color="#3C9A4B" />
+      <SolidColorBrush x:Key="BookmarkBrush" Color="#2B7CD3" />
+      <SolidColorBrush x:Key="BookmarkBorderBrush" Color="#1B5A9D" />
+      <SolidColorBrush x:Key="BookmarkDisabledBrush" Color="#888888" />
       <!-- RS-001 §5: NULL cells, pale yellow (G-Q1). -->
       <SolidColorBrush x:Key="NullCellBrush" Color="#FFFFE1" />
       <!-- RS-001 §7: selected cells, light blue with unchanged text; muted when unfocused. -->
@@ -40,6 +43,9 @@
       <SolidColorBrush x:Key="PropertyGridReadOnlyBrush" Color="#B1B1B1" />
       <SolidColorBrush x:Key="ChangeBarUnsavedBrush" Color="#D7BA4A" />
       <SolidColorBrush x:Key="ChangeBarSavedBrush" Color="#5FB56D" />
+      <SolidColorBrush x:Key="BookmarkBrush" Color="#569CD6" />
+      <SolidColorBrush x:Key="BookmarkBorderBrush" Color="#82B8E5" />
+      <SolidColorBrush x:Key="BookmarkDisabledBrush" Color="#8A8A8A" />
       <!-- RS-001 §5: NULL cells, dark olive † (not captured, OQ-048). -->
       <SolidColorBrush x:Key="NullCellBrush" Color="#3A3820" />
       <!-- RS-001 §7: selected cells, dark blue and muted slate † (OQ-048), readable with text and links. -->
