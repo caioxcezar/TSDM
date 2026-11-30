@@ -100,6 +100,32 @@
   <Style Selector="GridSplitter.resultGridSplitter">
     <Setter Property="Background" Value="{DynamicResource BorderBrush}" />
   </Style>
+  <Style Selector=":is(edit|TextEditor).hasSplitHandle /template/ ScrollViewer#PART_ScrollViewer /template/ ScrollBar#PART_VerticalScrollBar">
+    <Setter Property="Margin" Value="0,9,0,0" />
+  </Style>
+  <Style Selector="Border.editorSplitHandle">
+    <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1,0,0,1" />
+  </Style>
+  <Style Selector="Border.editorSplitHandle:pointerover">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+  </Style>
+  <Style Selector="Border.editorSplitHandleGrip">
+    <Setter Property="Background" Value="{DynamicResource ScrollThumbBrush}" />
+  </Style>
+  <Style Selector="Border.editorSplitDivider">
+    <Setter Property="Background" Value="{DynamicResource BorderBrush}" />
+  </Style>
+  <Style Selector="Border.editorSplitDivider:pointerover, Border.editorSplitDivider:focus-visible">
+    <Setter Property="Background" Value="{DynamicResource DockSplitterHoverBrush}" />
+  </Style>
+  <Style Selector="Border.editorSplitDivider.dragging">
+    <Setter Property="Background" Value="{DynamicResource DockSplitterDragBrush}" />
+  </Style>
+  <Style Selector="Border.editorSplitPreview">
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+  </Style>
   <Style Selector="app|ResultGridSurface">
     <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
     <Setter Property="FontSize" Value="{DynamicResource UiFontSize}" />

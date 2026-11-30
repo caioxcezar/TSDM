@@ -3,13 +3,18 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Data;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using AvaloniaEdit.Editing;
 using Tsdm.Core;
 using Path = Avalonia.Controls.Shapes.Path;
 
@@ -21,6 +26,8 @@ internal sealed class QueryDocumentView : Grid
     // G-Q1-RESULT-LEFT: editor ≈ 45 %, results ≈ 55 % after the first execution.
     private const double DefaultEditorShare = 45;
     private const double DefaultResultsShare = 55;
+    private const double SplitHandleWidth = 12;
+    private const double SplitHandleHeight = 9;
     private const int ServerDisplayLimit = 30;
     private const int LoginDisplayLimit = 30;
 
@@ -49,19 +56,67 @@ internal sealed class QueryDocumentView : Grid
     private IDisposable? _stateIconBackgroundBinding;
     private IDisposable? _stateIconForegroundBinding;
     private readonly ThemeVariantScope _editorThemeScope;
+    private readonly Grid _editorPane;
+    private readonly Grid _splitContainer;
+    private readonly Border _splitDragPreview;
     private readonly SettingsStore? _settings;
     private IDisposable? _statusBarBackgroundBinding;
     private readonly List<IDisposable> _statusForegroundBindings = [];
+    private SqlEditor _activeEditor;
+    private SqlEditor? _secondaryEditor;
+    private double _splitRatio = EditorSplitLayout.DefaultRatio;
+    private bool _isSplit;
+    private bool _draggingHandle;
+    private bool _draggingDivider;
+    private bool _syncingPanes;
 
     public QueryDocumentView(Localizer language, SettingsStore? settings = null)
     {
         _language = language;
         _settings = settings ?? (Application.Current as DesktopApp)?.Settings;
         Editor = new SqlEditor(language, _settings, useMarginScrollBar: true);
+        Editor.Classes.Add("hasSplitHandle");
+        _activeEditor = Editor;
+        Editor.AddHandler(GotFocusEvent, (_, _) => SetActiveEditor(Editor), RoutingStrategies.Bubble, handledEventsToo: true);
+        Editor.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == SqlEditor.ZoomPercentProperty)
+                SyncZoom(Editor, _secondaryEditor);
+        };
+        Editor.OptionsChanged += (_, options) => SyncOptions(Editor, _secondaryEditor, options);
+        Editor.DocumentChanged += (_, _) =>
+        {
+            if (_secondaryEditor != null && !ReferenceEquals(_secondaryEditor.Document, Editor.Document))
+                _secondaryEditor.Document = Editor.Document;
+        };
+
+        SplitHandle = CreateSplitHandle(language);
+        SplitDivider = CreateSplitDivider(language);
+        _splitDragPreview = new Border
+        {
+            Name = "EditorSplitDragPreview",
+            Height = 2,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false,
+            IsVisible = false,
+            Classes = { "editorSplitPreview" }
+        };
+        SetRowSpan(SplitHandle, 3);
+        SetRowSpan(_splitDragPreview, 3);
+        SetRow(SplitDivider, 1);
+
+        _splitContainer = new Grid
+        {
+            Name = "EditorSplitContainer",
+            RowDefinitions = new RowDefinitions("*,0,0"),
+            Children = { Editor, SplitDivider, SplitHandle, _splitDragPreview }
+        };
+
         MarginBar = new EditorMarginBar(language, Editor);
-        var editorPane = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { Editor, MarginBar, Editor.CompletionPopup.Popup } };
+        _editorPane = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { _splitContainer, MarginBar, Editor.CompletionPopup.Popup } };
         SetRow(MarginBar, 1);
-        _editorThemeScope = new ThemeVariantScope { Child = editorPane };
+        _editorThemeScope = new ThemeVariantScope { Child = _editorPane };
         ApplyEditorAppearance();
         if (_settings != null)
         {
@@ -158,6 +213,12 @@ internal sealed class QueryDocumentView : Grid
     }
 
     public SqlEditor Editor { get; }
+    public SqlEditor? SecondaryEditor => _secondaryEditor;
+    public SqlEditor ActiveEditor => _activeEditor;
+    public Border SplitHandle { get; }
+    public Border SplitDivider { get; }
+    public bool IsSplit => _isSplit;
+    public double SplitRatio => _splitRatio;
     public EditorMarginBar MarginBar { get; }
     public GridSplitter Splitter { get; }
     public ResultsPane ResultsPane { get; }
@@ -170,6 +231,389 @@ internal sealed class QueryDocumentView : Grid
     public TextBlock ElapsedStatus { get; }
     public TextBlock RowsStatus { get; }
     public string? ActiveCustomColor { get; private set; }
+
+    /// <summary>Raised once when the secondary split pane is lazily instantiated.</summary>
+    internal event EventHandler<SqlEditor>? SecondaryEditorCreated;
+
+    /// <summary>Raised whenever the editor enters or leaves split view.</summary>
+    internal event EventHandler? SplitChanged;
+
+    /// <summary>Raised whenever keyboard focus switches between the primary and split editor panes.</summary>
+    internal event EventHandler<SqlEditor>? ActiveEditorChanged;
+
+    /// <summary>Toggles split view on (50/50) or off (SH-002 Window ▸ Split Tab).</summary>
+    public void ToggleSplit()
+    {
+        if (_isSplit)
+            Unsplit(keepBottomPane: ReferenceEquals(_activeEditor, _secondaryEditor));
+        else
+            SetSplit(true, EditorSplitLayout.DefaultRatio);
+    }
+
+    /// <summary>Splits or unsplits the editor pane (QE-001 §5, §7).</summary>
+    public void SetSplit(bool split, double? ratio = null)
+    {
+        if (!split)
+        {
+            Unsplit(keepBottomPane: false);
+            return;
+        }
+
+        var clamped = EditorSplitLayout.ClampRatio(ratio ?? _splitRatio, _splitContainer.Bounds.Height);
+        var wasSplit = _isSplit;
+        var secondary = EnsureSecondaryEditor();
+
+        if (!wasSplit)
+        {
+            var initialOffset = FindScrollViewer(Editor)?.Offset ?? default;
+            CopyCaretAndSelection(Editor, secondary);
+            ApplyScrollOffset(secondary, initialOffset);
+
+            Editor.SetUseMarginScrollBar(false);
+            Editor.Classes.Remove("hasSplitHandle");
+            secondary.SetUseMarginScrollBar(true);
+            MarginBar.SetScrollEditor(secondary);
+
+            SplitHandle.IsVisible = false;
+            SplitDivider.IsVisible = true;
+            secondary.IsVisible = true;
+            _isSplit = true;
+        }
+
+        ApplySplitRatio(clamped);
+
+        if (!wasSplit)
+            SplitChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Removes the split view, optionally transferring the bottom pane's caret and scroll
+    /// position into the surviving single pane.</summary>
+    public void Unsplit(bool keepBottomPane = false)
+    {
+        if (!_isSplit)
+            return;
+
+        var restoreFocus = _secondaryEditor?.IsKeyboardFocusWithin == true || SplitDivider.IsFocused;
+        if (keepBottomPane && _secondaryEditor != null)
+        {
+            CopyCaretAndSelection(_secondaryEditor, Editor);
+            if (FindScrollViewer(_secondaryEditor) is { } sourceScroll)
+                ApplyScrollOffset(Editor, sourceScroll.Offset);
+        }
+
+        _secondaryEditor?.DismissCompletion();
+        _secondaryEditor?.IncrementalSearch.End(restoreStatus: true);
+
+        _isSplit = false;
+        SplitDivider.IsVisible = false;
+        if (_secondaryEditor != null)
+            _secondaryEditor.IsVisible = false;
+
+        _splitContainer.RowDefinitions[0].Height = GridLength.Star;
+        _splitContainer.RowDefinitions[1].Height = new GridLength(0);
+        _splitContainer.RowDefinitions[2].Height = new GridLength(0);
+
+        Editor.SetUseMarginScrollBar(true);
+        Editor.Classes.Add("hasSplitHandle");
+        MarginBar.SetScrollEditor(Editor);
+        SetActiveEditor(Editor);
+        SplitHandle.IsVisible = true;
+
+        SplitChanged?.Invoke(this, EventArgs.Empty);
+        if (restoreFocus)
+            Editor.TextArea.Focus();
+    }
+
+    private Border CreateSplitHandle(Localizer language)
+    {
+        var topBar = new Border { Height = 1, Margin = new Thickness(2, 2, 2, 1), Classes = { "editorSplitHandleGrip" } };
+        var bottomBar = new Border { Height = 1, Margin = new Thickness(2, 1, 2, 2), Classes = { "editorSplitHandleGrip" } };
+        var grip = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { topBar, bottomBar }
+        };
+        var handle = new Border
+        {
+            Name = "EditorSplitHandle",
+            Width = SplitHandleWidth,
+            Height = SplitHandleHeight,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Cursor = new Cursor(StandardCursorType.SizeNorthSouth),
+            Classes = { "editorSplitHandle" },
+            Child = grip
+        };
+        handle.Bind(ToolTip.TipProperty, LocExtension.Bind(language, "EditorSplitHandleTooltip"));
+        handle.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "EditorSplitHandleName"));
+
+        handle.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(handle).Properties.IsLeftButtonPressed)
+                return;
+            if (e.ClickCount == 2)
+            {
+                SetSplit(true, EditorSplitLayout.DefaultRatio);
+                e.Handled = true;
+                return;
+            }
+            _draggingHandle = true;
+            e.Pointer.Capture(handle);
+            e.Handled = true;
+        };
+        handle.PointerMoved += (_, e) =>
+        {
+            if (!_draggingHandle)
+                return;
+            var y = e.GetPosition(_splitContainer).Y;
+            var height = _splitContainer.Bounds.Height;
+            if (EditorSplitLayout.ComputeSplitRatio(y, height) is not null)
+            {
+                _splitDragPreview.Margin = new Thickness(0, Math.Clamp(y, 0, Math.Max(0, height - 2)), 0, 0);
+                _splitDragPreview.IsVisible = true;
+            }
+            else
+            {
+                _splitDragPreview.IsVisible = false;
+            }
+            e.Handled = true;
+        };
+        handle.PointerReleased += (_, e) =>
+        {
+            if (!_draggingHandle)
+                return;
+            _draggingHandle = false;
+            _splitDragPreview.IsVisible = false;
+            if (Equals(e.Pointer.Captured, handle))
+                e.Pointer.Capture(null);
+            var y = e.GetPosition(_splitContainer).Y;
+            if (EditorSplitLayout.ComputeSplitRatio(y, _splitContainer.Bounds.Height) is { } ratio)
+                SetSplit(true, ratio);
+            e.Handled = true;
+        };
+        handle.PointerCaptureLost += (_, _) =>
+        {
+            _draggingHandle = false;
+            _splitDragPreview.IsVisible = false;
+        };
+        return handle;
+    }
+
+    private Border CreateSplitDivider(Localizer language)
+    {
+        var divider = new Border
+        {
+            Name = "EditorSplitDivider",
+            Height = EditorSplitLayout.DividerHeight,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Cursor = new Cursor(StandardCursorType.SizeNorthSouth),
+            Focusable = true,
+            IsVisible = false,
+            Classes = { "editorSplitDivider" }
+        };
+        divider.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "EditorSplitDividerName"));
+
+        divider.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(divider).Properties.IsLeftButtonPressed)
+                return;
+            if (e.ClickCount == 2)
+            {
+                Unsplit(keepBottomPane: ReferenceEquals(_activeEditor, _secondaryEditor));
+                e.Handled = true;
+                return;
+            }
+            _draggingDivider = true;
+            divider.Classes.Add("dragging");
+            e.Pointer.Capture(divider);
+            e.Handled = true;
+        };
+        divider.PointerMoved += (_, e) =>
+        {
+            if (!_draggingDivider)
+                return;
+            var y = e.GetPosition(_splitContainer).Y;
+            if (EditorSplitLayout.ComputeSplitRatio(y, _splitContainer.Bounds.Height) is { } ratio)
+                ApplySplitRatio(ratio);
+            e.Handled = true;
+        };
+        divider.PointerReleased += (_, e) =>
+        {
+            if (!_draggingDivider)
+                return;
+            _draggingDivider = false;
+            divider.Classes.Remove("dragging");
+            if (Equals(e.Pointer.Captured, divider))
+                e.Pointer.Capture(null);
+            var y = e.GetPosition(_splitContainer).Y;
+            var height = _splitContainer.Bounds.Height;
+            if (EditorSplitLayout.ComputeSplitRatio(y, height) is { } ratio)
+                ApplySplitRatio(ratio);
+            else
+                Unsplit(keepBottomPane: EditorSplitLayout.ShouldKeepBottomPaneOnCollapse(y, height));
+            e.Handled = true;
+        };
+        divider.PointerCaptureLost += (_, _) =>
+        {
+            _draggingDivider = false;
+            divider.Classes.Remove("dragging");
+        };
+        divider.KeyDown += (_, e) =>
+        {
+            if (!_isSplit)
+                return;
+            if (e.Key == Key.Up)
+            {
+                ApplySplitRatio(EditorSplitLayout.AdjustRatio(_splitRatio, -EditorSplitLayout.KeyboardResizeStep, _splitContainer.Bounds.Height));
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Down)
+            {
+                ApplySplitRatio(EditorSplitLayout.AdjustRatio(_splitRatio, EditorSplitLayout.KeyboardResizeStep, _splitContainer.Bounds.Height));
+                e.Handled = true;
+            }
+        };
+        return divider;
+    }
+
+    private SqlEditor EnsureSecondaryEditor()
+    {
+        if (_secondaryEditor != null)
+            return _secondaryEditor;
+
+        var secondary = new SqlEditor(
+            _language,
+            _settings,
+            useMarginScrollBar: true,
+            changeBarTracker: Editor.ChangeBar.Tracker,
+            trackBookmarkLineChanges: false)
+        {
+            Name = "SecondarySqlEditor",
+            IsVisible = false,
+            Document = Editor.Document,
+            EngineMajorVersion = Editor.EngineMajorVersion,
+            BatchSeparator = Editor.BatchSeparator,
+            CompletionProvider = Editor.CompletionProvider,
+            CompletionPolicy = Editor.CompletionPolicy
+        };
+        secondary.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "SqlEditorSecondaryName"));
+        _syncingPanes = true;
+        try
+        {
+            secondary.ZoomPercent = Editor.ZoomPercent;
+            secondary.ApplyOptions(Editor.EditorOptions);
+        }
+        finally
+        {
+            _syncingPanes = false;
+        }
+        secondary.AddHandler(GotFocusEvent, (_, _) => SetActiveEditor(secondary), RoutingStrategies.Bubble, handledEventsToo: true);
+        secondary.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == SqlEditor.ZoomPercentProperty)
+                SyncZoom(secondary, Editor);
+        };
+        secondary.OptionsChanged += (_, options) => SyncOptions(secondary, Editor, options);
+
+        SetRow(secondary, 2);
+        _splitContainer.Children.Insert(2, secondary);
+        _editorPane.Children.Add(secondary.CompletionPopup.Popup);
+        _secondaryEditor = secondary;
+        SecondaryEditorCreated?.Invoke(this, secondary);
+        return secondary;
+    }
+
+    private void ApplySplitRatio(double ratio)
+    {
+        _splitRatio = EditorSplitLayout.ClampRatio(ratio, _splitContainer.Bounds.Height);
+        _splitContainer.RowDefinitions[0].Height = new GridLength(_splitRatio, GridUnitType.Star);
+        _splitContainer.RowDefinitions[1].Height = new GridLength(EditorSplitLayout.DividerHeight);
+        _splitContainer.RowDefinitions[2].Height = new GridLength(1.0 - _splitRatio, GridUnitType.Star);
+    }
+
+    private void SetActiveEditor(SqlEditor editor)
+    {
+        if (ReferenceEquals(_activeEditor, editor))
+            return;
+        _activeEditor = editor;
+        MarginBar.SetActiveEditor(editor);
+        ActiveEditorChanged?.Invoke(this, editor);
+    }
+
+    private void SyncZoom(SqlEditor source, SqlEditor? target)
+    {
+        if (_syncingPanes || target == null || target.ZoomPercent == source.ZoomPercent)
+            return;
+        _syncingPanes = true;
+        try
+        {
+            target.ZoomPercent = source.ZoomPercent;
+        }
+        finally
+        {
+            _syncingPanes = false;
+        }
+    }
+
+    private void SyncOptions(SqlEditor source, SqlEditor? target, EditorOptions options)
+    {
+        if (_syncingPanes || target == null || target.EditorOptions == options)
+            return;
+        _syncingPanes = true;
+        try
+        {
+            target.ApplyOptions(options);
+        }
+        finally
+        {
+            _syncingPanes = false;
+        }
+    }
+
+    private static ScrollViewer? FindScrollViewer(SqlEditor editor) =>
+        editor.GetVisualDescendants().OfType<ScrollViewer>()
+            .FirstOrDefault(sv => sv.Name == "PART_ScrollViewer");
+
+    private static void ApplyScrollOffset(SqlEditor target, Vector offset)
+    {
+        if (FindScrollViewer(target) is { } existing)
+        {
+            existing.Offset = offset;
+            return;
+        }
+
+        void OnApplied(object? sender, TemplateAppliedEventArgs args)
+        {
+            target.TemplateApplied -= OnApplied;
+            if (args.NameScope.Find<ScrollViewer>("PART_ScrollViewer") is { } viewer)
+                Dispatcher.UIThread.Post(() => viewer.Offset = offset, DispatcherPriority.Loaded);
+        }
+
+        target.TemplateApplied += OnApplied;
+    }
+
+    private static void CopyCaretAndSelection(SqlEditor source, SqlEditor target)
+    {
+        if (target.Document is not { } document)
+            return;
+        var clampedCaret = Math.Clamp(source.CaretOffset, 0, document.TextLength);
+        target.CaretOffset = clampedCaret;
+        if (source.TextArea.Selection.IsEmpty)
+        {
+            target.TextArea.ClearSelection();
+            return;
+        }
+
+        if (source.TextArea.Selection is RectangleSelection rect)
+        {
+            target.TextArea.Selection = new RectangleSelection(target.TextArea, rect.StartPosition, rect.EndPosition);
+            return;
+        }
+
+        var start = Math.Clamp(document.GetOffset(source.TextArea.Selection.StartPosition.Location), 0, document.TextLength);
+        var end = Math.Clamp(document.GetOffset(source.TextArea.Selection.EndPosition.Location), 0, document.TextLength);
+        target.TextArea.Selection = Selection.Create(target.TextArea, start, end);
+    }
 
     public bool ResultsVisible
     {

@@ -349,7 +349,7 @@ public sealed class MainWindow : Window
         var toolbar = new ShellToolbar(language, Commands, settings, KeyMap);
         toolbar.ActiveEditor = () => activeDocument switch
         {
-            Document { Content: QueryDocumentView view } => view.Editor,
+            Document { Content: QueryDocumentView view } => view.ActiveEditor,
             Document { Content: SqlEditor editor } => editor,
             _ => null
         };
@@ -370,7 +370,7 @@ public sealed class MainWindow : Window
         var databaseSelector = new AvailableDatabasesSelector(language);
         databaseSelector.ReturnFocusToEditor = () =>
         {
-            if (activeDocument is Document { Content: QueryDocumentView { Editor: var sqlEditor } })
+            if (activeDocument is Document { Content: QueryDocumentView { ActiveEditor: var sqlEditor } })
                 sqlEditor.TextArea.Focus();
         };
         var sqlEditorBar = new SqlEditorToolbar(
@@ -580,7 +580,7 @@ public sealed class MainWindow : Window
                     return null;
                 var editor = doc.Content switch
                 {
-                    QueryDocumentView view => view.Editor,
+                    QueryDocumentView view => view.ActiveEditor,
                     SqlEditor textEditor => textEditor,
                     _ => null
                 };
@@ -666,7 +666,7 @@ public sealed class MainWindow : Window
                 factory.SetActiveDockable(targetDoc);
                 var editor = targetDoc.Content switch
                 {
-                    QueryDocumentView view => view.Editor,
+                    QueryDocumentView view => view.ActiveEditor,
                     SqlEditor textEditor => textEditor,
                     _ => null
                 };
@@ -831,27 +831,33 @@ public sealed class MainWindow : Window
             {
                 queryDoc.LoadScript(initialText);
             }
-            editor.AttachBookmarks(Bookmarks, () => GetBookmarkDocumentKey(query));
-            editor.IncrementalSearch.Attach(Status, SearchState);
-            editor.IncrementalSearch.Ended += (_, _) => RecordEditorLocation(query, editor);
-            editor.TextArea.Caret.PositionChanged += (_, _) =>
-            {
-                if (Bookmarks.HasDocumentBookmarks(GetBookmarkDocumentKey(query)))
-                    Commands.Refresh();
-                RecordEditorLocation(query, editor);
-            };
-            editor.KeyDown += async (_, args) =>
-            {
-                if (args.Key != Key.F1 || args.KeyModifiers != KeyModifiers.None
-                    || editor.SelectedText.Trim() is not { Length: > 0 and <= 128 } keyword
-                    || keyword.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_'))
-                    return;
-
-                args.Handled = true;
-                var search = Uri.EscapeDataString($"Transact-SQL {keyword}");
-                await Launcher.LaunchUriAsync(new Uri($"https://learn.microsoft.com/search/?terms={search}"));
-            };
+            WireQueryEditor(query, editor);
+            view.SecondaryEditorCreated += (_, secondary) => WireQueryEditor(query, secondary);
             editor.Loaded += FocusEditor;
+
+            void WireQueryEditor(Document targetTab, SqlEditor targetEditor)
+            {
+                targetEditor.AttachBookmarks(Bookmarks, () => GetBookmarkDocumentKey(targetTab));
+                targetEditor.IncrementalSearch.Attach(Status, SearchState);
+                targetEditor.IncrementalSearch.Ended += (_, _) => RecordEditorLocation(targetTab, targetEditor);
+                targetEditor.TextArea.Caret.PositionChanged += (_, _) =>
+                {
+                    if (Bookmarks.HasDocumentBookmarks(GetBookmarkDocumentKey(targetTab)))
+                        Commands.Refresh();
+                    RecordEditorLocation(targetTab, targetEditor);
+                };
+                targetEditor.KeyDown += async (_, args) =>
+                {
+                    if (args.Key != Key.F1 || args.KeyModifiers != KeyModifiers.None
+                        || targetEditor.SelectedText.Trim() is not { Length: > 0 and <= 128 } keyword
+                        || keyword.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_'))
+                        return;
+
+                    args.Handled = true;
+                    var search = Uri.EscapeDataString($"Transact-SQL {keyword}");
+                    await Launcher.LaunchUriAsync(new Uri($"https://learn.microsoft.com/search/?terms={search}"));
+                };
+            }
             if (factory.InsertNewTabsToRight)
                 factory.AddDockable(documents!, query);
             else
@@ -977,7 +983,7 @@ public sealed class MainWindow : Window
             if (previousDocument != null && documents.VisibleDockables?.Contains(previousDocument) == true)
             {
                 factory.SetActiveDockable(previousDocument);
-                if (previousDocument.Content is QueryDocumentView { Editor: var prevSql })
+                if (previousDocument.Content is QueryDocumentView { ActiveEditor: var prevSql })
                     prevSql.TextArea.Focus();
                 else if (previousDocument.Content is AvaloniaEdit.TextEditor prevEditor)
                     prevEditor.TextArea.Focus();
@@ -1418,7 +1424,7 @@ public sealed class MainWindow : Window
                 if (existing != null)
                 {
                     factory.SetActiveDockable(existing);
-                    if (existing.Content is QueryDocumentView { Editor: var existingSql })
+                    if (existing.Content is QueryDocumentView { ActiveEditor: var existingSql })
                         existingSql.TextArea.Focus();
                     else if (existing.Content is AvaloniaEdit.TextEditor existingText)
                         existingText.TextArea.Focus();
@@ -1574,7 +1580,7 @@ public sealed class MainWindow : Window
             var current = Array.IndexOf(openDocs, documents.ActiveDockable as Document);
             var next = current < 0 ? 0 : (current + delta + openDocs.Length) % openDocs.Length;
             factory.SetActiveDockable(openDocs[next]);
-            if (openDocs[next].Content is QueryDocumentView { Editor: var nextEditor })
+            if (openDocs[next].Content is QueryDocumentView { ActiveEditor: var nextEditor })
                 nextEditor.TextArea.Focus();
             else if (openDocs[next].Content is AvaloniaEdit.TextEditor plainEditor)
                 plainEditor.TextArea.Focus();
@@ -1817,7 +1823,7 @@ public sealed class MainWindow : Window
 
         SqlEditor? GetDocumentEditor(AvaloniaObject? doc) => doc switch
         {
-            Document { Content: QueryDocumentView view } => view.Editor,
+            Document { Content: QueryDocumentView view } => view.ActiveEditor,
             Document { Content: SqlEditor textEditor } => textEditor,
             _ => null
         };
@@ -1852,8 +1858,17 @@ public sealed class MainWindow : Window
 
         void EndActiveIncrementalSearch()
         {
-            if (GetDocumentEditor(activeDocument) is { IncrementalSearch.IsActive: true } activeEditor)
+            if (activeDocument is Document { Content: QueryDocumentView queryView })
+            {
+                if (queryView.Editor.IncrementalSearch.IsActive)
+                    queryView.Editor.IncrementalSearch.End(restoreStatus: true);
+                if (queryView.SecondaryEditor is { IncrementalSearch.IsActive: true } secondary)
+                    secondary.IncrementalSearch.End(restoreStatus: true);
+            }
+            else if (GetDocumentEditor(activeDocument) is { IncrementalSearch.IsActive: true } activeEditor)
+            {
                 activeEditor.IncrementalSearch.End(restoreStatus: true);
+            }
         }
 
         void UpdateTitle()

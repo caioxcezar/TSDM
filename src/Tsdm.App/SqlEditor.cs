@@ -31,7 +31,7 @@ internal sealed class SqlEditor : TextEditor
 
     private readonly Localizer _language;
     private readonly SettingsStore? _settings;
-    private readonly ScrollBarVisibility _unwrappedScrollBarVisibility;
+    private ScrollBarVisibility _unwrappedScrollBarVisibility;
     private readonly SqlHighlightingColorizer _colorizer;
     private readonly SqlDelimiterHighlight _delimiterHighlight;
     private readonly CompletionListPopup _completionPopup;
@@ -48,7 +48,8 @@ internal sealed class SqlEditor : TextEditor
 
     protected override Type StyleKeyOverride => typeof(TextEditor);
 
-    public SqlEditor(Localizer language, SettingsStore? settings = null, bool useMarginScrollBar = false)
+    public SqlEditor(Localizer language, SettingsStore? settings = null, bool useMarginScrollBar = false,
+        ChangeBarTracker? changeBarTracker = null, bool trackBookmarkLineChanges = true)
     {
         _language = language;
         _settings = settings ?? (Application.Current as DesktopApp)?.Settings;
@@ -57,12 +58,12 @@ internal sealed class SqlEditor : TextEditor
         SetValue(MainWindow.IsTextEditorProperty, true);
         SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.TextEditor);
         Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "SqlEditorName"));
-        IndicatorMargin = new BookmarkIndicatorMargin(IndicatorMarginWidth);
+        IndicatorMargin = new BookmarkIndicatorMargin(IndicatorMarginWidth, trackBookmarkLineChanges);
         IndicatorMargin.Bind(BookmarkIndicatorMargin.BookmarkBrushProperty, IndicatorMargin.GetResourceObservable("BookmarkBrush"));
         IndicatorMargin.Bind(BookmarkIndicatorMargin.BookmarkBorderBrushProperty, IndicatorMargin.GetResourceObservable("BookmarkBorderBrush"));
         IndicatorMargin.Bind(BookmarkIndicatorMargin.BookmarkDisabledBrushProperty, IndicatorMargin.GetResourceObservable("BookmarkDisabledBrush"));
         OutliningMargin = new EditorStripMargin("OutliningMargin", OutliningMarginWidth);
-        ChangeBar = new ChangeBarMargin();
+        ChangeBar = new ChangeBarMargin(changeBarTracker);
         ChangeBar.Bind(ChangeBarMargin.UnsavedBrushProperty, ChangeBar.GetResourceObservable("ChangeBarUnsavedBrush"));
         ChangeBar.Bind(ChangeBarMargin.SavedBrushProperty, ChangeBar.GetResourceObservable("ChangeBarSavedBrush"));
         TextArea.TextView.Bind(TextView.CurrentLineBackgroundProperty, this.GetResourceObservable("EditorCurrentLineBrush"));
@@ -115,6 +116,18 @@ internal sealed class SqlEditor : TextEditor
     internal void AttachBookmarks(BookmarkStore? store, Func<string?>? documentKeyProvider) =>
         IndicatorMargin.Attach(store, documentKeyProvider);
     public EditorOptions EditorOptions { get; private set; } = EditorOptions.Default;
+
+    /// <summary>Raised when <see cref="EditorOptions"/> changes on this editor.</summary>
+    internal event EventHandler<EditorOptions>? OptionsChanged;
+
+    /// <summary>Switches whether this editor delegates its horizontal scrollbar to <see cref="EditorMarginBar"/>.</summary>
+    internal void SetUseMarginScrollBar(bool useMarginScrollBar)
+    {
+        _unwrappedScrollBarVisibility = useMarginScrollBar ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
+        HorizontalScrollBarVisibility = WordWrap
+            ? ScrollBarVisibility.Disabled
+            : _unwrappedScrollBarVisibility;
+    }
 
     /// <summary>Per-editor zoom percentage in <c>20..400</c> (QE-002 §4.1, default <c>100</c>).</summary>
     public int ZoomPercent
@@ -210,6 +223,7 @@ internal sealed class SqlEditor : TextEditor
             _applyingOptions = false;
         }
         ArrangeMargins();
+        OptionsChanged?.Invoke(this, normalized);
     }
 
     /// <summary>QE-002 §7 View: toggles soft wrapping at the pane width and hides the horizontal scrollbar when on.</summary>
@@ -316,12 +330,16 @@ internal sealed class SqlEditor : TextEditor
 
     /// <summary>Registers the Edit menu commands: clipboard and selection on the editor's focus
     /// scope, Undo and Redo on the document so they follow the document wherever focus is.</summary>
-    internal void RegisterCommands(CommandScope focus, CommandScope document, Action refresh)
+    internal void RegisterCommands(CommandScope focus, CommandScope document, Action refresh,
+        bool registerDocumentCommands = true)
     {
         SetValue(MainWindow.CommandScopeProperty, focus);
-        // SH-003 §5 controls 8 and 9: the toolbar drop-downs pass the number of steps.
-        document.RegisterParameterized("Undo", steps => Repeat(steps, Undo), _ => CanUndo);
-        document.RegisterParameterized("Redo", steps => Repeat(steps, Redo), _ => CanRedo);
+        if (registerDocumentCommands)
+        {
+            // SH-003 §5 controls 8 and 9: the toolbar drop-downs pass the number of steps.
+            document.RegisterParameterized("Undo", steps => Repeat(steps, Undo), _ => CanUndo);
+            document.RegisterParameterized("Redo", steps => Repeat(steps, Redo), _ => CanRedo);
+        }
         focus.Register("Cut", Cut, () => CanCut);
         focus.Register("Copy", Copy, () => CanCopy);
         focus.Register("Paste", Paste, () => CanPaste);
@@ -529,7 +547,10 @@ internal sealed class SqlEditor : TextEditor
         if (change.Property == ShowLineNumbersProperty)
         {
             if (!_applyingOptions)
+            {
                 EditorOptions = EditorOptions.Normalize(EditorOptions with { LineNumbers = ShowLineNumbers });
+                OptionsChanged?.Invoke(this, EditorOptions);
+            }
             Dispatcher.UIThread.Post(ArrangeMargins, DispatcherPriority.Send);
         }
         else if (change.Property == WordWrapProperty)
@@ -538,7 +559,10 @@ internal sealed class SqlEditor : TextEditor
                 ? ScrollBarVisibility.Disabled
                 : _unwrappedScrollBarVisibility;
             if (!_applyingOptions)
+            {
                 EditorOptions = EditorOptions.Normalize(EditorOptions with { WordWrap = WordWrap });
+                OptionsChanged?.Invoke(this, EditorOptions);
+            }
         }
         else if (change.Property == ZoomPercentProperty)
         {
