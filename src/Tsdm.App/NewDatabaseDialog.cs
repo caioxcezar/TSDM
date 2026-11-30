@@ -34,7 +34,7 @@ internal static class NewDatabaseDialog
         Action<string>? onCreated = null)
     {
         var model = new NewDatabaseModel();
-        var generalPage = new NewDatabaseGeneralPage(language, model);
+        var generalPage = new NewDatabaseGeneralPage(language, model, server);
 
         var workflow = new TaskDialogWorkflow<INewDatabaseSession>(
             open: openSession,
@@ -81,13 +81,15 @@ internal static class NewDatabaseDialog
                 HelpUri: CreateDatabaseHelpUri)
         };
 
-        return new TaskDialogWindow<INewDatabaseSession>(
+        var window = new TaskDialogWindow<INewDatabaseSession>(
             title: language["NewDatabaseTitle"],
             server: server,
             login: login,
             pages: pages,
             workflow: workflow,
             helpUri: CreateDatabaseHelpUri);
+        generalPage.RunPageAction = window.RunPageActionAsync;
+        return window;
     }
 
     private static Control CreatePlaceholderPage(Localizer language, string resourceKey)
@@ -124,6 +126,7 @@ internal sealed class NewDatabaseGeneralPage : Grid
 
     private readonly Localizer _language;
     private readonly NewDatabaseModel _model;
+    private readonly string _server;
     private readonly TextBox _nameBox;
     private readonly TextBox _ownerBox;
     private readonly ListBox _filesList;
@@ -131,10 +134,11 @@ internal sealed class NewDatabaseGeneralPage : Grid
     private readonly Button _removeButton;
     private NewDatabaseValidationError? _lastValidationError;
 
-    public NewDatabaseGeneralPage(Localizer language, NewDatabaseModel model)
+    public NewDatabaseGeneralPage(Localizer language, NewDatabaseModel model, string server)
     {
         _language = language;
         _model = model;
+        _server = server;
         Name = "NewDatabaseGeneralPage";
         RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto");
         RowSpacing = 8;
@@ -289,6 +293,9 @@ internal sealed class NewDatabaseGeneralPage : Grid
     }
 
     public NewDatabaseModel Model => _model;
+
+    /// <summary>Runs a command on the task dialog's session; set by the hosting window.</summary>
+    public Func<Func<INewDatabaseSession, CancellationToken, Task>, Task>? RunPageAction { get; set; }
 
     public void FocusDatabaseName()
     {
@@ -481,6 +488,21 @@ internal sealed class NewDatabaseGeneralPage : Grid
             row.Path = pathBox.Text ?? string.Empty;
         };
         pathBox.GotFocus += (_, _) => _model.SelectedFile = row;
+        var browsePath = new Button
+        {
+            Name = "FilePathBrowse",
+            Padding = new Thickness(6, 0),
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        browsePath.Bind(ContentControl.ContentProperty, LocExtension.Bind(_language, "NewDatabaseBrowsePath"));
+        browsePath.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "NewDatabaseBrowsePathName"));
+        browsePath.Click += async (_, _) =>
+        {
+            _model.SelectedFile = row;
+            await BrowsePathAsync(row);
+        };
+        var pathCell = new DockPanel { Children = { browsePath, pathBox } };
+        DockPanel.SetDock(browsePath, Avalonia.Controls.Dock.Right);
 
         // 6: File Name
         var fileNameBox = new TextBox
@@ -533,10 +555,25 @@ internal sealed class NewDatabaseGeneralPage : Grid
         AddToGrid(grid, filegroupCombo, 0, 2);
         AddToGrid(grid, sizeBox, 0, 3);
         AddToGrid(grid, autogrowthText, 0, 4);
-        AddToGrid(grid, pathBox, 0, 5);
+        AddToGrid(grid, pathCell, 0, 5);
         AddToGrid(grid, fileNameBox, 0, 6);
 
         return grid;
+    }
+
+    /// <summary>Opens the server folder picker (DLG-005 §7.7) and writes a confirmed folder back to the row.</summary>
+    private async Task BrowsePathAsync(DatabaseFileRow row)
+    {
+        if (RunPageAction is not { } run || TopLevel.GetTopLevel(this) is not Window owner)
+            return;
+
+        var location = _model.BrowseLocation(row);
+        await run(async (session, cancellationToken) =>
+        {
+            var picker = new ServerPathPicker(_language, _server, location, session.ListDirectoryAsync);
+            if (await picker.PickAsync(owner, cancellationToken) is { } path)
+                row.Path = path;
+        });
     }
 
     private string FormatFileType(DatabaseFileType fileType) => fileType switch
