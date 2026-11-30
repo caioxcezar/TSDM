@@ -96,6 +96,7 @@ internal sealed class SqlEditor : TextEditor
         AddHandler(PointerWheelChangedEvent, HandlePointerWheelChanged, RoutingStrategies.Tunnel);
         RemoveConflictingKeyBindings();
         EditorRectangularSelection.InstallClipboardHandlers(this);
+        IncrementalSearch = new EditorIncrementalSearch(this);
 
         ApplyOptions(EditorOptions.FromSettings(_settings));
         RefreshTypography();
@@ -109,6 +110,7 @@ internal sealed class SqlEditor : TextEditor
     public BookmarkIndicatorMargin IndicatorMargin { get; }
     public ChangeBarMargin ChangeBar { get; }
     public EditorStripMargin OutliningMargin { get; }
+    internal EditorIncrementalSearch IncrementalSearch { get; }
 
     internal void AttachBookmarks(BookmarkStore? store, Func<string?>? documentKeyProvider) =>
         IndicatorMargin.Attach(store, documentKeyProvider);
@@ -229,16 +231,21 @@ internal sealed class SqlEditor : TextEditor
 
     /// <summary>QE-002 §7 Navigation: moves the caret to the start of the 1-based <paramref name="lineNumber"/>
     /// and scrolls it into view.</summary>
-    public void GoToLine(int lineNumber)
+    public void GoToLine(int lineNumber) => GoToLocation(lineNumber, columnNumber: 1);
+
+    /// <summary>QE-002 §7 Navigation: moves the caret to a 1-based line and column, clamping to document bounds,
+    /// clears selection, scrolls into view, and focuses the editor.</summary>
+    public void GoToLocation(int lineNumber, int columnNumber = 1)
     {
         if (Document is not { LineCount: > 0 } document)
             return;
 
-        var target = Math.Clamp(lineNumber, 1, document.LineCount);
-        var line = document.GetLineByNumber(target);
+        var targetLine = Math.Clamp(lineNumber, 1, document.LineCount);
+        var line = document.GetLineByNumber(targetLine);
+        var targetColumn = Math.Clamp(columnNumber, 1, line.Length + 1);
         TextArea.ClearSelection();
-        CaretOffset = line.Offset;
-        ScrollToLine(target);
+        CaretOffset = line.Offset + targetColumn - 1;
+        ScrollToLine(targetLine);
         TextArea.Caret.BringCaretToView();
         TextArea.Focus();
     }
@@ -344,6 +351,8 @@ internal sealed class SqlEditor : TextEditor
         focus.Register("WordWrap", ToggleWordWrap, () => Document != null);
         focus.Register("ViewWhitespace", ToggleWhitespace, () => Document != null);
         focus.RegisterParameterized("GoToLine", ExecuteGoToLine, _ => Document != null);
+        focus.Register("IncrementalSearch", () => IncrementalSearch.StartOrFindNext(IncrementalSearchDirection.Forward), () => Document != null);
+        focus.Register("ReverseIncrementalSearch", () => IncrementalSearch.StartOrFindNext(IncrementalSearchDirection.Reverse), () => Document != null);
         TextArea.SelectionChanged += (_, _) => refresh();
         TextChanged += (_, _) => refresh();
         DocumentChanged += (_, _) => refresh();
@@ -1037,6 +1046,9 @@ internal sealed class SqlEditor : TextEditor
     private void HandleEditorKeyDown(object? sender, KeyEventArgs e)
     {
         if (TryHandleCompletionKeyDown(e))
+            return;
+
+        if (IncrementalSearch.TryHandleKeyDown(e))
             return;
 
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.G && Document != null)

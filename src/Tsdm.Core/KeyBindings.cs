@@ -837,6 +837,10 @@ public static class DefaultKeyBindings
         Bind("PreviousBookmarkInFolder", "Ctrl+Shift+K, Ctrl+Shift+P", KeyBindingScopes.Global);
         Bind("ClearBookmarks", "Ctrl+K, Ctrl+L", KeyBindingScopes.TextEditor);
 
+        // SH-007 §7.8 Search (S)
+        Bind("IncrementalSearch", "Ctrl+I", KeyBindingScopes.TextEditor);
+        Bind("ReverseIncrementalSearch", "Ctrl+Shift+I", KeyBindingScopes.TextEditor);
+
         // SH-007 §7.9 Trees (Object Explorer and others) (M) + §10 Linux numeric keypad adaptation
         Bind("TreeExpandNode", "Right", KeyBindingScopes.ObjectExplorer);
         Bind("TreeExpandNode", "Add", KeyBindingScopes.ObjectExplorer);
