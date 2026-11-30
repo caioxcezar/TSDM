@@ -159,6 +159,115 @@ public class BookmarksTests
     }
 
     [AvaloniaFact]
+    public void QE002_Bookmarks_ClosingUnsavedDocumentClearsBookmarksAndWrapsInRemainingDocument()
+    {
+        var window = CreateWindow();
+        try
+        {
+            var dockControl = window.GetVisualDescendants().OfType<Dock.Avalonia.Controls.DockControl>().Single();
+            var factory = (ShellDockFactory)dockControl.Factory!;
+            var root = (Dock.Model.Controls.IRootDock)dockControl.Layout!;
+
+            window.Commands["NewQuery"].Execute(null);
+            Flush(window);
+            var firstTab = factory.GetOpenDocuments(root).First();
+            var firstQuery = firstTab.GetValue(QueryDocument.StateProperty)!;
+            firstQuery.LoadScript("SELECT 1;\nSELECT 2;\nSELECT 3;");
+            var firstEditor = ((QueryDocumentView)firstTab.Content!).Editor;
+            Flush(window);
+
+            Assert.True(firstEditor.IndicatorMargin.IsSubscribedToStore);
+            ToggleBookmarkOnLine(window, firstEditor, 2);
+
+            window.Commands["NewQuery"].Execute(null);
+            Flush(window);
+            var secondTab = factory.GetOpenDocuments(root).Single(d => d != firstTab);
+            var secondQuery = secondTab.GetValue(QueryDocument.StateProperty)!;
+            secondQuery.LoadScript("SELECT 10;\nSELECT 20;\nSELECT 30;\nSELECT 40;");
+            var secondEditor = ((QueryDocumentView)secondTab.Content!).Editor;
+            Flush(window);
+
+            ToggleBookmarkOnLine(window, secondEditor, 1);
+            ToggleBookmarkOnLine(window, secondEditor, 4);
+            Assert.Equal(3, window.Bookmarks.Bookmarks.Count);
+
+            // Close the first unsaved bookmarked document; its bookmarks are cleared and margin unsubscribes.
+            factory.CloseDockable(firstTab);
+            Flush(window);
+
+            Assert.False(firstEditor.IndicatorMargin.IsSubscribedToStore);
+            Assert.True(secondEditor.IndicatorMargin.IsSubscribedToStore);
+            Assert.Equal(2, window.Bookmarks.Bookmarks.Count);
+
+            // Wrap-around Next / Previous in the remaining open document does not stall.
+            secondEditor.GoToLine(4);
+            Flush(window);
+            window.Commands["NextBookmark"].Execute(null);
+            Flush(window);
+            Assert.Equal(1, secondEditor.TextArea.Caret.Line);
+
+            window.Commands["PreviousBookmark"].Execute(null);
+            Flush(window);
+            Assert.Equal(4, secondEditor.TextArea.Caret.Line);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task QE002_Bookmarks_SkipsDeletedClosedFileAndWrapsInOpenDocument()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("tsdm-bookmarks-missing-");
+        var sqlPath = Path.Combine(tempDir.FullName, "deleted.sql");
+        await File.WriteAllTextAsync(sqlPath, "SELECT 1;\nSELECT 2;");
+
+        var window = CreateWindow();
+        try
+        {
+            var storageFile = await window.StorageProvider.TryGetFileFromPathAsync(sqlPath);
+            Assert.NotNull(storageFile);
+            window.PickOpenFiles = _ => Task.FromResult<IReadOnlyList<IStorageFile>>([storageFile!]);
+            window.Commands["OpenFileDisconnected"].Execute(null);
+            await WaitUntilAsync(window, () => window.GetVisualDescendants().OfType<QueryDocumentView>().Any());
+
+            var fileEditor = window.GetVisualDescendants().OfType<QueryDocumentView>().Single().Editor;
+            ToggleBookmarkOnLine(window, fileEditor, 2);
+
+            var openEditor = OpenQueryEditor(window, "SELECT 10;\nSELECT 20;\nSELECT 30;");
+            ToggleBookmarkOnLine(window, openEditor, 1);
+            ToggleBookmarkOnLine(window, openEditor, 3);
+
+            var dockControl = window.GetVisualDescendants().OfType<Dock.Avalonia.Controls.DockControl>().Single();
+            var factory = (ShellDockFactory)dockControl.Factory!;
+            var fileTab = factory.GetOpenDocuments((Dock.Model.Controls.IRootDock)dockControl.Layout!)
+                .Single(d => string.Equals(d.GetValue(MainWindow.CanonicalPathProperty), CanonicalFilePath.Resolve(sqlPath), StringComparison.Ordinal));
+            factory.CloseDockable(fileTab);
+            Flush(window);
+
+            // Delete the closed file on disk so its bookmark becomes unreachable.
+            File.Delete(sqlPath);
+
+            openEditor.GoToLine(3);
+            Flush(window);
+            window.Commands["NextBookmark"].Execute(null);
+            Flush(window);
+            Assert.Equal(1, openEditor.TextArea.Caret.Line);
+
+            window.Commands["PreviousBookmark"].Execute(null);
+            Flush(window);
+            Assert.Equal(3, openEditor.TextArea.Caret.Line);
+        }
+        finally
+        {
+            window.Close();
+            if (tempDir.Exists)
+                tempDir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
     public void QE002_Bookmarks_ClearRequiresConfirmationAndClearsActiveDocumentOnly()
     {
         var window = CreateWindow();

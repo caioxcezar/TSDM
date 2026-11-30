@@ -616,11 +616,16 @@ public sealed class MainWindow : Window
                 if (folderOnly && folderId == null)
                     return;
 
+                var openKeys = new HashSet<string>(openOrder, StringComparer.Ordinal);
                 var target = forward
-                    ? Bookmarks.FindNext(activeInfo?.Key, activeInfo?.Line ?? 0, openOrder, folderId, documentOnly)
-                    : Bookmarks.FindPrevious(activeInfo?.Key, activeInfo?.Line ?? 0, openOrder, folderId, documentOnly);
+                    ? Bookmarks.FindNext(activeInfo?.Key, activeInfo?.Line ?? 0, openOrder, folderId, documentOnly, canNavigate: IsBookmarkReachable)
+                    : Bookmarks.FindPrevious(activeInfo?.Key, activeInfo?.Line ?? 0, openOrder, folderId, documentOnly, canNavigate: IsBookmarkReachable);
                 if (target != null)
                     await NavigateToBookmarkAsync(target);
+
+                bool IsBookmarkReachable(BookmarkEntry entry) =>
+                    openKeys.Contains(entry.DocumentKey) ||
+                    (!string.IsNullOrWhiteSpace(entry.FilePath) && File.Exists(entry.FilePath));
             }
 
             async Task NavigateToBookmarkAsync(BookmarkEntry entry)

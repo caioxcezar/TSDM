@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
@@ -35,6 +36,7 @@ internal sealed class BookmarkIndicatorMargin : AbstractMargin
 
     private BookmarkStore? _store;
     private Func<string?>? _documentKeyProvider;
+    private bool _subscribed;
 
     static BookmarkIndicatorMargin() =>
         AffectsRender<BookmarkIndicatorMargin>(BookmarkBrushProperty, BookmarkBorderBrushProperty, BookmarkDisabledBrushProperty);
@@ -63,14 +65,15 @@ internal sealed class BookmarkIndicatorMargin : AbstractMargin
         set => SetValue(BookmarkDisabledBrushProperty, value);
     }
 
+    internal bool IsSubscribedToStore => _subscribed;
+
     internal void Attach(BookmarkStore? store, Func<string?>? documentKeyProvider)
     {
-        if (_store != null)
-            _store.Changed -= StoreChanged;
+        UnsubscribeFromStore();
         _store = store;
         _documentKeyProvider = documentKeyProvider;
-        if (_store != null)
-            _store.Changed += StoreChanged;
+        if (this.IsAttachedToVisualTree())
+            SubscribeToStore();
         InvalidateVisual();
     }
 
@@ -78,6 +81,37 @@ internal sealed class BookmarkIndicatorMargin : AbstractMargin
     {
         var key = _documentKeyProvider?.Invoke();
         return _store?.FindBookmarkAt(key, lineNumber);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        SubscribeToStore();
+        InvalidateVisual();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        UnsubscribeFromStore();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void SubscribeToStore()
+    {
+        if (_store != null && !_subscribed)
+        {
+            _store.Changed += StoreChanged;
+            _subscribed = true;
+        }
+    }
+
+    private void UnsubscribeFromStore()
+    {
+        if (_store != null && _subscribed)
+        {
+            _store.Changed -= StoreChanged;
+            _subscribed = false;
+        }
     }
 
     protected override Size MeasureOverride(Size availableSize) => new(Width, 0);

@@ -89,6 +89,24 @@ public class BookmarkStoreTests
     }
 
     [Fact]
+    public void FindNextAndPrevious_SkipsUnreachableBookmarksAndWraps()
+    {
+        var store = new BookmarkStore();
+        store.Toggle("docOpen", "Open.sql", null, 2);
+        store.Toggle("docOpen", "Open.sql", null, 8);
+        store.Toggle("docGone", "Gone.sql", "/tmp/does-not-exist.sql", 4);
+
+        string[] openOrder = ["docOpen"];
+        bool IsReachable(BookmarkEntry entry) => entry.DocumentKey == "docOpen";
+
+        var nextWrap = store.FindNext("docOpen", 8, openOrder, canNavigate: IsReachable);
+        Assert.Equal(("docOpen", 2), (nextWrap?.DocumentKey, nextWrap?.LineNumber));
+
+        var prevWrap = store.FindPrevious("docOpen", 2, openOrder, canNavigate: IsReachable);
+        Assert.Equal(("docOpen", 8), (prevWrap?.DocumentKey, prevWrap?.LineNumber));
+    }
+
+    [Fact]
     public void ToggleAllEnabled_DisablesWhenAnyEnabledAndEnablesWhenAllDisabled()
     {
         var store = new BookmarkStore();
@@ -110,6 +128,12 @@ public class BookmarkStoreTests
         var store = new BookmarkStore();
         var root = store.CreateFolder();
         var child = store.CreateFolder(parentFolderId: root.Id);
+        var custom = store.CreateFolder(nameFactory: n => $"Custom{n}");
+        Assert.Equal("Folder1", root.Name);
+        Assert.Equal("Folder2", child.Name);
+        Assert.Equal("Custom3", custom.Name);
+        Assert.True(store.DeleteFolder(custom.Id));
+
         store.Toggle("doc1", "A.sql", null, 5);
         var bookmark = store.Bookmarks[0];
         store.MoveBookmarkToFolder(bookmark.Id, child.Id);

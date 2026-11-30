@@ -155,9 +155,16 @@ public sealed class BookmarkStore
         Func<int, string>? nameFactory = null)
     {
         var targetParent = parentFolderId is { } id && _folders.Any(f => f.Id == id) ? parentFolderId : null;
-        var resolvedName = string.IsNullOrWhiteSpace(name)
-            ? (nameFactory?.Invoke(_nextFolderNumber++) ?? $"Folder{_nextFolderNumber - 1}")
-            : name.Trim();
+        string resolvedName;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            var number = _nextFolderNumber++;
+            resolvedName = nameFactory?.Invoke(number) ?? $"Folder{number}";
+        }
+        else
+        {
+            resolvedName = name.Trim();
+        }
         var folder = new BookmarkFolder(Guid.NewGuid(), resolvedName, targetParent);
         _folders.Add(folder);
         OnChanged();
@@ -394,8 +401,9 @@ public sealed class BookmarkStore
         IReadOnlyList<string>? openDocumentOrder = null,
         Guid? folderId = null,
         bool documentOnly = false,
-        Guid? currentBookmarkId = null) =>
-        FindAdjacent(forward: true, currentDocumentKey, currentLine, openDocumentOrder, folderId, documentOnly, currentBookmarkId);
+        Guid? currentBookmarkId = null,
+        Func<BookmarkEntry, bool>? canNavigate = null) =>
+        FindAdjacent(forward: true, currentDocumentKey, currentLine, openDocumentOrder, folderId, documentOnly, currentBookmarkId, canNavigate);
 
     /// <summary>Finds the previous enabled bookmark, wrapping at the start (QE-002 §7 Bookmarks 2 &amp; 4).</summary>
     public BookmarkEntry? FindPrevious(
@@ -404,8 +412,9 @@ public sealed class BookmarkStore
         IReadOnlyList<string>? openDocumentOrder = null,
         Guid? folderId = null,
         bool documentOnly = false,
-        Guid? currentBookmarkId = null) =>
-        FindAdjacent(forward: false, currentDocumentKey, currentLine, openDocumentOrder, folderId, documentOnly, currentBookmarkId);
+        Guid? currentBookmarkId = null,
+        Func<BookmarkEntry, bool>? canNavigate = null) =>
+        FindAdjacent(forward: false, currentDocumentKey, currentLine, openDocumentOrder, folderId, documentOnly, currentBookmarkId, canNavigate);
 
     private BookmarkEntry? FindAdjacent(
         bool forward,
@@ -414,7 +423,8 @@ public sealed class BookmarkStore
         IReadOnlyList<string>? openDocumentOrder,
         Guid? folderId,
         bool documentOnly,
-        Guid? currentBookmarkId)
+        Guid? currentBookmarkId,
+        Func<BookmarkEntry, bool>? canNavigate)
     {
         HashSet<Guid>? folderSubtree = folderId is { } fid ? CollectFolderSubtreeIds(fid) : null;
 
@@ -422,6 +432,7 @@ public sealed class BookmarkStore
         var candidates = _bookmarks
             .Select((bookmark, index) => (Bookmark: bookmark, Index: index))
             .Where(item => item.Bookmark.IsEnabled)
+            .Where(item => canNavigate == null || canNavigate(item.Bookmark))
             .Where(item => !documentOnly || string.Equals(item.Bookmark.DocumentKey, currentDocumentKey, StringComparison.Ordinal))
             .Where(item => folderSubtree == null || (item.Bookmark.FolderId is { } id && folderSubtree.Contains(id)))
             .OrderBy(item => docRanks.GetValueOrDefault(item.Bookmark.DocumentKey, int.MaxValue))

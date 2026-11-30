@@ -291,6 +291,11 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         base.OnDockableClosed(dockable);
         if (dockable is Document document)
         {
+            if (string.IsNullOrWhiteSpace(document.GetValue(MainWindow.CanonicalPathProperty)) &&
+                MainWindow.GetBookmarkDocumentKey(document) is { Length: > 0 } unsavedKey)
+            {
+                _bookmarks.ClearDocument(unsavedKey);
+            }
             if (document.GetValue(QueryDocument.StateProperty) is { } query)
                 _ = query.CloseAsync();
             if (document.GetValue(PlainTextDocument.StateProperty) is { } textDocument)
