@@ -211,11 +211,16 @@ internal sealed class ConnectDialog : Window
             var colorView = new ColorView
             {
                 Name = "ConnectionColorView",
-                Color = selectedCustomColor is { } hex ? Color.Parse(hex) : Colors.Khaki,
                 IsAlphaEnabled = false,
                 IsAlphaVisible = false,
                 SelectedIndex = (int)ColorViewTab.Palette
             };
+            if (selectedCustomColor is { } hex)
+                colorView.Color = Color.Parse(hex);
+            else if (Application.Current?.TryGetResource("EditorStatusBarDefaultBrush", ActualThemeVariant, out var resource) == true &&
+                resource is ISolidColorBrush background)
+                colorView.Color = background.Color;
+
             colorView.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionColorPickerTitle"));
             colorView.TemplateApplied += (_, e) =>
             {
