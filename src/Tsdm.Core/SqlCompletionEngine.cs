@@ -74,7 +74,15 @@ public enum SqlCompletionContextKind
     Procedure,
     Expression,
     General,
-    AliasMembers
+    AliasMembers,
+    /// <summary>Database names only (after USE).</summary>
+    Database,
+    /// <summary>System and user-defined data types.</summary>
+    DataType,
+    /// <summary>Columns of one specific table (column lists, UPDATE SET targets).</summary>
+    Columns,
+    /// <summary>Parameters of the procedure being executed.</summary>
+    Parameters
 }
 
 /// <summary>Result of evaluating completion candidates at a caret offset.</summary>
@@ -111,7 +119,7 @@ public sealed record SqlCompletionResult(
 
 /// <summary>Pure T-SQL completion engine combining lexical context, <see cref="SqlVocabulary"/>,
 /// and <see cref="IntelliSenseCatalogSnapshot"/> (QE-004 §7, ADR-0003).</summary>
-public static class SqlCompletionEngine
+public static partial class SqlCompletionEngine
 {
     private enum LexTokenKind
     {
@@ -139,7 +147,11 @@ public static class SqlCompletionEngine
         General,
         TableSource,
         Procedure,
-        Expression
+        Expression,
+        /// <summary>ALTER/DROP PROCEDURE: user procedures only.</summary>
+        ProcedureTarget,
+        /// <summary>ALTER/DROP VIEW: views only.</summary>
+        ViewTarget
     }
 
     private static readonly HashSet<string> TableSourceIntroducers = new(StringComparer.OrdinalIgnoreCase)
@@ -248,22 +260,31 @@ public static class SqlCompletionEngine
 
         var dotChain = ExtractDotQualifierChain(tokens, out var tokensBeforeChain);
         var clause = DetectClause(tokens, tokensBeforeChain, out var afterObjectInTableSource);
+        var remainingBatch = scriptText[replaceStart..batchEnd];
+        List<LexToken> allTokens = [.. tokens, .. TokenizeForCompletion(remainingBatch)];
+        var ctes = CollectCtes(allTokens, tokensBeforeChain, snapshot, effectiveDb);
 
         List<SqlCompletionItem> candidates = [];
         SqlCompletionContextKind contextKind;
 
-        if (dotChain.Count == 1 && clause != ClauseKind.Procedure &&
-            (clause != ClauseKind.TableSource || afterObjectInTableSource) &&
-            FindAliasSource(tokens, tokensBeforeChain, scriptText[replaceStart..batchEnd], dotChain[0])
-                is { } source)
+        if (TryPopulateGrammarContext(tokens, tokensBeforeChain, dotChain, allTokens, filterText, snapshot,
+                effectiveDb, ctes, vocabulary, candidates, out var grammarContext))
         {
-            var database = source.Database == null ? effectiveDb : ResolveDatabaseMetadata(source.Database, snapshot, effectiveDb);
-            if (database != null && source.Name is { } name)
-            {
-                foreach (var column in database.GetColumns(name, source.Schema))
-                    AddColumnItem(column, vocabulary, candidates);
-            }
+            contextKind = grammarContext;
+        }
+        else if (dotChain.Count == 1 && clause is not (ClauseKind.Procedure or ClauseKind.ProcedureTarget or ClauseKind.ViewTarget) &&
+            (clause != ClauseKind.TableSource || afterObjectInTableSource) &&
+            FindAliasSource([.. tokens], tokensBeforeChain, remainingBatch, dotChain[0]) is { } source)
+        {
+            AddSourceColumns(source, ctes, snapshot, effectiveDb, vocabulary, candidates);
             contextKind = SqlCompletionContextKind.AliasMembers;
+        }
+        else if (dotChain.Count == 1 && clause != ClauseKind.Procedure &&
+            TryGetCteColumns(new TableSource(dotChain[0], null, null), ctes, out var cteColumns))
+        {
+            foreach (var column in cteColumns)
+                AddNamedColumnItem(column, vocabulary, candidates);
+            contextKind = SqlCompletionContextKind.ObjectMembers;
         }
         else if (dotChain.Count > 0)
         {
@@ -286,6 +307,21 @@ public static class SqlCompletionEngine
                 vocabulary,
                 policy,
                 candidates);
+            if (clause == ClauseKind.Expression)
+                AddScopeColumns(allTokens, tokens.Count, ctes, snapshot, effectiveDb, vocabulary, candidates);
+            else if (clause == ClauseKind.TableSource)
+            {
+                foreach (var cte in ctes.Keys)
+                {
+                    candidates.Add(new SqlCompletionItem(
+                        cte,
+                        SqlIdentifierQuoting.FormatForInsertion(cte, isKeyword: false, vocabulary),
+                        SqlCompletionItemKind.Table,
+                        ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.Table)));
+                }
+                if (tokens.Count > 0 && IsWord(tokens[^1], "INSERT"))
+                    AddKeywordItem("INTO", candidates);
+            }
         }
 
         if (candidates.Count == 0)
@@ -536,8 +572,17 @@ public static class SqlCompletionEngine
     private static TableSource? ReadAliasedTableSource(
         List<LexToken> tokens,
         int index,
-        string qualifier)
+        string qualifier) =>
+        ReadTableSource(tokens, index, out var sourceQualifier) is { } source &&
+        string.Equals(sourceQualifier, qualifier, StringComparison.OrdinalIgnoreCase)
+            ? source
+            : null;
+
+    /// <summary>Reads the table source at <paramref name="index"/> and the name that qualifies its
+    /// columns (its alias, or its own name when it has none).</summary>
+    private static TableSource? ReadTableSource(List<LexToken> tokens, int index, out string? sourceQualifier)
     {
+        sourceQualifier = null;
         if (index >= tokens.Count)
             return null;
 
@@ -579,12 +624,10 @@ public static class SqlCompletionEngine
         var explicitAlias = index < tokens.Count && IsWord(tokens[index], "AS");
         if (explicitAlias)
             index++;
-        var sourceQualifier = index < tokens.Count && IsSourceIdentifier(tokens[index])
+        sourceQualifier = index < tokens.Count && IsSourceIdentifier(tokens[index])
             ? tokens[index].UnquotedText
             : explicitAlias ? null : name;
-        return string.Equals(sourceQualifier, qualifier, StringComparison.OrdinalIgnoreCase)
-            ? new TableSource(name, schema, database)
-            : null;
+        return new TableSource(name, schema, database);
     }
 
     private static int SkipParenthesized(List<LexToken> tokens, int index)
@@ -761,6 +804,24 @@ public static class SqlCompletionEngine
                 }
                 return SqlCompletionContextKind.Procedure;
 
+            case ClauseKind.ProcedureTarget or ClauseKind.ViewTarget:
+                if (effectiveDb != null)
+                {
+                    foreach (var schema in effectiveDb.Schemas)
+                        AddSchemaItem(schema.Name, vocabulary, candidates);
+                    foreach (var obj in effectiveDb.Objects)
+                    {
+                        var include = clause == ClauseKind.ProcedureTarget
+                            ? IsProcedureObject(obj.Kind) && !obj.IsSystem
+                            : obj.Kind == IntelliSenseObjectKind.View && !obj.IsSystem;
+                        if (include)
+                            AddObjectItem(obj, vocabulary, candidates);
+                    }
+                }
+                return clause == ClauseKind.ProcedureTarget
+                    ? SqlCompletionContextKind.Procedure
+                    : SqlCompletionContextKind.TableSource;
+
             case ClauseKind.Expression:
                 foreach (var variable in ExtractDeclaredVariables(tokens))
                 {
@@ -803,7 +864,8 @@ public static class SqlCompletionEngine
             var include = clause switch
             {
                 ClauseKind.TableSource => IsTableSourceObject(obj.Kind),
-                ClauseKind.Procedure => IsProcedureObject(obj.Kind),
+                ClauseKind.Procedure or ClauseKind.ProcedureTarget => IsProcedureObject(obj.Kind),
+                ClauseKind.ViewTarget => obj.Kind == IntelliSenseObjectKind.View,
                 ClauseKind.Expression => IsScalarFunctionObject(obj.Kind) || IsTableSourceObject(obj.Kind),
                 _ => true
             };
@@ -1058,6 +1120,8 @@ public static class SqlCompletionEngine
             SqlCompletionItemKind.Keyword => 3,
             _ => 4
         },
+        SqlCompletionContextKind.DataType => kind == SqlCompletionItemKind.DataType ? 0 : 1,
+        SqlCompletionContextKind.Columns => kind == SqlCompletionItemKind.Column ? 0 : 1,
         _ => 0
     };
 
@@ -1132,7 +1196,13 @@ public static class SqlCompletionEngine
             }
 
             if (token.Kind == LexTokenKind.Operator)
+            {
+                // EXEC @rc = procedure
+                if (token.RawText == "=" && i >= 2 && tokens[i - 1].Kind == LexTokenKind.Variable &&
+                    tokens[i - 2].Kind == LexTokenKind.Word && ProcedureIntroducers.Contains(tokens[i - 2].UnquotedText))
+                    return ClauseKind.Procedure;
                 return ClauseKind.Expression;
+            }
 
             if (token.Kind == LexTokenKind.Word)
             {
@@ -1146,6 +1216,9 @@ public static class SqlCompletionEngine
 
                 if (ProcedureIntroducers.Contains(word))
                     return ClauseKind.Procedure;
+
+                if (identifiersSeen == 0 && DetectObjectTarget(tokens, i) is { } target)
+                    return target;
 
                 if (string.Equals(word, "TABLE", StringComparison.OrdinalIgnoreCase) && i > 0 &&
                     tokens[i - 1].Kind == LexTokenKind.Word &&
@@ -1174,6 +1247,30 @@ public static class SqlCompletionEngine
         }
 
         return ClauseKind.General;
+    }
+
+    /// <summary>Clauses that name an existing object: INSERT |, REFERENCES |, ALTER/DROP PROCEDURE |,
+    /// ALTER/DROP VIEW | and DROP ... IF EXISTS |.</summary>
+    private static ClauseKind? DetectObjectTarget(List<LexToken> tokens, int index)
+    {
+        var token = tokens[index];
+        if (IsWord(token, "INSERT") || IsWord(token, "REFERENCES"))
+            return ClauseKind.TableSource;
+
+        var kindIndex = index;
+        if (IsWord(token, "EXISTS") && index >= 3 && IsWord(tokens[index - 1], "IF") && IsWord(tokens[index - 3], "DROP"))
+            kindIndex = index - 2;
+        else if (index == 0 || !(IsWord(tokens[index - 1], "ALTER") || IsWord(tokens[index - 1], "DROP")))
+            return null;
+
+        var kind = tokens[kindIndex];
+        if (IsWord(kind, "PROC") || IsWord(kind, "PROCEDURE"))
+            return ClauseKind.ProcedureTarget;
+        if (IsWord(kind, "VIEW"))
+            return ClauseKind.ViewTarget;
+        if (IsWord(kind, "TABLE") && kindIndex != index)
+            return ClauseKind.TableSource;
+        return null;
     }
 
     private static ClauseKind DetectClause(List<LexToken> tokens, out bool afterObjectInTableSource) =>

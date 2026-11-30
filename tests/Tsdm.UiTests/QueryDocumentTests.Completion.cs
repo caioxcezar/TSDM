@@ -324,6 +324,53 @@ public partial class QueryDocumentTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task QE004_UseListsDatabasesAndSelectListOffersFromColumns(bool dark)
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+            var theme = dark ? "dark" : "light";
+            Update(window);
+
+            TypeText(window, "USE S");
+            Update(window);
+
+            Assert.Equal("USE S", view.Editor.Text);
+            Assert.True(view.Editor.CompletionPopup.IsOpen);
+            Assert.Equal(["Sales", "master"], view.Editor.CompletionPopup.Items.Select(i => i.Label).ToArray());
+            CaptureCompletion(window, $"Q-30-use-{theme}.png");
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+
+            const string prefix = "USE Sales;\nSELECT ";
+            view.Editor.Text = prefix + " FROM dbo.Customers";
+            view.Editor.CaretOffset = prefix.Length;
+            Update(window);
+            TypeText(window, "N");
+            Update(window);
+
+            Assert.True(view.Editor.CompletionPopup.IsOpen);
+            var first = view.Editor.CompletionPopup.Items[0];
+            Assert.Equal(("Name", SqlCompletionItemKind.Column), (first.Label, first.Kind));
+            CaptureCompletion(window, $"Q-30-columns-{theme}.png");
+        }
+        finally { window.Close(); }
+    }
+
+    private static void CaptureCompletion(MainWindow window, string fileName)
+    {
+        if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_Q30_CONTEXTS_DIR") is not { Length: > 0 } directory)
+            return;
+        using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+        bitmap.Render(window);
+        Directory.CreateDirectory(directory);
+        bitmap.Save(Path.Combine(directory, fileName), new PngBitmapEncoderOptions());
+    }
+
     private async Task<(MainWindow Window, QueryDocumentView View, QueryDocument Doc)> OpenConnectedCompletionEditorAsync()
     {
         var metadataSource = new FakeIntelliSenseMetadataSource
