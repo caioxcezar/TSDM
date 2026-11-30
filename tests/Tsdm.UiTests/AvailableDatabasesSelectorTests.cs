@@ -298,6 +298,47 @@ public class AvailableDatabasesSelectorTests
     }
 
     [AvaloniaFact]
+    public async Task QE005_ReopeningDropDownDuringRefreshSharesTheInFlightListRequest()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new FakeDatabaseSession(["master", "msdb", "tempdb"])
+        {
+            Server = "srv01",
+            Login = "sa",
+            Database = "master",
+            Spid = 76,
+            ListGate = gate
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var tab = OpenQuery(window, dock);
+            var queryDoc = State(tab);
+            var selector = FindSelector(window);
+
+            // Open, close and reopen before the first list request returns. A non-MARS
+            // connection rejects a second concurrent command, so only one may be sent.
+            selector.IsDropDownOpen = true;
+            selector.IsDropDownOpen = false;
+            selector.IsDropDownOpen = true;
+            Update(window);
+            Assert.Equal(1, session.ListCallCount);
+
+            gate.SetResult();
+            await WaitUntilAsync(() => queryDoc.AvailableDatabases.Count == 3);
+            Assert.Equal(1, session.ListCallCount);
+            Assert.Empty(window.OwnedWindows.OfType<ErrorDialog>());
+        }
+        finally
+        {
+            gate.TrySetResult();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task QE005_TypeAheadEnterAppliesAndEscapeRevertsWithoutChangingSession()
     {
         var session = new FakeDatabaseSession(["master", "msdb", "tempdb"])
@@ -426,6 +467,7 @@ public class AvailableDatabasesSelectorTests
         public string DenyErrorMessage { get; init; } = "Access denied.";
         public Func<string, CancellationToken, Task>? OnExecute { get; init; }
         public int ListCallCount { get; private set; }
+        public TaskCompletionSource? ListGate { get; init; }
         public List<string> ChangeRequests { get; } = [];
 
         public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
@@ -440,7 +482,10 @@ public class AvailableDatabasesSelectorTests
         public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default)
         {
             ListCallCount++;
-            return Task.FromResult(AvailableDatabaseList.Normalize(serverDatabases, Database));
+            var result = AvailableDatabaseList.Normalize(serverDatabases, Database);
+            return ListGate is { } gate
+                ? gate.Task.ContinueWith(_ => result, TaskScheduler.Default)
+                : Task.FromResult(result);
         }
 
         public Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken = default)

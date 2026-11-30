@@ -69,6 +69,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private Func<ConnectionProfile?, Task<IQuerySession?>> _connect = _ => Task.FromResult<IQuerySession?>(null);
     private ConnectionProfile? _lastProfile;
     private readonly AvailableDatabaseCache _databaseCache = new();
+    private Task? _databaseRefresh;
+    private IQuerySession? _databaseRefreshSession;
     private string? _lastObservedDatabase;
     private bool _isChangingDatabase;
     private CancellationTokenSource? _execution;
@@ -493,7 +495,19 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             return;
         if (!force && _databaseCache.IsFresh)
             return;
+        // Share a refresh already in flight (for example the drop-down reopened before it finished).
+        if (_databaseRefresh is { IsCompleted: false } pending && ReferenceEquals(_databaseRefreshSession, current))
+        {
+            await pending;
+            return;
+        }
 
+        _databaseRefreshSession = current;
+        await (_databaseRefresh = RefreshAvailableDatabasesCoreAsync(current));
+    }
+
+    private async Task RefreshAvailableDatabasesCoreAsync(IQuerySession current)
+    {
         try
         {
             var databases = await current.ListDatabasesAsync();
