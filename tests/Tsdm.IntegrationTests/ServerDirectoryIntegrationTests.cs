@@ -67,14 +67,27 @@ public class ServerDirectoryIntegrationTests
         command.CommandText = "SELECT CONVERT(nvarchar(512), SERVERPROPERTY('InstanceDefaultDataPath'))";
         var dataPath = SqlNewDatabaseSession.NormalizeDirectory((string)(await command.ExecuteScalarAsync(token))!);
 
+        // Other tests create and drop databases in the data folder concurrently, so compare the
+        // stable parent folder in full and only the system database files inside the data folder.
+        var parent = dataPath[..dataPath.LastIndexOf('/')];
+        var parentFilesystem = await SqlServerDirectory.ListWithFilesystemAsync(connection, parent, token);
+        var parentTree = await SqlServerDirectory.ListWithDirectoryTreeAsync(connection, parent, token);
+        Assert.NotNull(parentFilesystem);
+        Assert.NotNull(parentTree);
+        Assert.Contains(new ServerFileSystemEntry(dataPath[(parent.Length + 1)..], true), parentTree);
+        Assert.Equal(parentFilesystem.OrderBy(e => e.Name, StringComparer.Ordinal),
+            parentTree.OrderBy(e => e.Name, StringComparer.Ordinal));
+
+        string[] systemFiles = ["master.mdf", "mastlog.ldf", "model.mdf", "modellog.ldf", "msdbdata.mdf", "msdblog.ldf"];
         var filesystem = await SqlServerDirectory.ListWithFilesystemAsync(connection, dataPath, token);
         var directoryTree = await SqlServerDirectory.ListWithDirectoryTreeAsync(connection, dataPath, token);
-
         Assert.NotNull(filesystem);
         Assert.NotNull(directoryTree);
-        Assert.NotEmpty(filesystem);
-        Assert.Equal(filesystem.OrderBy(e => e.Name, StringComparer.Ordinal),
-            directoryTree.OrderBy(e => e.Name, StringComparer.Ordinal));
+        foreach (var name in systemFiles)
+        {
+            Assert.Contains(new ServerFileSystemEntry(name, false), filesystem);
+            Assert.Contains(new ServerFileSystemEntry(name, false), directoryTree);
+        }
     }
 
     [Theory]
