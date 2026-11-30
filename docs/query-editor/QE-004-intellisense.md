@@ -106,7 +106,28 @@ syntax error above the caret †, and for encrypted or not-yet-cached objects.
    table-valued functions, schemas, databases; after `alias.` or `table.` → that object's
    columns; after `schema.` → objects in the schema; after `EXEC` → procedures; in expressions →
    columns of tables in the statement's FROM clause, functions, variables declared above;
-   elsewhere → keywords valid at that point.
+   elsewhere → keywords valid at that point. TSDM adds these contexts from the T-SQL grammar of
+   the statements in *Syntax and reference errors* 5 †:
+   - after `USE` → databases only;
+   - after `INSERT` (without `INTO`), `REFERENCES` and `DROP TABLE IF EXISTS` → tables and views;
+     after `ALTER`/`DROP PROCEDURE` → user procedures; after `ALTER`/`DROP VIEW` → views;
+     after `EXEC @rc =` → procedures;
+   - in expressions of `SELECT`, `WHERE`, `ON`, `GROUP BY`, `HAVING`, `ORDER BY`, and of
+     `UPDATE`/`DELETE` → also the `UPDATE`/`DELETE` target's columns; inside a join's `ON`, only
+     the sources to its left;
+   - in a column list → that table's columns only: `INSERT [INTO] t (`, `REFERENCES t (`,
+     `CREATE INDEX … ON t (`, `INCLUDE (`, and `PRIMARY KEY`/`UNIQUE`/`FOREIGN KEY`/`INDEX ix`
+     lists of the table being created (columns defined in the script) or altered;
+   - at the start of an `UPDATE … SET` assignment → the target's columns and declared variables;
+   - after `OUTPUT inserted.` / `deleted.` → the DML target's columns;
+   - at a data-type position (`DECLARE @v`, procedure and function parameters, column
+     definitions, `ALTER COLUMN`, `ADD`, `CAST(… AS`, `CONVERT(`) → system types and the
+     database's user-defined types (table types only for variables and parameters); types outside
+     `dbo` are inserted schema-qualified; `AS`, `TABLE` and `CURSOR` are offered where valid;
+   - after `EXEC proc ` or a comma in its argument list → that procedure's parameters not yet
+     named;
+   - common table expressions → offered as table sources within their statement; `cte.` lists
+     their columns from the column list or the select list (`*` expands to the source columns).
 3. Filtering: as the user types, the list narrows to items **containing** the typed text †,
    prefix matches ranked first; the best match is selected.
 4. Commit: Tab or Enter inserts the selected item; typing a non-identifier character (space,
@@ -191,6 +212,13 @@ None.
 - [ ] Typing `EXEC dbo.uspGetBillOfMaterials ` (with the space) shows the procedure's parameters.
 - [ ] Metadata loading never delays typing or execution.
 - [ ] A name containing a space is inserted bracket-quoted.
+- [ ] `USE ` lists only databases.
+- [ ] `SELECT | FROM dbo.Customers` and `WHERE `, `ON `, `GROUP BY `, `ORDER BY ` in that query list Customers' columns first.
+- [ ] `INSERT INTO dbo.Customers (`, `UPDATE dbo.Customers SET ` and `OUTPUT inserted.` list only Customers' columns (and variables for SET).
+- [ ] `DECLARE @x ` lists system and user-defined data types without other keywords.
+- [ ] `EXEC dbo.uspGetOrders @` lists the procedure's parameters; `EXEC @rc = ` lists procedures.
+- [ ] `ALTER PROCEDURE ` lists procedures and `ALTER VIEW ` lists views.
+- [ ] After `WITH recent AS (SELECT OrderId FROM dbo.Orders)`, `FROM ` offers `recent` and `recent.` lists `OrderId`.
 
 ## 12. Dependencies
 QE-001, QE-002, QE-005, OE-003 (icons), DLG-010.
