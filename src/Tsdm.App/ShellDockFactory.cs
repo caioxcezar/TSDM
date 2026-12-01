@@ -109,7 +109,18 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         if (PreserveLayoutOnHostClose(window))
             return null;
         if (window.Id != NativeToolWindowId)
-            return GetHostWindow(window.Id);
+        {
+            var host = GetHostWindow(window.Id);
+            // Floated documents get a plain native host; route shell shortcuts (for example
+            // Shift+Alt+Enter, SH-006 §8) through the main window's key engine.
+            if (host is Window native && _handleShortcut is { } handleShortcut)
+                native.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+                {
+                    if (!e.Handled && handleShortcut(e))
+                        e.Handled = true;
+                }, RoutingStrategies.Tunnel);
+            return host;
+        }
 
         var ownerSetting = Settings?.Get(SettingsStore.FloatingWindowOwner) ?? SettingsStore.FloatingWindowOwner.DefaultValue;
         window.OwnerMode = ownerSetting == FloatingWindowOwnerOption.None

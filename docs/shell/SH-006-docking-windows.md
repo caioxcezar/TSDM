@@ -130,6 +130,16 @@ menu when the well has at least two tabs (`could`), as in earlier versions.
    `DESKTOP-9O...o.Customer` (SHELL-QE-OPEN, T-DESIGNER). While a query runs the right part
    is replaced by `Executing...` (`SQLQuery1.s...Executing...*`, G-Q3-EXECUTING).
 
+### Full screen
+1. View ▸ Full Screen and Shift+Alt+Enter toggle full screen for the window that hosts the
+   active document: the main window, or the floating window of a document torn out of the well.
+   The menu item always targets the main window.
+2. Full screen covers the whole monitor and hides the desktop's title bar. The menu bar,
+   toolbars, tool windows and status bar stay as they were †. The dock layout does not change.
+3. Toggling again restores the window state it had before (normal with its previous size and
+   position, or maximized). Closing the main window while in full screen saves its pre-full-screen
+   placement (SH-001).
+
 ### Persistence and reset
 1. On exit the layout (dock tree, sizes, floating positions, auto-hide state, toolbar positions)
    is written to `window-layout.json`.
