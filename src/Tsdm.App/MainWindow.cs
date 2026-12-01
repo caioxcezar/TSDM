@@ -309,17 +309,10 @@ public sealed class MainWindow : Window
                 e.Handled = true;
         }, RoutingStrategies.Tunnel);
         Deactivated += (_, _) => CancelPendingChord();
-        var previousWindowState = WindowState.Normal;
-        Commands.Global.Register("FullScreen", () =>
-        {
-            if (WindowState == WindowState.FullScreen)
-                WindowState = previousWindowState;
-            else
-            {
-                previousWindowState = WindowState;
-                WindowState = WindowState.FullScreen;
-            }
-        });
+        // Full screen applies to the window the shortcut came from: the main window or a floating
+        // document host. Menu and toolbar invocations target the main window.
+        Window? shortcutWindow = null;
+        Commands.Global.Register("FullScreen", () => FullScreenToggle.Toggle(shortcutWindow ?? this));
         Commands.Global.Register("CloseIdleConnections", SqlConnections.ClearIdlePools);
         Commands.Global.Register("About", async () => await new AboutDialog(language).ShowDialog(this));
         const string project = "https://github.com/caioxcezar/TSDM";
@@ -1743,7 +1736,16 @@ public sealed class MainWindow : Window
             var scopes = ResolveActiveKeyScopes(target);
             var wasWaiting = KeyEngine.IsWaitingForChord;
             chordFallbackTimer.Stop();
-            var result = KeyEngine.HandleKey(stroke, scopes);
+            shortcutWindow = target == null ? null : TopLevel.GetTopLevel(target) as Window;
+            KeyBindingResult result;
+            try
+            {
+                result = KeyEngine.HandleKey(stroke, scopes);
+            }
+            finally
+            {
+                shortcutWindow = null;
+            }
             if (result.FallbackDelay is { } delay)
             {
                 chordFallbackTimer.Interval = delay;
