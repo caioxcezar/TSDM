@@ -185,7 +185,13 @@ setting (DLG-010). The reference lists all 13 named themes in both settings (obs
 Each palette is a JSON resource loaded at startup from `Themes/Palettes` beside the application
 (F-24). To add a palette, copy a shipped file to a new name, change its `Name` and color values,
 and keep its `Base` set to `Light` or `Dark`. It appears in the menu on the next launch, and
-all selections apply to open windows immediately. The shared UI typeface is Selawik at 9 pt.
+all selections apply to open windows immediately. With `Use system setting`, a change of the
+desktop's light/dark preference while TSDM runs switches to the matching System theme at once.
+
+Editor Appearance's `Light` and `Dark` give the editor the shipped `Light` and `Dark` palettes.
+`Light Extra Contrast` and `Dark Extra Contrast` use editor-only palettes (`LightExtraContrast`,
+`DarkExtraContrast`) in `Themes/EditorPalettes` beside the application. They use the same JSON
+format on a `Light` or `Dark` base. They never appear under Tools ▸ Theme. The shared UI typeface is Selawik at 9 pt.
 The font licenses ship alongside the font resources. Phase 1 must: `Light`, `Dark`, `Use system setting` (S-28).
 The eleven tinted themes are `should` (S-36).
 
