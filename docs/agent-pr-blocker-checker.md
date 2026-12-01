@@ -41,9 +41,9 @@ A blocker is **VALID** if it identifies a concrete, verifiable problem within th
 1. Make sure you are on the PR branch and fix the root cause of every valid blocker following `docs/agent-workflow.md` and `AGENTS.md`.
 2. Run local verification before pushing:
    - `dotnet build -warnaserror`
-   - `dotnet test`
    - `dotnet format --verify-no-changes`
-   - Bounded X11 smoke check if UI/startup behavior changed (e.g. `timeout 10s dotnet run --project src/Tsdm.App`).
+   - Affected `dotnet test` project(s) (or full `dotnet test` when running standalone).
+   - Bounded X11 smoke check only when running standalone and UI/startup behavior changed (e.g. `timeout 10s dotnet run --project src/Tsdm.App`). When invoked by `scripts/orchestrator/run-loop.sh`, do **not** run `scripts/ci/check.sh all` — the orchestrator runs the full local Linux CI suite on the pushed commit.
 3. Commit your changes in logical steps (with the backlog key prefix) and push to the PR branch.
 4. Post a brief PR comment (`gh pr comment <pr-number> --body "..."`) summarizing the fixes and verification performed.
 5. Stop all background tasks before finishing.

@@ -169,7 +169,7 @@ run_integration() {
   done
   if (( failed != 0 )); then return 1; fi
 
-  "${compose[@]}" exec -T runner bash /ci/verify.sh integration
+  "${compose[@]}" exec -T -e "TSDM_CI_SOLUTION_BUILT=${TSDM_CI_SOLUTION_BUILT:-0}" runner bash /ci/verify.sh integration
   integration_running=false
   "${compose[@]}" stop --timeout 10 "${servers[@]}" >/dev/null
 }
@@ -177,8 +177,8 @@ run_integration() {
 case "$group" in
   all)
     "${compose[@]}" exec -T runner bash /ci/verify.sh unit
-    run_integration
-    "${compose[@]}" exec -T runner bash /ci/verify.sh packaging
+    TSDM_CI_SOLUTION_BUILT=1 run_integration
+    "${compose[@]}" exec -T -e TSDM_CI_SOLUTION_BUILT=1 runner bash /ci/verify.sh packaging
     ;;
   integration) run_integration ;;
   *) "${compose[@]}" exec -T runner bash /ci/verify.sh "$group" ;;
