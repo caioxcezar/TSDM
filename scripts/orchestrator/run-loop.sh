@@ -7,6 +7,8 @@ cd "$REPO_DIR"
 
 LOCK_FILE="${LOCK_FILE:-/tmp/tsdm-orchestrator.lock}"
 LOG_DIR="${LOG_DIR:-$REPO_DIR/.orchestrator/logs}"
+VERIFIED_CI_CACHE_FILE="${VERIFIED_CI_CACHE_FILE:-$LOG_DIR/verified-ci-heads.txt}"
+FORCE_CI="${FORCE_CI:-0}"
 
 AGENT_CLI="${AGENT_CLI:-agy}"                         # CLI padrão: agy | codex | claude
 EXECUTOR_CLI="${EXECUTOR_CLI:-}"                      # Override opcional por papel
@@ -33,6 +35,7 @@ Opções:
       --max-cycles <n>            Máximo de issues por execução (default: MAX_CYCLES ou 5)
       --max-ci-retries <n>        Máximo de tentativas de correção de CI (default: MAX_CI_RETRIES ou 2)
       --max-pr-retries <n>        Máximo de tentativas de correção de blockers de PR (default: MAX_PR_RETRIES ou 2)
+      --force-ci                  Ignora o cache de SHAs já verificados e força nova execução do CI local
   -h, --help                      Exibe esta ajuda
 
 Variáveis de ambiente suportadas:
@@ -48,6 +51,7 @@ Variáveis de ambiente suportadas:
   MAX_CI_RETRIES       Tentativas de correção de CI (default: 2)
   MAX_PR_RETRIES       Tentativas de correção de blockers do PR (default: 2)
   CI_CHECK_TIMEOUT     Timeout da verificação local (default: 45m)
+  FORCE_CI             Se 1, ignora o cache de commits já aprovados no CI local (default: 0)
 EOF
 }
 
@@ -84,6 +88,10 @@ while [[ $# -gt 0 ]]; do
       fi
       MAX_PR_RETRIES="$2"
       shift 2
+      ;;
+    --force-ci)
+      FORCE_CI=1
+      shift
       ;;
     -h|--help)
       usage
@@ -136,6 +144,10 @@ resolve_cli_for_role() {
 validate_non_negative_int "MAX_CYCLES" "$MAX_CYCLES"
 validate_non_negative_int "MAX_CI_RETRIES" "$MAX_CI_RETRIES"
 validate_non_negative_int "MAX_PR_RETRIES" "$MAX_PR_RETRIES"
+if [[ "$FORCE_CI" != "0" && "$FORCE_CI" != "1" ]]; then
+  echo "[ERRO] FORCE_CI deve ser 0 ou 1 (recebido: '$FORCE_CI')." >&2
+  exit 1
+fi
 
 validate_cli "$AGENT_CLI"
 [[ -n "$EXECUTOR_CLI" ]] && validate_cli "$EXECUTOR_CLI"
@@ -235,6 +247,39 @@ get_pr_head() {
     --jq 'if .isCrossRepository then empty else .headRefOid end'
 }
 
+ci_scripts_fingerprint() (
+  cd "$SCRIPT_ROOT" || exit 1
+  local -a files=()
+  mapfile -t files < <(
+    find scripts/ci \
+      spikes/f01/compose.yaml \
+      spikes/f01/sql \
+      spikes/f01/tls/certs.sh \
+      -type f | LC_ALL=C sort
+  )
+  sha256sum "${files[@]}" | sha256sum | awk '{print $1}'
+)
+
+is_ci_head_verified() {
+  local pr_head="$1"
+  local fingerprint
+  if [[ "$FORCE_CI" == "1" || ! -f "$VERIFIED_CI_CACHE_FILE" ]]; then
+    return 1
+  fi
+  fingerprint="$(ci_scripts_fingerprint)"
+  grep -Fxq "$pr_head $fingerprint" "$VERIFIED_CI_CACHE_FILE"
+}
+
+record_verified_ci_head() {
+  local pr_head="$1"
+  local fingerprint entry
+  fingerprint="$(ci_scripts_fingerprint)"
+  entry="$pr_head $fingerprint"
+  if [[ ! -f "$VERIFIED_CI_CACHE_FILE" ]] || ! grep -Fxq "$entry" "$VERIFIED_CI_CACHE_FILE"; then
+    printf '%s\n' "$entry" >> "$VERIFIED_CI_CACHE_FILE"
+  fi
+}
+
 check_pr_snapshot() (
   local pr_head="$1"
   local snapshot
@@ -249,13 +294,20 @@ wait_and_fix_ci() {
   local cycle="$1"
   local pr_number="$2"
   local phase_label="$3"
-  local attempt ci_exit pr_branch pr_head fetched_head current_head ci_log fix_log
+  local attempt ci_exit pr_branch pr_head fetched_head current_head post_fix_head ci_log fix_log
 
   for ((attempt=1; attempt<=MAX_CI_RETRIES+1; attempt++)); do
     if ! pr_head=$(get_pr_head "$pr_number") || [[ ! "$pr_head" =~ ^[0-9a-f]{40}$ ]]; then
       echo "[PARADA] Não foi possível identificar o commit de um PR do próprio repositório para o PR #$pr_number."
       return 1
     fi
+
+    if is_ci_head_verified "$pr_head"; then
+      VERIFIED_CI_HEAD="$pr_head"
+      echo "[OK] CI local já verificado anteriormente para o PR #$pr_number ($pr_head). Pulando reexecução (use --force-ci para forçar)."
+      return 0
+    fi
+
     if ! git fetch origin "refs/pull/$pr_number/head" ||
       ! fetched_head=$(git rev-parse FETCH_HEAD) || [[ "$fetched_head" != "$pr_head" ]]; then
       echo "[PARADA] Não foi possível baixar o commit $pr_head do PR #$pr_number."
@@ -273,6 +325,7 @@ wait_and_fix_ci() {
     fi
     if (( ci_exit == 0 )); then
       VERIFIED_CI_HEAD="$pr_head"
+      record_verified_ci_head "$pr_head"
       echo "[OK] CI local passou no PR #$pr_number ($pr_head). Log em $ci_log."
       return 0
     fi
@@ -292,9 +345,18 @@ wait_and_fix_ci() {
 
     fix_log="$LOG_DIR/cycle-${cycle}-${phase_label}-ci-fix-pr-${pr_number}-attempt-${attempt}.log"
     run_agent "ci-fixer" \
-      "Local Linux CI failed on open PR #$pr_number (branch $pr_branch, commit $pr_head). Read the local test log at $ci_log. Fix code failures following docs/agent-workflow.md, verify the fix locally, then commit and push to $pr_branch. If the failure is environmental, report it without changing the PR. Stop all background tasks and exit immediately." \
+      "Local Linux CI failed on open PR #$pr_number (branch $pr_branch, commit $pr_head). Read the local test log at $ci_log. Fix code failures following docs/agent-workflow.md, verify only the affected check locally (do NOT run scripts/ci/check.sh all; the orchestrator will run the full suite on the pushed commit), then commit and push to $pr_branch. If the failure is environmental, report it without changing the PR. Stop all background tasks and exit immediately." \
       "$fix_log" \
       "$CI_FIX_TIMEOUT" || true
+
+    if ! post_fix_head=$(get_pr_head "$pr_number") || [[ ! "$post_fix_head" =~ ^[0-9a-f]{40}$ ]]; then
+      echo "[PARADA] Não foi possível confirmar o commit do PR #$pr_number após ci-fixer."
+      return 1
+    fi
+    if [[ "$post_fix_head" == "$pr_head" ]]; then
+      echo "[PARADA] ci-fixer encerrou sem enviar novo commit para o PR #$pr_number ($pr_head). Possível falha ambiental ou erro; evitando reexecução redundante do CI."
+      return 1
+    fi
   done
 
   return 1
@@ -334,7 +396,7 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
     EXEC_LOG="$LOG_DIR/cycle-${cycle}-executor.log"
     EXEC_EXIT=0
     run_agent "executor" \
-      "Read docs/agent-workflow.md and carry out the task it describes. Stop all background tasks before finishing. When finished and the PR is open, exit immediately." \
+      "Read docs/agent-workflow.md and carry out the task it describes. Because the orchestrator immediately runs the full Docker Linux CI suite (scripts/ci/check.sh all) against your pushed PR head, do NOT run scripts/ci/check.sh all; verify locally with fast host checks only (dotnet build -warnaserror, dotnet format --verify-no-changes, and relevant dotnet test projects). Stop all background tasks before finishing. When finished and the PR is open, exit immediately." \
       "$EXEC_LOG" \
       "$AGENT_TIMEOUT" || EXEC_EXIT=$?
   else
@@ -393,7 +455,7 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
     CHECK_LOG="$LOG_DIR/cycle-${cycle}-blocker-check-pr-${PR_NUMBER}-attempt-${review_attempt}.log"
     CHECK_EXIT=0
     run_agent "blocker-checker" \
-      "Read docs/agent-pr-blocker-checker.md and validate the reviewer's blockers on PR #$PR_NUMBER (branch $PR_BRANCH). Verify every blocker against specs, issue acceptance criteria, and actual code without guessing. If any blocker is invalid, post an evidence-based comment and finish with the invalid result sentinel without pushing changes. If valid, fix the issue, verify locally, commit and push to $PR_BRANCH, post a summary comment, and finish with the fixed result sentinel. Stop all background tasks before exiting." \
+      "Read docs/agent-pr-blocker-checker.md and validate the reviewer's blockers on PR #$PR_NUMBER (branch $PR_BRANCH). Verify every blocker against specs, issue acceptance criteria, and actual code without guessing. If any blocker is invalid, post an evidence-based comment and finish with the invalid result sentinel without pushing changes. If valid, fix the issue, verify only the affected build/format/test checks locally (do NOT run scripts/ci/check.sh all or duplicate X11/AppImage checks; the orchestrator will run the full local Linux CI suite if a new commit is pushed), commit and push to $PR_BRANCH, post a summary comment, and finish with the fixed result sentinel. Stop all background tasks before exiting." \
       "$CHECK_LOG" \
       "$BLOCKER_CHECK_TIMEOUT" || CHECK_EXIT=$?
 
@@ -409,11 +471,16 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
       exit 1
     fi
 
-    echo "[OK] Blocker do PR #$PR_NUMBER validado e corrigido (tentativa $review_attempt/$MAX_PR_RETRIES). Revalidando CI antes de nova revisão..."
+    POST_FIX_HEAD="$(get_pr_head "$PR_NUMBER")"
+    if [[ "$POST_FIX_HEAD" == "$VERIFIED_CI_HEAD" ]]; then
+      echo "[OK] Blocker do PR #$PR_NUMBER corrigido sem novo commit ($VERIFIED_CI_HEAD já verificado no CI). Pulando reexecução do CI."
+    else
+      echo "[OK] Blocker do PR #$PR_NUMBER validado e corrigido (tentativa $review_attempt/$MAX_PR_RETRIES). Revalidando CI antes de nova revisão..."
 
-    if ! wait_and_fix_ci "$cycle" "$PR_NUMBER" "pr-fix-${review_attempt}"; then
-      echo "[PARADA] PR #$PR_NUMBER ficou com CI falhando após correção de blocker. Intervenção manual necessária."
-      exit 1
+      if ! wait_and_fix_ci "$cycle" "$PR_NUMBER" "pr-fix-${review_attempt}"; then
+        echo "[PARADA] PR #$PR_NUMBER ficou com CI falhando após correção de blocker. Intervenção manual necessária."
+        exit 1
+      fi
     fi
   done
 

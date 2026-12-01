@@ -27,8 +27,10 @@ run_integration() (
     proxies+=("$!")
   done
   export SSL_CERT_FILE=/tmp/tsdm-ci-tls/pki/trust-bundle.pem TSDM_STRICT_TLS_FIXTURE=1
-  dotnet build tests/Tsdm.IntegrationTests/Tsdm.IntegrationTests.csproj -warnaserror
-  dotnet build tests/Tsdm.UiTests/Tsdm.UiTests.csproj -warnaserror
+  if [[ "${TSDM_CI_SOLUTION_BUILT:-0}" != 1 ]]; then
+    dotnet build tests/Tsdm.IntegrationTests/Tsdm.IntegrationTests.csproj -warnaserror
+    dotnet build tests/Tsdm.UiTests/Tsdm.UiTests.csproj -warnaserror
+  fi
   kill -0 "${proxies[@]}"
 
   dotnet test --no-build tests/Tsdm.IntegrationTests
@@ -48,7 +50,9 @@ run_packaging() (
   unset WAYLAND_DISPLAY AVALONIA_GLOBAL_SCALE_FACTOR
   export TSDM_NATIVE_WAYLAND=0
 
-  dotnet build src/Tsdm.App/Tsdm.App.csproj -warnaserror
+  if [[ "${TSDM_CI_SOLUTION_BUILT:-0}" != 1 ]]; then
+    dotnet build src/Tsdm.App/Tsdm.App.csproj -warnaserror
+  fi
   timeout --kill-after=5s 40s xvfb-run -a dbus-run-session -- bash -e -c '
     dotnet src/Tsdm.App/bin/Debug/net10.0/Tsdm.App.dll &
     app_pid=$!
