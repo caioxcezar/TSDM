@@ -204,12 +204,14 @@ internal sealed class QueryDocumentView : Grid
     private void ApplyEditorAppearance()
     {
         var appearance = _settings?.Get(SettingsStore.EditorAppearance) ?? SettingsStore.EditorAppearance.DefaultValue;
-        _editorThemeScope.RequestedThemeVariant = appearance switch
-        {
-            EditorAppearanceOption.Light or EditorAppearanceOption.LightHighContrast => ThemeVariant.Light,
-            EditorAppearanceOption.Dark or EditorAppearanceOption.DarkHighContrast => ThemeVariant.Dark,
-            _ => ThemeVariant.Default
-        };
+        _editorThemeScope.RequestedThemeVariant = Application.Current is DesktopApp app
+            ? app.EditorVariant(appearance)
+            : appearance switch
+            {
+                EditorAppearanceOption.Light or EditorAppearanceOption.LightHighContrast => ThemeVariant.Light,
+                EditorAppearanceOption.Dark or EditorAppearanceOption.DarkHighContrast => ThemeVariant.Dark,
+                _ => ThemeVariant.Default
+            };
     }
 
     public SqlEditor Editor { get; }

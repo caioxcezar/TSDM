@@ -18,7 +18,7 @@
     <PackageReference Include="Avalonia.AvaloniaEdit" />
     <AvaloniaResource Include="Assets/ObjectExplorer/*.svg" />
     <AvaloniaResource Include="Assets/Fonts/*/*" />
-    <Content Include="Themes/Palettes/*.json" CopyToOutputDirectory="PreserveNewest"
+    <Content Include="Themes/Palettes/*.json;Themes/EditorPalettes/*.json" CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <PackageReference Include="Dock.Avalonia" />
     <PackageReference Include="Dock.Model.Avalonia" />
