@@ -1,0 +1,22 @@
+{
+  "Name": "DarkExtraContrast",
+  "Base": "Dark",
+  "Shell": "#000000",
+  "Surface": "#000000",
+  "Well": "#000000",
+  "Header": "#141414",
+  "Border": "#FFFFFF",
+  "Text": "#FFFFFF",
+  "Accent": "#B4C2FF",
+  "Selection": "#2E4AA8",
+  "Hover": "#1C2540",
+  "ScrollThumb": "#D0D0D0",
+  "Keyword": "#C8D2FF",
+  "String": "#FFC2C8",
+  "Comment": "#B8F0BC",
+  "Function": "#F0CCFF",
+  "Operator": "#FFFFFF",
+  "SystemObject": "#9EF5CC",
+  "StoredProcedure": "#FFC8BE",
+  "TemplateParameter": "#8CF0F0"
+}

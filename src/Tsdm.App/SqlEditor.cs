@@ -164,6 +164,7 @@ internal sealed class SqlEditor : TextEditor
 
     /// <summary>Live incremental T-SQL highlighter attached to this editor's view.</summary>
     internal SqlSyntaxHighlighter? Highlighter => _colorizer.Highlighter;
+    internal SqlColorPalette ColorPalette => _colorizer.Palette;
 
     /// <summary>Connected engine major version used to choose the T-SQL keyword/function list
     /// (QE-002 §7 Tokenizer 2). Null selects the latest vocabulary.</summary>

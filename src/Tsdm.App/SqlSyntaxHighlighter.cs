@@ -399,6 +399,8 @@ internal sealed class SqlHighlightingColorizer : HighlightingColorizer
 
     public SqlSyntaxHighlighter? Highlighter { get; private set; }
 
+    internal SqlColorPalette Palette => _palette;
+
     public void UpdatePalette(SqlColorPalette palette)
     {
         _palette = palette;

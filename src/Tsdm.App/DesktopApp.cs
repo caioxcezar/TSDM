@@ -41,6 +41,7 @@ public sealed class DesktopApp : Application
     private ResourceDictionary? _localizedControls;
 
     private IReadOnlyList<ShellPalette> _palettes = [];
+    private IReadOnlyList<ShellPalette> _editorPalettes = [];
     private ThemeVariant _selectedTheme = ThemeVariant.Default;
 
     public override void Initialize()
@@ -77,9 +78,16 @@ public sealed class DesktopApp : Application
         _palettes = ThemeCatalog.Load(Path.Combine(AppContext.BaseDirectory, "Themes", "Palettes"), Language);
         foreach (var palette in _palettes)
             Resources.ThemeDictionaries.Add(palette.Variant, palette.Resources);
+        _editorPalettes = ThemeCatalog.Load(Path.Combine(AppContext.BaseDirectory, "Themes", "EditorPalettes"), Language);
+        foreach (var palette in _editorPalettes)
+            Resources.ThemeDictionaries.Add(palette.Variant, palette.Resources);
         ApplyThemeFromSettings();
         if (Settings != null)
             Settings.Changed += OnSettingsChanged;
+        // "Use system setting" follows the desktop's light/dark preference while TSDM runs.
+        if (PlatformSettings != null)
+            PlatformSettings.ColorValuesChanged += (_, _) =>
+                Avalonia.Threading.Dispatcher.UIThread.Post(ApplyThemeFromSettings);
     }
 
     private void OnSettingsChanged(object? sender, string? key)
@@ -164,6 +172,25 @@ public sealed class DesktopApp : Application
 
     internal IReadOnlyList<ShellPalette> Palettes => _palettes;
     internal ThemeVariant SelectedTheme => _selectedTheme;
+
+    /// <summary>Theme variant for the query editor under Tools ▸ Editor Appearance (SH-001 §7).
+    /// Match Theme inherits the shell theme; the Extra Contrast rows use the editor palettes in
+    /// <c>Themes/EditorPalettes</c> and fall back to their base when a palette is missing.</summary>
+    internal ThemeVariant EditorVariant(EditorAppearanceOption appearance) => appearance switch
+    {
+        EditorAppearanceOption.Light => ThemeVariant.Light,
+        EditorAppearanceOption.Dark => ThemeVariant.Dark,
+        EditorAppearanceOption.LightHighContrast => EditorPalette(LightExtraContrastPalette, ThemeVariant.Light),
+        EditorAppearanceOption.DarkHighContrast => EditorPalette(DarkExtraContrastPalette, ThemeVariant.Dark),
+        _ => ThemeVariant.Default
+    };
+
+    internal const string LightExtraContrastPalette = "LightExtraContrast";
+    internal const string DarkExtraContrastPalette = "DarkExtraContrast";
+
+    private ThemeVariant EditorPalette(string name, ThemeVariant fallback) =>
+        _editorPalettes.FirstOrDefault(palette => palette.Name == name && palette.Variant.InheritVariant == fallback)?.Variant
+        ?? fallback;
 
     internal void SelectTheme(ThemeVariant variant)
     {

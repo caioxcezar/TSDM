@@ -1,0 +1,22 @@
+{
+  "Name": "LightExtraContrast",
+  "Base": "Light",
+  "Shell": "#FFFFFF",
+  "Surface": "#FFFFFF",
+  "Well": "#FFFFFF",
+  "Header": "#F0F0F0",
+  "Border": "#000000",
+  "Text": "#000000",
+  "Accent": "#1A3BB8",
+  "Selection": "#B8C8FF",
+  "Hover": "#E6EBFF",
+  "ScrollThumb": "#3A3A3A",
+  "Keyword": "#0000B0",
+  "String": "#A00000",
+  "Comment": "#00500A",
+  "Function": "#8A008A",
+  "Operator": "#000000",
+  "SystemObject": "#005A00",
+  "StoredProcedure": "#6A0000",
+  "TemplateParameter": "#005A5A"
+}
