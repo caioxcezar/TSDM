@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Tsdm.Core;
@@ -23,10 +24,10 @@ internal sealed partial class ShellMenu
                 Child = new Border
                 {
                     Classes = { "themeSwatchInset" },
-                    Background = (IBrush)palette.Resources["SurfaceBrush"]!
+                    Background = (IBrush)palette.Resources["SurfaceBrush"]!,
+                    BorderBrush = (IBrush)palette.Resources["BorderBrush"]!
                 }
             };
-            swatch.Classes.Set("selected", palette.Variant == app.SelectedTheme);
             var item = CreateItem(palette.Variant, swatch);
             var key = "Theme" + palette.Name;
             if (DesktopApp.AppStrings.GetString(key, System.Globalization.CultureInfo.InvariantCulture) != null)
@@ -35,7 +36,13 @@ internal sealed partial class ShellMenu
                 item.Header = palette.Name;
             theme.Items.Add(item);
         }
-        var system = CreateItem(ThemeVariant.Default, null);
+        // SH-001 §7: "Use system setting" has no swatch; its bullet sits in the swatch column.
+        var bullet = new Panel
+        {
+            Classes = { "themeSystemMark" },
+            Children = { new Ellipse { Classes = { "themeSystemBullet" } } }
+        };
+        var system = CreateItem(ThemeVariant.Default, bullet);
         system.Bind(MenuItem.HeaderProperty, LocExtension.Bind(app.Language, "SystemTheme"));
         theme.Items.Add(system);
         theme.SubmenuOpened += (_, _) =>
@@ -43,17 +50,21 @@ internal sealed partial class ShellMenu
             foreach (var item in theme.Items.OfType<MenuItem>())
             {
                 item.IsChecked = Equals(item.Tag, app.SelectedTheme);
-                if (item.Icon is Border swatch)
-                    swatch.Classes.Set("selected", item.IsChecked);
+                if (item.Icon is Control mark)
+                    mark.Classes.Set("selected", item.IsChecked);
             }
         };
 
         return theme;
 
-        MenuItem CreateItem(ThemeVariant variant, Border? icon)
+        MenuItem CreateItem(ThemeVariant variant, Control icon)
         {
+            icon.Classes.Set("selected", variant == app.SelectedTheme);
+            // Radio semantics stay for assistive technology; the themeItem style hides the
+            // radio glyph so the swatch frame (or bullet) is the only visible mark.
             var item = new MenuItem
             {
+                Classes = { "themeItem" },
                 Icon = icon,
                 Tag = variant,
                 ToggleType = MenuItemToggleType.Radio,

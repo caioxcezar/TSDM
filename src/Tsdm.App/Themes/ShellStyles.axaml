@@ -404,6 +404,25 @@
   </Style>
   <Style Selector="Border.themeSwatchInset">
     <Setter Property="Margin" Value="{DynamicResource ThemeSwatchInset}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource ThemeSwatchBorder}" />
+  </Style>
+  <Style Selector="MenuItem.themeItem /template/ ContentControl#PART_ToggleIconPresenter">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Panel.themeSystemMark">
+    <Setter Property="Width" Value="{DynamicResource ThemeSwatchSize}" />
+    <Setter Property="Height" Value="{DynamicResource ThemeSwatchSize}" />
+  </Style>
+  <Style Selector="Ellipse.themeSystemBullet">
+    <Setter Property="Width" Value="{DynamicResource ThemeSystemBulletSize}" />
+    <Setter Property="Height" Value="{DynamicResource ThemeSystemBulletSize}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Fill" Value="{DynamicResource TextBrush}" />
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Panel.themeSystemMark.selected > Ellipse.themeSystemBullet">
+    <Setter Property="IsVisible" Value="True" />
   </Style>
   <Style Selector="Border.optionsHeader">
     <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
