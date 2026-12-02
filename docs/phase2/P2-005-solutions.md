@@ -53,11 +53,16 @@ project structure.
 1. Creating a project creates a solution if none is open. One solution at a time.
 2. New Item adds a `SQLQuery<n>.sql` under Queries and opens it; it is associated with the
    connection selected in the Add dialog (or prompts).
-3. A query opened from the project connects with its associated connection; Change Connection
+3. A query opened from the project connects with its associated connection (directly when the
+   password is remembered or the authentication needs none; otherwise DLG-001 opens pre-filled
+   to ask for it); Change Connection
    in the editor can update the association after confirmation (documented tasks: associate /
    change connection of a query).
 4. Remove takes an item out of the project; Delete (Del) also deletes the file after
-   confirmation.
+   confirmation. A file open in an editor is not renamed, moved or deleted; TSDM asks to close
+   it first †. Moving or copying a query to another project keeps its connection association and
+   copies the connection definition when the target project lacks it †. Rename keeps the
+   extension when the new name has none.
 5. Files that are open but not part of any project appear under a virtual `Miscellaneous Files`
    node when that option is on (documented concept).
 6. Closing a solution prompts to save modified items.
