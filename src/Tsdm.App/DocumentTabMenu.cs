@@ -1,17 +1,20 @@
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia.Controls;
 using Dock.Model.Controls;
-using Dock.Model.Core;
+using Tsdm.Core;
 
 namespace Tsdm.App;
 
-/// <summary>Context menu for document tabs in the document well, including S-16 tab-group actions
-/// (SH-006 §6, §7).</summary>
+/// <summary>Context menu for document tabs in the document well, including save, close, pinning,
+/// path actions, and tab-group actions (SH-006 §5, §6, §7; S-16, S-17).</summary>
 public sealed class DocumentTabMenu
 {
+    private static readonly KeyGesture SaveGesture = new(Key.S, KeyModifiers.Control);
+
     public static readonly AttachedProperty<bool> UseOnDocumentTabsProperty =
         AvaloniaProperty.RegisterAttached<DocumentTabMenu, DocumentTabStripItem, bool>("UseOnDocumentTabs");
 
@@ -73,27 +76,84 @@ public sealed class DocumentTabMenu
         var tabs = dock?.VisibleDockables;
         var tabCount = tabs?.Count ?? 0;
         var index = tabs?.IndexOf(document) ?? -1;
+        var pinnedStates = ShellDockFactory.GetPinnedStates(tabs);
+        var isPinned = ShellDockFactory.IsDocumentPinned(document);
+        var hasAnyPinned = DocumentTabPolicy.HasAnyPinned(pinnedStates);
+
+        var fileName = factory.ResolveDocumentFileName?.Invoke(document) ?? document.Title;
+        var canSave = factory.CanSaveDocument?.Invoke(document) == true;
+        var saveItem = new MenuItem
+        {
+            Name = "SaveTab",
+            InputGesture = SaveGesture,
+            Command = new MenuCommand(() =>
+            {
+                if (factory.SaveDocumentAsync != null)
+                    _ = factory.SaveDocumentAsync(document);
+            }, canSave)
+        };
+        if (string.IsNullOrWhiteSpace(fileName))
+            saveItem.Bind(MenuItem.HeaderProperty, factory.Localize("SaveDocument"));
+        else
+            saveItem.Header = factory.FormatLocalized("SaveDocumentNamed", EscapeAccessKey(fileName));
+        items.Add(saveItem);
 
         items.Add(Item("CloseTab", "Close", () => factory.CloseDockable(document), enabled: document.CanClose));
+
+        var otherIndices = DocumentTabPolicy.GetCloseOtherIndices(pinnedStates, index);
         items.Add(Item("CloseOtherTabs", "CloseOtherTabs", () =>
         {
             if (tabs == null)
                 return;
-            var others = tabs.OfType<Document>().Where(tab => !ReferenceEquals(tab, document)).ToArray();
+            var others = otherIndices
+                .Where(i => i < tabs.Count)
+                .Select(i => tabs[i])
+                .OfType<Document>()
+                .ToArray();
             _ = factory.CloseDocumentsAsync(others);
-        }, enabled: tabCount > 1));
+        }, enabled: otherIndices.Length > 0));
+
+        var rightIndices = DocumentTabPolicy.GetCloseToRightIndices(pinnedStates, index);
         items.Add(Item("CloseTabsToTheRight", "CloseTabsToTheRight", () =>
         {
-            if (tabs == null || index < 0)
+            if (tabs == null)
                 return;
-            var right = tabs.Skip(index + 1).OfType<Document>().ToArray();
+            var right = rightIndices
+                .Where(i => i < tabs.Count)
+                .Select(i => tabs[i])
+                .OfType<Document>()
+                .ToArray();
             _ = factory.CloseDocumentsAsync(right);
-        }, enabled: index >= 0 && index + 1 < tabCount));
+        }, enabled: rightIndices.Length > 0));
+
         items.Add(Item("CloseAllTabs", "CloseAllTabs", () =>
         {
             if (factory.FindRoot(document) is { } root)
                 _ = factory.CloseDocumentsAsync(factory.GetOpenDocuments(root));
         }, enabled: tabCount > 0));
+
+        if (hasAnyPinned)
+        {
+            var unpinnedIndices = DocumentTabPolicy.GetCloseAllButPinnedIndices(pinnedStates);
+            items.Add(Item("CloseAllButPinned", "CloseAllButPinned",
+                () => factory.InvokeDocumentCommand("CloseAllButPinned", document),
+                enabled: unpinnedIndices.Length > 0));
+        }
+
+        items.Add(new Separator());
+        items.Add(Item("PinTab", isPinned ? "UnpinTab" : "PinTab",
+            () => factory.InvokeDocumentCommand("PinTab", document),
+            enabled: factory.CanInvokeDocumentCommand("PinTab", document)));
+
+        items.Add(new Separator());
+        var filePath = factory.ResolveDocumentFilePath?.Invoke(document);
+        var hasFilePath = DocumentTabPolicy.HasFilePath(filePath);
+        items.Add(Item("CopyFullPath", "CopyFullPath",
+            () => factory.InvokeDocumentCommand("CopyFullPath", document),
+            enabled: hasFilePath && factory.CanInvokeDocumentCommand("CopyFullPath", document)));
+        items.Add(Item("OpenContainingFolder", "OpenContainingFolder",
+            () => factory.InvokeDocumentCommand("OpenContainingFolder", document),
+            enabled: hasFilePath && factory.CanInvokeDocumentCommand("OpenContainingFolder", document)));
 
         var capabilities = factory.GetTabGroupCapabilities(document);
         if (capabilities.ShowTabGroupMenuItems && capabilities.HasAnyAction)
@@ -126,6 +186,9 @@ public sealed class DocumentTabMenu
             return item;
         }
     }
+
+    private static string EscapeAccessKey(string value) =>
+        value.Replace("_", "__", StringComparison.Ordinal);
 
     private sealed class DocumentContextMenuInstance : ContextMenu
     {

@@ -20,7 +20,10 @@ internal sealed class ValueViewer : TextEditor
     private readonly Document _tab;
     private readonly FoldingManager _foldings;
     private IStorageFile? _file;
+    private string? _filePath;
     private bool _saving;
+
+    internal string? FilePath => _filePath;
 
     protected override Type StyleKeyOverride => typeof(TextEditor);
 
@@ -105,8 +108,18 @@ internal sealed class ValueViewer : TextEditor
                 await writer.WriteAsync(Text.ReplaceLineEndings("\n"));
             }
             _file = file;
+            _filePath = file.TryGetLocalPath();
             _tab.Title = file.Name;
-            (_owner as MainWindow)?.Status.ShowItemsSaved();
+            var canonical = !string.IsNullOrWhiteSpace(_filePath)
+                ? CanonicalFilePath.Resolve(_filePath)
+                : file.Path.AbsoluteUri;
+            _tab.SetValue(MainWindow.CanonicalPathProperty, canonical);
+            _tab.SetValue(MainWindow.DocumentTooltipProperty, _filePath);
+            if (_owner is MainWindow shell)
+            {
+                shell.Status.ShowItemsSaved();
+                shell.Commands.Refresh();
+            }
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

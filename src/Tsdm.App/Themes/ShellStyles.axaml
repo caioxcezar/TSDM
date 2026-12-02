@@ -8,6 +8,13 @@
       <app:ToolPositionMenu />
     </Setter>
   </Style>
+  <Style Selector="dock|DocumentControl">
+    <Setter Property="CloseTemplate">
+      <DataTemplate>
+        <app:DocumentTabButtons />
+      </DataTemplate>
+    </Setter>
+  </Style>
   <Style Selector="dock|DocumentTabStrip">
     <Setter Property="RightContent" Value="{ReflectionBinding}" />
     <Setter Property="RightContentTemplate">
@@ -20,6 +27,11 @@
         <TextBlock Text="{app:Loc DocumentModifiedMarker}" />
       </DataTemplate>
     </Setter>
+    <Setter Property="CloseTemplate">
+      <DataTemplate>
+        <app:DocumentTabButtons />
+      </DataTemplate>
+    </Setter>
   </Style>
   <Style Selector="dock|DocumentTabStripItem">
     <Setter Property="MinWidth" Value="{DynamicResource DocumentTabMinWidth}" />
@@ -27,11 +39,52 @@
     <Setter Property="app:DocumentTabActions.UseDocumentTooltip" Value="True" />
     <Setter Property="app:ToolPositionMenu.UseOnToolTabs" Value="True" />
     <Setter Property="app:DocumentTabMenu.UseOnDocumentTabs" Value="True" />
+    <Setter Property="app:DocumentTabButtons.TrackPinState" Value="True" />
   </Style>
   <Style Selector="dock|DocumentTabStripItem:selected">
     <Setter Property="FontWeight" Value="{DynamicResource DocumentTabSelectedFontWeight}" />
   </Style>
-  <Style Selector=":is(Window).hideTabCloseButton dock|DocumentTabStripItem /template/ Button#PART_CloseButton">
+  <Style Selector="dock|DocumentTabStripItem.pinned /template/ ContentPresenter#PART_ClosePresenter">
+    <Setter Property="IsVisible" Value="True" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="dock|DocumentTabStripItem ToggleButton.documentTabPinButton, dock|DocumentTabStripItem Button.documentTabCloseButton">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="dock|DocumentTabStripItem ToggleButton.documentTabPinButton Path">
+    <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
+    <Setter Property="Fill" Value="Transparent" />
+  </Style>
+  <Style Selector="dock|DocumentTabStripItem ToggleButton.documentTabPinButton.pinned Path">
+    <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
+  </Style>
+  <Style Selector="dock|DocumentTabStripItem Button.documentTabCloseButton Path">
+    <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="dock|DocumentTabStripItem ToggleButton.documentTabPinButton:pointerover, dock|DocumentTabStripItem Button.documentTabCloseButton:pointerover">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+  </Style>
+  <Style Selector="dock|DocumentTabStripItem ToggleButton.documentTabPinButton:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="dock|DocumentTabStripItem ToggleButton.documentTabPinButton:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+  </Style>
+  <Style Selector="dock|DocumentTabStripItem.isDocumentTab:selected ToggleButton.documentTabPinButton, dock|DocumentTabStripItem.isDocumentTab:pointerover ToggleButton.documentTabPinButton, dock|DocumentTabStripItem.isDocumentTab.pinned ToggleButton.documentTabPinButton">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector=":is(Window).hideUnpinnedTabPinButton dock|DocumentTabStripItem:not(.pinned) ToggleButton.documentTabPinButton">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="dock|DocumentTabStripItem:selected Button.documentTabCloseButton.canClose, dock|DocumentTabStripItem:pointerover Button.documentTabCloseButton.canClose">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector=":is(Window).hideTabCloseButton dock|DocumentTabStripItem /template/ Button#PART_CloseButton, :is(Window).hideTabCloseButton dock|DocumentTabStripItem Button.documentTabCloseButton">
     <Setter Property="IsVisible" Value="False" />
   </Style>
   <Style Selector=":is(Window)">

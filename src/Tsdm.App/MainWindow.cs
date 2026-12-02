@@ -129,8 +129,11 @@ public sealed class MainWindow : Window
 
     internal Func<FilterSettingsDialog, Task<ObjectExplorerFolderFilter?>>? ShowFilterSettingsDialog { get; set; }
 
-    /// <summary>Optional clipboard writer override for Script As to Clipboard in tests.</summary>
+    /// <summary>Optional clipboard writer override for Script As to Clipboard and Copy Full Path in tests.</summary>
     internal Func<string, Task>? CopyToClipboard { get; set; }
+
+    /// <summary>Optional file-manager launcher override for Open Containing Folder in tests.</summary>
+    internal Func<string, Task<bool>>? OpenContainingFolderHandler { get; set; }
 
     private Func<Task>? _checkExternalChanges;
     private Task? _externalChangeCheckTask;
@@ -172,6 +175,14 @@ public sealed class MainWindow : Window
 
     public static void SetDocumentTooltip(Document document, string? value) =>
         document.SetValue(DocumentTooltipProperty, value);
+
+    public static readonly AttachedProperty<bool> IsDocumentPinnedProperty =
+        AvaloniaProperty.RegisterAttached<MainWindow, Document, bool>("IsDocumentPinned");
+
+    public static bool GetIsDocumentPinned(Document document) => document.GetValue(IsDocumentPinnedProperty);
+
+    public static void SetIsDocumentPinned(Document document, bool value) =>
+        document.SetValue(IsDocumentPinnedProperty, value);
 
     internal static readonly AttachedProperty<QueryWindowTitle?> QueryTitleProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, Document, QueryWindowTitle?>("QueryTitle");
@@ -420,6 +431,8 @@ public sealed class MainWindow : Window
                 Resources["DocumentTabMaxWidth"] = (double)optionsSettings.Get(SettingsStore.MaximumTabWidth);
             if (key is null || key == SettingsStore.ShowCloseButtonOnTabs.Key)
                 Classes.Set("hideTabCloseButton", !optionsSettings.Get(SettingsStore.ShowCloseButtonOnTabs));
+            if (key is null || key == SettingsStore.ShowPinButtonOnUnpinnedTabs.Key)
+                Classes.Set("hideUnpinnedTabPinButton", !optionsSettings.Get(SettingsStore.ShowPinButtonOnUnpinnedTabs));
             if ((key == SettingsStore.Theme.Key || key == SettingsStore.SystemLightTheme.Key || key == SettingsStore.SystemDarkTheme.Key ||
                 (key is null && !string.IsNullOrEmpty(optionsSettings.Get(SettingsStore.Theme)))) &&
                 (app == null || !ReferenceEquals(optionsSettings, app.Settings)))
@@ -517,10 +530,12 @@ public sealed class MainWindow : Window
             var targetDock = GetTargetDocumentDock();
             if (targetDock == null)
                 return;
-            if (factory.InsertNewTabsToRight)
+            var existingCount = targetDock.VisibleDockables?.Count ?? 0;
+            var insertIndex = factory.GetDocumentInsertionIndex(targetDock, isPinned: GetIsDocumentPinned(tab));
+            if (insertIndex >= existingCount)
                 factory.AddDockable(targetDock, tab);
             else
-                factory.InsertDockable(targetDock, tab, 0);
+                factory.InsertDockable(targetDock, tab, insertIndex);
             documents = targetDock;
             factory.SetActiveDockable(tab);
             factory.SetFocusedDockable(targetDock, tab);
@@ -649,6 +664,62 @@ public sealed class MainWindow : Window
                 },
                 parameter => ResolveTabGroupTarget(parameter) is { } target &&
                     factory.GetTabGroupCapabilities(target).CanMoveToPreviousTabGroup);
+            Commands.Global.RegisterParameterized("PinTab",
+                parameter =>
+                {
+                    if (ResolveTabGroupTarget(parameter) is { } target && factory.TogglePinDocument(target))
+                    {
+                        menuBar.SyncWindowDocuments();
+                        Commands.Refresh();
+                    }
+                },
+                parameter => ResolveTabGroupTarget(parameter) is { } target && factory.CanPinDocument(target));
+            Commands.Global.Register("CloseAllTabs",
+                () => _ = factory.CloseDocumentsAsync(factory.GetOpenDocuments(layout)),
+                () => factory.GetOpenDocuments(layout).Count > 0);
+            Commands.Global.RegisterParameterized("CloseAllButPinned",
+                parameter =>
+                {
+                    if (ResolveTabGroupTarget(parameter)?.Owner is not DocumentDock targetDock ||
+                        targetDock.VisibleDockables is not { } visible)
+                        return;
+                    var indices = DocumentTabPolicy.GetCloseAllButPinnedIndices(ShellDockFactory.GetPinnedStates(visible));
+                    var toClose = indices
+                        .Where(i => i < visible.Count)
+                        .Select(i => visible[i])
+                        .OfType<Document>()
+                        .ToArray();
+                    _ = factory.CloseDocumentsAsync(toClose);
+                },
+                parameter =>
+                {
+                    if (ResolveTabGroupTarget(parameter)?.Owner is not DocumentDock targetDock ||
+                        targetDock.VisibleDockables is not { } visible)
+                        return false;
+                    var states = ShellDockFactory.GetPinnedStates(visible);
+                    return DocumentTabPolicy.HasAnyPinned(states) &&
+                        DocumentTabPolicy.GetCloseAllButPinnedIndices(states).Length > 0;
+                });
+            Commands.Global.RegisterParameterized("CopyFullPath",
+                parameter =>
+                {
+                    if (ResolveTabGroupTarget(parameter) is { } target)
+                        _ = CopyDocumentFullPathAsync(target);
+                },
+                parameter => ResolveTabGroupTarget(parameter) is { } target &&
+                    DocumentTabPolicy.HasFilePath(GetDocumentFilePath(target)));
+            Commands.Global.RegisterParameterized("OpenContainingFolder",
+                parameter =>
+                {
+                    if (ResolveTabGroupTarget(parameter) is { } target)
+                        _ = OpenDocumentContainingFolderAsync(target);
+                },
+                parameter => ResolveTabGroupTarget(parameter) is { } target &&
+                    DocumentTabPolicy.HasFilePath(GetDocumentFilePath(target)));
+            factory.ResolveDocumentFilePath = GetDocumentFilePath;
+            factory.ResolveDocumentFileName = GetDocumentFileName;
+            factory.CanSaveDocument = CanSaveDocument;
+            factory.SaveDocumentAsync = SaveDocumentItemAsync;
             Commands.Global.RegisterParameterized("ActivateWindowDocument",
                 parameter =>
                 {
@@ -658,6 +729,7 @@ public sealed class MainWindow : Window
                 parameter => parameter is Document);
             Commands.Global.Register("Windows", () => _ = OpenWindowsDialogAsync());
             menuBar.OpenWindowDocuments = BuildWindowMenuDocuments;
+            menuBar.IsActiveDocumentPinned = () => GetActiveDocument() is { } doc && ShellDockFactory.IsDocumentPinned(doc);
 
             // QE-002 §7 Bookmarks (Q-24)
             factory.BookmarkNavigateRequested += entry => _ = NavigateToBookmarkAsync(entry);
@@ -1776,11 +1848,67 @@ public sealed class MainWindow : Window
         }
 
         string GetDocumentPath(Document doc) =>
-            doc.GetValue(QueryDocument.StateProperty)?.FilePath
-            ?? doc.GetValue(PlainTextDocument.StateProperty)?.FilePath
-            ?? (doc.GetValue(SettingsJsonEditor.StateProperty) != null ? optionsSettings.FilePath : null)
+            GetDocumentFilePath(doc)
             ?? GetDocumentTooltip(doc)
             ?? string.Empty;
+
+        string? GetDocumentFilePath(Document doc)
+        {
+            var path = doc.GetValue(QueryDocument.StateProperty)?.FilePath
+                ?? doc.GetValue(PlainTextDocument.StateProperty)?.FilePath
+                ?? (doc.Content is ValueViewer viewer ? viewer.FilePath : null)
+                ?? (doc.GetValue(SettingsJsonEditor.StateProperty) != null ? optionsSettings.FilePath : null);
+            if (!string.IsNullOrWhiteSpace(path))
+                return path;
+            var tooltip = GetDocumentTooltip(doc);
+            return !string.IsNullOrWhiteSpace(tooltip) && Path.IsPathRooted(tooltip) ? tooltip : null;
+        }
+
+        string? GetDocumentFileName(Document doc) =>
+            doc.GetValue(QueryDocument.StateProperty)?.FileName
+            ?? doc.GetValue(PlainTextDocument.StateProperty)?.FileName
+            ?? doc.Title;
+
+        async Task CopyDocumentFullPathAsync(Document doc)
+        {
+            var path = GetDocumentFilePath(doc);
+            if (!DocumentTabPolicy.HasFilePath(path))
+                return;
+            if (CopyToClipboard != null)
+                await CopyToClipboard(path!);
+            else if (Clipboard is { } clipboard)
+                await clipboard.SetTextAsync(path!);
+        }
+
+        async Task OpenDocumentContainingFolderAsync(Document doc)
+        {
+            var path = GetDocumentFilePath(doc);
+            if (!DocumentTabPolicy.TryGetContainingFolder(path, out var folder))
+                return;
+
+            if (OpenContainingFolderHandler is { } handler)
+            {
+                if (!await handler(path!))
+                {
+                    await new ErrorDialog(language["OpenContainingFolder"], language["OpenContainingFolderFailed"],
+                        [new OperationError(folder)]).ShowDialog(this);
+                }
+                return;
+            }
+
+            if (!File.Exists(path) && !Directory.Exists(folder))
+            {
+                await new ErrorDialog(language["OpenContainingFolder"], language["OpenContainingFolderMissing"],
+                    [new OperationError(folder)]).ShowDialog(this);
+                return;
+            }
+
+            if (!await ContainingFolderHost.OpenAsync(path!))
+            {
+                await new ErrorDialog(language["OpenContainingFolder"], language["OpenContainingFolderFailed"],
+                    [new OperationError(folder)]).ShowDialog(this);
+            }
+        }
 
         bool CanSaveDocument(Document doc)
         {

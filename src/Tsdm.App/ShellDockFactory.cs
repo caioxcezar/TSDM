@@ -70,6 +70,11 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
 
     public override void FloatDockable(IDockable dockable, DockWindowOptions? options)
     {
+        if (dockable is Document doc && doc is not ITool &&
+            !(Settings?.Get(SettingsStore.MaintainPinStatus) ?? SettingsStore.MaintainPinStatus.DefaultValue))
+        {
+            MainWindow.SetIsDocumentPinned(doc, false);
+        }
         var previous = _explicitlyFloatingTool;
         _explicitlyFloatingTool = dockable is ITool ? dockable : null;
         try
@@ -313,10 +318,13 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         return true;
     }
 
+    private static bool IsDocumentOpen(Document document) =>
+        document.Owner is IDock owner && owner.VisibleDockables?.Contains(document) == true;
+
     /// <summary>Closes a document, awaiting any unsaved-changes confirmation sequentially before closing.</summary>
     internal async Task<bool> CloseDocumentAsync(Document document)
     {
-        if (document.Owner is not IDock || _pendingClose.Contains(document))
+        if (!IsDocumentOpen(document) || _pendingClose.Contains(document))
             return false;
 
         if (document.GetValue(QueryDocument.StateProperty) is { } query)
@@ -328,7 +336,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
                 _pendingClose.Add(document);
                 try
                 {
-                    if (!await query.ConfirmCloseAsync() || document.Owner is not IDock)
+                    if (!await query.ConfirmCloseAsync() || !IsDocumentOpen(document))
                         return false;
                     return CloseApproved(document);
                 }
@@ -347,7 +355,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
                 _pendingClose.Add(document);
                 try
                 {
-                    if (!await textDocument.ConfirmCloseAsync() || document.Owner is not IDock)
+                    if (!await textDocument.ConfirmCloseAsync() || !IsDocumentOpen(document))
                         return false;
                     return CloseApproved(document);
                 }
@@ -366,7 +374,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
                 _pendingClose.Add(document);
                 try
                 {
-                    if (!await tableDesigner.ConfirmCloseAsync() || document.Owner is not IDock)
+                    if (!await tableDesigner.ConfirmCloseAsync() || !IsDocumentOpen(document))
                         return false;
                     return CloseApproved(document);
                 }
@@ -385,7 +393,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
                 _pendingClose.Add(document);
                 try
                 {
-                    if (!await jsonEditor.ConfirmCloseAsync() || document.Owner is not IDock)
+                    if (!await jsonEditor.ConfirmCloseAsync() || !IsDocumentOpen(document))
                         return false;
                     return CloseApproved(document);
                 }
@@ -397,7 +405,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         }
 
         CloseDockable(document);
-        return document.Owner is not IDock;
+        return !IsDocumentOpen(document);
     }
 
     private bool CloseApproved(Document document)
@@ -406,7 +414,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         try
         {
             CloseDockable(document);
-            return document.Owner is not IDock;
+            return !IsDocumentOpen(document);
         }
         finally
         {
@@ -437,6 +445,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     public override void OnDockableMoved(IDockable? dockable)
     {
         base.OnDockableMoved(dockable);
+        if (!_normalizingGroups && dockable?.Owner is IDocumentDock movedDock)
+            NormalizePinnedOrder(movedDock);
         if (!_normalizingGroups && _main != null)
         {
             NormalizeDocumentGroups(_main);
@@ -476,8 +486,134 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
 
     internal event Action? ToolReturned;
 
+    internal Func<Document, string?>? ResolveDocumentFilePath { get; set; }
+
+    internal Func<Document, string?>? ResolveDocumentFileName { get; set; }
+
+    internal Func<Document, bool>? CanSaveDocument { get; set; }
+
+    internal Func<Document, Task<bool>>? SaveDocumentAsync { get; set; }
+
     internal void InvokeTabGroupCommand(string commandName, Document document) =>
         _commands[commandName].Execute(document);
+
+    internal void InvokeDocumentCommand(string commandName, Document document) =>
+        _commands[commandName].Execute(document);
+
+    internal bool CanInvokeDocumentCommand(string commandName, Document document) =>
+        _commands[commandName].CanExecute(document);
+
+    internal string FormatLocalized(string key, params object[] args) =>
+        _language.Format(key, args);
+
+    internal static bool IsDocumentPinned(IDockable? dockable) =>
+        dockable is Document doc && doc is not ITool && MainWindow.GetIsDocumentPinned(doc);
+
+    internal bool CanPinDocument(IDockable? dockable) =>
+        dockable is Document doc && doc is not ITool && doc.Owner is DocumentDock;
+
+    internal static bool[] GetPinnedStates(IList<IDockable>? dockables)
+    {
+        if (dockables == null || dockables.Count == 0)
+            return [];
+        var states = new bool[dockables.Count];
+        for (var i = 0; i < dockables.Count; i++)
+            states[i] = IsDocumentPinned(dockables[i]);
+        return states;
+    }
+
+    internal static int GetPinnedCount(IDocumentDock dock)
+    {
+        if (dock.VisibleDockables == null)
+            return 0;
+        var count = 0;
+        foreach (var item in dock.VisibleDockables)
+        {
+            if (IsDocumentPinned(item))
+                count++;
+        }
+        return count;
+    }
+
+    internal int GetDocumentInsertionIndex(IDocumentDock dock, bool isPinned = false) =>
+        DocumentTabPolicy.GetInsertionIndex(
+            dock.VisibleDockables?.Count ?? 0,
+            GetPinnedCount(dock),
+            InsertNewTabsToRight,
+            isPinned);
+
+    /// <summary>Pins or unpins a document tab, keeping pinned tabs grouped to the left of unpinned ones
+    /// (SH-006 §5, §6; S-17).</summary>
+    internal bool SetDocumentPinned(Document document, bool pinned)
+    {
+        if (!CanPinDocument(document) || document.Owner is not DocumentDock sourceDock ||
+            sourceDock.VisibleDockables is not { } visible)
+            return false;
+
+        var currentIndex = visible.IndexOf(document);
+        if (currentIndex < 0)
+            return false;
+        if (IsDocumentPinned(document) == pinned)
+            return false;
+
+        var states = GetPinnedStates(visible);
+        var targetIndex = DocumentTabPolicy.GetTargetIndexAfterPinChange(states, currentIndex, pinned);
+        var previousActive = sourceDock.ActiveDockable;
+
+        _normalizingGroups = true;
+        try
+        {
+            MainWindow.SetIsDocumentPinned(document, pinned);
+            if (targetIndex != currentIndex)
+            {
+                visible.RemoveAt(currentIndex);
+                visible.Insert(Math.Clamp(targetIndex, 0, visible.Count), document);
+            }
+            if (previousActive != null && visible.Contains(previousActive))
+                sourceDock.ActiveDockable = previousActive;
+        }
+        finally
+        {
+            _normalizingGroups = false;
+        }
+
+        if (ReferenceEquals(previousActive, document))
+        {
+            SetActiveDockable(document);
+            SetFocusedDockable(sourceDock, document);
+        }
+        DocumentGroupsChanged?.Invoke();
+        return true;
+    }
+
+    internal bool TogglePinDocument(Document document) =>
+        SetDocumentPinned(document, !IsDocumentPinned(document));
+
+    internal void NormalizePinnedOrder(IDocumentDock dock)
+    {
+        if (dock.VisibleDockables is not { Count: > 1 } visible)
+            return;
+        var states = GetPinnedStates(visible);
+        var order = DocumentTabPolicy.GetNormalizedOrder(states);
+        if (order == null)
+            return;
+
+        var previousActive = dock.ActiveDockable;
+        var snapshot = visible.ToArray();
+        _normalizingGroups = true;
+        try
+        {
+            visible.Clear();
+            foreach (var index in order)
+                visible.Add(snapshot[index]);
+            if (previousActive != null && visible.Contains(previousActive))
+                dock.ActiveDockable = previousActive;
+        }
+        finally
+        {
+            _normalizingGroups = false;
+        }
+    }
 
     internal async Task CloseDocumentsAsync(IEnumerable<Document> documents)
     {
@@ -624,7 +760,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         {
             RemoveDockable(dockable, collapse: false);
             var existingCount = targetDock.VisibleDockables?.Count ?? 0;
-            var insertIndex = TabGroupPolicy.GetInsertionIndex(existingCount, InsertNewTabsToRight);
+            var insertIndex = GetDocumentInsertionIndex(targetDock, isPinned: IsDocumentPinned(dockable));
             if (insertIndex >= existingCount)
                 AddDockable(targetDock, dockable);
             else
@@ -1379,7 +1515,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         var next = CreateLayout(workspaceWidth);
         BindContent(next);
         var documents = (DocumentDock)FindDockable(next, d => d.Id == "documents")!;
-        foreach (var document in openDocuments)
+        foreach (var document in openDocuments.OrderByDescending(IsDocumentPinned))
             AddDockable(documents, document);
         if (activeDocument != null && openDocuments.Contains(activeDocument))
             SetActiveDockable(activeDocument);
