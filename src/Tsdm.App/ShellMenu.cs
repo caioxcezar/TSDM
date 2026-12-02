@@ -49,6 +49,7 @@ internal sealed partial class ShellMenu : Border
     private readonly Separator _recentSeparator;
     private readonly MenuItem _editorAppearanceMenu;
     private readonly MenuItem _windowMenu;
+    private readonly MenuItem _pinTab;
     private readonly MenuItem _windowsItem;
     private readonly List<MenuItem> _windowDocumentItems = [];
     private readonly (MenuItem Item, string Key)[] _topLevelMenus;
@@ -296,6 +297,7 @@ internal sealed partial class ShellMenu : Border
             editorAppearanceMenu,
             Action("Options"));
         var windowsItem = Action("Windows");
+        var pinTab = Action("PinTab");
         var windowMenu = Branch("WindowMenu",
             Action("NextPane", "F6"),
             Action("PreviousPane", "Shift+F6"),
@@ -308,7 +310,7 @@ internal sealed partial class ShellMenu : Border
             Action("AutoHide"),
             Action("MoveToNewWindow"),
             new Separator(),
-            Action("PinTab"),
+            pinTab,
             new Separator(),
             Action("SaveWindowLayout"),
             Branch("ApplyWindowLayoutMenu",
@@ -324,6 +326,7 @@ internal sealed partial class ShellMenu : Border
             new Separator(),
             windowsItem);
         _windowMenu = windowMenu;
+        _pinTab = pinTab;
         _windowsItem = windowsItem;
         windowMenu.SubmenuOpened += (_, _) => SyncWindowDocuments();
         var helpMenu = Branch("HelpMenu",
@@ -526,9 +529,15 @@ internal sealed partial class ShellMenu : Border
     /// <summary>Open documents listed above Window ▸ Windows... (SH-002 §6).</summary>
     internal Func<IReadOnlyList<WindowMenuDocumentEntry>> OpenWindowDocuments { get; set; } = () => [];
 
-    /// <summary>Synchronizes the Window menu document entries with currently open documents.</summary>
+    /// <summary>True when the active document is currently pinned (SH-002 §6, SH-006 §6).</summary>
+    internal Func<bool> IsActiveDocumentPinned { get; set; } = () => false;
+
+    /// <summary>Synchronizes the Window menu document entries and Pin Tab label with currently open documents.</summary>
     internal void SyncWindowDocuments()
     {
+        _pinTab.Bind(MenuItem.HeaderProperty,
+            LocExtension.Bind(_language, IsActiveDocumentPinned() ? "UnpinTab" : "PinTab"));
+
         foreach (var existing in _windowDocumentItems)
             _windowMenu.Items.Remove(existing);
         _windowDocumentItems.Clear();

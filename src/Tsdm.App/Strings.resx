@@ -8598,4 +8598,36 @@
     <value>Move to Previous Tab Group</value>
     <comment>Document tab context menu action moving the tab into the previous tab group (S-16, SH-006 §6, §7).</comment>
   </data>
+  <data name="UnpinTab" xml:space="preserve">
+    <value>Unpin Tab</value>
+    <comment>Document tab context menu and Window menu action that unpins a pinned document tab (S-17, SH-006 §6).</comment>
+  </data>
+  <data name="TogglePinStatus" xml:space="preserve">
+    <value>Toggle pin status</value>
+    <comment>Tooltip and accessible name for the pin toggle button on a document tab (S-17, SH-006 §5).</comment>
+  </data>
+  <data name="TabCloseTooltip" xml:space="preserve">
+    <value>Close (Ctrl+F4)</value>
+    <comment>Tooltip and accessible name for the close button on a document tab (SH-006 §5).</comment>
+  </data>
+  <data name="CloseAllButPinned" xml:space="preserve">
+    <value>Close All But Pinned</value>
+    <comment>Document tab context menu action closing all unpinned tabs in the group while keeping pinned tabs (S-17, SH-006 §5).</comment>
+  </data>
+  <data name="CopyFullPath" xml:space="preserve">
+    <value>Copy Full Path</value>
+    <comment>Document tab context menu action copying the document's full file path to the clipboard (S-17, SH-006 §6).</comment>
+  </data>
+  <data name="OpenContainingFolder" xml:space="preserve">
+    <value>Open Containing Folder</value>
+    <comment>Document tab context menu action opening the document's folder in the desktop file manager (S-17, SH-006 §6).</comment>
+  </data>
+  <data name="OpenContainingFolderFailed" xml:space="preserve">
+    <value>Unable to open the containing folder.</value>
+    <comment>Error dialog heading when the desktop file manager cannot be launched for a document path (S-17, SH-006 §6).</comment>
+  </data>
+  <data name="OpenContainingFolderMissing" xml:space="preserve">
+    <value>The containing folder no longer exists.</value>
+    <comment>Error dialog heading when a document's containing folder is missing on disk (S-17, SH-006 §6).</comment>
+  </data>
 </root>
