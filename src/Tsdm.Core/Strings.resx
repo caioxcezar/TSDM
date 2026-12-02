@@ -66,6 +66,14 @@
     <value>The database {0} is not accessible.</value>
     <comment>Error shown when expanding an Object Explorer database the current login cannot access (OE-002). {0} is the database name.</comment>
   </data>
+  <data name="ConnectionAdditionalParametersPassword" xml:space="preserve">
+    <value>Enter the password on the Login tab.</value>
+    <comment>Inline error when the Additional Connection Parameters contain a Password or PWD key (DLG-001).</comment>
+  </data>
+  <data name="ConnectionAdditionalParametersInvalid" xml:space="preserve">
+    <value>The additional connection parameters are not valid: {0}</value>
+    <comment>Inline error when the Additional Connection Parameters cannot be parsed or name an unsupported keyword (DLG-001). {0} is the provider's message.</comment>
+  </data>
   <data name="ConnectionUnsupportedProtocol" xml:space="preserve">
     <value>Named pipes and shared memory are not available on this platform.</value>
     <comment>Connection error when a server name specifies an np: or lpc: protocol prefix on Linux (DLG-001).</comment>
