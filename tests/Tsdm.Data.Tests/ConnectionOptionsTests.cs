@@ -184,4 +184,49 @@ public class ConnectionOptionsTests
         public Task<KerberosTicketStatus> ReadAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(status);
     }
+
+    [Fact]
+    public void DLG001_13_AdditionalParametersApplyLastAndOverrideOtherTabs()
+    {
+        var profile = new ConnectionProfile("server", "user")
+        {
+            Database = "sales",
+            PacketSize = 8192,
+            AdditionalParameters = "ApplicationIntent=ReadOnly;\nInitial Catalog=archive\r\nPacket Size=1024;;"
+        };
+
+        var options = SqlConnections.BuildOptions(profile, "test");
+
+        Assert.Equal(ApplicationIntent.ReadOnly, options.ApplicationIntent);
+        Assert.Equal("archive", options.InitialCatalog);
+        Assert.Equal(1024, options.PacketSize);
+        Assert.Equal("test", options.Password);
+        Assert.Null(SqlConnections.ValidateAdditionalParameters(profile.AdditionalParameters));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("Application Intent=ReadOnly")]
+    [InlineData("MultiSubnetFailover=True;Workstation ID=desk")]
+    public void C08_ValidAdditionalParametersPassValidation(string text) =>
+        Assert.Null(SqlConnections.ValidateAdditionalParameters(text));
+
+    [Theory]
+    [InlineData("Password=secret")]
+    [InlineData("pwd=secret")]
+    public void C08_PasswordKeysAreRejectedAndNeverApplied(string text)
+    {
+        Assert.Equal("Enter the password on the Login tab.", SqlConnections.ValidateAdditionalParameters(text));
+        var profile = new ConnectionProfile("server", "user") { AdditionalParameters = text };
+        Assert.Throws<ArgumentException>(() => SqlConnections.BuildOptions(profile, "test"));
+    }
+
+    [Theory]
+    [InlineData("NotAKeyword=1")]
+    [InlineData("ApplicationIntent")]
+    [InlineData("ApplicationIntent=Sideways")]
+    public void C08_InvalidAdditionalParametersReportProviderMessage(string text) =>
+        Assert.StartsWith("The additional connection parameters are not valid: ",
+            SqlConnections.ValidateAdditionalParameters(text), StringComparison.Ordinal);
 }
