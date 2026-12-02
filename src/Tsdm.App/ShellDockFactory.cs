@@ -30,7 +30,9 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     private readonly HashSet<IDockable> _hiddenAutoHide = [];
     private bool _pinningGroup;
     private bool _closingGroup;
+    private bool _normalizingGroups;
     private const string HiddenToolsKey = "tsdmHiddenTools";
+    internal const string PrimaryDocumentDockId = "documents";
 
     internal const double DefaultExplorerWidth = 300;
     internal const double DefaultWindowWidth = 1280;
@@ -85,6 +87,16 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         var dock = base.CreateToolDock();
         if (string.IsNullOrEmpty(dock.Id))
             dock.Id = $"tool-dock-{Guid.NewGuid():N}";
+        return dock;
+    }
+
+    public override IDocumentDock CreateDocumentDock()
+    {
+        var dock = base.CreateDocumentDock();
+        if (string.IsNullOrEmpty(dock.Id))
+            dock.Id = $"documents-group-{Guid.NewGuid():N}";
+        dock.EmptyContent = string.Empty;
+        dock.IsCollapsable = true;
         return dock;
     }
 
@@ -402,6 +414,36 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         }
     }
 
+    public override void OnDockableAdded(IDockable? dockable)
+    {
+        base.OnDockableAdded(dockable);
+        if (!_normalizingGroups && _main != null && (dockable is DocumentDock || dockable?.Owner is DocumentDock))
+        {
+            UpdateDocumentGroupStates(_main);
+            DocumentGroupsChanged?.Invoke();
+        }
+    }
+
+    public override void OnDockableRemoved(IDockable? dockable)
+    {
+        base.OnDockableRemoved(dockable);
+        if (!_normalizingGroups && _main != null)
+        {
+            NormalizeDocumentGroups(_main);
+            DocumentGroupsChanged?.Invoke();
+        }
+    }
+
+    public override void OnDockableMoved(IDockable? dockable)
+    {
+        base.OnDockableMoved(dockable);
+        if (!_normalizingGroups && _main != null)
+        {
+            NormalizeDocumentGroups(_main);
+            DocumentGroupsChanged?.Invoke();
+        }
+    }
+
     public override void OnDockableClosed(IDockable? dockable)
     {
         base.OnDockableClosed(dockable);
@@ -423,9 +465,358 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             if (document.Content is OptionsDocumentView options)
                 options.Close();
         }
+        if (!_normalizingGroups && _main != null)
+        {
+            NormalizeDocumentGroups(_main);
+            DocumentGroupsChanged?.Invoke();
+        }
     }
 
+    internal event Action? DocumentGroupsChanged;
+
     internal event Action? ToolReturned;
+
+    internal void InvokeTabGroupCommand(string commandName, Document document) =>
+        _commands[commandName].Execute(document);
+
+    internal async Task CloseDocumentsAsync(IEnumerable<Document> documents)
+    {
+        foreach (var document in documents.ToArray())
+        {
+            if (!await CloseDocumentAsync(document))
+                return;
+        }
+    }
+
+    internal IReadOnlyList<DocumentDock> GetDocumentGroups(IRootDock root)
+    {
+        var groups = new List<DocumentDock>();
+        CollectDocumentGroups(root, groups);
+        return groups;
+    }
+
+    internal DocumentDock? FindPrimaryDocumentDock(IRootDock root) =>
+        FindDockable(root, d => d.Id == PrimaryDocumentDockId) as DocumentDock
+        ?? GetDocumentGroups(root).FirstOrDefault();
+
+    internal TabGroupCapabilities GetTabGroupCapabilities(IDockable? dockable)
+    {
+        if (dockable?.Owner is not DocumentDock sourceDock || FindRoot(sourceDock) is not { } root)
+            return default;
+
+        var groups = GetDocumentGroups(root);
+        var groupIndex = IndexOfReference(groups, sourceDock);
+        var groupTabCount = sourceDock.VisibleDockables?.Count ?? 0;
+        var totalTabCount = groups.Sum(group => group.VisibleDockables?.Count ?? 0);
+        return TabGroupPolicy.Evaluate(groups.Count, groupIndex, groupTabCount, totalTabCount);
+    }
+
+    /// <summary>Moves <paramref name="dockable"/> into a new horizontal tab group below its current group (SH-006 §7).</summary>
+    internal bool NewHorizontalTabGroup(IDockable dockable) =>
+        CreateTabGroup(dockable, Orientation.Vertical);
+
+    /// <summary>Moves <paramref name="dockable"/> into a new vertical tab group to the right of its current group (SH-006 §7).</summary>
+    internal bool NewVerticalTabGroup(IDockable dockable) =>
+        CreateTabGroup(dockable, Orientation.Horizontal);
+
+    /// <summary>Moves <paramref name="dockable"/> into the next tab group in visual order (SH-006 §6, §7).</summary>
+    internal bool MoveToNextTabGroup(IDockable dockable) =>
+        MoveToTabGroup(dockable, +1);
+
+    /// <summary>Moves <paramref name="dockable"/> into the previous tab group in visual order (SH-006 §6, §7).</summary>
+    internal bool MoveToPreviousTabGroup(IDockable dockable) =>
+        MoveToTabGroup(dockable, -1);
+
+    private bool CreateTabGroup(IDockable dockable, Orientation orientation)
+    {
+        if (dockable.Owner is not DocumentDock sourceDock ||
+            FindRoot(sourceDock) is not { } root ||
+            sourceDock.VisibleDockables is not { Count: >= 2 } ||
+            sourceDock.Owner is not ProportionalDock parent ||
+            parent.VisibleDockables == null)
+            return false;
+
+        var sourceIndex = parent.VisibleDockables.IndexOf(sourceDock);
+        if (sourceIndex < 0)
+            return false;
+
+        var targetDock = (DocumentDock)CreateDocumentDock();
+        _normalizingGroups = true;
+        try
+        {
+            RemoveDockable(dockable, collapse: false);
+            AddDockable(targetDock, dockable);
+            targetDock.ActiveDockable = dockable;
+
+            if (IsDocumentOnlyProportionalDock(parent) && parent.Owner is not IRootDock && parent.Orientation == orientation)
+            {
+                var nonSplitters = parent.VisibleDockables.Where(d => d is not IProportionalDockSplitter).ToList();
+                var paneIndex = IndexOfReference(nonSplitters, sourceDock);
+                var nextProportions = TabGroupPolicy.SplitSiblingProportions(
+                    nonSplitters.Select(d => d.Proportion).ToArray(), paneIndex);
+
+                var splitter = CreateProportionalDockSplitter();
+                splitter.Owner = parent;
+                splitter.Factory = this;
+                targetDock.Owner = parent;
+                targetDock.Factory = this;
+                parent.VisibleDockables.Insert(sourceIndex + 1, splitter);
+                parent.VisibleDockables.Insert(sourceIndex + 2, targetDock);
+
+                var updatedPanes = parent.VisibleDockables.Where(d => d is not IProportionalDockSplitter).ToArray();
+                for (var i = 0; i < updatedPanes.Length && i < nextProportions.Length; i++)
+                    updatedPanes[i].Proportion = nextProportions[i];
+                parent.ActiveDockable = targetDock;
+            }
+            else
+            {
+                var originalProportion = sourceDock.Proportion;
+                var splitter = CreateProportionalDockSplitter();
+                var container = new ProportionalDock
+                {
+                    Id = $"doc-groups-{Guid.NewGuid():N}",
+                    Orientation = orientation,
+                    Proportion = originalProportion,
+                    IsCollapsable = true,
+                    ActiveDockable = targetDock,
+                    VisibleDockables = CreateList<IDockable>(sourceDock, splitter, targetDock)
+                };
+                container.Factory = this;
+                container.Owner = parent;
+                sourceDock.Owner = container;
+                sourceDock.Proportion = 0.5;
+                splitter.Factory = this;
+                splitter.Owner = container;
+                targetDock.Factory = this;
+                targetDock.Owner = container;
+                targetDock.Proportion = 0.5;
+                parent.VisibleDockables[sourceIndex] = container;
+                parent.ActiveDockable = container;
+            }
+
+            UpdateDocumentGroupStates(root);
+        }
+        finally
+        {
+            _normalizingGroups = false;
+        }
+
+        SetActiveDockable(dockable);
+        SetFocusedDockable(targetDock, dockable);
+        DocumentGroupsChanged?.Invoke();
+        return true;
+    }
+
+    private bool MoveToTabGroup(IDockable dockable, int delta)
+    {
+        if (dockable.Owner is not DocumentDock sourceDock || FindRoot(sourceDock) is not { } root)
+            return false;
+
+        var groups = GetDocumentGroups(root);
+        var sourceIndex = IndexOfReference(groups, sourceDock);
+        var targetIndex = sourceIndex + delta;
+        if (sourceIndex < 0 || targetIndex < 0 || targetIndex >= groups.Count)
+            return false;
+
+        var targetDock = groups[targetIndex];
+        _normalizingGroups = true;
+        try
+        {
+            RemoveDockable(dockable, collapse: false);
+            var existingCount = targetDock.VisibleDockables?.Count ?? 0;
+            var insertIndex = TabGroupPolicy.GetInsertionIndex(existingCount, InsertNewTabsToRight);
+            if (insertIndex >= existingCount)
+                AddDockable(targetDock, dockable);
+            else
+                InsertDockable(targetDock, dockable, insertIndex);
+            targetDock.ActiveDockable = dockable;
+            NormalizeDocumentGroupsCore(root, preferredPrimary: targetDock);
+        }
+        finally
+        {
+            _normalizingGroups = false;
+        }
+
+        SetActiveDockable(dockable);
+        SetFocusedDockable(targetDock, dockable);
+        DocumentGroupsChanged?.Invoke();
+        return true;
+    }
+
+    private void NormalizeDocumentGroups(IRootDock root, DocumentDock? preferredPrimary = null)
+    {
+        if (_normalizingGroups)
+            return;
+        _normalizingGroups = true;
+        try
+        {
+            NormalizeDocumentGroupsCore(root, preferredPrimary);
+        }
+        finally
+        {
+            _normalizingGroups = false;
+        }
+    }
+
+    private void NormalizeDocumentGroupsCore(IRootDock root, DocumentDock? preferredPrimary = null)
+    {
+        while (true)
+        {
+            var groups = GetDocumentGroups(root);
+            if (groups.Count <= 1)
+                break;
+
+            var empty = groups.FirstOrDefault(group => group.VisibleDockables is null or { Count: 0 });
+            if (empty == null)
+                break;
+
+            if (!CollapseEmptyDocumentDock(empty))
+                break;
+        }
+
+        UpdateDocumentGroupStates(root, preferredPrimary);
+    }
+
+    private bool CollapseEmptyDocumentDock(DocumentDock emptyDock)
+    {
+        if (emptyDock.Owner is not ProportionalDock parent || parent.VisibleDockables == null)
+            return false;
+
+        var removedProportion = emptyDock.Proportion;
+        if (!parent.VisibleDockables.Remove(emptyDock))
+            return false;
+        emptyDock.Owner = null;
+        CleanupOrphanedSplitters(parent);
+
+        var remaining = parent.VisibleDockables.Where(d => d is not IProportionalDockSplitter).ToArray();
+        if (parent.ActiveDockable == emptyDock)
+            parent.ActiveDockable = remaining.FirstOrDefault();
+
+        if (IsDocumentOnlyProportionalDock(parent))
+        {
+            var normalized = TabGroupPolicy.NormalizeRemainingProportions(
+                remaining.Select(d => d.Proportion).ToArray());
+            for (var i = 0; i < remaining.Length && i < normalized.Length; i++)
+                remaining[i].Proportion = normalized[i];
+        }
+        else if (double.IsFinite(removedProportion) && removedProportion > 0)
+        {
+            var sibling = remaining.FirstOrDefault(IsDocumentSubtree);
+            if (sibling != null && double.IsFinite(sibling.Proportion) && sibling.Proportion > 0)
+                sibling.Proportion += removedProportion;
+        }
+
+        var current = parent;
+        while (current.Owner is ProportionalDock grandParent && grandParent.VisibleDockables != null)
+        {
+            CleanupOrphanedSplitters(current);
+            var children = current.VisibleDockables?.Where(d => d is not IProportionalDockSplitter).ToArray() ?? [];
+            if (children.Length == 0)
+            {
+                grandParent.VisibleDockables.Remove(current);
+                current.Owner = null;
+                CleanupOrphanedSplitters(grandParent);
+                if (grandParent.ActiveDockable == current)
+                    grandParent.ActiveDockable = grandParent.VisibleDockables.FirstOrDefault(d => d is not IProportionalDockSplitter);
+                current = grandParent;
+                continue;
+            }
+            if (children.Length == 1 && IsDocumentSubtree(children[0]))
+            {
+                var sole = children[0];
+                var index = grandParent.VisibleDockables.IndexOf(current);
+                if (index < 0)
+                    break;
+                var savedProportion = current.Proportion;
+                current.VisibleDockables?.Clear();
+                current.Owner = null;
+                sole.Owner = grandParent;
+                sole.Proportion = savedProportion;
+                grandParent.VisibleDockables[index] = sole;
+                if (grandParent.ActiveDockable == current)
+                    grandParent.ActiveDockable = sole;
+                current = grandParent;
+                continue;
+            }
+            break;
+        }
+
+        return true;
+    }
+
+    private static void UpdateDocumentGroupStates(IRootDock root, DocumentDock? preferredPrimary = null)
+    {
+        var groups = new List<DocumentDock>();
+        CollectDocumentGroups(root, groups);
+        if (groups.Count == 0)
+            return;
+
+        if (groups.Count == 1)
+        {
+            groups[0].Id = PrimaryDocumentDockId;
+            groups[0].IsCollapsable = false;
+            groups[0].EmptyContent = string.Empty;
+            return;
+        }
+
+        var primary = groups.FirstOrDefault(g => g.Id == PrimaryDocumentDockId)
+            ?? (preferredPrimary != null && groups.Contains(preferredPrimary) ? preferredPrimary : groups[0]);
+        primary.Id = PrimaryDocumentDockId;
+        foreach (var group in groups)
+        {
+            if (!ReferenceEquals(group, primary) && group.Id == PrimaryDocumentDockId)
+                group.Id = $"documents-group-{Guid.NewGuid():N}";
+            group.IsCollapsable = true;
+            group.EmptyContent = string.Empty;
+        }
+    }
+
+    private static void CollectDocumentGroups(IDock dock, List<DocumentDock> groups)
+    {
+        if (dock is DocumentDock documentDock)
+        {
+            if (!groups.Contains(documentDock))
+                groups.Add(documentDock);
+            return;
+        }
+
+        if (dock.VisibleDockables == null)
+            return;
+        foreach (var child in dock.VisibleDockables)
+        {
+            if (child is IDock nested)
+                CollectDocumentGroups(nested, groups);
+        }
+    }
+
+    private static bool IsDocumentOnlyProportionalDock(IDock dock)
+    {
+        if (dock is not ProportionalDock pd || pd.VisibleDockables is not { Count: > 0 })
+            return false;
+        var hasDocument = false;
+        foreach (var child in pd.VisibleDockables)
+        {
+            if (child is IProportionalDockSplitter)
+                continue;
+            if (!IsDocumentSubtree(child))
+                return false;
+            hasDocument = true;
+        }
+        return hasDocument;
+    }
+
+    private static bool IsDocumentSubtree(IDockable dockable) =>
+        dockable is IDocumentDock || (dockable is ProportionalDock pd && IsDocumentOnlyProportionalDock(pd));
+
+    private static int IndexOfReference<T>(IReadOnlyList<T> list, T target) where T : class
+    {
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (ReferenceEquals(list[i], target))
+                return i;
+        }
+        return -1;
+    }
 
     internal event Action<BookmarkEntry>? BookmarkNavigateRequested;
 
@@ -940,10 +1331,11 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         return root;
     }
 
-    internal (IRootDock Layout, DocumentDock Documents) ResetLayout(IRootDock current, double workspaceWidth, Action detachHost)
+    internal (IRootDock Layout, DocumentDock Documents) ResetLayout(IRootDock current, double workspaceWidth,
+        Action detachHost, Document? preferredActive = null)
     {
         var openDocuments = new List<Document>();
-        Document? activeDocument = null;
+        Document? activeDocument = preferredActive;
         CollectOpenDocuments(current, openDocuments, ref activeDocument);
         if (current.Windows != null)
         {
@@ -1078,6 +1470,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         // A new session restores tool placement and starts with an empty document well.
         while (FindDockable(root, d => d is IDocument and not ITool) is IDocument document)
             RemoveDockable(document, collapse: true);
+        NormalizeDocumentGroups(root);
     }
 
     private void BindExplorer(Tool explorer)

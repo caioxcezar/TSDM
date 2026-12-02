@@ -8574,4 +8574,28 @@
     <value>OK</value>
     <comment>Button to close the Windows dialog (S-05).</comment>
   </data>
+  <data name="CloseOtherTabs" xml:space="preserve">
+    <value>Close Other Tabs</value>
+    <comment>Document tab context menu action closing all other tabs in the group (SH-006 §6).</comment>
+  </data>
+  <data name="CloseTabsToTheRight" xml:space="preserve">
+    <value>Close Tabs to the Right</value>
+    <comment>Document tab context menu action closing tabs to the right of the clicked tab (SH-006 §6).</comment>
+  </data>
+  <data name="NewHorizontalTabGroup" xml:space="preserve">
+    <value>New Horizontal Tab Group</value>
+    <comment>Document tab context menu action moving the tab into a new group below (S-16, SH-006 §6, §7).</comment>
+  </data>
+  <data name="NewVerticalTabGroup" xml:space="preserve">
+    <value>New Vertical Tab Group</value>
+    <comment>Document tab context menu action moving the tab into a new group to the right (S-16, SH-006 §6, §7).</comment>
+  </data>
+  <data name="MoveToNextTabGroup" xml:space="preserve">
+    <value>Move to Next Tab Group</value>
+    <comment>Document tab context menu action moving the tab into the next tab group (S-16, SH-006 §6, §7).</comment>
+  </data>
+  <data name="MoveToPreviousTabGroup" xml:space="preserve">
+    <value>Move to Previous Tab Group</value>
+    <comment>Document tab context menu action moving the tab into the previous tab group (S-16, SH-006 §6, §7).</comment>
+  </data>
 </root>

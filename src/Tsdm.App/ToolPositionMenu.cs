@@ -45,7 +45,7 @@ public sealed class ToolPositionMenu : MenuFlyout
             };
             tab.DocumentContextMenu = menu;
         }
-        else
+        else if (tab.DataContext is not Dock.Model.Avalonia.Controls.Document)
         {
             tab.ClearValue(DocumentTabStripItem.DocumentContextMenuProperty);
         }
