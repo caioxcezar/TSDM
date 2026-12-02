@@ -36,22 +36,26 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     internal const double DefaultWindowWidth = 1280;
     private const string ExplorerId = "Object Explorer";
     internal const string BookmarksId = "Bookmarks";
+    internal const string OutputId = "Output";
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
     private readonly ObjectExplorerModel _explorer;
     private readonly BookmarkStore _bookmarks;
+    private readonly OutputLogStore _outputLog;
     private readonly Func<KeyEventArgs, bool>? _handleShortcut;
     private readonly AvaloniaDockSerializer _serializer = new();
     private ObjectExplorerView? _explorerView;
     private BookmarksView? _bookmarksView;
+    private OutputWindowView? _outputView;
 
     public ShellDockFactory(Localizer language, CommandRegistry commands, ObjectExplorerModel explorer,
-        BookmarkStore bookmarks, Func<KeyEventArgs, bool>? handleShortcut = null)
+        BookmarkStore bookmarks, OutputLogStore outputLog, Func<KeyEventArgs, bool>? handleShortcut = null)
     {
         _language = language;
         _commands = commands;
         _explorer = explorer;
         _bookmarks = bookmarks;
+        _outputLog = outputLog;
         _handleShortcut = handleShortcut;
         HideToolsOnClose = true;
         DockableUnpinned += (_, e) =>
@@ -327,6 +331,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     internal event EventHandler? BookmarkSelectionChanged;
 
     internal BookmarksView? BookmarksView => _bookmarksView;
+
+    internal OutputWindowView? OutputView => _outputView;
 
     internal Binding Localize(string key) => LocExtension.Bind(_language, key);
 
@@ -713,6 +719,56 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         }
     }
 
+    internal OutputWindowView? ShowOutput(IRootDock root)
+    {
+        var tool = FindTool(root, OutputId);
+        if (tool == null)
+        {
+            if (FindDockable(root, d => d.Id == "documents") is not IDocumentDock documents)
+                return null;
+            var pane = CreateToolDock();
+            pane.Id = "output-dock";
+            pane.Alignment = Alignment.Bottom;
+            SplitToDock(documents, pane, DockOperation.Bottom);
+            pane.Proportion = 0.25;
+            documents.Proportion = 0.75;
+            tool = new Tool { Id = OutputId };
+            BindOutput(tool);
+            AddDockable(pane, tool);
+        }
+        else if (tool.Content is not OutputWindowView)
+        {
+            BindOutput(tool);
+        }
+        if (tool.DockingState.HasFlag(DockingWindowState.Hidden))
+        {
+            RestoreDockable(tool);
+            if (_hiddenAutoHide.Remove(tool))
+                PinDockable(tool);
+        }
+        if (IsDockablePinned(tool))
+            PreviewPinnedDockable(tool);
+        SetActiveDockable(tool);
+        if (FindRoot(tool)?.Window is { Host: null } window)
+            window.Present(window.IsModal);
+        ActivateWindow(tool);
+        if (_outputView is { } view)
+        {
+            if (view.Editor.IsAttachedToVisualTree())
+                Dispatcher.UIThread.Post(view.FocusLog, DispatcherPriority.Input);
+            else
+                view.Editor.Loaded += FocusOutputWhenLoaded;
+        }
+        return _outputView;
+
+        void FocusOutputWhenLoaded(object? sender, RoutedEventArgs e)
+        {
+            var content = (Control)sender!;
+            content.Loaded -= FocusOutputWhenLoaded;
+            _outputView?.FocusLog();
+        }
+    }
+
     private Tool? FindTool(IRootDock root, string id)
     {
         if (FindDockable(root, d => d is ITool && d.Id == id) is Tool visible)
@@ -814,6 +870,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             oldExplorer.Content = null;
         if (FindTool(current, BookmarksId) is { } oldBookmarks)
             oldBookmarks.Content = null;
+        if (FindTool(current, OutputId) is { } oldOutput)
+            oldOutput.Content = null;
         foreach (var document in openDocuments)
         {
             if (document.Owner is IDock owner)
@@ -911,6 +969,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             BindExplorer(explorer);
         if (FindTool(root, BookmarksId) is Tool bookmarks)
             BindBookmarks(bookmarks);
+        if (FindTool(root, OutputId) is Tool output)
+            BindOutput(output);
         if (FindDockable(root, d => d.Id == "documents") is DocumentDock documents)
             documents.EmptyContent = string.Empty;
         InitLayout(root);
@@ -941,6 +1001,13 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         }
         BindTitle(bookmarks, "BookmarksWindow");
         bookmarks.Content = _bookmarksView;
+    }
+
+    private void BindOutput(Tool output)
+    {
+        _outputView ??= new OutputWindowView(_language, _outputLog, Settings);
+        BindTitle(output, "Output");
+        output.Content = _outputView;
     }
 
     internal void BindTitle(DockableBase dockable, string key) =>

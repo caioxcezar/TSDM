@@ -63,6 +63,8 @@ public sealed class MainWindow : Window
 
     internal BookmarkStore Bookmarks { get; } = new();
 
+    internal OutputLogStore OutputLog { get; }
+
     internal NavigationHistory NavigationHistory { get; } = new();
 
     internal SearchSessionState SearchState { get; } = new();
@@ -240,7 +242,8 @@ public sealed class MainWindow : Window
             optionsSettings = new SettingsStore(ephemeralPaths, _ => { });
         }
 
-        var factory = new ShellDockFactory(language, Commands, Explorer, Bookmarks, HandleShortcutKeyDown) { Settings = optionsSettings };
+        OutputLog = new OutputLogStore(optionsSettings);
+        var factory = new ShellDockFactory(language, Commands, Explorer, Bookmarks, OutputLog, HandleShortcutKeyDown) { Settings = optionsSettings };
         var layout = factory.CreateLayout();
         try
         {
@@ -282,6 +285,7 @@ public sealed class MainWindow : Window
         Commands.Global.Register("Exit", () => _ = RequestCloseAsync());
         Commands.Global.Register("ObjectExplorer", () => factory.ShowObjectExplorer(layout));
         Commands.Global.Register("BookmarksWindow", () => factory.ShowBookmarks(layout));
+        Commands.Global.Register("Output", () => factory.ShowOutput(layout));
         AddHandler(KeyDownEvent, (_, e) =>
         {
             if (HandleShortcutKeyDown(e) || (!e.Handled && ToolPositionMenu.HandleShortcut(e)))
