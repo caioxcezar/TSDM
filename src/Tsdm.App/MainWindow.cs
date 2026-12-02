@@ -473,7 +473,8 @@ public sealed class MainWindow : Window
         shell.Children.Add(host);
         Content = shell;
 
-        var documents = (DocumentDock?)factory.FindDockable(layout, dockable => dockable.Id == "documents");
+        var documents = factory.FindPrimaryDocumentDock(layout);
+        var trackedDocumentDocks = new HashSet<DocumentDock>();
         var resettingLayout = false;
         Commands.Global.Register("ResetWindowLayout", async () => await ResetWindowLayoutAsync());
         var queryNumber = 0;
@@ -486,6 +487,91 @@ public sealed class MainWindow : Window
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "TSDM");
         var lastOptionsCategoryId = OptionsCatalog.EnvironmentGeneralId;
         Document? previousDocument = null;
+
+        DocumentDock? GetTargetDocumentDock()
+        {
+            if (documents != null && factory.FindRoot(documents) == layout)
+                return documents;
+            documents = factory.FindPrimaryDocumentDock(layout);
+            return documents;
+        }
+
+        Document? GetActiveDocument()
+        {
+            var currentDock = GetTargetDocumentDock();
+            if (currentDock?.ActiveDockable is Document current)
+                return current;
+            foreach (var group in factory.GetDocumentGroups(layout))
+            {
+                if (group.ActiveDockable is Document fallback)
+                {
+                    documents = group;
+                    return fallback;
+                }
+            }
+            return null;
+        }
+
+        void InsertNewDocument(Document tab)
+        {
+            var targetDock = GetTargetDocumentDock();
+            if (targetDock == null)
+                return;
+            if (factory.InsertNewTabsToRight)
+                factory.AddDockable(targetDock, tab);
+            else
+                factory.InsertDockable(targetDock, tab, 0);
+            documents = targetDock;
+            factory.SetActiveDockable(tab);
+            factory.SetFocusedDockable(targetDock, tab);
+            SyncTrackedDocumentDocks();
+            UpdateTitle();
+            Commands.Refresh();
+        }
+
+        void SyncTrackedDocumentDocks()
+        {
+            var groups = factory.GetDocumentGroups(layout);
+            foreach (var old in trackedDocumentDocks.Where(dock => !groups.Contains(dock)).ToArray())
+            {
+                old.PropertyChanged -= DocumentSelectionChanged;
+                trackedDocumentDocks.Remove(old);
+            }
+            foreach (var group in groups)
+            {
+                if (trackedDocumentDocks.Add(group))
+                    group.PropertyChanged += DocumentSelectionChanged;
+            }
+            if (documents == null || !groups.Contains(documents))
+            {
+                documents = (activeDocument as Document)?.Owner as DocumentDock is { } ownerGroup && groups.Contains(ownerGroup)
+                    ? ownerGroup
+                    : groups.FirstOrDefault(g => g.ActiveDockable is Document)
+                        ?? factory.FindPrimaryDocumentDock(layout);
+            }
+        }
+
+        void ActivateMovedTab(Document target)
+        {
+            SyncTrackedDocumentDocks();
+            if (target.Owner is DocumentDock targetGroup && factory.FindRoot(targetGroup) == layout)
+                documents = targetGroup;
+            factory.SetActiveDockable(target);
+            if (target.Owner is IDock owner)
+                factory.SetFocusedDockable(owner, target);
+            UpdateTitle();
+            Commands.Refresh();
+            if (target.Content is QueryDocumentView { ActiveEditor: var editor })
+                Dispatcher.UIThread.Post(() => editor.TextArea.Focus());
+            else if (target.Content is AvaloniaEdit.TextEditor plainEditor)
+                Dispatcher.UIThread.Post(() => plainEditor.TextArea.Focus());
+            else if (target.GetValue(TableDesignerDocument.StateProperty)?.View is { } designerView)
+                Dispatcher.UIThread.Post(() => designerView.FocusFirstCell());
+        }
+
+        Document? ResolveTabGroupTarget(object? parameter) =>
+            parameter as Document ?? GetActiveDocument();
+
         if (documents != null)
         {
             Commands.Global.Register("Options", OpenOptions);
@@ -514,20 +600,55 @@ public sealed class MainWindow : Window
             Commands.Global.Register("OpenFileNewConnection", async () => await OpenFilesFromPickerAsync(OpenConnectionMode.NewConnection));
             Commands.Global.Register("OpenFileDisconnected", async () => await OpenFilesFromPickerAsync(OpenConnectionMode.Disconnected));
             Commands.Global.Register("SaveAll", async () => await SaveAllAsync(),
-                () => documents.VisibleDockables?.OfType<Document>().Any() == true);
+                () => factory.GetOpenDocuments(layout).Count > 0);
             Commands.Global.Register("NewFile", async () => await OpenNewFileDialogAsync());
-            Commands.Global.Register("CloseDocument", () => factory.CloseDockable(documents.ActiveDockable!),
-                () => documents.ActiveDockable is Document);
+            Commands.Global.Register("CloseDocument", () =>
+            {
+                if (GetActiveDocument() is { } current)
+                    factory.CloseDockable(current);
+            }, () => GetActiveDocument() != null);
             Commands.Global.Register("NextDocument", () => CycleActiveDocument(1),
-                () => (documents.VisibleDockables?.OfType<Document>().Count() ?? 0) > 1);
+                () => factory.GetOpenDocuments(layout).Count > 1);
             Commands.Global.Register("PreviousDocument", () => CycleActiveDocument(-1),
-                () => (documents.VisibleDockables?.OfType<Document>().Count() ?? 0) > 1);
+                () => factory.GetOpenDocuments(layout).Count > 1);
             Commands.Global.Register("DocumentNavigatorForward", () => CycleActiveDocument(1),
-                () => (documents.VisibleDockables?.OfType<Document>().Count() ?? 0) > 1);
+                () => factory.GetOpenDocuments(layout).Count > 1);
             Commands.Global.Register("DocumentNavigatorBackward", () => CycleActiveDocument(-1),
-                () => (documents.VisibleDockables?.OfType<Document>().Count() ?? 0) > 1);
+                () => factory.GetOpenDocuments(layout).Count > 1);
             Commands.Global.Register("OpenDocumentsList", OpenActiveFilesDropDown,
-                () => (documents.VisibleDockables?.Count ?? 0) > 0);
+                () => factory.GetOpenDocuments(layout).Count > 0 || (GetTargetDocumentDock()?.VisibleDockables?.Count ?? 0) > 0);
+            Commands.Global.RegisterParameterized("NewHorizontalTabGroup",
+                parameter =>
+                {
+                    if (ResolveTabGroupTarget(parameter) is { } target && factory.NewHorizontalTabGroup(target))
+                        ActivateMovedTab(target);
+                },
+                parameter => ResolveTabGroupTarget(parameter) is { } target &&
+                    factory.GetTabGroupCapabilities(target).CanNewHorizontalTabGroup);
+            Commands.Global.RegisterParameterized("NewVerticalTabGroup",
+                parameter =>
+                {
+                    if (ResolveTabGroupTarget(parameter) is { } target && factory.NewVerticalTabGroup(target))
+                        ActivateMovedTab(target);
+                },
+                parameter => ResolveTabGroupTarget(parameter) is { } target &&
+                    factory.GetTabGroupCapabilities(target).CanNewVerticalTabGroup);
+            Commands.Global.RegisterParameterized("MoveToNextTabGroup",
+                parameter =>
+                {
+                    if (ResolveTabGroupTarget(parameter) is { } target && factory.MoveToNextTabGroup(target))
+                        ActivateMovedTab(target);
+                },
+                parameter => ResolveTabGroupTarget(parameter) is { } target &&
+                    factory.GetTabGroupCapabilities(target).CanMoveToNextTabGroup);
+            Commands.Global.RegisterParameterized("MoveToPreviousTabGroup",
+                parameter =>
+                {
+                    if (ResolveTabGroupTarget(parameter) is { } target && factory.MoveToPreviousTabGroup(target))
+                        ActivateMovedTab(target);
+                },
+                parameter => ResolveTabGroupTarget(parameter) is { } target &&
+                    factory.GetTabGroupCapabilities(target).CanMoveToPreviousTabGroup);
             Commands.Global.RegisterParameterized("ActivateWindowDocument",
                 parameter =>
                 {
@@ -582,7 +703,7 @@ public sealed class MainWindow : Window
 
             (Document Doc, SqlEditor Editor, string Key, string FileName, string? FilePath, int Line)? GetActiveEditorInfo()
             {
-                if (documents?.ActiveDockable is not Document doc)
+                if (GetActiveDocument() is not Document doc)
                     return null;
                 var editor = doc.Content switch
                 {
@@ -691,7 +812,7 @@ public sealed class MainWindow : Window
             async Task NavigateHistoryAsync(bool forward, object? stepsParameter)
             {
                 var steps = stepsParameter is int requested and > 0 ? requested : 1;
-                var liveLocation = documents?.ActiveDockable is Document currentDoc &&
+                var liveLocation = GetActiveDocument() is Document currentDoc &&
                     GetDocumentEditor(currentDoc) is { } currentEditor
                     ? BuildNavigationLocation(currentDoc, currentEditor)
                     : null;
@@ -762,13 +883,13 @@ public sealed class MainWindow : Window
                 }
             }
             menuBar.ActiveDestination = () =>
-                (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Destination;
+                GetActiveDocument()?.GetValue(QueryDocument.StateProperty)?.Destination;
             menuBar.ActivePrimaryKeyRemoves = () =>
-                (documents.ActiveDockable as Document)?.GetValue(TableDesignerDocument.StateProperty)?.Model
+                GetActiveDocument()?.GetValue(TableDesignerDocument.StateProperty)?.Model
                 .ActiveRowIsPrimaryKey == true;
             menuBar.ActiveToggleState = command =>
             {
-                if (documents.ActiveDockable is not Document activeDoc)
+                if (GetActiveDocument() is not Document activeDoc)
                     return false;
                 if (activeDoc.GetValue(QueryDocument.StateProperty) is { } queryDoc)
                     return queryDoc.IsToggled(command);
@@ -872,11 +993,7 @@ public sealed class MainWindow : Window
                     await Launcher.LaunchUriAsync(new Uri($"https://learn.microsoft.com/search/?terms={search}"));
                 };
             }
-            if (factory.InsertNewTabsToRight)
-                factory.AddDockable(documents!, query);
-            else
-                factory.InsertDockable(documents!, query, 0);
-            factory.SetActiveDockable(query);
+            InsertNewDocument(query);
 
             void FocusEditor(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
             {
@@ -901,11 +1018,7 @@ public sealed class MainWindow : Window
             var commands = new CommandScope();
             tab.SetValue(CommandScopeProperty, commands);
             viewer.RegisterCommands(commands, Commands.Refresh);
-            if (factory.InsertNewTabsToRight)
-                factory.AddDockable(documents!, tab);
-            else
-                factory.InsertDockable(documents!, tab, 0);
-            factory.SetActiveDockable(tab);
+            InsertNewDocument(tab);
             viewer.Loaded += FocusViewer;
 
             void FocusViewer(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
@@ -918,16 +1031,16 @@ public sealed class MainWindow : Window
         // DLG-010 §4, §7: Tools ▸ Options opens or activates a single Options document tab on the last category.
         void OpenOptions()
         {
-            if (documents == null)
+            if (GetTargetDocumentDock() == null)
                 return;
 
-            if (documents.VisibleDockables?.OfType<Document>().FirstOrDefault(doc => doc.Id == "options") is { } existing)
+            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc => doc.Id == "options") is { } existing)
             {
-                factory.SetActiveDockable(existing);
+                ActivateDocumentWindow(existing);
                 return;
             }
 
-            if (documents.ActiveDockable is Document current && current.Id != "options")
+            if (GetActiveDocument() is Document current && current.Id != "options")
                 previousDocument = current;
 
             var optionsView = new OptionsDocumentView(
@@ -946,21 +1059,17 @@ public sealed class MainWindow : Window
                 Content = optionsView
             };
             factory.BindTitle(tab, "OptionsTabTitle");
-            if (factory.InsertNewTabsToRight)
-                factory.AddDockable(documents, tab);
-            else
-                factory.InsertDockable(documents, tab, 0);
-            factory.SetActiveDockable(tab);
+            InsertNewDocument(tab);
         }
 
         void OpenSettingsJson()
         {
-            if (documents == null)
+            if (GetTargetDocumentDock() == null)
                 return;
 
-            if (documents.VisibleDockables?.OfType<Document>().FirstOrDefault(doc => doc.Id == "settings-json") is { } existing)
+            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc => doc.Id == "settings-json") is { } existing)
             {
-                factory.SetActiveDockable(existing);
+                ActivateDocumentWindow(existing);
                 if (existing.Content is SettingsJsonEditor existingEditor)
                     existingEditor.TextArea.Focus();
                 return;
@@ -981,11 +1090,7 @@ public sealed class MainWindow : Window
             var docCommands = new CommandScope();
             tab.SetValue(CommandScopeProperty, docCommands);
             jsonEditor.RegisterCommands(docCommands, Commands.Refresh);
-            if (factory.InsertNewTabsToRight)
-                factory.AddDockable(documents, tab);
-            else
-                factory.InsertDockable(documents, tab, 0);
-            factory.SetActiveDockable(tab);
+            InsertNewDocument(tab);
             jsonEditor.Loaded += FocusJsonEditor;
 
             void FocusJsonEditor(object? sender, RoutedEventArgs args)
@@ -997,15 +1102,11 @@ public sealed class MainWindow : Window
 
         void ReturnFromOptions()
         {
-            if (documents == null)
+            if (GetTargetDocumentDock() == null)
                 return;
-            if (previousDocument != null && documents.VisibleDockables?.Contains(previousDocument) == true)
+            if (previousDocument != null && factory.GetOpenDocuments(layout).Contains(previousDocument))
             {
-                factory.SetActiveDockable(previousDocument);
-                if (previousDocument.Content is QueryDocumentView { ActiveEditor: var prevSql })
-                    prevSql.TextArea.Focus();
-                else if (previousDocument.Content is AvaloniaEdit.TextEditor prevEditor)
-                    prevEditor.TextArea.Focus();
+                ActivateDocumentWindow(previousDocument);
             }
         }
 
@@ -1019,8 +1120,40 @@ public sealed class MainWindow : Window
                 UpdateMenu();
             }
         }, handledEventsToo: true);
-        if (documents != null)
-            documents.PropertyChanged += DocumentSelectionChanged;
+        void FactoryActiveOrFocusedChanged(object? sender, EventArgs args)
+        {
+            var dockable = args switch
+            {
+                ActiveDockableChangedEventArgs activeArgs => activeArgs.Dockable,
+                FocusedDockableChangedEventArgs focusedArgs => focusedArgs.Dockable,
+                _ => null
+            };
+            SyncTrackedDocumentDocks();
+            if (dockable is Document doc && doc.Owner is DocumentDock ownerDock && factory.FindRoot(ownerDock) == layout)
+            {
+                documents = ownerDock;
+                UpdateTitle();
+                Commands.Refresh();
+            }
+            else if (dockable is DocumentDock group && factory.FindRoot(group) == layout)
+            {
+                documents = group;
+                UpdateTitle();
+                Commands.Refresh();
+            }
+        }
+
+        void FactoryDocumentGroupsChanged()
+        {
+            SyncTrackedDocumentDocks();
+            UpdateTitle();
+            Commands.Refresh();
+        }
+
+        SyncTrackedDocumentDocks();
+        factory.ActiveDockableChanged += FactoryActiveOrFocusedChanged;
+        factory.FocusedDockableChanged += FactoryActiveOrFocusedChanged;
+        factory.DocumentGroupsChanged += FactoryDocumentGroupsChanged;
         language.PropertyChanged += LanguageChanged;
         UpdateTitle();
 
@@ -1029,8 +1162,12 @@ public sealed class MainWindow : Window
             chordFallbackTimer.Stop();
             KeyEngine.StatusChanged -= KeyStatusChanged;
             language.PropertyChanged -= LanguageChanged;
-            if (documents != null)
-                documents.PropertyChanged -= DocumentSelectionChanged;
+            factory.ActiveDockableChanged -= FactoryActiveOrFocusedChanged;
+            factory.FocusedDockableChanged -= FactoryActiveOrFocusedChanged;
+            factory.DocumentGroupsChanged -= FactoryDocumentGroupsChanged;
+            foreach (var tracked in trackedDocumentDocks.ToArray())
+                tracked.PropertyChanged -= DocumentSelectionChanged;
+            trackedDocumentDocks.Clear();
             if (activeDocument != null)
                 activeDocument.PropertyChanged -= DocumentTitleChanged;
             if (activeQuery != null)
@@ -1226,12 +1363,7 @@ public sealed class MainWindow : Window
 
         void ShowTableDesignerTab(Document designer)
         {
-            if (factory.InsertNewTabsToRight)
-                factory.AddDockable(documents!, designer);
-            else
-                factory.InsertDockable(documents!, designer, 0);
-            factory.SetActiveDockable(designer);
-            UpdateTitle();
+            InsertNewDocument(designer);
         }
 
         // DLG-008 §7 New table 4: the Tables folder of the database refreshes after a new table is saved.
@@ -1274,7 +1406,7 @@ public sealed class MainWindow : Window
             // database node), use that OE server and database; otherwise use the active editor's
             // connection, then the selected OE server, then DLG-001.
             var explorerFocused = CurrentFocusTarget()?.FindAncestorOfType<ObjectExplorerView>(includeSelf: true) != null;
-            var source = (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Session;
+            var source = GetActiveDocument()?.GetValue(QueryDocument.StateProperty)?.Session;
             var explorerServer = Explorer.SelectedServer as IServerSession;
             var database = Explorer.SelectedNode?.DatabaseName;
             IQuerySession? session;
@@ -1320,7 +1452,7 @@ public sealed class MainWindow : Window
                 return;
             if (session == null && !OpenDisconnectedNewQuery)
             {
-                var source = (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Session;
+                var source = GetActiveDocument()?.GetValue(QueryDocument.StateProperty)?.Session;
                 var explorerServer = Explorer.SelectedServer as IServerSession;
                 var database = Explorer.SelectedNode?.DatabaseName;
                 try
@@ -1364,13 +1496,13 @@ public sealed class MainWindow : Window
         RegisterNewObjectTemplateCommand("NewNonClusteredColumnstoreIndex");
 
         bool HasConnectedQueryEditor() =>
-            documents?.VisibleDockables?.OfType<Document>()
-                .Any(doc => doc.GetValue(QueryDocument.StateProperty)?.Session != null) == true;
+            factory.GetOpenDocuments(layout)
+                .Any(doc => doc.GetValue(QueryDocument.StateProperty)?.Session != null);
 
         // QE-005 §5, §7: disconnects every idle query editor; executing editors are skipped †; Object Explorer stays connected.
         async Task DisconnectAllQueriesAsync()
         {
-            foreach (var document in documents?.VisibleDockables?.OfType<Document>().ToArray() ?? [])
+            foreach (var document in factory.GetOpenDocuments(layout).ToArray())
             {
                 if (document.GetValue(QueryDocument.StateProperty) is { Session: not null, IsExecuting: false, IsPreparing: false, IsClosed: false } query)
                     await query.DisconnectAsync();
@@ -1381,7 +1513,7 @@ public sealed class MainWindow : Window
         // SH-002 File ▸ Save All: saves every modified document; stops if one save is canceled.
         async Task SaveAllAsync()
         {
-            foreach (var document in documents?.VisibleDockables?.OfType<Document>().ToArray() ?? [])
+            foreach (var document in factory.GetOpenDocuments(layout).ToArray())
             {
                 if (!document.IsModified)
                     continue;
@@ -1438,15 +1570,11 @@ public sealed class MainWindow : Window
                     ? CanonicalFilePath.Resolve(localPath)
                     : file.Path.AbsoluteUri;
 
-                var existing = documents.VisibleDockables?.OfType<Document>()
+                var existing = factory.GetOpenDocuments(layout)
                     .FirstOrDefault(doc => CanonicalFilePath.Comparer.Equals(doc.GetValue(CanonicalPathProperty), canonical));
                 if (existing != null)
                 {
-                    factory.SetActiveDockable(existing);
-                    if (existing.Content is QueryDocumentView { ActiveEditor: var existingSql })
-                        existingSql.TextArea.Focus();
-                    else if (existing.Content is AvaloniaEdit.TextEditor existingText)
-                        existingText.TextArea.Focus();
+                    ActivateDocumentWindow(existing);
                     continue;
                 }
 
@@ -1491,7 +1619,7 @@ public sealed class MainWindow : Window
 
             // QE-001 §7 Opening files 2: reuse active editor or OE-selected server; else show DLG-001;
             // if canceled, open disconnected †.
-            var source = (documents?.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.Session;
+            var source = GetActiveDocument()?.GetValue(QueryDocument.StateProperty)?.Session;
             var explorerServer = Explorer.SelectedServer as IServerSession;
             var database = Explorer.SelectedNode?.DatabaseName;
             if (source == null && explorerServer == null && ServerConnection == null)
@@ -1577,11 +1705,7 @@ public sealed class MainWindow : Window
                     Commands.Refresh();
                 RecordEditorLocation(tab, editor);
             };
-            if (factory.InsertNewTabsToRight)
-                factory.AddDockable(documents, tab);
-            else
-                factory.InsertDockable(documents, tab, 0);
-            factory.SetActiveDockable(tab);
+            InsertNewDocument(tab);
             editor.Loaded += FocusTextEditor;
 
             void FocusTextEditor(object? sender, RoutedEventArgs args)
@@ -1593,23 +1717,43 @@ public sealed class MainWindow : Window
 
         void CycleActiveDocument(int delta)
         {
-            if (documents?.VisibleDockables?.OfType<Document>().ToArray() is not { Length: > 1 } openDocs)
+            var openDocs = factory.GetOpenDocuments(layout);
+            if (openDocs.Count <= 1)
                 return;
 
-            var current = Array.IndexOf(openDocs, documents.ActiveDockable as Document);
-            var next = current < 0 ? 0 : (current + delta + openDocs.Length) % openDocs.Length;
-            factory.SetActiveDockable(openDocs[next]);
-            if (openDocs[next].Content is QueryDocumentView { ActiveEditor: var nextEditor })
+            var active = GetActiveDocument();
+            var current = -1;
+            for (var i = 0; i < openDocs.Count; i++)
+            {
+                if (ReferenceEquals(openDocs[i], active))
+                {
+                    current = i;
+                    break;
+                }
+            }
+            var next = current < 0 ? 0 : (current + delta + openDocs.Count) % openDocs.Count;
+            var target = openDocs[next];
+            if (target.Owner is DocumentDock targetGroup && factory.FindRoot(targetGroup) == layout)
+                documents = targetGroup;
+            factory.SetActiveDockable(target);
+            if (target.Owner is IDock owner)
+                factory.SetFocusedDockable(owner, target);
+            UpdateTitle();
+            if (target.Content is QueryDocumentView { ActiveEditor: var nextEditor })
                 nextEditor.TextArea.Focus();
-            else if (openDocs[next].Content is AvaloniaEdit.TextEditor plainEditor)
+            else if (target.Content is AvaloniaEdit.TextEditor plainEditor)
                 plainEditor.TextArea.Focus();
         }
 
         void OpenActiveFilesDropDown()
         {
-            var button = this.GetVisualDescendants().OfType<Button>()
-                .FirstOrDefault(b => AutomationProperties.GetName(b) == language["ActiveFiles"]);
-            if (button?.Flyout != null && button.IsEffectivelyEnabled)
+            var targetDock = GetTargetDocumentDock();
+            var buttons = this.GetVisualDescendants().OfType<Button>()
+                .Where(b => AutomationProperties.GetName(b) == language["ActiveFiles"] && b.Flyout != null && b.IsEffectivelyEnabled)
+                .ToArray();
+            var button = buttons.FirstOrDefault(b => ReferenceEquals(b.DataContext, targetDock))
+                ?? buttons.FirstOrDefault();
+            if (button?.Flyout != null)
                 button.Flyout.ShowAt(button);
         }
 
@@ -1618,7 +1762,7 @@ public sealed class MainWindow : Window
             var openDocs = factory.GetOpenDocuments(layout);
             if (openDocs.Count == 0)
                 return [];
-            var active = documents?.ActiveDockable as Document ?? activeDocument as Document;
+            var active = GetActiveDocument() ?? activeDocument as Document;
             var entries = new WindowMenuDocumentEntry[openDocs.Count];
             for (var i = 0; i < openDocs.Count; i++)
             {
@@ -1668,9 +1812,14 @@ public sealed class MainWindow : Window
 
         void ActivateDocumentWindow(Document target)
         {
-            if (target.Owner is not IDock)
+            if (target.Owner is not IDock owner)
                 return;
+            if (owner is DocumentDock group && factory.FindRoot(group) == layout)
+                documents = group;
             factory.SetActiveDockable(target);
+            factory.SetFocusedDockable(owner, target);
+            UpdateTitle();
+            Commands.Refresh();
             if (target.Content is QueryDocumentView { ActiveEditor: var editor })
                 Dispatcher.UIThread.Post(() => editor.TextArea.Focus());
             else if (target.Content is AvaloniaEdit.TextEditor plainEditor)
@@ -1682,7 +1831,7 @@ public sealed class MainWindow : Window
         IReadOnlyList<WindowsDialogEntry> BuildWindowsDialogEntries()
         {
             var openDocs = factory.GetOpenDocuments(layout);
-            var active = documents?.ActiveDockable as Document ?? activeDocument as Document;
+            var active = GetActiveDocument() ?? activeDocument as Document;
             var entries = new WindowsDialogEntry[openDocs.Count];
             for (var i = 0; i < openDocs.Count; i++)
             {
@@ -1923,7 +2072,13 @@ public sealed class MainWindow : Window
         void DocumentSelectionChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
         {
             if (args.Property == DocumentDock.ActiveDockableProperty)
+            {
+                if (sender is DocumentDock changedDock && changedDock.ActiveDockable is Document &&
+                    factory.FindRoot(changedDock) == layout)
+                    documents = changedDock;
                 UpdateTitle();
+                Commands.Refresh();
+            }
         }
 
         void DocumentTitleChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
@@ -1980,7 +2135,7 @@ public sealed class MainWindow : Window
 
         void RecordEditorLocation(Document doc, SqlEditor editor)
         {
-            if (isNavigatingHistory || editor.IncrementalSearch.IsActive || documents?.ActiveDockable != doc)
+            if (isNavigatingHistory || editor.IncrementalSearch.IsActive || GetActiveDocument() != doc)
                 return;
             if (BuildNavigationLocation(doc, editor) is { } location)
                 NavigationHistory.Record(location);
@@ -2003,7 +2158,8 @@ public sealed class MainWindow : Window
 
         void UpdateTitle()
         {
-            var selected = documents?.ActiveDockable as AvaloniaObject;
+            var currentDock = GetTargetDocumentDock();
+            var selected = (GetActiveDocument() ?? currentDock?.ActiveDockable) as AvaloniaObject;
             if (selected != activeDocument)
             {
                 EndActiveIncrementalSearch();
@@ -2036,7 +2192,7 @@ public sealed class MainWindow : Window
 
             UpdateMenu();
             var product = language[title];
-            var documentTitle = documents?.ActiveDockable?.Title;
+            var documentTitle = (activeDocument as IDockable)?.Title ?? currentDock?.ActiveDockable?.Title;
             Title = activeDocument is Document document && document.GetValue(QueryTitleProperty) is { } query
                 ? language.Format(query.Modified || document.IsModified ? "ModifiedQueryWindowTitle" : "QueryWindowTitle",
                     query.FileName ?? documentTitle!, query.Server, query.Database, product)
@@ -2071,17 +2227,45 @@ public sealed class MainWindow : Window
         Control? documentFocus = null;
         host.AddHandler(GotFocusEvent, (_, e) =>
         {
-            if (e.Source is Control control && control.FindAncestorOfType<DocumentDockControl>() != null)
+            if (e.Source is Control control &&
+                control.FindAncestorOfType<DocumentDockControl>(includeSelf: true) is { } dockControl)
+            {
                 documentFocus = control;
+                if (dockControl.DataContext is DocumentDock focusedDock &&
+                    factory.FindRoot(focusedDock) == layout &&
+                    !ReferenceEquals(documents, focusedDock))
+                {
+                    documents = focusedDock;
+                    if (focusedDock.ActiveDockable is { } activeTab)
+                        factory.SetFocusedDockable(focusedDock, activeTab);
+                    UpdateTitle();
+                    Commands.Refresh();
+                }
+            }
         }, handledEventsToo: true);
+        host.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.Source is Control control &&
+                control.FindAncestorOfType<DocumentTabStripItem>(includeSelf: true) is { DataContext: Document clickedDoc } &&
+                clickedDoc.Owner is DocumentDock clickedDock &&
+                factory.FindRoot(clickedDock) == layout &&
+                !ReferenceEquals(documents, clickedDock))
+            {
+                documents = clickedDock;
+                factory.SetFocusedDockable(clickedDock, clickedDoc);
+                UpdateTitle();
+                Commands.Refresh();
+            }
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         void FocusDocument()
         {
             if (documentFocus?.Focus() == true)
                 return;
-            if (documents?.ActiveDockable is Document { Content: QueryDocumentView { Editor: var editor } } &&
+            var currentDoc = GetActiveDocument();
+            if (currentDoc is Document { Content: QueryDocumentView { Editor: var editor } } &&
                 editor.TextArea.Focus())
                 return;
-            if ((documents?.ActiveDockable as Document)?.GetValue(TableDesignerDocument.StateProperty)?.View is { } designerView)
+            if (currentDoc?.GetValue(TableDesignerDocument.StateProperty)?.View is { } designerView)
             {
                 designerView.FocusFirstCell();
                 return;
@@ -2139,7 +2323,7 @@ public sealed class MainWindow : Window
             try
             {
                 var changed = new List<(string DisplayPath, Func<Task<bool>> Reload, Action Acknowledge)>();
-                foreach (var doc in documents.VisibleDockables?.OfType<Document>().ToArray() ?? [])
+                foreach (var doc in factory.GetOpenDocuments(layout).ToArray())
                 {
                     if (doc.GetValue(QueryDocument.StateProperty) is { HasExternalFileChange: true } query)
                         changed.Add((query.ExternalFileDisplayPath, query.ReloadFromDiskAsync, query.AcknowledgeExternalFileChange));
@@ -2465,12 +2649,14 @@ public sealed class MainWindow : Window
                     return;
 
                 var workspaceWidth = host.Bounds.Width;
-                if (documents != null)
-                    documents.PropertyChanged -= DocumentSelectionChanged;
-                var (nextLayout, nextDocuments) = factory.ResetLayout(layout, workspaceWidth, () => host.Layout = null);
+                var preferredActive = GetActiveDocument();
+                foreach (var tracked in trackedDocumentDocks.ToArray())
+                    tracked.PropertyChanged -= DocumentSelectionChanged;
+                trackedDocumentDocks.Clear();
+                var (nextLayout, nextDocuments) = factory.ResetLayout(layout, workspaceWidth, () => host.Layout = null, preferredActive);
                 layout = nextLayout;
                 documents = nextDocuments;
-                documents.PropertyChanged += DocumentSelectionChanged;
+                SyncTrackedDocumentDocks();
                 host.Layout = layout;
                 toolbar.ResetLayout();
                 sqlEditorBar.ResetLayout();

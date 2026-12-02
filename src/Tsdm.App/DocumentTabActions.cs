@@ -101,6 +101,7 @@ public sealed class DocumentTabActions : StackPanel
             item.Click += (_, _) =>
             {
                 factory.SetActiveDockable(document);
+                factory.SetFocusedDockable(dock, document);
                 if (document is Document { Content: QueryDocumentView { ActiveEditor: var editor } })
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => editor.TextArea.Focus());
             };

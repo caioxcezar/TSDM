@@ -26,6 +26,7 @@
     <Setter Property="MaxWidth" Value="{DynamicResource DocumentTabMaxWidth}" />
     <Setter Property="app:DocumentTabActions.UseDocumentTooltip" Value="True" />
     <Setter Property="app:ToolPositionMenu.UseOnToolTabs" Value="True" />
+    <Setter Property="app:DocumentTabMenu.UseOnDocumentTabs" Value="True" />
   </Style>
   <Style Selector="dock|DocumentTabStripItem:selected">
     <Setter Property="FontWeight" Value="{DynamicResource DocumentTabSelectedFontWeight}" />
