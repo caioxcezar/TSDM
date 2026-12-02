@@ -528,6 +528,15 @@ public sealed class MainWindow : Window
                 () => (documents.VisibleDockables?.OfType<Document>().Count() ?? 0) > 1);
             Commands.Global.Register("OpenDocumentsList", OpenActiveFilesDropDown,
                 () => (documents.VisibleDockables?.Count ?? 0) > 0);
+            Commands.Global.RegisterParameterized("ActivateWindowDocument",
+                parameter =>
+                {
+                    if (parameter is Document target)
+                        ActivateDocumentWindow(target);
+                },
+                parameter => parameter is Document);
+            Commands.Global.Register("Windows", () => _ = OpenWindowsDialogAsync());
+            menuBar.OpenWindowDocuments = BuildWindowMenuDocuments;
 
             // QE-002 §7 Bookmarks (Q-24)
             factory.BookmarkNavigateRequested += entry => _ = NavigateToBookmarkAsync(entry);
@@ -1604,6 +1613,108 @@ public sealed class MainWindow : Window
                 button.Flyout.ShowAt(button);
         }
 
+        IReadOnlyList<WindowMenuDocumentEntry> BuildWindowMenuDocuments()
+        {
+            var openDocs = factory.GetOpenDocuments(layout);
+            if (openDocs.Count == 0)
+                return [];
+            var active = documents?.ActiveDockable as Document ?? activeDocument as Document;
+            var entries = new WindowMenuDocumentEntry[openDocs.Count];
+            for (var i = 0; i < openDocs.Count; i++)
+            {
+                var doc = openDocs[i];
+                var title = doc.Title ?? string.Empty;
+                var path = GetDocumentPath(doc);
+                var tooltip = !string.IsNullOrEmpty(path) ? path : title;
+                entries[i] = new WindowMenuDocumentEntry(doc, title, tooltip, ReferenceEquals(doc, active));
+            }
+            return entries;
+        }
+
+        string GetDocumentPath(Document doc) =>
+            doc.GetValue(QueryDocument.StateProperty)?.FilePath
+            ?? doc.GetValue(PlainTextDocument.StateProperty)?.FilePath
+            ?? (doc.GetValue(SettingsJsonEditor.StateProperty) != null ? optionsSettings.FilePath : null)
+            ?? GetDocumentTooltip(doc)
+            ?? string.Empty;
+
+        bool CanSaveDocument(Document doc)
+        {
+            if (doc.GetValue(QueryDocument.StateProperty) != null
+                || doc.GetValue(PlainTextDocument.StateProperty) != null
+                || doc.GetValue(SettingsJsonEditor.StateProperty) != null
+                || doc.GetValue(TableDesignerDocument.StateProperty) != null
+                || doc.Content is ValueViewer)
+                return true;
+            return doc.GetValue(CommandScopeProperty) is { } scope && scope.CanExecute("SaveDocument");
+        }
+
+        async Task<bool> SaveDocumentItemAsync(Document doc)
+        {
+            if (doc.GetValue(QueryDocument.StateProperty) is { } query)
+                return await query.SaveAsync();
+            if (doc.GetValue(PlainTextDocument.StateProperty) is { } textDoc)
+                return await textDoc.SaveAsync();
+            if (doc.GetValue(SettingsJsonEditor.StateProperty) is { } jsonEditor)
+                return await jsonEditor.SaveAsync();
+            if (doc.GetValue(TableDesignerDocument.StateProperty) is { } tableDesigner)
+                return await tableDesigner.SaveAsync();
+            if (doc.Content is ValueViewer viewer)
+                return await viewer.SaveAsync();
+            if (doc.GetValue(CommandScopeProperty) is { } scope)
+                return scope.TryExecute("SaveDocument");
+            return false;
+        }
+
+        void ActivateDocumentWindow(Document target)
+        {
+            if (target.Owner is not IDock)
+                return;
+            factory.SetActiveDockable(target);
+            if (target.Content is QueryDocumentView { ActiveEditor: var editor })
+                Dispatcher.UIThread.Post(() => editor.TextArea.Focus());
+            else if (target.Content is AvaloniaEdit.TextEditor plainEditor)
+                Dispatcher.UIThread.Post(() => plainEditor.TextArea.Focus());
+            else if (target.GetValue(TableDesignerDocument.StateProperty)?.View is { } designerView)
+                Dispatcher.UIThread.Post(() => designerView.FocusFirstCell());
+        }
+
+        IReadOnlyList<WindowsDialogEntry> BuildWindowsDialogEntries()
+        {
+            var openDocs = factory.GetOpenDocuments(layout);
+            var active = documents?.ActiveDockable as Document ?? activeDocument as Document;
+            var entries = new WindowsDialogEntry[openDocs.Count];
+            for (var i = 0; i < openDocs.Count; i++)
+            {
+                var doc = openDocs[i];
+                var id = string.IsNullOrEmpty(doc.Id) ? $"doc-{i}" : doc.Id;
+                var name = doc.Title ?? string.Empty;
+                var path = GetDocumentPath(doc);
+                var item = new WindowDocumentItem(
+                    id,
+                    name,
+                    path,
+                    IsActive: ReferenceEquals(doc, active),
+                    IsModified: doc.IsModified,
+                    CanSave: CanSaveDocument(doc),
+                    OriginalIndex: i);
+                entries[i] = new WindowsDialogEntry(doc, item);
+            }
+            return entries;
+        }
+
+        async Task OpenWindowsDialogAsync()
+        {
+            var dialog = new WindowsDialog(
+                language,
+                BuildWindowsDialogEntries,
+                ActivateDocumentWindow,
+                SaveDocumentItemAsync,
+                factory.CloseDocumentAsync);
+            await dialog.ShowDialog(this);
+            menuBar.SyncWindowDocuments();
+        }
+
         void TogglePresenterMode()
         {
             IsPresenterMode = !IsPresenterMode;
@@ -2136,6 +2247,16 @@ public sealed class MainWindow : Window
                 e.Handled = true;
             }
         };
+        factory.DockableAdded += (_, e) =>
+        {
+            if (e.Dockable is Document)
+                menuBar.SyncWindowDocuments();
+        };
+        factory.DockableRemoved += (_, e) =>
+        {
+            if (e.Dockable is Document)
+                menuBar.SyncWindowDocuments();
+        };
         factory.DockableClosed += (_, e) =>
         {
             if (e.Dockable is Document { Content: OptionsDocumentView closedOptions })
@@ -2150,6 +2271,7 @@ public sealed class MainWindow : Window
                     NavigationHistory.RemoveDocument(closedKey);
                 else
                     Commands.Refresh();
+                menuBar.SyncWindowDocuments();
             }
         };
         _requestClose = RequestCloseInternalAsync;

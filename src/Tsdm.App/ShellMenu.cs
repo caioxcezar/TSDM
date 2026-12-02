@@ -6,6 +6,8 @@ using Tsdm.Core;
 
 namespace Tsdm.App;
 
+internal sealed record WindowMenuDocumentEntry(object Document, string Title, string? Tooltip, bool IsActive);
+
 internal sealed partial class ShellMenu : Border
 {
     // Original stroke icons on a 14x14 grid for Query menu items (SH-002 §5, §6).
@@ -46,6 +48,9 @@ internal sealed partial class ShellMenu : Border
     private readonly MenuItem _recent;
     private readonly Separator _recentSeparator;
     private readonly MenuItem _editorAppearanceMenu;
+    private readonly MenuItem _windowMenu;
+    private readonly MenuItem _windowsItem;
+    private readonly List<MenuItem> _windowDocumentItems = [];
     private readonly (MenuItem Item, string Key)[] _topLevelMenus;
     private readonly List<(MenuItem Item, string Command, KeyGesture? FallbackGesture)> _shortcutItems = [];
     private readonly CommandRegistry _commands;
@@ -290,6 +295,7 @@ internal sealed partial class ShellMenu : Border
             CreateThemeMenu(app, commands),
             editorAppearanceMenu,
             Action("Options"));
+        var windowsItem = Action("Windows");
         var windowMenu = Branch("WindowMenu",
             Action("NextPane", "F6"),
             Action("PreviousPane", "Shift+F6"),
@@ -316,7 +322,10 @@ internal sealed partial class ShellMenu : Border
             new Separator(),
             Action("ResetExplorerDetails"),
             new Separator(),
-            Action("Windows"));
+            windowsItem);
+        _windowMenu = windowMenu;
+        _windowsItem = windowsItem;
+        windowMenu.SubmenuOpened += (_, _) => SyncWindowDocuments();
         var helpMenu = Branch("HelpMenu",
             Action("ViewHelp", "Ctrl+F1"),
             Action("GettingStarted"),
@@ -511,6 +520,44 @@ internal sealed partial class ShellMenu : Border
         _saveAs.Header = string.IsNullOrEmpty(documentName)
             ? _language["SaveDocumentAs"] : _language.Format("SaveDocumentAsNamed", EscapeAccessKey(documentName));
         SyncQueryState();
+        SyncWindowDocuments();
+    }
+
+    /// <summary>Open documents listed above Window ▸ Windows... (SH-002 §6).</summary>
+    internal Func<IReadOnlyList<WindowMenuDocumentEntry>> OpenWindowDocuments { get; set; } = () => [];
+
+    /// <summary>Synchronizes the Window menu document entries with currently open documents.</summary>
+    internal void SyncWindowDocuments()
+    {
+        foreach (var existing in _windowDocumentItems)
+            _windowMenu.Items.Remove(existing);
+        _windowDocumentItems.Clear();
+
+        var insertIndex = _windowMenu.Items.IndexOf(_windowsItem);
+        if (insertIndex < 0)
+            insertIndex = _windowMenu.Items.Count;
+
+        var entries = WindowDocumentList.SelectMenuItems(OpenWindowDocuments(), _maxWindowMenuItems);
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            var oneBased = i + 1;
+            var item = new MenuItem
+            {
+                Name = $"WindowDocument_{oneBased}",
+                Header = WindowDocumentList.FormatMenuHeader(oneBased, entry.Title),
+                ToggleType = MenuItemToggleType.Radio,
+                GroupName = "WindowDocuments",
+                IsChecked = entry.IsActive,
+                Command = _commands["ActivateWindowDocument"],
+                CommandParameter = entry.Document
+            };
+            if (!string.IsNullOrEmpty(entry.Tooltip))
+                ToolTip.SetTip(item, entry.Tooltip);
+
+            _windowMenu.Items.Insert(insertIndex++, item);
+            _windowDocumentItems.Add(item);
+        }
     }
 
     /// <summary>Active Editor appearance option for Tools ▸ Editor Appearance radio marks.</summary>
@@ -535,7 +582,14 @@ internal sealed partial class ShellMenu : Border
     internal int MaxWindowMenuItems
     {
         get => _maxWindowMenuItems;
-        set => _maxWindowMenuItems = Math.Clamp(value, 1, 24);
+        set
+        {
+            var clamped = WindowDocumentList.ClampMenuItemCount(value);
+            if (_maxWindowMenuItems == clamped)
+                return;
+            _maxWindowMenuItems = clamped;
+            SyncWindowDocuments();
+        }
     }
 
     /// <summary>Whether top-level menu bar headers use title case or all-caps (DLG-010 Visual Experience).</summary>

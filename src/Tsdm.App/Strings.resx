@@ -8542,4 +8542,36 @@
     <value>Output log</value>
     <comment>Accessible name for the Output window read-only log editor (S-30).</comment>
   </data>
+  <data name="WindowsDialogTitle" xml:space="preserve">
+    <value>Windows</value>
+    <comment>Title of the Window ▸ Windows... dialog (S-05, SH-002 §6).</comment>
+  </data>
+  <data name="WindowsDialogListName" xml:space="preserve">
+    <value>Open windows</value>
+    <comment>Accessible name for the document list in the Windows dialog (S-05).</comment>
+  </data>
+  <data name="WindowsDialogColumnName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Column header for document name in the Windows dialog (S-05).</comment>
+  </data>
+  <data name="WindowsDialogColumnPath" xml:space="preserve">
+    <value>Path</value>
+    <comment>Column header for document file path in the Windows dialog (S-05).</comment>
+  </data>
+  <data name="WindowsDialogActivate" xml:space="preserve">
+    <value>Activate</value>
+    <comment>Button to activate the selected document in the Windows dialog (S-05, SH-002 §6).</comment>
+  </data>
+  <data name="WindowsDialogSave" xml:space="preserve">
+    <value>Save</value>
+    <comment>Button to save selected documents in the Windows dialog (S-05, SH-002 §6).</comment>
+  </data>
+  <data name="WindowsDialogCloseWindows" xml:space="preserve">
+    <value>Close Window(s)</value>
+    <comment>Button to close selected documents in the Windows dialog (S-05, SH-002 §6).</comment>
+  </data>
+  <data name="WindowsDialogOk" xml:space="preserve">
+    <value>OK</value>
+    <comment>Button to close the Windows dialog (S-05).</comment>
+  </data>
 </root>
