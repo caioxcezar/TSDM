@@ -271,7 +271,7 @@ public sealed class SolutionExplorerTests : IDisposable
         target.UpdateLayout();
         using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(target.ClientSize, 1), new Vector(96, 96));
         bitmap.Render(target);
-        bitmap.Save(path);
+        bitmap.Save(path, new PngBitmapEncoderOptions());
     }
 
     private static async Task OpenFileAsync(MainWindow window, string path)
