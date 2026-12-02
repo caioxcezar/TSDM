@@ -12,6 +12,8 @@ using Avalonia.VisualTree;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Tsdm.App;
 using Tsdm.Core;
@@ -1430,6 +1432,49 @@ public class ConnectDialogTests
         finally
         {
             owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C08_CaptureScreenshotsWhenRequested()
+    {
+        var outputDir = Environment.GetEnvironmentVariable("TSDM_SCREENSHOT_DIR");
+        if (string.IsNullOrWhiteSpace(outputDir))
+            return;
+
+        Directory.CreateDirectory(outputDir);
+        var app = (DesktopApp)Application.Current!;
+        var originalTheme = app.RequestedThemeVariant;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            foreach (var (variant, suffix) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+            {
+                app.RequestedThemeVariant = variant;
+                var dialog = CreateDialog((_, _, _, _) => throw new InvalidOperationException());
+                var dismissed = dialog.ShowDialog(owner);
+                await FillSqlLogin(dialog, "db.example", "sa", "secret");
+                Click(Find<Button>(dialog, "Options"));
+                Find<TabControl>(dialog, "ConnectionOptionsTabs").SelectedIndex = 3;
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                Find<TextBox>(dialog, "AdditionalConnectionParameters").Text = "ApplicationIntent=ReadOnly;PWD=secret";
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                Click(Find<Button>(dialog, "Connect"));
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+                var size = new PixelSize((int)Math.Ceiling(dialog.Bounds.Width), (int)Math.Ceiling(dialog.Bounds.Height));
+                using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+                bitmap.Render(dialog);
+                bitmap.Save(Path.Combine(outputDir, $"C-08-{suffix}.png"), new PngBitmapEncoderOptions());
+                dialog.Close();
+                await dismissed;
+            }
+        }
+        finally
+        {
+            owner.Close();
+            app.RequestedThemeVariant = originalTheme;
         }
     }
 
