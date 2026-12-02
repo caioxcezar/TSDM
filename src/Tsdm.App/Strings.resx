@@ -8514,4 +8514,32 @@
     <value>No</value>
     <comment>Negative button in confirmation dialogs.</comment>
   </data>
+  <data name="OutputChannelGeneral" xml:space="preserve">
+    <value>General</value>
+    <comment>Default Output window channel name (S-30, SH-002 §6).</comment>
+  </data>
+  <data name="OutputShowFromLabel" xml:space="preserve">
+    <value>Show output from:</value>
+    <comment>Label for the Output window channel selector drop-down (S-30).</comment>
+  </data>
+  <data name="OutputChannelSelectorName" xml:space="preserve">
+    <value>Show output from</value>
+    <comment>Accessible name for the Output window channel selector drop-down (S-30).</comment>
+  </data>
+  <data name="OutputClearAll" xml:space="preserve">
+    <value>Clear All</value>
+    <comment>Menu item and tooltip to clear the active Output window channel (S-30).</comment>
+  </data>
+  <data name="OutputWordWrap" xml:space="preserve">
+    <value>Word Wrap</value>
+    <comment>Menu item to toggle word wrap in the Output window (S-30).</comment>
+  </data>
+  <data name="OutputWordWrapTooltip" xml:space="preserve">
+    <value>Toggle Word Wrap</value>
+    <comment>Tooltip for the Output window word wrap toolbar toggle (S-30).</comment>
+  </data>
+  <data name="OutputLogName" xml:space="preserve">
+    <value>Output log</value>
+    <comment>Accessible name for the Output window read-only log editor (S-30).</comment>
+  </data>
 </root>
