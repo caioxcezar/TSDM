@@ -248,6 +248,63 @@ public class SqlCompletionContextTests
         Assert.Contains(result.Items, item => item is { Label: "uspGetOrders", Kind: SqlCompletionItemKind.StoredProcedure });
     }
 
+    // ---- Statements after EXEC without ';' (issue #467) ----
+
+    private const string InsertExec =
+        "INSERT INTO #TBempresa\nEXEC usp_SelectEmpresa 'TBempresa', 'DFcod_empresa', 'DFcod_empresa', @empresa\n";
+
+    [Theory]
+    [InlineData(InsertExec + "select|")]
+    [InlineData(InsertExec + "sel|")]
+    [InlineData("EXEC dbo.uspGetOrders\nselect|")]
+    [InlineData("DECLARE @rc int; EXEC @rc = dbo.uspGetOrders 1\nselect|")]
+    [InlineData("EXEC (N'SELECT 1')\nselect|")]
+    public void QE004_467_StatementAfterExecWithoutSemicolon_OffersSelectNotProcedures(string markedSql)
+    {
+        var result = Complete(markedSql);
+
+        Assert.Equal(SqlCompletionContextKind.General, result.ContextKind);
+        Assert.Equal("SELECT", result.Items[0].Label);
+        Assert.Equal(SqlCompletionItemKind.Keyword, result.Items[0].Kind);
+        Assert.DoesNotContain(result.Items, item => item.Kind == SqlCompletionItemKind.StoredProcedure);
+    }
+
+    [Fact]
+    public void QE004_467_ExecArguments_AreNotAProcedureNamePosition()
+    {
+        var result = Complete("EXEC dbo.uspGetOrders 1, |");
+
+        Assert.Equal(SqlCompletionContextKind.Parameters, result.ContextKind);
+        Assert.DoesNotContain(Complete("EXEC dbo.uspGetOrders 1, us|").Items,
+            item => item.Kind == SqlCompletionItemKind.StoredProcedure);
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM dbo.Customers\nsel|")]
+    [InlineData("SELECT * FROM dbo.Customers c\nsel|")]
+    [InlineData("UPDATE dbo.Customers SET Name = 'x' FROM dbo.Customers\nsel|")]
+    public void QE004_467_StatementAfterTableSourceWithoutSemicolon_OffersSelect(string markedSql)
+    {
+        var result = Complete(markedSql);
+
+        Assert.Contains(result.Items, item => item is { Label: "SELECT", Kind: SqlCompletionItemKind.Keyword });
+    }
+
+    [Theory]
+    [InlineData("EXEC |")]
+    [InlineData("EXEC\ns|")]
+    [InlineData("EXECUTE usp|")]
+    [InlineData("DECLARE @rc int; EXEC @rc = |")]
+    [InlineData("DECLARE @rc int; EXEC @rc = usp|")]
+    [InlineData("SELECT 1\nEXEC usp|")]
+    public void QE004_467_ProcedurePosition_StillListsProcedures(string markedSql)
+    {
+        var result = Complete(markedSql);
+
+        Assert.Equal(SqlCompletionContextKind.Procedure, result.ContextKind);
+        Assert.Contains(result.Items, item => item is { Label: "uspGetOrders", Kind: SqlCompletionItemKind.StoredProcedure });
+    }
+
     // ---- Object targets ----
 
     [Theory]
@@ -348,7 +405,8 @@ public class SqlCompletionContextTests
             new(10, 1, "dbo", "Customers", IntelliSenseObjectKind.UserTable),
             new(11, 1, "dbo", "Orders", IntelliSenseObjectKind.UserTable),
             new(13, 1, "dbo", "ActiveCustomers", IntelliSenseObjectKind.View),
-            new(14, 1, "dbo", "uspGetOrders", IntelliSenseObjectKind.StoredProcedure)
+            new(14, 1, "dbo", "uspGetOrders", IntelliSenseObjectKind.StoredProcedure),
+            new(15, 1, "dbo", "usp_SelectEmpresa", IntelliSenseObjectKind.StoredProcedure)
         };
         var columns = new Dictionary<int, IReadOnlyList<IntelliSenseColumn>>
         {

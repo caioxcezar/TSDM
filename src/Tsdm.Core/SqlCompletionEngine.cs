@@ -772,6 +772,9 @@ public static partial class SqlCompletionEngine
                 {
                     foreach (var kw in TableSourceFollowUpKeywords)
                         AddKeywordItem(kw, candidates);
+                    // Without ';' the next statement can start right after the source.
+                    foreach (var kw in StatementStarters)
+                        AddKeywordItem(kw, candidates);
                 }
                 AddDatabaseAndSchemaItems(snapshot, effectiveDb, vocabulary, candidates);
                 if (effectiveDb != null)
@@ -1197,10 +1200,10 @@ public static partial class SqlCompletionEngine
 
             if (token.Kind == LexTokenKind.Operator)
             {
-                // EXEC @rc = procedure
+                // EXEC @rc = procedure; once the procedure is named, the procedure position has passed.
                 if (token.RawText == "=" && i >= 2 && tokens[i - 1].Kind == LexTokenKind.Variable &&
                     tokens[i - 2].Kind == LexTokenKind.Word && ProcedureIntroducers.Contains(tokens[i - 2].UnquotedText))
-                    return ClauseKind.Procedure;
+                    return HasExecTarget(tokens, i - 2, limit) ? ClauseKind.General : ClauseKind.Procedure;
                 return ClauseKind.Expression;
             }
 
@@ -1215,7 +1218,11 @@ public static partial class SqlCompletionEngine
                 }
 
                 if (ProcedureIntroducers.Contains(word))
-                    return ClauseKind.Procedure;
+                {
+                    // Once EXEC names its procedure, later text (arguments or, without ';', the next
+                    // statement) is no longer a procedure-name position.
+                    return HasExecTarget(tokens, i, limit) ? ClauseKind.General : ClauseKind.Procedure;
+                }
 
                 if (identifiersSeen == 0 && DetectObjectTarget(tokens, i) is { } target)
                     return target;
@@ -1247,6 +1254,17 @@ public static partial class SqlCompletionEngine
         }
 
         return ClauseKind.General;
+    }
+
+    /// <summary>True when the EXEC at <paramref name="execIndex"/> is followed, before
+    /// <paramref name="limit"/>, by its target: a procedure name, a variable holding one, or a
+    /// parenthesized string. <c>EXEC @rc =</c> alone has no target yet.</summary>
+    private static bool HasExecTarget(List<LexToken> tokens, int execIndex, int limit)
+    {
+        var i = execIndex + 1;
+        if (i + 1 < limit && tokens[i].Kind == LexTokenKind.Variable && IsOperator(tokens[i + 1], "="))
+            i += 2;
+        return i < limit;
     }
 
     /// <summary>Clauses that name an existing object: INSERT |, REFERENCES |, ALTER/DROP PROCEDURE |,
