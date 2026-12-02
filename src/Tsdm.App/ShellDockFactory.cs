@@ -177,6 +177,20 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
 
     internal SolutionExplorerView? SolutionExplorerView => _solutionExplorerView;
 
+    /// <summary>Carries out the actions chosen in Solution Explorer (P2-005 §5–§7).</summary>
+    internal ISolutionExplorerHost? SolutionHost
+    {
+        get => _solutionHost;
+        set
+        {
+            _solutionHost = value;
+            if (_solutionExplorerView != null)
+                _solutionExplorerView.Host = value;
+        }
+    }
+
+    private ISolutionExplorerHost? _solutionHost;
+
     internal Func<ObjectExplorerNode, ScriptAsRequest, ScriptAsAction, ScriptAsTarget, Task>? ScriptRequested
     {
         get => _scriptRequested;
@@ -1712,7 +1726,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
 
     private void BindSolutionExplorer(Tool tool)
     {
-        _solutionExplorerView ??= new SolutionExplorerView(_language, Solutions);
+        _solutionExplorerView ??= new SolutionExplorerView(_language, Solutions) { Host = SolutionHost };
         BindTitle(tool, "SolutionExplorer");
         tool.Content = _solutionExplorerView;
     }
