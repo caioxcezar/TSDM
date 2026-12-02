@@ -188,13 +188,13 @@ internal sealed class WindowsDialog : Window
         var button = new Button
         {
             Name = name,
-            Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Left,
             Padding = new Thickness(4, 6),
             FontWeight = FontWeight.SemiBold
         };
+        button.Bind(BackgroundProperty, new DynamicResourceExtension("HeaderBrush"));
         button.Bind(ContentControl.ContentProperty, LocExtension.Bind(_language, resourceKey));
         button.Click += (_, _) => ToggleSort(column);
         return button;
