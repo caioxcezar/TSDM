@@ -591,6 +591,67 @@ public class ConnectDialogTests
     }
 
     [AvaloniaFact]
+    public async Task DLG001_09_SelfSignedCertificateShowsErrorAndManualTrustRetrySucceeds()
+    {
+        var secret = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(secret), "Start the SQL Server 2017 fixture and export MSSQL_SA_PASSWORD.");
+        var attempts = new List<ConnectionProfile>();
+        var dialog = CreateDialog(async (profile, password, _, token) =>
+        {
+            attempts.Add(profile);
+            await using var session = await SqlConnections.OpenAsync(profile, password, token);
+            return true;
+        });
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "127.0.0.1,15417", "sa", secret!);
+            var connect = Find<Button>(dialog, "Connect");
+            var trust = Find<CheckBox>(dialog, "TrustServerCertificate");
+            Click(connect);
+
+            var error = await WaitForWindow<ErrorDialog>(dialog);
+            var messages = error.GetLogicalDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            Assert.Contains("Cannot connect to 127.0.0.1,15417.", messages);
+            Assert.Contains(messages, text => text?.Contains("certificate", StringComparison.OrdinalIgnoreCase) == true);
+            Click(Find<Button>(error, "ErrorOk"));
+
+            // DLG-001 §7 Connecting 6: the first failure of a server outside the MRU list offers the trust prompt.
+            var prompt = await WaitForWindow<Window>(dialog);
+            Assert.IsNotType<ErrorDialog>(prompt);
+            var promptText = Assert.Single(prompt.GetLogicalDescendants().OfType<SelectableTextBlock>()).Text;
+            Assert.StartsWith("Connection to 127.0.0.1,15417 failed with error: '", promptText, StringComparison.Ordinal);
+            Assert.EndsWith("'. Should TSDM add the 'Trust Server Certificate' setting to the connection to unblock the connection?",
+                promptText, StringComparison.Ordinal);
+            Assert.Equal(new[] { "Copy message", "Yes", "No" },
+                prompt.GetLogicalDescendants().OfType<Button>().Select(button => button.Content as string));
+            Click(Find<Button>(prompt, "No"));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.False(trust.IsChecked);
+
+            // A repeated failure shows only the error box; the declined prompt is not offered again.
+            Click(connect);
+            error = await WaitForWindow<ErrorDialog>(dialog);
+            Click(Find<Button>(error, "ErrorOk"));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+            Assert.Empty(dialog.OwnedWindows);
+            Assert.True(connect.IsEnabled);
+
+            trust.IsChecked = true;
+            Click(connect);
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            Assert.Equal(new[] { false, false, true }, attempts.Select(profile => profile.TrustServerCertificate));
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task DLG001_06_SuccessPromotesServerAndReopeningRestoresItsProfile()
     {
         using var config = new TemporaryHistory();

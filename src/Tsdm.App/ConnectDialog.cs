@@ -990,6 +990,10 @@ internal sealed class ConnectDialog : Window
             UpdateConnect();
         }
 
+        // DLG-001 §7 Connecting 6: the trust prompt follows only the first certificate failure of a server, so a
+        // declined prompt is not repeated while this dialog stays open; the error box alone reports later failures.
+        var certificatePrompted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         connect.Click += async (_, _) =>
         {
             if (attempt != null || !connect.IsEnabled || SelectedAuthentication() is not { } mode)
@@ -1167,6 +1171,7 @@ internal sealed class ConnectDialog : Window
                     if (allowTrustPrompt && IsVisible && !cancellation.IsCancellationRequested &&
                         error is CertificateValidationException && candidate.Encryption == ConnectionEncryption.Mandatory &&
                         !candidate.TrustServerCertificate && history?.Contains(candidate.Server) != true &&
+                        certificatePrompted.Add(candidate.Server) &&
                         await ConfirmCertificateTrust(candidate.Server, error.Message))
                     {
                         if (!IsVisible || cancellation.IsCancellationRequested)

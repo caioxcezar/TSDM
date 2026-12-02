@@ -759,7 +759,7 @@
     <comment>Status shown while opening a server connection.</comment>
   </data>
   <data name="ConnectionTrustPrompt" xml:space="preserve">
-    <value>Connection to {0} failed with error: '{1}'. Should TSDM add the 'Trust Server Certificate' setting and retry?</value>
+    <value>Connection to {0} failed with error: '{1}'. Should TSDM add the 'Trust Server Certificate' setting to the connection to unblock the connection?</value>
     <comment>{0} is the server name and {1} is the provider error message.</comment>
   </data>
   <data name="ConnectionTrustNote" xml:space="preserve">
