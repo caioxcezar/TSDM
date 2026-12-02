@@ -188,15 +188,28 @@ public class ConnectionTests
         }
         finally
         {
-            SqlConnection.ClearAllPools();
-            await Execute(setup, $"IF SUSER_ID(N'{loginName}') IS NOT NULL DROP LOGIN [{loginName}];");
+            // Don't clear all pools or KILL sessions: parallel tests (SH002, OE002, QE005) share this
+            // server and a KILL can hit a reused SPID. The login's sessions are unpooled, but the server
+            // finishes their logout asynchronously, so retry while DROP LOGIN reports 15434 (still logged in).
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    await Execute(setup, $"IF SUSER_ID(N'{loginName}') IS NOT NULL DROP LOGIN [{loginName}];");
+                    break;
+                }
+                catch (SqlException error) when (error.Number == 15434 && attempt < 40)
+                {
+                    await Task.Delay(250, CancellationToken.None);
+                }
+            }
         }
 
         async Task Execute(SqlConnection connection, string sql)
         {
             await using var command = connection.CreateCommand();
             command.CommandText = sql;
-            await command.ExecuteNonQueryAsync(cancellation);
+            await command.ExecuteNonQueryAsync(CancellationToken.None);
         }
     }
 }
