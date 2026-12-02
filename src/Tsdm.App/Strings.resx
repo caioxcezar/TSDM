@@ -8630,4 +8630,102 @@
     <value>The containing folder no longer exists.</value>
     <comment>Error dialog heading when a document's containing folder is missing on disk (S-17, SH-006 §6).</comment>
   </data>
+  <data name="NewProjectTitle" xml:space="preserve">
+    <value>New Project</value>
+    <comment>New Project dialog title (P2-005 §4).</comment>
+  </data>
+  <data name="NewProjectTemplates" xml:space="preserve">
+    <value>Templates</value>
+    <comment>Accessible name of the New Project template list.</comment>
+  </data>
+  <data name="NewProjectSqlScripts" xml:space="preserve">
+    <value>SQL Scripts</value>
+    <comment>The only project template (P2-005 §4).</comment>
+  </data>
+  <data name="NewProjectDefaultName" xml:space="preserve">
+    <value>SQL Scripts</value>
+    <comment>Prefix of the default project name; a number is appended (SQL Scripts1).</comment>
+  </data>
+  <data name="NewProjectNameLabel" xml:space="preserve">
+    <value>Name:</value>
+    <comment>New Project dialog label.</comment>
+  </data>
+  <data name="NewProjectLocationLabel" xml:space="preserve">
+    <value>Location:</value>
+    <comment>New Project dialog label.</comment>
+  </data>
+  <data name="NewProjectSolutionNameLabel" xml:space="preserve">
+    <value>Solution name:</value>
+    <comment>New Project dialog label.</comment>
+  </data>
+  <data name="NewProjectCreateDirectory" xml:space="preserve">
+    <value>Create directory for solution</value>
+    <comment>New Project dialog check box.</comment>
+  </data>
+  <data name="NewProjectBrowse" xml:space="preserve">
+    <value>Browse...</value>
+    <comment>New Project dialog button that picks the location folder.</comment>
+  </data>
+  <data name="SolutionExplorerHomeTooltip" xml:space="preserve">
+    <value>Collapse to Solution</value>
+    <comment>Solution Explorer toolbar button: collapses the tree to the solution and its projects.</comment>
+  </data>
+  <data name="SolutionExplorerRefreshTooltip" xml:space="preserve">
+    <value>Refresh</value>
+    <comment>Solution Explorer toolbar button: re-reads project files from disk.</comment>
+  </data>
+  <data name="SolutionExplorerSolutionOneProject" xml:space="preserve">
+    <value>Solution '{0}' (1 project)</value>
+    <comment>Solution Explorer root node. {0} is the solution name.</comment>
+  </data>
+  <data name="SolutionExplorerSolutionProjects" xml:space="preserve">
+    <value>Solution '{0}' ({1} projects)</value>
+    <comment>Solution Explorer root node. {0} is the solution name, {1} the project count.</comment>
+  </data>
+  <data name="SolutionExplorerConnections" xml:space="preserve">
+    <value>Connections</value>
+    <comment>Project folder holding saved connections (P2-005 §4).</comment>
+  </data>
+  <data name="SolutionExplorerQueries" xml:space="preserve">
+    <value>Queries</value>
+    <comment>Project folder holding query files (P2-005 §4).</comment>
+  </data>
+  <data name="SolutionExplorerMiscellaneous" xml:space="preserve">
+    <value>Miscellaneous</value>
+    <comment>Project folder holding other files (P2-005 §4).</comment>
+  </data>
+  <data name="SolutionFileFilter" xml:space="preserve">
+    <value>TSDM Solutions and Projects</value>
+    <comment>File type filter name in File ▸ Open ▸ Project/Solution.</comment>
+  </data>
+  <data name="OpenSolutionTitle" xml:space="preserve">
+    <value>Open Project/Solution</value>
+    <comment>File picker title for File ▸ Open ▸ Project/Solution.</comment>
+  </data>
+  <data name="SaveSolutionTitle" xml:space="preserve">
+    <value>Save Solution As</value>
+    <comment>File picker title when saving a solution opened from a project file.</comment>
+  </data>
+  <data name="ModifiedSolutionName" xml:space="preserve">
+    <value>Solution '{0}'</value>
+    <comment>Save Changes dialog entry for an unsaved solution. {0} is the solution name.</comment>
+  </data>
+  <data name="SolutionOpenError" xml:space="preserve">
+    <value>Could not open the project or solution.
+
+{0}</value>
+    <comment>Error dialog text. {0} is the system error.</comment>
+  </data>
+  <data name="SolutionCreateError" xml:space="preserve">
+    <value>Could not create the project.
+
+{0}</value>
+    <comment>Error dialog text. {0} is the system error.</comment>
+  </data>
+  <data name="SolutionSaveError" xml:space="preserve">
+    <value>Could not save the solution.
+
+{0}</value>
+    <comment>Error dialog text. {0} is the system error.</comment>
+  </data>
 </root>

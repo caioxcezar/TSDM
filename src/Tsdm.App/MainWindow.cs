@@ -91,6 +91,9 @@ public sealed class MainWindow : Window
     /// <summary>Optional save file picker override for document Save/Save As commands in tests.</summary>
     internal Func<FilePickerSaveOptions, Task<IStorageFile?>>? PickSaveFile { get; set; }
 
+    /// <summary>Solution and project commands (P2-005).</summary>
+    internal SolutionCommands? Solutions { get; private set; }
+
     internal Action? CancelGridExport
     {
         get;
@@ -296,6 +299,11 @@ public sealed class MainWindow : Window
         Commands.Global.Register("Exit", () => _ = RequestCloseAsync());
         Commands.Global.Register("ObjectExplorer", () => factory.ShowObjectExplorer(layout));
         Commands.Global.Register("BookmarksWindow", () => factory.ShowBookmarks(layout));
+        var solutionCommands = new SolutionCommands(this, factory, () => layout, language, optionsSettings,
+            include => BuildCloseEntries(include));
+        solutionCommands.Register(Commands.Global);
+        solutionCommands.Workspace.Changed += (_, _) => Commands.Refresh();
+        Solutions = solutionCommands;
         Commands.Global.Register("Output", () => factory.ShowOutput(layout));
         AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -2654,11 +2662,15 @@ public sealed class MainWindow : Window
                 || doc.GetValue(SettingsJsonEditor.StateProperty) is { IsSaving: true }
                 || doc.GetValue(TableDesignerDocument.StateProperty) is { IsSaving: true });
 
-        IReadOnlyList<CloseDocumentEntry> BuildCloseEntries()
+        IReadOnlyList<CloseDocumentEntry> BuildCloseEntries(Predicate<Document>? include = null)
         {
             var entries = new List<CloseDocumentEntry>();
+            if (include == null && Solutions?.UnsavedSolutionEntry() is { } unsavedSolution)
+                entries.Add(unsavedSolution);
             foreach (var doc in factory.GetOpenDocuments(layout))
             {
+                if (include != null && !include(doc))
+                    continue;
                 if (doc.GetValue(QueryDocument.StateProperty) is { } query)
                 {
                     entries.Add(new CloseDocumentEntry(
