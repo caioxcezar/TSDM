@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Tsdm.Core;
 
 /// <summary>Atomic replacement in a text document, using 0-based character offsets.</summary>
@@ -6,8 +8,24 @@ public readonly record struct TextEdit(int Offset, int Length, string Replacemen
 /// <summary>One document line slice with its 0-based start offset and content (excluding line ending).</summary>
 public readonly record struct TextLineSpan(int Offset, string Text);
 
+/// <summary>One document line slice with its 0-based start offset, content (excluding line ending),
+/// and line-ending delimiter (empty for the last line when there is no trailing newline).</summary>
+public readonly record struct TextLineEntry(int Offset, string Text, string Delimiter);
+
 /// <summary>One selected text fragment with its 0-based start offset and content.</summary>
 public readonly record struct TextSegmentSpan(int Offset, string Text);
+
+/// <summary>A 0-based inclusive-start, exclusive-end span in a document.</summary>
+public readonly record struct TextSelectionSpan(int Start, int End)
+{
+    public int Length => End - Start;
+}
+
+/// <summary>Result of a single-step text transform with explicit post-edit selection or caret position.</summary>
+public readonly record struct TextTransformResult(
+    IReadOnlyList<TextEdit> Edits,
+    TextSelectionSpan? Selection,
+    int? CaretOffset);
 
 /// <summary>Comment formatting rules for QE-002 §7. Preserving common indentation is marked † (OQ-048)
 /// and kept here so it can be changed in one place.</summary>
@@ -183,6 +201,389 @@ public static class SqlTextTransforms
         return edits;
     }
 
+    /// <summary>QE-002 / SH-002 §6 Toggle Line Comment: uncomments the touched lines when every
+    /// non-blank touched line (or every line if all are blank) already starts with the line comment
+    /// prefix; otherwise comments all touched lines.</summary>
+    public static IReadOnlyList<TextEdit> ToggleLineComment(
+        IReadOnlyList<TextLineSpan> lines, int tabSize = 4, LineCommentOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        if (lines.Count == 0)
+            return [];
+
+        var settings = options ?? LineCommentOptions.Default;
+        if (settings.Prefix.Length == 0)
+            return [];
+
+        var hasNonBlank = false;
+        var allNonBlankCommented = true;
+        var allBlankCommented = true;
+        foreach (var line in lines)
+        {
+            var ws = LeadingWhitespaceLength(line.Text);
+            var isBlank = ws == line.Text.Length;
+            var commented = line.Text.AsSpan(ws).StartsWith(settings.Prefix, StringComparison.Ordinal);
+            if (isBlank)
+            {
+                if (!commented)
+                    allBlankCommented = false;
+            }
+            else
+            {
+                hasNonBlank = true;
+                if (!commented)
+                    allNonBlankCommented = false;
+            }
+        }
+
+        var shouldUncomment = hasNonBlank ? allNonBlankCommented : allBlankCommented;
+        return shouldUncomment
+            ? UncommentLines(lines, settings)
+            : CommentLines(lines, tabSize, settings);
+    }
+
+    /// <summary>QE-002 / SH-002 §6 Toggle Block Comment: wraps or unwraps a T-SQL <c>/* ... */</c>
+    /// block comment (respecting nested block comments) around the selection or at the caret.</summary>
+    public static TextTransformResult ToggleBlockComment(string documentText, int selectionStart, int selectionEnd)
+    {
+        ArgumentNullException.ThrowIfNull(documentText);
+        var start = Math.Clamp(Math.Min(selectionStart, selectionEnd), 0, documentText.Length);
+        var end = Math.Clamp(Math.Max(selectionStart, selectionEnd), 0, documentText.Length);
+
+        if (end > start)
+        {
+            var innerStart = start;
+            while (innerStart < end && char.IsWhiteSpace(documentText[innerStart]))
+                innerStart++;
+            var innerEnd = end;
+            while (innerEnd > innerStart && char.IsWhiteSpace(documentText[innerEnd - 1]))
+                innerEnd--;
+
+            if (IsSingleBlockComment(documentText, innerStart, innerEnd))
+            {
+                var edits = new TextEdit[]
+                {
+                    new(innerStart, 2, string.Empty),
+                    new(innerEnd - 2, 2, string.Empty)
+                };
+                var nextEnd = end - 4;
+                return new TextTransformResult(edits, new TextSelectionSpan(start, nextEnd), nextEnd);
+            }
+
+            if (start >= 2 &&
+                end + 2 <= documentText.Length &&
+                documentText.AsSpan(start - 2, 2).SequenceEqual("/*") &&
+                documentText.AsSpan(end, 2).SequenceEqual("*/") &&
+                IsSingleBlockComment(documentText, start - 2, end + 2))
+            {
+                var edits = new TextEdit[]
+                {
+                    new(start - 2, 2, string.Empty),
+                    new(end, 2, string.Empty)
+                };
+                var nextStart = start - 2;
+                var nextEnd = end - 2;
+                return new TextTransformResult(edits, new TextSelectionSpan(nextStart, nextEnd), nextEnd);
+            }
+
+            var wrapEdits = new TextEdit[]
+            {
+                new(start, 0, "/*"),
+                new(end, 0, "*/")
+            };
+            var wrappedEnd = end + 4;
+            return new TextTransformResult(wrapEdits, new TextSelectionSpan(start, wrappedEnd), wrappedEnd);
+        }
+
+        if (TryFindEnclosingBlockComment(documentText, start, out var openOffset, out var closeOffset))
+        {
+            var edits = new TextEdit[]
+            {
+                new(openOffset, 2, string.Empty),
+                new(closeOffset, 2, string.Empty)
+            };
+            int nextCaret;
+            if (start <= openOffset + 2)
+                nextCaret = openOffset;
+            else if (start >= closeOffset)
+                nextCaret = closeOffset - 2;
+            else
+                nextCaret = start - 2;
+            return new TextTransformResult(edits, null, nextCaret);
+        }
+
+        return new TextTransformResult([new TextEdit(start, 0, "/**/")], null, start + 2);
+    }
+
+    /// <summary>QE-002 / SH-002 §6 Move Selected Lines Up: moves <paramref name="block"/> above
+    /// <paramref name="above"/> as a single replacement, preserving line endings and selection offsets.</summary>
+    public static TextTransformResult MoveLinesUp(
+        TextLineEntry above,
+        IReadOnlyList<TextLineEntry> block,
+        int selectionStart,
+        int selectionEnd,
+        bool hasSelection,
+        bool selectionReversed)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        if (block.Count == 0)
+            throw new ArgumentException("Block must contain at least one line.", nameof(block));
+
+        var first = block[0];
+        var last = block[^1];
+        var spanStart = above.Offset;
+        var spanLength = (last.Offset + last.Text.Length) - spanStart;
+        var blockSpanLength = (last.Offset + last.Text.Length) - first.Offset;
+
+        var builder = new StringBuilder(spanLength);
+        for (var i = 0; i < block.Count; i++)
+        {
+            builder.Append(block[i].Text);
+            if (i < block.Count - 1)
+                builder.Append(block[i].Delimiter);
+        }
+
+        builder.Append(above.Delimiter);
+        builder.Append(above.Text);
+
+        var shift = first.Offset - above.Offset;
+        var blockEndWithDelim = last.Offset + last.Text.Length + last.Delimiter.Length;
+        var edit = new TextEdit(spanStart, spanLength, builder.ToString());
+
+        if (!hasSelection)
+            return new TextTransformResult([edit], null, selectionStart - shift);
+
+        var normStart = Math.Min(selectionStart, selectionEnd);
+        var normEnd = Math.Max(selectionStart, selectionEnd);
+        var nextStart = normStart - shift;
+        var nextEnd = last.Delimiter.Length > 0 && normEnd == blockEndWithDelim
+            ? above.Offset + blockSpanLength + above.Delimiter.Length
+            : normEnd - shift;
+        var nextCaret = selectionReversed ? nextStart : nextEnd;
+        return new TextTransformResult([edit], new TextSelectionSpan(nextStart, nextEnd), nextCaret);
+    }
+
+    /// <summary>QE-002 / SH-002 §6 Move Selected Lines Down: moves <paramref name="block"/> below
+    /// <paramref name="below"/> as a single replacement, preserving line endings and selection offsets.</summary>
+    public static TextTransformResult MoveLinesDown(
+        IReadOnlyList<TextLineEntry> block,
+        TextLineEntry below,
+        int selectionStart,
+        int selectionEnd,
+        bool hasSelection,
+        bool selectionReversed)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        if (block.Count == 0)
+            throw new ArgumentException("Block must contain at least one line.", nameof(block));
+
+        var first = block[0];
+        var last = block[^1];
+        var spanStart = first.Offset;
+        var spanLength = (below.Offset + below.Text.Length) - spanStart;
+        var blockSpanLength = (last.Offset + last.Text.Length) - first.Offset;
+
+        var builder = new StringBuilder(spanLength);
+        builder.Append(below.Text);
+        builder.Append(last.Delimiter);
+        for (var i = 0; i < block.Count; i++)
+        {
+            builder.Append(block[i].Text);
+            if (i < block.Count - 1)
+                builder.Append(block[i].Delimiter);
+        }
+
+        var shift = below.Text.Length + last.Delimiter.Length;
+        var blockEndWithDelim = last.Offset + last.Text.Length + last.Delimiter.Length;
+        var edit = new TextEdit(spanStart, spanLength, builder.ToString());
+
+        if (!hasSelection)
+            return new TextTransformResult([edit], null, selectionStart + shift);
+
+        var normStart = Math.Min(selectionStart, selectionEnd);
+        var normEnd = Math.Max(selectionStart, selectionEnd);
+        var nextStart = normStart + shift;
+        int nextEnd;
+        if (last.Delimiter.Length > 0 && normEnd == blockEndWithDelim)
+        {
+            nextEnd = below.Delimiter.Length > 0
+                ? first.Offset + shift + blockSpanLength + below.Delimiter.Length
+                : first.Offset + shift + blockSpanLength;
+        }
+        else
+        {
+            nextEnd = normEnd + shift;
+        }
+
+        var nextCaret = selectionReversed ? nextStart : nextEnd;
+        return new TextTransformResult([edit], new TextSelectionSpan(nextStart, nextEnd), nextCaret);
+    }
+
+    /// <summary>QE-002 / SH-002 §6 Sort Lines: sorts <paramref name="lines"/> ascending
+    /// (case-insensitive with ordinal tie-breaking), returning null when fewer than two lines are
+    /// provided or the lines are already sorted.</summary>
+    public static TextTransformResult? SortLines(IReadOnlyList<TextLineEntry> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        if (lines.Count < 2)
+            return null;
+
+        var sorted = lines
+            .OrderBy(line => line.Text, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(line => line.Text, StringComparer.Ordinal)
+            .ToArray();
+
+        var changed = false;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (!string.Equals(lines[i].Text, sorted[i].Text, StringComparison.Ordinal))
+            {
+                changed = true;
+                break;
+            }
+        }
+
+        if (!changed)
+            return null;
+
+        var startOffset = lines[0].Offset;
+        var spanLength = (lines[^1].Offset + lines[^1].Text.Length) - startOffset;
+        var builder = new StringBuilder(spanLength);
+        for (var i = 0; i < sorted.Length; i++)
+        {
+            builder.Append(sorted[i].Text);
+            if (i < sorted.Length - 1)
+                builder.Append(lines[i].Delimiter);
+        }
+
+        var replacement = builder.ToString();
+        var endOffset = startOffset + replacement.Length;
+        return new TextTransformResult(
+            [new TextEdit(startOffset, spanLength, replacement)],
+            new TextSelectionSpan(startOffset, endOffset),
+            endOffset);
+    }
+
+    /// <summary>QE-002 / SH-002 §6 Join Lines: joins <paramref name="lines"/> into a single line,
+    /// trimming interior boundary horizontal whitespace and separating non-empty segments with a
+    /// single space.</summary>
+    public static TextTransformResult? JoinLines(IReadOnlyList<TextLineEntry> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        if (lines.Count < 2)
+            return null;
+
+        var builder = new StringBuilder();
+        builder.Append(lines[0].Text.TrimEnd(' ', '\t'));
+
+        for (var i = 1; i < lines.Count; i++)
+        {
+            var part = lines[i].Text.TrimStart(' ', '\t');
+            if (i < lines.Count - 1)
+                part = part.TrimEnd(' ', '\t');
+            if (part.Length == 0)
+                continue;
+
+            if (builder.Length > 0)
+                builder.Append(' ');
+            builder.Append(part);
+        }
+
+        var startOffset = lines[0].Offset;
+        var spanLength = (lines[^1].Offset + lines[^1].Text.Length) - startOffset;
+        var replacement = builder.ToString();
+        var caretOffset = startOffset + replacement.Length;
+        return new TextTransformResult([new TextEdit(startOffset, spanLength, replacement)], null, caretOffset);
+    }
+
+    /// <summary>QE-002 / SH-002 §6 Expand Selection to Line: selects the full touched line(s)
+    /// including trailing line delimiter; when already covering full line(s), expands to include
+    /// the following line.</summary>
+    public static TextSelectionSpan ExpandSelectionToLine(
+        IReadOnlyList<TextLineEntry> allLines, int selectionStart, int selectionEnd)
+    {
+        ArgumentNullException.ThrowIfNull(allLines);
+        if (allLines.Count == 0)
+            return new TextSelectionSpan(0, 0);
+
+        var docLength = allLines[^1].Offset + allLines[^1].Text.Length + allLines[^1].Delimiter.Length;
+        var start = Math.Clamp(Math.Min(selectionStart, selectionEnd), 0, docLength);
+        var end = Math.Clamp(Math.Max(selectionStart, selectionEnd), 0, docLength);
+
+        var firstIndex = FindLineIndex(allLines, start);
+        var lastIndex = FindLineIndex(allLines, end);
+        if (end > start && lastIndex > firstIndex && end == allLines[lastIndex].Offset)
+            lastIndex--;
+
+        var lineStart = allLines[firstIndex].Offset;
+        var lineEnd = allLines[lastIndex].Offset + allLines[lastIndex].Text.Length + allLines[lastIndex].Delimiter.Length;
+
+        if (start == lineStart && end == lineEnd && lastIndex + 1 < allLines.Count)
+        {
+            var next = allLines[lastIndex + 1];
+            lineEnd = next.Offset + next.Text.Length + next.Delimiter.Length;
+        }
+
+        return new TextSelectionSpan(lineStart, lineEnd);
+    }
+
+    /// <summary>QE-002 / SH-002 §6 Expand Selection: expands the current selection to the smallest
+    /// enclosing structural scope (word, delimited/quoted/block scope, line, paragraph, document).</summary>
+    public static TextSelectionSpan ExpandSelection(string documentText, int selectionStart, int selectionEnd)
+    {
+        ArgumentNullException.ThrowIfNull(documentText);
+        var length = documentText.Length;
+        var start = Math.Clamp(Math.Min(selectionStart, selectionEnd), 0, length);
+        var end = Math.Clamp(Math.Max(selectionStart, selectionEnd), 0, length);
+
+        if (length == 0 || (start == 0 && end == length))
+            return new TextSelectionSpan(start, end);
+
+        var best = new TextSelectionSpan(0, length);
+        void Consider(int candStart, int candEnd)
+        {
+            if (candStart < 0 || candEnd > length || candStart > candEnd)
+                return;
+            if (candStart > start || candEnd < end)
+                return;
+            if (candStart == start && candEnd == end)
+                return;
+
+            var candLen = candEnd - candStart;
+            if (candLen < best.Length || (candLen == best.Length && candStart > best.Start))
+                best = new TextSelectionSpan(candStart, candEnd);
+        }
+
+        // 1. Word at caret / enclosing word.
+        if (TryFindWordSpan(documentText, start, end, out var wordStart, out var wordEnd))
+            Consider(wordStart, wordEnd);
+
+        // 2. Delimited scopes: strings, quoted/bracketed identifiers, parentheses, block comments, BEGIN..END.
+        ConsiderDelimitedScopes(documentText, Consider);
+
+        // 3. Current line(s): trimmed content, untrimmed content, full line with delimiter.
+        var lineStart = FindLineStart(documentText, start);
+        var effectiveEnd = end > start && end > lineStart && IsLineStart(documentText, end) ? end - 1 : end;
+        var (lineContentEnd, lineFullEnd) = FindLineEnds(documentText, effectiveEnd);
+        var trimmedStart = lineStart;
+        while (trimmedStart < lineContentEnd && documentText[trimmedStart] is ' ' or '\t')
+            trimmedStart++;
+        var trimmedEnd = lineContentEnd;
+        while (trimmedEnd > trimmedStart && documentText[trimmedEnd - 1] is ' ' or '\t')
+            trimmedEnd--;
+        if (trimmedEnd > trimmedStart)
+            Consider(trimmedStart, trimmedEnd);
+        Consider(lineStart, lineContentEnd);
+        Consider(lineStart, lineFullEnd);
+
+        // 4. Contiguous non-blank paragraph / batch.
+        var (paraStart, paraEnd) = FindParagraphSpan(documentText, start, end);
+        Consider(paraStart, paraEnd);
+
+        // 5. Whole document (initial best).
+        return best;
+    }
+
     /// <summary>Adjusts a document offset after applying sorted, non-overlapping edits.</summary>
     /// <param name="shiftAtInsertionStart">True for caret positions and selection ends (insertions
     /// at the offset shift it right); false for selection starts (so text inserted at the start
@@ -308,5 +709,368 @@ public static class SqlTextTransforms
             : tabs == 0
                 ? new string(' ', spaces)
                 : new string('\t', tabs) + new string(' ', spaces);
+    }
+
+    private static bool IsSingleBlockComment(string text, int start, int end)
+    {
+        if (end - start < 4 ||
+            !text.AsSpan(start, 2).SequenceEqual("/*") ||
+            !text.AsSpan(end - 2, 2).SequenceEqual("*/"))
+        {
+            return false;
+        }
+
+        var depth = 0;
+        var i = start;
+        while (i < end)
+        {
+            if (i + 1 < end && text[i] == '/' && text[i + 1] == '*')
+            {
+                depth++;
+                i += 2;
+                continue;
+            }
+
+            if (i + 1 < end && text[i] == '*' && text[i + 1] == '/')
+            {
+                depth--;
+                i += 2;
+                if (depth == 0)
+                    return i == end;
+                continue;
+            }
+
+            i++;
+        }
+
+        return false;
+    }
+
+    private static bool TryFindEnclosingBlockComment(
+        string text, int caretOffset, out int openOffset, out int closeOffset)
+    {
+        openOffset = -1;
+        closeOffset = -1;
+        var stack = new Stack<int>();
+        var i = 0;
+        var bestLength = int.MaxValue;
+
+        while (i < text.Length)
+        {
+            if (stack.Count > 0)
+            {
+                if (i + 1 < text.Length && text[i] == '/' && text[i + 1] == '*')
+                {
+                    stack.Push(i);
+                    i += 2;
+                    continue;
+                }
+
+                if (i + 1 < text.Length && text[i] == '*' && text[i + 1] == '/')
+                {
+                    var open = stack.Pop();
+                    var close = i;
+                    if (open <= caretOffset && caretOffset <= close + 2)
+                    {
+                        var spanLen = (close + 2) - open;
+                        if (spanLen < bestLength)
+                        {
+                            bestLength = spanLen;
+                            openOffset = open;
+                            closeOffset = close;
+                        }
+                    }
+
+                    i += 2;
+                    continue;
+                }
+
+                i++;
+                continue;
+            }
+
+            if (i + 1 < text.Length && text[i] == '/' && text[i + 1] == '*')
+            {
+                stack.Push(i);
+                i += 2;
+                continue;
+            }
+
+            if (i + 1 < text.Length && text[i] == '-' && text[i + 1] == '-')
+            {
+                i += 2;
+                while (i < text.Length && text[i] is not ('\r' or '\n'))
+                    i++;
+                continue;
+            }
+
+            if (text[i] is '\'' or '"' or '[')
+            {
+                var closeChar = text[i] == '[' ? ']' : text[i];
+                i++;
+                while (i < text.Length)
+                {
+                    if (text[i] == closeChar)
+                    {
+                        i++;
+                        if (i < text.Length && text[i] == closeChar)
+                        {
+                            i++;
+                            continue;
+                        }
+                        break;
+                    }
+                    i++;
+                }
+                continue;
+            }
+
+            i++;
+        }
+
+        return openOffset >= 0 && closeOffset >= 0;
+    }
+
+    private static int FindLineIndex(IReadOnlyList<TextLineEntry> allLines, int offset)
+    {
+        var lo = 0;
+        var hi = allLines.Count - 1;
+        while (lo <= hi)
+        {
+            var mid = lo + ((hi - lo) / 2);
+            var line = allLines[mid];
+            var lineEnd = line.Offset + line.Text.Length + line.Delimiter.Length;
+            if (offset < line.Offset)
+                hi = mid - 1;
+            else if (offset >= lineEnd && mid < allLines.Count - 1)
+                lo = mid + 1;
+            else
+                return mid;
+        }
+        return allLines.Count - 1;
+    }
+
+    private static bool IsSqlWordChar(char ch) => char.IsLetterOrDigit(ch) || ch is '_' or '@' or '#' or '$';
+
+    private static bool TryFindWordSpan(string text, int start, int end, out int wordStart, out int wordEnd)
+    {
+        wordStart = 0;
+        wordEnd = 0;
+        if (text.Length == 0)
+            return false;
+
+        int anchor;
+        if (start == end)
+        {
+            if (start < text.Length && IsSqlWordChar(text[start]))
+                anchor = start;
+            else if (start > 0 && IsSqlWordChar(text[start - 1]))
+                anchor = start - 1;
+            else
+                return false;
+        }
+        else
+        {
+            for (var i = start; i < end; i++)
+            {
+                if (!IsSqlWordChar(text[i]))
+                    return false;
+            }
+            anchor = start;
+        }
+
+        wordStart = anchor;
+        while (wordStart > 0 && IsSqlWordChar(text[wordStart - 1]))
+            wordStart--;
+        wordEnd = Math.Max(anchor + 1, end);
+        while (wordEnd < text.Length && IsSqlWordChar(text[wordEnd]))
+            wordEnd++;
+        return wordEnd > wordStart;
+    }
+
+    private static void ConsiderDelimitedScopes(
+        string text, Action<int, int> consider)
+    {
+        var parens = new Stack<int>();
+        var blockComments = new Stack<int>();
+        var beginBlocks = new Stack<int>();
+        var i = 0;
+
+        while (i < text.Length)
+        {
+            if (blockComments.Count > 0)
+            {
+                if (i + 1 < text.Length && text[i] == '/' && text[i + 1] == '*')
+                {
+                    blockComments.Push(i);
+                    i += 2;
+                    continue;
+                }
+
+                if (i + 1 < text.Length && text[i] == '*' && text[i + 1] == '/')
+                {
+                    var open = blockComments.Pop();
+                    consider(open + 2, i);
+                    consider(open, i + 2);
+                    i += 2;
+                    continue;
+                }
+
+                i++;
+                continue;
+            }
+
+            if (i + 1 < text.Length && text[i] == '/' && text[i + 1] == '*')
+            {
+                blockComments.Push(i);
+                i += 2;
+                continue;
+            }
+
+            if (i + 1 < text.Length && text[i] == '-' && text[i + 1] == '-')
+            {
+                var lineCommentStart = i;
+                i += 2;
+                while (i < text.Length && text[i] is not ('\r' or '\n'))
+                    i++;
+                consider(lineCommentStart, i);
+                continue;
+            }
+
+            if (text[i] is '\'' or '"' or '[')
+            {
+                var open = i;
+                var closeChar = text[i] == '[' ? ']' : text[i];
+                i++;
+                while (i < text.Length)
+                {
+                    if (text[i] == closeChar)
+                    {
+                        var close = i;
+                        i++;
+                        if (i < text.Length && text[i] == closeChar)
+                        {
+                            i++;
+                            continue;
+                        }
+                        consider(open + 1, close);
+                        consider(open, i);
+                        break;
+                    }
+                    i++;
+                }
+                continue;
+            }
+
+            if (text[i] == '(')
+            {
+                parens.Push(i);
+                i++;
+                continue;
+            }
+
+            if (text[i] == ')')
+            {
+                if (parens.Count > 0)
+                {
+                    var open = parens.Pop();
+                    consider(open + 1, i);
+                    consider(open, i + 1);
+                }
+                i++;
+                continue;
+            }
+
+            if (IsSqlWordChar(text[i]))
+            {
+                var wordStart = i;
+                while (i < text.Length && IsSqlWordChar(text[i]))
+                    i++;
+                var word = text.AsSpan(wordStart, i - wordStart);
+                if (word.Equals("BEGIN", StringComparison.OrdinalIgnoreCase))
+                    beginBlocks.Push(wordStart);
+                else if (word.Equals("END", StringComparison.OrdinalIgnoreCase) && beginBlocks.Count > 0)
+                    consider(beginBlocks.Pop(), i);
+                continue;
+            }
+
+            i++;
+        }
+    }
+
+    private static bool IsLineStart(string text, int offset) =>
+        offset == 0 || (offset > 0 && text[offset - 1] is '\n' or '\r');
+
+    private static int FindLineStart(string text, int offset)
+    {
+        var i = Math.Clamp(offset, 0, text.Length);
+        while (i > 0 && text[i - 1] is not ('\n' or '\r'))
+            i--;
+        return i;
+    }
+
+    private static (int ContentEnd, int FullEnd) FindLineEnds(string text, int offset)
+    {
+        var i = Math.Clamp(offset, 0, text.Length);
+        while (i < text.Length && text[i] is not ('\r' or '\n'))
+            i++;
+        var contentEnd = i;
+        if (i < text.Length && text[i] == '\r')
+        {
+            i++;
+            if (i < text.Length && text[i] == '\n')
+                i++;
+        }
+        else if (i < text.Length && text[i] == '\n')
+        {
+            i++;
+        }
+        return (contentEnd, i);
+    }
+
+    private static (int Start, int End) FindParagraphSpan(string text, int start, int end)
+    {
+        var lineStart = FindLineStart(text, start);
+        var effectiveEnd = end > start && end > lineStart && IsLineStart(text, end) ? end - 1 : end;
+        var (lineContentEnd, _) = FindLineEnds(text, effectiveEnd);
+
+        // Expand upward across contiguous non-blank lines.
+        var paraStart = lineStart;
+        while (paraStart > 0)
+        {
+            var prevLineEnd = paraStart - 1;
+            if (prevLineEnd > 0 && text[prevLineEnd] == '\n' && text[prevLineEnd - 1] == '\r')
+                prevLineEnd--;
+            var prevLineStart = FindLineStart(text, prevLineEnd);
+            if (IsRangeBlank(text, prevLineStart, prevLineEnd))
+                break;
+            paraStart = prevLineStart;
+        }
+
+        // Expand downward across contiguous non-blank lines.
+        var paraEnd = lineContentEnd;
+        var (_, nextOffset) = FindLineEnds(text, lineContentEnd);
+        while (nextOffset < text.Length)
+        {
+            var (nextContentEnd, nextFullEnd) = FindLineEnds(text, nextOffset);
+            if (IsRangeBlank(text, nextOffset, nextContentEnd))
+                break;
+            paraEnd = nextContentEnd;
+            if (nextFullEnd == nextOffset)
+                break;
+            nextOffset = nextFullEnd;
+        }
+
+        return (paraStart, paraEnd);
+    }
+
+    private static bool IsRangeBlank(string text, int start, int end)
+    {
+        for (var i = start; i < end; i++)
+        {
+            if (text[i] is not (' ' or '\t'))
+                return false;
+        }
+        return true;
     }
 }
