@@ -27,6 +27,17 @@ public sealed class CommandScope
         Changed?.Invoke();
     }
 
+    public bool CanExecute(string name, object? parameter = null) =>
+        _handlers.TryGetValue(name, out var handler) && handler.IsEnabled(parameter);
+
+    public bool TryExecute(string name, object? parameter = null)
+    {
+        if (!_handlers.TryGetValue(name, out var handler) || !handler.IsEnabled(parameter))
+            return false;
+        handler.Execute(parameter);
+        return true;
+    }
+
     internal Handler? Find(string name) => _handlers.GetValueOrDefault(name);
 
     internal IEnumerable<string> Names => _handlers.Keys;

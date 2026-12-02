@@ -301,6 +301,107 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         return true;
     }
 
+    /// <summary>Closes a document, awaiting any unsaved-changes confirmation sequentially before closing.</summary>
+    internal async Task<bool> CloseDocumentAsync(Document document)
+    {
+        if (document.Owner is not IDock || _pendingClose.Contains(document))
+            return false;
+
+        if (document.GetValue(QueryDocument.StateProperty) is { } query)
+        {
+            if (query.IsSaving || query.IsPreparing)
+                return false;
+            if (query.RequiresCloseConfirmation)
+            {
+                _pendingClose.Add(document);
+                try
+                {
+                    if (!await query.ConfirmCloseAsync() || document.Owner is not IDock)
+                        return false;
+                    return CloseApproved(document);
+                }
+                finally
+                {
+                    _pendingClose.Remove(document);
+                }
+            }
+        }
+        else if (document.GetValue(PlainTextDocument.StateProperty) is { } textDocument)
+        {
+            if (textDocument.IsSaving)
+                return false;
+            if (document.IsModified)
+            {
+                _pendingClose.Add(document);
+                try
+                {
+                    if (!await textDocument.ConfirmCloseAsync() || document.Owner is not IDock)
+                        return false;
+                    return CloseApproved(document);
+                }
+                finally
+                {
+                    _pendingClose.Remove(document);
+                }
+            }
+        }
+        else if (document.GetValue(TableDesignerDocument.StateProperty) is { } tableDesigner)
+        {
+            if (tableDesigner.IsSaving)
+                return false;
+            if (document.IsModified)
+            {
+                _pendingClose.Add(document);
+                try
+                {
+                    if (!await tableDesigner.ConfirmCloseAsync() || document.Owner is not IDock)
+                        return false;
+                    return CloseApproved(document);
+                }
+                finally
+                {
+                    _pendingClose.Remove(document);
+                }
+            }
+        }
+        else if (document.GetValue(SettingsJsonEditor.StateProperty) is { } jsonEditor)
+        {
+            if (jsonEditor.IsSaving)
+                return false;
+            if (document.IsModified)
+            {
+                _pendingClose.Add(document);
+                try
+                {
+                    if (!await jsonEditor.ConfirmCloseAsync() || document.Owner is not IDock)
+                        return false;
+                    return CloseApproved(document);
+                }
+                finally
+                {
+                    _pendingClose.Remove(document);
+                }
+            }
+        }
+
+        CloseDockable(document);
+        return document.Owner is not IDock;
+    }
+
+    private bool CloseApproved(Document document)
+    {
+        _approvedClose = document;
+        try
+        {
+            CloseDockable(document);
+            return document.Owner is not IDock;
+        }
+        finally
+        {
+            _approvedClose = null;
+        }
+    }
+
     public override void OnDockableClosed(IDockable? dockable)
     {
         base.OnDockableClosed(dockable);

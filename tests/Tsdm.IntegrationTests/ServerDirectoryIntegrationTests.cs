@@ -111,7 +111,11 @@ public class ServerDirectoryIntegrationTests
         try
         {
             var limited = profile with { Login = login };
-            await using var explorer = await OpenExplorer(limited, loginPassword);
+            await using var explorer = await ObjectExplorerSession.OpenAsync(
+                limited,
+                ct => SqlConnections.OpenAsync(limited, loginPassword, ct, pooled: false),
+                ct => SqlConnections.OpenAsync(limited, loginPassword, ct, pooled: false),
+                token);
             var taskSession = await explorer.OpenNewDatabaseSessionAsync(token);
             await using var session = taskSession.Connection;
 
@@ -119,12 +123,25 @@ public class ServerDirectoryIntegrationTests
         }
         finally
         {
-            SqlConnection.ClearAllPools();
-            await Execute(admin, $"""
-                USE master;
-                IF USER_ID(N'{login}') IS NOT NULL DROP USER [{login}];
-                IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];
-                """, CancellationToken.None);
+            // Don't clear all pools: parallel tests (such as SH002) assert connection reuse in their own
+            // pools. The temporary login uses unpooled connections, but SQL Server finishes logout
+            // asynchronously, so retry while DROP LOGIN reports 15434 (still logged in).
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    await Execute(admin, $"""
+                        USE master;
+                        IF USER_ID(N'{login}') IS NOT NULL DROP USER [{login}];
+                        IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];
+                        """, CancellationToken.None);
+                    break;
+                }
+                catch (SqlException error) when (error.Number == 15434 && attempt < 40)
+                {
+                    await Task.Delay(250, CancellationToken.None);
+                }
+            }
         }
     }
 
