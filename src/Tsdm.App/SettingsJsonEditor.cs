@@ -59,6 +59,8 @@ internal sealed class SettingsJsonEditor : TextEditor
 
     internal bool IsSaving => _saving;
 
+    internal void ToggleWordWrap() => WordWrap = !WordWrap;
+
     public void RegisterCommands(CommandScope document, Action refresh)
     {
         var focus = new CommandScope();
@@ -70,6 +72,7 @@ internal sealed class SettingsJsonEditor : TextEditor
         focus.Register("Paste", Paste, () => CanPaste);
         focus.Register("Delete", Delete, () => CanDelete);
         focus.Register("SelectAll", SelectAll, () => CanSelectAll);
+        focus.Register("WordWrap", ToggleWordWrap, () => Document != null);
         EditorRectangularSelection.RegisterBoxSelectCommands(this, focus);
         document.Register("SaveDocument", async () => await SaveAsync());
         document.Register("SaveDocumentAs", async () => await SaveAsync());
