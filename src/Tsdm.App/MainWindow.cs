@@ -754,7 +754,15 @@ public sealed class MainWindow : Window
                 (documents.ActiveDockable as Document)?.GetValue(TableDesignerDocument.StateProperty)?.Model
                 .ActiveRowIsPrimaryKey == true;
             menuBar.ActiveToggleState = command =>
-                (documents.ActiveDockable as Document)?.GetValue(QueryDocument.StateProperty)?.IsToggled(command) == true;
+            {
+                if (documents.ActiveDockable is not Document activeDoc)
+                    return false;
+                if (activeDoc.GetValue(QueryDocument.StateProperty) is { } queryDoc)
+                    return queryDoc.IsToggled(command);
+                if (command == "WordWrap" && activeDoc.GetValue(SettingsJsonEditor.StateProperty) is { } jsonEditor)
+                    return jsonEditor.WordWrap;
+                return false;
+            };
             DragDrop.SetAllowDrop(this, true);
             AddHandler(DragDrop.DropEvent, async (_, args) =>
             {
@@ -951,6 +959,11 @@ public sealed class MainWindow : Window
                 Title = Path.GetFileName(optionsSettings.FilePath)
             };
             var jsonEditor = new SettingsJsonEditor(this, language, tab, optionsSettings);
+            jsonEditor.PropertyChanged += (_, args) =>
+            {
+                if (args.Property == SettingsJsonEditor.WordWrapProperty)
+                    menuBar.SyncQueryState();
+            };
             tab.Content = jsonEditor;
             var docCommands = new CommandScope();
             tab.SetValue(CommandScopeProperty, docCommands);

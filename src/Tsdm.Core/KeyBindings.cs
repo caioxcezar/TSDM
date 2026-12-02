@@ -822,6 +822,8 @@ public static class DefaultKeyBindings
         Bind("MoveLinesDown", "Alt+Down", KeyBindingScopes.TextEditor);
         Bind("ToggleLineComment", "Ctrl+/", KeyBindingScopes.TextEditor);
         Bind("ToggleBlockComment", "Ctrl+Shift+/", KeyBindingScopes.TextEditor);
+        Bind("SortLines", "Shift+Alt+L, Shift+Alt+S", KeyBindingScopes.TextEditor);
+        Bind("JoinLines", "Shift+Alt+L, Shift+Alt+J", KeyBindingScopes.TextEditor);
         Bind("WordWrap", "Ctrl+E, Ctrl+W", KeyBindingScopes.TextEditor);
         Bind("ExpandSelection", "Shift+Alt+=", KeyBindingScopes.TextEditor);
         Bind("ExpandToLine", "Shift+Alt+E", KeyBindingScopes.TextEditor);

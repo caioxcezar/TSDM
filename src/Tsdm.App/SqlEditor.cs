@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using AvaloniaEdit;
+using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 using Tsdm.Core;
@@ -363,6 +364,14 @@ internal sealed class SqlEditor : TextEditor
         focus.Register("ToggleOvertype", () => TextArea.OverstrikeMode = !TextArea.OverstrikeMode, () => Document != null);
         focus.Register("CommentSelection", CommentSelection, () => CanEdit);
         focus.Register("UncommentSelection", UncommentSelection, () => CanEdit);
+        focus.Register("ToggleLineComment", ToggleLineComment, () => CanEdit);
+        focus.Register("ToggleBlockComment", ToggleBlockComment, () => CanEdit);
+        focus.Register("MoveLinesUp", MoveSelectedLinesUp, () => CanEdit);
+        focus.Register("MoveLinesDown", MoveSelectedLinesDown, () => CanEdit);
+        focus.Register("SortLines", SortSelectedLines, () => CanEdit);
+        focus.Register("JoinLines", JoinSelectedLines, () => CanEdit);
+        focus.Register("ExpandSelection", ExpandSelection, () => Document != null);
+        focus.Register("ExpandToLine", ExpandSelectionToLine, () => Document != null);
         focus.Register("IncreaseIndent", IncreaseIndent, () => CanEdit);
         focus.Register("DecreaseIndent", DecreaseIndent, () => CanEdit);
         focus.Register("Uppercase", MakeUppercase, () => CanEdit);
@@ -851,6 +860,244 @@ internal sealed class SqlEditor : TextEditor
     /// <summary>QE-002 §7: removes one leading <c>--</c> from each touched line that has one, as one undo step.</summary>
     internal void UncommentSelection() =>
         ApplyLineTransform(lines => SqlTextTransforms.UncommentLines(lines));
+
+    /// <summary>QE-002 / SH-002 §6: toggles line comments on the touched lines as one undo step.</summary>
+    internal void ToggleLineComment() =>
+        ApplyLineTransform(lines => SqlTextTransforms.ToggleLineComment(lines, EditorOptions.TabSize));
+
+    /// <summary>QE-002 / SH-002 §6: toggles a T-SQL <c>/* ... */</c> block comment around the selection or caret as one undo step.</summary>
+    internal void ToggleBlockComment()
+    {
+        if (!CanEdit || Document is not { } document)
+            return;
+
+        var selection = TextArea.Selection;
+        int start, end;
+        var reversed = false;
+        if (selection.IsEmpty)
+        {
+            start = end = CaretOffset;
+        }
+        else
+        {
+            var segment = selection.SurroundingSegment;
+            start = segment.Offset;
+            end = segment.EndOffset;
+            reversed = selection.StartPosition.Location > selection.EndPosition.Location;
+        }
+
+        var result = SqlTextTransforms.ToggleBlockComment(document.Text, start, end);
+        ApplyTransformResult(result, reversed);
+    }
+
+    /// <summary>QE-002 / SH-002 §6: moves the touched line(s) up by one line as one undo step.</summary>
+    internal void MoveSelectedLinesUp() => MoveSelectedLines(up: true);
+
+    /// <summary>QE-002 / SH-002 §6: moves the touched line(s) down by one line as one undo step.</summary>
+    internal void MoveSelectedLinesDown() => MoveSelectedLines(up: false);
+
+    /// <summary>QE-002 / SH-002 §6: sorts the selected lines (or all lines when there is no selection) as one undo step.</summary>
+    internal void SortSelectedLines()
+    {
+        if (!CanEdit || Document is not { } document)
+            return;
+
+        var selection = TextArea.Selection;
+        int firstLine, lastLine;
+        if (selection.IsEmpty)
+        {
+            firstLine = 1;
+            lastLine = document.LineCount;
+        }
+        else
+        {
+            (firstLine, lastLine) = ResolveTouchedLines(selection);
+        }
+
+        if (lastLine <= firstLine)
+            return;
+
+        var lines = ReadLineEntries(document, firstLine, lastLine);
+        if (SqlTextTransforms.SortLines(lines) is { } result)
+            ApplyTransformResult(result, reversed: false);
+    }
+
+    /// <summary>QE-002 / SH-002 §6: joins the touched lines (or current and next line when one line is touched) as one undo step.</summary>
+    internal void JoinSelectedLines()
+    {
+        if (!CanEdit || Document is not { } document)
+            return;
+
+        var (firstLine, lastLine) = ResolveTouchedLines(TextArea.Selection);
+        if (lastLine == firstLine)
+        {
+            if (firstLine >= document.LineCount)
+                return;
+            lastLine = firstLine + 1;
+        }
+
+        var lines = ReadLineEntries(document, firstLine, lastLine);
+        if (SqlTextTransforms.JoinLines(lines) is { } result)
+            ApplyTransformResult(result, reversed: false);
+    }
+
+    /// <summary>QE-002 / SH-002 §6: expands the selection outward by structural scope.</summary>
+    internal void ExpandSelection()
+    {
+        if (Document is not { } document)
+            return;
+
+        var (start, end) = GetCurrentSelectionRange();
+        var next = SqlTextTransforms.ExpandSelection(document.Text, start, end);
+        if (next.Start == start && next.End == end)
+            return;
+
+        Select(next.Start, next.Length);
+        CaretOffset = next.End;
+    }
+
+    /// <summary>QE-002 / SH-002 §6: expands the selection to full line(s).</summary>
+    internal void ExpandSelectionToLine()
+    {
+        if (Document is not { } document || document.LineCount == 0)
+            return;
+
+        var (start, end) = GetCurrentSelectionRange();
+        var allLines = ReadLineEntries(document, 1, document.LineCount);
+        var next = SqlTextTransforms.ExpandSelectionToLine(allLines, start, end);
+        if (next.Start == start && next.End == end)
+            return;
+
+        Select(next.Start, next.Length);
+        CaretOffset = next.End;
+    }
+
+    private void MoveSelectedLines(bool up)
+    {
+        if (!CanEdit || Document is not { } document)
+            return;
+
+        var selection = TextArea.Selection;
+        var (firstLine, lastLine) = ResolveTouchedLines(selection);
+        if (up && firstLine <= 1)
+            return;
+        if (!up && lastLine >= document.LineCount)
+            return;
+
+        var block = ReadLineEntries(document, firstLine, lastLine);
+        var isEmpty = selection.IsEmpty;
+        var isRectangle = selection is RectangleSelection;
+        var reversed = !isEmpty && !isRectangle && selection.StartPosition.Location > selection.EndPosition.Location;
+        var rectStart = isRectangle ? selection.StartPosition : default;
+        var rectEnd = isRectangle ? selection.EndPosition : default;
+
+        int selStart, selEnd;
+        if (isEmpty)
+        {
+            selStart = selEnd = CaretOffset;
+        }
+        else if (isRectangle)
+        {
+            selStart = selEnd = CaretOffset;
+        }
+        else
+        {
+            var segment = selection.SurroundingSegment;
+            selStart = segment.Offset;
+            selEnd = segment.EndOffset;
+        }
+
+        var result = up
+            ? SqlTextTransforms.MoveLinesUp(
+                ReadLineEntry(document, firstLine - 1), block, selStart, selEnd, !isEmpty && !isRectangle, reversed)
+            : SqlTextTransforms.MoveLinesDown(
+                block, ReadLineEntry(document, lastLine + 1), selStart, selEnd, !isEmpty && !isRectangle, reversed);
+
+        if (isRectangle)
+        {
+            ApplyEditsOnly(result.Edits);
+            var lineDelta = up ? -1 : 1;
+            var nextRectStart = new TextViewPosition(rectStart.Line + lineDelta, rectStart.Column, rectStart.VisualColumn);
+            var nextRectEnd = new TextViewPosition(rectEnd.Line + lineDelta, rectEnd.Column, rectEnd.VisualColumn);
+            TextArea.Selection = new RectangleSelection(TextArea, nextRectStart, nextRectEnd);
+            TextArea.Caret.Position = nextRectEnd;
+            return;
+        }
+
+        ApplyTransformResult(result, reversed);
+    }
+
+    private (int Start, int End) GetCurrentSelectionRange()
+    {
+        var selection = TextArea.Selection;
+        if (selection.IsEmpty)
+            return (CaretOffset, CaretOffset);
+        var segment = selection.SurroundingSegment;
+        return (segment.Offset, segment.EndOffset);
+    }
+
+    private static TextLineEntry ReadLineEntry(TextDocument document, int lineNumber)
+    {
+        var line = document.GetLineByNumber(lineNumber);
+        var text = document.GetText(line.Offset, line.Length);
+        var delimiter = line.DelimiterLength > 0
+            ? document.GetText(line.Offset + line.Length, line.DelimiterLength)
+            : string.Empty;
+        return new TextLineEntry(line.Offset, text, delimiter);
+    }
+
+    private static List<TextLineEntry> ReadLineEntries(TextDocument document, int firstLine, int lastLine)
+    {
+        var lines = new List<TextLineEntry>(lastLine - firstLine + 1);
+        for (var number = firstLine; number <= lastLine; number++)
+            lines.Add(ReadLineEntry(document, number));
+        return lines;
+    }
+
+    private void ApplyEditsOnly(IReadOnlyList<TextEdit> edits)
+    {
+        if (edits.Count == 0 || Document is not { } document)
+            return;
+
+        EndTyping();
+        _typing.Break();
+
+        document.BeginUpdate();
+        try
+        {
+            for (var i = edits.Count - 1; i >= 0; i--)
+            {
+                var edit = edits[i];
+                document.Replace(edit.Offset, edit.Length, edit.Replacement);
+            }
+        }
+        finally
+        {
+            document.EndUpdate();
+        }
+    }
+
+    private void ApplyTransformResult(TextTransformResult result, bool reversed)
+    {
+        if (result.Edits.Count == 0 || Document is not { } document)
+            return;
+
+        ApplyEditsOnly(result.Edits);
+
+        if (result.Selection is { } sel)
+        {
+            var nextStart = Math.Clamp(sel.Start, 0, document.TextLength);
+            var nextEnd = Math.Clamp(sel.End, nextStart, document.TextLength);
+            TextArea.Selection = Selection.Create(TextArea, reversed ? nextEnd : nextStart, reversed ? nextStart : nextEnd);
+            CaretOffset = reversed ? nextStart : nextEnd;
+        }
+        else
+        {
+            TextArea.ClearSelection();
+            if (result.CaretOffset is { } caret)
+                CaretOffset = Math.Clamp(caret, 0, document.TextLength);
+        }
+    }
 
     /// <summary>QE-002 §7: shifts every touched line right by one indent unit as one undo step.</summary>
     internal void IncreaseIndent() =>

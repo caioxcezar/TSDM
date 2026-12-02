@@ -24,7 +24,8 @@ internal sealed partial class ShellMenu : Border
         ["SqlCmdMode"] = "M2.5,4 L6,7 L2.5,10 M7.5,10 H12",
         ["ResultsText"] = "M2,3 H12 M2,6.5 H10 M2,10 H12 M2,13 H8",
         ["ResultsGrid"] = "M2,2 H12 V12 H2 Z M2,5.5 H12 M2,9 H12 M5.5,2 V12 M9,2 V12",
-        ["ResultsFile"] = "M3,1.5 H9 L12,4.5 V12.5 H3 Z M9,1.5 V4.5 H12 M5,7.5 H10 M5,10 H8.5"
+        ["ResultsFile"] = "M3,1.5 H9 L12,4.5 V12.5 H3 Z M9,1.5 V4.5 H12 M5,7.5 H10 M5,10 H8.5",
+        ["WordWrap"] = "M2,3.5 H12 M2,7 H10.5 A1.5,1.5 0 0 1 10.5,10 H6.5 M8,8.5 L6.5,10 L8,11.5 M2,10.5 H4.5"
     };
 
     private readonly Localizer _language;
@@ -144,7 +145,7 @@ internal sealed partial class ShellMenu : Border
                 Action("DeleteWhitespace"),
                 Action("ExpandSelection"),
                 Action("ViewWhitespace"),
-                Action("WordWrap"),
+                ToggleAction("WordWrap"),
                 Action("IncrementalSearch", "Ctrl+I"),
                 Action("ToggleLineComment", "Ctrl+OemQuestion"),
                 Action("ToggleBlockComment", "Ctrl+Shift+OemQuestion"),

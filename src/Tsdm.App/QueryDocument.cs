@@ -167,6 +167,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         "IntelliSenseEnabled" => _intelliSenseEnabled,
         "SqlCmdMode" => _sqlCmdMode,
+        "WordWrap" => ActiveEditor.WordWrap,
         _ => false
     };
     internal ConnectionProfile? LastProfile => _lastProfile;
@@ -238,6 +239,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         UpdateTitle();
         UpdateConnectionStatusBar(Session != null ? "QueryConnectedStatus" : "QueryDisconnectedStatus");
         editor.TextChanged += (_, _) => UpdateModified();
+        editor.PropertyChanged += OnEditorPropertyChanged;
         editor.CompletionProvider = ProvideCompletion;
         editor.RegisterCommands(new CommandScope(), commands, registry.Refresh);
         _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination, keyMap, IsToggled);
@@ -348,11 +350,18 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
     private SqlEditor ActiveEditor => view.ActiveEditor;
 
+    private void OnEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == SqlEditor.WordWrapProperty)
+            ToggleStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     private void OnSecondaryEditorCreated(object? sender, SqlEditor secondary)
     {
         secondary.EngineMajorVersion = Session?.EngineMajorVersion;
         secondary.BatchSeparator = _queryOptions.BatchSeparator;
         secondary.CompletionProvider = ProvideCompletion;
+        secondary.PropertyChanged += OnEditorPropertyChanged;
         if (_documentCommands != null && _commandRegistry != null)
         {
             secondary.RegisterCommands(new CommandScope(), _documentCommands, _commandRegistry.Refresh,
