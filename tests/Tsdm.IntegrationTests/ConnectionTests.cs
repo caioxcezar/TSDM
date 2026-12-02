@@ -149,4 +149,54 @@ public class ConnectionTests
         command.CommandText = "SELECT DB_NAME()";
         Assert.Equal("tempdb", await command.ExecuteScalarAsync(cancellation));
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task C10_MustChangeLoginRaisesPasswordChangeAndConnectsWithChangedPassword(int port)
+    {
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the Compose SQL fixtures and export MSSQL_SA_PASSWORD.");
+        var cancellation = TestContext.Current.CancellationToken;
+        var admin = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), "sa")
+        {
+            TrustServerCertificate = true
+        };
+        var loginName = $"tsdm_c10_{Guid.NewGuid():N}"[..24];
+        const string oldPassword = "C10-Old!Passw0rd";
+        const string newPassword = "C10-New!Passw0rd";
+        await using var setup = await SqlConnections.OpenAsync(admin, password!, cancellation);
+        await Execute(setup, $"CREATE LOGIN [{loginName}] WITH PASSWORD = N'{oldPassword}' MUST_CHANGE, " +
+            "CHECK_POLICY = ON, CHECK_EXPIRATION = ON;");
+        try
+        {
+            var profile = admin with { Login = loginName };
+            var error = await Assert.ThrowsAsync<PasswordChangeRequiredException>(() =>
+                SqlConnections.OpenAsync(profile, oldPassword, cancellation));
+            Assert.Equal(18488, error.ErrorCode);
+            Assert.IsType<SqlException>(error.InnerException);
+            Assert.Equal(18488, OperationErrors.Capture(error)[0].Server?.Number);
+
+            await SqlConnections.ChangePasswordAsync(profile, oldPassword, newPassword, cancellation);
+
+            await using var session = await SqlConnections.OpenAsync(profile, newPassword, cancellation);
+            await using var command = session.CreateCommand();
+            command.CommandText = "SELECT SUSER_SNAME();";
+            Assert.Equal(loginName, await command.ExecuteScalarAsync(cancellation));
+            await Assert.ThrowsAsync<SqlException>(() => SqlConnections.OpenAsync(profile, oldPassword, cancellation));
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await Execute(setup, $"IF SUSER_ID(N'{loginName}') IS NOT NULL DROP LOGIN [{loginName}];");
+        }
+
+        async Task Execute(SqlConnection connection, string sql)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            await command.ExecuteNonQueryAsync(cancellation);
+        }
+    }
 }

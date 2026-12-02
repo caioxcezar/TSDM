@@ -193,8 +193,17 @@ the Login tab in version 20 and are not duplicated here.)
    no imports, so it shows this prompt (without the check box) after the first certificate
    failure of a server that is not yet in the MRU list; `Yes` sets **Trust server certificate**
    and retries once.
-7. **Password expired / must change** (errors 18487, 18488): show a Change Password dialog (new
-   password, confirm) and retry with the new password †.
+7. **Password expired / must change** (errors 18487, 18488, SQL Server Authentication only): instead
+   of the error box, show a `Change Password` dialog with the explanation `The password for <login>
+   on <server> has expired or must be changed. Enter a new password to continue connecting.`, the
+   server message, a read-only `Login:`, masked `New password:` and `Confirm password:` (copy
+   disabled, 128 characters at most) and `OK`/`Cancel`. OK stays disabled until a new password is
+   entered; a different confirmation shows `The passwords do not match.` and keeps the dialog
+   open. OK changes the password with the old one and retries the connection with the new one,
+   which also replaces the Password box (and the keyring secret when Remember password is on).
+   A rejected change (for example a password policy error) shows the standard error box headed
+   `Cannot change the password for <login>.` and asks again. Cancel returns to the form with all
+   values kept and focus in Password †.
 8. Timeout: after Connection time-out seconds the attempt fails like any other error.
 10. Captured error texts (version 22.12, MSG-CONNECT-NOSERVER, MSG-CONNECT-BADPWD): a
     non-existent server reports `A network-related or instance-specific error occurred while

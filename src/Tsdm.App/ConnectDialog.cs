@@ -29,9 +29,11 @@ internal sealed class ConnectDialog : Window
         Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>> openConnection,
         ConnectionHistory? history = null, IConnectionPasswordStore? passwordStore = null,
         SettingsStore? settings = null, IKerberosTicketCache? kerberosTicketCache = null,
-        ConnectionProfile? initialProfile = null)
+        ConnectionProfile? initialProfile = null,
+        Func<ConnectionProfile, string, string, CancellationToken, Task>? changePassword = null)
     {
         var ticketCache = kerberosTicketCache ?? GssApiKerberosTicketCache.Default;
+        changePassword ??= SqlConnections.ChangePasswordAsync;
         Bind(TitleProperty, LocExtension.Bind(language, "ConnectDialogTitle"));
         Width = 520;
         SizeToContent = SizeToContent.Height;
@@ -1132,6 +1134,12 @@ internal sealed class ConnectDialog : Window
                     history?.Record(candidate);
                     return true;
                 }
+                catch (PasswordChangeRequiredException error) when (candidate.Authentication == ConnectionAuthentication.SqlLogin)
+                {
+                    if (cancellation.IsCancellationRequested || !IsVisible)
+                        return false;
+                    return await ChangePasswordAndRetry(candidate, error.Message, allowTrustPrompt, persistPassword);
+                }
                 catch (Exception error) when (error is DbException or CertificateValidationException
                     or ArgumentException or EntraSignInException or KerberosAuthenticationException)
                 {
@@ -1169,6 +1177,48 @@ internal sealed class ConnectDialog : Window
                             allowTrustPrompt: false, persistPassword);
                     }
                     return false;
+                }
+            }
+
+            // DLG-001 §7 Connecting 7 †: collect a new password, change it with the old one and retry the connection.
+            // A rejected change shows the standard error box and asks again; Cancel returns to the form.
+            async Task<bool> ChangePasswordAndRetry(ConnectionProfile candidate, string serverMessage,
+                bool allowTrustPrompt, bool persistPassword)
+            {
+                while (true)
+                {
+                    SetBusy(false);
+                    focusAfterAttempt = password;
+                    var replacement = await new ChangePasswordDialog(language, candidate.Login, candidate.Server, serverMessage)
+                        .ShowDialog<string?>(this);
+                    if (replacement is null || !IsVisible || cancellation.IsCancellationRequested)
+                        return false;
+
+                    SetBusy(true);
+                    try
+                    {
+                        await changePassword(candidate, submittedPassword, replacement, cancellation.Token);
+                    }
+                    catch (Exception error) when (error is DbException or CertificateValidationException or ArgumentException
+                        or InvalidOperationException)
+                    {
+                        if (cancellation.IsCancellationRequested || !IsVisible)
+                            return false;
+                        SetBusy(false);
+                        await new ErrorDialog(language["ConnectDialogTitle"],
+                            language.Format("ChangePasswordFailed", candidate.Login),
+                            OperationErrors.Capture(error is CertificateValidationException { InnerException: { } provider }
+                                ? provider : error)).ShowDialog(this);
+                        if (!IsVisible || cancellation.IsCancellationRequested)
+                            return false;
+                        continue;
+                    }
+                    cancellation.Token.ThrowIfCancellationRequested();
+                    if (!IsVisible)
+                        return false;
+                    submittedPassword = replacement;
+                    password.Text = replacement;
+                    return await TryOpen(candidate, allowTrustPrompt, persistPassword);
                 }
             }
 
