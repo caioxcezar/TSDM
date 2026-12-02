@@ -94,6 +94,12 @@ public sealed class MainWindow : Window
     /// <summary>Solution and project commands (P2-005).</summary>
     internal SolutionCommands? Solutions { get; private set; }
 
+    /// <summary>Opens a project file, connecting a query with the given profile (P2-005 §7.3).</summary>
+    internal Func<string, ConnectionProfile?, Task>? OpenProjectFile { get; private set; }
+
+    /// <summary>Shows DLG-001 and returns the profile that connected, for a project's Connections folder.</summary>
+    internal Func<Task<ConnectionProfile?>>? DefineConnection { get; set; }
+
     internal Action? CancelGridExport
     {
         get;
@@ -209,7 +215,8 @@ public sealed class MainWindow : Window
 
     internal System.Collections.ObjectModel.ObservableCollection<string> RecentFiles { get; } = [];
 
-    private readonly SecretServicePasswordStore _passwordStore = new();
+    /// <summary>Keyring for remembered passwords (DLG-001); replaceable in tests.</summary>
+    internal IConnectionPasswordStore PasswordStore { get; set; } = new SecretServicePasswordStore();
     private Func<string, IQuerySession?, Task>? _openScriptQuery;
     private string _statusText = string.Empty;
     private bool _suppressNextTextInput;
@@ -1638,7 +1645,8 @@ public sealed class MainWindow : Window
             await OpenStorageFilesAsync(files, mode);
         }
 
-        async Task OpenStorageFilesAsync(IReadOnlyList<IStorageFile> files, OpenConnectionMode mode)
+        async Task OpenStorageFilesAsync(IReadOnlyList<IStorageFile> files, OpenConnectionMode mode,
+            Func<Task<IQuerySession?>>? connect = null)
         {
             if (documents == null)
                 return;
@@ -1680,7 +1688,7 @@ public sealed class MainWindow : Window
 
                 if (Path.GetExtension(file.Name).Equals(".sql", StringComparison.OrdinalIgnoreCase))
                 {
-                    var session = await ResolveOpenSqlConnectionAsync(mode);
+                    var session = connect != null ? await connect() : await ResolveOpenSqlConnectionAsync(mode);
                     OpenQuery(session, file, decoded);
                 }
                 else
@@ -3599,7 +3607,7 @@ public sealed class MainWindow : Window
                 }
                 pending = session;
                 return true;
-            }, history: history, passwordStore: _passwordStore, settings: settings ?? app?.Settings,
+            }, history: history, passwordStore: PasswordStore, settings: settings ?? app?.Settings,
                 kerberosTicketCache: KerberosTicketCache).ShowDialog<bool>(this);
             if (pending is null)
                 return false;
@@ -3623,11 +3631,8 @@ public sealed class MainWindow : Window
                 ? SqlConnections.OpenEntraAsync(profile, entra, showDeviceCode, token, pooled)
                 : SqlConnections.OpenAsync(profile, password, token, pooled);
 
-        // DLG-001 §7 Connecting 4: an editor attaches the connection; Object Explorer is unchanged.
-        async Task<IQuerySession?> ConnectQuery(ConnectionProfile? initialProfile = null)
-        {
-            IQuerySession? attached = null;
-            var open = OpenQuerySession ?? (OpenExplorerSession != null
+        OpenQuerySessionHandler CreateQueryOpener() =>
+            OpenQuerySession ?? (OpenExplorerSession != null
                 ? (OpenQuerySessionHandler)(async (profile, password, showDeviceCode, token) =>
                 {
                     await using var explorerSession = await OpenExplorerSession(profile, password, showDeviceCode, token);
@@ -3635,6 +3640,68 @@ public sealed class MainWindow : Window
                 })
                 : async (profile, password, showDeviceCode, token) =>
                     await QuerySession.OpenAsync(profile.Server, Opener(profile, password, showDeviceCode), token, profile));
+
+        // P2-005 §7.3: a project query connects with its associated connection. A remembered password
+        // (or a method without one) connects directly; otherwise DLG-001 opens pre-filled to ask for it.
+        async Task<IQuerySession?> ConnectAssociatedAsync(ConnectionProfile profile)
+        {
+            if (profile.Authentication != ConnectionAuthentication.EntraMfa)
+            {
+                string? password = string.Empty;
+                if (profile.Authentication is ConnectionAuthentication.SqlLogin or ConnectionAuthentication.EntraPassword
+                    or ConnectionAuthentication.EntraServicePrincipal)
+                {
+                    try
+                    {
+                        password = await PasswordStore.ReadAsync(
+                            ConnectionPasswordKey.Create(profile.Server, profile.Authentication, profile.Login), CancellationToken.None);
+                    }
+                    catch (Exception error) when (error is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
+                    {
+                        password = null;
+                    }
+                }
+                if (password != null)
+                {
+                    try
+                    {
+                        return await CreateQueryOpener()(profile, password, _ => Task.CompletedTask, CancellationToken.None);
+                    }
+                    catch (Exception error) when (error is DbException or CertificateValidationException or EntraSignInException
+                        or KerberosAuthenticationException or InvalidOperationException or IOException or ArgumentException)
+                    {
+                        // Fall back to the Connect dialog, which shows the error and asks again.
+                    }
+                }
+            }
+            return await ConnectQuery(profile);
+        }
+
+        OpenProjectFile = async (path, profile) =>
+        {
+            if (await StorageProvider.TryGetFileFromPathAsync(path) is not { } file)
+            {
+                await new ErrorDialog(language["OpenFileTitle"], language["OpenFileFailed"],
+                    [new OperationError(path)]).ShowDialog(this);
+                return;
+            }
+            await OpenStorageFilesAsync([file], OpenConnectionMode.Disconnected,
+                profile == null ? null : () => ConnectAssociatedAsync(profile));
+        };
+        DefineConnection = async () =>
+        {
+            if (await ConnectQuery() is not { } session)
+                return null;
+            var profile = session.Profile;
+            await DisposeQuietlyAsync(session);
+            return profile;
+        };
+
+        // DLG-001 §7 Connecting 4: an editor attaches the connection; Object Explorer is unchanged.
+        async Task<IQuerySession?> ConnectQuery(ConnectionProfile? initialProfile = null)
+        {
+            IQuerySession? attached = null;
+            var open = CreateQueryOpener();
             var connected = await new ConnectDialog(language, async (profile, password, showDeviceCode, token) =>
             {
                 if (attached is not null)
@@ -3651,7 +3718,7 @@ public sealed class MainWindow : Window
                 }
                 attached = session;
                 return true;
-            }, history: history, passwordStore: _passwordStore, settings: settings ?? app?.Settings,
+            }, history: history, passwordStore: PasswordStore, settings: settings ?? app?.Settings,
                 kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile).ShowDialog<bool>(this);
             if (!connected && attached is not null)
             {

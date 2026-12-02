@@ -8728,4 +8728,92 @@
 {0}</value>
     <comment>Error dialog text. {0} is the system error.</comment>
   </data>
+  <data name="SolutionExplorerAdd" xml:space="preserve">
+    <value>Add</value>
+    <comment>Solution Explorer context menu: Add submenu.</comment>
+  </data>
+  <data name="SolutionExplorerNewProject" xml:space="preserve">
+    <value>New Project...</value>
+    <comment>Solution context menu: Add ▸ New Project.</comment>
+  </data>
+  <data name="SolutionExplorerExistingProject" xml:space="preserve">
+    <value>Existing Project...</value>
+    <comment>Solution context menu: Add ▸ Existing Project.</comment>
+  </data>
+  <data name="SolutionExplorerNewItem" xml:space="preserve">
+    <value>New Item...</value>
+    <comment>Project context menu: Add ▸ New Item.</comment>
+  </data>
+  <data name="SolutionExplorerExistingItem" xml:space="preserve">
+    <value>Existing Item...</value>
+    <comment>Project context menu: Add ▸ Existing Item.</comment>
+  </data>
+  <data name="SolutionExplorerNewConnection" xml:space="preserve">
+    <value>New Connection...</value>
+    <comment>Connections folder context menu.</comment>
+  </data>
+  <data name="SolutionExplorerNewQuery" xml:space="preserve">
+    <value>New Query</value>
+    <comment>Connection context menu: adds a query associated with the connection.</comment>
+  </data>
+  <data name="SolutionExplorerOpen" xml:space="preserve">
+    <value>Open</value>
+    <comment>Query context menu.</comment>
+  </data>
+  <data name="SolutionExplorerCut" xml:space="preserve">
+    <value>Cut</value>
+    <comment>Query context menu.</comment>
+  </data>
+  <data name="SolutionExplorerCopy" xml:space="preserve">
+    <value>Copy</value>
+    <comment>Query context menu.</comment>
+  </data>
+  <data name="SolutionExplorerPaste" xml:space="preserve">
+    <value>Paste</value>
+    <comment>Project context menu.</comment>
+  </data>
+  <data name="SolutionExplorerRemove" xml:space="preserve">
+    <value>Remove</value>
+    <comment>Context menu: takes the item out of the project (the file stays).</comment>
+  </data>
+  <data name="SolutionExplorerDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Context menu: removes the item and deletes its file.</comment>
+  </data>
+  <data name="SolutionExplorerRename" xml:space="preserve">
+    <value>Rename</value>
+    <comment>Context menu: renames the item's file.</comment>
+  </data>
+  <data name="SolutionExplorerRenameTitle" xml:space="preserve">
+    <value>Rename</value>
+    <comment>Rename prompt title.</comment>
+  </data>
+  <data name="SolutionExplorerRenamePrompt" xml:space="preserve">
+    <value>Enter a new file name:</value>
+    <comment>Rename prompt text.</comment>
+  </data>
+  <data name="SolutionExplorerDeleteConfirm" xml:space="preserve">
+    <value>'{0}' will be deleted permanently.</value>
+    <comment>Delete confirmation. {0} is the file name.</comment>
+  </data>
+  <data name="SolutionItemOpen" xml:space="preserve">
+    <value>Close {0} before renaming, moving or deleting it.</value>
+    <comment>Error when the file is open in an editor. {0} is the file name.</comment>
+  </data>
+  <data name="AddNewItemTitle" xml:space="preserve">
+    <value>Add New Item</value>
+    <comment>Add New Item dialog title (P2-005 §7.2).</comment>
+  </data>
+  <data name="AddNewItemConnectionLabel" xml:space="preserve">
+    <value>Connection:</value>
+    <comment>Add New Item dialog label.</comment>
+  </data>
+  <data name="AddNewItemNoConnection" xml:space="preserve">
+    <value>(none)</value>
+    <comment>Add New Item connection choice for no association.</comment>
+  </data>
+  <data name="AddNewItemAdd" xml:space="preserve">
+    <value>Add</value>
+    <comment>Add New Item dialog button.</comment>
+  </data>
 </root>

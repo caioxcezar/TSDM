@@ -12,11 +12,14 @@ namespace Tsdm.App;
 /// pre-filled with the designer's table name and OK/Cancel. Returns the trimmed name, or null on Cancel.</summary>
 internal sealed class ChooseNameDialog : Window
 {
-    internal ChooseNameDialog(Localizer language, string initialName)
+    internal ChooseNameDialog(Localizer language, string initialName,
+        string titleKey = "TableDesignerChooseNameTitle",
+        string promptKey = "TableDesignerChooseNamePrompt",
+        int maxLength = TableDesignerModel.MaxColumnNameLength)
     {
         ArgumentNullException.ThrowIfNull(language);
         Name = "ChooseNameDialog";
-        Bind(TitleProperty, LocExtension.Bind(language, "TableDesignerChooseNameTitle"));
+        Bind(TitleProperty, LocExtension.Bind(language, titleKey));
         Width = 340;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
@@ -26,14 +29,14 @@ internal sealed class ChooseNameDialog : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         var prompt = new TextBlock { Name = "ChooseNamePrompt" };
-        prompt.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "TableDesignerChooseNamePrompt"));
+        prompt.Bind(TextBlock.TextProperty, LocExtension.Bind(language, promptKey));
         NameInput = new TextBox
         {
             Name = "TableNameInput",
             Text = initialName,
-            MaxLength = TableDesignerModel.MaxColumnNameLength
+            MaxLength = maxLength
         };
-        NameInput.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "TableDesignerChooseNamePrompt"));
+        NameInput.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, promptKey));
 
         OkButton = new Button
         {

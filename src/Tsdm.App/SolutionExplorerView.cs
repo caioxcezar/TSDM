@@ -2,10 +2,13 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Tsdm.Core;
 
 namespace Tsdm.App;
@@ -26,8 +29,26 @@ internal enum SolutionNodeKind
 /// <summary>Identifies what a Solution Explorer tree item shows.</summary>
 internal sealed record SolutionNode(SolutionNodeKind Kind, SqlProject? Project = null, string? Path = null, string? Name = null);
 
-/// <summary>Solution Explorer tool window (P2-005 §4): toolbar and the solution ▸ project ▸
-/// Connections / Queries / Miscellaneous tree.</summary>
+/// <summary>Actions Solution Explorer asks its host to carry out (P2-005 §5–§7).</summary>
+internal interface ISolutionExplorerHost
+{
+    Task OpenItemAsync(SqlProject project, string path);
+    Task AddNewItemAsync(SqlProject project);
+    Task AddExistingItemAsync(SqlProject project);
+    Task AddNewProjectAsync();
+    Task AddExistingProjectAsync();
+    Task RemoveProjectAsync(SqlProject project);
+    Task NewConnectionAsync(SqlProject project);
+    Task NewQueryAsync(SqlProject project, string connection);
+    Task RemoveConnectionAsync(SqlProject project, string connection);
+    Task RenameItemAsync(SqlProject project, string path);
+    Task RemoveItemAsync(SqlProject project, string path, bool deleteFile);
+    Task TransferAsync(SqlProject source, string path, SqlProject target, bool copy);
+}
+
+/// <summary>Solution Explorer tool window (P2-005 §4–§6): toolbar, the solution ▸ project ▸
+/// Connections / Queries / Miscellaneous tree, context menus, F2 rename, Del delete, double-click
+/// open, Cut/Copy/Paste and drag (move) or Ctrl+drag (copy) between projects.</summary>
 internal sealed class SolutionExplorerView : DockPanel
 {
     // Original 16×16 stroke icons.
@@ -42,8 +63,15 @@ internal sealed class SolutionExplorerView : DockPanel
         ["File"] = "M3.5,1.5 H9.5 L12.5,4.5 V14.5 H3.5 Z M9.5,1.5 V4.5 H12.5"
     };
 
+    private const double DragThreshold = 5;
+    private static readonly DataFormat<string> ItemDragFormat = DataFormat.CreateStringApplicationFormat("tsdm-solution-item");
+
     private readonly Localizer _language;
     private readonly SolutionWorkspace _workspace;
+    private (SqlProject Project, string Path, bool Copy)? _clipboard;
+    private Point? _dragStart;
+    private PointerPressedEventArgs? _dragPressedArgs;
+    private SolutionNode? _dragCandidate;
 
     public SolutionExplorerView(Localizer language, SolutionWorkspace workspace)
     {
@@ -70,6 +98,18 @@ internal sealed class SolutionExplorerView : DockPanel
 
         Tree = new TreeView { Name = "SolutionExplorerTree", SelectionMode = SelectionMode.Single };
         Tree.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "SolutionExplorer"));
+        Tree.AddHandler(DoubleTappedEvent, (_, e) =>
+        {
+            if ((e.Source as Control)?.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.Tag is SolutionNode node)
+                _ = ActivateAsync(node);
+        }, RoutingStrategies.Bubble, handledEventsToo: true);
+        Tree.AddHandler(KeyDownEvent, OnTreeKeyDown, RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerPressedEvent, OnTreePointerPressed, RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerMovedEvent, OnTreePointerMoved, RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerReleasedEvent, (_, _) => ClearDragCandidate(), RoutingStrategies.Tunnel);
+        DragDrop.SetAllowDrop(Tree, true);
+        Tree.AddHandler(DragDrop.DragOverEvent, OnTreeDragOver);
+        Tree.AddHandler(DragDrop.DropEvent, OnTreeDrop);
         Children.Add(Tree);
 
         _workspace.Changed += WorkspaceChanged;
@@ -79,6 +119,231 @@ internal sealed class SolutionExplorerView : DockPanel
     }
 
     internal TreeView Tree { get; }
+
+    /// <summary>Receives the actions chosen in the tree; set by the shell.</summary>
+    internal ISolutionExplorerHost? Host { get; set; }
+
+    internal SolutionNode? SelectedNode => (Tree.SelectedItem as TreeViewItem)?.Tag as SolutionNode;
+
+    /// <summary>The project of the selected node, or the only project of the solution.</summary>
+    internal SqlProject? SelectedProject =>
+        SelectedNode?.Project ?? (_workspace.Current?.Projects is { Count: 1 } projects ? projects[0] : null);
+
+    /// <summary>Finds the tree item for a node kind and, optionally, a path or name.</summary>
+    internal TreeViewItem? FindItem(SolutionNodeKind kind, string? pathOrName = null) =>
+        Descendants(Tree.Items.OfType<TreeViewItem>()).FirstOrDefault(item => item.Tag is SolutionNode node &&
+            node.Kind == kind && (pathOrName == null ||
+                string.Equals(node.Path, pathOrName, StringComparison.Ordinal) ||
+                string.Equals(node.Name, pathOrName, StringComparison.Ordinal) ||
+                (node.Kind is SolutionNodeKind.Project or SolutionNodeKind.ConnectionsFolder or SolutionNodeKind.QueriesFolder
+                    or SolutionNodeKind.MiscellaneousFolder &&
+                 string.Equals(node.Project?.Name, pathOrName, StringComparison.Ordinal))));
+
+    /// <summary>Selects the item showing <paramref name="pathOrName"/>.</summary>
+    internal bool Select(SolutionNodeKind kind, string? pathOrName = null)
+    {
+        if (FindItem(kind, pathOrName) is not { } item)
+            return false;
+        Tree.SelectedItem = item;
+        return true;
+    }
+
+    /// <summary>Builds the context menu for a node (P2-005 §6).</summary>
+    internal ContextMenu BuildContextMenu(SolutionNode node)
+    {
+        var menu = new ContextMenu();
+        var project = node.Project;
+        switch (node.Kind)
+        {
+            case SolutionNodeKind.Solution:
+                menu.Items.Add(Submenu("SolutionExplorerAdd",
+                    Item("SolutionExplorerNewProject", () => Host?.AddNewProjectAsync()),
+                    Item("SolutionExplorerExistingProject", () => Host?.AddExistingProjectAsync())));
+                break;
+            case SolutionNodeKind.Project:
+                menu.Items.Add(AddSubmenu(project!));
+                menu.Items.Add(Item("SolutionExplorerPaste", () => PasteAsync(project!), _clipboard != null));
+                menu.Items.Add(new Separator());
+                menu.Items.Add(Item("SolutionExplorerRemove", () => Host?.RemoveProjectAsync(project!)));
+                break;
+            case SolutionNodeKind.QueriesFolder or SolutionNodeKind.MiscellaneousFolder:
+                menu.Items.Add(AddSubmenu(project!));
+                menu.Items.Add(Item("SolutionExplorerPaste", () => PasteAsync(project!), _clipboard != null));
+                break;
+            case SolutionNodeKind.ConnectionsFolder:
+                menu.Items.Add(Item("SolutionExplorerNewConnection", () => Host?.NewConnectionAsync(project!)));
+                break;
+            case SolutionNodeKind.Connection:
+                menu.Items.Add(Item("SolutionExplorerNewQuery", () => Host?.NewQueryAsync(project!, node.Name!)));
+                menu.Items.Add(Item("SolutionExplorerRemove", () => Host?.RemoveConnectionAsync(project!, node.Name!)));
+                break;
+            case SolutionNodeKind.Query or SolutionNodeKind.MiscellaneousFile:
+                menu.Items.Add(Item("SolutionExplorerOpen", () => Host?.OpenItemAsync(project!, node.Path!)));
+                menu.Items.Add(new Separator());
+                menu.Items.Add(Item("SolutionExplorerCut", () => SetClipboard(node, copy: false), gesture: "Ctrl+X"));
+                menu.Items.Add(Item("SolutionExplorerCopy", () => SetClipboard(node, copy: true), gesture: "Ctrl+C"));
+                menu.Items.Add(Item("SolutionExplorerPaste", () => PasteAsync(project!), _clipboard != null, "Ctrl+V"));
+                menu.Items.Add(Item("SolutionExplorerRemove", () => Host?.RemoveItemAsync(project!, node.Path!, false)));
+                menu.Items.Add(Item("SolutionExplorerDelete", () => Host?.RemoveItemAsync(project!, node.Path!, true), gesture: "Delete"));
+                menu.Items.Add(Item("SolutionExplorerRename", () => Host?.RenameItemAsync(project!, node.Path!), gesture: "F2"));
+                break;
+        }
+        return menu;
+    }
+
+    /// <summary>Cut (move) or Copy the item to Solution Explorer's own clipboard.</summary>
+    internal void SetClipboard(SolutionNode node, bool copy)
+    {
+        if (node is { Project: { } project, Path: { } path, Kind: SolutionNodeKind.Query or SolutionNodeKind.MiscellaneousFile })
+            _clipboard = (project, path, copy);
+    }
+
+    /// <summary>Pastes the clipboard item into <paramref name="target"/>; a cut item is pasted once.</summary>
+    internal Task PasteAsync(SqlProject target)
+    {
+        if (_clipboard is not { } entry || Host is null)
+            return Task.CompletedTask;
+        if (!entry.Copy)
+            _clipboard = null;
+        return Host.TransferAsync(entry.Project, entry.Path, target, entry.Copy);
+    }
+
+    private Task ActivateAsync(SolutionNode node) => node switch
+    {
+        { Kind: SolutionNodeKind.Query or SolutionNodeKind.MiscellaneousFile, Project: { } project, Path: { } path } =>
+            Host?.OpenItemAsync(project, path) ?? Task.CompletedTask,
+        { Kind: SolutionNodeKind.Connection, Project: { } project, Name: { } name } =>
+            Host?.NewQueryAsync(project, name) ?? Task.CompletedTask,
+        _ => Task.CompletedTask
+    };
+
+    private void OnTreeKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (SelectedNode is not { } node)
+            return;
+        var isFile = node is { Kind: SolutionNodeKind.Query or SolutionNodeKind.MiscellaneousFile, Project: not null, Path: not null };
+        Task? action = (e.Key, e.KeyModifiers) switch
+        {
+            (Key.Enter, KeyModifiers.None) => ActivateAsync(node),
+            (Key.F2, KeyModifiers.None) when isFile => Host?.RenameItemAsync(node.Project!, node.Path!),
+            (Key.Delete, KeyModifiers.None) when isFile => Host?.RemoveItemAsync(node.Project!, node.Path!, true),
+            (Key.X, KeyModifiers.Control) when isFile => Done(() => SetClipboard(node, copy: false)),
+            (Key.C, KeyModifiers.Control) when isFile => Done(() => SetClipboard(node, copy: true)),
+            (Key.V, KeyModifiers.Control) when node.Project != null => PasteAsync(node.Project),
+            _ => null
+        };
+        if (action != null)
+            e.Handled = true;
+
+        static Task Done(Action act)
+        {
+            act();
+            return Task.CompletedTask;
+        }
+    }
+
+    private void OnTreePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed)
+            return;
+        if ((e.Source as Control)?.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.Tag is
+            SolutionNode { Kind: SolutionNodeKind.Query or SolutionNodeKind.MiscellaneousFile } node)
+        {
+            _dragStart = e.GetPosition(Tree);
+            _dragPressedArgs = e;
+            _dragCandidate = node;
+        }
+    }
+
+    private async void OnTreePointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_dragStart is not { } start || _dragPressedArgs is not { } pressed || _dragCandidate is not { Path: { } path })
+            return;
+        if (!e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed)
+        {
+            ClearDragCandidate();
+            return;
+        }
+        var current = e.GetPosition(Tree);
+        if (double.Hypot(current.X - start.X, current.Y - start.Y) < DragThreshold)
+            return;
+        ClearDragCandidate();
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.Create(ItemDragFormat, path));
+        await DragDrop.DoDragDropAsync(pressed, data, DragDropEffects.Move | DragDropEffects.Copy);
+    }
+
+    private void ClearDragCandidate()
+    {
+        _dragStart = null;
+        _dragPressedArgs = null;
+        _dragCandidate = null;
+    }
+
+    private void OnTreeDragOver(object? sender, DragEventArgs e)
+    {
+        if (e.DataTransfer.TryGetValue(ItemDragFormat) == null || DropTarget(e.Source as Control) == null)
+        {
+            e.DragEffects = DragDropEffects.None;
+            return;
+        }
+        e.DragEffects = e.KeyModifiers.HasFlag(KeyModifiers.Control) ? DragDropEffects.Copy : DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    private void OnTreeDrop(object? sender, DragEventArgs e)
+    {
+        if (e.DataTransfer.TryGetValue(ItemDragFormat) is not { } path || DropTarget(e.Source as Control) is not { } target ||
+            _workspace.Current is not { } solution || SqlSolutionItems.FindProject(solution, path) is not { } source)
+            return;
+        e.Handled = true;
+        // Drag moves; Ctrl+drag copies (P2-005 §5).
+        _ = Host?.TransferAsync(source, path, target, e.KeyModifiers.HasFlag(KeyModifiers.Control));
+    }
+
+    private static SqlProject? DropTarget(Control? source) =>
+        (source?.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.Tag as SolutionNode)?.Project;
+
+    private MenuItem AddSubmenu(SqlProject project) =>
+        Submenu("SolutionExplorerAdd",
+            Item("SolutionExplorerNewItem", () => Host?.AddNewItemAsync(project), gesture: "Ctrl+Shift+A"),
+            Item("SolutionExplorerExistingItem", () => Host?.AddExistingItemAsync(project), gesture: "Shift+Alt+A"));
+
+    private MenuItem Submenu(string key, params MenuItem[] items)
+    {
+        var menu = new MenuItem { Name = key };
+        menu.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, key));
+        foreach (var item in items)
+            menu.Items.Add(item);
+        return menu;
+    }
+
+    private MenuItem Item(string key, Func<Task?> action, bool enabled = true, string? gesture = null)
+    {
+        var item = new MenuItem { Name = key, IsEnabled = enabled };
+        item.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, key));
+        if (gesture != null)
+            item.InputGesture = KeyGesture.Parse(gesture);
+        item.Click += (_, _) => _ = action();
+        return item;
+    }
+
+    private MenuItem Item(string key, Action action, bool enabled = true, string? gesture = null) =>
+        Item(key, () =>
+        {
+            action();
+            return Task.CompletedTask;
+        }, enabled, gesture);
+
+    private static IEnumerable<TreeViewItem> Descendants(IEnumerable<TreeViewItem> items)
+    {
+        foreach (var item in items)
+        {
+            yield return item;
+            foreach (var child in Descendants(item.Items.OfType<TreeViewItem>()))
+                yield return child;
+        }
+    }
 
     /// <summary>Top-level tree item, or null when no solution is open.</summary>
     internal TreeViewItem? SolutionItem => Tree.Items.OfType<TreeViewItem>().FirstOrDefault();
@@ -169,7 +434,7 @@ internal sealed class SolutionExplorerView : DockPanel
         return folder;
     }
 
-    private static TreeViewItem CreateItem(string icon, string text, SolutionNode node)
+    private TreeViewItem CreateItem(string icon, string text, SolutionNode node)
     {
         var header = new StackPanel
         {
@@ -179,6 +444,17 @@ internal sealed class SolutionExplorerView : DockPanel
         };
         var item = new TreeViewItem { Header = header, Tag = node };
         AutomationProperties.SetName(item, text);
+        item.ContextRequested += (_, e) =>
+        {
+            if (!ReferenceEquals((e.Source as Control)?.FindAncestorOfType<TreeViewItem>(includeSelf: true), item))
+                return;
+            Tree.SelectedItem = item;
+            var menu = BuildContextMenu(node);
+            if (menu.Items.Count == 0)
+                return;
+            menu.Open(item);
+            e.Handled = true;
+        };
         return item;
     }
 
