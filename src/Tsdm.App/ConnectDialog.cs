@@ -356,7 +356,7 @@ internal sealed class ConnectDialog : Window
             Children = { enableAlwaysEncrypted, enableSecureEnclaves, attestationGrid }
         };
 
-        // Additional Connection Parameters tab (C-08 enables and wires to SqlClient).
+        // Additional Connection Parameters tab: applied last by SqlConnections.BuildOptions (DLG-001 §7 Connecting 3).
         var additionalPrompt = new TextBlock { TextWrapping = TextWrapping.Wrap };
         additionalPrompt.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ConnectionAdditionalParametersPrompt"));
         var additionalParameters = new TextBox
@@ -364,17 +364,23 @@ internal sealed class ConnectDialog : Window
             Name = "AdditionalConnectionParameters",
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
-            MinHeight = 140,
-            IsEnabled = false
+            MinHeight = 140
         };
         additionalParameters.Bind(AutomationProperties.NameProperty,
             LocExtension.Bind(language, "ConnectionAdditionalParametersName"));
         var additionalNote = new TextBlock { TextWrapping = TextWrapping.Wrap };
         additionalNote.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ConnectionAdditionalParametersNote"));
+        var additionalParametersError = new TextBlock
+        {
+            Name = "AdditionalConnectionParametersError",
+            TextWrapping = TextWrapping.Wrap,
+            IsVisible = false
+        };
+        additionalParameters.TextChanged += (_, _) => additionalParametersError.IsVisible = false;
         var additionalParametersPage = new StackPanel
         {
             Spacing = 8,
-            Children = { additionalPrompt, additionalParameters, additionalNote }
+            Children = { additionalPrompt, additionalParameters, additionalParametersError, additionalNote }
         };
 
         var loginTab = CreateTab("LoginTab", "ConnectionTabLogin");
@@ -982,6 +988,7 @@ internal sealed class ConnectDialog : Window
             SetInteger(connectionTimeout, ConnectionProfile.NormalizeTimeout(profile.ConnectionTimeoutSeconds));
             SetInteger(executionTimeout, ConnectionProfile.NormalizeTimeout(profile.ExecutionTimeoutSeconds));
             ApplyCustomColor(profile.CustomColor);
+            additionalParameters.Text = profile.AdditionalParameters;
             updatingIdentity = false;
             if (CurrentPasswordKey() == passwordKey)
                 LoadPassword();
@@ -1008,6 +1015,17 @@ internal sealed class ConnectDialog : Window
                 return;
             }
 
+            var additionalText = additionalParameters.Text?.Trim() ?? "";
+            if (SqlConnections.ValidateAdditionalParameters(additionalText) is { } additionalError)
+            {
+                SetOptionsExpanded(true, persist: false);
+                optionsTabs.SelectedItem = additionalParametersTab;
+                additionalParametersError.Text = additionalError;
+                additionalParametersError.IsVisible = true;
+                additionalParameters.Focus();
+                return;
+            }
+
             var userName = LoginName(mode);
             var serverName = server.Text!.Trim();
             var databaseName = ConnectionProfile.NormalizeDatabase(connectToDatabase.Text, language["ConnectionDefaultValue"]);
@@ -1030,7 +1048,8 @@ internal sealed class ConnectDialog : Window
                     ConnectionProfile.MinimumTimeoutSeconds, ConnectionProfile.MaximumTimeoutSeconds),
                 ExecutionTimeoutSeconds = ReadInteger(executionTimeout, ConnectionProfile.DefaultExecutionTimeoutSeconds,
                     ConnectionProfile.MinimumTimeoutSeconds, ConnectionProfile.MaximumTimeoutSeconds),
-                CustomColor = useCustomColor.IsChecked == true ? selectedCustomColor : null
+                CustomColor = useCustomColor.IsChecked == true ? selectedCustomColor : null,
+                AdditionalParameters = additionalText
             };
             var submittedPassword = AcceptsPassword(mode) ? password.Text ?? "" : "";
             var rememberPassword = remember.IsChecked == true;

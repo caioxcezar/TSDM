@@ -37,6 +37,9 @@ public sealed record ConnectionProfile(string Server, string Login)
     public int ExecutionTimeoutSeconds { get; init; } = DefaultExecutionTimeoutSeconds;
     /// <summary>Optional per-connection status bar color as <c>#RRGGBB</c> (DLG-001 §5, QE-007 §7).</summary>
     public string? CustomColor { get; init; }
+    /// <summary>Additional Connection Parameters tab text: <c>key=value</c> pairs separated by <c>;</c> or line
+    /// breaks, applied after every other setting (DLG-001 §5, §7 Connecting 3).</summary>
+    public string AdditionalParameters { get; init; } = "";
 
     public static string? NormalizeCustomColor(string? value)
     {

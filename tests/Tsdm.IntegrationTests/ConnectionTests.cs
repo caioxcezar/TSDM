@@ -49,6 +49,28 @@ public class ConnectionTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task DLG001_13_AdditionalParametersApplyApplicationIntentReadOnly(int port)
+    {
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the Compose SQL fixtures and export MSSQL_SA_PASSWORD.");
+        var cancellation = TestContext.Current.CancellationToken;
+        var applicationName = $"TSDM C-08 {Guid.NewGuid():N}";
+        var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), "sa")
+        {
+            TrustServerCertificate = true,
+            AdditionalParameters = $"ApplicationIntent=ReadOnly\nApplication Name={applicationName}"
+        };
+        await using var connection = await SqlConnections.OpenAsync(profile, password!, cancellation);
+
+        Assert.Equal(ApplicationIntent.ReadOnly, new SqlConnectionStringBuilder(connection.ConnectionString).ApplicationIntent);
+        await using var command = new SqlCommand("SELECT APP_NAME();", connection);
+        Assert.Equal(applicationName, await command.ExecuteScalarAsync(cancellation));
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task SH002_CloseIdleConnections_RemovesIdlePoolAndPreservesOpenSessions(int port)
     {
         string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");

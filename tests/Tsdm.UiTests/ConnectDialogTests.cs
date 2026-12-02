@@ -12,6 +12,8 @@ using Avalonia.VisualTree;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Tsdm.App;
 using Tsdm.Core;
@@ -1339,6 +1341,140 @@ public class ConnectDialogTests
         finally
         {
             owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG001_13_AdditionalParametersAreSubmittedPersistedAndRecalled()
+    {
+        using var config = new TemporaryHistory();
+        ConnectionProfile? submitted = null;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language, (profile, _, _, _) =>
+            {
+                submitted = profile;
+                return Task.FromResult(true);
+            }, history: config.Open());
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "db.example", "sa", "secret");
+            Click(Find<Button>(dialog, "Options"));
+            Find<TabControl>(dialog, "ConnectionOptionsTabs").SelectedIndex = 3;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            var parameters = Find<TextBox>(dialog, "AdditionalConnectionParameters");
+            Assert.True(parameters.IsEffectivelyEnabled);
+            parameters.Text = " ApplicationIntent=ReadOnly;MultiSubnetFailover=True ";
+            Click(Find<Button>(dialog, "Connect"));
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal("ApplicationIntent=ReadOnly;MultiSubnetFailover=True", submitted!.AdditionalParameters);
+            Assert.Contains("ApplicationIntent=ReadOnly", config.ReadJson(), StringComparison.Ordinal);
+
+            var reopened = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+                (_, _, _, _) => Task.FromResult(true), history: config.Open());
+            dismissed = reopened.ShowDialog(owner);
+            Click(Find<Button>(reopened, "Options"));
+            Find<TabControl>(reopened, "ConnectionOptionsTabs").SelectedIndex = 3;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.Equal("ApplicationIntent=ReadOnly;MultiSubnetFailover=True",
+                Find<TextBox>(reopened, "AdditionalConnectionParameters").Text);
+            reopened.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("PWD=secret", "Enter the password on the Login tab.")]
+    [InlineData("Password = secret;ApplicationIntent=ReadOnly", "Enter the password on the Login tab.")]
+    [InlineData("NotAKeyword=1", "The additional connection parameters are not valid:")]
+    [InlineData("ApplicationIntent", "The additional connection parameters are not valid:")]
+    public async Task C08_InvalidAdditionalParametersShowInlineErrorAndNeverOpenConnection(string text, string message)
+    {
+        var dialog = CreateDialog((_, _, _, _) => throw new InvalidOperationException());
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "db.example", "sa", "secret");
+            Click(Find<Button>(dialog, "Options"));
+            var tabs = Find<TabControl>(dialog, "ConnectionOptionsTabs");
+            tabs.SelectedIndex = 3;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Find<TextBox>(dialog, "AdditionalConnectionParameters").Text = text;
+            // Connect from the collapsed form re-expands the options and shows the offending tab.
+            Click(Find<Button>(dialog, "Options"));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            Click(Find<Button>(dialog, "Connect"));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            Assert.Equal(3, tabs.SelectedIndex);
+            var error = Find<TextBlock>(dialog, "AdditionalConnectionParametersError");
+            Assert.True(error.IsVisible);
+            Assert.StartsWith(message, error.Text, StringComparison.Ordinal);
+            Assert.True(Find<TextBox>(dialog, "AdditionalConnectionParameters").IsFocused);
+            Assert.True(dialog.IsVisible);
+
+            Find<TextBox>(dialog, "AdditionalConnectionParameters").Text = "";
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.False(error.IsVisible);
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C08_CaptureScreenshotsWhenRequested()
+    {
+        var outputDir = Environment.GetEnvironmentVariable("TSDM_SCREENSHOT_DIR");
+        if (string.IsNullOrWhiteSpace(outputDir))
+            return;
+
+        Directory.CreateDirectory(outputDir);
+        var app = (DesktopApp)Application.Current!;
+        var originalTheme = app.RequestedThemeVariant;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            foreach (var (variant, suffix) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+            {
+                app.RequestedThemeVariant = variant;
+                var dialog = CreateDialog((_, _, _, _) => throw new InvalidOperationException());
+                var dismissed = dialog.ShowDialog(owner);
+                await FillSqlLogin(dialog, "db.example", "sa", "secret");
+                Click(Find<Button>(dialog, "Options"));
+                Find<TabControl>(dialog, "ConnectionOptionsTabs").SelectedIndex = 3;
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                Find<TextBox>(dialog, "AdditionalConnectionParameters").Text = "ApplicationIntent=ReadOnly;PWD=secret";
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                Click(Find<Button>(dialog, "Connect"));
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+                var size = new PixelSize((int)Math.Ceiling(dialog.Bounds.Width), (int)Math.Ceiling(dialog.Bounds.Height));
+                using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+                bitmap.Render(dialog);
+                bitmap.Save(Path.Combine(outputDir, $"C-08-{suffix}.png"), new PngBitmapEncoderOptions());
+                dialog.Close();
+                await dismissed;
+            }
+        }
+        finally
+        {
+            owner.Close();
+            app.RequestedThemeVariant = originalTheme;
         }
     }
 

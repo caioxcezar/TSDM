@@ -157,7 +157,56 @@ public static class SqlConnections
         if (authentication is ConnectionAuthentication.SqlLogin or ConnectionAuthentication.EntraPassword
             or ConnectionAuthentication.EntraServicePrincipal)
             options.Password = password;
+        ApplyAdditionalParameters(options, profile.AdditionalParameters);
         return options;
+    }
+
+    /// <summary>Returns the inline error for the Additional Connection Parameters text, or null when it is valid
+    /// (DLG-001 §5). Password keys are rejected so secrets never reach connections.json.</summary>
+    public static string? ValidateAdditionalParameters(string? text)
+    {
+        try
+        {
+            var pairs = ParseAdditionalParameters(text);
+            if (pairs.Any(pair => PasswordKeywords.Contains(pair.Key)))
+                return Localizer.CoreText("ConnectionAdditionalParametersPassword");
+            ApplyPairs(new SqlConnectionStringBuilder(), pairs);
+            return null;
+        }
+        catch (ArgumentException error)
+        {
+            return Localizer.CoreText("ConnectionAdditionalParametersInvalid", error.Message);
+        }
+    }
+
+    private static readonly HashSet<string> PasswordKeywords = new(StringComparer.OrdinalIgnoreCase) { "Password", "PWD" };
+
+    private static void ApplyAdditionalParameters(SqlConnectionStringBuilder options, string? text)
+    {
+        var pairs = ParseAdditionalParameters(text);
+        if (pairs.Any(pair => PasswordKeywords.Contains(pair.Key)))
+            throw new ArgumentException(Localizer.CoreText("ConnectionAdditionalParametersPassword"));
+        ApplyPairs(options, pairs);
+    }
+
+    private static void ApplyPairs(SqlConnectionStringBuilder options, IEnumerable<KeyValuePair<string, object?>> pairs)
+    {
+        // SqlConnectionStringBuilder resolves synonyms (e.g. "Application Intent") and rejects unsupported keywords.
+        foreach (var (key, value) in pairs)
+            options[key] = value!;
+    }
+
+    private static List<KeyValuePair<string, object?>> ParseAdditionalParameters(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return [];
+        // Line breaks separate pairs like ';' so one pair per line also works in the multi-line box.
+        var normalized = text.ReplaceLineEndings(";");
+        var parsed = new DbConnectionStringBuilder { ConnectionString = normalized };
+        var pairs = new List<KeyValuePair<string, object?>>();
+        foreach (string key in parsed.Keys)
+            pairs.Add(new(key, parsed[key]));
+        return pairs;
     }
 
     internal static KerberosAuthenticationException? ClassifyKerberosError(Exception error, string server)

@@ -148,7 +148,7 @@ the Login tab in version 20 and are not duplicated here.)
 ### Additional Connection Parameters tab
 | Control | Type | Label | Default | Behavior |
 | --- | --- | --- | --- | --- |
-| Parameters | multi-line text | (caption above) | empty | `key=value` pairs separated by `;`. Applied last; they override the other tabs. Never store secrets here; a `Password=`/`PWD=` key is rejected with "Enter the password on the Login tab." † |
+| Parameters | multi-line text | (caption above) | empty | `key=value` pairs separated by `;` (TSDM also accepts a line break as a separator). Applied last; they override the other tabs. Stored with the MRU entry and restored with its server. Never store secrets here; a `Password=`/`PWD=` key is rejected with "Enter the password on the Login tab." † Text that does not parse or names a keyword the driver does not support is rejected with "The additional connection parameters are not valid: <driver message>" †. Either rejection appears inline under the box, Connect shows this tab and focuses the box, and no server call is made. |
 
 ## 6. Menus & context menus
 - Text boxes: standard Cut/Copy/Paste/Select All menu. Copy is disabled on the Password box.
