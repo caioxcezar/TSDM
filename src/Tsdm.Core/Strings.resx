@@ -150,4 +150,20 @@
     <value>The file {0} is not a valid TSDM solution or project file.</value>
     <comment>Error when opening a solution or project. {0} is the file path.</comment>
   </data>
+  <data name="SolutionItemMissing" xml:space="preserve">
+    <value>The item {0} is not part of the project.</value>
+    <comment>Error for a project item operation. {0} is the file path.</comment>
+  </data>
+  <data name="SolutionItemExists" xml:space="preserve">
+    <value>A file named {0} already exists.</value>
+    <comment>Error when renaming a project item. {0} is the file name.</comment>
+  </data>
+  <data name="SolutionItemNameRequired" xml:space="preserve">
+    <value>Enter a file name.</value>
+    <comment>Validation when renaming a project item.</comment>
+  </data>
+  <data name="SolutionItemNameInvalid" xml:space="preserve">
+    <value>The name contains characters that are not allowed in file names.</value>
+    <comment>Validation when renaming a project item.</comment>
+  </data>
 </root>
