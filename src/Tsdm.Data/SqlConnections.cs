@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Security.Authentication;
 using Microsoft.Data.SqlClient;
 using Tsdm.Core;
@@ -7,9 +8,44 @@ namespace Tsdm.Data;
 public sealed class CertificateValidationException(SqlException providerError)
     : Exception(providerError.Message, providerError);
 
+/// <summary>DLG-001 §7 Connecting 7: the SQL login's password expired (18487) or must be changed (18488).</summary>
+public sealed class PasswordChangeRequiredException(string message, int errorNumber, Exception? innerException = null)
+    : DbException(message, innerException)
+{
+    public PasswordChangeRequiredException(SqlException providerError)
+        : this(providerError.Message, providerError.Number, providerError)
+    {
+    }
+
+    public override int ErrorCode => errorNumber;
+}
+
 public static class SqlConnections
 {
     public static void ClearIdlePools() => SqlConnection.ClearAllPools();
+
+    /// <summary>SQL Server errors raised at login when the password expired or must be changed.</summary>
+    public static readonly IReadOnlyList<int> PasswordChangeErrorNumbers = [18487, 18488];
+
+    /// <summary>Sets a new password for the profile's SQL login using its current password (DLG-001 §7 Connecting 7).</summary>
+    public static async Task ChangePasswordAsync(ConnectionProfile profile, string oldPassword, string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(newPassword);
+        if (profile.Authentication != ConnectionAuthentication.SqlLogin)
+            throw new ArgumentException(Localizer.CoreText("ConnectionChangePasswordSqlOnly"), nameof(profile));
+        var connectionString = BuildOptions(profile, oldPassword).ConnectionString;
+        try
+        {
+            await Task.Run(() => SqlConnection.ChangePassword(connectionString, newPassword), cancellationToken)
+                .WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (SqlException error) when (IsCertificateValidationFailure(error))
+        {
+            throw new CertificateValidationException(error);
+        }
+    }
 
     /// <summary>Opens a session using the configured SqlClient authentication. The caller owns the returned connection.</summary>
     public static Task<SqlConnection> OpenAsync(ConnectionProfile profile, string password,
@@ -53,6 +89,12 @@ public static class SqlConnections
         {
             await connection.DisposeAsync().ConfigureAwait(false);
             throw new CertificateValidationException(error);
+        }
+        catch (SqlException error) when (profile.Authentication == ConnectionAuthentication.SqlLogin
+            && PasswordChangeErrorNumbers.Contains(error.Number))
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw new PasswordChangeRequiredException(error);
         }
         catch (SqlException error) when (profile.Authentication == ConnectionAuthentication.Kerberos
             && ClassifyKerberosError(error, profile.Server) is { } kerberosError)

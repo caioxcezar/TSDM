@@ -70,6 +70,10 @@
     <value>Named pipes and shared memory are not available on this platform.</value>
     <comment>Connection error when a server name specifies an np: or lpc: protocol prefix on Linux (DLG-001).</comment>
   </data>
+  <data name="ConnectionChangePasswordSqlOnly" xml:space="preserve">
+    <value>Only SQL Server Authentication logins can change their password here.</value>
+    <comment>Error when a password change is requested for another authentication method (DLG-001 §7).</comment>
+  </data>
   <data name="ConnectionKerberosNoTicket" xml:space="preserve">
     <value>No Kerberos ticket found. Run kinit user@REALM in a terminal and try again.</value>
     <comment>Connection error when Kerberos Authentication is used without a valid ticket in the credential cache (DLG-001). Keep kinit user@REALM recognizable as a terminal command.</comment>
