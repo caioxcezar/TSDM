@@ -192,7 +192,9 @@ the Login tab in version 20 and are not duplicated here.)
    self-signed certificate offers only limited protection, `Copy message`, `Yes`, `No`. TSDM has
    no imports, so it shows this prompt (without the check box) after the first certificate
    failure of a server that is not yet in the MRU list; `Yes` sets **Trust server certificate**
-   and retries once.
+   and retries once. After `No` the prompt is not offered again for that server while the dialog
+   stays open; later failures show only the error box, and the user can check **Trust server
+   certificate** and press Connect to retry. `No` is the default and Escape button.
 7. **Password expired / must change** (errors 18487, 18488, SQL Server Authentication only): instead
    of the error box, show a `Change Password` dialog with the explanation `The password for <login>
    on <server> has expired or must be changed. Enter a new password to continue connecting.`, the
