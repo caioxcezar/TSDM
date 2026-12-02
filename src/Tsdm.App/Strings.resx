@@ -774,6 +774,34 @@
     <value>No</value>
     <comment>Decline the certificate trust retry.</comment>
   </data>
+  <data name="ChangePasswordTitle" xml:space="preserve">
+    <value>Change Password</value>
+    <comment>Title of the dialog shown when a SQL login's password expired or must be changed (DLG-001 §7).</comment>
+  </data>
+  <data name="ChangePasswordPrompt" xml:space="preserve">
+    <value>The password for {0} on {1} has expired or must be changed. Enter a new password to continue connecting.</value>
+    <comment>Change Password dialog explanation. {0} is the login name and {1} is the server address.</comment>
+  </data>
+  <data name="ChangePasswordLogin" xml:space="preserve">
+    <value>Login:</value>
+    <comment>Change Password dialog label for the read-only login name.</comment>
+  </data>
+  <data name="ChangePasswordNew" xml:space="preserve">
+    <value>New password:</value>
+    <comment>Change Password dialog label for the new password box.</comment>
+  </data>
+  <data name="ChangePasswordConfirm" xml:space="preserve">
+    <value>Confirm password:</value>
+    <comment>Change Password dialog label for the confirmation box.</comment>
+  </data>
+  <data name="ChangePasswordMismatch" xml:space="preserve">
+    <value>The passwords do not match.</value>
+    <comment>Inline message in the Change Password dialog when the confirmation differs.</comment>
+  </data>
+  <data name="ChangePasswordFailed" xml:space="preserve">
+    <value>Cannot change the password for {0}.</value>
+    <comment>Error heading when the server rejects the new password. {0} is the login name.</comment>
+  </data>
   <data name="ConnectionFailed" xml:space="preserve">
     <value>Cannot connect to {0}.</value>
     <comment>Connection error heading. {0} is the server address.</comment>

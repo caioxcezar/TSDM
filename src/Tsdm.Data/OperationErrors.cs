@@ -16,6 +16,11 @@ public static class OperationErrors
 
     private static void Add(Exception exception, int depth, List<OperationError> entries)
     {
+        if (exception is PasswordChangeRequiredException { InnerException: SqlException provider })
+        {
+            Add(provider, depth, entries);
+            return;
+        }
         if (exception is SqlException sql && sql.Errors.Count > 0)
         {
             foreach (SqlError error in sql.Errors)
