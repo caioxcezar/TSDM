@@ -868,6 +868,226 @@ public class SqlEditorTests(ITestOutputHelper output)
     }
 
     [AvaloniaFact]
+    public void Q41_MoveSelectedLinesUpAndDown_RouteViaCommandsAndShortcutsAsSingleUndoStep()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+            editor.Text = "SELECT 1\nSELECT 2\nSELECT 3";
+            editor.CaretOffset = 12; // inside "SELECT 2"
+
+            // Alt+Up moves the caret line up as one undo step.
+            window.KeyPress(Key.Up, RawInputModifiers.Alt, PhysicalKey.ArrowUp, null);
+            window.KeyRelease(Key.Up, RawInputModifiers.Alt, PhysicalKey.ArrowUp, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("SELECT 2\nSELECT 1\nSELECT 3", editor.Text);
+            Assert.Equal(3, editor.CaretOffset);
+
+            // Alt+Down moves it back down.
+            window.KeyPress(Key.Down, RawInputModifiers.Alt, PhysicalKey.ArrowDown, null);
+            window.KeyRelease(Key.Down, RawInputModifiers.Alt, PhysicalKey.ArrowDown, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("SELECT 1\nSELECT 2\nSELECT 3", editor.Text);
+
+            // Multi-line selection moves as one block and preserves selection.
+            editor.Select(9, 17); // "SELECT 2\nSELECT 3"
+            window.Commands["MoveLinesUp"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("SELECT 2\nSELECT 3\nSELECT 1", editor.Text);
+            Assert.Equal("SELECT 2\nSELECT 3", editor.SelectedText);
+
+            // Single undo restores previous state.
+            window.Commands["Undo"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("SELECT 1\nSELECT 2\nSELECT 3", editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Q41_ToggleLineAndBlockComment_RouteViaCommandsAndShortcutsAsSingleUndoStep()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+            editor.Text = "SELECT 1\nFROM dbo.T";
+            editor.Select(0, editor.Text.Length);
+
+            // Ctrl+/ toggles line comments on.
+            window.KeyPress(Key.OemQuestion, RawInputModifiers.Control, PhysicalKey.Slash, "/");
+            window.KeyRelease(Key.OemQuestion, RawInputModifiers.Control, PhysicalKey.Slash, "/");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("--SELECT 1\n--FROM dbo.T", editor.Text);
+
+            // Ctrl+/ again toggles line comments off in one step.
+            window.KeyPress(Key.OemQuestion, RawInputModifiers.Control, PhysicalKey.Slash, "/");
+            window.KeyRelease(Key.OemQuestion, RawInputModifiers.Control, PhysicalKey.Slash, "/");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("SELECT 1\nFROM dbo.T", editor.Text);
+
+            // Undo restores commented lines in a single step.
+            window.Commands["Undo"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("--SELECT 1\n--FROM dbo.T", editor.Text);
+
+            // Ctrl+Shift+/ wraps and unwraps a block comment around the selection.
+            editor.Text = "SELECT a, b FROM dbo.T";
+            editor.Select(7, 4); // "a, b"
+            window.KeyPress(Key.OemQuestion, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.Slash, "?");
+            window.KeyRelease(Key.OemQuestion, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.Slash, "?");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("SELECT /*a, b*/ FROM dbo.T", editor.Text);
+            Assert.Equal("/*a, b*/", editor.SelectedText);
+
+            window.Commands["ToggleBlockComment"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("SELECT a, b FROM dbo.T", editor.Text);
+            Assert.Equal("a, b", editor.SelectedText);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Q41_SortAndJoinLines_RouteViaCommandsAndChordsAsSingleUndoStep()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+            editor.Text = "cherry\nApple\nbanana";
+            editor.CaretOffset = 0;
+
+            // Shift+Alt+L, Shift+Alt+S sorts all lines when there is no selection.
+            window.KeyPress(Key.L, RawInputModifiers.Shift | RawInputModifiers.Alt, PhysicalKey.L, null);
+            window.KeyRelease(Key.L, RawInputModifiers.Shift | RawInputModifiers.Alt, PhysicalKey.L, null);
+            window.KeyPress(Key.S, RawInputModifiers.Shift | RawInputModifiers.Alt, PhysicalKey.S, null);
+            window.KeyRelease(Key.S, RawInputModifiers.Shift | RawInputModifiers.Alt, PhysicalKey.S, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Apple\nbanana\ncherry", editor.Text);
+
+            window.Commands["Undo"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("cherry\nApple\nbanana", editor.Text);
+
+            // Shift+Alt+L, Shift+Alt+J joins selected lines into one line.
+            editor.Text = "SELECT\n    a,\n    b";
+            editor.Select(0, editor.Text.Length);
+            window.KeyPress(Key.L, RawInputModifiers.Shift | RawInputModifiers.Alt, PhysicalKey.L, null);
+            window.KeyRelease(Key.L, RawInputModifiers.Shift | RawInputModifiers.Alt, PhysicalKey.L, null);
+            window.KeyPress(Key.J, RawInputModifiers.Shift | RawInputModifiers.Alt, PhysicalKey.J, null);
+            window.KeyRelease(Key.J, RawInputModifiers.Shift | RawInputModifiers.Alt, PhysicalKey.J, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("SELECT a, b", editor.Text);
+
+            window.Commands["Undo"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("SELECT\n    a,\n    b", editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Q41_ExpandSelectionAndExpandToLine_RouteViaCommandsAndShortcuts()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var editor = Assert.Single(window.GetVisualDescendants().OfType<SqlEditor>());
+            editor.Text = "SELECT COUNT(name) FROM sys.objects\nWHERE id = 1";
+            editor.CaretOffset = 13; // 'n' in 'name'
+
+            // Shift+Alt+= expands from caret -> word -> parens -> line.
+            window.KeyPress(Key.OemPlus, RawInputModifiers.Shift | RawInputModifiers.Alt, PhysicalKey.Equal, "+");
+            window.KeyRelease(Key.OemPlus, RawInputModifiers.Shift | RawInputModifiers.Alt, PhysicalKey.Equal, "+");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("name", editor.SelectedText);
+
+            window.Commands["ExpandSelection"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("(name)", editor.SelectedText);
+
+            // Shift+Alt+E expands to the full line and advances on repeat.
+            editor.TextArea.ClearSelection();
+            editor.CaretOffset = 3;
+            window.KeyPress(Key.E, RawInputModifiers.Shift | RawInputModifiers.Alt, PhysicalKey.E, null);
+            window.KeyRelease(Key.E, RawInputModifiers.Shift | RawInputModifiers.Alt, PhysicalKey.E, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("SELECT COUNT(name) FROM sys.objects\n", editor.SelectedText);
+
+            window.Commands["ExpandToLine"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("SELECT COUNT(name) FROM sys.objects\nWHERE id = 1", editor.SelectedText);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Q41_WordWrapMenuToggleAndSplitEditorCommandRouting()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var view = Assert.Single(window.GetVisualDescendants().OfType<QueryDocumentView>());
+            var primary = view.Editor;
+            var menuBar = Assert.Single(window.GetVisualDescendants().OfType<ShellMenu>());
+            var editMenu = Assert.Single(menuBar.GetVisualDescendants().OfType<MenuItem>(), m => m.Name == "EditMenu");
+            var advancedMenu = Assert.Single(editMenu.Items.OfType<MenuItem>(), m => m.Name == "AdvancedMenu");
+            var wordWrapItem = Assert.Single(advancedMenu.Items.OfType<MenuItem>(), m => m.Name == "WordWrap");
+
+            Assert.Equal(MenuItemToggleType.CheckBox, wordWrapItem.ToggleType);
+            Assert.False(wordWrapItem.IsChecked);
+
+            window.Commands["WordWrap"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(primary.WordWrap);
+            Assert.True(wordWrapItem.IsChecked);
+
+            // Split the editor and focus the secondary pane: Q-41 commands route to the active pane.
+            window.Commands["SplitTab"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var secondary = Assert.IsType<SqlEditor>(view.SecondaryEditor);
+            secondary.Focus();
+            Dispatcher.UIThread.RunJobs();
+
+            secondary.Text = "b\na";
+            secondary.CaretOffset = 0;
+            window.Commands["SortLines"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("a\nb", primary.Text);
+
+            window.Commands["WordWrap"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(secondary.WordWrap);
+            Assert.False(wordWrapItem.IsChecked);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void QE002_ZoomIsPerEditorAndRespondsToCtrlWheelAndPresets()
     {
         var window = new MainWindow();

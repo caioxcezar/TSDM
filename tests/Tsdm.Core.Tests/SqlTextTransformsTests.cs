@@ -134,6 +134,216 @@ public class SqlTextTransformsTests
         Assert.Equal(8, SqlTextTransforms.AdjustOffset(12, deletes, shiftAtInsertionStart: true));
     }
 
+    [Fact]
+    public void Q41_ToggleLineComment_CommentsMixedLinesAndUncommentsWhenAllNonBlankCommented()
+    {
+        // Mixed commented + uncommented -> comments all touched lines.
+        const string mixed = "  --SELECT 1\n  FROM dbo.T";
+        var commented = Apply(mixed, lines => SqlTextTransforms.ToggleLineComment(lines, tabSize: 4));
+        Assert.Equal("  ----SELECT 1\n  --FROM dbo.T", commented);
+
+        // All non-blank lines commented (with a blank line between) -> uncomments non-blank lines.
+        const string allCommentedWithBlank = "  --SELECT 1\n\n  --FROM dbo.T";
+        var uncommented = Apply(allCommentedWithBlank, lines => SqlTextTransforms.ToggleLineComment(lines, tabSize: 4));
+        Assert.Equal("  SELECT 1\n\n  FROM dbo.T", uncommented);
+
+        // Round-trip on plain lines.
+        const string plain = "SELECT 1\nFROM dbo.T";
+        var toggledOn = Apply(plain, lines => SqlTextTransforms.ToggleLineComment(lines, tabSize: 4));
+        Assert.Equal("--SELECT 1\n--FROM dbo.T", toggledOn);
+        var toggledOff = Apply(toggledOn, lines => SqlTextTransforms.ToggleLineComment(lines, tabSize: 4));
+        Assert.Equal(plain, toggledOff);
+    }
+
+    [Fact]
+    public void Q41_ToggleBlockComment_WrapsAndUnwrapsSelectionIncludingNestedComments()
+    {
+        const string sql = "SELECT a, b FROM dbo.T";
+        var wrap = SqlTextTransforms.ToggleBlockComment(sql, 7, 11);
+        var wrappedText = ApplyEdits(sql, wrap.Edits);
+        Assert.Equal("SELECT /*a, b*/ FROM dbo.T", wrappedText);
+        Assert.Equal(new TextSelectionSpan(7, 15), wrap.Selection);
+
+        // Toggling again with the wrapped selection unwraps it.
+        var unwrap = SqlTextTransforms.ToggleBlockComment(wrappedText, wrap.Selection!.Value.Start, wrap.Selection.Value.End);
+        Assert.Equal(sql, ApplyEdits(wrappedText, unwrap.Edits));
+        Assert.Equal(new TextSelectionSpan(7, 11), unwrap.Selection);
+
+        // Selecting just the inner text surrounded by /* and */ also unwraps it.
+        var unwrapInner = SqlTextTransforms.ToggleBlockComment(wrappedText, 9, 13);
+        Assert.Equal(sql, ApplyEdits(wrappedText, unwrapInner.Edits));
+        Assert.Equal(new TextSelectionSpan(7, 11), unwrapInner.Selection);
+
+        // Nested T-SQL block comment is recognized as a single outer block comment and unwrapped.
+        const string nested = "/* outer /* inner */ tail */";
+        var unwrapNested = SqlTextTransforms.ToggleBlockComment(nested, 0, nested.Length);
+        Assert.Equal(" outer /* inner */ tail ", ApplyEdits(nested, unwrapNested.Edits));
+
+        // Two separate block comments in one selection are wrapped rather than stripping outer markers.
+        const string twoComments = "/* a */ + /* b */";
+        var wrapTwo = SqlTextTransforms.ToggleBlockComment(twoComments, 0, twoComments.Length);
+        Assert.Equal("/*/* a */ + /* b */*/", ApplyEdits(twoComments, wrapTwo.Edits));
+    }
+
+    [Fact]
+    public void Q41_ToggleBlockComment_AtCaretInsertsEmptyCommentOrUnwrapsEnclosingComment()
+    {
+        const string sql = "SELECT 1";
+        var inserted = SqlTextTransforms.ToggleBlockComment(sql, 7, 7);
+        Assert.Equal("SELECT /**/1", ApplyEdits(sql, inserted.Edits));
+        Assert.Equal(9, inserted.CaretOffset);
+
+        // Caret inside existing block comment removes its delimiters.
+        const string commented = "SELECT /* 1 + 2 */ FROM t";
+        var unwrapped = SqlTextTransforms.ToggleBlockComment(commented, 12, 12);
+        Assert.Equal("SELECT  1 + 2  FROM t", ApplyEdits(commented, unwrapped.Edits));
+        Assert.Equal(10, unwrapped.CaretOffset);
+
+        // '/*' inside a string literal is not treated as an enclosing block comment.
+        const string inString = "SELECT '/* not comment */'";
+        var insideString = SqlTextTransforms.ToggleBlockComment(inString, 12, 12);
+        Assert.Equal("SELECT '/* n/**/ot comment */'", ApplyEdits(inString, insideString.Edits));
+    }
+
+    [Fact]
+    public void Q41_MoveLinesUpAndDown_PreserveLineEndingsAndSelectionOffsets()
+    {
+        const string crlf = "A\r\nB\r\nC";
+        var entries = ToEntries(crlf);
+
+        // Move lines 2..3 ("B\r\nC") up above "A\r\n".
+        var movedUp = SqlTextTransforms.MoveLinesUp(
+            entries[0], [entries[1], entries[2]], selectionStart: 3, selectionEnd: 7, hasSelection: true, selectionReversed: false);
+        Assert.Equal("B\r\nC\r\nA", ApplyEdits(crlf, movedUp.Edits));
+        Assert.Equal(new TextSelectionSpan(0, 4), movedUp.Selection);
+
+        // Move line 1 ("A") down below "B" with caret inside line 1.
+        var movedDown = SqlTextTransforms.MoveLinesDown(
+            [entries[0]], entries[1], selectionStart: 1, selectionEnd: 1, hasSelection: false, selectionReversed: false);
+        Assert.Equal("B\r\nA\r\nC", ApplyEdits(crlf, movedDown.Edits));
+        Assert.Equal(4, movedDown.CaretOffset);
+
+        // Move lines 1..2 down below final line "C" (which has no trailing newline).
+        var movedToBottom = SqlTextTransforms.MoveLinesDown(
+            [entries[0], entries[1]], entries[2], selectionStart: 0, selectionEnd: 6, hasSelection: true, selectionReversed: false);
+        Assert.Equal("C\r\nA\r\nB", ApplyEdits(crlf, movedToBottom.Edits));
+        Assert.Equal(new TextSelectionSpan(3, 7), movedToBottom.Selection);
+    }
+
+    [Fact]
+    public void Q41_SortLines_SortsAscendingCaseInsensitiveAndReturnsNullWhenUnchanged()
+    {
+        const string unsorted = "cherry\nApple\nbanana\napple";
+        var result = SqlTextTransforms.SortLines(ToEntries(unsorted));
+        Assert.NotNull(result);
+        Assert.Equal("Apple\napple\nbanana\ncherry", ApplyEdits(unsorted, result.Value.Edits));
+
+        // Already sorted -> no-op.
+        Assert.Null(SqlTextTransforms.SortLines(ToEntries("Apple\napple\nbanana\ncherry")));
+        // Single line -> no-op.
+        Assert.Null(SqlTextTransforms.SortLines(ToEntries("only one")));
+    }
+
+    [Fact]
+    public void Q41_JoinLines_TrimsInteriorWhitespaceAndSeparatesWithSingleSpace()
+    {
+        const string multiline = "    SELECT  \n        a,\n\n        b";
+        var result = SqlTextTransforms.JoinLines(ToEntries(multiline));
+        Assert.NotNull(result);
+        Assert.Equal("    SELECT a, b", ApplyEdits(multiline, result.Value.Edits));
+        Assert.Equal("    SELECT a, b".Length, result.Value.CaretOffset);
+    }
+
+    [Fact]
+    public void Q41_ExpandSelectionToLine_SelectsFullLineAndAdvancesOnRepeat()
+    {
+        const string text = "SELECT 1\nFROM dbo.T\nWHERE 1 = 1";
+        var entries = ToEntries(text);
+
+        var first = SqlTextTransforms.ExpandSelectionToLine(entries, 3, 3);
+        Assert.Equal(new TextSelectionSpan(0, 9), first);
+
+        // Repeating expands to include line 2.
+        var second = SqlTextTransforms.ExpandSelectionToLine(entries, first.Start, first.End);
+        Assert.Equal(new TextSelectionSpan(0, 20), second);
+
+        // Repeating again expands to include final line 3.
+        var third = SqlTextTransforms.ExpandSelectionToLine(entries, second.Start, second.End);
+        Assert.Equal(new TextSelectionSpan(0, text.Length), third);
+    }
+
+    [Fact]
+    public void Q41_ExpandSelection_WalksOutwardThroughWordDelimitersLineParagraphAndDocument()
+    {
+        const string text = "SELECT COUNT(name) FROM sys.objects\nWHERE id = 1\n\nSELECT 2";
+        // Caret on 'n' of 'name' (index 13).
+        var s1 = SqlTextTransforms.ExpandSelection(text, 13, 13);
+        Assert.Equal("name", text[s1.Start..s1.End]);
+
+        var s2 = SqlTextTransforms.ExpandSelection(text, s1.Start, s1.End);
+        Assert.Equal("(name)", text[s2.Start..s2.End]);
+
+        var s3 = SqlTextTransforms.ExpandSelection(text, s2.Start, s2.End);
+        Assert.Equal("SELECT COUNT(name) FROM sys.objects", text[s3.Start..s3.End]);
+
+        var s4 = SqlTextTransforms.ExpandSelection(text, s3.Start, s3.End);
+        Assert.Equal("SELECT COUNT(name) FROM sys.objects\n", text[s4.Start..s4.End]);
+
+        var s5 = SqlTextTransforms.ExpandSelection(text, s4.Start, s4.End);
+        Assert.Equal("SELECT COUNT(name) FROM sys.objects\nWHERE id = 1", text[s5.Start..s5.End]);
+
+        var s6 = SqlTextTransforms.ExpandSelection(text, s5.Start, s5.End);
+        Assert.Equal("SELECT COUNT(name) FROM sys.objects\nWHERE id = 1\n", text[s6.Start..s6.End]);
+
+        var s7 = SqlTextTransforms.ExpandSelection(text, s6.Start, s6.End);
+        Assert.Equal(text, text[s7.Start..s7.End]);
+    }
+
+    private static string ApplyEdits(string text, IReadOnlyList<TextEdit> edits)
+    {
+        var result = text;
+        for (var i = edits.Count - 1; i >= 0; i--)
+        {
+            var edit = edits[i];
+            result = result.Remove(edit.Offset, edit.Length).Insert(edit.Offset, edit.Replacement);
+        }
+        return result;
+    }
+
+    private static TextLineEntry[] ToEntries(string text)
+    {
+        var list = new List<TextLineEntry>();
+        var i = 0;
+        while (true)
+        {
+            var start = i;
+            while (i < text.Length && text[i] is not ('\r' or '\n'))
+                i++;
+            var content = text[start..i];
+            var delimStart = i;
+            if (i < text.Length && text[i] == '\r')
+            {
+                i++;
+                if (i < text.Length && text[i] == '\n')
+                    i++;
+            }
+            else if (i < text.Length && text[i] == '\n')
+            {
+                i++;
+            }
+
+            var delimiter = text[delimStart..i];
+            list.Add(new TextLineEntry(start, content, delimiter));
+            if (i >= text.Length)
+            {
+                if (delimiter.Length > 0)
+                    list.Add(new TextLineEntry(i, string.Empty, string.Empty));
+                break;
+            }
+        }
+        return list.ToArray();
+    }
+
     private static string Apply(string text, Func<IReadOnlyList<TextLineSpan>, IReadOnlyList<TextEdit>> transform)
     {
         var edits = transform(ToLines(text));

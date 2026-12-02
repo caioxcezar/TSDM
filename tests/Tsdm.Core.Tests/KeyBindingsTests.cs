@@ -397,6 +397,8 @@ public class KeyBindingsTests
         { "Alt+Down", "MoveLinesDown", KeyBindingScopes.TextEditor },
         { "Ctrl+/", "ToggleLineComment", KeyBindingScopes.TextEditor },
         { "Ctrl+Shift+/", "ToggleBlockComment", KeyBindingScopes.TextEditor },
+        { "Shift+Alt+L, Shift+Alt+S", "SortLines", KeyBindingScopes.TextEditor },
+        { "Shift+Alt+L, Shift+Alt+J", "JoinLines", KeyBindingScopes.TextEditor },
         { "Ctrl+E, Ctrl+W", "WordWrap", KeyBindingScopes.TextEditor },
         { "Shift+Alt+=", "ExpandSelection", KeyBindingScopes.TextEditor },
         { "Shift+Alt+E", "ExpandToLine", KeyBindingScopes.TextEditor },
