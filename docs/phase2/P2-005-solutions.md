@@ -65,6 +65,16 @@ project structure.
    cannot be opened by other IDEs. TSDM uses its own formats: `<name>.tsdmsln` (JSON: list of
    project paths) and `<name>.tsdmproj` (JSON: connections without secrets, queries with
    connection reference, miscellaneous files). Import of the reference formats is `could`.
+   Both files are indented JSON with a `version` (currently `1`):
+   - `.tsdmsln`: `{ "version": 1, "projects": ["Scripts/Scripts.tsdmproj"] }`
+   - `.tsdmproj`: `{ "version": 1, "connections": [{ "name": "srv01:sa", "profile": { … }, "created": … }],
+     "queries": [{ "path": "monthly_close.sql", "connection": "srv01:sa" }], "miscellaneous": ["notes.txt"] }`.
+     `profile` holds the DLG-001 connection settings; any `Password`/`PWD` pair in additional
+     parameters is dropped before saving.
+   The New Project dialog proposes `SQL Scripts<n>`; "Create directory for solution" places
+   both files under `Location/<solution name>/`, with each project in its own subfolder.
+   Opening a `.tsdmproj` on its own creates an unsaved solution named after the project; closing
+   it asks to save that solution.
 8. Default location: `~/Documents/TSDM/Projects` (changeable; documented option "default
    location for projects").
 

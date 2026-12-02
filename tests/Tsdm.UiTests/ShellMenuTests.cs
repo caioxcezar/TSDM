@@ -119,15 +119,24 @@ public class ShellMenuTests
             var query = new Document { Id = "query", Title = "SQLQuery1.sql" };
             query.SetValue(MainWindow.QueryTitleProperty, new QueryWindowTitle("server", "database", false));
             Activate(window, query);
-            string[] keys = ["CloseSolution", "NewProject", "OpenProject", "MergeExtendedEvents",
+            // Close Solution stays disabled until a solution is open (P2-005).
+            string[] keys = ["CloseSolution", "MergeExtendedEvents",
                 "FindInFiles", "ReplaceInFiles", "FormatSql", "SurroundWith", "InsertSnippet",
-                "RegisteredServers", "TemplateExplorer", "SolutionExplorer", "TemplateParameters",
+                "RegisteredServers", "TemplateExplorer", "TemplateParameters",
                 "EstimatedPlan", "ActualPlan", "LiveStatistics", "SqlCmdMode", "SnippetsManager"];
             foreach (var key in keys)
             {
                 var item = Find(menu, key);
                 Assert.True(item.IsVisible, key);
                 Assert.False(item.Command!.CanExecute(null), key);
+            }
+
+            // P2-005 (#101) implements these Phase 2 actions.
+            foreach (var key in new[] { "NewProject", "OpenProject", "SolutionExplorer" })
+            {
+                var item = Find(menu, key);
+                Assert.True(item.IsVisible, key);
+                Assert.True(item.Command!.CanExecute(null), key);
             }
         });
     }

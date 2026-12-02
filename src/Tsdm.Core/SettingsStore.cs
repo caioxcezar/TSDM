@@ -186,6 +186,9 @@ public sealed class SettingsStore
     public static readonly Setting<bool> GridExportQuoteCsv = new("queryResults.grid.quoteCsv", true);
     public static readonly Setting<ResultDestination> QueryResultsDestination = new("queryResults.destination", ResultDestination.Grid);
 
+    /// <summary>Default location for new projects (P2-005 §7.8); empty means <c>~/Documents/TSDM/Projects</c>.</summary>
+    public static readonly Setting<string> ProjectsLocation = new("environment.projects.location", string.Empty);
+
     public static readonly Setting<string> QueryResultsDirectory = new("queryResults.directory", GetDefaultQueryResultsDirectory());
 
     private static string GetDefaultQueryResultsDirectory()

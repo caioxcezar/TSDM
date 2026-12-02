@@ -38,6 +38,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     internal const double DefaultWindowWidth = 1280;
     private const string ExplorerId = "Object Explorer";
     internal const string BookmarksId = "Bookmarks";
+    internal const string SolutionExplorerId = "Solution Explorer";
     internal const string OutputId = "Output";
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
@@ -48,6 +49,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     private readonly AvaloniaDockSerializer _serializer = new();
     private ObjectExplorerView? _explorerView;
     private BookmarksView? _bookmarksView;
+    private SolutionExplorerView? _solutionExplorerView;
     private OutputWindowView? _outputView;
 
     public ShellDockFactory(Localizer language, CommandRegistry commands, ObjectExplorerModel explorer,
@@ -169,6 +171,11 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     }
 
     internal SettingsStore? Settings { get; init; }
+
+    /// <summary>The open solution shown by Solution Explorer (P2-005).</summary>
+    internal SolutionWorkspace Solutions { get; init; } = new();
+
+    internal SolutionExplorerView? SolutionExplorerView => _solutionExplorerView;
 
     internal Func<ObjectExplorerNode, ScriptAsRequest, ScriptAsAction, ScriptAsTarget, Task>? ScriptRequested
     {
@@ -1297,6 +1304,57 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         }
     }
 
+    /// <summary>Shows Solution Explorer, docked right on first use (P2-005 §4, Ctrl+Alt+L).</summary>
+    internal SolutionExplorerView? ShowSolutionExplorer(IRootDock root, bool focus = true)
+    {
+        var tool = FindTool(root, SolutionExplorerId);
+        if (tool == null)
+        {
+            if (FindDockable(root, d => d.Id == "documents") is not IDocumentDock documents)
+                return null;
+            var pane = CreateToolDock();
+            pane.Id = "solution-explorer-dock";
+            pane.Alignment = Alignment.Right;
+            SplitToDock(documents, pane, DockOperation.Right);
+            pane.Proportion = 0.25;
+            documents.Proportion = 0.75;
+            tool = new Tool { Id = SolutionExplorerId };
+            BindSolutionExplorer(tool);
+            AddDockable(pane, tool);
+        }
+        else if (tool.Content is not global::Tsdm.App.SolutionExplorerView)
+        {
+            BindSolutionExplorer(tool);
+        }
+        if (tool.DockingState.HasFlag(DockingWindowState.Hidden))
+        {
+            RestoreDockable(tool);
+            if (_hiddenAutoHide.Remove(tool))
+                PinDockable(tool);
+        }
+        if (IsDockablePinned(tool))
+            PreviewPinnedDockable(tool);
+        SetActiveDockable(tool);
+        if (FindRoot(tool)?.Window is { Host: null } window)
+            window.Present(window.IsModal);
+        ActivateWindow(tool);
+        if (focus && _solutionExplorerView is { } view)
+        {
+            if (view.Tree.IsAttachedToVisualTree())
+                Dispatcher.UIThread.Post(() => view.Tree.Focus(), DispatcherPriority.Input);
+            else
+                view.Tree.Loaded += FocusSolutionTreeWhenLoaded;
+        }
+        return _solutionExplorerView;
+
+        void FocusSolutionTreeWhenLoaded(object? sender, RoutedEventArgs e)
+        {
+            var content = (Control)sender!;
+            content.Loaded -= FocusSolutionTreeWhenLoaded;
+            content.Focus();
+        }
+    }
+
     internal BookmarksView? ShowBookmarks(IRootDock root)
     {
         var tool = FindTool(root, BookmarksId);
@@ -1499,6 +1557,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             oldExplorer.Content = null;
         if (FindTool(current, BookmarksId) is { } oldBookmarks)
             oldBookmarks.Content = null;
+        if (FindTool(current, SolutionExplorerId) is { } oldSolutionExplorer)
+            oldSolutionExplorer.Content = null;
         if (FindTool(current, OutputId) is { } oldOutput)
             oldOutput.Content = null;
         foreach (var document in openDocuments)
@@ -1523,6 +1583,21 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             SetActiveDockable(openDocuments[0]);
 
         return (next, documents);
+    }
+
+    /// <summary>Closes <paramref name="document"/> without its own save prompt, for callers that
+    /// already confirmed (Close Solution, P2-005 §7.6).</summary>
+    internal void CloseWithoutPrompt(Document document)
+    {
+        _approvedClose = document;
+        try
+        {
+            CloseDockable(document);
+        }
+        finally
+        {
+            _approvedClose = null;
+        }
     }
 
     internal IReadOnlyList<Document> GetOpenDocuments(IRootDock current)
@@ -1598,6 +1673,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             BindExplorer(explorer);
         if (FindTool(root, BookmarksId) is Tool bookmarks)
             BindBookmarks(bookmarks);
+        if (FindTool(root, SolutionExplorerId) is Tool solutionExplorer)
+            BindSolutionExplorer(solutionExplorer);
         if (FindTool(root, OutputId) is Tool output)
             BindOutput(output);
         if (FindDockable(root, d => d.Id == "documents") is DocumentDock documents)
@@ -1631,6 +1708,13 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         }
         BindTitle(bookmarks, "BookmarksWindow");
         bookmarks.Content = _bookmarksView;
+    }
+
+    private void BindSolutionExplorer(Tool tool)
+    {
+        _solutionExplorerView ??= new SolutionExplorerView(_language, Solutions);
+        BindTitle(tool, "SolutionExplorer");
+        tool.Content = _solutionExplorerView;
     }
 
     private void BindOutput(Tool output)

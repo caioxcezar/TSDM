@@ -118,4 +118,36 @@
     <value>The file '{0}' already exists. Turn on Overwrite existing file or choose another name.</value>
     <comment>Generate Scripts Save to file error when Overwrite existing file is off (DLG-009 §5). {0} is the file path.</comment>
   </data>
+  <data name="NewProjectNameRequired" xml:space="preserve">
+    <value>Enter a project name.</value>
+    <comment>New Project dialog validation.</comment>
+  </data>
+  <data name="NewProjectNameInvalid" xml:space="preserve">
+    <value>The project name contains characters that are not allowed in file names.</value>
+    <comment>New Project dialog validation.</comment>
+  </data>
+  <data name="NewProjectLocationInvalid" xml:space="preserve">
+    <value>Enter a full folder path for the location.</value>
+    <comment>New Project dialog validation.</comment>
+  </data>
+  <data name="NewProjectSolutionNameRequired" xml:space="preserve">
+    <value>Enter a solution name.</value>
+    <comment>New Project dialog validation.</comment>
+  </data>
+  <data name="NewProjectSolutionNameInvalid" xml:space="preserve">
+    <value>The solution name contains characters that are not allowed in file names.</value>
+    <comment>New Project dialog validation.</comment>
+  </data>
+  <data name="NewProjectSolutionExists" xml:space="preserve">
+    <value>A solution with this name already exists in the location.</value>
+    <comment>New Project dialog validation.</comment>
+  </data>
+  <data name="NewProjectDirectoryExists" xml:space="preserve">
+    <value>A project with this name already exists in the location.</value>
+    <comment>New Project dialog validation.</comment>
+  </data>
+  <data name="SolutionFileInvalid" xml:space="preserve">
+    <value>The file {0} is not a valid TSDM solution or project file.</value>
+    <comment>Error when opening a solution or project. {0} is the file path.</comment>
+  </data>
 </root>
