@@ -359,9 +359,11 @@ word in the default browser.
 6. Recent Files entries that no longer exist show an error "The file `<path>` could not be found.
    Remove it from the list?" with Yes/No. Yes removes only that entry. No and dismissing the
    prompt keep the entry.
-7. Successfully opening or saving a local query or text document moves its canonical path to the
-   top of Recent Files. Opening an already open file activates its tab and also moves the entry to
-   the top. History survives restart and retains up to 24 paths, the largest display limit.
+7. Successfully opening or saving a local query or text document moves the path used for that
+   operation to the top of Recent Files. Entries are deduplicated by canonical path. Reopening
+   uses the stored path so the selected filename still determines the editor type (QE-001 §7).
+   Opening an already open file activates its tab and also moves the entry to the top. History
+   survives restart and retains up to 24 paths, the largest display limit.
 
 ## 8. Keyboard shortcuts
 Listed per item above. Complete table: SH-007.

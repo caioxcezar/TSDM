@@ -105,10 +105,63 @@ public partial class QueryDocumentTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task SH002_RecentFiles_ReopensSqlSymlinkInQueryEditor()
+    {
+        var directory = Directory.CreateTempSubdirectory("tsdm-s04-");
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var targetPath = Path.Combine(directory.FullName, "report.txt");
+        var sqlPath = Path.Combine(directory.FullName, "report.sql");
+        var window = new MainWindow(settings: settings);
+        try
+        {
+            await File.WriteAllTextAsync(targetPath, "SELECT 1;");
+            File.CreateSymbolicLink(sqlPath, targetPath);
+            RecentFileHistory.Record(settings, targetPath);
+            window.PickOpenFiles = async _ =>
+                [Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(sqlPath))];
+            window.Show();
+            var dock = FindDock(window);
+            window.Commands["OpenFileDisconnected"].Execute(null);
+            await WaitUntilAsync(window, () => dock.VisibleDockables?.Count == 1);
+            Assert.IsType<QueryDocumentView>(Assert.IsType<Document>(dock.ActiveDockable).Content);
+            window.Close();
+
+            var restartedSettings = new SettingsStore(paths, _ => { });
+            restartedSettings.Reload();
+            var reopened = new MainWindow(settings: restartedSettings)
+            {
+                ServerConnection = _ => Task.FromResult<IQuerySession>(new FakeQuerySession())
+            };
+            reopened.Show();
+            try
+            {
+                var entry = Assert.IsType<MenuItem>(Assert.Single(RecentFilesMenu(reopened).Items));
+                entry.Command!.Execute(entry.CommandParameter);
+                var reopenedDock = FindDock(reopened);
+                await WaitUntilAsync(reopened, () => reopenedDock.VisibleDockables?.Count == 1);
+                Assert.IsType<QueryDocumentView>(Assert.IsType<Document>(reopenedDock.ActiveDockable).Content);
+                Assert.Equal(sqlPath, entry.CommandParameter);
+                Assert.Equal([sqlPath], RecentFileHistory.Read(restartedSettings));
+            }
+            finally
+            {
+                reopened.Close();
+            }
+        }
+        finally
+        {
+            if (window.IsVisible)
+                window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SH002_MissingRecentFile_NoKeepsEntryAndYesRemovesIt(bool dark)
+    public async Task SH002_MissingRecentFile_NoAndDismissalKeepEntryAndYesRemovesIt(bool dark)
     {
         var directory = Directory.CreateTempSubdirectory("tsdm-s04-");
         var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
@@ -146,6 +199,16 @@ public partial class QueryDocumentTests
             Assert.True(menu.IsVisible);
 
             entry.Command.Execute(entry.CommandParameter);
+            dialog = Assert.Single(window.OwnedWindows, child => child.Name == "MissingRecentFileDialog");
+            dialog.Close();
+            Update(window);
+            Assert.Equal([path], RecentFileHistory.Read(settings));
+            settings.Reload();
+            Assert.Equal([path], RecentFileHistory.Read(settings));
+            Assert.True(menu.IsVisible);
+            entry = Assert.IsType<MenuItem>(Assert.Single(menu.Items));
+
+            entry.Command!.Execute(entry.CommandParameter);
             dialog = Assert.Single(window.OwnedWindows, child => child.Name == "MissingRecentFileDialog");
             ClickDialogButton(dialog, "Yes");
             await WaitUntilAsync(window, () => !menu.IsVisible);

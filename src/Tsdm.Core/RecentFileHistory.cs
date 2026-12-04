@@ -6,17 +6,18 @@ public static class RecentFileHistory
     public const int Capacity = 24;
 
     public static IReadOnlyList<string> Read(SettingsStore settings) =>
-        ValidPaths(settings.Get(SettingsStore.RecentFilePaths)).Take(Capacity).ToArray();
+        ValidPaths(settings.Get(SettingsStore.RecentFilePaths))
+            .DistinctBy(CanonicalFilePath.Resolve, CanonicalFilePath.Comparer).Take(Capacity).ToArray();
 
     public static void Record(SettingsStore settings, string path)
     {
         if (string.IsNullOrWhiteSpace(path))
             return;
 
-        var canonical = CanonicalFilePath.Resolve(path);
+        var openPath = Path.GetFullPath(path);
         settings.Update(SettingsStore.RecentFilePaths, paths =>
-            ValidPaths(paths).Where(entry => !CanonicalFilePath.Comparer.Equals(entry, canonical))
-                .Prepend(canonical).Take(Capacity).ToArray());
+            ValidPaths(paths).Prepend(openPath)
+                .DistinctBy(CanonicalFilePath.Resolve, CanonicalFilePath.Comparer).Take(Capacity).ToArray());
     }
 
     public static void Remove(SettingsStore settings, string path) =>
