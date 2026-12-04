@@ -5,6 +5,52 @@ namespace Tsdm.Core.Tests;
 public class StartupTests
 {
     [Theory]
+    [InlineData(null, null, ConnectionAuthentication.Kerberos)]
+    [InlineData(null, "sa", ConnectionAuthentication.SqlLogin)]
+    [InlineData("SqlPassword", "sa", ConnectionAuthentication.SqlLogin)]
+    [InlineData("Kerberos", "sa", ConnectionAuthentication.Kerberos)]
+    [InlineData("EntraInteractive", null, ConnectionAuthentication.EntraMfa)]
+    public void SH001_StartupArgumentsApplyAuthenticationDefaultsAndPreserveFileOrder(
+        string? method, string? login, ConnectionAuthentication expected)
+    {
+        var args = new List<string> { "-S", "srv01,1433", "a.sql,b.sql", "-d", "Sales", "Team report.sql", "-nosplash" };
+        if (method != null)
+            args.AddRange(["-A", method]);
+        if (login != null)
+            args.AddRange(["-U", login]);
+        args.AddRange(["-log", "run.log"]);
+
+        var startup = StartupArguments.Parse(args.ToArray());
+
+        Assert.Equal(["a.sql", "b.sql", "Team report.sql"], startup.Files);
+        var profile = Assert.IsType<ConnectionProfile>(startup.Connection);
+        Assert.Equal("srv01,1433", profile.Server);
+        Assert.Equal(login ?? "", profile.Login);
+        Assert.Equal("Sales", profile.Database);
+        Assert.Equal(expected, profile.Authentication);
+        Assert.Equal(["-log", "run.log"], startup.LogArguments);
+        Assert.False(startup.ShowHelp);
+    }
+
+    [Theory]
+    [InlineData("-?")]
+    [InlineData("--help")]
+    public void SH001_StartupArgumentsRecognizeHelpWithoutConnection(string option)
+    {
+        var startup = StartupArguments.Parse([option]);
+        Assert.True(startup.ShowHelp);
+        Assert.Null(startup.Connection);
+    }
+
+    [Theory]
+    [InlineData("-S")]
+    [InlineData("-U", "-d")]
+    [InlineData("-A", "invalid")]
+    [InlineData("-P", "password")]
+    public void SH001_StartupArgumentsRejectInvalidOptions(params string[] args) =>
+        Assert.Throws<ArgumentException>(() => StartupArguments.Parse(args));
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("relative/path")]

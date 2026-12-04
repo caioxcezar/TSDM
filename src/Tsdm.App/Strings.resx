@@ -9252,4 +9252,9 @@
     <value>Windows (CR LF)</value>
     <comment>File default line ending choice (DLG-010 §5).</comment>
   </data>
+  <data name="StartupUsage" xml:space="preserve">
+    <value>Usage: tsdm [-S server] [-d database] [-U username] [-A SqlPassword|Kerberos|EntraInteractive] [-nosplash] [file ...] [-log [filename]]
+Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help to show this message.</value>
+    <comment>Command-line usage. Keep executable, switch and authentication tokens unchanged.</comment>
+  </data>
 </root>

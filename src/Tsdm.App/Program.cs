@@ -19,9 +19,25 @@ internal static class Program
         StreamWriter? file;
         TextWriter log = Console.Error;
         var language = new Localizer(CultureInfo.CurrentUICulture, message => log.WriteLine(message), DesktopApp.AppStrings);
+        StartupArguments startup;
         try
         {
-            file = ActivityLog.Open(args, paths);
+            startup = StartupArguments.Parse(args);
+        }
+        catch (ArgumentException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+        if (startup.ShowHelp)
+        {
+            Console.WriteLine(language["StartupUsage"]);
+            return 0;
+        }
+
+        try
+        {
+            file = ActivityLog.Open(startup.LogArguments, paths);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -43,7 +59,7 @@ internal static class Program
                 log.WriteLine(language.Format("SettingsReadError", ex.Message));
             }
             var history = new ConnectionHistory(paths, log.WriteLine);
-            var builder = AppBuilder.Configure(() => new DesktopApp(settings, new WindowLayoutStore(paths, log.WriteLine), language, history)).UsePlatformDetect()
+            var builder = AppBuilder.Configure(() => new DesktopApp(settings, new WindowLayoutStore(paths, log.WriteLine), language, history, startup)).UsePlatformDetect()
                 .With(new X11PlatformOptions { WmClass = "TSDM" })
                 .With(new FontManagerOptions
                 {
@@ -52,7 +68,7 @@ internal static class Program
             if (Environment.GetEnvironmentVariable("TSDM_NATIVE_WAYLAND") == "1")
                 builder.UseWayland().With(new WaylandPlatformOptions { AppId = "org.tsdm.TSDM" });
 
-            var result = builder.StartWithClassicDesktopLifetime(args);
+            var result = builder.StartWithClassicDesktopLifetime([]);
             log.WriteLine(language.Format("Exited", DateTimeOffset.Now, result));
             return result;
         }
