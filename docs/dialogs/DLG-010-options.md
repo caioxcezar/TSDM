@@ -112,6 +112,12 @@ information lifetime (days)` 7.
 | Save documents as Unicode when data cannot be saved in codepage | off |
 | Save files with a specific encoding (+ `Save encoding` drop-down) | off |
 
+The reload row and `Save encoding` are indented and enabled only while their parent check box is
+on. `Save encoding` lists the Advanced Save Options encodings (QE-001 §7 Saving 2) and defaults to
+Western European (Windows) - Codepage 1252. The rows the reference shows for features TSDM does not
+have (global undo, Miscellaneous files, saving in the background) are dropped. Behavior: QE-001 §7
+Opening files 6–9 and Saving 6.
+
 ### Connection Dialog (top-level node in version 22)
 | Setting | Type | Default |
 | --- | --- | --- |
