@@ -64,7 +64,7 @@ internal sealed class SqlEditor : TextEditor
         IndicatorMargin.Bind(BookmarkIndicatorMargin.BookmarkBrushProperty, IndicatorMargin.GetResourceObservable("BookmarkBrush"));
         IndicatorMargin.Bind(BookmarkIndicatorMargin.BookmarkBorderBrushProperty, IndicatorMargin.GetResourceObservable("BookmarkBorderBrush"));
         IndicatorMargin.Bind(BookmarkIndicatorMargin.BookmarkDisabledBrushProperty, IndicatorMargin.GetResourceObservable("BookmarkDisabledBrush"));
-        OutliningMargin = new EditorStripMargin("OutliningMargin", OutliningMarginWidth);
+        Outlining = new EditorOutlining(this, language, _settings);
         ChangeBar = new ChangeBarMargin(changeBarTracker);
         ChangeBar.Bind(ChangeBarMargin.UnsavedBrushProperty, ChangeBar.GetResourceObservable("ChangeBarUnsavedBrush"));
         ChangeBar.Bind(ChangeBarMargin.SavedBrushProperty, ChangeBar.GetResourceObservable("ChangeBarSavedBrush"));
@@ -112,7 +112,8 @@ internal sealed class SqlEditor : TextEditor
 
     public BookmarkIndicatorMargin IndicatorMargin { get; }
     public ChangeBarMargin ChangeBar { get; }
-    public EditorStripMargin OutliningMargin { get; }
+    public Control OutliningMargin => Outlining.Margin;
+    internal EditorOutlining Outlining { get; }
     internal EditorIncrementalSearch IncrementalSearch { get; }
 
     internal void AttachBookmarks(BookmarkStore? store, Func<string?>? documentKeyProvider) =>
@@ -191,6 +192,7 @@ internal sealed class SqlEditor : TextEditor
             if (string.Equals(_batchSeparator, value, StringComparison.Ordinal))
                 return;
             _batchSeparator = value;
+            Outlining.Schedule();
             _colorizer.UpdateVocabulary(SqlVocabulary.ForEngineVersion(_engineMajorVersion), _batchSeparator);
         }
     }
@@ -391,11 +393,16 @@ internal sealed class SqlEditor : TextEditor
         focus.Register("DecreaseIndent", DecreaseIndent, () => CanEdit);
         focus.Register("Uppercase", MakeUppercase, () => CanEdit);
         focus.Register("Lowercase", MakeLowercase, () => CanEdit);
+        focus.Register("ToggleOutlining", Outlining.Toggle, () => Outlining.CanToggle);
+        focus.Register("ToggleAllOutlining", Outlining.ToggleAll, () => Outlining.CanToggleAll);
+        focus.Register("StopOutlining", () => Outlining.SetStopped(true), () => Outlining.CanStop);
+        focus.Register("StartOutlining", () => Outlining.SetStopped(false), () => Outlining.CanStart);
         focus.Register("WordWrap", ToggleWordWrap, () => Document != null);
         focus.Register("ViewWhitespace", ToggleWhitespace, () => Document != null);
         focus.RegisterParameterized("GoToLine", ExecuteGoToLine, _ => Document != null);
         focus.Register("IncrementalSearch", () => IncrementalSearch.StartOrFindNext(IncrementalSearchDirection.Forward), () => Document != null);
         focus.Register("ReverseIncrementalSearch", () => IncrementalSearch.StartOrFindNext(IncrementalSearchDirection.Reverse), () => Document != null);
+        Outlining.Changed += refresh;
         TextArea.SelectionChanged += (_, _) => refresh();
         TextChanged += (_, _) => refresh();
         DocumentChanged += (_, _) => refresh();
@@ -628,11 +635,15 @@ internal sealed class SqlEditor : TextEditor
     {
         var refreshColors = key == null || key.StartsWith(EditorColorsSettingPrefix, StringComparison.Ordinal);
         var refreshOptions = _settings != null && EditorOptions.IsEditorSettingKey(key);
-        if (!refreshColors && !refreshOptions)
+        var refreshOutlining = key == null || key == SettingsStore.IntelliSenseOutlineStatements.Key ||
+            key == SettingsStore.IntelliSenseMaxScriptSize.Key;
+        if (!refreshColors && !refreshOptions && !refreshOutlining)
             return;
 
         void Apply()
         {
+            if (refreshOutlining)
+                Outlining.Schedule();
             if (refreshColors)
             {
                 RefreshTypography();

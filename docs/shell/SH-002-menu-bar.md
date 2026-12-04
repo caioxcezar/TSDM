@@ -192,7 +192,7 @@ Clear All Bookmarks In Document. The folder rows and Add Task List Shortcut are 
 
 **Edit ▸ Outlining** (M-EDIT-OUTLINING-QE): Toggle Outlining Expansion (Ctrl+M, Ctrl+M),
 Toggle All Outlining (Ctrl+M, Ctrl+L), Stop Outlining (Ctrl+M, Ctrl+P), Stop Hiding Current
-(Ctrl+M, Ctrl+U).
+(Ctrl+M, Ctrl+U). Start Automatic Outlining resumes region detection after Stop Outlining.
 
 **Edit ▸ IntelliSense** (M-EDIT-INTELLISENSE-QE)
 | Item | Shortcut |

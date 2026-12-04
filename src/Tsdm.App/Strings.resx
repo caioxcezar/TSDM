@@ -1298,6 +1298,10 @@
     <value>Toggle All Outlining</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="StartOutlining" xml:space="preserve">
+    <value>Start Automatic Outlining</value>
+    <comment>Edit menu command to resume automatically detecting SQL outline regions.</comment>
+  </data>
   <data name="StopOutlining" xml:space="preserve">
     <value>Stop Outlining</value>
     <comment>Main menu label.</comment>

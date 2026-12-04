@@ -688,6 +688,9 @@ public static class DefaultKeyBindings
         Bind("CancelQuery", "Alt+End", KeyBindingScopes.QueryEditor);
         Bind("EstimatedPlan", "Ctrl+L", KeyBindingScopes.QueryEditor);
         Bind("ActualPlan", "Ctrl+M", KeyBindingScopes.QueryEditor);
+        Bind("ToggleOutlining", "Ctrl+M, Ctrl+M", KeyBindingScopes.QueryEditor);
+        Bind("ToggleAllOutlining", "Ctrl+M, Ctrl+L", KeyBindingScopes.QueryEditor);
+        Bind("StopOutlining", "Ctrl+M, Ctrl+P", KeyBindingScopes.QueryEditor);
         Bind("ClientStatistics", "Shift+Alt+S", KeyBindingScopes.QueryEditor);
         Bind("ResultsGrid", "Ctrl+D", KeyBindingScopes.QueryEditor);
         Bind("ResultsText", "Ctrl+T", KeyBindingScopes.QueryEditor);

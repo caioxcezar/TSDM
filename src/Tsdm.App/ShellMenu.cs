@@ -191,6 +191,7 @@ internal sealed partial class ShellMenu : Border
                 Action("ToggleOutlining"),
                 Action("ToggleAllOutlining"),
                 Action("StopOutlining"),
+                Action("StartOutlining"),
                 Action("StopHiding")),
             Branch("IntelliSenseMenu",
                 Action("ListMembers", "Ctrl+J"),
