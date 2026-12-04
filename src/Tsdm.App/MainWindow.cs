@@ -264,6 +264,8 @@ public sealed class MainWindow : Window
         }
 
         OutputLog = new OutputLogStore(optionsSettings);
+        var navigator = new DocumentNavigator(language);
+        var shortcutModifiers = KeyModifiers.None;
         var factory = new ShellDockFactory(language, Commands, Explorer, Bookmarks, OutputLog, HandleShortcutKeyDown) { Settings = optionsSettings };
         var layout = factory.CreateLayout();
         try
@@ -641,10 +643,10 @@ public sealed class MainWindow : Window
                 () => factory.GetOpenDocuments(layout).Count > 1);
             Commands.Global.Register("PreviousDocument", () => CycleActiveDocument(-1),
                 () => factory.GetOpenDocuments(layout).Count > 1);
-            Commands.Global.Register("DocumentNavigatorForward", () => CycleActiveDocument(1),
-                () => factory.GetOpenDocuments(layout).Count > 1);
-            Commands.Global.Register("DocumentNavigatorBackward", () => CycleActiveDocument(-1),
-                () => factory.GetOpenDocuments(layout).Count > 1);
+            Commands.Global.Register("DocumentNavigatorForward", () => StepDocumentNavigator(1),
+                () => factory.GetOpenDocuments(layout).Count > 0);
+            Commands.Global.Register("DocumentNavigatorBackward", () => StepDocumentNavigator(-1),
+                () => factory.GetOpenDocuments(layout).Count > 0);
             Commands.Global.Register("OpenDocumentsList", OpenActiveFilesDropDown,
                 () => factory.GetOpenDocuments(layout).Count > 0 || (GetTargetDocumentDock()?.VisibleDockables?.Count ?? 0) > 0);
             Commands.Global.RegisterParameterized("NewHorizontalTabGroup",
@@ -1833,6 +1835,58 @@ public sealed class MainWindow : Window
                 plainEditor.TextArea.Focus();
         }
 
+        void StepDocumentNavigator(int delta)
+        {
+            if (!shortcutModifiers.HasFlag(KeyModifiers.Control))
+            {
+                CycleActiveDocument(delta);
+                return;
+            }
+
+            var files = factory.GetOpenDocuments(layout);
+            if (files.Count == 0)
+                return;
+
+            var window = shortcutWindow ?? this;
+            if (!navigator.TryAttach(window, target => ActivateNavigatorSelection(window, target)))
+                return;
+
+            var active = window == this ? GetActiveDocument() : window.GetVisualDescendants()
+                .OfType<DockControl>().Select(dock => (dock.Layout?.ActiveDockable as IDock)?.ActiveDockable)
+                .OfType<Document>().FirstOrDefault();
+            navigator.Step(files, factory.GetOpenTools(layout), active, delta);
+        }
+
+        void ActivateNavigatorSelection(Window source, Document target)
+        {
+            if (!factory.GetOpenDocuments(layout).Contains(target))
+                return;
+
+            if (target.Owner is { } owner && factory.FindRoot(owner) is IRootDock root)
+            {
+                var targetWindow = root == layout ? this
+                    : layout.Windows?.FirstOrDefault(window => window.Layout == root)?.Host as Window;
+                if (targetWindow != source)
+                    targetWindow?.Activate();
+            }
+            ActivateDocumentWindow(target);
+            var editor = target.Content switch
+            {
+                QueryDocumentView query => query.ActiveEditor,
+                AvaloniaEdit.TextEditor text => text,
+                _ => null
+            };
+            if (editor is { IsLoaded: false })
+                editor.Loaded += FocusLoadedEditor;
+
+            void FocusLoadedEditor(object? sender, RoutedEventArgs args)
+            {
+                editor!.Loaded -= FocusLoadedEditor;
+                if (ReferenceEquals((target.Owner as IDock)?.ActiveDockable, target))
+                    editor.TextArea.Focus();
+            }
+        }
+
         void OpenActiveFilesDropDown()
         {
             var targetDock = GetTargetDocumentDock();
@@ -2107,6 +2161,12 @@ public sealed class MainWindow : Window
             if (e.Handled)
                 return true;
 
+            if (navigator.IsVisible && e.Key == Key.Escape)
+            {
+                navigator.Dismiss();
+                return true;
+            }
+
             if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && CancelGridExport is { } cancelExport)
             {
                 cancelExport();
@@ -2158,6 +2218,7 @@ public sealed class MainWindow : Window
             var wasWaiting = KeyEngine.IsWaitingForChord;
             chordFallbackTimer.Stop();
             shortcutWindow = target == null ? null : TopLevel.GetTopLevel(target) as Window;
+            shortcutModifiers = e.KeyModifiers;
             KeyBindingResult result;
             try
             {
@@ -2166,6 +2227,7 @@ public sealed class MainWindow : Window
             finally
             {
                 shortcutWindow = null;
+                shortcutModifiers = KeyModifiers.None;
             }
             if (result.FallbackDelay is { } delay)
             {

@@ -1614,6 +1614,30 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         }
     }
 
+    internal IEnumerable<ITool> GetOpenTools(IRootDock root) =>
+        EnumerateVisibleTools(root).Concat((root.Windows ?? [])
+            .SelectMany(window => window.Layout is { } layout ? EnumerateVisibleTools(layout) : [])).Distinct();
+
+    private static IEnumerable<ITool> EnumerateVisibleTools(IDock dock)
+    {
+        foreach (var child in dock.VisibleDockables ?? [])
+        {
+            if (child is ITool tool)
+                yield return tool;
+            else if (child is IDock nested)
+            {
+                foreach (var nestedTool in EnumerateVisibleTools(nested))
+                    yield return nestedTool;
+            }
+        }
+
+        if (dock is IRootDock root)
+        {
+            foreach (var pinned in GetPinnedDockables(root).OfType<ITool>())
+                yield return pinned;
+        }
+    }
+
     internal IReadOnlyList<Document> GetOpenDocuments(IRootDock current)
     {
         var openDocuments = new List<Document>();

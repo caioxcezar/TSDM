@@ -2006,6 +2006,10 @@
     <value>Don’t Save</value>
     <comment>Discards changes when closing a document.</comment>
   </data>
+  <data name="NavigatorActiveToolWindows" xml:space="preserve">
+    <value>Active Tool Windows</value>
+    <comment>Heading for the open tool windows column in the Ctrl+Tab navigator.</comment>
+  </data>
   <data name="ActiveFiles" xml:space="preserve">
     <value>Active Files</value>
     <comment>Accessible name of the list of open documents.</comment>
