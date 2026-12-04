@@ -445,16 +445,17 @@ public class KeyBindingEngineTests
             Press(window, Key.F6, RawInputModifiers.None, PhysicalKey.F6, null);
             Assert.True(view.Editor.TextArea.IsFocused);
 
-            // Outside a text editor (e.g. a non-editor document tab focused), Ctrl+W closes the active document.
-            var customControl = new Button { Content = "Details", Focusable = true };
-            var detailsTab = new Document { Id = "oed-1", Title = "Object Explorer Details", Content = customControl };
+            // Ctrl+W closes the active document when its non-text content has focus.
+            var nonTextContent = new Button { Focusable = true };
+            var nonTextTab = new Document { Id = "non-text", Title = "Non-text document", Content = nonTextContent };
             var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
-            host.Factory!.AddDockable(dock, detailsTab);
-            host.Factory.SetActiveDockable(detailsTab);
+            host.Factory!.AddDockable(dock, nonTextTab);
+            host.Factory.SetActiveDockable(nonTextTab);
             Update(window);
-            Assert.True(customControl.Focus());
+            Assert.True(nonTextContent.Focus());
             Update(window);
             Assert.Equal(2, dock.VisibleDockables!.Count);
+            Assert.Same(nonTextTab, dock.ActiveDockable);
 
             Press(window, Key.W, RawInputModifiers.Control, PhysicalKey.W, "w");
             Assert.Single(dock.VisibleDockables!);

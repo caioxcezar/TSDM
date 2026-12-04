@@ -277,7 +277,7 @@ passed as typed; quoting is the user's responsibility (TSDM rule; the reference 
 - [ ] Assigning `sp_whoisactive` to Ctrl+3 in Options makes Ctrl+3 run it in editors opened afterwards.
 - [ ] Rebinding Execute to another key updates the Query menu and the toolbar tooltip.
 - [ ] Alt+Pause and Alt+End both cancel a running query.
-- [ ] Ctrl+W selects the current word in a query editor and closes the active Object Explorer Details tab when that tab has focus.
+- [ ] Ctrl+W selects the current word in a query editor and closes the active document when its tab or non-text content has focus. Verify this behavior in Object Explorer Details under [OE-008 §11](../object-explorer/OE-008-details.md#11-acceptance-criteria).
 - [ ] Ctrl+Alt+N opens the New File dialog; Ctrl+Shift+F5 toggles presenter mode.
 - [ ] Menu key opens the same context menu as right-click on the focused tree node.
 - [ ] Reset restores all defaults in this file.

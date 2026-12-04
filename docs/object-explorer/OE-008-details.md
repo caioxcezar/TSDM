@@ -171,6 +171,7 @@ Date formatting follows `LC_TIME`.
 - [ ] Back returns to the previous folder; Forward goes forward again; Up goes to the parent.
 - [ ] Searching `dm_os%counters` with a database selected lists matching system views of that database.
 - [ ] Ctrl+C in the property pane copies the value; Ctrl+Shift+C copies name and value separated by a tab.
+- [ ] Ctrl+W closes the active Object Explorer Details tab when its list has focus (SH-007 §7 rule 5).
 
 ## 12. Dependencies
 OE-001, OE-002, OE-003, OE-004, OE-005, OE-006, DLG-011, SH-006.
