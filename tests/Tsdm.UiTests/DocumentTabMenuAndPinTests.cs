@@ -14,6 +14,7 @@ using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia.Controls;
 using Dock.Model.Controls;
+using Dock.Model.Core;
 using Tsdm.App;
 using Tsdm.Core;
 using Xunit;
@@ -337,6 +338,74 @@ public class DocumentTabMenuAndPinTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void S15_DragTearsOffAndRedocksTheSameDirtyEditor()
+    {
+        var window = OpenWindow();
+        Document? document = null;
+        try
+        {
+            const string query = "SELECT CustomerId FROM dbo.Customer;";
+            var mainTab = OpenQuery(window, "");
+            document = OpenQuery(window, query);
+            var view = Assert.IsType<QueryDocumentView>(document.Content);
+            var editor = view.Editor;
+            Assert.True(document.IsModified);
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var root = Assert.IsAssignableFrom<IRootDock>(host.Layout);
+            var primary = FindPrimaryDock(window);
+            var tearOff = new Point(window.ClientSize.Width + 80, 120);
+
+            BeginTabDrag(window, document, tearOff);
+            Assert.True(host.IsDraggingDock);
+            window.MouseUp(tearOff, MouseButton.Left);
+            Update(window);
+
+            var floating = Assert.IsAssignableFrom<Window>(Assert.Single(root.Windows!).Host);
+            Update(floating);
+            Assert.True(floating.IsVisible);
+            Assert.Contains(view, floating.GetVisualDescendants());
+            Assert.Same(mainTab, Assert.Single(primary.VisibleDockables!));
+
+            // Keep the host clear of the main well so the guide hit-test reaches the shell.
+            floating.Position = window.PointToScreen(new Point(window.ClientSize.Width + 20, 0));
+            Update(floating);
+            var floatingHost = Assert.Single(floating.GetVisualDescendants().OfType<DockControl>());
+            var well = Assert.Single(host.GetVisualDescendants().OfType<DocumentDockControl>());
+            var wellCenter = new Point(well.Bounds.Width / 2, well.Bounds.Height / 2);
+            BeginTabDrag(floating, document, floating.PointToClient(well.PointToScreen(wellCenter)));
+            Update(window);
+            Assert.True(floatingHost.IsDraggingDock);
+            var guide = Assert.Single(window.GetVisualDescendants().OfType<DockTarget>(), target => target.IsEffectivelyVisible);
+            var selector = Assert.IsAssignableFrom<Control>(guide.GetSelector(DockOperation.Right));
+            Assert.True(selector.IsEffectivelyVisible);
+            var selectorCenter = new Point(selector.Bounds.Width / 2, selector.Bounds.Height / 2);
+            var drop = floating.PointToClient(selector.PointToScreen(selectorCenter));
+            floating.MouseMove(drop, RawInputModifiers.LeftMouseButton);
+            Update(window);
+            floating.MouseUp(drop, MouseButton.Left);
+            Update(window);
+
+            Assert.False(floating.IsVisible);
+            Assert.Empty(root.Windows!);
+            var newGroup = Assert.IsType<DocumentDock>(document.Owner);
+            Assert.NotSame(primary, newGroup);
+            Assert.Contains(newGroup, factory.GetDocumentGroups(root));
+            Assert.Same(document, Assert.Single(newGroup.VisibleDockables!));
+            var restoredView = Assert.IsType<QueryDocumentView>(document.Content);
+            Assert.Contains(restoredView, window.GetVisualDescendants());
+            Assert.Same(editor, restoredView.Editor);
+            Assert.Equal(query, editor.Text);
+            Assert.True(document.IsModified);
+        }
+        finally
+        {
+            document?.IsModified = false;
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void S15_DockReturnsTheSameDirtyEditorToPrimaryWhenOriginalGroupDisappears()
     {
         var window = OpenWindow();
@@ -521,6 +590,16 @@ public class DocumentTabMenuAndPinTests : IDisposable
             Update(window);
         }
         return doc;
+    }
+
+    private static void BeginTabDrag(Window window, Document document, Point destination)
+    {
+        var tab = FindTab(window, document);
+        var start = tab.TranslatePoint(new Point(tab.Bounds.Width * 0.35, tab.Bounds.Height / 2), window)!.Value;
+        window.MouseMove(start);
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(destination, RawInputModifiers.LeftMouseButton);
+        Update(window);
     }
 
     private static DocumentTabStripItem FindTab(Window window, Document tab) =>
