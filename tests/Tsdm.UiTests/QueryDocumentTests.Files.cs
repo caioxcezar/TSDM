@@ -75,8 +75,22 @@ public partial class QueryDocumentTests
                 await WaitUntilAsync(reopened, () => reopenedDock.VisibleDockables?.Count == 1);
                 var opened = Assert.IsType<Document>(reopenedDock.ActiveDockable);
                 Assert.Equal(queryPath, MainWindow.GetDocumentTooltip(opened));
-                entry.Command.Execute(entry.CommandParameter);
-                Assert.Single(reopenedDock.VisibleDockables!);
+
+                var secondEntry = Assert.IsType<MenuItem>(menu.Items[1]);
+                Assert.Equal(copyPath, secondEntry.CommandParameter);
+                secondEntry.Command!.Execute(secondEntry.CommandParameter);
+                await WaitUntilAsync(reopened, () => reopenedDock.VisibleDockables?.Count == 2);
+                var secondTab = Assert.IsType<Document>(reopenedDock.ActiveDockable);
+                Assert.Equal(copyPath, MainWindow.GetDocumentTooltip(secondTab));
+                Assert.Equal([copyPath, queryPath, textPath], RecentFileHistory.Read(restartedSettings));
+
+                entry = Assert.IsType<MenuItem>(menu.Items[1]);
+                Assert.Equal(queryPath, entry.CommandParameter);
+                entry.Command!.Execute(entry.CommandParameter);
+                await WaitUntilAsync(reopened, () => ReferenceEquals(opened, reopenedDock.ActiveDockable));
+                Assert.Equal(2, reopenedDock.VisibleDockables!.Count);
+                Assert.Equal([queryPath, copyPath, textPath], RecentFileHistory.Read(restartedSettings));
+                Assert.Equal(queryPath, Assert.IsType<MenuItem>(menu.Items[0]).CommandParameter);
             }
             finally
             {
