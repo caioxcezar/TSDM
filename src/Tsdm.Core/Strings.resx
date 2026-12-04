@@ -102,6 +102,10 @@
     <value>/****** Object:  Extended Events Session {0}    Script Date: {1:G} ******/</value>
     <comment>SQL block comment before generated Extended Events session statements (OE-006). Preserve the SQL comment delimiters. {0} is the session name and {1} is the script date and time.</comment>
   </data>
+  <data name="ScriptEventSessionParametersHeader" xml:space="preserve">
+    <value>/****** Scripting parameters: Script USE &lt;database&gt; = {0}, Check for object existence = {1}, Delimit individual statements = {2}, Include descriptive headers = {3} ******/</value>
+    <comment>SQL block comment listing the options applied when scripting an Extended Events session (OE-006). Preserve the SQL comment delimiters. Arguments are boolean values for the options in order.</comment>
+  </data>
   <data name="ScriptErrorAutomaticStatistic" xml:space="preserve">
     <value>Statistics created by an index or by the query optimizer cannot be scripted separately.</value>
     <comment>Scripting failure reason when the selected statistic was created by an index or automatically by the query optimizer (OE-006).</comment>

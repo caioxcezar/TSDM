@@ -113,7 +113,7 @@ public class RemainingObjectScriptingReplayTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
-    public async Task O32_ScriptAsReplaysServerEventSessionOptionsEventsActionsAndTargets(int port)
+    public async Task O32_ScriptAsReplaysServerEventSessionWithIndependentHeaderOptions(int port)
     {
         var cancellation = TestContext.Current.CancellationToken;
         await using var sql = await OpenFixtureAsync(port, cancellation);
@@ -148,19 +148,27 @@ public class RemainingObjectScriptingReplayTests
             var server = new Server(new ServerConnection(sql));
             var request = new ScriptAsRequest(ScriptAsObjectType.Session, "", name);
             var settings = ScriptingSettings.Default with { CheckObjectExistence = true };
-            string script = ObjectExplorerScriptRunner.Generate(server, request, ScriptAsAction.DropAndCreate, settings);
-            Assert.StartsWith("USE [master]\nGO\n", script, StringComparison.Ordinal);
-            Assert.Contains($"/****** Object:  Extended Events Session [{name}]    Script Date:", script, StringComparison.Ordinal);
-            Assert.True(script.IndexOf("DROP EVENT SESSION", StringComparison.Ordinal) <
-                script.IndexOf("CREATE EVENT SESSION", StringComparison.Ordinal));
-            await ReplayAsync(sql, script, cancellation);
-            Assert.Equal(expected, await SnapshotAsync(sql, snapshot, cancellation));
+            foreach (var (descriptive, parameters) in new[] { (true, false), (false, false), (true, true), (false, true) })
+            {
+                string script = ObjectExplorerScriptRunner.Generate(
+                    server, request, ScriptAsAction.DropAndCreate,
+                    settings with { IncludeHeaders = descriptive, IncludeScriptingParametersHeader = parameters });
+                Assert.StartsWith("USE [master]\nGO\n", script, StringComparison.Ordinal);
+                if (descriptive)
+                    Assert.Contains($"/****** Object:  Extended Events Session [{name}]    Script Date:", script, StringComparison.Ordinal);
+                else
+                    Assert.DoesNotContain("/****** Object:", script, StringComparison.Ordinal);
 
-            string withoutHeader = ObjectExplorerScriptRunner.Generate(
-                server, request, ScriptAsAction.DropAndCreate, settings with { IncludeHeaders = false });
-            Assert.DoesNotContain("/****** Object:", withoutHeader, StringComparison.Ordinal);
-            await ReplayAsync(sql, withoutHeader, cancellation);
-            Assert.Equal(expected, await SnapshotAsync(sql, snapshot, cancellation));
+                if (parameters)
+                    Assert.Contains($"/****** Scripting parameters: Script USE <database> = True, Check for object existence = True, Delimit individual statements = True, Include descriptive headers = {descriptive} ******/", script, StringComparison.Ordinal);
+                else
+                    Assert.DoesNotContain("/****** Scripting parameters:", script, StringComparison.Ordinal);
+
+                Assert.True(script.IndexOf("DROP EVENT SESSION", StringComparison.Ordinal) <
+                    script.IndexOf("CREATE EVENT SESSION", StringComparison.Ordinal));
+                await ReplayAsync(sql, script, cancellation);
+                Assert.Equal(expected, await SnapshotAsync(sql, snapshot, cancellation));
+            }
         }
         finally
         {

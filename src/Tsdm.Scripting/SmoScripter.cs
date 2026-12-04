@@ -859,6 +859,14 @@ public static class SmoScripter
             batches[firstSessionBatch] = header + "\n" + batches[firstSessionBatch];
         }
 
+        if (settings.IncludeScriptingParametersHeader && batches.Count > firstSessionBatch)
+        {
+            string header = Localizer.CoreText(
+                "ScriptEventSessionParametersHeader", settings.ScriptUseDatabase,
+                settings.CheckObjectExistence, settings.DelimitStatements, settings.IncludeHeaders);
+            batches[firstSessionBatch] = header + "\n" + batches[firstSessionBatch];
+        }
+
         return ScriptAssembler.Join(batches, settings);
 
         void AddBatches(ISfcScript script, string existenceCheck)

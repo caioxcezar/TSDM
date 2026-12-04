@@ -159,6 +159,10 @@ script date" form, and the date follows SMO's formatting. With Delimit individua
 each batch is followed by a line holding the batch separator (QE-008, default `GO`); with it off,
 batches are separated only by a blank line.
 
+Include scripting parameters header independently adds a comment describing the scripting
+options used. For Extended Events sessions it lists the USE, existence check, batch delimiter
+and descriptive header options before the first session statement, after the optional USE batch.
+
 **Table — CREATE To**
 ```sql
 CREATE TABLE [dbo].[ErrorLog](
