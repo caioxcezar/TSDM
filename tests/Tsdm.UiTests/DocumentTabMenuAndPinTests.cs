@@ -64,7 +64,7 @@ public class DocumentTabMenuAndPinTests : IDisposable
             Assert.Equal(new KeyGesture(Key.S, KeyModifiers.Control), saveItem.InputGesture);
             Assert.True(saveItem.Command!.CanExecute(null));
             Assert.Equal("Rename Tab", items[1].Header);
-            Assert.False(items[1].Command!.CanExecute(null));
+            Assert.True(items[1].Command!.CanExecute(null));
             Assert.Equal(new KeyGesture(Key.W, KeyModifiers.Control), items[2].InputGesture);
             Assert.True(items[2].Command!.CanExecute(null));
             Assert.False(items[3].Command!.CanExecute(null)); // Close Other Tabs (single tab)
