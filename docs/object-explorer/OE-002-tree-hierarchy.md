@@ -11,7 +11,9 @@ query that populates each folder.
 Phase 1. Priority: must for the server ▸ Databases ▸ database ▸ Tables/Views/Programmability/
 Security branches and server ▸ Security ▸ Logins. Should for the remaining listed folders.
 Folders marked `(P2)` appear only when the named phase 2 spec is implemented. Folders marked
-`(list only)` show their children but offer only Refresh and Script As.
+`(list only)` show their children. Their actions are limited to Refresh and, for supported
+object types, Script As (OE-004 §6.11). Backup devices, linked servers and server DDL triggers
+offer Refresh only until scripting support is added for those object types.
 
 ## 4. Layout
 The source shows the top of this hierarchy in screenshots (server node; Databases with System
@@ -84,7 +86,7 @@ Columns, Keys, Constraints, Triggers, Indexes, Statistics. Node text formats and
 │  └─ 📁 Triggers                                             (server DDL triggers, list only)
 ├─ 📁 Management
 │  ├─ 📁 Extended Events ▸ 📁 Sessions ▸ ● <session>          (list only; start/stop in P2-014)
-│  └─ 📁 Error Logs ▸ 📄 Current / Archive #n                 (should; opens log text in a read-only tab)
+│  └─ 📁 Error Logs ▸ 📄 Current / Archive #n                 (should; read-only viewer in O-23)
 ├─ ⏱ SQL Server Agent                                         (P2-013)
 └─ 📁 XEvent Profiler                                         (P2-014)
 ```
@@ -188,8 +190,8 @@ names. Filters (OE-005) add predicates to the `WHERE` clause.
 | Backup Devices | `sys.backup_devices` |
 | Linked Servers | `sys.servers WHERE is_linked = 1` |
 | Server Triggers | `sys.server_triggers` |
-| Extended Events Sessions | `sys.server_event_sessions` left-joined to `sys.dm_xe_sessions` for running state |
-| Error Logs | `EXEC sys.xp_enumerrorlogs` |
+| Extended Events Sessions | `sys.server_event_sessions` left-joined to `sys.dm_xe_sessions` for running state when the login has permission to read the DMV. With catalog access alone, list the visible sessions without a state badge. |
+| Error Logs | `EXEC master.sys.xp_enumerrorlogs`; show the current log first and then archives in numeric order. |
 
 ## 10. Linux adaptation
 None beyond OE-001 §10.

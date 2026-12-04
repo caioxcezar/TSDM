@@ -161,7 +161,13 @@ public enum ObjectExplorerFolderKind
     Roles,
     DatabaseRoles,
     ApplicationRoles,
-    Schemas
+    Schemas,
+    BackupDevices,
+    LinkedServers,
+    ServerTriggers,
+    ExtendedEvents,
+    EventSessions,
+    ErrorLogs
 }
 
 /// <summary>One node in the Object Explorer tree (OE-001, OE-002).</summary>

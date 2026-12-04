@@ -763,6 +763,79 @@ public class ObjectExplorerSessionTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task OE002_11_ServerCatalogLoadsSupportedObjectsAndLogs(int port)
+    {
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(TestContext.Current.CancellationToken);
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var device = $"tsdm_device_{suffix}";
+        var trigger = $"tsdm_trigger_{suffix}";
+        var eventSession = $"tsdm_xe_{suffix}";
+
+        try
+        {
+            await ExecuteOkAsync(query, $"EXEC master.sys.sp_addumpdevice 'disk', '{device}', '/var/opt/mssql/data/{device}.bak';");
+            await ExecuteOkAsync(query, $"CREATE TRIGGER [{trigger}] ON ALL SERVER FOR CREATE_DATABASE AS RETURN;");
+            await ExecuteOkAsync(query, $"DISABLE TRIGGER [{trigger}] ON ALL SERVER;");
+            await ExecuteOkAsync(query, $"CREATE EVENT SESSION [{eventSession}] ON SERVER ADD EVENT sqlserver.error_reported;");
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var serverObjects = root.Children[2];
+            await model.ExpandNodeAsync(serverObjects);
+            Assert.Equal(["Backup Devices", "Linked Servers", "Triggers"], serverObjects.Children.Select(node => node.Text));
+
+            await model.ExpandNodeAsync(serverObjects.Children[0]);
+            Assert.Contains(serverObjects.Children[0].Children,
+                node => node.Text == device && node.Kind == ObjectExplorerNodeKind.BackupDevice);
+            await model.ExpandNodeAsync(serverObjects.Children[1]);
+            Assert.True(serverObjects.Children[1].HasCompletedLoad);
+            Assert.All(serverObjects.Children[1].Children, node =>
+            {
+                Assert.Equal(ObjectExplorerNodeKind.LinkedServer, node.Kind);
+                Assert.NotEqual(0, node.ObjectId);
+            });
+            await model.ExpandNodeAsync(serverObjects.Children[2]);
+            Assert.Contains(serverObjects.Children[2].Children,
+                node => node.Text == trigger && node.Kind == ObjectExplorerNodeKind.DisabledTrigger);
+
+            var management = root.Children[3];
+            await model.ExpandNodeAsync(management);
+            Assert.Equal(["Extended Events", "Error Logs"], management.Children.Select(node => node.Text));
+            var extendedEvents = management.Children[0];
+            await model.ExpandNodeAsync(extendedEvents);
+            var sessions = Assert.Single(extendedEvents.Children);
+            Assert.Equal("Sessions", sessions.Text);
+            await model.ExpandNodeAsync(sessions);
+            Assert.Contains(sessions.Children, node => node.Text == eventSession && node.Kind == ObjectExplorerNodeKind.StoppedEventSession);
+
+            await ExecuteOkAsync(query, $"ALTER EVENT SESSION [{eventSession}] ON SERVER STATE = START;");
+            await model.RefreshNodeAsync(sessions);
+            Assert.Contains(sessions.Children, node => node.Text == eventSession && node.Kind == ObjectExplorerNodeKind.RunningEventSession);
+
+            var logs = management.Children[1];
+            await model.ExpandNodeAsync(logs);
+            Assert.NotEmpty(logs.Children);
+            Assert.Equal("Current", logs.Children[0].Text);
+            Assert.All(logs.Children, node => Assert.Equal(ObjectExplorerNodeKind.ErrorLog, node.Kind));
+        }
+        finally
+        {
+            await query.ExecuteAsync($"""
+                IF EXISTS (SELECT 1 FROM sys.server_event_sessions WHERE name = N'{eventSession}')
+                    DROP EVENT SESSION [{eventSession}] ON SERVER;
+                IF EXISTS (SELECT 1 FROM sys.server_triggers WHERE name = N'{trigger}')
+                    DROP TRIGGER [{trigger}] ON ALL SERVER;
+                IF EXISTS (SELECT 1 FROM sys.backup_devices WHERE name = N'{device}')
+                    EXEC master.sys.sp_dropdevice '{device}';
+                """, _ => { }, CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task OE002_2_ServerSecurityLoadsLoginsServerRolesAndCredentialsFromSqlServer(int port)
     {
         await using var session = await Open(port);

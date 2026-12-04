@@ -665,6 +665,9 @@ public sealed class DeleteObjectModel : INotifyPropertyChanged
                 return SchemaScoped(DeleteObjectKind.UserDefinedType, "DeleteObjectTypeType", "User-Defined Type");
 
             case ObjectExplorerNodeKind.Trigger or ObjectExplorerNodeKind.DisabledTrigger:
+                if (node.Parent?.FolderKind == ObjectExplorerFolderKind.ServerTriggers)
+                    return null;
+
                 if (node.Parent?.FolderKind == ObjectExplorerFolderKind.DatabaseTriggers)
                 {
                     return new DeleteObjectTarget(
@@ -764,6 +767,9 @@ public sealed class DeleteObjectModel : INotifyPropertyChanged
                     SourceNode: node);
 
             case ObjectExplorerNodeKind.RunningEventSession or ObjectExplorerNodeKind.StoppedEventSession:
+                if (node.Parent?.FolderKind == ObjectExplorerFolderKind.EventSessions)
+                    return null;
+
                 return new DeleteObjectTarget(
                     Name: objectName,
                     Kind: DeleteObjectKind.XEventSession,

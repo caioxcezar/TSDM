@@ -1628,6 +1628,105 @@ public class ObjectExplorerTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task OE002_11_ServerCatalogShowsOnlySupportedFolders()
+    {
+        var session = new ControlledServerSession(new ConnectionProfile("srv01", "sa"), "16.0.4135");
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var language = ((DesktopApp)Application.Current!).Language;
+            var (root, _) = window.Explorer.ConnectServer(session, key => language[key], language["ObjectExplorerServerNode"]);
+            Update(window);
+            var tree = FindTree(window);
+            var serverObjects = root.Children[2];
+            var management = root.Children[3];
+            Assert.True(serverObjects.ShowExpander);
+            Assert.True(management.ShowExpander);
+            Assert.Empty(session.Requests);
+
+            await ExpandAsync(serverObjects, ObjectExplorerServerCatalog.CreateServerObjectsFolders());
+            Assert.Equal(["Backup Devices", "Linked Servers", "Triggers"], serverObjects.Children.Select(node => node.Text));
+
+            await ExpandAsync(management, ObjectExplorerServerCatalog.CreateManagementFolders());
+            Assert.Equal(["Extended Events", "Error Logs"], management.Children.Select(node => node.Text));
+
+            var extendedEvents = management.Children[0];
+            await ExpandAsync(extendedEvents, ObjectExplorerServerCatalog.CreateExtendedEventsFolders());
+            var sessions = Assert.Single(extendedEvents.Children);
+            Assert.Equal("Sessions", sessions.Text);
+            await ExpandAsync(sessions,
+            [
+                ObjectExplorerServerCatalog.CreateObject("system_health", ObjectExplorerNodeKind.RunningEventSession),
+                ObjectExplorerServerCatalog.CreateObject("TSDM diagnostics", ObjectExplorerNodeKind.StoppedEventSession)
+            ]);
+
+            var errorLogs = management.Children[1];
+            await ExpandAsync(errorLogs, ObjectExplorerServerCatalog.CreateErrorLogNodes([10, 0, 2]));
+            Assert.Equal(["Current", "Archive #2", "Archive #10"], errorLogs.Children.Select(node => node.Text));
+            Update(window);
+            Assert.Equal("xesession.running", sessions.Children[0].IconKey);
+            Assert.NotNull(FindTreeItem(tree, sessions.Children[0]));
+            Assert.NotNull(FindTreeItem(tree, errorLogs.Children[0]));
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                Directory.CreateDirectory(captureDir);
+                window.Width = 960;
+                window.Height = 680;
+                var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+                if (host.Factory?.FindDockable(host.Layout!, item => item.Id == "explorerDock") is ToolDock explorerDock)
+                    explorerDock.Proportion = 0.50;
+                foreach (var (variant, fileName) in new[]
+                         {
+                             (ThemeVariant.Light, "O-11-light.png"),
+                             (ThemeVariant.Dark, "O-11-dark.png")
+                         })
+                {
+                    window.RequestedThemeVariant = variant;
+                    Update(window);
+                    Update(window);
+                    using var bitmap = new RenderTargetBitmap(new PixelSize(960, 680), new Vector(96, 96));
+                    bitmap.Render(window);
+                    bitmap.Save(Path.Combine(captureDir, fileName), new PngBitmapEncoderOptions());
+                }
+            }
+
+            var serverTriggers = serverObjects.Children[2];
+            await ExpandAsync(serverTriggers,
+            [
+                ObjectExplorerServerCatalog.CreateObject("server_trigger", ObjectExplorerNodeKind.Trigger),
+                ObjectExplorerServerCatalog.CreateObject("disabled_server_trigger", ObjectExplorerNodeKind.DisabledTrigger)
+            ]);
+            var deleteCommand = window.Commands["DeleteObject"];
+            Assert.Equal(2, serverTriggers.Children.Count);
+            Assert.Equal(2, sessions.Children.Count);
+            foreach (var listOnlyNode in serverTriggers.Children.Concat(sessions.Children))
+            {
+                window.Explorer.SelectedNode = listOnlyNode;
+                Assert.False(deleteCommand.CanExecute(null));
+                Assert.Null(window.OpenDeleteObjectDialog([listOnlyNode]));
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        async Task ExpandAsync(ObjectExplorerNode node, IReadOnlyList<ObjectExplorerNodeDescriptor> descriptors)
+        {
+            var load = window.Explorer.ExpandNodeAsync(node);
+            var request = session.Requests[^1];
+            Assert.Same(node, request.Node);
+            foreach (var descriptor in descriptors)
+                request.Emit(descriptor);
+            request.Complete();
+            await load;
+        }
+    }
+
     private static Task ConnectViaButton(MainWindow window, Button button, string server, string login, string password) =>
         ConnectViaCommand(window, () => PressButton(window, button), server, login, password);
 
