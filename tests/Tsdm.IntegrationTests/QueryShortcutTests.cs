@@ -26,8 +26,8 @@ public class QueryShortcutTests
         try
         {
             var shortcut = QueryShortcutCatalog.Slots.Single(slot => slot.Shortcut == "Alt+F1");
-            var batch = QueryShortcutCatalog.BuildBatch(QueryShortcutCatalog.GetProcedure(null, shortcut), $"dbo.{table}");
-            Assert.Equal($"sp_help dbo.{table}", batch);
+            var batch = QueryShortcutCatalog.BuildBatch(QueryShortcutCatalog.GetProcedure(null, shortcut), table);
+            Assert.Equal($"sp_help {table}", batch);
 
             var events = new List<BatchEvent>();
             var result = await session.ExecuteAsync(batch, events.Add, ct);
