@@ -503,7 +503,7 @@ public class OptionsDocumentTests
         try
         {
             for (var i = 1; i <= 5; i++)
-                window.RecentFiles.Add($"/tmp/query{i}.sql");
+                RecentFileHistory.Record(settings, $"/tmp/query{i}.sql");
             Update(window);
 
             var menu = window.GetVisualDescendants().OfType<ShellMenu>().Single();

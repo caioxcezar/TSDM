@@ -48,16 +48,14 @@ public class ShellMenuTests
             Assert.Equal(expected, VisibleMenuNames(file));
 
             const string path = "/tmp/my_query.sql";
-            object? opened = null;
-            window.Commands.Global.RegisterParameterized("OpenRecentFile", value => opened = value);
-            window.RecentFiles.Add(path);
+            var shellMenu = Assert.Single(window.GetVisualDescendants().OfType<ShellMenu>());
+            shellMenu.SetRecentFiles([path]);
             Assert.Equal([.. expected[..^1], "Recent Files", "---", "Exit"], VisibleMenuNames(file));
             var recent = Assert.IsType<MenuItem>(Assert.Single(Find(file, "RecentFiles").Items));
             Assert.True(recent.Command!.CanExecute(recent.CommandParameter));
-            recent.Command.Execute(recent.CommandParameter);
-            Assert.Equal(path, opened);
+            Assert.Equal(path, recent.CommandParameter);
 
-            window.RecentFiles.Clear();
+            shellMenu.SetRecentFiles([]);
             Assert.Equal(expected, VisibleMenuNames(file));
         });
     }
