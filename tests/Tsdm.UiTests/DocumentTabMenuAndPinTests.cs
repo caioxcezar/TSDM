@@ -336,6 +336,58 @@ public class DocumentTabMenuAndPinTests : IDisposable
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public void S15_DockReturnsTheSameDirtyEditorToPrimaryWhenOriginalGroupDisappears()
+    {
+        var window = OpenWindow();
+        Document? document = null;
+        try
+        {
+            const string query = "SELECT CustomerId FROM dbo.Customer;";
+            var mainTab = OpenQuery(window, "");
+            document = OpenQuery(window, query);
+            var view = Assert.IsType<QueryDocumentView>(document.Content);
+            var editor = view.Editor;
+            Assert.True(document.IsModified);
+            var factory = Assert.IsType<ShellDockFactory>(document.Factory);
+            var root = Assert.IsAssignableFrom<IRootDock>(factory.FindRoot(document));
+            var primary = FindPrimaryDock(window);
+            Assert.True(factory.NewVerticalTabGroup(document));
+            var originalGroup = Assert.IsType<DocumentDock>(document.Owner);
+            Assert.NotSame(primary, originalGroup);
+            Assert.Same(mainTab, Assert.Single(primary.VisibleDockables!));
+            Assert.Same(document, Assert.Single(originalGroup.VisibleDockables!));
+
+            var move = Assert.Single(OpenTabMenuItems(window, document), item => item.Name == "MoveToNewWindow");
+            Assert.True(move.Command!.CanExecute(null));
+            move.Command.Execute(null);
+            Update(window);
+
+            Assert.Same(primary, Assert.Single(factory.GetDocumentGroups(root)));
+            var floating = Assert.IsAssignableFrom<Window>(Assert.Single(root.Windows!).Host);
+            Assert.True(floating.IsVisible);
+            var dock = Assert.Single(OpenTabMenuItems(floating, document), item => item.Name == "DockTab");
+            Assert.True(dock.Command!.CanExecute(null));
+            dock.Command.Execute(null);
+            Update(window);
+
+            Assert.False(floating.IsVisible);
+            Assert.Empty(root.Windows!);
+            Assert.Same(primary, document.Owner);
+            Assert.Same(document, primary.ActiveDockable);
+            var restoredView = Assert.IsType<QueryDocumentView>(document.Content);
+            Assert.Contains(restoredView, window.GetVisualDescendants());
+            Assert.Same(editor, restoredView.Editor);
+            Assert.Equal(query, editor.Text);
+            Assert.True(document.IsModified);
+        }
+        finally
+        {
+            document?.IsModified = false;
+            window.Close();
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
