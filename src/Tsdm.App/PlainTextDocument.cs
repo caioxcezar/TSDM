@@ -31,6 +31,9 @@ internal sealed class PlainTextDocument(Window owner, Localizer language, Docume
 
     internal Action<string>? FileSaved { get; set; }
 
+    /// <summary>DLG-010 Environment ▸ Documents preferences, read at each open and save.</summary>
+    internal Func<DocumentFileOptions> DocumentOptions { get; set; } = () => DocumentFileOptions.FromSettings(settings);
+
     internal bool IsSaving { get; private set; }
     internal TextFileFormat FileFormat => _format;
     internal string? FilePath => _filePath;
@@ -59,14 +62,21 @@ internal sealed class PlainTextDocument(Window owner, Localizer language, Docume
         commands.Register("Windows1252", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Windows1252 }));
     }
 
-    internal void LoadFile(IStorageFile file, DecodedTextFile decoded)
+    /// <summary>Loads an opened file. <paramref name="normalizeLineEndings"/> converts mixed line endings
+    /// and leaves the document modified (DLG-010 Environment ▸ Documents).</summary>
+    internal void LoadFile(IStorageFile file, DecodedTextFile decoded, LineEndingStyle? normalizeLineEndings = null)
     {
         _file = file;
         _filePath = file.TryGetLocalPath();
-        _format = decoded.Format;
-        _savedFormat = _format;
-        editor.Text = decoded.Text;
-        _savedText = editor.Text;
+        _savedFormat = decoded.Format;
+        _savedText = decoded.Text;
+        _format = normalizeLineEndings is { } style
+            ? new TextFileFormat(decoded.Format.Encoding, style)
+            : decoded.Format;
+        editor.Text = normalizeLineEndings is not null ? TextFileCodec.NormalizeLineEndings(decoded.Text, _format.LineEnding) : decoded.Text;
+        if (normalizeLineEndings is null)
+            _savedText = editor.Text;
+        editor.IsReadOnly = DocumentOptions().ShouldOpenReadOnly(_filePath);
         editor.ChangeBar.Reset();
         editor.Document.UndoStack.ClearAll();
         _fileWatcher.Watch(_filePath);
@@ -142,6 +152,17 @@ internal sealed class PlainTextDocument(Window owner, Localizer language, Docume
         try
         {
             var file = _file;
+            if (!saveAs && file != null)
+            {
+                switch (await DocumentSaveGuard.CheckReadOnlyAsync(owner, language, _filePath))
+                {
+                    case ReadOnlySaveOutcome.Cancel:
+                        return false;
+                    case ReadOnlySaveOutcome.SaveAs:
+                        saveAs = true;
+                        break;
+                }
+            }
             if (saveAs || file == null)
             {
                 file = await PickFile(new FilePickerSaveOptions
@@ -160,12 +181,16 @@ internal sealed class PlainTextDocument(Window owner, Localizer language, Docume
             }
 
             var text = editor.Text;
-            var preserveLineEndings = _format.HasMixedLineEndings
+            if (await DocumentSaveGuard.ResolveFormatAsync(owner, language, DocumentOptions(), _format, text,
+                    file.TryGetLocalPath() ?? file.Name) is not { } format)
+                return false;
+            var preserveLineEndings = format.HasMixedLineEndings
                 && string.Equals(text, _savedText, StringComparison.Ordinal);
             _fileWatcher.BeginSelfWrite();
             selfWriteStarted = true;
             await using (var stream = await file.OpenWriteAsync())
-                await TextFileCodec.WriteAsync(stream, text, _format, preserveLineEndings);
+                await TextFileCodec.WriteAsync(stream, text, format, preserveLineEndings);
+            _format = format with { HasMixedLineEndings = preserveLineEndings };
 
             _file = file;
             _filePath = file.TryGetLocalPath();
