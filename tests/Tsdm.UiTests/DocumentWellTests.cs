@@ -124,8 +124,12 @@ public class DocumentWellTests
         finally { window.Close(); }
     }
 
-    [AvaloniaFact]
-    public void SH006_11_NavigatorFromNativeFloatingEditorActivatesTheChosenMainTab()
+    [AvaloniaTheory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task SH006_11_NavigatorFromNativeFloatingEditorActivatesTheChosenMainTab(
+        bool deferred, bool releaseBeforeTimeout)
     {
         var prior = DockSettings.UseManagedWindows;
         DockSettings.UseManagedWindows = false;
@@ -134,7 +138,7 @@ public class DocumentWellTests
         try
         {
             var dock = FindDock(window);
-            OpenQuery(window, dock);
+            var first = OpenQuery(window, dock);
             var next = OpenQuery(window, dock);
             var current = OpenQuery(window, dock);
             var floatingDocument = OpenQuery(window, dock);
@@ -147,16 +151,43 @@ public class DocumentWellTests
             Assert.IsType<QueryDocumentView>(floatingDocument.Content).Editor.TextArea.Focus();
             Update(floating);
 
-            PressNavigator(floating, backwards: true);
-            PressNavigator(floating, backwards: true);
+            if (deferred)
+            {
+                Assert.True(window.KeyMap.Assign("DocumentNavigatorBackward", KeyChord.Parse("Ctrl+F12")));
+                Assert.True(window.KeyMap.Assign("NewQuery", KeyChord.Parse("Ctrl+F12, N")));
+                var fallbackCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                window.KeyEngine.StatusChanged += (_, status) =>
+                {
+                    if (status.Kind == KeyBindingStatusKind.Ready)
+                        fallbackCompleted.TrySetResult();
+                };
+
+                floating.KeyPress(Key.F12, RawInputModifiers.Control, PhysicalKey.F12, null);
+                Assert.True(window.KeyEngine.IsWaitingForChord);
+                Assert.Empty(floating.GetVisualDescendants().OfType<DocumentNavigator>());
+                if (releaseBeforeTimeout)
+                    floating.KeyRelease(Key.LeftCtrl, RawInputModifiers.None, PhysicalKey.ControlLeft, null);
+
+                await fallbackCompleted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Update(floating);
+            }
+            else
+            {
+                PressNavigator(floating, backwards: true);
+                PressNavigator(floating, backwards: true);
+            }
             var navigator = Assert.Single(floating.GetVisualDescendants().OfType<DocumentNavigator>());
-            Assert.Same(next, navigator.SelectedDocument);
+            var chosen = deferred ? first : next;
+            Assert.Same(chosen, navigator.SelectedDocument);
             Assert.Same(current, dock.ActiveDockable);
 
-            floating.KeyRelease(Key.LeftCtrl, RawInputModifiers.None, PhysicalKey.ControlLeft, null);
+            if (releaseBeforeTimeout)
+                floating.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            else
+                floating.KeyRelease(Key.LeftCtrl, RawInputModifiers.None, PhysicalKey.ControlLeft, null);
             Update(window);
             Assert.False(navigator.IsVisible);
-            Assert.Same(next, dock.ActiveDockable);
+            Assert.Same(chosen, dock.ActiveDockable);
         }
         finally
         {

@@ -244,11 +244,8 @@ public sealed class MainWindow : Window
         Control? focusedControl = null;
         var isNavigatingHistory = false;
         var chordFallbackTimer = new DispatcherTimer();
-        chordFallbackTimer.Tick += (_, _) =>
-        {
-            chordFallbackTimer.Stop();
-            KeyEngine.CompletePendingFallback();
-        };
+        Window? fallbackWindow = null;
+        var fallbackUsesControl = false;
 
         DirectoryInfo? ephemeralSettingsDirectory = null;
         var optionsSettings = settings ?? app?.Settings;
@@ -344,6 +341,21 @@ public sealed class MainWindow : Window
         // Full screen applies to the window the shortcut came from: the main window or a floating
         // document host. Menu and toolbar invocations target the main window.
         Window? shortcutWindow = null;
+        chordFallbackTimer.Tick += (_, _) =>
+        {
+            shortcutWindow = fallbackWindow;
+            shortcutUsesControl = fallbackUsesControl;
+            StopChordFallback();
+            try
+            {
+                KeyEngine.CompletePendingFallback();
+            }
+            finally
+            {
+                shortcutWindow = null;
+                shortcutUsesControl = false;
+            }
+        };
         Commands.Global.Register("FullScreen", () => FullScreenToggle.Toggle(shortcutWindow ?? this));
         Commands.Global.Register("CloseIdleConnections", SqlConnections.ClearIdlePools);
         Commands.Global.Register("About", async () => await new AboutDialog(language).ShowDialog(this));
@@ -2142,9 +2154,30 @@ public sealed class MainWindow : Window
             }
         }
 
-        void CancelPendingChord()
+        void TrackFallbackControlRelease(object? sender, KeyEventArgs e)
+        {
+            if (e.Key is Key.LeftCtrl or Key.RightCtrl)
+                fallbackUsesControl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        }
+
+        void CancelChordOnWindowExit(object? sender, EventArgs e) => CancelPendingChord();
+
+        void StopChordFallback()
         {
             chordFallbackTimer.Stop();
+            if (fallbackWindow is { } window)
+            {
+                window.RemoveHandler(KeyUpEvent, TrackFallbackControlRelease);
+                window.Deactivated -= CancelChordOnWindowExit;
+                window.Closed -= CancelChordOnWindowExit;
+            }
+            fallbackWindow = null;
+            fallbackUsesControl = false;
+        }
+
+        void CancelPendingChord()
+        {
+            StopChordFallback();
             _suppressNextTextInput = false;
             _suppressedTextSymbol = null;
             KeyEngine.CancelPendingChord();
@@ -2220,9 +2253,11 @@ public sealed class MainWindow : Window
 
             var scopes = ResolveActiveKeyScopes(target);
             var wasWaiting = KeyEngine.IsWaitingForChord;
-            chordFallbackTimer.Stop();
-            shortcutWindow = target == null ? null : TopLevel.GetTopLevel(target) as Window;
-            shortcutUsesControl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+            StopChordFallback();
+            var sourceWindow = (target == null ? null : TopLevel.GetTopLevel(target) as Window) ?? this;
+            var usesControl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+            shortcutWindow = sourceWindow;
+            shortcutUsesControl = usesControl;
             KeyBindingResult result;
             try
             {
@@ -2235,6 +2270,11 @@ public sealed class MainWindow : Window
             }
             if (result.FallbackDelay is { } delay)
             {
+                fallbackWindow = sourceWindow;
+                fallbackUsesControl = usesControl;
+                sourceWindow.AddHandler(KeyUpEvent, TrackFallbackControlRelease, RoutingStrategies.Tunnel, handledEventsToo: true);
+                sourceWindow.Deactivated += CancelChordOnWindowExit;
+                sourceWindow.Closed += CancelChordOnWindowExit;
                 chordFallbackTimer.Interval = delay;
                 chordFallbackTimer.Start();
             }
