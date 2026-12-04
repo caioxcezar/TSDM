@@ -696,6 +696,14 @@ public sealed class MainWindow : Window
                 },
                 parameter => ResolveTabGroupTarget(parameter) is { } target &&
                     factory.GetTabGroupCapabilities(target).CanMoveToPreviousTabGroup);
+            Commands.Global.RegisterParameterized("RenameTab",
+                parameter =>
+                {
+                    if (ResolveTabGroupTarget(parameter) is { } target)
+                        _ = RenameDocumentTabAsync(target);
+                },
+                parameter => ResolveTabGroupTarget(parameter) is { } target &&
+                    target.GetValue(QueryDocument.StateProperty) is { CanRename: true });
             Commands.Global.RegisterParameterized("PinTab",
                 parameter =>
                 {
@@ -1947,6 +1955,22 @@ public sealed class MainWindow : Window
             doc.GetValue(QueryDocument.StateProperty)?.FileName
             ?? doc.GetValue(PlainTextDocument.StateProperty)?.FileName
             ?? doc.Title;
+
+        async Task RenameDocumentTabAsync(Document doc)
+        {
+            if (doc.GetValue(QueryDocument.StateProperty) is not { CanRename: true } query)
+                return;
+
+            var dialogOwner = factory.FindRoot(doc)?.Window?.Host as Window;
+            if (dialogOwner is not { IsVisible: true })
+                dialogOwner = this;
+
+            if (await query.RenameTabAsync(dialogOwner))
+            {
+                menuBar.SyncWindowDocuments();
+                Commands.Refresh();
+            }
+        }
 
         async Task CopyDocumentFullPathAsync(Document doc)
         {
