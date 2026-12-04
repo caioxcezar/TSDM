@@ -1,5 +1,6 @@
 using Microsoft.SqlServer.Management.Sdk.Sfc;
 using Microsoft.SqlServer.Management.Smo;
+using Microsoft.SqlServer.Management.XEvent;
 using Tsdm.Core;
 
 namespace Tsdm.Scripting;
@@ -131,12 +132,15 @@ public static class SmoScripter
 
         EnsureActionSupported(target.Family, action);
 
-        var (urn, isEncrypted) = ResolveTarget(server, target);
-        if (isEncrypted && RequiresModuleDefinition(action))
-            throw SmoScriptingException.Encrypted(target.Family, target.DisplayName);
-
         try
         {
+            if (target.Family == SmoObjectFamily.Session)
+                return ScriptEventSession(server, target, settings, action);
+
+            var (urn, isEncrypted) = ResolveTarget(server, target);
+            if (isEncrypted && RequiresModuleDefinition(action))
+                throw SmoScriptingException.Encrypted(target.Family, target.DisplayName);
+
             return Script(server, [urn], settings, action, forModify);
         }
         catch (Exception ex) when (ex is not SmoScriptingException and not ArgumentException and not NotSupportedException)
@@ -715,10 +719,7 @@ public static class SmoScripter
                 }
             case SmoObjectFamily.Trigger:
                 {
-                    ArgumentException.ThrowIfNullOrWhiteSpace(target.ParentSchemaName);
-                    ArgumentException.ThrowIfNullOrWhiteSpace(target.ParentObjectName);
-                    var table = database.Tables[target.ParentObjectName, target.ParentSchemaName];
-                    var trigger = table?.Triggers[target.ObjectName]
+                    var trigger = ResolveTabularParent(database, target).Triggers[target.ObjectName]
                         ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
                     return (trigger.Urn, trigger.IsEncrypted);
                 }
@@ -746,11 +747,141 @@ public static class SmoScripter
                         ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
                     return (schema.Urn, false);
                 }
+            case SmoObjectFamily.Index:
+            case SmoObjectFamily.Key:
+            case SmoObjectFamily.Constraint:
+            case SmoObjectFamily.Statistics:
+                return (ResolveTabularChild(database, target).Urn, false);
+            case SmoObjectFamily.Synonym:
+            case SmoObjectFamily.Sequence:
+            case SmoObjectFamily.Type:
+                return (ResolveSchemaObject(database, target).Urn, false);
             default:
                 throw new NotSupportedException(Localizer.CoreText(
                     "ScriptErrorActionNotSupported",
                     "ScriptObject",
                     SmoObjectFamilyMetadata.GetDisplayTypeName(target.Family)));
+        }
+    }
+
+    private static TableViewBase ResolveTabularParent(Database database, SmoObjectTarget target)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.ParentSchemaName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.ParentObjectName);
+
+        return (TableViewBase?)database.Tables[target.ParentObjectName, target.ParentSchemaName]
+            ?? database.Views[target.ParentObjectName, target.ParentSchemaName]
+            ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+    }
+
+    private static SqlSmoObject ResolveTabularChild(Database database, SmoObjectTarget target)
+    {
+        var parent = ResolveTabularParent(database, target);
+        string name = target.ObjectName;
+        SqlSmoObject? child = target.Family switch
+        {
+            SmoObjectFamily.Index => parent.Indexes[name],
+            SmoObjectFamily.Key when parent is Table table =>
+                (SqlSmoObject?)table.ForeignKeys[name] ??
+                (table.Indexes[name] is { IndexKeyType: IndexKeyType.DriPrimaryKey } primaryKey ? primaryKey : null),
+            SmoObjectFamily.Constraint when parent is Table table =>
+                (SqlSmoObject?)table.Checks[name] ??
+                (table.Indexes[name] is { IndexKeyType: IndexKeyType.DriUniqueKey } uniqueKey ? (SqlSmoObject)uniqueKey : null) ??
+                table.Columns.Cast<Column>().Select(column => column.DefaultConstraint)
+                    .FirstOrDefault(constraint => constraint != null
+                        && database.GetStringComparer().Compare(constraint.Name, name) == 0),
+            SmoObjectFamily.Statistics => parent.Statistics[name],
+            _ => null
+        };
+
+        // SMO deliberately omits index and optimizer statistics from standalone scripts.
+        if (child is Statistic { IsFromIndexCreation: true } or Statistic { IsAutoCreated: true })
+        {
+            throw new SmoScriptingException(
+                SmoObjectFamilyMetadata.GetDisplayTypeName(target.Family),
+                target.DisplayName,
+                Localizer.CoreText("ScriptErrorAutomaticStatistic"));
+        }
+
+        return child ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+    }
+
+    private static SqlSmoObject ResolveSchemaObject(Database database, SmoObjectTarget target)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.SchemaName);
+        string name = target.ObjectName;
+        string schema = target.SchemaName;
+        SqlSmoObject? value = target.Family switch
+        {
+            SmoObjectFamily.Synonym => database.Synonyms[name, schema],
+            SmoObjectFamily.Sequence => database.Sequences[name, schema],
+            SmoObjectFamily.Type =>
+                (SqlSmoObject?)database.UserDefinedDataTypes[name, schema] ??
+                (SqlSmoObject?)database.UserDefinedTableTypes[name, schema] ??
+                database.UserDefinedTypes[name, schema],
+            _ => null
+        };
+
+        return value ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+    }
+
+    private static string ScriptEventSession(
+        Server server,
+        SmoObjectTarget target,
+        ScriptingSettings settings,
+        SmoDdlAction action)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.ObjectName);
+
+        // Server-scoped Extended Events use SMO's separate SFC object model.
+        var store = new XEStore(new SqlStoreConnection(server.ConnectionContext.SqlConnectionObject));
+        var session = store.Sessions[target.ObjectName]
+            ?? throw SmoScriptingException.NotFound(target.Family, target.DisplayName);
+        var batches = new List<string>();
+
+        if (settings.ScriptUseDatabase)
+            batches.Add("USE [master]");
+
+        int firstSessionBatch = batches.Count;
+        if (action is SmoDdlAction.Drop or SmoDdlAction.DropAndCreate)
+            AddBatches(session.ScriptDrop(), "EXISTS");
+        if (action is SmoDdlAction.Create or SmoDdlAction.DropAndCreate)
+            AddBatches(session.ScriptCreate(), "NOT EXISTS");
+
+        if (settings.IncludeHeaders && batches.Count > firstSessionBatch)
+        {
+            // SQL Server supports nested block comments. Keep either delimiter in the name inert.
+            string name = SmoTemplateGenerator.QuoteIdentifier(session.Name)
+                .ReplaceLineEndings(" ")
+                .Replace("/*", "/ *", StringComparison.Ordinal)
+                .Replace("*/", "* /", StringComparison.Ordinal);
+            string header = Localizer.CoreText("ScriptEventSessionHeader", name, DateTime.Now);
+            batches[firstSessionBatch] = header + "\n" + batches[firstSessionBatch];
+        }
+
+        if (settings.IncludeScriptingParametersHeader && batches.Count > firstSessionBatch)
+        {
+            string header = Localizer.CoreText(
+                "ScriptEventSessionParametersHeader", settings.ScriptUseDatabase,
+                settings.CheckObjectExistence, settings.DelimitStatements, settings.IncludeHeaders);
+            batches[firstSessionBatch] = header + "\n" + batches[firstSessionBatch];
+        }
+
+        return ScriptAssembler.Join(batches, settings);
+
+        void AddBatches(ISfcScript script, string existenceCheck)
+        {
+            var statements = ((SfcTSqlScript)script).GetScript().Cast<string>();
+            if (settings.CheckObjectExistence)
+            {
+                string name = session.Name.Replace("'", "''", StringComparison.Ordinal);
+                string condition = $"IF {existenceCheck} (SELECT 1 FROM sys.server_event_sessions WHERE name = N'{name}')";
+                batches.Add(condition + "\nBEGIN\n" + string.Join("\n", statements) + "\nEND");
+            }
+            else
+            {
+                batches.AddRange(statements);
+            }
         }
     }
 
