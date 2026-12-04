@@ -150,10 +150,16 @@ public class RemainingObjectScriptingReplayTests
             var settings = ScriptingSettings.Default with { CheckObjectExistence = true };
             string script = ObjectExplorerScriptRunner.Generate(server, request, ScriptAsAction.DropAndCreate, settings);
             Assert.StartsWith("USE [master]\nGO\n", script, StringComparison.Ordinal);
+            Assert.Contains($"/****** Object:  Extended Events Session [{name}]    Script Date:", script, StringComparison.Ordinal);
             Assert.True(script.IndexOf("DROP EVENT SESSION", StringComparison.Ordinal) <
                 script.IndexOf("CREATE EVENT SESSION", StringComparison.Ordinal));
             await ReplayAsync(sql, script, cancellation);
+            Assert.Equal(expected, await SnapshotAsync(sql, snapshot, cancellation));
 
+            string withoutHeader = ObjectExplorerScriptRunner.Generate(
+                server, request, ScriptAsAction.DropAndCreate, settings with { IncludeHeaders = false });
+            Assert.DoesNotContain("/****** Object:", withoutHeader, StringComparison.Ordinal);
+            await ReplayAsync(sql, withoutHeader, cancellation);
             Assert.Equal(expected, await SnapshotAsync(sql, snapshot, cancellation));
         }
         finally

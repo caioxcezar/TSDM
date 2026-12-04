@@ -98,6 +98,10 @@
     <value>Script failed for {0} '{1}'. {2}</value>
     <comment>Scripting error message with reason (OE-006). {0} is the object type name, {1} is the object name, and {2} is the failure reason.</comment>
   </data>
+  <data name="ScriptEventSessionHeader" xml:space="preserve">
+    <value>/****** Object:  Extended Events Session {0}    Script Date: {1:G} ******/</value>
+    <comment>SQL block comment before generated Extended Events session statements (OE-006). Preserve the SQL comment delimiters. {0} is the session name and {1} is the script date and time.</comment>
+  </data>
   <data name="ScriptErrorAutomaticStatistic" xml:space="preserve">
     <value>Statistics created by an index or by the query optimizer cannot be scripted separately.</value>
     <comment>Scripting failure reason when the selected statistic was created by an index or automatically by the query optimizer (OE-006).</comment>

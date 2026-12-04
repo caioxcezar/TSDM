@@ -842,10 +842,22 @@ public static class SmoScripter
         if (settings.ScriptUseDatabase)
             batches.Add("USE [master]");
 
+        int firstSessionBatch = batches.Count;
         if (action is SmoDdlAction.Drop or SmoDdlAction.DropAndCreate)
             AddBatches(session.ScriptDrop(), "EXISTS");
         if (action is SmoDdlAction.Create or SmoDdlAction.DropAndCreate)
             AddBatches(session.ScriptCreate(), "NOT EXISTS");
+
+        if (settings.IncludeHeaders && batches.Count > firstSessionBatch)
+        {
+            // SQL Server supports nested block comments. Keep either delimiter in the name inert.
+            string name = SmoTemplateGenerator.QuoteIdentifier(session.Name)
+                .ReplaceLineEndings(" ")
+                .Replace("/*", "/ *", StringComparison.Ordinal)
+                .Replace("*/", "* /", StringComparison.Ordinal);
+            string header = Localizer.CoreText("ScriptEventSessionHeader", name, DateTime.Now);
+            batches[firstSessionBatch] = header + "\n" + batches[firstSessionBatch];
+        }
 
         return ScriptAssembler.Join(batches, settings);
 
