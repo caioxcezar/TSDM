@@ -469,6 +469,38 @@ public sealed class SettingsStore
     public static readonly Setting<FallbackFileEncodingOption> EditorFallbackFileEncoding =
         new("textEditor.fileDefaults.fallbackEncoding", FallbackFileEncodingOption.Windows1252);
 
+    /// <summary>DLG-010 Environment ▸ Documents "Detect when file is changed outside the environment" (default on).</summary>
+    public static readonly Setting<bool> DocumentsDetectExternalChanges =
+        new("environment.documents.detectExternalChanges", true);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Reload modified files unless there are unsaved changes" (default on).</summary>
+    public static readonly Setting<bool> DocumentsAutoReloadUnmodified =
+        new("environment.documents.autoReloadUnmodified", true);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Allow editing of read-only files; warn when attempting to save" (default on).</summary>
+    public static readonly Setting<bool> DocumentsAllowEditingReadOnly =
+        new("environment.documents.allowEditingReadOnly", true);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Open file using directory of currently active document" (default on).</summary>
+    public static readonly Setting<bool> DocumentsOpenUsingActiveDirectory =
+        new("environment.documents.openUsingActiveDirectory", true);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Check for consistent line endings on load" (default on).</summary>
+    public static readonly Setting<bool> DocumentsCheckLineEndings =
+        new("environment.documents.checkLineEndings", true);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Save documents as Unicode when data cannot be saved in codepage" (default off).</summary>
+    public static readonly Setting<bool> DocumentsSaveAsUnicodeWhenNeeded =
+        new("environment.documents.saveAsUnicodeWhenNeeded", false);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Save files with a specific encoding" (default off).</summary>
+    public static readonly Setting<bool> DocumentsSaveWithSpecificEncoding =
+        new("environment.documents.saveWithSpecificEncoding", false);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Save encoding" (default Windows-1252; see <see cref="TextEncodingCatalog.ToSettingValue"/>).</summary>
+    public static readonly Setting<string> DocumentsSaveEncoding =
+        new("environment.documents.saveEncoding", "1252");
+
     /// <summary>DLG-010 Object Explorer ▸ General "Group objects by schema" (default off).</summary>
     public static readonly Setting<bool> ObjectExplorerGroupBySchema =
         new("objectExplorer.general.groupBySchema", false);

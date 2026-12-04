@@ -572,6 +572,7 @@ internal sealed class QueryDocumentView : Grid
         {
             Name = "SecondarySqlEditor",
             IsVisible = false,
+            IsReadOnly = Editor.IsReadOnly,
             Document = Editor.Document,
             EngineMajorVersion = Editor.EngineMajorVersion,
             BatchSeparator = Editor.BatchSeparator,

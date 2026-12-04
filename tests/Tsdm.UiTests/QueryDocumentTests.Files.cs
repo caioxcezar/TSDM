@@ -710,7 +710,10 @@ public partial class QueryDocumentTests
         await File.WriteAllTextAsync(secondPath, "SELECT 2;\n");
 
         var nextPath = firstPath;
-        var window = new MainWindow
+        // DLG-010 Environment ▸ Documents: with silent reload of unmodified files off, every change prompts.
+        var settings = new SettingsStore(new AppPaths(tempDir.FullName, tempDir.FullName, tempDir.FullName, tempDir.FullName), _ => { });
+        settings.Set(SettingsStore.DocumentsAutoReloadUnmodified, false);
+        var window = new MainWindow(settings: settings)
         {
             ServerConnection = _ => Task.FromResult<IQuerySession>(new FakeQuerySession())
         };

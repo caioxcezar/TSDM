@@ -1037,7 +1037,7 @@ public sealed class MainWindow : Window
         }
 
         QueryDocument OpenQuery(IQuerySession? session, IStorageFile? file = null, DecodedTextFile? decoded = null,
-            string? initialText = null)
+            string? initialText = null, LineEndingStyle? normalizeLineEndings = null)
         {
             var number = file == null ? ++queryNumber : 0;
             var view = new QueryDocumentView(language, optionsSettings);
@@ -1076,7 +1076,7 @@ public sealed class MainWindow : Window
             queryDoc.Initialize(number, commands, Commands, ConnectQuery);
             if (file != null && decoded != null)
             {
-                queryDoc.LoadFile(file, decoded);
+                queryDoc.LoadFile(file, decoded, normalizeLineEndings);
                 if (query.GetValue(CanonicalPathProperty) is { Length: > 0 } loadedCanonical)
                     query.SetValue(BookmarkDocumentKeyProperty, loadedCanonical);
             }
@@ -1650,6 +1650,18 @@ public sealed class MainWindow : Window
                 ? await StorageProvider.TryGetFolderFromPathAsync(lastFileDirectory)
                 : null;
 
+        // DLG-010 Environment ▸ Documents "Open file using directory of currently active document".
+        async Task<IStorageFolder?> GetOpenFolderAsync()
+        {
+            var active = GetActiveDocument();
+            var activePath = active?.GetValue(QueryDocument.StateProperty)?.FilePath
+                ?? active?.GetValue(PlainTextDocument.StateProperty)?.FilePath;
+            var folder = DocumentFileOptions.FromSettings(optionsSettings).ResolveOpenDirectory(activePath, lastFileDirectory);
+            return !string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder)
+                ? await StorageProvider.TryGetFolderFromPathAsync(folder)
+                : null;
+        }
+
         void RememberFileDirectory(string? filePath)
         {
             if (Path.GetDirectoryName(filePath) is { Length: > 0 } directory)
@@ -1664,7 +1676,7 @@ public sealed class MainWindow : Window
             {
                 Title = language["OpenFileTitle"],
                 AllowMultiple = true,
-                SuggestedStartLocation = await GetInitialFolderAsync(),
+                SuggestedStartLocation = await GetOpenFolderAsync(),
                 FileTypeFilter =
                 [
                     new FilePickerFileType(language["SqlFiles"]) { Patterns = ["*.sql"] },
@@ -1781,15 +1793,17 @@ public sealed class MainWindow : Window
                     Notifications.Add(language["OpenFileTitle"], language.Format("LargeFileWarning", file.Name));
 
                 RememberFileDirectory(localPath);
+                var normalizeLineEndings = await DocumentSaveGuard.AskNormalizeLineEndingsAsync(this, language,
+                    DocumentFileOptions.FromSettings(optionsSettings), decoded.Format, localPath ?? file.Name);
 
                 if (Path.GetExtension(file.Name).Equals(".sql", StringComparison.OrdinalIgnoreCase))
                 {
                     var session = connect != null ? await connect() : await ResolveOpenSqlConnectionAsync(mode);
-                    OpenQuery(session, file, decoded);
+                    OpenQuery(session, file, decoded, normalizeLineEndings: normalizeLineEndings);
                 }
                 else
                 {
-                    OpenTextFile(file, decoded);
+                    OpenTextFile(file, decoded, normalizeLineEndings);
                 }
                 if (!string.IsNullOrWhiteSpace(localPath))
                     UpdateRecentFiles(localPath);
@@ -1839,7 +1853,8 @@ public sealed class MainWindow : Window
                 OpenTextFile();
         }
 
-        void OpenTextFile(IStorageFile? file = null, DecodedTextFile? decoded = null)
+        void OpenTextFile(IStorageFile? file = null, DecodedTextFile? decoded = null,
+            LineEndingStyle? normalizeLineEndings = null)
         {
             if (documents == null)
                 return;
@@ -1862,6 +1877,7 @@ public sealed class MainWindow : Window
             {
                 PickFile = options => (PickSaveFile ?? StorageProvider.SaveFilePickerAsync)(options),
                 GetInitialFolder = GetInitialFolderAsync,
+                DocumentOptions = () => DocumentFileOptions.FromSettings(optionsSettings),
                 FileSaved = path =>
                 {
                     RememberFileDirectory(path);
@@ -1879,7 +1895,7 @@ public sealed class MainWindow : Window
             textDoc.Initialize(number, docCommands, Commands.Refresh);
             if (file != null && decoded != null)
             {
-                textDoc.LoadFile(file, decoded);
+                textDoc.LoadFile(file, decoded, normalizeLineEndings);
                 if (tab.GetValue(CanonicalPathProperty) is { Length: > 0 } loadedCanonical)
                     tab.SetValue(BookmarkDocumentKeyProperty, loadedCanonical);
             }
@@ -2695,13 +2711,25 @@ public sealed class MainWindow : Window
         {
             try
             {
+                // DLG-010 Environment ▸ Documents: detection can be off, and unmodified documents reload silently.
+                var documentOptions = DocumentFileOptions.FromSettings(optionsSettings);
+                if (!documentOptions.DetectExternalChanges)
+                    return;
                 var changed = new List<(string DisplayPath, Func<Task<bool>> Reload, Action Acknowledge)>();
                 foreach (var doc in factory.GetOpenDocuments(layout).ToArray())
                 {
-                    if (doc.GetValue(QueryDocument.StateProperty) is { HasExternalFileChange: true } query)
-                        changed.Add((query.ExternalFileDisplayPath, query.ReloadFromDiskAsync, query.AcknowledgeExternalFileChange));
-                    else if (doc.GetValue(PlainTextDocument.StateProperty) is { HasExternalFileChange: true } textDoc)
-                        changed.Add((textDoc.ExternalFileDisplayPath, textDoc.ReloadFromDiskAsync, textDoc.AcknowledgeExternalFileChange));
+                    (string DisplayPath, Func<Task<bool>> Reload, Action Acknowledge)? item =
+                        doc.GetValue(QueryDocument.StateProperty) is { HasExternalFileChange: true } query
+                            ? (query.ExternalFileDisplayPath, query.ReloadFromDiskAsync, query.AcknowledgeExternalFileChange)
+                        : doc.GetValue(PlainTextDocument.StateProperty) is { HasExternalFileChange: true } textDoc
+                            ? (textDoc.ExternalFileDisplayPath, textDoc.ReloadFromDiskAsync, textDoc.AcknowledgeExternalFileChange)
+                        : null;
+                    if (item is not { } change)
+                        continue;
+                    if (documentOptions.GetExternalChangeHandling(doc is Document { IsModified: true }) == ExternalChangeHandling.Reload)
+                        await change.Reload();
+                    else
+                        changed.Add(change);
                 }
 
                 var yesToAll = false;

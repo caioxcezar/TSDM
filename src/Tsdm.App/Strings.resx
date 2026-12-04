@@ -9309,4 +9309,72 @@
 Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help to show this message.</value>
     <comment>Command-line usage. Keep executable, switch and authentication tokens unchanged.</comment>
   </data>
+  <data name="OptionsSettingDetectExternalChanges" xml:space="preserve">
+    <value>Detect when file is changed outside the environment</value>
+    <comment>Environment &gt; Documents setting label (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingAutoReloadUnmodified" xml:space="preserve">
+    <value>Reload modified files unless there are unsaved changes</value>
+    <comment>Environment &gt; Documents setting label, indented under change detection (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingAllowEditingReadOnly" xml:space="preserve">
+    <value>Allow editing of read-only files; warn when attempting to save</value>
+    <comment>Environment &gt; Documents setting label (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingOpenUsingActiveDirectory" xml:space="preserve">
+    <value>Open file using directory of currently active document</value>
+    <comment>Environment &gt; Documents setting label (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingCheckLineEndings" xml:space="preserve">
+    <value>Check for consistent line endings on load</value>
+    <comment>Environment &gt; Documents setting label (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingSaveAsUnicodeWhenNeeded" xml:space="preserve">
+    <value>Save documents as Unicode when data cannot be saved in codepage</value>
+    <comment>Environment &gt; Documents setting label (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingSaveWithSpecificEncoding" xml:space="preserve">
+    <value>Save files with a specific encoding</value>
+    <comment>Environment &gt; Documents setting label (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingSaveEncoding" xml:space="preserve">
+    <value>Save encoding</value>
+    <comment>Environment &gt; Documents drop-down label, indented under the specific-encoding check box (DLG-010 §5).</comment>
+  </data>
+  <data name="LineEndingsDialogTitle" xml:space="preserve">
+    <value>Inconsistent Line Endings</value>
+    <comment>Title of the prompt shown when a file with mixed line endings is opened (QE-001 §7).</comment>
+  </data>
+  <data name="LineEndingsPrompt" xml:space="preserve">
+    <value>This file mixes different line endings. Do you want to convert them all to one style?</value>
+    <comment>Message of the mixed line endings prompt (QE-001 §7).</comment>
+  </data>
+  <data name="LineEndingsChoiceName" xml:space="preserve">
+    <value>Line endings to use</value>
+    <comment>Accessible name of the line endings drop-down in the mixed line endings prompt.</comment>
+  </data>
+  <data name="ReadOnlySaveTitle" xml:space="preserve">
+    <value>Save of Read-Only File</value>
+    <comment>Title of the warning shown when saving over a read-only file (QE-001 §7).</comment>
+  </data>
+  <data name="ReadOnlySavePrompt" xml:space="preserve">
+    <value>The file is read-only. Save it under a different name, or overwrite it?</value>
+    <comment>Message of the read-only save warning (QE-001 §7).</comment>
+  </data>
+  <data name="ReadOnlySaveAs" xml:space="preserve">
+    <value>Save As...</value>
+    <comment>Read-only save warning button that opens the Save File As chooser.</comment>
+  </data>
+  <data name="ReadOnlySaveOverwrite" xml:space="preserve">
+    <value>Overwrite</value>
+    <comment>Read-only save warning button that makes the file writable and saves it.</comment>
+  </data>
+  <data name="UnicodeSaveTitle" xml:space="preserve">
+    <value>Save as Unicode</value>
+    <comment>Title of the prompt shown when text cannot be saved in the document's encoding (QE-001 §7).</comment>
+  </data>
+  <data name="UnicodeSavePrompt" xml:space="preserve">
+    <value>Some characters cannot be saved in the {0} encoding. Save the file as Unicode (UTF-8 with signature) to keep them? Choose No to save anyway with those characters replaced.</value>
+    <comment>Message of the Unicode save prompt. {0} is the encoding name.</comment>
+  </data>
 </root>

@@ -436,7 +436,7 @@ public static partial class OptionsCatalog
                                     "OptionsSettingTitleCaseMenuBar")
                             ]),
                         new OptionsCategory("environment.autoRecover", "OptionsPageAutoRecover"),
-                        new OptionsCategory("environment.documents", "OptionsPageDocuments"),
+                        BuildDocumentsCategory(),
                         new OptionsCategory(
                             EnvironmentFontsAndColorsId,
                             "OptionsPageFontsAndColors",

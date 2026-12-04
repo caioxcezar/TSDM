@@ -141,9 +141,19 @@ Discard all incoming results, messages and status updates for an execution as so
    and reused on save.
 4. A file already open is activated rather than opened twice.
 5. Files over 10 MB open with a warning that IntelliSense and outlining are off †.
-6. If the file changes on disk while open: on next activation, prompt "This file has been
-   modified outside of the source editor. Do you want to reload it?" Yes / Yes to All / No / No
-   to All †.
+6. If the file changes on disk while open (and DLG-010 "Detect when file is changed outside the
+   environment" is on): on next activation, a document without unsaved changes reloads silently
+   while "Reload modified files unless there are unsaved changes" is on; otherwise prompt "This
+   file has been modified outside of the source editor. Do you want to reload it?" Yes / Yes to
+   All / No / No to All †.
+7. File ▸ Open starts in the active document's folder when "Open file using directory of
+   currently active document" is on (otherwise the last folder used).
+8. When "Check for consistent line endings on load" is on and the file mixes line endings, a
+   prompt **Inconsistent Line Endings** † shows the path, a `Line endings:` drop-down (Windows
+   (CR LF), Macintosh (CR), Unix (LF); preselected to the first ending found) and Yes / No. Yes
+   converts the text and leaves the document modified; No keeps the file as it is.
+9. A read-only file (the user lacks write permission) opens editable while "Allow editing of
+   read-only files; warn when attempting to save" is on, and read-only otherwise.
 
 ### Saving
 1. Ctrl+S on an unsaved document opens **Save File As**: native file chooser, default name = tab
@@ -169,6 +179,13 @@ Discard all incoming results, messages and status updates for an execution as so
 4. Save failure (permissions, disk full): error box with the OS message; the document stays
    modified.
 5. Saving does not touch the connection or the results.
+6. DLG-010 Environment ▸ Documents on save †: saving over a read-only file shows **Save of
+   Read-Only File** with Save As... / Overwrite (adds the owner's write permission) / Cancel.
+   "Save files with a specific encoding" writes every saved file in the chosen `Save encoding`.
+   When the text has characters the target encoding cannot hold, the file is saved as Unicode
+   (UTF-8 with signature) if "Save documents as Unicode when data cannot be saved in codepage" is
+   on; otherwise a **Save as Unicode** prompt offers Yes (Unicode) / No (save anyway, characters
+   replaced) / Cancel.
 
 ### Closing
 1. Unmodified → closes immediately (after the transaction check below).

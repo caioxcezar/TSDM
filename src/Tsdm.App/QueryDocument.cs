@@ -104,6 +104,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     internal Func<Task<IStorageFolder?>> GetInitialFolder { get; set; } =
         () => Task.FromResult<IStorageFolder?>(null);
     internal Action<string>? FileSaved { get; set; }
+
+    /// <summary>DLG-010 Environment ▸ Documents preferences, read at each open and save.</summary>
+    internal Func<DocumentFileOptions> DocumentOptions { get; set; } = () => DocumentFileOptions.FromSettings(settings);
     internal Action<Func<Task>> PostRunCompletion { get; set; } =
         static complete => Dispatcher.UIThread.Post(async () => await complete());
 
@@ -1646,15 +1649,20 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
     /// <summary>Loads an opened file into this query editor, preserving its detected encoding
     /// and line endings (QE-001 §7 Opening files 3).</summary>
-    internal void LoadFile(IStorageFile file, DecodedTextFile decoded)
+    internal void LoadFile(IStorageFile file, DecodedTextFile decoded, LineEndingStyle? normalizeLineEndings = null)
     {
         _file = file;
         _filePath = file.TryGetLocalPath();
         _customName = null;
-        SetFileFormat(decoded.Format);
-        _savedFormat = _format;
-        editor.Text = decoded.Text;
-        _savedText = editor.Text;
+        _savedFormat = decoded.Format;
+        SetFileFormat(normalizeLineEndings is { } style
+            ? new TextFileFormat(decoded.Format.Encoding, style)
+            : decoded.Format);
+        editor.Text = normalizeLineEndings is not null
+            ? TextFileCodec.NormalizeLineEndings(decoded.Text, _format.LineEnding)
+            : decoded.Text;
+        _savedText = normalizeLineEndings is not null ? decoded.Text : editor.Text;
+        editor.IsReadOnly = DocumentOptions().ShouldOpenReadOnly(_filePath);
         editor.ChangeBar.Reset();
         editor.Document.UndoStack.ClearAll();
         _fileWatcher.Watch(_filePath);
@@ -1744,6 +1752,17 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         try
         {
             var file = _file;
+            if (!saveAs && file != null)
+            {
+                switch (await DocumentSaveGuard.CheckReadOnlyAsync(owner, language, _filePath))
+                {
+                    case ReadOnlySaveOutcome.Cancel:
+                        return false;
+                    case ReadOnlySaveOutcome.SaveAs:
+                        saveAs = true;
+                        break;
+                }
+            }
             if (saveAs || file == null)
             {
                 file = await PickFile(new FilePickerSaveOptions
@@ -1763,7 +1782,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             }
 
             var text = editor.Text;
-            var format = _format;
+            var currentFormat = _format;
+            if (await DocumentSaveGuard.ResolveFormatAsync(owner, language, DocumentOptions(), currentFormat, text,
+                    file.TryGetLocalPath() ?? file.Name) is not { } format)
+                return false;
             var preserveLineEndings = format.HasMixedLineEndings
                 && string.Equals(text, _savedText, StringComparison.Ordinal);
             _fileWatcher.BeginSelfWrite();
@@ -1779,7 +1801,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 FileSaved?.Invoke(_filePath);
             _savedText = text;
             _savedFormat = format with { HasMixedLineEndings = preserveLineEndings };
-            if (_format == format)
+            if (_format == currentFormat)
                 SetFileFormat(_savedFormat);
             editor.ChangeBar.MarkSaved();
             UpdateFileMetadata();
