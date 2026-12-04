@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
+using AvaloniaEdit.Indentation;
 using AvaloniaEdit.Rendering;
 using Tsdm.Core;
 
@@ -125,7 +126,7 @@ internal sealed class SqlEditor : TextEditor
     internal void SetUseMarginScrollBar(bool useMarginScrollBar)
     {
         _unwrappedScrollBarVisibility = useMarginScrollBar ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
-        HorizontalScrollBarVisibility = WordWrap
+        HorizontalScrollBarVisibility = (WordWrap || !EditorOptions.ShowHorizontalScrollBar)
             ? ScrollBarVisibility.Disabled
             : _unwrappedScrollBarVisibility;
     }
@@ -213,12 +214,26 @@ internal sealed class SqlEditor : TextEditor
             Options.HighlightCurrentLine = normalized.HighlightCurrentLine;
             Options.ShowSpaces = normalized.ShowWhitespace;
             Options.ShowTabs = normalized.ShowWhitespace;
+            Options.LineHeightFactor = EditorLineSpacing.ToFactor(normalized.LineSpacing);
+            Options.EnableHyperlinks = normalized.SingleClickUrlNavigation;
+            Options.RequireControlModifierForHyperlinkClick = false;
+            TextArea.IndentationStrategy = normalized.Indenting switch
+            {
+                EditorIndentingOption.None => null,
+                EditorIndentingOption.Smart => new SqlSmartIndentationStrategy(this),
+                _ => new DefaultIndentationStrategy()
+            };
             ChangeBar.IsTracking = normalized.TrackChanges;
+            if (!normalized.AutomaticDelimiterHighlighting)
+                _delimiterHighlight.Show(null);
             ShowLineNumbers = normalized.LineNumbers;
             WordWrap = normalized.WordWrap;
-            HorizontalScrollBarVisibility = normalized.WordWrap
+            HorizontalScrollBarVisibility = (normalized.WordWrap || !normalized.ShowHorizontalScrollBar)
                 ? ScrollBarVisibility.Disabled
                 : _unwrappedScrollBarVisibility;
+            VerticalScrollBarVisibility = normalized.ShowVerticalScrollBar
+                ? ScrollBarVisibility.Auto
+                : ScrollBarVisibility.Hidden;
         }
         finally
         {
@@ -565,7 +580,7 @@ internal sealed class SqlEditor : TextEditor
         }
         else if (change.Property == WordWrapProperty)
         {
-            HorizontalScrollBarVisibility = WordWrap
+            HorizontalScrollBarVisibility = (WordWrap || !EditorOptions.ShowHorizontalScrollBar)
                 ? ScrollBarVisibility.Disabled
                 : _unwrappedScrollBarVisibility;
             if (!_applyingOptions)
@@ -612,10 +627,7 @@ internal sealed class SqlEditor : TextEditor
     private void OnSettingsChanged(object? sender, string? key)
     {
         var refreshColors = key == null || key.StartsWith(EditorColorsSettingPrefix, StringComparison.Ordinal);
-        var refreshOptions = _settings != null && (key == null ||
-            key == SettingsStore.EditorLineNumbers.Key ||
-            key == SettingsStore.EditorWordWrap.Key ||
-            key == SettingsStore.EditorShowWhitespace.Key);
+        var refreshOptions = _settings != null && EditorOptions.IsEditorSettingKey(key);
         if (!refreshColors && !refreshOptions)
             return;
 
@@ -746,11 +758,14 @@ internal sealed class SqlEditor : TextEditor
     private void CompleteTyping(object? sender, TextInputEventArgs e)
     {
         EndTyping();
-        var line = Document.GetLineByOffset(CaretOffset);
-        var start = Math.Max(line.Offset, CaretOffset - 6);
-        var end = Math.Min(line.EndOffset, CaretOffset + 6);
-        if (SqlDelimiterMatcher.MayHaveCompletedDelimiter(Document.GetText(start, end - start), CaretOffset - start))
-            _delimiterHighlight.Show(SqlDelimiterMatcher.FindAtTypedCharacter(Text, CaretOffset - 1, _batchSeparator));
+        if (EditorOptions.AutomaticDelimiterHighlighting)
+        {
+            var line = Document.GetLineByOffset(CaretOffset);
+            var start = Math.Max(line.Offset, CaretOffset - 6);
+            var end = Math.Min(line.EndOffset, CaretOffset + 6);
+            if (SqlDelimiterMatcher.MayHaveCompletedDelimiter(Document.GetText(start, end - start), CaretOffset - start))
+                _delimiterHighlight.Show(SqlDelimiterMatcher.FindAtTypedCharacter(Text, CaretOffset - 1, _batchSeparator));
+        }
 
         if (TextArea.Selection is RectangleSelection rect && rect.StartPosition.Line != rect.EndPosition.Line)
         {
@@ -762,7 +777,8 @@ internal sealed class SqlEditor : TextEditor
         {
             if (_completionPopup.IsOpen)
                 TriggerCompletion();
-            else if (SqlCompletionEngine.ShouldAutoTrigger(Text, CaretOffset, e.Text[0], _completionPolicy))
+            else if (EditorOptions.AutoListMembers &&
+                SqlCompletionEngine.ShouldAutoTrigger(Text, CaretOffset, e.Text[0], _completionPolicy))
                 TriggerCompletion();
         }
     }
@@ -1373,5 +1389,27 @@ internal sealed class SqlEditor : TextEditor
             return;
         _typingGroupOpen = false;
         Document?.UndoStack.EndUndoGroup();
+    }
+
+    private sealed class SqlSmartIndentationStrategy(SqlEditor editor) : IIndentationStrategy
+    {
+        public void IndentLine(TextDocument document, DocumentLine line)
+        {
+            if (document == null || line == null || line.PreviousLine is not { } previous)
+                return;
+
+            var previousText = document.GetText(previous.Offset, previous.Length);
+            var indent = SqlTextTransforms.ComputeAutoIndent(previousText, editor.EditorOptions);
+            var existing = TextUtilities.GetWhitespaceAfter(document, line.Offset);
+            document.Replace(existing.Offset, existing.Length, indent, OffsetChangeMappingType.RemoveAndInsert);
+        }
+
+        public void IndentLines(TextDocument document, int beginLine, int endLine)
+        {
+            if (document == null)
+                return;
+            for (var number = Math.Max(1, beginLine); number <= Math.Min(endLine, document.LineCount); number++)
+                IndentLine(document, document.GetLineByNumber(number));
+        }
     }
 }

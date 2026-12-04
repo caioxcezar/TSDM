@@ -1697,7 +1697,7 @@ public sealed class MainWindow : Window
                 {
                     await using var stream = await file.OpenReadAsync();
                     fileSize = stream.CanSeek ? stream.Length : 0;
-                    decoded = await TextFileCodec.ReadAsync(stream);
+                    decoded = await TextFileCodec.ReadAsync(stream, settings);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -1785,7 +1785,7 @@ public sealed class MainWindow : Window
             tab.SetValue(BookmarkDocumentKeyProperty, fallbackBookmarkKey);
             var docCommands = new CommandScope();
             tab.SetValue(CommandScopeProperty, docCommands);
-            var textDoc = new PlainTextDocument(this, language, tab, editor)
+            var textDoc = new PlainTextDocument(this, language, tab, editor, settings)
             {
                 PickFile = options => (PickSaveFile ?? StorageProvider.SaveFilePickerAsync)(options),
                 GetInitialFolder = GetInitialFolderAsync,
@@ -3668,7 +3668,7 @@ public sealed class MainWindow : Window
                         try
                         {
                             await using var stream = await file.OpenWriteAsync();
-                            await TextFileCodec.WriteAsync(stream, sql, TextFileFormat.Default, preserveExistingLineEndings: false);
+                            await TextFileCodec.WriteAsync(stream, sql, TextFileDefaults.GetDefaultFormat(settings), preserveExistingLineEndings: false);
                             RememberFileDirectory(file.TryGetLocalPath());
                         }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

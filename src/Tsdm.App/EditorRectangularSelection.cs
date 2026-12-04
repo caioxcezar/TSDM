@@ -149,6 +149,9 @@ internal static class EditorRectangularSelection
         if (editor.Options.CutCopyWholeLine)
         {
             var line = document.GetLineByNumber(editor.TextArea.Caret.Line);
+            if (editor is SqlEditor { EditorOptions.CutCopyBlankLines: false } &&
+                string.IsNullOrWhiteSpace(document.GetText(line.Offset, line.Length)))
+                return false;
             var text = document.GetText(line.Offset, line.TotalLength);
             if (line.DelimiterLength == 0)
                 text += Environment.NewLine;
@@ -191,6 +194,9 @@ internal static class EditorRectangularSelection
         if (editor.Options.CutCopyWholeLine)
         {
             var line = document.GetLineByNumber(editor.TextArea.Caret.Line);
+            if (editor is SqlEditor { EditorOptions.CutCopyBlankLines: false } &&
+                string.IsNullOrWhiteSpace(document.GetText(line.Offset, line.Length)))
+                return false;
             if (!await CopyAsync(editor))
                 return false;
 

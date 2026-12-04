@@ -60,6 +60,15 @@ internal sealed class QueryDocumentView : Grid
     private readonly Grid _splitContainer;
     private readonly Border _splitDragPreview;
     private readonly SettingsStore? _settings;
+    private EditorStatusBarOptions _statusBarOptions = EditorStatusBarOptions.Default;
+    private string? _connectionCustomColor;
+    private string? _serverFullText;
+    private string? _loginFullText;
+    private string? _databaseFullText;
+    private bool _metricsConnected;
+    private TimeSpan _lastElapsed;
+    private DateTimeOffset? _lastCompletedAt;
+    private long _lastReturnedRows;
     private IDisposable? _statusBarBackgroundBinding;
     private readonly List<IDisposable> _statusForegroundBindings = [];
     private SqlEditor _activeEditor;
@@ -118,12 +127,9 @@ internal sealed class QueryDocumentView : Grid
         SetRow(MarginBar, 1);
         _editorThemeScope = new ThemeVariantScope { Child = _editorPane };
         ApplyEditorAppearance();
+        _statusBarOptions = EditorStatusBarOptions.FromSettings(_settings);
         if (_settings != null)
-        {
-            AttachedToVisualTree += (_, _) => _settings.Changed += OnSettingsChanged;
-            DetachedFromVisualTree += (_, _) => _settings.Changed -= OnSettingsChanged;
-            _settings.Changed += OnSettingsChanged;
-        }
+            SubscribeToSettings(_settings, this);
         RowDefinitions = new RowDefinitions("*,Auto,0,Auto");
         Splitter = new GridSplitter
         {
@@ -180,9 +186,7 @@ internal sealed class QueryDocumentView : Grid
         StatusBar.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "QueryStatusBarName"));
         ApplyStatusBarColor(null);
 
-        SetRow(Splitter, 1);
-        SetRow(ResultsPane, 2);
-        SetRow(StatusBar, 3);
+        ApplyStatusBarLocation();
         Children.Add(_editorThemeScope);
         Children.Add(Splitter);
         Children.Add(ResultsPane);
@@ -190,15 +194,91 @@ internal sealed class QueryDocumentView : Grid
     }
 
     internal ThemeVariantScope EditorThemeScope => _editorThemeScope;
+    internal EditorStatusBarOptions StatusBarOptions => _statusBarOptions;
+
+    private static void SubscribeToSettings(SettingsStore settings, QueryDocumentView view)
+    {
+        var weak = new WeakReference<QueryDocumentView>(view);
+        EventHandler<string?>? handler = null;
+        handler = (sender, key) =>
+        {
+            if (weak.TryGetTarget(out var target))
+                target.OnSettingsChanged(sender, key);
+            else
+                settings.Changed -= handler;
+        };
+        settings.Changed += handler;
+    }
 
     private void OnSettingsChanged(object? sender, string? key)
     {
-        if (key is not null && key != SettingsStore.EditorAppearance.Key)
+        var refreshAppearance = key is null || key == SettingsStore.EditorAppearance.Key;
+        var refreshStatusBar = EditorStatusBarOptions.IsStatusBarSettingKey(key);
+        if (!refreshAppearance && !refreshStatusBar)
             return;
+
+        void Apply()
+        {
+            if (refreshAppearance)
+                ApplyEditorAppearance();
+            if (refreshStatusBar)
+                ApplyStatusBarOptions();
+        }
+
         if (Dispatcher.UIThread.CheckAccess())
-            ApplyEditorAppearance();
+            Apply();
         else
-            Dispatcher.UIThread.Post(ApplyEditorAppearance);
+            Dispatcher.UIThread.Post(Apply);
+    }
+
+    private void ApplyStatusBarOptions()
+    {
+        _statusBarOptions = EditorStatusBarOptions.FromSettings(_settings);
+        ApplyStatusBarLocation();
+        ServerStatus.IsVisible = _statusBarOptions.IncludeServerName && !string.IsNullOrEmpty(_serverFullText);
+        LoginStatus.IsVisible = _statusBarOptions.IncludeLoginName && !string.IsNullOrEmpty(_loginFullText);
+        DatabaseStatus.IsVisible = _statusBarOptions.IncludeDatabaseName && !string.IsNullOrEmpty(_databaseFullText);
+        UpdateStatusMetrics(_metricsConnected, _lastElapsed, _lastReturnedRows, _lastCompletedAt);
+        ApplyStatusBarColor(_connectionCustomColor);
+    }
+
+    private int EditorRow => _statusBarOptions.Location == StatusBarLocationOption.Top ? 1 : 0;
+    private int SplitterRow => _statusBarOptions.Location == StatusBarLocationOption.Top ? 2 : 1;
+    private int ResultsRow => _statusBarOptions.Location == StatusBarLocationOption.Top ? 3 : 2;
+
+    private void ApplyStatusBarLocation()
+    {
+        var top = _statusBarOptions.Location == StatusBarLocationOption.Top;
+        var currentEditorRow = GetRow(_editorThemeScope);
+        var currentResultsRow = GetRow(ResultsPane);
+        if (ResultsPane.IsVisible && currentEditorRow < RowDefinitions.Count && currentResultsRow < RowDefinitions.Count)
+        {
+            _editorHeight = RowDefinitions[currentEditorRow].Height;
+            _resultsHeight = RowDefinitions[currentResultsRow].Height;
+        }
+
+        if (top)
+        {
+            RowDefinitions[0].Height = GridLength.Auto;
+            RowDefinitions[1].Height = ResultsPane.IsVisible ? _editorHeight : GridLength.Star;
+            RowDefinitions[2].Height = GridLength.Auto;
+            RowDefinitions[3].Height = ResultsPane.IsVisible ? _resultsHeight : new GridLength(0);
+            SetRow(StatusBar, 0);
+            SetRow(_editorThemeScope, 1);
+            SetRow(Splitter, 2);
+            SetRow(ResultsPane, 3);
+        }
+        else
+        {
+            RowDefinitions[0].Height = ResultsPane.IsVisible ? _editorHeight : GridLength.Star;
+            RowDefinitions[1].Height = GridLength.Auto;
+            RowDefinitions[2].Height = ResultsPane.IsVisible ? _resultsHeight : new GridLength(0);
+            RowDefinitions[3].Height = GridLength.Auto;
+            SetRow(_editorThemeScope, 0);
+            SetRow(Splitter, 1);
+            SetRow(ResultsPane, 2);
+            SetRow(StatusBar, 3);
+        }
     }
 
     private void ApplyEditorAppearance()
@@ -626,15 +706,15 @@ internal sealed class QueryDocumentView : Grid
                 return;
             if (value)
             {
-                RowDefinitions[0].Height = _editorHeight;
-                RowDefinitions[2].Height = _resultsHeight;
+                RowDefinitions[EditorRow].Height = _editorHeight;
+                RowDefinitions[ResultsRow].Height = _resultsHeight;
             }
             else
             {
-                _editorHeight = RowDefinitions[0].Height;
-                _resultsHeight = RowDefinitions[2].Height;
-                RowDefinitions[0].Height = GridLength.Star;
-                RowDefinitions[2].Height = new GridLength(0);
+                _editorHeight = RowDefinitions[EditorRow].Height;
+                _resultsHeight = RowDefinitions[ResultsRow].Height;
+                RowDefinitions[EditorRow].Height = GridLength.Star;
+                RowDefinitions[ResultsRow].Height = new GridLength(0);
             }
             ResultsPane.IsVisible = Splitter.IsVisible = value;
         }
@@ -714,19 +794,31 @@ internal sealed class QueryDocumentView : Grid
                 ? shortVersion : _language.Format("QueryStatusVersionFormat", shortVersion, productLevel);
             fullServer = _language.Format("QueryStatusServerFormat", server, release);
         }
+        _serverFullText = fullServer;
+        _loginFullText = loginDisplay;
+        _databaseFullText = database;
+        _connectionCustomColor = customColor;
         UpdateLabel(ServerStatus, fullServer, LimitLength(fullServer, ServerDisplayLimit),
-            string.IsNullOrEmpty(productLevel) ? version : _language.Format("QueryStatusVersionFormat", version, productLevel));
-        UpdateLabel(LoginStatus, loginDisplay, LimitLength(loginDisplay, LoginDisplayLimit, middle: true));
-        UpdateLabel(DatabaseStatus, database, database);
-        if (!string.Equals(ActiveCustomColor, ConnectionProfile.NormalizeCustomColor(customColor), StringComparison.Ordinal))
+            string.IsNullOrEmpty(productLevel) ? version : _language.Format("QueryStatusVersionFormat", version, productLevel),
+            _statusBarOptions.IncludeServerName);
+        UpdateLabel(LoginStatus, loginDisplay, LimitLength(loginDisplay, LoginDisplayLimit, middle: true),
+            include: _statusBarOptions.IncludeLoginName);
+        UpdateLabel(DatabaseStatus, database, database, include: _statusBarOptions.IncludeDatabaseName);
+        var effectiveColor = ResolveEffectiveStatusBarColor(customColor);
+        if (!string.Equals(ActiveCustomColor, effectiveColor, StringComparison.Ordinal))
             ApplyStatusBarColor(customColor);
     }
 
-    public void UpdateStatusMetrics(bool connected, TimeSpan elapsed, long returnedRows)
+    public void UpdateStatusMetrics(bool connected, TimeSpan elapsed, long returnedRows, DateTimeOffset? completedAt = null)
     {
-        ElapsedStatus.IsVisible = RowsStatus.IsVisible = connected;
+        _metricsConnected = connected;
+        _lastElapsed = elapsed;
+        _lastCompletedAt = completedAt;
+        _lastReturnedRows = returnedRows;
+        ElapsedStatus.IsVisible = connected;
+        RowsStatus.IsVisible = connected && _statusBarOptions.IncludeRowCount;
         ElapsedStatus.Text = connected
-            ? FormattableString.Invariant($"{elapsed.Ticks / TimeSpan.TicksPerHour:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}")
+            ? EditorStatusBarOptions.FormatExecutionTime(elapsed, completedAt, _statusBarOptions.DisplayExecutionTime)
             : string.Empty;
         RowsStatus.Text = connected ? _language.Format("QueryStatusRowsFormat",
             returnedRows.ToString("N0", CultureInfo.CurrentCulture)) : string.Empty;
@@ -746,12 +838,24 @@ internal sealed class QueryDocumentView : Grid
         return text[..elements[available / 2]] + ellipsis + text[elements[elements.Length - (available + 1) / 2]..];
     }
 
-    private static void UpdateLabel(TextBlock panel, string? fullText, string? display, string? tooltip = null)
+    private static void UpdateLabel(TextBlock panel, string? fullText, string? display, string? tooltip = null, bool include = true)
     {
         panel.Text = display ?? string.Empty;
-        panel.IsVisible = !string.IsNullOrEmpty(fullText);
+        panel.IsVisible = include && !string.IsNullOrEmpty(fullText);
         ToolTip.SetTip(panel, tooltip ?? fullText);
         AutomationProperties.SetName(panel, fullText);
+    }
+
+    private string? ResolveEffectiveStatusBarColor(string? customColor)
+    {
+        if (ConnectionProfile.NormalizeCustomColor(customColor) is { } perConnection)
+            return perConnection;
+
+        var configured = _statusBarOptions.SingleServerConnectionsColor;
+        if (!string.Equals(configured, StatusBarColorPalette.DefaultSingleServerColor, StringComparison.OrdinalIgnoreCase))
+            return StatusBarColorPalette.TryResolveHex(configured);
+
+        return null;
     }
 
     private void ApplyStatusBarColor(string? customColor)
@@ -762,7 +866,7 @@ internal sealed class QueryDocumentView : Grid
             binding.Dispose();
         _statusForegroundBindings.Clear();
 
-        if (ConnectionProfile.NormalizeCustomColor(customColor) is { } hex && Color.TryParse(hex, out var color))
+        if (ResolveEffectiveStatusBarColor(customColor) is { } hex && Color.TryParse(hex, out var color))
         {
             ActiveCustomColor = hex;
             StatusBar.Background = new SolidColorBrush(color);

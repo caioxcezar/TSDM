@@ -19,7 +19,9 @@ internal sealed class EditorMarginBar : Border
     private SqlEditor _activeEditor;
     private SqlEditor _scrollEditor;
     private readonly DropDownButton _zoom;
+    private readonly TextBlock _issues;
     private readonly ScrollBar _scrollBar;
+    private readonly Border _caretCell;
     private readonly TextBlock _caret;
     private readonly TextBlock _selection;
     private readonly TextBlock _indentation;
@@ -53,8 +55,8 @@ internal sealed class EditorMarginBar : Border
 
         _zoom = new DropDownButton { Name = "MarginZoom", Classes = { "queryMarginButton" }, Flyout = zoomPresets };
         _zoom.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "EditorMarginZoom"));
-        var issues = Label("MarginIssues");
-        issues.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "EditorMarginIssuesUnavailable"));
+        _issues = Label("MarginIssues");
+        _issues.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "EditorMarginIssuesUnavailable"));
 
         _scrollBar = new ScrollBar
         {
@@ -73,11 +75,11 @@ internal sealed class EditorMarginBar : Border
         };
 
         _caret = Label("MarginCaret");
-        var caretCell = new Border { Child = _caret, Focusable = true, Classes = { "queryMarginCaret" } };
-        caretCell.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "GoToLineTitle"));
-        caretCell.Bind(ToolTip.TipProperty, LocExtension.Bind(language, "GoToLineTitle"));
-        caretCell.DoubleTapped += async (_, _) => await _activeEditor.ShowGoToLineDialogAsync();
-        caretCell.KeyDown += async (_, args) =>
+        _caretCell = new Border { Child = _caret, Focusable = true, Classes = { "queryMarginCaret" } };
+        _caretCell.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "GoToLineTitle"));
+        _caretCell.Bind(ToolTip.TipProperty, LocExtension.Bind(language, "GoToLineTitle"));
+        _caretCell.DoubleTapped += async (_, _) => await _activeEditor.ShowGoToLineDialogAsync();
+        _caretCell.KeyDown += async (_, args) =>
         {
             if (args.Key is Key.Enter or Key.Space)
             {
@@ -98,13 +100,13 @@ internal sealed class EditorMarginBar : Border
         var tools = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"),
-            Children = { _zoom, issues, _scrollBar }
+            Children = { _zoom, _issues, _scrollBar }
         };
-        Grid.SetColumn(issues, 1);
+        Grid.SetColumn(_issues, 1);
         Grid.SetColumn(_scrollBar, 2);
         var details = new WrapPanel
         {
-            Children = { caretCell, _selection, _indentation, _lineEnding, _encoding }
+            Children = { _caretCell, _selection, _indentation, _lineEnding, _encoding }
         };
         Child = new MarginLayout(tools, details);
 
@@ -113,12 +115,14 @@ internal sealed class EditorMarginBar : Border
         AttachedToVisualTree += (_, _) =>
         {
             language.PropertyChanged += OnLanguageChanged;
+            UpdateDisplayOptions();
             UpdateDocumentText();
             UpdateFileFormat();
         };
         DetachedFromVisualTree += (_, _) => language.PropertyChanged -= OnLanguageChanged;
         UpdateZoom();
         UpdateScrollBar();
+        UpdateDisplayOptions();
         UpdateDocumentText();
         UpdateFileFormat();
     }
@@ -132,6 +136,7 @@ internal sealed class EditorMarginBar : Border
         _activeEditor = editor;
         SubscribeActiveEditor(editor);
         UpdateZoom();
+        UpdateDisplayOptions();
         UpdateDocumentText();
     }
 
@@ -144,11 +149,13 @@ internal sealed class EditorMarginBar : Border
         _scrollEditor = editor;
         SubscribeScrollEditor(editor);
         UpdateScrollBar();
+        UpdateBarVisibility();
     }
 
     private void SubscribeActiveEditor(SqlEditor editor)
     {
         editor.PropertyChanged += OnActiveEditorPropertyChanged;
+        editor.OptionsChanged += OnActiveEditorOptionsChanged;
         editor.TextArea.Caret.PositionChanged += OnActiveCaretPositionChanged;
         editor.TextArea.SelectionChanged += OnActiveSelectionChanged;
         editor.TextChanged += OnActiveTextChanged;
@@ -158,6 +165,7 @@ internal sealed class EditorMarginBar : Border
     private void UnsubscribeActiveEditor(SqlEditor editor)
     {
         editor.PropertyChanged -= OnActiveEditorPropertyChanged;
+        editor.OptionsChanged -= OnActiveEditorOptionsChanged;
         editor.TextArea.Caret.PositionChanged -= OnActiveCaretPositionChanged;
         editor.TextArea.SelectionChanged -= OnActiveSelectionChanged;
         editor.TextChanged -= OnActiveTextChanged;
@@ -168,6 +176,7 @@ internal sealed class EditorMarginBar : Border
     {
         editor.TemplateApplied += OnScrollEditorTemplateApplied;
         editor.PropertyChanged += OnScrollEditorPropertyChanged;
+        editor.OptionsChanged += OnScrollEditorOptionsChanged;
         AttachScrollViewer(editor.GetVisualDescendants().OfType<ScrollViewer>()
             .FirstOrDefault(sv => sv.Name == "PART_ScrollViewer"));
     }
@@ -176,6 +185,7 @@ internal sealed class EditorMarginBar : Border
     {
         editor.TemplateApplied -= OnScrollEditorTemplateApplied;
         editor.PropertyChanged -= OnScrollEditorPropertyChanged;
+        editor.OptionsChanged -= OnScrollEditorOptionsChanged;
         AttachScrollViewer(null);
     }
 
@@ -199,7 +209,23 @@ internal sealed class EditorMarginBar : Border
     private void OnScrollEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
         if (args.Property == SqlEditor.WordWrapProperty)
+        {
             UpdateScrollBar();
+            UpdateBarVisibility();
+        }
+    }
+
+    private void OnScrollEditorOptionsChanged(object? sender, EditorOptions options)
+    {
+        UpdateScrollBar();
+        UpdateBarVisibility();
+    }
+
+    private void OnActiveEditorOptionsChanged(object? sender, EditorOptions options)
+    {
+        UpdateDisplayOptions();
+        UpdateIndentation();
+        UpdateSelection();
     }
 
     private void OnActiveEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
@@ -267,13 +293,40 @@ internal sealed class EditorMarginBar : Border
 
     private void OnEditorScrollChanged(object? sender, ScrollChangedEventArgs args) => UpdateScrollBar();
 
+    private void UpdateDisplayOptions()
+    {
+        var opts = _activeEditor.EditorOptions;
+        var showContext = opts.ShowEditingContext;
+        _zoom.IsVisible = showContext && opts.ShowZoomControl;
+        _issues.IsVisible = showContext && opts.ShowFileHealthIndicator;
+        _caretCell.IsVisible = showContext && opts.ShowLineCol;
+        _indentation.IsVisible = showContext && opts.ShowTabSpace;
+        _lineEnding.IsVisible = showContext && opts.ShowLineEndings;
+        _encoding.IsVisible = showContext && opts.ShowEncoding;
+        UpdateBarVisibility();
+    }
+
+    private void UpdateBarVisibility()
+    {
+        var opts = _activeEditor.EditorOptions;
+        var hasVisibleCell = opts.ShowEditingContext && (
+            opts.ShowZoomControl ||
+            opts.ShowFileHealthIndicator ||
+            opts.ShowLineCol ||
+            opts.ShowSelectionInfo ||
+            opts.ShowTabSpace ||
+            opts.ShowLineEndings ||
+            opts.ShowEncoding);
+        IsVisible = _scrollBar.IsVisible || hasVisibleCell;
+    }
+
     private void UpdateScrollBar()
     {
         var viewportWidth = _scrollViewer?.Viewport.Width ?? 0;
         _updatingScrollBar = true;
         try
         {
-            _scrollBar.IsVisible = !_scrollEditor.WordWrap;
+            _scrollBar.IsVisible = !_scrollEditor.WordWrap && _scrollEditor.EditorOptions.ShowHorizontalScrollBar;
             _scrollBar.Maximum = Math.Max(0, (_scrollViewer?.Extent.Width ?? 0) - viewportWidth);
             _scrollBar.ViewportSize = viewportWidth;
             _scrollBar.SmallChange = ((ILogicalScrollable)_scrollEditor.TextArea.TextView).ScrollSize.Width;
@@ -296,7 +349,8 @@ internal sealed class EditorMarginBar : Border
     {
         var selection = _activeEditor.TextArea.Selection;
         var characters = selection.Length;
-        _selection.IsVisible = characters > 0;
+        var opts = _activeEditor.EditorOptions;
+        _selection.IsVisible = opts.ShowEditingContext && opts.ShowSelectionInfo && characters > 0;
         if (characters == 0 || _activeEditor.Document is not { } document)
             return;
 

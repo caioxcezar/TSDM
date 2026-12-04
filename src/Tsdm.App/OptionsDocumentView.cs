@@ -285,6 +285,11 @@ internal sealed class OptionsDocumentView : UserControl
     {
         if (_treeItems.TryGetValue(categoryId, out var item))
         {
+            foreach (var (id, treeItem) in _treeItems)
+            {
+                if (categoryId.StartsWith(id + ".", StringComparison.Ordinal))
+                    treeItem.IsExpanded = true;
+            }
             _selectedCategoryId = categoryId;
             _categoryTree.SelectedItem = item;
             RenderPage();
