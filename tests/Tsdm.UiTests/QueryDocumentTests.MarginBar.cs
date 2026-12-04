@@ -28,7 +28,10 @@ public partial class QueryDocumentTests
         var path = Path.Combine(directory.FullName, "mixed.sql");
         const string sql = "SELECT 'café';\r\n    SELECT 2;\nSELECT 3;";
         await File.WriteAllBytesAsync(path, TextFileEncoding.Windows1252.CreateEncoding().GetBytes(sql));
-        var window = new MainWindow();
+        // Keep the mixed endings: DLG-010 "Check for consistent line endings on load" would prompt first.
+        var settings = new SettingsStore(new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName), _ => { });
+        settings.Set(SettingsStore.DocumentsCheckLineEndings, false);
+        var window = new MainWindow(settings: settings);
         window.PickOpenFiles = async _ =>
             [Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(path))];
         window.Show();
