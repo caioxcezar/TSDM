@@ -1698,6 +1698,18 @@
     <value>Rename Tab</value>
     <comment>Command in the unsaved query tab context menu.</comment>
   </data>
+  <data name="RenameTabDialogTitle" xml:space="preserve">
+    <value>Rename Tab</value>
+    <comment>Title of the dialog shown when renaming an unsaved query tab (QE-001).</comment>
+  </data>
+  <data name="RenameTabPrompt" xml:space="preserve">
+    <value>Tab name:</value>
+    <comment>Label above the text box in the Rename Tab dialog (QE-001).</comment>
+  </data>
+  <data name="RenameTabInvalidCharacters" xml:space="preserve">
+    <value>Tab name cannot contain any of the following characters: \ / : * ? " &lt; &gt;</value>
+    <comment>Validation message in the Rename Tab dialog when the proposed name contains forbidden characters (QE-001).</comment>
+  </data>
   <data name="DuplicateDocumentView" xml:space="preserve">
     <value>New View</value>
     <comment>Duplicate submenu command to open another view of the document.</comment>

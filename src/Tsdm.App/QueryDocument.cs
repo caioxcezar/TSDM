@@ -38,6 +38,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private string _savedText = string.Empty;
     private IStorageFile? _file;
     private string? _filePath;
+    private string? _customName;
     private TextFileFormat _format = TextFileFormat.Default;
     private TextFileFormat _savedFormat = TextFileFormat.Default;
     private int _number;
@@ -204,8 +205,36 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     }
     internal string? Status => view.Status.Text;
 
+    /// <summary>True when this query tab is unsaved and can be renamed via Rename Tab (QE-001 §4).</summary>
+    internal bool CanRename => !HasFile && !IsClosed && !IsSaving;
+
     /// <summary>File-name part of the tab title (QE-001 §4).</summary>
-    internal string FileName => _file?.Name ?? language.Format("SqlEditorTab", _number);
+    internal string FileName => _file?.Name ?? _customName ?? language.Format("SqlEditorTab", _number);
+
+    /// <summary>Sets a validated custom display name on an unsaved query tab (QE-001 §4 Rename tab).</summary>
+    internal bool TrySetCustomName(string? name)
+    {
+        if (!CanRename || !QueryTabNamePolicy.TryNormalize(name, out var normalized, out _))
+            return false;
+
+        _customName = normalized;
+        UpdateTitle();
+        return true;
+    }
+
+    /// <summary>Opens the Rename Tab dialog for an unsaved query tab and applies the validated name (QE-001 §4).</summary>
+    internal async Task<bool> RenameTabAsync(Window? dialogOwner = null)
+    {
+        if (!CanRename)
+            return false;
+
+        var dialog = new RenameTabDialog(language, FileName);
+        var proposed = await dialog.ShowDialog<string?>(dialogOwner ?? owner);
+        if (proposed == null || !CanRename)
+            return false;
+
+        return TrySetCustomName(proposed);
+    }
 
     /// <param name="connect">Shows DLG-001 pre-filled with the editor's current or last profile and returns
     /// the attached session, or null when the user cancels.</param>
@@ -1560,6 +1589,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         _file = file;
         _filePath = file.TryGetLocalPath();
+        _customName = null;
         SetFileFormat(decoded.Format);
         _savedFormat = _format;
         editor.Text = decoded.Text;
@@ -1682,6 +1712,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
             _file = file;
             _filePath = file.TryGetLocalPath();
+            _customName = null;
             writtenPath = _filePath;
             if (_filePath != null)
                 FileSaved?.Invoke(_filePath);
