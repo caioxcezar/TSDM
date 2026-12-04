@@ -11,7 +11,9 @@ query that populates each folder.
 Phase 1. Priority: must for the server ▸ Databases ▸ database ▸ Tables/Views/Programmability/
 Security branches and server ▸ Security ▸ Logins. Should for the remaining listed folders.
 Folders marked `(P2)` appear only when the named phase 2 spec is implemented. Folders marked
-`(list only)` show their children but offer only Refresh and Script As.
+`(list only)` show their children. Their actions are limited to Refresh and, for supported
+object types, Script As (OE-004 §6.11). Backup devices, linked servers and server DDL triggers
+offer Refresh only until scripting support is added for those object types.
 
 ## 4. Layout
 The source shows the top of this hierarchy in screenshots (server node; Databases with System

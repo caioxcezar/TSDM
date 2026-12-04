@@ -296,7 +296,8 @@ Database role and schema node menus were not captured; they follow the user patt
 | Node | Items |
 | --- | --- |
 | Any "list only" folder | Refresh |
-| Any "list only" object | Script `<Type>` as ▸ (CREATE To, DROP To), ---, Refresh |
+| Backup device, linked server, server DDL trigger | Refresh. Script As is deferred until these object types have scripting support. |
+| Other "list only" objects with scripting support | Script `<Type>` as ▸ (CREATE To, DROP To), ---, Refresh |
 | Synonym | New Synonym..., Script Synonym as ▸, Delete, ---, Refresh, Properties |
 | User-defined type / table type / sequence | New …, Script … as ▸, View Dependencies, Delete, ---, Refresh |
 | Extended Events session | Start Session / Stop Session, Script Session as ▸, Delete, ---, Refresh (documented: Start, Delete, Script Session As) |

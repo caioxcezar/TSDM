@@ -1693,6 +1693,21 @@ public class ObjectExplorerTests
                     bitmap.Save(Path.Combine(captureDir, fileName), new PngBitmapEncoderOptions());
                 }
             }
+
+            var serverTriggers = serverObjects.Children[2];
+            await ExpandAsync(serverTriggers,
+            [
+                ObjectExplorerServerCatalog.CreateObject("server_trigger", ObjectExplorerNodeKind.Trigger),
+                ObjectExplorerServerCatalog.CreateObject("disabled_server_trigger", ObjectExplorerNodeKind.DisabledTrigger)
+            ]);
+            var deleteCommand = window.Commands["DeleteObject"];
+            Assert.Equal(2, serverTriggers.Children.Count);
+            foreach (var trigger in serverTriggers.Children)
+            {
+                window.Explorer.SelectedNode = trigger;
+                Assert.False(deleteCommand.CanExecute(null));
+                Assert.Null(window.OpenDeleteObjectDialog([trigger]));
+            }
         }
         finally
         {
