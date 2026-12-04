@@ -335,6 +335,8 @@ public static class ScriptAsMenuBuilder
         ObjectExplorerNodeKind.StoredProcedure => ScriptAsObjectType.StoredProcedure,
         ObjectExplorerNodeKind.ScalarFunction => ScriptAsObjectType.ScalarFunction,
         ObjectExplorerNodeKind.TableValuedFunction => ScriptAsObjectType.TableValuedFunction,
+        ObjectExplorerNodeKind.Trigger or ObjectExplorerNodeKind.DisabledTrigger
+            when node.Parent?.FolderKind == ObjectExplorerFolderKind.ServerTriggers => null,
         ObjectExplorerNodeKind.Trigger or ObjectExplorerNodeKind.DisabledTrigger =>
             node.Parent?.Parent?.FolderKind is ObjectExplorerFolderKind.Table or ObjectExplorerFolderKind.View
                 ? ScriptAsObjectType.Trigger
@@ -355,7 +357,8 @@ public static class ScriptAsMenuBuilder
         ObjectExplorerNodeKind.Synonym => ScriptAsObjectType.Synonym,
         ObjectExplorerNodeKind.Sequence => ScriptAsObjectType.Sequence,
         ObjectExplorerNodeKind.DataType or ObjectExplorerNodeKind.TableType => ScriptAsObjectType.Type,
-        ObjectExplorerNodeKind.RunningEventSession or ObjectExplorerNodeKind.StoppedEventSession => ScriptAsObjectType.Session,
+        ObjectExplorerNodeKind.RunningEventSession or ObjectExplorerNodeKind.StoppedEventSession
+            or ObjectExplorerNodeKind.EventSession => ScriptAsObjectType.Session,
         _ => null
     };
 

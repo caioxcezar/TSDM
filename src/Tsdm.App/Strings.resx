@@ -2362,6 +2362,38 @@
     <value>Security</value>
     <comment>Top-level Security folder under an Object Explorer server node (OE-002).</comment>
   </data>
+  <data name="ObjectExplorerBackupDevices" xml:space="preserve">
+    <value>Backup Devices</value>
+    <comment>Folder for server backup devices.</comment>
+  </data>
+  <data name="ObjectExplorerLinkedServers" xml:space="preserve">
+    <value>Linked Servers</value>
+    <comment>Folder for linked servers.</comment>
+  </data>
+  <data name="ObjectExplorerServerTriggers" xml:space="preserve">
+    <value>Triggers</value>
+    <comment>Folder for server-level DDL triggers.</comment>
+  </data>
+  <data name="ObjectExplorerExtendedEvents" xml:space="preserve">
+    <value>Extended Events</value>
+    <comment>Extended Events folder under Management.</comment>
+  </data>
+  <data name="ObjectExplorerEventSessions" xml:space="preserve">
+    <value>Sessions</value>
+    <comment>Folder for Extended Events sessions.</comment>
+  </data>
+  <data name="ObjectExplorerErrorLogs" xml:space="preserve">
+    <value>Error Logs</value>
+    <comment>Database engine error logs folder under Management.</comment>
+  </data>
+  <data name="ObjectExplorerCurrentErrorLog" xml:space="preserve">
+    <value>Current</value>
+    <comment>The active database engine error log.</comment>
+  </data>
+  <data name="ObjectExplorerArchivedErrorLog" xml:space="preserve">
+    <value>Archive #{0}</value>
+    <comment>An archived database engine error log. {0} is the archive number.</comment>
+  </data>
   <data name="ObjectExplorerServerObjects" xml:space="preserve">
     <value>Server Objects</value>
     <comment>Top-level Server Objects folder under an Object Explorer server node (OE-002).</comment>

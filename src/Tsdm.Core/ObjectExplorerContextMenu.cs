@@ -188,8 +188,8 @@ public static class ObjectExplorerContextMenuBuilder
                 or ObjectExplorerNodeKind.ForeignKey
                 or ObjectExplorerNodeKind.CheckConstraint => DesignModifyDefaultAction,
 
-            ObjectExplorerNodeKind.Trigger
-                or ObjectExplorerNodeKind.DisabledTrigger => ModifyDefaultAction,
+            ObjectExplorerNodeKind.Trigger or ObjectExplorerNodeKind.DisabledTrigger
+                when node.Parent?.FolderKind != ObjectExplorerFolderKind.ServerTriggers => ModifyDefaultAction,
 
             ObjectExplorerNodeKind.ErrorLog => ViewLogDefaultAction,
 
@@ -1261,7 +1261,10 @@ public static class ObjectExplorerContextMenuBuilder
 
         items.Add(ObjectExplorerContextMenuItem.Action("Refresh", "Refresh", "Refresh", "RefreshObjectExplorer"));
 
-        if (!node.HasLazyChildren && defaultAction?.Kind != ObjectExplorerDefaultActionKind.Modify)
+        if (!node.HasLazyChildren && defaultAction?.Kind != ObjectExplorerDefaultActionKind.Modify
+            && node.Parent?.FolderKind is not (ObjectExplorerFolderKind.BackupDevices
+                or ObjectExplorerFolderKind.LinkedServers or ObjectExplorerFolderKind.ServerTriggers
+                or ObjectExplorerFolderKind.EventSessions))
         {
             var isDefaultProperties = defaultAction?.Kind == ObjectExplorerDefaultActionKind.Properties;
             items.Add(ObjectExplorerContextMenuItem.Action(

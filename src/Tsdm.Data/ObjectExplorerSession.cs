@@ -329,6 +329,26 @@ public sealed class ObjectExplorerSession : IServerSession
         FROM sys.credentials;
         """;
 
+    private const string BackupDevicesSql = "SELECT name FROM sys.backup_devices;";
+    private const string LinkedServersSql = "SELECT name, server_id FROM sys.servers WHERE is_linked = 1;";
+    private const string ServerTriggersSql = "SELECT name, object_id, is_disabled FROM sys.server_triggers;";
+    private const string ErrorLogsSql = "EXEC master.sys.xp_enumerrorlogs;";
+
+    private const string EventSessionsSql = """
+        IF HAS_PERMS_BY_NAME(NULL, NULL, CASE WHEN CONVERT(int, SERVERPROPERTY('ProductMajorVersion')) >= 16
+            THEN 'VIEW SERVER PERFORMANCE STATE' ELSE 'VIEW SERVER STATE' END) = 1
+        BEGIN
+            SELECT s.name, s.event_session_id, CONVERT(bit, CASE WHEN r.name IS NULL THEN 0 ELSE 1 END)
+            FROM sys.server_event_sessions AS s
+            LEFT JOIN sys.dm_xe_sessions AS r ON r.name = s.name;
+        END
+        ELSE
+        BEGIN
+            SELECT name, event_session_id, CONVERT(bit, NULL)
+            FROM sys.server_event_sessions;
+        END;
+        """;
+
     internal const string UserStoredProceduresSql = """
         SELECT s.name,
                p.name,
@@ -689,6 +709,32 @@ public sealed class ObjectExplorerSession : IServerSession
                 ObjectExplorerServerSecurity.CreateCredentialNodes,
                 onChild,
                 cancellationToken),
+            ObjectExplorerFolderKind.ServerObjects => EmitStaticDescriptorsAsync(
+                ObjectExplorerServerCatalog.CreateServerObjectsFolders(), onChild, cancellationToken),
+            ObjectExplorerFolderKind.Management => EmitStaticDescriptorsAsync(
+                ObjectExplorerServerCatalog.CreateManagementFolders(), onChild, cancellationToken),
+            ObjectExplorerFolderKind.ExtendedEvents => EmitStaticDescriptorsAsync(
+                ObjectExplorerServerCatalog.CreateExtendedEventsFolders(), onChild, cancellationToken),
+            ObjectExplorerFolderKind.BackupDevices => LoadServerScopedGroupAsync(
+                BackupDevicesSql,
+                reader => ObjectExplorerServerCatalog.CreateObject(reader.GetString(0), ObjectExplorerNodeKind.BackupDevice),
+                ObjectExplorerServerCatalog.SortObjects, onChild, cancellationToken),
+            ObjectExplorerFolderKind.LinkedServers => LoadServerScopedGroupAsync(
+                LinkedServersSql,
+                reader => ObjectExplorerServerCatalog.CreateObject(
+                    reader.GetString(0), ObjectExplorerNodeKind.LinkedServer, reader.GetInt32(1)),
+                ObjectExplorerServerCatalog.SortObjects, onChild, cancellationToken),
+            ObjectExplorerFolderKind.ServerTriggers => LoadServerScopedGroupAsync(
+                ServerTriggersSql,
+                reader => ObjectExplorerServerCatalog.CreateObject(reader.GetString(0),
+                    reader.GetBoolean(2) ? ObjectExplorerNodeKind.DisabledTrigger : ObjectExplorerNodeKind.Trigger,
+                    reader.GetInt32(1)),
+                ObjectExplorerServerCatalog.SortObjects, onChild, cancellationToken),
+            ObjectExplorerFolderKind.EventSessions => LoadServerScopedGroupAsync(
+                EventSessionsSql, ReadEventSessionNode, ObjectExplorerServerCatalog.SortObjects, onChild, cancellationToken),
+            ObjectExplorerFolderKind.ErrorLogs => LoadServerScopedGroupAsync(
+                ErrorLogsSql, reader => reader.GetInt32(0),
+                ObjectExplorerServerCatalog.CreateErrorLogNodes, onChild, cancellationToken),
             ObjectExplorerFolderKind.Programmability => EmitDatabaseStaticFoldersAsync(
                 node,
                 ObjectExplorerProgrammability.CreateProgrammabilityChildFolders,
@@ -1306,6 +1352,14 @@ public sealed class ObjectExplorerSession : IServerSession
             onChild(descriptor);
         }
         return Task.CompletedTask;
+    }
+
+    private static ObjectExplorerNodeDescriptor ReadEventSessionNode(SqlDataReader reader)
+    {
+        var kind = reader.IsDBNull(2) ? ObjectExplorerNodeKind.EventSession
+            : reader.GetBoolean(2) ? ObjectExplorerNodeKind.RunningEventSession
+            : ObjectExplorerNodeKind.StoppedEventSession;
+        return ObjectExplorerServerCatalog.CreateObject(reader.GetString(0), kind, reader.GetInt32(1));
     }
 
     private Task LoadDatabaseGroupAsync(
