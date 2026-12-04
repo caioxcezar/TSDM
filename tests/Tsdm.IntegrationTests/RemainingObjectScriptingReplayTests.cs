@@ -50,6 +50,9 @@ public class RemainingObjectScriptingReplayTests
                 CREATE SEQUENCE dbo.O32_Seq AS bigint START WITH 12 INCREMENT BY 3
                     MINVALUE 12 MAXVALUE 999 CYCLE CACHE 8;
                 CREATE TYPE dbo.O32_Alias FROM nvarchar(24) NOT NULL;
+                """, cancellation);
+            // The alias must exist before SQL Server compiles the table type definition.
+            await ExecuteAsync(sql, """
                 CREATE TYPE dbo.O32_TableType AS TABLE (Code dbo.O32_Alias NOT NULL, Quantity smallint NULL);
                 """, cancellation);
             var expected = await SnapshotAsync(sql, CatalogSnapshotSql, cancellation);
