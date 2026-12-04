@@ -20,6 +20,135 @@ namespace Tsdm.UiTests;
 public partial class QueryDocumentTests
 {
     [AvaloniaFact]
+    public async Task SH002_RecentFiles_RecordsOpensAndBothEditorSavesAndReopensAfterRestart()
+    {
+        var directory = Directory.CreateTempSubdirectory("tsdm-s04-");
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var queryPath = Path.Combine(directory.FullName, "orders.sql");
+        var textPath = Path.Combine(directory.FullName, "notes.txt");
+        var copyPath = Path.Combine(directory.FullName, "notes-copy.txt");
+        var window = new MainWindow(settings: settings);
+        window.ServerConnection = _ => Task.FromResult<IQuerySession>(new FakeQuerySession());
+        window.Show();
+        try
+        {
+            await File.WriteAllTextAsync(queryPath, "SELECT 1;");
+            await File.WriteAllTextAsync(textPath, "Notes");
+            await File.WriteAllTextAsync(copyPath, "");
+            window.PickOpenFiles = async _ =>
+                [Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(queryPath)),
+                 Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(textPath))];
+            window.PickSaveFile = async _ =>
+                Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(copyPath));
+
+            window.Commands["OpenFileDisconnected"].Execute(null);
+            await WaitUntilAsync(window, () => RecentFileHistory.Read(settings).Count == 2);
+            Assert.Equal([textPath, queryPath], RecentFileHistory.Read(settings));
+
+            var dock = FindDock(window);
+            var textTab = Assert.IsType<Document>(dock.ActiveDockable);
+            var text = Assert.IsType<PlainTextDocument>(textTab.GetValue(PlainTextDocument.StateProperty));
+            Assert.True(await text.SaveAsync(saveAs: true));
+            Assert.Equal([copyPath, textPath, queryPath], RecentFileHistory.Read(settings));
+
+            var query = Assert.Single(dock.VisibleDockables!.OfType<Document>(), tab => tab != textTab);
+            Assert.True(await State(query).SaveAsync());
+            Assert.Equal([queryPath, copyPath, textPath], RecentFileHistory.Read(settings));
+            window.Close();
+
+            var restartedSettings = new SettingsStore(paths, _ => { });
+            restartedSettings.Reload();
+            var reopened = new MainWindow(settings: restartedSettings)
+            {
+                ServerConnection = _ => Task.FromResult<IQuerySession>(new FakeQuerySession())
+            };
+            reopened.Show();
+            try
+            {
+                var menu = RecentFilesMenu(reopened);
+                Assert.True(menu.IsVisible);
+                var entry = Assert.IsType<MenuItem>(menu.Items[0]);
+                Assert.Equal(queryPath, entry.CommandParameter);
+                entry.Command!.Execute(entry.CommandParameter);
+                var reopenedDock = FindDock(reopened);
+                await WaitUntilAsync(reopened, () => reopenedDock.VisibleDockables?.Count == 1);
+                var opened = Assert.IsType<Document>(reopenedDock.ActiveDockable);
+                Assert.Equal(queryPath, MainWindow.GetDocumentTooltip(opened));
+                entry.Command.Execute(entry.CommandParameter);
+                Assert.Single(reopenedDock.VisibleDockables!);
+            }
+            finally
+            {
+                reopened.Close();
+            }
+        }
+        finally
+        {
+            if (window.IsVisible)
+                window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SH002_MissingRecentFile_NoKeepsEntryAndYesRemovesIt(bool dark)
+    {
+        var directory = Directory.CreateTempSubdirectory("tsdm-s04-");
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var path = Path.Combine(directory.FullName, "archived_query.sql");
+        RecentFileHistory.Record(settings, path);
+        var variant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var window = new MainWindow(settings: settings) { RequestedThemeVariant = variant };
+        window.Show();
+        try
+        {
+            var menu = RecentFilesMenu(window);
+            var entry = Assert.IsType<MenuItem>(Assert.Single(menu.Items));
+            entry.Command!.Execute(entry.CommandParameter);
+            await WaitUntilAsync(window, () => window.OwnedWindows.Any(child => child.Name == "MissingRecentFileDialog"));
+            var dialog = Assert.Single(window.OwnedWindows, child => child.Name == "MissingRecentFileDialog");
+            Assert.Contains(dialog.GetLogicalDescendants().OfType<TextBlock>(),
+                block => block.Text == $"The file {path} could not be found. Remove it from the list?");
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_S04_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                // Use a stable example path in the screenshot.
+                dialog.GetLogicalDescendants().OfType<TextBlock>().Single(block => block.Text?.Contains(path, StringComparison.Ordinal) == true)
+                    .Text = "The file /home/analyst/Queries/archived_query.sql could not be found. Remove it from the list?";
+                dialog.RequestedThemeVariant = variant;
+                dialog.UpdateLayout();
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(dialog);
+                bitmap.Save(Path.Combine(captureDir, $"S-04-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+            }
+
+            ClickDialogButton(dialog, "No");
+            Assert.Equal([path], RecentFileHistory.Read(settings));
+            Assert.True(menu.IsVisible);
+
+            entry.Command.Execute(entry.CommandParameter);
+            dialog = Assert.Single(window.OwnedWindows, child => child.Name == "MissingRecentFileDialog");
+            ClickDialogButton(dialog, "Yes");
+            await WaitUntilAsync(window, () => !menu.IsVisible);
+            settings.Reload();
+            Assert.Empty(RecentFileHistory.Read(settings));
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static MenuItem RecentFilesMenu(MainWindow window) =>
+        window.GetLogicalDescendants().OfType<MenuItem>().Single(item => item.Name == "RecentFiles");
+
+    [AvaloniaFact]
     public async Task QE001_03_TypingAddsModifiedMarkerAndSavingRemovesItAndReplacesFileName()
     {
         var tempDir = Directory.CreateTempSubdirectory("tsdm-qe001-03-");

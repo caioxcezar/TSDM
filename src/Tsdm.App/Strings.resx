@@ -1006,6 +1006,10 @@
     <value>Print...</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="MissingRecentFilePrompt" xml:space="preserve">
+    <value>The file {0} could not be found. Remove it from the list?</value>
+    <comment>Confirmation to remove a missing recent file. {0} is the full file path.</comment>
+  </data>
   <data name="RecentFiles" xml:space="preserve">
     <value>Recent Files</value>
     <comment>Main menu label.</comment>

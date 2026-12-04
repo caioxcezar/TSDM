@@ -579,7 +579,7 @@ internal sealed partial class ShellMenu : Border
         get => _maxRecentFiles;
         set
         {
-            var clamped = Math.Clamp(value, 1, 24);
+            var clamped = Math.Clamp(value, 1, RecentFileHistory.Capacity);
             if (_maxRecentFiles == clamped)
                 return;
             _maxRecentFiles = clamped;

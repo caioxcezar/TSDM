@@ -79,7 +79,7 @@ in two contexts, "not connected, no document" (`-NC`) and "connected, query edit
 | 10 | Page Setup... | | QE | Print page settings. |
 | 11 | Print... | | QE or results focused | Prints editor text or the focused results pane. No shortcut is shown in the reference menu; Ctrl+P is bound (SH-007). |
 | --- | | | | |
-| 12 | Recent Files ▸ | | list not empty | Up to 10 paths (Options ▸ Environment ▸ General); hidden while empty. The reference profile had no history, so the row's label and position are inferred from the documented setting. |
+| 12 | Recent Files ▸ | | list not empty | Most recent paths first (default 10, Options ▸ Environment ▸ General); hidden while empty. The reference profile had no history, so the row's label and position are inferred from the documented setting. |
 | --- | | | | |
 | — | Account Settings... *(ref only)* | | | Cloud account manager. |
 | --- | | | | |
@@ -357,7 +357,11 @@ word in the default browser.
 4. Shortcut text is right-aligned in the item and reflects the current key bindings.
 5. A command invoked while disabled (via shortcut) does nothing and produces no error.
 6. Recent Files entries that no longer exist show an error "The file `<path>` could not be found.
-   Remove it from the list?" with Yes/No.
+   Remove it from the list?" with Yes/No. Yes removes only that entry. No and dismissing the
+   prompt keep the entry.
+7. Successfully opening or saving a local query or text document moves its canonical path to the
+   top of Recent Files. Opening an already open file activates its tab and also moves the entry to
+   the top. History survives restart and retains up to 24 paths, the largest display limit.
 
 ## 8. Keyboard shortcuts
 Listed per item above. Complete table: SH-007.

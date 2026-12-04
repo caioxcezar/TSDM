@@ -386,7 +386,7 @@ public static partial class OptionsCatalog
                                     SettingsStore.RecentFilesCount,
                                     "OptionsSettingRecentFilesCount",
                                     1,
-                                    24),
+                                    RecentFileHistory.Capacity),
                                 OptionsSettingDescriptor.Boolean(
                                     SettingsStore.ShowStatusBar,
                                     "OptionsSettingShowStatusBar",

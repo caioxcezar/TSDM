@@ -213,8 +213,6 @@ public sealed class MainWindow : Window
     internal static readonly AttachedProperty<bool> IsShortcutCaptureProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, Control, bool>("IsShortcutCapture");
 
-    internal System.Collections.ObjectModel.ObservableCollection<string> RecentFiles { get; } = [];
-
     /// <summary>Keyring for remembered passwords (DLG-001); replaceable in tests.</summary>
     internal IConnectionPasswordStore PasswordStore { get; set; } = new SecretServicePasswordStore();
     private Func<string, IQuerySession?, Task>? _openScriptQuery;
@@ -402,7 +400,6 @@ public sealed class MainWindow : Window
         Commands.Global.Register("EditorDarkContrast", () => optionsSettings.Set(SettingsStore.EditorAppearance, EditorAppearanceOption.DarkHighContrast));
         DockPanel.SetDock(menuBar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(menuBar);
-        RecentFiles.CollectionChanged += (_, _) => menuBar.SetRecentFiles(RecentFiles);
         DockPanel.SetDock(toolbar, Avalonia.Controls.Dock.Top);
         shell.Children.Add(toolbar);
 
@@ -445,6 +442,8 @@ public sealed class MainWindow : Window
                 KeyboardOptions.ApplyFromSettings(KeyMap, optionsSettings);
             if (key is null || key == SettingsStore.ShowStatusBar.Key)
                 statusBar.IsVisible = optionsSettings.Get(SettingsStore.ShowStatusBar);
+            if (key is null || key == SettingsStore.RecentFilePaths.Key)
+                menuBar.SetRecentFiles(RecentFileHistory.Read(optionsSettings));
             if (key is null || key == SettingsStore.RecentFilesCount.Key)
                 menuBar.MaxRecentFiles = optionsSettings.Get(SettingsStore.RecentFilesCount);
             if (key is null || key == SettingsStore.WindowMenuItemsCount.Key)
@@ -643,6 +642,11 @@ public sealed class MainWindow : Window
                 if (await ConnectQuery() is { } connected)
                     OpenQuery(connected);
             });
+            Commands.Global.RegisterParameterized("OpenRecentFile", async value =>
+            {
+                if (value is string path)
+                    await OpenRecentFileAsync(path);
+            }, value => value is string);
             Commands.Global.Register("OpenFile", async () => await OpenFilesFromPickerAsync(OpenConnectionMode.Auto));
             Commands.Global.Register("OpenFileNewConnection", async () => await OpenFilesFromPickerAsync(OpenConnectionMode.NewConnection));
             Commands.Global.Register("OpenFileDisconnected", async () => await OpenFilesFromPickerAsync(OpenConnectionMode.Disconnected));
@@ -1057,6 +1061,7 @@ public sealed class MainWindow : Window
                 FileSaved = path =>
                 {
                     RememberFileDirectory(path);
+                    UpdateRecentFiles(path);
                     if (!string.IsNullOrWhiteSpace(path))
                     {
                         var previousKey = query.GetValue(BookmarkDocumentKeyProperty) ?? fallbackBookmarkKey;
@@ -1670,8 +1675,66 @@ public sealed class MainWindow : Window
             await OpenStorageFilesAsync(files, mode);
         }
 
+        void UpdateRecentFiles(string path, bool remove = false)
+        {
+            try
+            {
+                if (remove)
+                    RecentFileHistory.Remove(optionsSettings, path);
+                else
+                    RecentFileHistory.Record(optionsSettings, path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.TraceWarning(ex.ToString());
+            }
+        }
+
+        async Task OpenRecentFileAsync(string path)
+        {
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.Directory) == 0 &&
+                    await StorageProvider.TryGetFileFromPathAsync(path) is { } file)
+                {
+                    await OpenStorageFilesAsync([file], OpenConnectionMode.Auto, onMissing: ConfirmRemovalAsync);
+                    return;
+                }
+
+                // A provider may decline access even though the path still exists.
+                if (File.Exists(path))
+                {
+                    await new ErrorDialog(language["OpenFileTitle"], language["OpenFileFailed"],
+                        [new OperationError(path)]).ShowDialog(this);
+                    return;
+                }
+            }
+            catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                await ConfirmRemovalAsync();
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                await new ErrorDialog(language["OpenFileTitle"], language["OpenFileFailed"],
+                    [new OperationError(ex.Message)]).ShowDialog(this);
+                return;
+            }
+
+            await ConfirmRemovalAsync();
+
+            async Task ConfirmRemovalAsync()
+            {
+                if (OwnedWindows.Any(window => window.Name == "MissingRecentFileDialog"))
+                    return;
+                if (await ConfirmYesNoAsync("MissingRecentFileDialog", "OpenFileTitle",
+                    "MissingRecentFilePrompt", "DialogYes", "DialogNo", path))
+                    UpdateRecentFiles(path, remove: true);
+            }
+        }
+
         async Task OpenStorageFilesAsync(IReadOnlyList<IStorageFile> files, OpenConnectionMode mode,
-            Func<Task<IQuerySession?>>? connect = null)
+            Func<Task<IQuerySession?>>? connect = null, Func<Task>? onMissing = null)
         {
             if (documents == null)
                 return;
@@ -1688,6 +1751,8 @@ public sealed class MainWindow : Window
                 if (existing != null)
                 {
                     ActivateDocumentWindow(existing);
+                    if (!string.IsNullOrWhiteSpace(localPath))
+                        UpdateRecentFiles(localPath);
                     continue;
                 }
 
@@ -1698,6 +1763,11 @@ public sealed class MainWindow : Window
                     await using var stream = await file.OpenReadAsync();
                     fileSize = stream.CanSeek ? stream.Length : 0;
                     decoded = await TextFileCodec.ReadAsync(stream, settings);
+                }
+                catch (IOException ex) when (onMissing != null && ex is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    await onMissing();
+                    continue;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -1720,6 +1790,8 @@ public sealed class MainWindow : Window
                 {
                     OpenTextFile(file, decoded);
                 }
+                if (!string.IsNullOrWhiteSpace(localPath))
+                    UpdateRecentFiles(localPath);
             }
         }
 
@@ -1792,6 +1864,7 @@ public sealed class MainWindow : Window
                 FileSaved = path =>
                 {
                     RememberFileDirectory(path);
+                    UpdateRecentFiles(path);
                     if (!string.IsNullOrWhiteSpace(path))
                     {
                         var previousKey = tab.GetValue(BookmarkDocumentKeyProperty) ?? fallbackBookmarkKey;
@@ -2953,10 +3026,18 @@ public sealed class MainWindow : Window
             }
         }
 
-        Task<bool> ConfirmResetWindowLayoutAsync()
+        Task<bool> ConfirmResetWindowLayoutAsync() =>
+            ConfirmYesNoAsync("ResetWindowLayoutDialog", "ResetWindowLayout", "ResetWindowLayoutConfirm",
+                "ResetWindowLayoutYes", "ResetWindowLayoutNo");
+
+        Task<bool> ConfirmYesNoAsync(string name, string titleKey, string messageKey,
+            string yesKey, string noKey, string? path = null)
         {
             var message = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-            message.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ResetWindowLayoutConfirm"));
+            if (path == null)
+                message.Bind(TextBlock.TextProperty, LocExtension.Bind(language, messageKey));
+            else
+                message.Text = language.Format(messageKey, path);
             var yes = new Button
             {
                 Name = "Yes",
@@ -2965,7 +3046,7 @@ public sealed class MainWindow : Window
                 IsDefault = true
             };
             yes.Classes.Add("accent");
-            yes.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "ResetWindowLayoutYes"));
+            yes.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, yesKey));
             var no = new Button
             {
                 Name = "No",
@@ -2973,10 +3054,10 @@ public sealed class MainWindow : Window
                 HorizontalContentAlignment = HorizontalAlignment.Center,
                 IsCancel = true
             };
-            no.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "ResetWindowLayoutNo"));
+            no.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, noKey));
             var dialog = new Window
             {
-                Name = "ResetWindowLayoutDialog",
+                Name = name,
                 Width = 420,
                 SizeToContent = SizeToContent.Height,
                 CanResize = false,
@@ -2999,7 +3080,7 @@ public sealed class MainWindow : Window
                     }
                 }
             };
-            dialog.Bind(TitleProperty, LocExtension.Bind(language, "ResetWindowLayout"));
+            dialog.Bind(TitleProperty, LocExtension.Bind(language, titleKey));
             yes.Click += (_, _) => dialog.Close(true);
             no.Click += (_, _) => dialog.Close(false);
             return dialog.ShowDialog<bool>(this);
