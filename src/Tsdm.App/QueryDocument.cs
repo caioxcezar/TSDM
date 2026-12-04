@@ -106,6 +106,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         static complete => Dispatcher.UIThread.Post(async () => await complete());
 
     internal TextFileFormat FileFormat => _format;
+    internal bool HasFile => _file != null;
     internal string? FilePath => _filePath;
     internal bool HasExternalFileChange => !IsClosed && !IsSaving && _fileWatcher.HasExternalChange();
     internal string ExternalFileDisplayPath => _filePath ?? FileName;

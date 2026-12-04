@@ -97,6 +97,7 @@ public class DocumentTabMenuAndPinTests : IDisposable
 
             var savedItems = OpenTabMenuItems(window, doc);
             Assert.Equal("Save Customer__Report.sql", savedItems[0].Header);
+            Assert.DoesNotContain(savedItems, item => item.Name == "RenameTab");
             Assert.True(savedItems.Single(item => item.Name == "CopyFullPath").Command!.CanExecute(null));
             Assert.True(savedItems.Single(item => item.Name == "OpenContainingFolder").Command!.CanExecute(null));
         }
@@ -197,6 +198,7 @@ public class DocumentTabMenuAndPinTests : IDisposable
             var dock = FindPrimaryDock(window);
             var optionsDoc = Assert.IsType<Document>(dock.ActiveDockable);
             var optionsItems = OpenTabMenuItems(window, optionsDoc);
+            Assert.DoesNotContain(optionsItems, item => item.Name == "RenameTab");
             Assert.False(Assert.Single(optionsItems, item => item.Name == "SaveTab").Command!.CanExecute(null));
             Assert.False(Assert.Single(optionsItems, item => item.Name == "CopyFullPath").Command!.CanExecute(null));
             Assert.False(Assert.Single(optionsItems, item => item.Name == "OpenContainingFolder").Command!.CanExecute(null));

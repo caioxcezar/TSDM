@@ -100,7 +100,9 @@ public sealed class DocumentTabMenu
             saveItem.Header = factory.FormatLocalized("SaveDocumentNamed", EscapeAccessKey(fileName));
         items.Add(saveItem);
 
-        items.Add(DocumentAction("RenameTab", enabled: document.GetValue(QueryDocument.StateProperty) is { FilePath: null }));
+        if (document.GetValue(QueryDocument.StateProperty) is { HasFile: false })
+            items.Add(DocumentAction("RenameTab"));
+
         var closeItem = Item("CloseTab", "Close", () => factory.CloseDockable(document), enabled: document.CanClose);
         var closeBinding = factory.KeyMap.GetBindingsForCommand("CloseDocument")
             .FirstOrDefault(binding => binding.Scope == KeyBindingScopes.Document);
@@ -219,9 +221,9 @@ public sealed class DocumentTabMenu
             item.Bind(AutomationProperties.NameProperty, factory.Localize(resourceKey));
         }
 
-        MenuItem DocumentAction(string command, bool enabled = true) =>
+        MenuItem DocumentAction(string command) =>
             Item(command, command, () => factory.InvokeDocumentCommand(command, document),
-                enabled: enabled && factory.CanInvokeDocumentCommand(command, document));
+                enabled: factory.CanInvokeDocumentCommand(command, document));
 
         MenuItem Item(string name, string resourceKey, Action execute, bool enabled)
         {
