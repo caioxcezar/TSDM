@@ -8848,4 +8848,404 @@
     <value>Add</value>
     <comment>Add New Item dialog button.</comment>
   </data>
+  <data name="QueryTabDisconnectedNoFile" xml:space="preserve">
+    <value>not connected</value>
+    <comment>Query tab title without a connection when file name is hidden (DLG-010 §5).</comment>
+  </data>
+  <data name="QueryTabExecutingNoFile" xml:space="preserve">
+    <value>Executing...</value>
+    <comment>Query tab title while a batch runs when file name is hidden (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsPageDisplay" xml:space="preserve">
+    <value>Display</value>
+    <comment>Options tree node: Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsPageStatementCompletion" xml:space="preserve">
+    <value>Statement Completion</value>
+    <comment>Options tree node: Text Editor &gt; Transact-SQL &gt; General &gt; Statement Completion (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsPageStatusBarContent" xml:space="preserve">
+    <value>Status Bar Content</value>
+    <comment>Options tree node: Text Editor &gt; Editor Tab and Status Bar &gt; Status Bar Content (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsPageStatusBarLayoutAndColors" xml:space="preserve">
+    <value>Status Bar Layout and Colors</value>
+    <comment>Options tree node: Text Editor &gt; Editor Tab and Status Bar &gt; Status Bar Layout and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsPageTabText" xml:space="preserve">
+    <value>Tab Text</value>
+    <comment>Options tree node: Text Editor &gt; Editor Tab and Status Bar &gt; Tab Text (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingDragDropTextEditing" xml:space="preserve">
+    <value>Drag and drop text editing</value>
+    <comment>Options setting on Text Editor &gt; General (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingCutCopyWholeLine" xml:space="preserve">
+    <value>Cut or Copy the current line without selection</value>
+    <comment>Options setting on Text Editor &gt; General (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingAutomaticDelimiterHighlighting" xml:space="preserve">
+    <value>Automatic delimiter highlighting</value>
+    <comment>Options setting on Text Editor &gt; General (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingTrackChanges" xml:space="preserve">
+    <value>Track changes</value>
+    <comment>Options setting on Text Editor &gt; General (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingAutoDetectUtf8" xml:space="preserve">
+    <value>Auto-detect UTF-8 encoding without signature</value>
+    <comment>Options setting on Text Editor &gt; General (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingHighlightCurrentLine" xml:space="preserve">
+    <value>Highlight current line</value>
+    <comment>Options setting on Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingShowErrorSquiggles" xml:space="preserve">
+    <value>Show error squiggles</value>
+    <comment>Options setting on Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingShowSelectionMatches" xml:space="preserve">
+    <value>Show selection matches</value>
+    <comment>Options setting on Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingLineSpacing" xml:space="preserve">
+    <value>Line spacing</value>
+    <comment>Options setting on Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingShowEditingContext" xml:space="preserve">
+    <value>Show editing context in the editor</value>
+    <comment>Options setting on Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingEditingContextZoomControl" xml:space="preserve">
+    <value>Zoom Control</value>
+    <comment>Indented editing-context setting on Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingEditingContextFileHealth" xml:space="preserve">
+    <value>File health indicator</value>
+    <comment>Indented editing-context setting on Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingEditingContextLineCol" xml:space="preserve">
+    <value>Line/Col</value>
+    <comment>Indented editing-context setting on Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingEditingContextSelection" xml:space="preserve">
+    <value>Selection</value>
+    <comment>Indented editing-context setting on Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingEditingContextSelectionState" xml:space="preserve">
+    <value>Selection State</value>
+    <comment>Indented editing-context setting on Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingEditingContextInsertOverwrite" xml:space="preserve">
+    <value>Insert/Overwrite</value>
+    <comment>Indented editing-context setting on Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingEditingContextTabSpace" xml:space="preserve">
+    <value>Tab/Space</value>
+    <comment>Indented editing-context setting on Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingEditingContextLineEndings" xml:space="preserve">
+    <value>Line endings</value>
+    <comment>Indented editing-context setting on Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingEditingContextEncoding" xml:space="preserve">
+    <value>Encoding</value>
+    <comment>Indented editing-context setting on Text Editor &gt; General &gt; Display (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingEnableVirtualSpace" xml:space="preserve">
+    <value>Enable virtual space</value>
+    <comment>Options setting on Text Editor &gt; Transact-SQL &gt; General (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingWordWrapGlyphs" xml:space="preserve">
+    <value>Show visual glyphs for word wrap</value>
+    <comment>Indented Options setting on Text Editor &gt; Transact-SQL &gt; General (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingSingleClickUrlNavigation" xml:space="preserve">
+    <value>Enable single-click URL navigation</value>
+    <comment>Options setting on Text Editor &gt; Transact-SQL &gt; General (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingShowQuickInfoOnHover" xml:space="preserve">
+    <value>Show Quick Info on hover</value>
+    <comment>Options setting on Text Editor &gt; Transact-SQL &gt; General (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingCutCopyBlankLines" xml:space="preserve">
+    <value>Apply Cut or Copy to blank lines when there is no selection</value>
+    <comment>Options setting on Text Editor &gt; Transact-SQL &gt; General (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingAutoListMembers" xml:space="preserve">
+    <value>Auto list members</value>
+    <comment>Options setting on Text Editor &gt; Transact-SQL &gt; General &gt; Statement Completion (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingParameterInformation" xml:space="preserve">
+    <value>Parameter information</value>
+    <comment>Options setting on Text Editor &gt; Transact-SQL &gt; General &gt; Statement Completion (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingShowHorizontalScrollBar" xml:space="preserve">
+    <value>Show horizontal scroll bar</value>
+    <comment>Options setting on Text Editor &gt; Transact-SQL &gt; Scroll Bars (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingShowVerticalScrollBar" xml:space="preserve">
+    <value>Show vertical scroll bar</value>
+    <comment>Options setting on Text Editor &gt; Transact-SQL &gt; Scroll Bars (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingShowScrollBarAnnotations" xml:space="preserve">
+    <value>Show annotations over vertical scroll bar</value>
+    <comment>Options setting on Text Editor &gt; Transact-SQL &gt; Scroll Bars (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingShowScrollBarChanges" xml:space="preserve">
+    <value>Show changes</value>
+    <comment>Indented Options setting on Text Editor &gt; Transact-SQL &gt; Scroll Bars (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingShowScrollBarMarks" xml:space="preserve">
+    <value>Show marks</value>
+    <comment>Indented Options setting on Text Editor &gt; Transact-SQL &gt; Scroll Bars (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingShowScrollBarErrors" xml:space="preserve">
+    <value>Show errors</value>
+    <comment>Indented Options setting on Text Editor &gt; Transact-SQL &gt; Scroll Bars (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingShowScrollBarCaretPosition" xml:space="preserve">
+    <value>Show caret position</value>
+    <comment>Indented Options setting on Text Editor &gt; Transact-SQL &gt; Scroll Bars (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingVerticalScrollBarMode" xml:space="preserve">
+    <value>Vertical scroll bar mode</value>
+    <comment>Options setting on Text Editor &gt; Transact-SQL &gt; Scroll Bars (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsScrollBarBarMode" xml:space="preserve">
+    <value>Bar mode</value>
+    <comment>Choice for Vertical scroll bar mode (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsScrollBarMapMode" xml:space="preserve">
+    <value>Map mode</value>
+    <comment>Choice for Vertical scroll bar mode (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingShowPreviewTooltip" xml:space="preserve">
+    <value>Show preview tooltip</value>
+    <comment>Indented Options setting on Text Editor &gt; Transact-SQL &gt; Scroll Bars (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingSourceOverviewWidth" xml:space="preserve">
+    <value>Source overview width</value>
+    <comment>Indented Options setting on Text Editor &gt; Transact-SQL &gt; Scroll Bars (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSourceOverviewOff" xml:space="preserve">
+    <value>Off</value>
+    <comment>Choice for Source overview width (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSourceOverviewNarrow" xml:space="preserve">
+    <value>Narrow</value>
+    <comment>Choice for Source overview width (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSourceOverviewMedium" xml:space="preserve">
+    <value>Medium</value>
+    <comment>Choice for Source overview width (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSourceOverviewWide" xml:space="preserve">
+    <value>Wide</value>
+    <comment>Choice for Source overview width (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingIndenting" xml:space="preserve">
+    <value>Indenting</value>
+    <comment>Options setting on Text Editor &gt; Transact-SQL &gt; Tabs (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingTabsAdaptiveNote" xml:space="preserve">
+    <value>Adaptive formatting may override custom tab settings.</value>
+    <comment>Informational note on Text Editor &gt; Transact-SQL &gt; Tabs (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsIndentingNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Choice for Indenting (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsIndentingBlock" xml:space="preserve">
+    <value>Block</value>
+    <comment>Choice for Indenting (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsIndentingSmart" xml:space="preserve">
+    <value>Smart</value>
+    <comment>Choice for Indenting (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingTabSize" xml:space="preserve">
+    <value>Tab size</value>
+    <comment>Options setting on Text Editor &gt; Transact-SQL &gt; Tabs (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingIndentSize" xml:space="preserve">
+    <value>Indent size</value>
+    <comment>Options setting on Text Editor &gt; Transact-SQL &gt; Tabs (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingTabCharacter" xml:space="preserve">
+    <value>Tab character</value>
+    <comment>Options setting on Text Editor &gt; Transact-SQL &gt; Tabs (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsTabCharacterKeepTabs" xml:space="preserve">
+    <value>Keep tabs</value>
+    <comment>Choice for Tab character (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsTabCharacterInsertSpaces" xml:space="preserve">
+    <value>Insert spaces</value>
+    <comment>Choice for Tab character (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingIntelliSenseUnderlineErrors" xml:space="preserve">
+    <value>Underline errors</value>
+    <comment>Indented Options setting on Text Editor &gt; Transact-SQL &gt; IntelliSense (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingIntelliSenseOutlineStatements" xml:space="preserve">
+    <value>Outline statements</value>
+    <comment>Indented Options setting on Text Editor &gt; Transact-SQL &gt; IntelliSense (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingIntelliSenseFunctionCasing" xml:space="preserve">
+    <value>Casing for built-in function names</value>
+    <comment>Indented Options setting on Text Editor &gt; Transact-SQL &gt; IntelliSense (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingIntelliSenseFunctionCasingExample" xml:space="preserve">
+    <value>Example: DATEADD</value>
+    <comment>Example text under Casing for built-in function names (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsFunctionCasingUpper" xml:space="preserve">
+    <value>Upper case</value>
+    <comment>Choice for Casing for built-in function names (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsFunctionCasingLower" xml:space="preserve">
+    <value>Lower case</value>
+    <comment>Choice for Casing for built-in function names (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingStatusBarExecutionTime" xml:space="preserve">
+    <value>Display execution time</value>
+    <comment>Options setting on Text Editor &gt; Editor Tab and Status Bar &gt; Status Bar Content (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsExecutionTimeElapsed" xml:space="preserve">
+    <value>Elapsed</value>
+    <comment>Choice for Display execution time (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsExecutionTimeEnd" xml:space="preserve">
+    <value>End</value>
+    <comment>Choice for Display execution time (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingIncludeDatabaseName" xml:space="preserve">
+    <value>Include database name</value>
+    <comment>Options setting on Text Editor &gt; Editor Tab and Status Bar (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingIncludeFileName" xml:space="preserve">
+    <value>Include file name</value>
+    <comment>Options setting on Text Editor &gt; Editor Tab and Status Bar &gt; Tab Text (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingIncludeLoginName" xml:space="preserve">
+    <value>Include login name</value>
+    <comment>Options setting on Text Editor &gt; Editor Tab and Status Bar (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingIncludeRowCount" xml:space="preserve">
+    <value>Include row count</value>
+    <comment>Options setting on Text Editor &gt; Editor Tab and Status Bar &gt; Status Bar Content (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingIncludeSelectedRowAndColumn" xml:space="preserve">
+    <value>Include selected row and column</value>
+    <comment>Options setting on Text Editor &gt; Editor Tab and Status Bar &gt; Status Bar Content (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingIncludeServerName" xml:space="preserve">
+    <value>Include server name</value>
+    <comment>Options setting on Text Editor &gt; Editor Tab and Status Bar (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingStatusBarGroupColor" xml:space="preserve">
+    <value>Group connections</value>
+    <comment>Options setting on Text Editor &gt; Editor Tab and Status Bar &gt; Status Bar Layout and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingStatusBarSingleServerColor" xml:space="preserve">
+    <value>Single server connections</value>
+    <comment>Options setting on Text Editor &gt; Editor Tab and Status Bar &gt; Status Bar Layout and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsStatusBarColorKhaki" xml:space="preserve">
+    <value>Khaki</value>
+    <comment>Status bar color choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsStatusBarColorPink" xml:space="preserve">
+    <value>Pink</value>
+    <comment>Status bar color choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsStatusBarColorLightBlue" xml:space="preserve">
+    <value>Light Blue</value>
+    <comment>Status bar color choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsStatusBarColorLightGreen" xml:space="preserve">
+    <value>Light Green</value>
+    <comment>Status bar color choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsStatusBarColorLightCoral" xml:space="preserve">
+    <value>Light Coral</value>
+    <comment>Status bar color choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsStatusBarColorLightYellow" xml:space="preserve">
+    <value>Light Yellow</value>
+    <comment>Status bar color choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsStatusBarColorLavender" xml:space="preserve">
+    <value>Lavender</value>
+    <comment>Status bar color choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsStatusBarColorSilver" xml:space="preserve">
+    <value>Silver</value>
+    <comment>Status bar color choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsStatusBarColorGold" xml:space="preserve">
+    <value>Gold</value>
+    <comment>Status bar color choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsStatusBarColorPaleTurquoise" xml:space="preserve">
+    <value>Pale Turquoise</value>
+    <comment>Status bar color choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingStatusBarLocation" xml:space="preserve">
+    <value>Status bar location</value>
+    <comment>Options setting on Text Editor &gt; Editor Tab and Status Bar &gt; Status Bar Layout and Colors (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsStatusBarLocationBottom" xml:space="preserve">
+    <value>Bottom</value>
+    <comment>Choice for Status bar location (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsStatusBarLocationTop" xml:space="preserve">
+    <value>Top</value>
+    <comment>Choice for Status bar location (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingDefaultFileEncoding" xml:space="preserve">
+    <value>Default encoding for new files</value>
+    <comment>Options setting on Text Editor &gt; File Defaults (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingDefaultLineEndings" xml:space="preserve">
+    <value>Default line endings for new files</value>
+    <comment>Options setting on Text Editor &gt; File Defaults (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingFallbackFileEncoding" xml:space="preserve">
+    <value>Fallback encoding when opening files without BOM</value>
+    <comment>Options setting on Text Editor &gt; File Defaults (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsEncodingUtf8Bom" xml:space="preserve">
+    <value>UTF-8 with signature</value>
+    <comment>File default encoding choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsEncodingUtf8" xml:space="preserve">
+    <value>UTF-8 without signature</value>
+    <comment>File default encoding choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsEncodingUtf16Le" xml:space="preserve">
+    <value>UTF-16 LE</value>
+    <comment>File default encoding choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsEncodingUtf16Be" xml:space="preserve">
+    <value>UTF-16 BE</value>
+    <comment>File default encoding choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsEncodingWindows1252" xml:space="preserve">
+    <value>Windows-1252</value>
+    <comment>File default encoding choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsEncodingIso88591" xml:space="preserve">
+    <value>ISO-8859-1</value>
+    <comment>File fallback encoding choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsLineEndingUnixLf" xml:space="preserve">
+    <value>Unix (LF)</value>
+    <comment>File default line ending choice (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsLineEndingWindowsCrLf" xml:space="preserve">
+    <value>Windows (CR LF)</value>
+    <comment>File default line ending choice (DLG-010 §5).</comment>
+  </data>
 </root>

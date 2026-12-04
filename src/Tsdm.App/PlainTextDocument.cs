@@ -8,14 +8,14 @@ namespace Tsdm.App;
 
 /// <summary>Editable plain-text document tab for non-SQL files opened via File ▸ Open or
 /// File ▸ New ▸ File (SH-002, QE-001 §7).</summary>
-internal sealed class PlainTextDocument(Window owner, Localizer language, Document tab, SqlEditor editor)
+internal sealed class PlainTextDocument(Window owner, Localizer language, Document tab, SqlEditor editor, SettingsStore? settings = null)
 {
     private readonly DocumentFileWatcher _fileWatcher = new();
     private string _savedText = string.Empty;
     private IStorageFile? _file;
     private string? _filePath;
-    private TextFileFormat _format = TextFileFormat.Default;
-    private TextFileFormat _savedFormat = TextFileFormat.Default;
+    private TextFileFormat _format = TextFileDefaults.GetDefaultFormat(settings);
+    private TextFileFormat _savedFormat = TextFileDefaults.GetDefaultFormat(settings);
     private int _number;
     private bool _closed;
     private Action _refreshCommands = () => { };
@@ -101,12 +101,12 @@ internal sealed class PlainTextDocument(Window owner, Localizer language, Docume
             {
                 await using var stream = new FileStream(_filePath, FileMode.Open, FileAccess.Read,
                     FileShare.ReadWrite | FileShare.Delete);
-                decoded = await TextFileCodec.ReadAsync(stream);
+                decoded = await TextFileCodec.ReadAsync(stream, settings);
             }
             else if (_file != null)
             {
                 await using var stream = await _file.OpenReadAsync();
-                decoded = await TextFileCodec.ReadAsync(stream);
+                decoded = await TextFileCodec.ReadAsync(stream, settings);
             }
             else
             {

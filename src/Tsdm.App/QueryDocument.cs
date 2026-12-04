@@ -34,13 +34,14 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private readonly ResultsPane _pane = view.ResultsPane;
     private readonly DispatcherTimer _gridRefresh = new() { Interval = GridRefreshInterval };
     private readonly Stopwatch _elapsed = new();
+    private DateTimeOffset? _lastCompletedAt;
     private long _returnedRows;
     private string _savedText = string.Empty;
     private IStorageFile? _file;
     private string? _filePath;
     private string? _customName;
-    private TextFileFormat _format = TextFileFormat.Default;
-    private TextFileFormat _savedFormat = TextFileFormat.Default;
+    private TextFileFormat _format = TextFileDefaults.GetDefaultFormat(settings);
+    private TextFileFormat _savedFormat = TextFileDefaults.GetDefaultFormat(settings);
     private int _number;
     private bool _hasRun;
     private bool _preparing;
@@ -265,6 +266,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         view.SplitChanged += (_, _) => _refreshCommands();
         SetEngineMajorVersion(Session?.EngineMajorVersion);
         SetBatchSeparator(_queryOptions.BatchSeparator);
+        ApplyIntelliSenseOptions();
+        view.MarginBar.SetFileFormat(_format);
+        if (settings != null)
+            settings.Changed += OnSettingsChanged;
         language.PropertyChanged += LanguageChanged;
         UpdateTitle();
         UpdateConnectionStatusBar(Session != null ? "QueryConnectedStatus" : "QueryDisconnectedStatus");
@@ -495,6 +500,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _pane.ShowTabs(ResultTabs.For(destination, ResultRunState.Executing, 0));
         view.ResultsVisible = true;
         _returnedRows = 0;
+        _lastCompletedAt = null;
         _elapsed.Restart();
         RefreshStatusMetrics();
         view.SetStatus("QueryExecutingStatus");
@@ -751,6 +757,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         StartMetadataCache(connected);
         UpdateTitle();
         _elapsed.Reset();
+        _lastCompletedAt = null;
         _returnedRows = 0;
         UpdateConnectionStatusBar("QueryConnectedStatus");
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
@@ -961,7 +968,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     }
 
     private void RefreshStatusMetrics() =>
-        view.UpdateStatusMetrics(Session != null, _elapsed.Elapsed, _returnedRows);
+        view.UpdateStatusMetrics(Session != null, _elapsed.Elapsed, _returnedRows, _lastCompletedAt);
 
     private async Task<bool> ResolveOpenTransactionsAsync(IQuerySession current, Action? beforePrompt = null)
     {
@@ -1419,6 +1426,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             (!_gate.Accepts(run) && !_userCancellationRequested))
             return;
         _elapsed.Stop();
+        _lastCompletedAt = DateTimeOffset.Now;
         _gridRefresh.Stop();
         if (_cancelRequest is { } request)
             await request;
@@ -1523,6 +1531,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (_gridExportWrite is { } exportWrite)
             await Task.WhenAny(exportWrite);
         _fileWatcher.Dispose();
+        if (settings != null)
+            settings.Changed -= OnSettingsChanged;
         language.PropertyChanged -= LanguageChanged;
         view.SecondaryEditorCreated -= OnSecondaryEditorCreated;
         DestinationChanged -= SyncContextMenuDestination;
@@ -1568,16 +1578,52 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _secondaryContextMenu?.SyncState();
     }
 
+    private void OnSettingsChanged(object? sender, string? key)
+    {
+        if (IsClosed)
+            return;
+        var refreshTitle = EditorTabTextOptions.IsTabTextSettingKey(key);
+        var refreshIntelliSense = key == null || key == SettingsStore.IntelliSenseBuiltInFunctionCasing.Key;
+        if (!refreshTitle && !refreshIntelliSense)
+            return;
+
+        void Apply()
+        {
+            if (IsClosed)
+                return;
+            if (refreshTitle)
+                UpdateTitle();
+            if (refreshIntelliSense)
+                ApplyIntelliSenseOptions();
+        }
+
+        if (Dispatcher.UIThread.CheckAccess())
+            Apply();
+        else
+            Dispatcher.UIThread.Post(Apply);
+    }
+
+    private void ApplyIntelliSenseOptions()
+    {
+        var upper = (settings?.Get(SettingsStore.IntelliSenseBuiltInFunctionCasing) ?? BuiltInFunctionCasingOption.UpperCase)
+            == BuiltInFunctionCasingOption.UpperCase;
+        var next = editor.CompletionPolicy with { UpperCaseBuiltInFunctions = upper };
+        editor.CompletionPolicy = next;
+        if (view.SecondaryEditor is { } secondary)
+            secondary.CompletionPolicy = next;
+    }
+
     private void UpdateTitle()
     {
         var name = FileName;
+        var tabOptions = EditorTabTextOptions.FromSettings(settings);
         if (IsExecuting)
-            tab.Title = language.Format("QueryTabExecuting", name);
+            tab.Title = QueryTabTitleFormatter.FormatExecuting(name, tabOptions, k => language[k], language.Format);
         else if (Session is { } current)
-            tab.Title = language.Format("QueryTabConnected", name, current.Server, current.Database,
-                current.Login, current.Spid);
+            tab.Title = QueryTabTitleFormatter.FormatConnected(name, current.Server, current.Database,
+                current.Login, current.Spid, tabOptions, language.Format);
         else
-            tab.Title = language.Format("QueryTabDisconnected", name);
+            tab.Title = QueryTabTitleFormatter.FormatDisconnected(name, tabOptions, k => language[k], language.Format);
         tab.SetValue(MainWindow.QueryTitleProperty, Session is { } connected
             ? new QueryWindowTitle(connected.Server, connected.Database, false, name)
             : null);
@@ -1641,12 +1687,12 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             {
                 await using var stream = new FileStream(_filePath, FileMode.Open, FileAccess.Read,
                     FileShare.ReadWrite | FileShare.Delete);
-                decoded = await TextFileCodec.ReadAsync(stream);
+                decoded = await TextFileCodec.ReadAsync(stream, settings);
             }
             else if (_file != null)
             {
                 await using var stream = await _file.OpenReadAsync();
-                decoded = await TextFileCodec.ReadAsync(stream);
+                decoded = await TextFileCodec.ReadAsync(stream, settings);
             }
             else
             {

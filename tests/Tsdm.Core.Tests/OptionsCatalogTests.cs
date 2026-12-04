@@ -408,5 +408,165 @@ public sealed class OptionsCatalogTests : IDisposable
         Assert.Equal(OutputLogLevelOption.None, store.Get(SettingsStore.OutputWindowSqlParser));
     }
 
+    [Fact]
+    public void D23_TextEditorPagesContainAllDocumentedSettingsAndDefaults()
+    {
+        var store = CreateStore();
+        var root = OptionsCatalog.BuildDefault();
+
+        var textEditor = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorId)!;
+        Assert.NotNull(textEditor);
+        Assert.Equal(
+            [
+                OptionsCatalog.TextEditorGeneralId,
+                OptionsCatalog.TextEditorTransactSqlId,
+                OptionsCatalog.TextEditorTabAndStatusBarId,
+                OptionsCatalog.TextEditorFileDefaultsId
+            ],
+            textEditor.Children.Select(c => c.Id).ToArray());
+
+        var general = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorGeneralId)!;
+        Assert.Equal(
+            [
+                SettingsStore.EditorDragDropEditing.Key,
+                SettingsStore.EditorCutCopyWholeLine.Key,
+                SettingsStore.EditorAutomaticDelimiterHighlighting.Key,
+                SettingsStore.EditorTrackChanges.Key,
+                SettingsStore.EditorAutoDetectUtf8WithoutSignature.Key
+            ],
+            general.Settings.Select(s => s.Key).ToArray());
+
+        var display = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorGeneralDisplayId)!;
+        Assert.Equal(15, display.Settings.Count);
+        Assert.False(store.Get(SettingsStore.EditorShowWhitespace));
+        Assert.True(store.Get(SettingsStore.EditorHighlightCurrentLine));
+        Assert.True(store.Get(SettingsStore.EditorShowErrorSquiggles));
+        Assert.True(store.Get(SettingsStore.EditorShowSelectionMatches));
+        Assert.Equal(EditorLineSpacingOption.Single, store.Get(SettingsStore.EditorLineSpacing));
+        Assert.True(store.Get(SettingsStore.EditorShowEditingContext));
+
+        var tsqlGeneral = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorTransactSqlGeneralId)!;
+        Assert.Equal(
+            [
+                SettingsStore.EditorVirtualSpace.Key,
+                SettingsStore.EditorWordWrap.Key,
+                SettingsStore.EditorWordWrapGlyphs.Key,
+                SettingsStore.EditorLineNumbers.Key,
+                SettingsStore.EditorSingleClickUrlNavigation.Key,
+                SettingsStore.EditorShowQuickInfoOnHover.Key,
+                SettingsStore.EditorCutCopyBlankLines.Key
+            ],
+            tsqlGeneral.Settings.Select(s => s.Key).ToArray());
+        var completion = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorTransactSqlStatementCompletionId)!;
+        Assert.Equal(
+            [SettingsStore.EditorAutoListMembers.Key, SettingsStore.EditorParameterInformation.Key],
+            completion.Settings.Select(s => s.Key).ToArray());
+
+        var scrollBars = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorTransactSqlScrollBarsId)!;
+        Assert.Equal(10, scrollBars.Settings.Count);
+        Assert.Equal(VerticalScrollBarModeOption.BarMode, store.Get(SettingsStore.EditorVerticalScrollBarMode));
+        Assert.Equal(SourceOverviewWidthOption.Medium, store.Get(SettingsStore.EditorSourceOverviewWidth));
+
+        var tabs = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorTransactSqlTabsId)!;
+        Assert.Equal(
+            [
+                SettingsStore.EditorIndenting.Key,
+                SettingsStore.EditorTabSize.Key,
+                SettingsStore.EditorIndentSize.Key,
+                SettingsStore.EditorTabCharacter.Key
+            ],
+            tabs.Settings.Select(s => s.Key).ToArray());
+        Assert.Equal(EditorIndentingOption.Block, store.Get(SettingsStore.EditorIndenting));
+        Assert.Equal(4, store.Get(SettingsStore.EditorTabSize));
+        Assert.Equal(4, store.Get(SettingsStore.EditorIndentSize));
+        Assert.Equal(EditorTabCharacterOption.KeepTabs, store.Get(SettingsStore.EditorTabCharacter));
+
+        var intelliSense = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorTransactSqlIntelliSenseId)!;
+        Assert.Equal(5, intelliSense.Settings.Count);
+        Assert.True(store.Get(SettingsStore.IntelliSenseEnabled));
+        Assert.True(store.Get(SettingsStore.IntelliSenseUnderlineErrors));
+        Assert.True(store.Get(SettingsStore.IntelliSenseOutlineStatements));
+        Assert.Equal(IntelliSenseMaximumScriptSize.Size1MB, store.Get(SettingsStore.IntelliSenseMaxScriptSize));
+        Assert.Equal(BuiltInFunctionCasingOption.UpperCase, store.Get(SettingsStore.IntelliSenseBuiltInFunctionCasing));
+
+        var tabStatus = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorTabAndStatusBarId)!;
+        Assert.Equal(
+            [
+                OptionsCatalog.TextEditorStatusBarContentId,
+                OptionsCatalog.TextEditorStatusBarLayoutAndColorsId,
+                OptionsCatalog.TextEditorTabTextId
+            ],
+            tabStatus.Children.Select(c => c.Id).ToArray());
+        Assert.Equal(StatusBarExecutionTimeOption.Elapsed, store.Get(SettingsStore.EditorStatusBarExecutionTime));
+        Assert.Equal("Pink", store.Get(SettingsStore.EditorStatusBarGroupConnectionsColor));
+        Assert.Equal("Khaki", store.Get(SettingsStore.EditorStatusBarSingleServerColor));
+        Assert.Equal(StatusBarLocationOption.Bottom, store.Get(SettingsStore.EditorStatusBarLocation));
+
+        var fileDefaults = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorFileDefaultsId)!;
+        Assert.Equal(
+            [
+                SettingsStore.EditorDefaultFileEncoding.Key,
+                SettingsStore.EditorDefaultLineEndings.Key,
+                SettingsStore.EditorFallbackFileEncoding.Key
+            ],
+            fileDefaults.Settings.Select(s => s.Key).ToArray());
+        Assert.Equal(DefaultFileEncodingOption.Utf8Bom, store.Get(SettingsStore.EditorDefaultFileEncoding));
+        Assert.Equal(DefaultLineEndingOption.Lf, store.Get(SettingsStore.EditorDefaultLineEndings));
+        Assert.Equal(FallbackFileEncodingOption.Windows1252, store.Get(SettingsStore.EditorFallbackFileEncoding));
+    }
+
+    [Fact]
+    public void D23_TextEditorConditionalEnablementAndValidationFollowParentSettings()
+    {
+        var store = CreateStore();
+        var root = OptionsCatalog.BuildDefault();
+
+        // Editing context children follow Show editing context.
+        var display = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorGeneralDisplayId)!;
+        var editingContextChildren = display.Settings.Where(s => s.IsIndented).ToArray();
+        Assert.Equal(9, editingContextChildren.Length);
+        Assert.All(editingContextChildren, d => Assert.True(d.IsEnabled(store)));
+        store.Set(SettingsStore.EditorShowEditingContext, false);
+        Assert.All(editingContextChildren, d => Assert.False(d.IsEnabled(store)));
+
+        // Word wrap glyphs follows Word wrap.
+        var tsqlGeneral = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorTransactSqlGeneralId)!;
+        var wrapGlyphs = tsqlGeneral.Settings.Single(s => s.Key == SettingsStore.EditorWordWrapGlyphs.Key);
+        Assert.True(wrapGlyphs.IsIndented);
+        Assert.False(wrapGlyphs.IsEnabled(store));
+        store.Set(SettingsStore.EditorWordWrap, true);
+        Assert.True(wrapGlyphs.IsEnabled(store));
+
+        // Scroll bar annotation & Map mode children.
+        var scrollBars = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorTransactSqlScrollBarsId)!;
+        var showChanges = scrollBars.Settings.Single(s => s.Key == SettingsStore.EditorShowScrollBarChanges.Key);
+        var previewTooltip = scrollBars.Settings.Single(s => s.Key == SettingsStore.EditorShowScrollBarPreviewTooltip.Key);
+        var overviewWidth = scrollBars.Settings.Single(s => s.Key == SettingsStore.EditorSourceOverviewWidth.Key);
+        Assert.True(showChanges.IsEnabled(store));
+        Assert.False(previewTooltip.IsEnabled(store));
+        Assert.False(overviewWidth.IsEnabled(store));
+        store.Set(SettingsStore.EditorShowScrollBarAnnotations, false);
+        store.Set(SettingsStore.EditorVerticalScrollBarMode, VerticalScrollBarModeOption.MapMode);
+        Assert.False(showChanges.IsEnabled(store));
+        Assert.True(previewTooltip.IsEnabled(store));
+        Assert.True(overviewWidth.IsEnabled(store));
+
+        // Tab size & Indent size validation (1..60).
+        var tabs = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorTransactSqlTabsId)!;
+        var tabSize = tabs.Settings.Single(s => s.Key == SettingsStore.EditorTabSize.Key);
+        Assert.Equal("OptionsIntegerOutOfRange", tabSize.WriteValue(store, "0"));
+        Assert.Equal("OptionsIntegerOutOfRange", tabSize.WriteValue(store, "61"));
+        Assert.Null(tabSize.WriteValue(store, "2"));
+        Assert.Equal(2, store.Get(SettingsStore.EditorTabSize));
+
+        // IntelliSense children follow Enable IntelliSense.
+        var intelliSense = OptionsCatalog.FindCategory(root, OptionsCatalog.TextEditorTransactSqlIntelliSenseId)!;
+        var intelliSenseChildren = intelliSense.Settings.Where(s => s.IsIndented).ToArray();
+        Assert.Equal(4, intelliSenseChildren.Length);
+        Assert.All(intelliSenseChildren, d => Assert.True(d.IsEnabled(store)));
+        store.Set(SettingsStore.IntelliSenseEnabled, false);
+        Assert.All(intelliSenseChildren, d => Assert.False(d.IsEnabled(store)));
+    }
+
     public void Dispose() => _home.Delete(true);
 }

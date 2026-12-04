@@ -588,68 +588,7 @@ public static partial class OptionsCatalog
                                     "OptionsSettingSkipLayoutConfirmation")
                             ])
                     ]),
-                new OptionsCategory(
-                    "textEditor",
-                    "OptionsGroupTextEditor",
-                    [
-                        new OptionsCategory(
-                            "textEditor.general",
-                            "OptionsPageGeneral",
-                            settings:
-                            [
-                                OptionsSettingDescriptor.Boolean(
-                                    SettingsStore.EditorShowWhitespace,
-                                    "OptionsSettingShowWhitespace",
-                                    "OptionsSettingShowWhitespaceDescription")
-                            ]),
-                        new OptionsCategory(
-                            "textEditor.transactSql",
-                            "OptionsPageTransactSql",
-                            [
-                                new OptionsCategory(
-                                    "textEditor.transactSql.general",
-                                    "OptionsPageGeneral",
-                                    settings:
-                                    [
-                                        OptionsSettingDescriptor.Boolean(
-                                            SettingsStore.EditorLineNumbers,
-                                            "OptionsSettingLineNumbers",
-                                            "OptionsSettingLineNumbersDescription"),
-                                        OptionsSettingDescriptor.Boolean(
-                                            SettingsStore.EditorWordWrap,
-                                            "OptionsSettingWordWrap",
-                                            "OptionsSettingWordWrapDescription")
-                                    ]),
-                                new OptionsCategory("textEditor.transactSql.scrollBars", "OptionsPageScrollBars"),
-                                new OptionsCategory("textEditor.transactSql.tabs", "OptionsPageTabs"),
-                                new OptionsCategory(
-                                    "textEditor.transactSql.intelliSense",
-                                    "OptionsPageIntelliSense",
-                                    settings:
-                                    [
-                                        OptionsSettingDescriptor.Boolean(
-                                            SettingsStore.IntelliSenseEnabled,
-                                            "OptionsSettingEnableIntelliSense",
-                                            "OptionsSettingEnableIntelliSenseDescription"),
-                                        OptionsSettingDescriptor.Choice(
-                                            SettingsStore.IntelliSenseMaxScriptSize,
-                                            "OptionsSettingIntelliSenseMaxScriptSize",
-                                            [
-                                                new(nameof(IntelliSenseMaximumScriptSize.Size100KB), "OptionsIntelliSenseSize100KB"),
-                                                new(nameof(IntelliSenseMaximumScriptSize.Size500KB), "OptionsIntelliSenseSize500KB"),
-                                                new(nameof(IntelliSenseMaximumScriptSize.Size1MB), "OptionsIntelliSenseSize1MB"),
-                                                new(nameof(IntelliSenseMaximumScriptSize.Size2MB), "OptionsIntelliSenseSize2MB"),
-                                                new(nameof(IntelliSenseMaximumScriptSize.Size5MB), "OptionsIntelliSenseSize5MB"),
-                                                new(nameof(IntelliSenseMaximumScriptSize.Unlimited), "OptionsIntelliSenseSizeUnlimited")
-                                            ],
-                                            "OptionsSettingIntelliSenseMaxScriptSizeDescription",
-                                            isIndented: true,
-                                            isEnabled: store => store.Get(SettingsStore.IntelliSenseEnabled))
-                                    ])
-                            ]),
-                        new OptionsCategory("textEditor.editorTabAndStatusBar", "OptionsPageEditorTabAndStatusBar"),
-                        new OptionsCategory("textEditor.fileDefaults", "OptionsPageFileDefaults")
-                    ]),
+                BuildTextEditorCategory(),
                 BuildQueryExecutionCategory(),
                 BuildQueryResultsCategory(),
                 new OptionsCategory(
