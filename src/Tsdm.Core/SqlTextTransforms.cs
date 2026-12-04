@@ -178,6 +178,74 @@ public static class SqlTextTransforms
         return edits;
     }
 
+    /// <summary>QE-002 §7 Indenting: computes the leading indentation for a newly inserted line
+    /// following <paramref name="previousLineText"/> based on <see cref="EditorOptions.Indenting"/>.</summary>
+    public static string ComputeAutoIndent(string previousLineText, EditorOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(previousLineText);
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (options.Indenting == EditorIndentingOption.None)
+            return string.Empty;
+
+        var wsLen = LeadingWhitespaceLength(previousLineText);
+        var baseIndent = previousLineText[..wsLen];
+        if (options.Indenting != EditorIndentingOption.Smart)
+            return baseIndent;
+
+        if (!EndsWithBeginKeyword(previousLineText.AsSpan(wsLen)))
+            return baseIndent;
+
+        var tabSize = Math.Max(1, options.TabSize);
+        var indentSize = Math.Max(1, options.IndentSize);
+        if (options.InsertSpaces)
+            return baseIndent + new string(' ', indentSize);
+        if (indentSize == tabSize)
+            return baseIndent + "\t";
+
+        var (_, wsCols) = MeasureLeadingWhitespace(baseIndent, tabSize);
+        return BuildIndent(wsCols + indentSize, tabSize, insertSpaces: false);
+    }
+
+    private static bool EndsWithBeginKeyword(ReadOnlySpan<char> span)
+    {
+        var commentIndex = FindUnquotedLineComment(span);
+        if (commentIndex >= 0)
+            span = span[..commentIndex];
+        span = span.TrimEnd();
+        if (span.Length < 5 || !span[^5..].Equals("BEGIN", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (span.Length == 5)
+            return true;
+        var before = span[^6];
+        return !(char.IsLetterOrDigit(before) || before is '_' or '@' or '#' or '$');
+    }
+
+    private static int FindUnquotedLineComment(ReadOnlySpan<char> span)
+    {
+        var inString = false;
+        for (var i = 0; i < span.Length; i++)
+        {
+            var ch = span[i];
+            if (inString)
+            {
+                if (ch == '\'')
+                {
+                    if (i + 1 < span.Length && span[i + 1] == '\'')
+                        i++;
+                    else
+                        inString = false;
+                }
+                continue;
+            }
+            if (ch == '\'')
+                inString = true;
+            else if (ch == '-' && i + 1 < span.Length && span[i + 1] == '-')
+                return i;
+        }
+        return -1;
+    }
+
     /// <summary>QE-002 §7 Case: converts each selected text segment to uppercase or lowercase using
     /// invariant SQL casing, omitting segments that do not change.</summary>
     public static IReadOnlyList<TextEdit> TransformCase(

@@ -25,6 +25,8 @@ public readonly record struct TextFileEncoding(int CodePage, bool HasBom)
     /// <summary>Default fallback encoding when a file has no BOM and is not valid UTF-8 (QE-001 §7 Opening files 3 †).</summary>
     public static readonly TextFileEncoding Windows1252 = new(1252, false);
 
+    public static readonly TextFileEncoding Iso88591 = new(28591, false);
+
     public Encoding CreateEncoding() => CodePage switch
     {
         65001 => new UTF8Encoding(encoderShouldEmitUTF8Identifier: HasBom, throwOnInvalidBytes: false),
@@ -148,6 +150,53 @@ public static class TextEncodingCatalog
 /// <summary>Result of decoding raw file bytes into text and its detected format.</summary>
 public sealed record DecodedTextFile(string Text, TextFileFormat Format);
 
+/// <summary>Resolves DLG-010 Text Editor ▸ File Defaults and UTF-8 auto-detection from <see cref="SettingsStore"/>.</summary>
+public static class TextFileDefaults
+{
+    public static TextFileEncoding ToEncoding(DefaultFileEncodingOption option) => option switch
+    {
+        DefaultFileEncodingOption.Utf8 => TextFileEncoding.Utf8,
+        DefaultFileEncodingOption.Utf16Le => TextFileEncoding.Utf16Le,
+        DefaultFileEncodingOption.Utf16Be => TextFileEncoding.Utf16Be,
+        DefaultFileEncodingOption.Windows1252 => TextFileEncoding.Windows1252,
+        _ => TextFileEncoding.Utf8Bom
+    };
+
+    public static TextFileEncoding ToEncoding(FallbackFileEncodingOption option) => option switch
+    {
+        FallbackFileEncodingOption.Utf8 => TextFileEncoding.Utf8,
+        FallbackFileEncodingOption.Iso88591 => TextFileEncoding.Iso88591,
+        FallbackFileEncodingOption.Utf16Le => TextFileEncoding.Utf16Le,
+        FallbackFileEncodingOption.Utf16Be => TextFileEncoding.Utf16Be,
+        _ => TextFileEncoding.Windows1252
+    };
+
+    public static LineEndingStyle ToLineEnding(DefaultLineEndingOption option) => option switch
+    {
+        DefaultLineEndingOption.CrLf => LineEndingStyle.CrLf,
+        _ => LineEndingStyle.Lf
+    };
+
+    public static TextFileFormat GetDefaultFormat(SettingsStore? settings)
+    {
+        if (settings == null)
+            return TextFileFormat.Default;
+        var encoding = ToEncoding(settings.Get(SettingsStore.EditorDefaultFileEncoding));
+        var lineEnding = ToLineEnding(settings.Get(SettingsStore.EditorDefaultLineEndings));
+        return encoding == TextFileFormat.Default.Encoding && lineEnding == TextFileFormat.Default.LineEnding
+            ? TextFileFormat.Default
+            : new TextFileFormat(encoding, lineEnding);
+    }
+
+    public static TextFileEncoding GetFallbackEncoding(SettingsStore? settings) =>
+        settings == null
+            ? TextFileEncoding.Windows1252
+            : ToEncoding(settings.Get(SettingsStore.EditorFallbackFileEncoding));
+
+    public static bool GetAutoDetectUtf8WithoutSignature(SettingsStore? settings) =>
+        settings?.Get(SettingsStore.EditorAutoDetectUtf8WithoutSignature) ?? true;
+}
+
 /// <summary>Detects encoding and line endings when opening files and preserves them on save
 /// (QE-001 §7 Opening files 3, Saving 3, §10).</summary>
 public static class TextFileCodec
@@ -164,11 +213,13 @@ public static class TextFileCodec
     static TextFileCodec() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     /// <summary>Decodes <paramref name="bytes"/> using QE-001 §7 detection order:
-    /// BOM (UTF-8, UTF-16 LE/BE) → valid UTF-8 → <paramref name="fallbackEncoding"/> (default Windows-1252).</summary>
+    /// BOM (UTF-8, UTF-16 LE/BE) → valid UTF-8 (when <paramref name="autoDetectUtf8WithoutSignature"/> is true)
+    /// → <paramref name="fallbackEncoding"/> (default Windows-1252).</summary>
     public static DecodedTextFile Decode(
         ReadOnlySpan<byte> bytes,
         TextFileEncoding? fallbackEncoding = null,
-        LineEndingStyle defaultLineEnding = LineEndingStyle.Lf)
+        LineEndingStyle defaultLineEnding = LineEndingStyle.Lf,
+        bool autoDetectUtf8WithoutSignature = true)
     {
         TextFileEncoding encoding;
         string text;
@@ -188,7 +239,7 @@ public static class TextFileCodec
             encoding = TextFileEncoding.Utf16Be;
             text = Utf16BeNoBom.GetString(bytes[2..]);
         }
-        else if (TryDecodeStrictUtf8(bytes, out var utf8Text))
+        else if (autoDetectUtf8WithoutSignature && TryDecodeStrictUtf8(bytes, out var utf8Text))
         {
             encoding = TextFileEncoding.Utf8;
             text = utf8Text;
@@ -224,12 +275,31 @@ public static class TextFileCodec
         Stream stream,
         TextFileEncoding? fallbackEncoding = null,
         LineEndingStyle defaultLineEnding = LineEndingStyle.Lf,
+        bool autoDetectUtf8WithoutSignature = true,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
         using var buffer = new MemoryStream();
         await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-        return Decode(buffer.GetBuffer().AsSpan(0, (int)buffer.Length), fallbackEncoding, defaultLineEnding);
+        return Decode(
+            buffer.GetBuffer().AsSpan(0, (int)buffer.Length),
+            fallbackEncoding,
+            defaultLineEnding,
+            autoDetectUtf8WithoutSignature);
+    }
+
+    public static Task<DecodedTextFile> ReadAsync(
+        Stream stream,
+        SettingsStore? settings,
+        CancellationToken cancellationToken = default)
+    {
+        var defaults = TextFileDefaults.GetDefaultFormat(settings);
+        return ReadAsync(
+            stream,
+            TextFileDefaults.GetFallbackEncoding(settings),
+            defaults.LineEnding,
+            TextFileDefaults.GetAutoDetectUtf8WithoutSignature(settings),
+            cancellationToken);
     }
 
     public static async Task WriteAsync(

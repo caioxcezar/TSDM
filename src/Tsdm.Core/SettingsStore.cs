@@ -237,9 +237,19 @@ public sealed class SettingsStore
     /// <summary>QE-004 §5 Enable IntelliSense: default for the IntelliSense Enabled toggle of new editors.</summary>
     public static readonly Setting<bool> IntelliSenseEnabled = new("textEditor.transactSql.intelliSense.enable", true);
 
+    /// <summary>DLG-010 / QE-004 §5 Text Editor ▸ Transact-SQL ▸ IntelliSense "Underline errors" (default on).</summary>
+    public static readonly Setting<bool> IntelliSenseUnderlineErrors = new("textEditor.transactSql.intelliSense.underlineErrors", true);
+
+    /// <summary>DLG-010 / QE-004 §5 Text Editor ▸ Transact-SQL ▸ IntelliSense "Outline statements" (default on).</summary>
+    public static readonly Setting<bool> IntelliSenseOutlineStatements = new("textEditor.transactSql.intelliSense.outlineStatements", true);
+
     /// <summary>QE-004 §5 Maximum script size; above it IntelliSense is off for that script.</summary>
     public static readonly Setting<IntelliSenseMaximumScriptSize> IntelliSenseMaxScriptSize =
         new("textEditor.transactSql.intelliSense.maximumScriptSize", IntelliSenseMaximumScriptSize.Size1MB);
+
+    /// <summary>DLG-010 / QE-004 §5 Text Editor ▸ Transact-SQL ▸ IntelliSense "Casing for built-in function names" (default Upper case).</summary>
+    public static readonly Setting<BuiltInFunctionCasingOption> IntelliSenseBuiltInFunctionCasing =
+        new("textEditor.transactSql.intelliSense.builtInFunctionCasing", BuiltInFunctionCasingOption.UpperCase);
 
     public static readonly Setting<bool> QueryOpenSqlCmdMode = new("queryExecution.general.openSqlCmdMode", false);
     public static readonly Setting<bool> QueryIncludeActualExecutionPlan = new("queryExecution.general.includeActualExecutionPlan", false);
@@ -337,14 +347,125 @@ public sealed class SettingsStore
     public static Setting<Dictionary<string, SyntaxColorOverride>> FontsAndColorsColors(string categoryId, string themeName) =>
         new(FontsAndColorsCatalog.SettingPrefix + categoryId + "." + themeName, []);
 
+    /// <summary>DLG-010 Text Editor ▸ General "Drag and drop text editing" (default on).</summary>
+    public static readonly Setting<bool> EditorDragDropEditing = new("textEditor.general.dragDropEditing", true);
+
+    /// <summary>DLG-010 Text Editor ▸ General "Cut or Copy the current line without selection" (default on).</summary>
+    public static readonly Setting<bool> EditorCutCopyWholeLine = new("textEditor.general.cutCopyWholeLine", true);
+
+    /// <summary>DLG-010 Text Editor ▸ General "Automatic delimiter highlighting" (default on).</summary>
+    public static readonly Setting<bool> EditorAutomaticDelimiterHighlighting = new("textEditor.general.automaticDelimiterHighlighting", true);
+
+    /// <summary>DLG-010 Text Editor ▸ General "Track changes" (default on).</summary>
+    public static readonly Setting<bool> EditorTrackChanges = new("textEditor.general.trackChanges", true);
+
+    /// <summary>DLG-010 Text Editor ▸ General "Auto-detect UTF-8 encoding without signature" (default on).</summary>
+    public static readonly Setting<bool> EditorAutoDetectUtf8WithoutSignature = new("textEditor.general.autoDetectUtf8WithoutSignature", true);
+
+    /// <summary>DLG-010 Text Editor ▸ General ▸ Display "Show whitespace" (QE-002 §7, default off).</summary>
+    public static readonly Setting<bool> EditorShowWhitespace = new("textEditor.showWhitespace", false);
+
+    /// <summary>DLG-010 Text Editor ▸ General ▸ Display "Highlight current line" (default on).</summary>
+    public static readonly Setting<bool> EditorHighlightCurrentLine = new("textEditor.display.highlightCurrentLine", true);
+
+    /// <summary>DLG-010 Text Editor ▸ General ▸ Display "Show error squiggles" (default on).</summary>
+    public static readonly Setting<bool> EditorShowErrorSquiggles = new("textEditor.display.showErrorSquiggles", true);
+
+    /// <summary>DLG-010 Text Editor ▸ General ▸ Display "Show selection matches" (default on).</summary>
+    public static readonly Setting<bool> EditorShowSelectionMatches = new("textEditor.display.showSelectionMatches", true);
+
+    /// <summary>DLG-010 Text Editor ▸ General ▸ Display "Line spacing" (default 1.0).</summary>
+    public static readonly Setting<EditorLineSpacingOption> EditorLineSpacing =
+        new("textEditor.display.lineSpacing", EditorLineSpacingOption.Single);
+
+    /// <summary>DLG-010 Text Editor ▸ General ▸ Display "Show editing context in the editor" (default on).</summary>
+    public static readonly Setting<bool> EditorShowEditingContext = new("textEditor.display.showEditingContext", true);
+    public static readonly Setting<bool> EditorShowZoomControl = new("textEditor.display.editingContext.zoomControl", true);
+    public static readonly Setting<bool> EditorShowFileHealthIndicator = new("textEditor.display.editingContext.fileHealthIndicator", true);
+    public static readonly Setting<bool> EditorShowLineCol = new("textEditor.display.editingContext.lineCol", true);
+    public static readonly Setting<bool> EditorShowSelectionInfo = new("textEditor.display.editingContext.selection", true);
+    public static readonly Setting<bool> EditorShowSelectionState = new("textEditor.display.editingContext.selectionState", true);
+    public static readonly Setting<bool> EditorShowInsertOverwrite = new("textEditor.display.editingContext.insertOverwrite", true);
+    public static readonly Setting<bool> EditorShowTabSpace = new("textEditor.display.editingContext.tabSpace", true);
+    public static readonly Setting<bool> EditorShowLineEndings = new("textEditor.display.editingContext.lineEndings", true);
+    public static readonly Setting<bool> EditorShowEncoding = new("textEditor.display.editingContext.encoding", true);
+
+    /// <summary>DLG-010 Languages ▸ Transact-SQL ▸ General "Enable virtual space" (default off).</summary>
+    public static readonly Setting<bool> EditorVirtualSpace = new("textEditor.transactSql.virtualSpace", false);
+
     /// <summary>DLG-010 Languages ▸ Transact-SQL ▸ General "Line numbers" (QE-002 §5, default on).</summary>
     public static readonly Setting<bool> EditorLineNumbers = new("textEditor.transactSql.lineNumbers", true);
 
     /// <summary>DLG-010 Languages ▸ Transact-SQL ▸ General "Word wrap" (QE-002 §5, default off).</summary>
     public static readonly Setting<bool> EditorWordWrap = new("textEditor.transactSql.wordWrap", false);
 
-    /// <summary>DLG-010 Text Editor ▸ General ▸ Display "Show whitespace" (QE-002 §7, default off).</summary>
-    public static readonly Setting<bool> EditorShowWhitespace = new("textEditor.showWhitespace", false);
+    /// <summary>DLG-010 Languages ▸ Transact-SQL ▸ General "Show visual glyphs for word wrap" (default off).</summary>
+    public static readonly Setting<bool> EditorWordWrapGlyphs = new("textEditor.transactSql.wordWrapGlyphs", false);
+
+    /// <summary>DLG-010 Languages ▸ Transact-SQL ▸ General "Enable single-click URL navigation" (default on).</summary>
+    public static readonly Setting<bool> EditorSingleClickUrlNavigation = new("textEditor.transactSql.singleClickUrlNavigation", true);
+
+    /// <summary>DLG-010 Languages ▸ Transact-SQL ▸ General "Show Quick Info on hover" (default on).</summary>
+    public static readonly Setting<bool> EditorShowQuickInfoOnHover = new("textEditor.transactSql.showQuickInfoOnHover", true);
+
+    /// <summary>DLG-010 Languages ▸ Transact-SQL ▸ General "Apply Cut or Copy to blank lines when there is no selection" (default on).</summary>
+    public static readonly Setting<bool> EditorCutCopyBlankLines = new("textEditor.transactSql.cutCopyBlankLines", true);
+
+    /// <summary>DLG-010 Languages ▸ Transact-SQL ▸ General ▸ Statement Completion "Auto list members" (default on).</summary>
+    public static readonly Setting<bool> EditorAutoListMembers = new("textEditor.transactSql.autoListMembers", true);
+
+    /// <summary>DLG-010 Languages ▸ Transact-SQL ▸ General ▸ Statement Completion "Parameter information" (default on).</summary>
+    public static readonly Setting<bool> EditorParameterInformation = new("textEditor.transactSql.parameterInformation", true);
+
+    /// <summary>DLG-010 Languages ▸ Transact-SQL ▸ Scroll Bars settings.</summary>
+    public static readonly Setting<bool> EditorShowHorizontalScrollBar = new("textEditor.transactSql.scrollBars.showHorizontal", true);
+    public static readonly Setting<bool> EditorShowVerticalScrollBar = new("textEditor.transactSql.scrollBars.showVertical", true);
+    public static readonly Setting<bool> EditorShowScrollBarAnnotations = new("textEditor.transactSql.scrollBars.showAnnotations", true);
+    public static readonly Setting<bool> EditorShowScrollBarChanges = new("textEditor.transactSql.scrollBars.showChanges", true);
+    public static readonly Setting<bool> EditorShowScrollBarMarks = new("textEditor.transactSql.scrollBars.showMarks", true);
+    public static readonly Setting<bool> EditorShowScrollBarErrors = new("textEditor.transactSql.scrollBars.showErrors", true);
+    public static readonly Setting<bool> EditorShowScrollBarCaretPosition = new("textEditor.transactSql.scrollBars.showCaretPosition", true);
+    public static readonly Setting<VerticalScrollBarModeOption> EditorVerticalScrollBarMode =
+        new("textEditor.transactSql.scrollBars.verticalMode", VerticalScrollBarModeOption.BarMode);
+    public static readonly Setting<bool> EditorShowScrollBarPreviewTooltip = new("textEditor.transactSql.scrollBars.showPreviewTooltip", true);
+    public static readonly Setting<SourceOverviewWidthOption> EditorSourceOverviewWidth =
+        new("textEditor.transactSql.scrollBars.sourceOverviewWidth", SourceOverviewWidthOption.Medium);
+
+    /// <summary>DLG-010 Languages ▸ Transact-SQL ▸ Tabs settings.</summary>
+    public static readonly Setting<EditorIndentingOption> EditorIndenting =
+        new("textEditor.transactSql.tabs.indenting", EditorIndentingOption.Block);
+    public static readonly Setting<int> EditorTabSize = new("textEditor.transactSql.tabs.tabSize", 4);
+    public static readonly Setting<int> EditorIndentSize = new("textEditor.transactSql.tabs.indentSize", 4);
+    public static readonly Setting<EditorTabCharacterOption> EditorTabCharacter =
+        new("textEditor.transactSql.tabs.tabCharacter", EditorTabCharacterOption.KeepTabs);
+
+    /// <summary>DLG-010 Text Editor ▸ Editor Tab and Status Bar settings.</summary>
+    public static readonly Setting<StatusBarExecutionTimeOption> EditorStatusBarExecutionTime =
+        new("textEditor.statusBar.displayExecutionTime", StatusBarExecutionTimeOption.Elapsed);
+    public static readonly Setting<bool> EditorStatusBarIncludeDatabaseName = new("textEditor.statusBar.includeDatabaseName", true);
+    public static readonly Setting<bool> EditorStatusBarIncludeLoginName = new("textEditor.statusBar.includeLoginName", true);
+    public static readonly Setting<bool> EditorStatusBarIncludeRowCount = new("textEditor.statusBar.includeRowCount", true);
+    public static readonly Setting<bool> EditorStatusBarIncludeSelectedRowAndColumn = new("textEditor.statusBar.includeSelectedRowAndColumn", true);
+    public static readonly Setting<bool> EditorStatusBarIncludeServerName = new("textEditor.statusBar.includeServerName", true);
+    public static readonly Setting<string> EditorStatusBarGroupConnectionsColor =
+        new("textEditor.statusBar.groupConnectionsColor", StatusBarColorPalette.DefaultGroupConnectionsColor);
+    public static readonly Setting<string> EditorStatusBarSingleServerColor =
+        new("textEditor.statusBar.singleServerConnectionsColor", StatusBarColorPalette.DefaultSingleServerColor);
+    public static readonly Setting<StatusBarLocationOption> EditorStatusBarLocation =
+        new("textEditor.statusBar.location", StatusBarLocationOption.Bottom);
+
+    public static readonly Setting<bool> EditorTabIncludeDatabaseName = new("textEditor.tabText.includeDatabaseName", true);
+    public static readonly Setting<bool> EditorTabIncludeFileName = new("textEditor.tabText.includeFileName", true);
+    public static readonly Setting<bool> EditorTabIncludeLoginName = new("textEditor.tabText.includeLoginName", true);
+    public static readonly Setting<bool> EditorTabIncludeServerName = new("textEditor.tabText.includeServerName", true);
+
+    /// <summary>DLG-010 Text Editor ▸ File Defaults settings (Linux addition).</summary>
+    public static readonly Setting<DefaultFileEncodingOption> EditorDefaultFileEncoding =
+        new("textEditor.fileDefaults.defaultEncoding", DefaultFileEncodingOption.Utf8Bom);
+    public static readonly Setting<DefaultLineEndingOption> EditorDefaultLineEndings =
+        new("textEditor.fileDefaults.defaultLineEndings", DefaultLineEndingOption.Lf);
+    public static readonly Setting<FallbackFileEncodingOption> EditorFallbackFileEncoding =
+        new("textEditor.fileDefaults.fallbackEncoding", FallbackFileEncodingOption.Windows1252);
 
     /// <summary>DLG-010 Object Explorer ▸ General "Group objects by schema" (default off).</summary>
     public static readonly Setting<bool> ObjectExplorerGroupBySchema =
