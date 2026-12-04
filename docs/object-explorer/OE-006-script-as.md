@@ -135,6 +135,9 @@ below are TSDM's design. All views exist on the minimum engine, 14.x.
 | Database | `sys.databases`, `sys.master_files`, `sys.filegroups` |
 | Login | `sys.server_principals`, `sys.sql_logins` |
 | User / role / schema | `sys.database_principals`, `sys.schemas`, `sys.database_role_members` |
+| Index / key / constraint / statistics | SMO collections on the parent table or view. Primary and unique keys resolve through SMO indexes, and default constraints through the parent table's columns. Index and optimizer statistics are excluded from standalone scripts by SMO. |
+| Synonym / sequence / user-defined type | SMO database collections, keyed by schema and name. Type lookup covers alias, table and CLR types. Referenced objects and assemblies are replay prerequisites when dependency scripting is off. |
+| Extended Events session | SMO's XEStore uses server-scoped metadata. Scripts include the session definition, events and targets. The USE option selects `master`. The session's current running state is outside the definition. |
 | Permissions (optional) | `sys.database_permissions`, `sys.server_permissions` |
 
 ### Shape of generated scripts

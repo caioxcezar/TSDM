@@ -98,6 +98,9 @@
     <value>Script failed for {0} '{1}'. {2}</value>
     <comment>Scripting error message with reason (OE-006). {0} is the object type name, {1} is the object name, and {2} is the failure reason.</comment>
   </data>
+  <data name="ScriptErrorAutomaticStatistic" xml:space="preserve">
+    <value>Statistics created by an index or by the query optimizer cannot be scripted separately.</value>
+  </data>
   <data name="ScriptErrorEncrypted" xml:space="preserve">
     <value>The text is encrypted.</value>
     <comment>Scripting failure reason when a SQL module was created WITH ENCRYPTION (OE-006).</comment>
