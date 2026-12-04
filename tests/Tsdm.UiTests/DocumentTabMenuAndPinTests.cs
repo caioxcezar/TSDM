@@ -13,6 +13,8 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia.Controls;
+using Dock.Model.Controls;
+using Dock.Model.Core;
 using Tsdm.App;
 using Tsdm.Core;
 using Xunit;
@@ -53,7 +55,7 @@ public class DocumentTabMenuAndPinTests : IDisposable
             var items = OpenTabMenuItems(window, doc);
 
             Assert.Equal(
-                ["SaveTab", "CloseTab", "CloseOtherTabs", "CloseTabsToTheRight", "CloseAllTabs", "PinTab", "CopyFullPath", "OpenContainingFolder"],
+                ["SaveTab", "CloseTab", "CloseOtherTabs", "CloseTabsToTheRight", "CloseAllTabs", "MoveToNewWindow", "PinTab", "CopyFullPath", "OpenContainingFolder"],
                 items.Select(item => item.Name));
 
             var saveItem = items[0];
@@ -64,12 +66,14 @@ public class DocumentTabMenuAndPinTests : IDisposable
             Assert.False(items[2].Command!.CanExecute(null)); // Close Other Tabs (single tab)
             Assert.False(items[3].Command!.CanExecute(null)); // Close Tabs to the Right (last tab)
             Assert.True(items[4].Command!.CanExecute(null)); // Close All Tabs
-            Assert.Equal("Pin Tab", items[5].Header);
+            Assert.Equal("Move To New Window", items[5].Header);
             Assert.True(items[5].Command!.CanExecute(null));
-            Assert.Equal("Copy Full Path", items[6].Header);
-            Assert.False(items[6].Command!.CanExecute(null));
-            Assert.Equal("Open Containing Folder", items[7].Header);
+            Assert.Equal("Pin Tab", items[6].Header);
+            Assert.True(items[6].Command!.CanExecute(null));
+            Assert.Equal("Copy Full Path", items[7].Header);
             Assert.False(items[7].Command!.CanExecute(null));
+            Assert.Equal("Open Containing Folder", items[8].Header);
+            Assert.False(items[8].Command!.CanExecute(null));
 
             var query = doc.GetValue(QueryDocument.StateProperty)!;
             query.PickFile = async _ =>
@@ -333,6 +337,188 @@ public class DocumentTabMenuAndPinTests : IDisposable
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public void S15_DragTearsOffAndRedocksTheSameDirtyEditor()
+    {
+        var window = OpenWindow();
+        Document? document = null;
+        try
+        {
+            const string query = "SELECT CustomerId FROM dbo.Customer;";
+            var mainTab = OpenQuery(window, "");
+            document = OpenQuery(window, query);
+            var view = Assert.IsType<QueryDocumentView>(document.Content);
+            var editor = view.Editor;
+            Assert.True(document.IsModified);
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var root = Assert.IsAssignableFrom<IRootDock>(host.Layout);
+            var primary = FindPrimaryDock(window);
+            var tearOff = new Point(window.ClientSize.Width + 80, 120);
+
+            BeginTabDrag(window, document, tearOff);
+            Assert.True(host.IsDraggingDock);
+            window.MouseUp(tearOff, MouseButton.Left);
+            Update(window);
+
+            var floating = Assert.IsAssignableFrom<Window>(Assert.Single(root.Windows!).Host);
+            Update(floating);
+            Assert.True(floating.IsVisible);
+            Assert.Contains(view, floating.GetVisualDescendants());
+            Assert.Same(mainTab, Assert.Single(primary.VisibleDockables!));
+
+            // Keep the host clear of the main well so the guide hit-test reaches the shell.
+            floating.Position = window.PointToScreen(new Point(window.ClientSize.Width + 20, 0));
+            Update(floating);
+            var floatingHost = Assert.Single(floating.GetVisualDescendants().OfType<DockControl>());
+            var well = Assert.Single(host.GetVisualDescendants().OfType<DocumentDockControl>());
+            var wellCenter = new Point(well.Bounds.Width / 2, well.Bounds.Height / 2);
+            BeginTabDrag(floating, document, floating.PointToClient(well.PointToScreen(wellCenter)));
+            Update(window);
+            Assert.True(floatingHost.IsDraggingDock);
+            var guide = Assert.Single(window.GetVisualDescendants().OfType<DockTarget>(), target => target.IsEffectivelyVisible);
+            var selector = Assert.IsAssignableFrom<Control>(guide.GetSelector(DockOperation.Right));
+            Assert.True(selector.IsEffectivelyVisible);
+            var selectorCenter = new Point(selector.Bounds.Width / 2, selector.Bounds.Height / 2);
+            var drop = floating.PointToClient(selector.PointToScreen(selectorCenter));
+            floating.MouseMove(drop, RawInputModifiers.LeftMouseButton);
+            Update(window);
+            floating.MouseUp(drop, MouseButton.Left);
+            Update(window);
+
+            Assert.False(floating.IsVisible);
+            Assert.Empty(root.Windows!);
+            var newGroup = Assert.IsType<DocumentDock>(document.Owner);
+            Assert.NotSame(primary, newGroup);
+            Assert.Contains(newGroup, factory.GetDocumentGroups(root));
+            Assert.Same(document, Assert.Single(newGroup.VisibleDockables!));
+            var restoredView = Assert.IsType<QueryDocumentView>(document.Content);
+            Assert.Contains(restoredView, window.GetVisualDescendants());
+            Assert.Same(editor, restoredView.Editor);
+            Assert.Equal(query, editor.Text);
+            Assert.True(document.IsModified);
+        }
+        finally
+        {
+            document?.IsModified = false;
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void S15_DockReturnsTheSameDirtyEditorToPrimaryWhenOriginalGroupDisappears()
+    {
+        var window = OpenWindow();
+        Document? document = null;
+        try
+        {
+            const string query = "SELECT CustomerId FROM dbo.Customer;";
+            var mainTab = OpenQuery(window, "");
+            document = OpenQuery(window, query);
+            var view = Assert.IsType<QueryDocumentView>(document.Content);
+            var editor = view.Editor;
+            Assert.True(document.IsModified);
+            var factory = Assert.IsType<ShellDockFactory>(document.Factory);
+            var root = Assert.IsAssignableFrom<IRootDock>(factory.FindRoot(document));
+            var primary = FindPrimaryDock(window);
+            Assert.True(factory.NewVerticalTabGroup(document));
+            var originalGroup = Assert.IsType<DocumentDock>(document.Owner);
+            Assert.NotSame(primary, originalGroup);
+            Assert.Same(mainTab, Assert.Single(primary.VisibleDockables!));
+            Assert.Same(document, Assert.Single(originalGroup.VisibleDockables!));
+
+            var move = Assert.Single(OpenTabMenuItems(window, document), item => item.Name == "MoveToNewWindow");
+            Assert.True(move.Command!.CanExecute(null));
+            move.Command.Execute(null);
+            Update(window);
+
+            Assert.Same(primary, Assert.Single(factory.GetDocumentGroups(root)));
+            var floating = Assert.IsAssignableFrom<Window>(Assert.Single(root.Windows!).Host);
+            Assert.True(floating.IsVisible);
+            var dock = Assert.Single(OpenTabMenuItems(floating, document), item => item.Name == "DockTab");
+            Assert.True(dock.Command!.CanExecute(null));
+            dock.Command.Execute(null);
+            Update(window);
+
+            Assert.False(floating.IsVisible);
+            Assert.Empty(root.Windows!);
+            Assert.Same(primary, document.Owner);
+            Assert.Same(document, primary.ActiveDockable);
+            var restoredView = Assert.IsType<QueryDocumentView>(document.Content);
+            Assert.Contains(restoredView, window.GetVisualDescendants());
+            Assert.Same(editor, restoredView.Editor);
+            Assert.Equal(query, editor.Text);
+            Assert.True(document.IsModified);
+        }
+        finally
+        {
+            document?.IsModified = false;
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void S15_DocumentTabMenuFloatsAndReturnsTheSameDirtyEditor(bool dark)
+    {
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var original = app.SelectedTheme;
+        app.SelectTheme(dark ? ThemeVariant.Dark : ThemeVariant.Light);
+        var window = OpenWindow();
+        Document? document = null;
+        try
+        {
+            var mainTab = OpenQuery(window, "");
+            var sibling = OpenQuery(window, "");
+            document = OpenQuery(window, "SELECT CustomerId, Name\nFROM dbo.Customer;");
+            var view = Assert.IsType<QueryDocumentView>(document.Content);
+            var factory = Assert.IsType<ShellDockFactory>(document.Factory);
+            var root = Assert.IsAssignableFrom<IRootDock>(factory.FindRoot(document));
+            Assert.True(factory.NewVerticalTabGroup(document));
+            Assert.True(factory.MoveToNextTabGroup(sibling));
+            Update(window);
+            var originalGroup = document.Owner;
+
+            var move = Assert.Single(OpenTabMenuItems(window, document), item => item.Name == "MoveToNewWindow");
+            Assert.True(move.Command!.CanExecute(null));
+            move.Command.Execute(null);
+            Update(window);
+
+            var floating = Assert.IsAssignableFrom<Window>(Assert.Single(root.Windows!).Host);
+            Update(floating);
+            Assert.True(floating.IsVisible);
+            Assert.Same(view, Assert.Single(floating.GetVisualDescendants().OfType<QueryDocumentView>()));
+            Assert.Same(originalGroup, sibling.Owner);
+
+            var directory = Environment.GetEnvironmentVariable("TSDM_CAPTURE_S15_SCREENSHOTS");
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(floating.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(floating);
+                bitmap.Save(Path.Combine(directory, $"S-15-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+            }
+
+            var dock = Assert.Single(OpenTabMenuItems(floating, document), item => item.Name == "DockTab");
+            Assert.True(dock.Command!.CanExecute(null));
+            dock.Command.Execute(null);
+            Update(window);
+            Assert.False(floating.IsVisible);
+            Assert.Empty(root.Windows!);
+            Assert.Same(originalGroup, document.Owner);
+            Assert.NotSame(mainTab.Owner, document.Owner);
+            Assert.Contains(view, window.GetVisualDescendants());
+            Assert.Equal("SELECT CustomerId, Name\nFROM dbo.Customer;", view.Editor.Text);
+            Assert.True(document.IsModified);
+        }
+        finally
+        {
+            document?.IsModified = false;
+            window.Close();
+            app.SelectTheme(original);
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -406,6 +592,16 @@ public class DocumentTabMenuAndPinTests : IDisposable
         return doc;
     }
 
+    private static void BeginTabDrag(Window window, Document document, Point destination)
+    {
+        var tab = FindTab(window, document);
+        var start = tab.TranslatePoint(new Point(tab.Bounds.Width * 0.35, tab.Bounds.Height / 2), window)!.Value;
+        window.MouseMove(start);
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(destination, RawInputModifiers.LeftMouseButton);
+        Update(window);
+    }
+
     private static DocumentTabStripItem FindTab(Window window, Document tab) =>
         Assert.Single(window.GetVisualDescendants().OfType<DocumentTabStripItem>(), item => ReferenceEquals(item.DataContext, tab));
 
@@ -432,7 +628,7 @@ public class DocumentTabMenuAndPinTests : IDisposable
         return windowMenu;
     }
 
-    private static MenuItem[] OpenTabMenuItems(MainWindow window, Document document)
+    private static MenuItem[] OpenTabMenuItems(Window window, Document document)
     {
         Update(window);
         var tab = FindTab(window, document);

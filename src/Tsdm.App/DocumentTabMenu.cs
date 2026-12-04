@@ -141,6 +141,14 @@ public sealed class DocumentTabMenu
         }
 
         items.Add(new Separator());
+        if (factory.IsFloatingDocument(document))
+            items.Add(Item("DockTab", "ToolChromeControlDockString",
+                () => factory.DockDocumentInMainWindow(document), enabled: true));
+        else
+            items.Add(Item("MoveToNewWindow", "MoveToNewWindow",
+                () => factory.FloatDockable(document), enabled: document.CanFloat && index >= 0));
+
+        items.Add(new Separator());
         items.Add(Item("PinTab", isPinned ? "UnpinTab" : "PinTab",
             () => factory.InvokeDocumentCommand("PinTab", document),
             enabled: factory.CanInvokeDocumentCommand("PinTab", document)));

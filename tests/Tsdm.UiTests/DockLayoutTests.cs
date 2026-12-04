@@ -285,6 +285,41 @@ public class DockLayoutTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void S15_FloatingToolCanReturnThroughDocumentTabsToItsPreviousDock()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            var factory = Assert.IsType<ShellDockFactory>(host.Factory);
+            var root = Assert.IsType<RootDock>(host.Layout);
+            var explorer = Assert.IsType<Tool>(factory.FindDockable(root, d => d.Id == "Object Explorer"));
+            var documents = Assert.IsType<DocumentDock>(factory.FindPrimaryDocumentDock(root));
+            var right = new ToolDock { Id = "test-right", Alignment = Alignment.Right };
+            factory.SplitToDock(documents, right, DockOperation.Right);
+            factory.MoveDockable(Assert.IsType<ToolDock>(explorer.Owner), right, explorer, null);
+            var content = explorer.Content;
+
+            factory.FloatDockable(explorer);
+            Dispatcher.UIThread.RunJobs();
+            var floating = Assert.IsType<FloatingToolWindow>(Assert.Single(root.Windows!).Host);
+            factory.TabTool(explorer);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(floating.IsVisible);
+            Assert.Same(documents, explorer.Owner);
+            Assert.Same(content, explorer.Content);
+
+            factory.DockToolInMainWindow(explorer);
+            var restored = Assert.IsAssignableFrom<IToolDock>(explorer.Owner);
+            Assert.Equal(right.Id, restored.Id);
+            Assert.Equal(Alignment.Right, restored.Alignment);
+            Assert.Same(content, explorer.Content);
+            Assert.Empty(root.Windows!);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void F19_ClosingShellSavesAndRestoresFloatingToolHost()
     {
         var window = OpenWindow();
