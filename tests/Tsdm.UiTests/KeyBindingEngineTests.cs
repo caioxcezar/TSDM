@@ -478,6 +478,29 @@ public class KeyBindingEngineTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public void SH007_CtrlWClosesQueryWhenItsTabHasFocus()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            window.Commands["NewQuery"].Execute(null);
+            Update(window);
+            var dock = FindDock(window);
+            var document = Assert.IsType<Document>(dock.ActiveDockable);
+            var tab = Assert.Single(window.GetVisualDescendants().OfType<DocumentTabStripItem>(),
+                item => ReferenceEquals(item.DataContext, document));
+            Assert.True(tab.Focus());
+            Assert.True(tab.IsFocused);
+
+            Press(window, Key.W, RawInputModifiers.Control, PhysicalKey.W, "w");
+
+            Assert.DoesNotContain(document, dock.VisibleDockables!);
+        }
+        finally { window.Close(); }
+    }
+
     private static TextBlock FindStatusText(MainWindow window) =>
         Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(), text => text.Name == "StatusBarText");
 
