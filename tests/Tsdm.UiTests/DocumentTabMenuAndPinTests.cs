@@ -13,6 +13,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia.Controls;
+using Dock.Model.Controls;
 using Tsdm.App;
 using Tsdm.Core;
 using Xunit;
@@ -53,7 +54,7 @@ public class DocumentTabMenuAndPinTests : IDisposable
             var items = OpenTabMenuItems(window, doc);
 
             Assert.Equal(
-                ["SaveTab", "CloseTab", "CloseOtherTabs", "CloseTabsToTheRight", "CloseAllTabs", "PinTab", "CopyFullPath", "OpenContainingFolder"],
+                ["SaveTab", "CloseTab", "CloseOtherTabs", "CloseTabsToTheRight", "CloseAllTabs", "MoveToNewWindow", "PinTab", "CopyFullPath", "OpenContainingFolder"],
                 items.Select(item => item.Name));
 
             var saveItem = items[0];
@@ -64,12 +65,14 @@ public class DocumentTabMenuAndPinTests : IDisposable
             Assert.False(items[2].Command!.CanExecute(null)); // Close Other Tabs (single tab)
             Assert.False(items[3].Command!.CanExecute(null)); // Close Tabs to the Right (last tab)
             Assert.True(items[4].Command!.CanExecute(null)); // Close All Tabs
-            Assert.Equal("Pin Tab", items[5].Header);
+            Assert.Equal("Move To New Window", items[5].Header);
             Assert.True(items[5].Command!.CanExecute(null));
-            Assert.Equal("Copy Full Path", items[6].Header);
-            Assert.False(items[6].Command!.CanExecute(null));
-            Assert.Equal("Open Containing Folder", items[7].Header);
+            Assert.Equal("Pin Tab", items[6].Header);
+            Assert.True(items[6].Command!.CanExecute(null));
+            Assert.Equal("Copy Full Path", items[7].Header);
             Assert.False(items[7].Command!.CanExecute(null));
+            Assert.Equal("Open Containing Folder", items[8].Header);
+            Assert.False(items[8].Command!.CanExecute(null));
 
             var query = doc.GetValue(QueryDocument.StateProperty)!;
             query.PickFile = async _ =>
@@ -336,6 +339,68 @@ public class DocumentTabMenuAndPinTests : IDisposable
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
+    public void S15_DocumentTabMenuFloatsAndReturnsTheSameDirtyEditor(bool dark)
+    {
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var original = app.SelectedTheme;
+        app.SelectTheme(dark ? ThemeVariant.Dark : ThemeVariant.Light);
+        var window = OpenWindow();
+        Document? document = null;
+        try
+        {
+            var mainTab = OpenQuery(window, "");
+            var sibling = OpenQuery(window, "");
+            document = OpenQuery(window, "SELECT CustomerId, Name\nFROM dbo.Customer;");
+            var view = Assert.IsType<QueryDocumentView>(document.Content);
+            var factory = Assert.IsType<ShellDockFactory>(document.Factory);
+            var root = Assert.IsAssignableFrom<IRootDock>(factory.FindRoot(document));
+            Assert.True(factory.NewVerticalTabGroup(document));
+            Assert.True(factory.MoveToNextTabGroup(sibling));
+            Update(window);
+            var originalGroup = document.Owner;
+
+            var move = Assert.Single(OpenTabMenuItems(window, document), item => item.Name == "MoveToNewWindow");
+            Assert.True(move.Command!.CanExecute(null));
+            move.Command.Execute(null);
+            Update(window);
+
+            var floating = Assert.IsAssignableFrom<Window>(Assert.Single(root.Windows!).Host);
+            Update(floating);
+            Assert.True(floating.IsVisible);
+            Assert.Same(view, Assert.Single(floating.GetVisualDescendants().OfType<QueryDocumentView>()));
+            Assert.Same(originalGroup, sibling.Owner);
+
+            var directory = Environment.GetEnvironmentVariable("TSDM_CAPTURE_S15_SCREENSHOTS");
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(floating.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(floating);
+                bitmap.Save(Path.Combine(directory, $"S-15-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+            }
+
+            var dock = Assert.Single(OpenTabMenuItems(floating, document), item => item.Name == "DockTab");
+            Assert.True(dock.Command!.CanExecute(null));
+            dock.Command.Execute(null);
+            Update(window);
+            Assert.False(floating.IsVisible);
+            Assert.Empty(root.Windows!);
+            Assert.Same(originalGroup, document.Owner);
+            Assert.NotSame(mainTab.Owner, document.Owner);
+            Assert.Contains(view, window.GetVisualDescendants());
+            Assert.Equal("SELECT CustomerId, Name\nFROM dbo.Customer;", view.Editor.Text);
+            Assert.True(document.IsModified);
+        }
+        finally
+        {
+            document?.IsModified = false;
+            window.Close();
+            app.SelectTheme(original);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task CaptureS17Screenshots(bool dark)
     {
         var directory = Environment.GetEnvironmentVariable("TSDM_CAPTURE_S17_SCREENSHOTS");
@@ -432,7 +497,7 @@ public class DocumentTabMenuAndPinTests : IDisposable
         return windowMenu;
     }
 
-    private static MenuItem[] OpenTabMenuItems(MainWindow window, Document document)
+    private static MenuItem[] OpenTabMenuItems(Window window, Document document)
     {
         Update(window);
         var tab = FindTab(window, document);

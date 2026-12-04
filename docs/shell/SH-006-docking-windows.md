@@ -121,7 +121,9 @@ menu when the well has at least two tabs (`could`), as in earlier versions.
 2. New Horizontal Tab Group moves the active tab into a new group **below**; Vertical creates it
    to the **right**. When a group's last tab leaves, the group disappears.
 3. Dragging a tab outside the well floats the document in its own window; dragging onto a dock
-   target of the well creates a tab group there.
+   target of the well creates a tab group there. **Dock** in a floating document's tab menu
+   returns the same document to its previous tab group if that group still exists, or to the
+   primary tab group.
 4. Ctrl+Tab shows a navigator overlay with two columns (Active Tool Windows, Active Files);
    holding Ctrl and pressing Tab cycles; releasing Ctrl activates. Rebound shortcuts also
    move the highlight. When the triggering keystroke includes Ctrl, releasing Ctrl activates

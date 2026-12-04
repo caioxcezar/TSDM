@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia;
@@ -23,8 +24,10 @@ namespace Tsdm.App;
 internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockWindowClosePolicy
 {
     internal const string NativeToolWindowId = "TsdmToolWindow";
-    private IDockable? _explicitlyFloatingTool;
+    private const string NativeDocumentWindowId = "TsdmDocumentWindow";
+    private IDockable? _explicitlyFloatingDockable;
     private IRootDock? _main;
+    private readonly ConditionalWeakTable<Document, DocumentDock> _documentFloatOrigins = new();
     private readonly Dictionary<IDockable, (string Id, Alignment Edge, double Proportion)> _toolLocations = [];
     private readonly Dictionary<IDockable, IToolDock> _pinnedFrom = [];
     private readonly HashSet<IDockable> _hiddenAutoHide = [];
@@ -77,15 +80,15 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         {
             MainWindow.SetIsDocumentPinned(doc, false);
         }
-        var previous = _explicitlyFloatingTool;
-        _explicitlyFloatingTool = dockable is ITool ? dockable : null;
+        var previous = _explicitlyFloatingDockable;
+        _explicitlyFloatingDockable = dockable;
         try
         {
             base.FloatDockable(dockable, options);
         }
         finally
         {
-            _explicitlyFloatingTool = previous;
+            _explicitlyFloatingDockable = previous;
         }
     }
 
@@ -109,6 +112,11 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
 
     public override IDockWindow? CreateWindowFrom(IDockable dockable)
     {
+        if (dockable is Document document && document.Owner is DocumentDock group && FindRoot(group) == _main)
+        {
+            _documentFloatOrigins.Remove(document);
+            _documentFloatOrigins.Add(document, group);
+        }
         var source = dockable.Owner as IToolDock;
         if (source != null && FindRoot(source) == _main && source.Alignment != Alignment.Unset)
         {
@@ -117,12 +125,16 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         }
         var window = base.CreateWindowFrom(dockable);
         if (window != null && window.Layout?.ActiveDockable is IToolDock pane &&
-            (ReferenceEquals(_explicitlyFloatingTool, dockable) ||
+            (ReferenceEquals(_explicitlyFloatingDockable, dockable) ||
              DockSettings.ResolveFloatingWindowHostMode(FindRoot(dockable)) != DockFloatingWindowHostMode.Managed))
         {
             window.Id = NativeToolWindowId;
             if (source != null && !ReferenceEquals(source, pane))
                 pane.Proportion = source.Proportion;
+        }
+        else if (window != null && dockable is Document && ReferenceEquals(_explicitlyFloatingDockable, dockable))
+        {
+            window.Id = NativeDocumentWindowId;
         }
         return window;
     }
@@ -133,7 +145,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             return null;
         if (window.Id != NativeToolWindowId)
         {
-            var host = GetHostWindow(window.Id);
+            var host = window.Id == NativeDocumentWindowId ? new HostWindow() : GetHostWindow(window.Id);
             // Floated documents get a plain native host; route shell shortcuts (for example
             // Shift+Alt+Enter, SH-006 §8) through the main window's key engine.
             if (host is Window native && _handleShortcut is { } handleShortcut)
@@ -985,6 +997,29 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
 
     internal Binding Localize(string key) => LocExtension.Bind(_language, key);
 
+    internal bool IsFloatingDocument(Document document) =>
+        FindRoot(document) is { Window: not null } root && root != _main;
+
+    internal void DockDocumentInMainWindow(Document document)
+    {
+        if (_main is not { } main || !IsFloatingDocument(document) || document.Owner is not IDocumentDock source)
+            return;
+
+        var groups = GetDocumentGroups(main);
+        var target = _documentFloatOrigins.TryGetValue(document, out var original) && groups.Contains(original)
+            ? original
+            : FindPrimaryDocumentDock(main);
+        if (target == null)
+            return;
+
+        var index = GetDocumentInsertionIndex(target, IsDocumentPinned(document));
+        var previous = index > 0 ? target.VisibleDockables?[index - 1] : null;
+        MoveDockable(source, target, document, previous);
+        SetActiveDockable(document);
+        SetFocusedDockable(target, document);
+        _documentFloatOrigins.Remove(document);
+    }
+
     public void DockToolInMainWindow(IDockable tool)
     {
         if (IsDockablePinned(tool))
@@ -1081,7 +1116,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             tool.Owner is not IDock source || source == documents)
             return;
 
-        if (source is IToolDock pane)
+        if (source is IToolDock pane && FindRoot(pane) == _main)
             _toolLocations[tool] = (pane.Id, pane.Alignment, pane.Proportion);
         MoveDockable(source, documents, tool, documents.VisibleDockables?.LastOrDefault());
     }
