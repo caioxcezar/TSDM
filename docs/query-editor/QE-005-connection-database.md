@@ -64,6 +64,9 @@ Execute opens DLG-001.
 1. Shows the session's current database. The list is fetched when the drop-down opens (and
    cached for 30 s †): accessible, online databases sorted by name, system databases included.
    Version 22.4 of the reference lists all databases available to the login.
+   While the list is being fetched, a thin indeterminate progress bar runs along the selector's
+   bottom edge (accent color, left to right) so a short list is not mistaken for the full one †.
+   It hides when the fetch succeeds or fails, and does not appear when the cached list is fresh.
 2. Selecting a name runs `USE [name]` on the editor connection. Success: selector, tab title,
    status bar update; IntelliSense loads that database. Failure (no access, offline): error box
    with the server message; selector reverts.
@@ -111,6 +114,7 @@ produces the `kinit` guidance of DLG-001 §10.
 - [ ] Choosing another database in the selector changes the session database; `SELECT DB_NAME()` confirms it, and the tab title and status bar show it.
 - [ ] Executing `USE msdb` updates the selector to msdb.
 - [ ] Selecting an inaccessible database shows the server error and the selector reverts.
+- [ ] While the database list is being fetched, a loading bar runs along the selector's bottom edge; it hides on success or failure.
 - [ ] Disconnect changes the title to `… - not connected` and empties the selector; Execute then opens the Connect dialog.
 - [ ] Change Connection to another server keeps the editor text and updates title, status bar and color.
 - [ ] Disconnect All Queries disconnects every idle query editor and leaves Object Explorer connected.

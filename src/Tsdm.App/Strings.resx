@@ -4694,6 +4694,10 @@
     <value>Available Databases</value>
     <comment>Tooltip and accessible name for the SQL Editor toolbar database selector (SH-004, QE-005).</comment>
   </data>
+  <data name="AvailableDatabasesLoading" xml:space="preserve">
+    <value>Loading databases</value>
+    <comment>Accessible name of the loading bar shown on the Available Databases selector while the database list is fetched (QE-005 §7.1).</comment>
+  </data>
   <data name="ChangeDatabaseFailed" xml:space="preserve">
     <value>Could not change the database.</value>
     <comment>Error dialog heading when switching databases from the Available Databases selector fails (QE-005).</comment>

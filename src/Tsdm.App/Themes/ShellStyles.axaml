@@ -261,6 +261,10 @@
     <Setter Property="FontSize" Value="{DynamicResource UiFontSize}" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
+  <Style Selector="ProgressBar.availableDatabasesLoading">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  </Style>
   <Style Selector="Border.explorerToolbar">
     <Setter Property="MinHeight" Value="26" />
     <Setter Property="Padding" Value="3,2" />
