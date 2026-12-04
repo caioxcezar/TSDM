@@ -53,12 +53,18 @@ public class IntelliSenseAvailabilityTests
     [Fact]
     public void QE004_IntelliSenseOptionsPageListsEnableAndMaximumScriptSize()
     {
-        var page = OptionsCatalog.FindCategory(OptionsCatalog.BuildDefault(), "textEditor.transactSql.intelliSense");
+        var page = OptionsCatalog.FindCategory(OptionsCatalog.BuildDefault(), OptionsCatalog.TextEditorTransactSqlIntelliSenseId);
         Assert.NotNull(page);
         Assert.Equal(
-            [SettingsStore.IntelliSenseEnabled.Key, SettingsStore.IntelliSenseMaxScriptSize.Key],
+            [
+                SettingsStore.IntelliSenseEnabled.Key,
+                SettingsStore.IntelliSenseUnderlineErrors.Key,
+                SettingsStore.IntelliSenseOutlineStatements.Key,
+                SettingsStore.IntelliSenseMaxScriptSize.Key,
+                SettingsStore.IntelliSenseBuiltInFunctionCasing.Key
+            ],
             page.Settings.Select(s => s.Key).ToArray());
-        var size = page.Settings[1];
+        var size = page.Settings.Single(s => s.Key == SettingsStore.IntelliSenseMaxScriptSize.Key);
         Assert.True(size.IsIndented);
         Assert.Equal(
             ["Size100KB", "Size500KB", "Size1MB", "Size2MB", "Size5MB", "Unlimited"],
