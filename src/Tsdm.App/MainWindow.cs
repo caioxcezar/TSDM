@@ -227,7 +227,7 @@ public sealed class MainWindow : Window
         _openScriptQuery?.Invoke(sql, session) ?? Task.CompletedTask;
 
     public MainWindow(WindowLayoutStore? store = null, SettingsStore? settings = null,
-        ConnectionHistory? history = null, bool runStartup = false)
+        ConnectionHistory? history = null, bool runStartup = false, StartupArguments? startupArguments = null)
     {
         PickOpenFiles = StorageProvider.OpenFilePickerAsync;
         KeyEngine = new KeyBindingEngine(KeyMap, Commands);
@@ -2234,23 +2234,45 @@ public sealed class MainWindow : Window
 
         async Task RunStartupAsync()
         {
+            var profile = startupArguments?.Connection;
+            if (startupArguments?.Files is { Count: > 0 } files)
+            {
+                foreach (var path in files)
+                {
+                    var extension = Path.GetExtension(path);
+                    if (Solutions is { } solutions &&
+                        (extension.Equals(SqlSolutionFiles.SolutionExtension, StringComparison.OrdinalIgnoreCase) ||
+                         extension.Equals(SqlSolutionFiles.ProjectExtension, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        await solutions.OpenAsync(path);
+                        continue;
+                    }
+
+                    await OpenFilePathAsync(Path.GetFullPath(path), OpenConnectionMode.NewConnection,
+                        profile == null ? null : () => ConnectAssociatedAsync(profile));
+                }
+                return;
+            }
+
             var startup = (settings ?? app?.Settings)?.Get(SettingsStore.Startup)
                 ?? SettingsStore.Startup.DefaultValue;
             switch (startup)
             {
                 case StartupOption.OpenObjectExplorer:
                 case StartupOption.OpenObjectExplorerAndActivityMonitor:
-                    await ShowConnectDialog();
+                    await ShowConnectDialog(profile);
                     break;
                 case StartupOption.OpenNewQueryWindow:
-                    if (documents != null && await ConnectQuery() is { } session)
+                    if (documents != null && await ConnectQuery(profile) is { } session)
                         OpenQuery(session);
                     break;
                 case StartupOption.OpenObjectExplorerAndQueryWindow:
-                    if (await ShowConnectDialog())
+                    if (await ShowConnectDialog(profile))
                         await OpenNewQueryAsync();
                     break;
                 case StartupOption.EmptyEnvironment:
+                    if (profile != null && documents != null && await ConnectAssociatedAsync(profile) is { } requested)
+                        OpenQuery(requested);
                     break;
             }
         }
@@ -3798,7 +3820,7 @@ public sealed class MainWindow : Window
             }
         }
 
-        async Task<bool> ShowConnectDialog()
+        async Task<bool> ShowConnectDialog(ConnectionProfile? initialProfile = null)
         {
             IServerSession? pending = null;
             var open = OpenExplorerSession ?? (OpenExplorerSessionHandler)(async (candidate, secret, deviceCode, token) =>
@@ -3824,7 +3846,7 @@ public sealed class MainWindow : Window
                 pending = session;
                 return true;
             }, history: history, passwordStore: PasswordStore, settings: settings ?? app?.Settings,
-                kerberosTicketCache: KerberosTicketCache).ShowDialog<bool>(this);
+                kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile).ShowDialog<bool>(this);
             if (pending is null)
                 return false;
             if (!connected)
@@ -3893,7 +3915,7 @@ public sealed class MainWindow : Window
             return await ConnectQuery(profile);
         }
 
-        OpenProjectFile = async (path, profile) =>
+        async Task OpenFilePathAsync(string path, OpenConnectionMode mode, Func<Task<IQuerySession?>>? connect)
         {
             if (await StorageProvider.TryGetFileFromPathAsync(path) is not { } file)
             {
@@ -3901,9 +3923,11 @@ public sealed class MainWindow : Window
                     [new OperationError(path)]).ShowDialog(this);
                 return;
             }
-            await OpenStorageFilesAsync([file], OpenConnectionMode.Disconnected,
-                profile == null ? null : () => ConnectAssociatedAsync(profile));
-        };
+            await OpenStorageFilesAsync([file], mode, connect);
+        }
+
+        OpenProjectFile = (path, profile) => OpenFilePathAsync(path, OpenConnectionMode.Disconnected,
+            profile == null ? null : () => ConnectAssociatedAsync(profile));
         DefineConnection = async () =>
         {
             if (await ConnectQuery() is not { } session)

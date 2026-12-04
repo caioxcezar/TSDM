@@ -105,8 +105,10 @@ scope for TSDM (see out-of-scope.md).
 2. Restore the saved window layout (SH-006). If the layout file is missing or corrupt, use the
    default layout and continue without an error dialog.
 3. If the Connect dialog is canceled at startup, the main window stays open in the empty state.
-4. Files passed on the command line are opened as query editors after startup; each asks for a
-   connection unless connection arguments were given (see Command line).
+4. When file paths are supplied, restore the window layout and open those files in order in place
+   of the configured startup action. Each SQL file asks for its own connection unless connection
+   arguments were given (see Command line). Canceling a file's connection dialog leaves its editor
+   disconnected and continues opening the remaining files.
 
 ### Command line
 Documented by the reference's command-line utility page; version 22 replaced `-E` and `-G` with
@@ -114,7 +116,7 @@ Documented by the reference's command-line utility page; version 22 replaced `-E
 
 | Argument | Meaning |
 | --- | --- |
-| `scriptfile ...` | Files to open (`.sql`, `.sqlplan`), separated by spaces or commas. |
+| `scriptfile ...` | Files to open, separated by spaces or commas. SQL scripts open in the query editor. Plan files open as text pending graphical plan support (P-05). |
 | `projectfile`, `solutionfile` | Project or solution to open (P2-005). |
 | `-S servername` | Server to connect to. |
 | `-d databasename` | Initial database. |

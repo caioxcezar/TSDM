@@ -25,14 +25,16 @@ public sealed class DesktopApp : Application
 
     private readonly WindowLayoutStore? _layoutStore;
     private readonly ConnectionHistory? _history;
+    private readonly StartupArguments? _startup;
 
     public DesktopApp(SettingsStore? settings, WindowLayoutStore? layoutStore = null, Localizer? language = null,
-        ConnectionHistory? history = null)
+        ConnectionHistory? history = null, StartupArguments? startup = null)
     {
         Settings = settings;
         Language = language ?? new Localizer(CultureInfo.CurrentUICulture, Console.Error.WriteLine, AppStrings);
         _layoutStore = layoutStore;
         _history = history;
+        _startup = startup;
     }
 
     public SettingsStore? Settings { get; }
@@ -209,7 +211,7 @@ public sealed class DesktopApp : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow(_layoutStore, Settings, _history, runStartup: true);
+            desktop.MainWindow = new MainWindow(_layoutStore, Settings, _history, runStartup: true, startupArguments: _startup);
         base.OnFrameworkInitializationCompleted();
     }
 }

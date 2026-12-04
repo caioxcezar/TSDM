@@ -178,4 +178,16 @@
     <value>The name contains characters that are not allowed in file names.</value>
     <comment>Validation when renaming a project item.</comment>
   </data>
+  <data name="StartupInvalidAuthentication" xml:space="preserve">
+    <value>Use SqlPassword, Kerberos or EntraInteractive with -A.</value>
+    <comment>Command-line error. Keep switch and authentication tokens unchanged.</comment>
+  </data>
+  <data name="StartupUnknownArgument" xml:space="preserve">
+    <value>Unrecognized command-line option. Use --help to see supported options.</value>
+    <comment>Command-line error. Keep --help unchanged.</comment>
+  </data>
+  <data name="StartupMissingArgumentValue" xml:space="preserve">
+    <value>Provide a value after {0}.</value>
+    <comment>Command-line error. {0} is the option name.</comment>
+  </data>
 </root>
