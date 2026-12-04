@@ -265,7 +265,7 @@ public sealed class MainWindow : Window
 
         OutputLog = new OutputLogStore(optionsSettings);
         var navigator = new DocumentNavigator(language);
-        var shortcutModifiers = KeyModifiers.None;
+        var shortcutUsesControl = false;
         var factory = new ShellDockFactory(language, Commands, Explorer, Bookmarks, OutputLog, HandleShortcutKeyDown) { Settings = optionsSettings };
         var layout = factory.CreateLayout();
         try
@@ -1837,12 +1837,6 @@ public sealed class MainWindow : Window
 
         void StepDocumentNavigator(int delta)
         {
-            if (!shortcutModifiers.HasFlag(KeyModifiers.Control))
-            {
-                CycleActiveDocument(delta);
-                return;
-            }
-
             var files = factory.GetOpenDocuments(layout);
             if (files.Count == 0)
                 return;
@@ -1854,7 +1848,7 @@ public sealed class MainWindow : Window
             var active = window == this ? GetActiveDocument() : window.GetVisualDescendants()
                 .OfType<DockControl>().Select(dock => (dock.Layout?.ActiveDockable as IDock)?.ActiveDockable)
                 .OfType<Document>().FirstOrDefault();
-            navigator.Step(files, factory.GetOpenTools(layout), active, delta);
+            navigator.Step(files, factory.GetOpenTools(layout), active, delta, shortcutUsesControl);
         }
 
         void ActivateNavigatorSelection(Window source, Document target)
@@ -2161,10 +2155,20 @@ public sealed class MainWindow : Window
             if (e.Handled)
                 return true;
 
-            if (navigator.IsVisible && e.Key == Key.Escape)
+            if (navigator.IsVisible)
             {
-                navigator.Dismiss();
-                return true;
+                if (e.Key == Key.Escape)
+                {
+                    navigator.Dismiss();
+                    CancelPendingChord();
+                    return true;
+                }
+
+                if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && navigator.ConfirmOnEnter())
+                {
+                    CancelPendingChord();
+                    return true;
+                }
             }
 
             if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && CancelGridExport is { } cancelExport)
@@ -2218,7 +2222,7 @@ public sealed class MainWindow : Window
             var wasWaiting = KeyEngine.IsWaitingForChord;
             chordFallbackTimer.Stop();
             shortcutWindow = target == null ? null : TopLevel.GetTopLevel(target) as Window;
-            shortcutModifiers = e.KeyModifiers;
+            shortcutUsesControl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
             KeyBindingResult result;
             try
             {
@@ -2227,7 +2231,7 @@ public sealed class MainWindow : Window
             finally
             {
                 shortcutWindow = null;
-                shortcutModifiers = KeyModifiers.None;
+                shortcutUsesControl = false;
             }
             if (result.FallbackDelay is { } delay)
             {

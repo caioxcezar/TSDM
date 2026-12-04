@@ -21,9 +21,11 @@ internal sealed class DocumentNavigator : Border
     private readonly ListBox _files;
     private readonly ListBox _tools;
     private readonly Grid _adorner;
+    private readonly TextBlock _confirmHint;
     private AdornerLayer? _layer;
     private Window? _window;
     private Action<Document>? _activate;
+    private bool _confirmOnControlRelease;
 
     public DocumentNavigator(Localizer language)
     {
@@ -47,7 +49,9 @@ internal sealed class DocumentNavigator : Border
         var filesColumn = CreateColumn(_files, "ActiveFiles");
         Grid.SetColumn(filesColumn, 1);
         columns.Children.Add(filesColumn);
-        Child = columns;
+        _confirmHint = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        _confirmHint.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "NavigatorConfirmHint"));
+        Child = new StackPanel { Spacing = 6, Children = { columns, _confirmHint } };
         _adorner = new Grid { IsHitTestVisible = false, Children = { this } };
 
         ListBox CreateList(string caption)
@@ -89,9 +93,21 @@ internal sealed class DocumentNavigator : Border
 
     private void ReleaseControl(object? sender, KeyEventArgs e)
     {
-        if (e.Key is not (Key.LeftCtrl or Key.RightCtrl))
-            return;
+        if (_confirmOnControlRelease && e.Key is (Key.LeftCtrl or Key.RightCtrl))
+            Confirm();
+    }
 
+    internal bool ConfirmOnEnter()
+    {
+        if (_confirmOnControlRelease)
+            return false;
+
+        Confirm();
+        return true;
+    }
+
+    private void Confirm()
+    {
         var target = SelectedDocument;
         var activate = _activate;
         Dismiss();
@@ -103,8 +119,10 @@ internal sealed class DocumentNavigator : Border
 
     internal Document? SelectedDocument => (_files.SelectedItem as ListBoxItem)?.Tag as Document;
 
-    internal void Step(IReadOnlyList<Document> files, IEnumerable<ITool> tools, Document? active, int delta)
+    internal void Step(IReadOnlyList<Document> files, IEnumerable<ITool> tools, Document? active, int delta, bool confirmOnControlRelease)
     {
+        _confirmOnControlRelease = confirmOnControlRelease;
+        _confirmHint.IsVisible = !confirmOnControlRelease;
         var selected = IsVisible ? SelectedDocument : active;
         _tools.ItemsSource = tools.Select(CreateItem).ToArray();
         _files.ItemsSource = files.Select(CreateItem).ToArray();
