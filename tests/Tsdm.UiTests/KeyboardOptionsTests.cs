@@ -19,6 +19,62 @@ namespace Tsdm.UiTests;
 
 public class KeyboardOptionsTests
 {
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SH006_11_ReboundNavigatorWithoutCtrlPreviewsUntilEnter(bool multipleDocuments)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings) { OpenDisconnectedNewQuery = true };
+        window.Show();
+        try
+        {
+            var keyboardView = OpenKeyboardOptions(window);
+            keyboardView.CommandFilterBox.Text = "DocumentNavigatorForward";
+            Update(window);
+            keyboardView.CommandList.SelectedItem = "DocumentNavigatorForward";
+            Assert.True(keyboardView.PressShortcutBox.Focus());
+            Press(window, Key.F12, RawInputModifiers.None, PhysicalKey.F12, null);
+            Assert.True(keyboardView.AssignButton.IsEnabled);
+            keyboardView.AssignButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Update(window);
+            Assert.Contains(window.KeyMap.Entries, entry => entry.Command == "DocumentNavigatorForward" &&
+                entry.Chord == KeyChord.Parse("F12"));
+
+            window.Commands["CloseDocument"].Execute(null);
+            window.Commands["NewQuery"].Execute(null);
+            Update(window);
+            var dock = FindDock(window);
+            var first = Assert.IsType<Document>(dock.ActiveDockable);
+            if (multipleDocuments)
+            {
+                window.Commands["NewQuery"].Execute(null);
+                Update(window);
+            }
+            var active = Assert.IsType<Document>(dock.ActiveDockable);
+            Assert.True(Assert.IsType<QueryDocumentView>(active.Content).Editor.TextArea.Focus());
+
+            Press(window, Key.F12, RawInputModifiers.None, PhysicalKey.F12, null);
+            window.KeyRelease(Key.F12, RawInputModifiers.None, PhysicalKey.F12, null);
+            Update(window);
+            var navigator = Assert.Single(window.GetVisualDescendants().OfType<DocumentNavigator>());
+            Assert.True(navigator.IsEffectivelyVisible);
+            Assert.Same(first, navigator.SelectedDocument);
+            Assert.Same(active, dock.ActiveDockable);
+
+            Press(window, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Assert.False(navigator.IsVisible);
+            Assert.Same(first, dock.ActiveDockable);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
     [AvaloniaFact]
     public void DLG010_08_QueryShortcutsShowsDefaultsAndEditingCtrl3TakesEffectInNewEditors()
     {

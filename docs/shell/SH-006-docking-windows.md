@@ -123,7 +123,12 @@ menu when the well has at least two tabs (`could`), as in earlier versions.
 3. Dragging a tab outside the well floats the document in its own window; dragging onto a dock
    target of the well creates a tab group there.
 4. Ctrl+Tab shows a navigator overlay with two columns (Active Tool Windows, Active Files);
-   holding Ctrl and pressing Tab cycles; releasing Ctrl activates.
+   holding Ctrl and pressing Tab cycles; releasing Ctrl activates. Rebound shortcuts also
+   move the highlight. When the triggering keystroke includes Ctrl, releasing Ctrl activates
+   the selection. If the shortcut shares the first keystroke of a chord, the navigator opens
+   in the originating window after the single-key fallback delay (SH-007 §7). Press Enter to
+   activate the selection when the shortcut omits Ctrl or Ctrl was released before the
+   navigator opened. Escape cancels the selection.
 5. Closing a tab follows the save prompt in QE-001.
 6. The tab title is elided in the middle with `...` so that the tab fits the maximum tab width
    (215 px by default); the tooltip always shows the full title. Observed: `SQLQuery1.s...MUser (56))`,

@@ -244,11 +244,8 @@ public sealed class MainWindow : Window
         Control? focusedControl = null;
         var isNavigatingHistory = false;
         var chordFallbackTimer = new DispatcherTimer();
-        chordFallbackTimer.Tick += (_, _) =>
-        {
-            chordFallbackTimer.Stop();
-            KeyEngine.CompletePendingFallback();
-        };
+        Window? fallbackWindow = null;
+        var fallbackUsesControl = false;
 
         DirectoryInfo? ephemeralSettingsDirectory = null;
         var optionsSettings = settings ?? app?.Settings;
@@ -264,6 +261,8 @@ public sealed class MainWindow : Window
         }
 
         OutputLog = new OutputLogStore(optionsSettings);
+        var navigator = new DocumentNavigator(language);
+        var shortcutUsesControl = false;
         var factory = new ShellDockFactory(language, Commands, Explorer, Bookmarks, OutputLog, HandleShortcutKeyDown) { Settings = optionsSettings };
         var layout = factory.CreateLayout();
         try
@@ -342,6 +341,21 @@ public sealed class MainWindow : Window
         // Full screen applies to the window the shortcut came from: the main window or a floating
         // document host. Menu and toolbar invocations target the main window.
         Window? shortcutWindow = null;
+        chordFallbackTimer.Tick += (_, _) =>
+        {
+            shortcutWindow = fallbackWindow;
+            shortcutUsesControl = fallbackUsesControl;
+            StopChordFallback();
+            try
+            {
+                KeyEngine.CompletePendingFallback();
+            }
+            finally
+            {
+                shortcutWindow = null;
+                shortcutUsesControl = false;
+            }
+        };
         Commands.Global.Register("FullScreen", () => FullScreenToggle.Toggle(shortcutWindow ?? this));
         Commands.Global.Register("CloseIdleConnections", SqlConnections.ClearIdlePools);
         Commands.Global.Register("About", async () => await new AboutDialog(language).ShowDialog(this));
@@ -641,10 +655,10 @@ public sealed class MainWindow : Window
                 () => factory.GetOpenDocuments(layout).Count > 1);
             Commands.Global.Register("PreviousDocument", () => CycleActiveDocument(-1),
                 () => factory.GetOpenDocuments(layout).Count > 1);
-            Commands.Global.Register("DocumentNavigatorForward", () => CycleActiveDocument(1),
-                () => factory.GetOpenDocuments(layout).Count > 1);
-            Commands.Global.Register("DocumentNavigatorBackward", () => CycleActiveDocument(-1),
-                () => factory.GetOpenDocuments(layout).Count > 1);
+            Commands.Global.Register("DocumentNavigatorForward", () => StepDocumentNavigator(1),
+                () => factory.GetOpenDocuments(layout).Count > 0);
+            Commands.Global.Register("DocumentNavigatorBackward", () => StepDocumentNavigator(-1),
+                () => factory.GetOpenDocuments(layout).Count > 0);
             Commands.Global.Register("OpenDocumentsList", OpenActiveFilesDropDown,
                 () => factory.GetOpenDocuments(layout).Count > 0 || (GetTargetDocumentDock()?.VisibleDockables?.Count ?? 0) > 0);
             Commands.Global.RegisterParameterized("NewHorizontalTabGroup",
@@ -1833,6 +1847,52 @@ public sealed class MainWindow : Window
                 plainEditor.TextArea.Focus();
         }
 
+        void StepDocumentNavigator(int delta)
+        {
+            var files = factory.GetOpenDocuments(layout);
+            if (files.Count == 0)
+                return;
+
+            var window = shortcutWindow ?? this;
+            if (!navigator.TryAttach(window, target => ActivateNavigatorSelection(window, target)))
+                return;
+
+            var active = window == this ? GetActiveDocument() : window.GetVisualDescendants()
+                .OfType<DockControl>().Select(dock => (dock.Layout?.ActiveDockable as IDock)?.ActiveDockable)
+                .OfType<Document>().FirstOrDefault();
+            navigator.Step(files, factory.GetOpenTools(layout), active, delta, shortcutUsesControl);
+        }
+
+        void ActivateNavigatorSelection(Window source, Document target)
+        {
+            if (!factory.GetOpenDocuments(layout).Contains(target))
+                return;
+
+            if (target.Owner is { } owner && factory.FindRoot(owner) is IRootDock root)
+            {
+                var targetWindow = root == layout ? this
+                    : layout.Windows?.FirstOrDefault(window => window.Layout == root)?.Host as Window;
+                if (targetWindow != source)
+                    targetWindow?.Activate();
+            }
+            ActivateDocumentWindow(target);
+            var editor = target.Content switch
+            {
+                QueryDocumentView query => query.ActiveEditor,
+                AvaloniaEdit.TextEditor text => text,
+                _ => null
+            };
+            if (editor is { IsLoaded: false })
+                editor.Loaded += FocusLoadedEditor;
+
+            void FocusLoadedEditor(object? sender, RoutedEventArgs args)
+            {
+                editor!.Loaded -= FocusLoadedEditor;
+                if (ReferenceEquals((target.Owner as IDock)?.ActiveDockable, target))
+                    editor.TextArea.Focus();
+            }
+        }
+
         void OpenActiveFilesDropDown()
         {
             var targetDock = GetTargetDocumentDock();
@@ -2094,9 +2154,30 @@ public sealed class MainWindow : Window
             }
         }
 
-        void CancelPendingChord()
+        void TrackFallbackControlRelease(object? sender, KeyEventArgs e)
+        {
+            if (e.Key is Key.LeftCtrl or Key.RightCtrl)
+                fallbackUsesControl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        }
+
+        void CancelChordOnWindowExit(object? sender, EventArgs e) => CancelPendingChord();
+
+        void StopChordFallback()
         {
             chordFallbackTimer.Stop();
+            if (fallbackWindow is { } window)
+            {
+                window.RemoveHandler(KeyUpEvent, TrackFallbackControlRelease);
+                window.Deactivated -= CancelChordOnWindowExit;
+                window.Closed -= CancelChordOnWindowExit;
+            }
+            fallbackWindow = null;
+            fallbackUsesControl = false;
+        }
+
+        void CancelPendingChord()
+        {
+            StopChordFallback();
             _suppressNextTextInput = false;
             _suppressedTextSymbol = null;
             KeyEngine.CancelPendingChord();
@@ -2106,6 +2187,22 @@ public sealed class MainWindow : Window
         {
             if (e.Handled)
                 return true;
+
+            if (navigator.IsVisible)
+            {
+                if (e.Key == Key.Escape)
+                {
+                    navigator.Dismiss();
+                    CancelPendingChord();
+                    return true;
+                }
+
+                if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && navigator.ConfirmOnEnter())
+                {
+                    CancelPendingChord();
+                    return true;
+                }
+            }
 
             if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && CancelGridExport is { } cancelExport)
             {
@@ -2156,8 +2253,11 @@ public sealed class MainWindow : Window
 
             var scopes = ResolveActiveKeyScopes(target);
             var wasWaiting = KeyEngine.IsWaitingForChord;
-            chordFallbackTimer.Stop();
-            shortcutWindow = target == null ? null : TopLevel.GetTopLevel(target) as Window;
+            StopChordFallback();
+            var sourceWindow = (target == null ? null : TopLevel.GetTopLevel(target) as Window) ?? this;
+            var usesControl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+            shortcutWindow = sourceWindow;
+            shortcutUsesControl = usesControl;
             KeyBindingResult result;
             try
             {
@@ -2166,9 +2266,15 @@ public sealed class MainWindow : Window
             finally
             {
                 shortcutWindow = null;
+                shortcutUsesControl = false;
             }
             if (result.FallbackDelay is { } delay)
             {
+                fallbackWindow = sourceWindow;
+                fallbackUsesControl = usesControl;
+                sourceWindow.AddHandler(KeyUpEvent, TrackFallbackControlRelease, RoutingStrategies.Tunnel, handledEventsToo: true);
+                sourceWindow.Deactivated += CancelChordOnWindowExit;
+                sourceWindow.Closed += CancelChordOnWindowExit;
                 chordFallbackTimer.Interval = delay;
                 chordFallbackTimer.Start();
             }

@@ -6,10 +6,13 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia.Controls;
+using Dock.Settings;
 using Tsdm.App;
 using Tsdm.Core;
 using Xunit;
@@ -59,6 +62,184 @@ public class DocumentWellTests
             window.Close();
             directory.Delete(recursive: true);
         }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SH006_11_DocumentNavigatorPreviewsAndActivatesOnCtrlRelease(bool backwards)
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var first = OpenQuery(window, dock);
+            var second = OpenQuery(window, dock);
+            var third = OpenQuery(window, dock);
+            Assert.IsType<QueryDocumentView>(third.Content).Editor.TextArea.Focus();
+
+            PressNavigator(window, backwards);
+            var navigator = Assert.Single(window.GetVisualDescendants().OfType<DocumentNavigator>());
+            Assert.True(navigator.IsEffectivelyVisible);
+            var lists = navigator.GetVisualDescendants().OfType<ListBox>().ToArray();
+            Assert.Contains(lists, list => AutomationProperties.GetName(list) == "Active Files");
+            Assert.Contains(lists, list => AutomationProperties.GetName(list) == "Active Tool Windows" &&
+                list.Items.OfType<ListBoxItem>().Any(item => AutomationProperties.GetName(item) == "Object Explorer"));
+            Assert.Same(backwards ? first : second, navigator.SelectedDocument);
+            Assert.Same(third, dock.ActiveDockable);
+
+            PressNavigator(window, backwards);
+            var chosen = backwards ? second : first;
+            Assert.Same(chosen, navigator.SelectedDocument);
+            Assert.Same(third, dock.ActiveDockable);
+            window.KeyRelease(Key.LeftCtrl, RawInputModifiers.None, PhysicalKey.ControlLeft, null);
+            Update(window);
+            Assert.False(navigator.IsVisible);
+            Assert.Same(chosen, dock.ActiveDockable);
+            Assert.Same(Assert.IsType<QueryDocumentView>(chosen.Content).Editor.TextArea, window.FocusManager?.GetFocusedElement());
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SH006_11_EscapeCancelsDocumentNavigation()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var first = OpenQuery(window, dock);
+            var second = OpenQuery(window, dock);
+            PressNavigator(window);
+            var navigator = Assert.Single(window.GetVisualDescendants().OfType<DocumentNavigator>());
+            Assert.Same(first, navigator.SelectedDocument);
+            window.KeyPress(Key.Escape, RawInputModifiers.Control, PhysicalKey.Escape, null);
+            window.KeyRelease(Key.LeftCtrl, RawInputModifiers.None, PhysicalKey.ControlLeft, null);
+            Update(window);
+            Assert.False(navigator.IsVisible);
+            Assert.Same(second, dock.ActiveDockable);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task SH006_11_NavigatorFromNativeFloatingEditorActivatesTheChosenMainTab(
+        bool deferred, bool releaseBeforeTimeout)
+    {
+        var prior = DockSettings.UseManagedWindows;
+        DockSettings.UseManagedWindows = false;
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var first = OpenQuery(window, dock);
+            var next = OpenQuery(window, dock);
+            var current = OpenQuery(window, dock);
+            var floatingDocument = OpenQuery(window, dock);
+            var shell = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+            shell.Factory!.FloatDockable(floatingDocument);
+            Update(window);
+            Assert.Same(current, dock.ActiveDockable);
+            var root = Assert.IsType<RootDock>(shell.Layout);
+            var floating = Assert.IsAssignableFrom<Window>(Assert.Single(root.Windows!).Host);
+            Assert.IsType<QueryDocumentView>(floatingDocument.Content).Editor.TextArea.Focus();
+            Update(floating);
+
+            if (deferred)
+            {
+                Assert.True(window.KeyMap.Assign("DocumentNavigatorBackward", KeyChord.Parse("Ctrl+F12")));
+                Assert.True(window.KeyMap.Assign("NewQuery", KeyChord.Parse("Ctrl+F12, N")));
+                var fallbackCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                window.KeyEngine.StatusChanged += (_, status) =>
+                {
+                    if (status.Kind == KeyBindingStatusKind.Ready)
+                        fallbackCompleted.TrySetResult();
+                };
+
+                floating.KeyPress(Key.F12, RawInputModifiers.Control, PhysicalKey.F12, null);
+                Assert.True(window.KeyEngine.IsWaitingForChord);
+                Assert.Empty(floating.GetVisualDescendants().OfType<DocumentNavigator>());
+                if (releaseBeforeTimeout)
+                    floating.KeyRelease(Key.LeftCtrl, RawInputModifiers.None, PhysicalKey.ControlLeft, null);
+
+                await fallbackCompleted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Update(floating);
+            }
+            else
+            {
+                PressNavigator(floating, backwards: true);
+                PressNavigator(floating, backwards: true);
+            }
+            var navigator = Assert.Single(floating.GetVisualDescendants().OfType<DocumentNavigator>());
+            var chosen = deferred ? first : next;
+            Assert.Same(chosen, navigator.SelectedDocument);
+            Assert.Same(current, dock.ActiveDockable);
+
+            if (releaseBeforeTimeout)
+                floating.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            else
+                floating.KeyRelease(Key.LeftCtrl, RawInputModifiers.None, PhysicalKey.ControlLeft, null);
+            Update(window);
+            Assert.False(navigator.IsVisible);
+            Assert.Same(chosen, dock.ActiveDockable);
+        }
+        finally
+        {
+            window.Close();
+            DockSettings.UseManagedWindows = prior;
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CaptureDocumentNavigatorScreenshots(bool dark)
+    {
+        var directory = Environment.GetEnvironmentVariable("TSDM_CAPTURE_S19_SCREENSHOTS");
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var original = app.SelectedTheme;
+        app.SelectTheme(dark ? ThemeVariant.Dark : ThemeVariant.Light);
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            OpenQuery(window, dock);
+            OpenQuery(window, dock);
+            OpenQuery(window, dock);
+            window.Commands["BookmarksWindow"].Execute(null);
+            window.Commands["Output"].Execute(null);
+            Update(window);
+            PressNavigator(window);
+            Assert.Single(window.GetVisualDescendants().OfType<DocumentNavigator>());
+
+            Directory.CreateDirectory(directory);
+            using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+            bitmap.Render(window);
+            bitmap.Save(Path.Combine(directory, $"S-19-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+        }
+        finally
+        {
+            window.Close();
+            app.SelectTheme(original);
+        }
+    }
+
+    private static void PressNavigator(Window window, bool backwards = false)
+    {
+        var modifiers = RawInputModifiers.Control | (backwards ? RawInputModifiers.Shift : RawInputModifiers.None);
+        window.KeyPress(Key.Tab, modifiers, PhysicalKey.Tab, null);
+        window.KeyRelease(Key.Tab, modifiers, PhysicalKey.Tab, null);
+        Update(window);
     }
 
     [AvaloniaFact]
@@ -168,5 +349,6 @@ public class DocumentWellTests
     {
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
     }
 }
