@@ -55,11 +55,10 @@ internal sealed class AvailableDatabasesSelector : ComboBox
             MinWidth = 0,
             Margin = new Thickness(1, 0, 1, 1),
             CornerRadius = new CornerRadius(0),
-            Background = Avalonia.Media.Brushes.Transparent,
             VerticalAlignment = VerticalAlignment.Bottom,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        _loadingBar.Bind(ProgressBar.ForegroundProperty, _loadingBar.GetResourceObservable("AccentBrush"));
+        _loadingBar.Classes.Add("availableDatabasesLoading");
         _loadingBar.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "AvailableDatabasesLoading"));
 
         DropDownOpened += OnDropDownOpened;
