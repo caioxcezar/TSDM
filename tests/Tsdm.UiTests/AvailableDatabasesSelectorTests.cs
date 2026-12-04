@@ -1,9 +1,13 @@
 using System.Data.Common;
+using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Styling;
+using Avalonia.Media.Imaging;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
@@ -385,6 +389,140 @@ public class AvailableDatabasesSelectorTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public async Task QE005_1_LoadingBarIsShownWhileTheDatabaseListIsFetchedAndHiddenAfterwards()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new FakeDatabaseSession(["master", "msdb", "tempdb"]) { Spid = 77, ListGate = gate };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var queryDoc = State(OpenQuery(window, FindDock(window)));
+            var selector = FindSelector(window);
+            var bar = selector.LoadingBar;
+            Update(window);
+
+            Assert.False(bar.IsVisible);
+            Assert.True(bar.IsIndeterminate);
+            Assert.Same(selector, bar.FindAncestorOfType<AvailableDatabasesSelector>());
+
+            selector.IsDropDownOpen = true;
+            Update(window);
+            Assert.True(queryDoc.IsLoadingDatabases);
+            Assert.True(bar.IsEffectivelyVisible);
+            Assert.Equal(VerticalAlignment.Bottom, bar.VerticalAlignment);
+
+            gate.SetResult();
+            await WaitUntilAsync(() => queryDoc.AvailableDatabases.Count == 3);
+            Update(window);
+            Assert.False(queryDoc.IsLoadingDatabases);
+            Assert.False(bar.IsVisible);
+
+            // A reopen within the 30 s cache window sends no request and shows no bar.
+            selector.IsDropDownOpen = false;
+            selector.IsDropDownOpen = true;
+            Update(window);
+            Assert.Equal(1, session.ListCallCount);
+            Assert.False(bar.IsVisible);
+        }
+        finally
+        {
+            gate.TrySetResult();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task QE005_1_LoadingBarIsHiddenWhenTheDatabaseListRequestFails()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new FakeDatabaseSession(["master"])
+        {
+            Spid = 78,
+            ListGate = gate,
+            ListError = new FakeDatabaseException("Login timeout expired.")
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var queryDoc = State(OpenQuery(window, FindDock(window)));
+            var selector = FindSelector(window);
+
+            selector.IsDropDownOpen = true;
+            Update(window);
+            Assert.True(selector.LoadingBar.IsVisible);
+
+            gate.SetResult();
+            var dialog = await WaitForDialogAsync<ErrorDialog>(window);
+            // The loading state ends before the error dialog is shown.
+            Assert.False(queryDoc.IsLoadingDatabases);
+            Assert.False(selector.LoadingBar.IsVisible);
+            ClickButton(dialog, "ErrorOk");
+            await WaitUntilAsync(() => !dialog.IsVisible);
+        }
+        finally
+        {
+            gate.TrySetResult();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void QE005_1_LoadingBarIsNotFocusableIgnoresPointerAndHasAnAccessibleName()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var bar = FindSelector(window).LoadingBar;
+            Assert.False(bar.Focusable);
+            Assert.False(bar.IsHitTestVisible);
+            Assert.Equal("Loading databases", AutomationProperties.GetName(bar));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CaptureLoadingBarScreenshots(bool dark)
+    {
+        var directory = Environment.GetEnvironmentVariable("TSDM_CAPTURE_Q14_LOADING_SCREENSHOTS");
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+
+        var app = Application.Current!;
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new FakeDatabaseSession(["master", "msdb", "tempdb"]) { Spid = 79, ListGate = gate };
+        var window = new MainWindow { Width = 1100, Height = 300, ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var queryDoc = State(OpenQuery(window, FindDock(window)));
+            var refresh = queryDoc.RefreshAvailableDatabasesAsync();
+            Update(window);
+            await Task.Delay(400);
+            Update(window);
+            Assert.True(FindSelector(window).LoadingBar.IsVisible);
+            Directory.CreateDirectory(directory);
+            using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+            bitmap.Render(window);
+            bitmap.Save(Path.Combine(directory, $"Q-14-loading-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+            gate.SetResult();
+            await refresh;
+        }
+        finally
+        {
+            gate.TrySetResult();
+            window.Close();
+            app.RequestedThemeVariant = previousTheme;
+        }
+    }
+
     private static DocumentDock FindDock(MainWindow window)
     {
         var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
@@ -468,6 +606,7 @@ public class AvailableDatabasesSelectorTests
         public Func<string, CancellationToken, Task>? OnExecute { get; init; }
         public int ListCallCount { get; private set; }
         public TaskCompletionSource? ListGate { get; init; }
+        public Exception? ListError { get; init; }
         public List<string> ChangeRequests { get; } = [];
 
         public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
@@ -479,13 +618,15 @@ public class AvailableDatabasesSelectorTests
                 Spid = Spid + 1
             });
 
-        public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default)
+        public async Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default)
         {
             ListCallCount++;
             var result = AvailableDatabaseList.Normalize(serverDatabases, Database);
-            return ListGate is { } gate
-                ? gate.Task.ContinueWith(_ => result, TaskScheduler.Default)
-                : Task.FromResult(result);
+            if (ListGate is { } gate)
+                await gate.Task.ConfigureAwait(false);
+            if (ListError is { } error)
+                throw error;
+            return result;
         }
 
         public Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken = default)

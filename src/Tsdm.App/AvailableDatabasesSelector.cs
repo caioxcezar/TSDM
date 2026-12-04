@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Tsdm.Core;
@@ -14,6 +15,7 @@ internal sealed class AvailableDatabasesSelector : ComboBox
     private static readonly TimeSpan TypeAheadResetDelay = TimeSpan.FromSeconds(1);
 
     private readonly TimeProvider _time;
+    private readonly ProgressBar _loadingBar;
     private QueryDocument? _document;
     private IReadOnlyList<string> _items = [];
     private bool _syncing;
@@ -40,6 +42,26 @@ internal sealed class AvailableDatabasesSelector : ComboBox
         this.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "AvailableDatabases"));
         this.Bind(ToolTip.TipProperty, LocExtension.Bind(language, "AvailableDatabases"));
 
+        // QE-005 §7.1 †: thin indeterminate bar along the bottom edge while the list is fetched.
+        _loadingBar = new ProgressBar
+        {
+            Name = "AvailableDatabasesLoading",
+            IsIndeterminate = true,
+            IsVisible = false,
+            IsHitTestVisible = false,
+            Focusable = false,
+            Height = 2,
+            MinHeight = 0,
+            MinWidth = 0,
+            Margin = new Thickness(1, 0, 1, 1),
+            CornerRadius = new CornerRadius(0),
+            Background = Avalonia.Media.Brushes.Transparent,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        _loadingBar.Bind(ProgressBar.ForegroundProperty, _loadingBar.GetResourceObservable("AccentBrush"));
+        _loadingBar.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "AvailableDatabasesLoading"));
+
         DropDownOpened += OnDropDownOpened;
         SelectionChanged += OnSelectionChanged;
     }
@@ -62,6 +84,21 @@ internal sealed class AvailableDatabasesSelector : ComboBox
             _document.ConnectionChanged += OnDocumentConnectionChanged;
 
         SyncFromDocument();
+    }
+
+    /// <summary>The loading bar shown while the database list is fetched (QE-005 §7.1 †).</summary>
+    internal ProgressBar LoadingBar => _loadingBar;
+
+    protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
+    {
+        base.OnApplyTemplate(e);
+        (_loadingBar.Parent as Panel)?.Children.Remove(_loadingBar);
+        // Overlay the bar on the template's root panel (the one hosting the popup), across all columns.
+        if (e.NameScope.Find<Popup>("PART_Popup")?.Parent is not Panel root)
+            return;
+        if (root is Grid grid)
+            Grid.SetColumnSpan(_loadingBar, Math.Max(1, grid.ColumnDefinitions.Count));
+        root.Children.Add(_loadingBar);
     }
 
     /// <summary>Focuses the selector and opens its drop-down list (QE-007 §6).</summary>
@@ -175,6 +212,7 @@ internal sealed class AvailableDatabasesSelector : ComboBox
         _syncing = true;
         try
         {
+            _loadingBar.IsVisible = _document?.IsLoadingDatabases == true;
             if (_document == null || _document.Session == null)
             {
                 _items = [];

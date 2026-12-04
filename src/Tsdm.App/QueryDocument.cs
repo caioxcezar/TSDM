@@ -183,6 +183,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     internal string? SelectedDatabase => Session?.Database;
     /// <summary>Databases cached for this editor's Available Databases selector; empty when disconnected (QE-005 §7).</summary>
     internal IReadOnlyList<string> AvailableDatabases => _databaseCache.Items;
+
+    /// <summary>True while the Available Databases list is being fetched from the server
+    /// (QE-005 §7 Available Databases 1 †: drives the selector's loading bar).</summary>
+    internal bool IsLoadingDatabases => _databaseRefresh is { IsCompleted: false } && ReferenceEquals(_databaseRefreshSession, Session);
     /// <summary>Messages tab text.</summary>
     internal string Output => _pane.MessagesText;
 
@@ -548,25 +552,36 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
 
         _databaseRefreshSession = current;
-        await (_databaseRefresh = RefreshAvailableDatabasesCoreAsync(current));
+        var fetch = FetchAvailableDatabasesAsync(current);
+        _databaseRefresh = fetch;
+        // The selector shows its loading bar while the fetch is pending (QE-005 §7.1 †).
+        if (!fetch.IsCompleted)
+            ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        var error = await fetch;
+        if (IsClosed || !ReferenceEquals(Session, current))
+            return;
+        ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        if (error != null)
+        {
+            await new ErrorDialog(language["AvailableDatabases"], language["ListDatabasesFailed"],
+                OperationErrors.Capture(error)).ShowDialog(owner);
+        }
     }
 
-    private async Task RefreshAvailableDatabasesCoreAsync(IQuerySession current)
+    /// <summary>Fetches the list and updates the cache. Returns the failure instead of showing it,
+    /// so the loading state ends before any error dialog opens.</summary>
+    private async Task<Exception?> FetchAvailableDatabasesAsync(IQuerySession current)
     {
         try
         {
             var databases = await current.ListDatabasesAsync();
-            if (IsClosed || !ReferenceEquals(Session, current))
-                return;
-            _databaseCache.Update(databases, current.Database);
-            ConnectionChanged?.Invoke(this, EventArgs.Empty);
+            if (!IsClosed && ReferenceEquals(Session, current))
+                _databaseCache.Update(databases, current.Database);
+            return null;
         }
         catch (Exception ex) when (ex is DbException or InvalidOperationException or IOException)
         {
-            if (IsClosed || !ReferenceEquals(Session, current))
-                return;
-            await new ErrorDialog(language["AvailableDatabases"], language["ListDatabasesFailed"],
-                OperationErrors.Capture(ex)).ShowDialog(owner);
+            return ex;
         }
     }
 
