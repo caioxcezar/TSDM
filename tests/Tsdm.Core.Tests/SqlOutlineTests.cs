@@ -29,6 +29,25 @@ public sealed class SqlOutlineTests
     }
 
     [Fact]
+    public void QE002_9_BatchWithOnlyOneLineBeforeSeparatorHasNoHiddenRange()
+    {
+        const string sql = "SELECT 0;\nGO\nSELECT 1;";
+        var range = Assert.Single(SqlOutline.Find(sql, BatchSplitter.DefaultSeparator));
+        Assert.Equal("\nSELECT 1;", sql[range.Start..range.End]);
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\r")]
+    public void QE002_9_BatchRangeIncludesBlankLinesBeforeSeparator(string newline)
+    {
+        var sql = string.Join(newline, "SELECT 0;", "", "  ", "GO", "SELECT 1;");
+        var range = SqlOutline.Find(sql, BatchSplitter.DefaultSeparator)[0];
+        Assert.Equal(newline + newline + "  ", sql[range.Start..range.End]);
+    }
+
+    [Fact]
     public void QE002_OutliningFindsNestedTryAndCatchAndIgnoresKeywordsInStrings()
     {
         const string sql = """

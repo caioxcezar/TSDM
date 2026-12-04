@@ -22,10 +22,15 @@ public static class SqlOutline
                 start = sql.AsSpan(0, separatorEnd).LastIndexOfAny('\r', '\n') + 1;
             }
 
-            Add(start, batch.Start + batch.Text.AsSpan().TrimEnd().Length);
+            // Keep blank lines in the fold, leaving the final line break outside it
+            // so the next separator stays on its own visual line.
+            var end = batch.Start + batch.Length;
+            if (batch.Text.EndsWith('\r') || batch.Text.EndsWith('\n'))
+                end -= batch.Text.AsSpan().EndsWith("\r\n", StringComparison.Ordinal) ? 2 : 1;
+            Add(start, end);
             using var reader = new StringReader(batch.Text);
             var fragment = parser.Parse(reader, out _);
-            fragment.Accept(new StatementVisitor((first, end) => Add(batch.Start + first, batch.Start + end)));
+            fragment.Accept(new StatementVisitor((first, last) => Add(batch.Start + first, batch.Start + last)));
         }
 
         return [.. ranges.OrderBy(range => range.Start).ThenBy(range => range.End)];

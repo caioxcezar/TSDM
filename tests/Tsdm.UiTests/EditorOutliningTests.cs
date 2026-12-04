@@ -85,6 +85,38 @@ public sealed class EditorOutliningTests
     }
 
     [AvaloniaFact]
+    public async Task QE002_9_BatchWithTrailingBlankLineGetsAnOutlineMarker()
+    {
+        const string script = """
+            SELECT 0;
+
+            GO
+            BEGIN
+                SELECT 1
+                UNION ALL SELECT 2;
+            END;
+            """;
+        var (window, editor) = await OpenEditor(script);
+        try
+        {
+            var view = editor.TextArea.TextView;
+            var marker = Markers(editor)[0];
+            var center = CenterIn(marker, view);
+            Assert.Equal(1, view.GetVisualLineFromVisualTop(center.Y + view.VerticalOffset).FirstDocumentLine.LineNumber);
+
+            var point = CenterIn(marker, window);
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Update(window);
+
+            Assert.Equal(2, view.GetVisualLine(1).LastDocumentLine.LineNumber);
+            Assert.Equal(3, view.GetVisualLine(3).FirstDocumentLine.LineNumber);
+            Assert.Equal(script, editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task QE002_7And9_BlockAndBatchOnSameLineCanBeCollapsedIndependently()
     {
         const string script = """
