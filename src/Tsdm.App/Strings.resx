@@ -1694,6 +1694,18 @@
     <value>Close All Tabs</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="RenameTab" xml:space="preserve">
+    <value>Rename Tab</value>
+    <comment>Command in the unsaved query tab context menu.</comment>
+  </data>
+  <data name="DuplicateDocumentView" xml:space="preserve">
+    <value>New View</value>
+    <comment>Duplicate submenu command to open another view of the document.</comment>
+  </data>
+  <data name="MenuShortcutChord" xml:space="preserve">
+    <value>{0}, {1}</value>
+    <comment>Two-step shortcut shown in a menu. {0} is the first keystroke and {1} is the second.</comment>
+  </data>
   <data name="RestoreClosedTab" xml:space="preserve">
     <value>Restore Closed Tab</value>
     <comment>Main menu label.</comment>

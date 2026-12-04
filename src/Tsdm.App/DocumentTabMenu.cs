@@ -1,7 +1,9 @@
 using System.Windows.Input;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia.Controls;
 using Dock.Model.Controls;
@@ -98,7 +100,14 @@ public sealed class DocumentTabMenu
             saveItem.Header = factory.FormatLocalized("SaveDocumentNamed", EscapeAccessKey(fileName));
         items.Add(saveItem);
 
-        items.Add(Item("CloseTab", "Close", () => factory.CloseDockable(document), enabled: document.CanClose));
+        if (document.GetValue(QueryDocument.StateProperty) is { HasFile: false })
+            items.Add(DocumentAction("RenameTab"));
+
+        var closeItem = Item("CloseTab", "Close", () => factory.CloseDockable(document), enabled: document.CanClose);
+        var closeBinding = factory.KeyMap.GetBindingsForCommand("CloseDocument")
+            .FirstOrDefault(binding => binding.Scope == KeyBindingScopes.Document);
+        SetShortcut(closeItem, "Close", closeBinding?.Chord);
+        items.Add(closeItem);
 
         var otherIndices = DocumentTabPolicy.GetCloseOtherIndices(pinnedStates, index);
         items.Add(Item("CloseOtherTabs", "CloseOtherTabs", () =>
@@ -132,6 +141,10 @@ public sealed class DocumentTabMenu
                 _ = factory.CloseDocumentsAsync(factory.GetOpenDocuments(root));
         }, enabled: tabCount > 0));
 
+        var restoreItem = DocumentAction("RestoreClosedTab");
+        SetShortcut(restoreItem, "RestoreClosedTab", factory.KeyMap.GetPrimaryBinding("RestoreClosedTab")?.Chord);
+        items.Add(restoreItem);
+
         if (hasAnyPinned)
         {
             var unpinnedIndices = DocumentTabPolicy.GetCloseAllButPinnedIndices(pinnedStates);
@@ -147,6 +160,11 @@ public sealed class DocumentTabMenu
         else
             items.Add(Item("MoveToNewWindow", "MoveToNewWindow",
                 () => factory.FloatDockable(document), enabled: document.CanFloat && index >= 0));
+
+        var duplicateItem = new MenuItem { Name = "Duplicate", IsEnabled = false };
+        duplicateItem.Bind(MenuItem.HeaderProperty, factory.Localize("Duplicate"));
+        duplicateItem.Items.Add(DocumentAction("DuplicateDocumentView"));
+        items.Add(duplicateItem);
 
         items.Add(new Separator());
         items.Add(Item("PinTab", isPinned ? "UnpinTab" : "PinTab",
@@ -182,6 +200,30 @@ public sealed class DocumentTabMenu
         }
 
         return items;
+
+        void SetShortcut(MenuItem item, string resourceKey, KeyChord? shortcut)
+        {
+            item.InputGesture = KeyStrokeAdapter.ToKeyGesture(shortcut);
+            if (shortcut is not { } chord || item.InputGesture != null)
+                return;
+
+            var label = new TextBlock();
+            label.Bind(TextBlock.TextProperty, factory.Localize(resourceKey));
+            var shortcutText = chord.Second is { } second
+                ? factory.FormatLocalized("MenuShortcutChord", chord.First.Format(), second.Format())
+                : chord.First.Format();
+            item.Header = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 16,
+                Children = { label, new TextBlock { Text = shortcutText } }
+            };
+            item.Bind(AutomationProperties.NameProperty, factory.Localize(resourceKey));
+        }
+
+        MenuItem DocumentAction(string command) =>
+            Item(command, command, () => factory.InvokeDocumentCommand(command, document),
+                enabled: factory.CanInvokeDocumentCommand(command, document));
 
         MenuItem Item(string name, string resourceKey, Action execute, bool enabled)
         {
