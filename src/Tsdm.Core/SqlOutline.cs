@@ -10,7 +10,7 @@ public static class SqlOutline
 {
     public static IReadOnlyList<SqlOutlineRange> Find(string sql, string separator)
     {
-        var ranges = new Dictionary<int, int>();
+        var ranges = new HashSet<SqlOutlineRange>();
         var parser = new TSql170Parser(initialQuotedIdentifiers: true);
         foreach (var batch in BatchSplitter.Split(sql, separator))
         {
@@ -28,7 +28,7 @@ public static class SqlOutline
             fragment.Accept(new StatementVisitor((first, end) => Add(batch.Start + first, batch.Start + end)));
         }
 
-        return [.. ranges.OrderBy(range => range.Key).Select(range => new SqlOutlineRange(range.Key, range.Value))];
+        return [.. ranges.OrderBy(range => range.Start).ThenBy(range => range.End)];
 
         void Add(int first, int end)
         {
@@ -36,11 +36,7 @@ public static class SqlOutline
                 return;
             var lineEnd = sql.AsSpan(first, end - first).IndexOfAny('\r', '\n');
             if (lineEnd >= 0)
-            {
-                var foldStart = first + lineEnd;
-                // The margin has one marker per line. Use the outermost region on shared lines.
-                ranges[foldStart] = Math.Max(end, ranges.GetValueOrDefault(foldStart));
-            }
+                ranges.Add(new SqlOutlineRange(first + lineEnd, end));
         }
     }
 

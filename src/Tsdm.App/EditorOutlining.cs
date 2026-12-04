@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit.Document;
@@ -29,7 +30,7 @@ internal sealed class EditorOutlining
     {
         _editor = editor;
         _settings = settings;
-        Margin = new OutlineMargin(language) { Name = "OutliningMargin", Width = SqlEditor.OutliningMarginWidth };
+        Margin = new OutlineMargin(language, Toggle) { Name = "OutliningMargin", Width = SqlEditor.OutliningMarginWidth };
         Margin.Bind(FoldingMargin.FoldingMarkerBackgroundBrushProperty, Margin.GetResourceObservable("DockThemeControlBackgroundBrush"));
         Margin.Bind(FoldingMargin.SelectedFoldingMarkerBackgroundBrushProperty, Margin.GetResourceObservable("DockThemeControlBackgroundBrush"));
         Margin.Bind(FoldingMargin.SelectedFoldingMarkerBrushProperty, Margin.GetResourceObservable("SystemControlForegroundBaseHighBrush"));
@@ -184,9 +185,14 @@ internal sealed class EditorOutlining
             return null;
         var line = _document.GetLineByOffset(_editor.CaretOffset);
         var onLine = Manager.GetNextFolding(line.Offset);
-        return onLine != null && onLine.StartOffset <= line.EndOffset
-            ? onLine
-            : Manager.GetFoldingsContaining(_editor.CaretOffset).MaxBy(fold => fold.StartOffset);
+        if (onLine != null && onLine.StartOffset <= line.EndOffset)
+        {
+            var folds = Manager.GetFoldingsAt(onLine.StartOffset);
+            return VisibleCollapsedFold(folds) ?? folds.MinBy(fold => fold.EndOffset);
+        }
+
+        return Manager.GetFoldingsContaining(_editor.CaretOffset)
+            .OrderByDescending(fold => fold.StartOffset).ThenBy(fold => fold.EndOffset).FirstOrDefault();
     }
 
     private void Toggle(FoldingSection fold, bool collapse)
@@ -227,7 +233,7 @@ internal sealed class EditorOutlining
             return null;
         var column = line.GetVisualColumnFloor(position, allowVirtualSpace: true);
         var offset = line.FirstDocumentLine.Offset + line.GetRelativeOffset(column);
-        var fold = Manager.GetFoldingsAt(offset).FirstOrDefault(fold => fold.IsFolded);
+        var fold = VisibleCollapsedFold(Manager.GetFoldingsAt(offset));
         return fold != null && column == line.GetVisualColumn(offset - line.FirstDocumentLine.Offset)
             ? fold
             : null;
@@ -244,13 +250,54 @@ internal sealed class EditorOutlining
         ToolTip.SetTip(view, null);
     }
 
-    private sealed class OutlineMargin(Localizer language) : FoldingMargin
+    private static FoldingSection? VisibleCollapsedFold(IEnumerable<FoldingSection> folds) =>
+        folds.Where(fold => fold.IsFolded).MaxBy(fold => fold.EndOffset);
+
+    private sealed class OutlineMargin(Localizer language, Action<FoldingSection, bool> toggle) : FoldingMargin
     {
         protected override void OnTextViewVisualLinesChanged()
         {
             base.OnTextViewVisualLinesChanged();
-            foreach (var marker in this.GetVisualChildren().OfType<Control>())
-                marker.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ToggleOutlining"));
+            if (FoldingManager is not { } manager || TextView is not { VisualLinesValid: true } view)
+                return;
+
+            // FoldingMargin uses the first folding on each visual line. Keep that marker
+            // and use a picker when several regions start at its offset.
+            var starts = view.VisualLines.Select(line =>
+            {
+                var first = manager.GetNextFolding(line.FirstDocumentLine.Offset);
+                return first != null && first.StartOffset <= line.LastDocumentLine.EndOffset ? first : null;
+            }).OfType<FoldingSection>();
+            foreach (var (marker, first) in this.GetVisualChildren().OfType<Control>().Zip(starts))
+            {
+                var folds = manager.GetFoldingsAt(first.StartOffset);
+                marker.Bind(AutomationProperties.NameProperty,
+                    LocExtension.Bind(language, folds.Count > 1 ? "ChooseOutlineRegion" : "ToggleOutlining"));
+                if (folds.Count > 1)
+                    marker.AddHandler(PointerPressedEvent, (_, e) =>
+                    {
+                        e.Handled = true;
+                        if (e.GetCurrentPoint(marker).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
+                            OpenRegionPicker(marker, view.Document, folds);
+                    }, RoutingStrategies.Tunnel);
+            }
+        }
+
+        private void OpenRegionPicker(Control marker, TextDocument document, IReadOnlyList<FoldingSection> folds)
+        {
+            var menu = new ContextMenu();
+            foreach (var fold in folds.OrderBy(fold => fold.EndOffset))
+            {
+                var endLine = document.GetLineByOffset(fold.EndOffset).LineNumber;
+                var item = new MenuItem
+                {
+                    Header = language.Format(fold.IsFolded ? "ExpandOutlineRegion" : "CollapseOutlineRegion", endLine)
+                };
+                item.Click += (_, _) => toggle(fold, !fold.IsFolded);
+                menu.Items.Add(item);
+            }
+            marker.ContextMenu = menu;
+            menu.Open(marker);
         }
     }
 }

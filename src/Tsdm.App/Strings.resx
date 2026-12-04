@@ -1290,6 +1290,18 @@
     <value>Outlining</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="ChooseOutlineRegion" xml:space="preserve">
+    <value>Choose outlining region</value>
+    <comment>Accessible name of an outlining marker shared by multiple regions.</comment>
+  </data>
+  <data name="CollapseOutlineRegion" xml:space="preserve">
+    <value>Collapse through line {0}</value>
+    <comment>Outline picker action. {0} is the last line number of the region.</comment>
+  </data>
+  <data name="ExpandOutlineRegion" xml:space="preserve">
+    <value>Expand through line {0}</value>
+    <comment>Outline picker action. {0} is the last line number of the region.</comment>
+  </data>
   <data name="ToggleOutlining" xml:space="preserve">
     <value>Toggle Outlining Expansion</value>
     <comment>Main menu label.</comment>

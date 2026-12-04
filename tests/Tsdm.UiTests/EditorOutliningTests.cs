@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -81,6 +82,65 @@ public sealed class EditorOutliningTests
             Assert.Equal([1, 2, 3, 7], markerLines);
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE002_7And9_BlockAndBatchOnSameLineCanBeCollapsedIndependently()
+    {
+        const string script = """
+            BEGIN
+                SELECT 1
+                UNION ALL SELECT 2;
+            END;
+            SELECT 3;
+            GO
+            SELECT 4;
+            """;
+        var (window, editor) = await OpenEditor(script, expectedFolds: 4);
+        try
+        {
+            var view = editor.TextArea.TextView;
+            var marker = Markers(editor)[0];
+            Assert.Equal("Choose outlining region", AutomationProperties.GetName(marker));
+            ChooseRegion(marker, 0, "Collapse through line 4");
+
+            var block = Assert.Single(editor.Outlining.Manager!.AllFoldings, fold => fold.IsFolded);
+            var line = view.GetVisualLine(1);
+            Assert.Equal(4, line.LastDocumentLine.LineNumber);
+            Assert.Equal(5, view.GetVisualLine(5).FirstDocumentLine.LineNumber);
+            var column = line.GetVisualColumn(block.StartOffset);
+            var position = line.GetVisualPosition(column, VisualYPosition.TextMiddle);
+            ToolTip.SetShowDelay(view, 0);
+            window.MouseMove(view.TranslatePoint(position - view.ScrollOffset + new Vector(1, 0), window)!.Value);
+            Assert.True(ToolTip.GetIsOpen(view));
+            Assert.Equal("\n    SELECT 1\n    UNION ALL SELECT 2;\nEND;", ToolTip.GetTip(view));
+
+            ChooseRegion(Markers(editor)[0], 1, "Collapse through line 5");
+            Assert.Equal(5, view.GetVisualLine(1).LastDocumentLine.LineNumber);
+            Assert.Equal(1, view.GetVisualLine(5).FirstDocumentLine.LineNumber);
+
+            ChooseRegion(Markers(editor)[0], 1, "Expand through line 5");
+            Assert.Equal(5, view.GetVisualLine(5).FirstDocumentLine.LineNumber);
+            Assert.True(block.IsFolded);
+            Assert.Equal(script, editor.Text);
+            Assert.False(editor.CanUndo);
+        }
+        finally { window.Close(); }
+
+        void ChooseRegion(Control marker, int index, string header)
+        {
+            var point = CenterIn(marker, window);
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            var menu = Assert.IsType<ContextMenu>(marker.ContextMenu);
+            Assert.True(menu.IsOpen);
+            Assert.Equal(2, menu.Items.Count);
+            var item = Assert.IsType<MenuItem>(menu.Items[index]);
+            Assert.Equal(header, item.Header);
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.Close();
+            Update(window);
+        }
     }
 
     [AvaloniaFact]
@@ -175,14 +235,14 @@ public sealed class EditorOutliningTests
         }
     }
 
-    private static async Task<(Window Window, SqlEditor Editor)> OpenEditor()
+    private static async Task<(Window Window, SqlEditor Editor)> OpenEditor(string script = Script, int expectedFolds = 4)
     {
-        var editor = new SqlEditor(((DesktopApp)Application.Current!).Language) { Text = Script };
+        var editor = new SqlEditor(((DesktopApp)Application.Current!).Language) { Text = script };
         var window = new Window { Content = editor, Width = 650, Height = 350 };
         window.Show();
         try
         {
-            await WaitForOutlines(window, editor);
+            await WaitForOutlines(window, editor, expectedFolds);
             return (window, editor);
         }
         catch
@@ -197,10 +257,10 @@ public sealed class EditorOutliningTests
 
     private static Control[] Markers(SqlEditor editor) => [.. editor.OutliningMargin.GetVisualChildren().OfType<Control>()];
 
-    private static async Task WaitForOutlines(Window window, SqlEditor editor)
+    private static async Task WaitForOutlines(Window window, SqlEditor editor, int expectedFolds = 4)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        while (editor.Outlining.Manager?.AllFoldings.Count() != 4)
+        while (editor.Outlining.Manager?.AllFoldings.Count() != expectedFolds)
             await Task.Delay(20, deadline.Token);
         Update(window);
     }
