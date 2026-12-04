@@ -58,4 +58,8 @@
     <value>Ajuste de espectro de teste</value>
     <comment>Test fixture only.</comment>
   </data>
+  <data name="MissingRecentFilePrompt" xml:space="preserve">
+    <value>Arquivo ausente: {0}. Remover da lista?</value>
+    <comment>Test translation for the missing recent file prompt. The argument is the file path.</comment>
+  </data>
 </root>

@@ -158,6 +158,40 @@ public partial class QueryDocumentTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task SH002_OpenMissingRecentFilePromptUpdatesWhenLanguageChanges()
+    {
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousLanguage = app.Language.Culture.Name;
+        var directory = Directory.CreateTempSubdirectory("tsdm-s04-");
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var path = Path.Combine(directory.FullName, "archived_query.sql");
+        RecentFileHistory.Record(settings, path);
+        var window = new MainWindow(settings: settings);
+        try
+        {
+            app.SelectLanguage("en");
+            window.Show();
+            var entry = Assert.IsType<MenuItem>(Assert.Single(RecentFilesMenu(window).Items));
+            entry.Command!.Execute(entry.CommandParameter);
+            await WaitUntilAsync(window, () => window.OwnedWindows.Any(child => child.Name == "MissingRecentFileDialog"));
+            var dialog = Assert.Single(window.OwnedWindows, child => child.Name == "MissingRecentFileDialog");
+            var message = Assert.Single(dialog.GetLogicalDescendants().OfType<TextBlock>(),
+                block => block.Text == $"The file {path} could not be found. Remove it from the list?");
+
+            app.SelectLanguage("pt-BR");
+            Update(window);
+            Assert.Equal($"Arquivo ausente: {path}. Remover da lista?", message.Text);
+        }
+        finally
+        {
+            window.Close();
+            app.SelectLanguage(previousLanguage);
+            directory.Delete(recursive: true);
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Data.Common;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -3034,10 +3035,11 @@ public sealed class MainWindow : Window
             string yesKey, string noKey, string? path = null)
         {
             var message = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-            if (path == null)
-                message.Bind(TextBlock.TextProperty, LocExtension.Bind(language, messageKey));
-            else
-                message.Text = language.Format(messageKey, path);
+            var messageBinding = LocExtension.Bind(language, messageKey);
+            if (path != null)
+                messageBinding.Converter = new FuncValueConverter<string, string>(template =>
+                    string.Format(CultureInfo.InvariantCulture, template!, path));
+            message.Bind(TextBlock.TextProperty, messageBinding);
             var yes = new Button
             {
                 Name = "Yes",
