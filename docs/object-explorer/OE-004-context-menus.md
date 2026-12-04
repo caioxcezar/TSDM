@@ -300,7 +300,7 @@ Database role and schema node menus were not captured; they follow the user patt
 | Other "list only" objects with scripting support | Script `<Type>` as ▸ (CREATE To, DROP To), ---, Refresh |
 | Synonym | New Synonym..., Script Synonym as ▸, Delete, ---, Refresh, Properties |
 | User-defined type / table type / sequence | New …, Script … as ▸, View Dependencies, Delete, ---, Refresh |
-| Extended Events session | Start Session / Stop Session, Script Session as ▸, Delete, ---, Refresh (documented: Start, Delete, Script Session As) |
+| Extended Events session | Phase 1: Script Session as ▸, ---, Refresh (OE-002 §3–4). Start Session / Stop Session and Delete are part of P2-014. |
 | XEvent Profiler node (C-XEVENT) | Refresh (Reports dropped) |
 | XEvent Profiler session `Standard` / `TSQL` (C-XEVENT-SESSION) | Stop Session, **Launch Session**, ---, Refresh (P2-014) |
 | Server Objects (C-SERVEROBJECTS) | New ▸, ---, Refresh |

@@ -767,6 +767,9 @@ public sealed class DeleteObjectModel : INotifyPropertyChanged
                     SourceNode: node);
 
             case ObjectExplorerNodeKind.RunningEventSession or ObjectExplorerNodeKind.StoppedEventSession:
+                if (node.Parent?.FolderKind == ObjectExplorerFolderKind.EventSessions)
+                    return null;
+
                 return new DeleteObjectTarget(
                     Name: objectName,
                     Kind: DeleteObjectKind.XEventSession,

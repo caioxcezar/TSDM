@@ -1702,11 +1702,12 @@ public class ObjectExplorerTests
             ]);
             var deleteCommand = window.Commands["DeleteObject"];
             Assert.Equal(2, serverTriggers.Children.Count);
-            foreach (var trigger in serverTriggers.Children)
+            Assert.Equal(2, sessions.Children.Count);
+            foreach (var listOnlyNode in serverTriggers.Children.Concat(sessions.Children))
             {
-                window.Explorer.SelectedNode = trigger;
+                window.Explorer.SelectedNode = listOnlyNode;
                 Assert.False(deleteCommand.CanExecute(null));
-                Assert.Null(window.OpenDeleteObjectDialog([trigger]));
+                Assert.Null(window.OpenDeleteObjectDialog([listOnlyNode]));
             }
         }
         finally
