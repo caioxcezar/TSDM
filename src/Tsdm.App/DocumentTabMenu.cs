@@ -1,6 +1,8 @@
 using System.Windows.Input;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Input;
 using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia.Controls;
@@ -98,7 +100,10 @@ public sealed class DocumentTabMenu
             saveItem.Header = factory.FormatLocalized("SaveDocumentNamed", EscapeAccessKey(fileName));
         items.Add(saveItem);
 
-        items.Add(Item("CloseTab", "Close", () => factory.CloseDockable(document), enabled: document.CanClose));
+        items.Add(DocumentAction("RenameTab", enabled: document.GetValue(QueryDocument.StateProperty) is { FilePath: null }));
+        var closeItem = Item("CloseTab", "Close", () => factory.CloseDockable(document), enabled: document.CanClose);
+        closeItem.InputGesture = new KeyGesture(Key.W, KeyModifiers.Control);
+        items.Add(closeItem);
 
         var otherIndices = DocumentTabPolicy.GetCloseOtherIndices(pinnedStates, index);
         items.Add(Item("CloseOtherTabs", "CloseOtherTabs", () =>
@@ -132,6 +137,17 @@ public sealed class DocumentTabMenu
                 _ = factory.CloseDocumentsAsync(factory.GetOpenDocuments(root));
         }, enabled: tabCount > 0));
 
+        var restoreItem = DocumentAction("RestoreClosedTab");
+        var restoreLabel = new TextBlock();
+        restoreLabel.Bind(TextBlock.TextProperty, factory.Localize("RestoreClosedTab"));
+        var restoreShortcut = new TextBlock { Text = "Ctrl+K, Ctrl+Z" };
+        var restoreHeader = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
+        restoreHeader.Children.Add(restoreLabel);
+        restoreHeader.Children.Add(restoreShortcut);
+        restoreItem.Header = restoreHeader;
+        restoreItem.Bind(AutomationProperties.NameProperty, factory.Localize("RestoreClosedTab"));
+        items.Add(restoreItem);
+
         if (hasAnyPinned)
         {
             var unpinnedIndices = DocumentTabPolicy.GetCloseAllButPinnedIndices(pinnedStates);
@@ -147,6 +163,11 @@ public sealed class DocumentTabMenu
         else
             items.Add(Item("MoveToNewWindow", "MoveToNewWindow",
                 () => factory.FloatDockable(document), enabled: document.CanFloat && index >= 0));
+
+        var duplicateItem = new MenuItem { Name = "Duplicate", IsEnabled = false };
+        duplicateItem.Bind(MenuItem.HeaderProperty, factory.Localize("Duplicate"));
+        duplicateItem.Items.Add(DocumentAction("DuplicateDocumentView"));
+        items.Add(duplicateItem);
 
         items.Add(new Separator());
         items.Add(Item("PinTab", isPinned ? "UnpinTab" : "PinTab",
@@ -182,6 +203,10 @@ public sealed class DocumentTabMenu
         }
 
         return items;
+
+        MenuItem DocumentAction(string command, bool enabled = true) =>
+            Item(command, command, () => factory.InvokeDocumentCommand(command, document),
+                enabled: enabled && factory.CanInvokeDocumentCommand(command, document));
 
         MenuItem Item(string name, string resourceKey, Action execute, bool enabled)
         {

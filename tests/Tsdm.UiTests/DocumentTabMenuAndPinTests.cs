@@ -45,7 +45,7 @@ public class DocumentTabMenuAndPinTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task SH006_UnsavedDocumentTabMenu_DisablesPathActionsUntilSavedAndSaveActionPersistsFile()
+    public async Task SH006_SingleUnsavedDocumentTabMenu_ShowsTwelveRowsAndDisablesBulkCloseUntilMoreTabsOpen()
     {
         var savedPath = Path.Combine(_directory, "Customer_Report.sql");
         var window = OpenWindow();
@@ -55,25 +55,36 @@ public class DocumentTabMenuAndPinTests : IDisposable
             var items = OpenTabMenuItems(window, doc);
 
             Assert.Equal(
-                ["SaveTab", "CloseTab", "CloseOtherTabs", "CloseTabsToTheRight", "CloseAllTabs", "MoveToNewWindow", "PinTab", "CopyFullPath", "OpenContainingFolder"],
+                ["SaveTab", "RenameTab", "CloseTab", "CloseOtherTabs", "CloseTabsToTheRight", "CloseAllTabs",
+                    "RestoreClosedTab", "MoveToNewWindow", "Duplicate", "PinTab", "CopyFullPath", "OpenContainingFolder"],
                 items.Select(item => item.Name));
 
             var saveItem = items[0];
             Assert.Equal("Save SQLQuery1.sql", saveItem.Header);
             Assert.Equal(new KeyGesture(Key.S, KeyModifiers.Control), saveItem.InputGesture);
             Assert.True(saveItem.Command!.CanExecute(null));
-            Assert.True(items[1].Command!.CanExecute(null)); // Close
-            Assert.False(items[2].Command!.CanExecute(null)); // Close Other Tabs (single tab)
-            Assert.False(items[3].Command!.CanExecute(null)); // Close Tabs to the Right (last tab)
-            Assert.True(items[4].Command!.CanExecute(null)); // Close All Tabs
-            Assert.Equal("Move To New Window", items[5].Header);
+            Assert.Equal("Rename Tab", items[1].Header);
+            Assert.False(items[1].Command!.CanExecute(null));
+            Assert.Equal(new KeyGesture(Key.W, KeyModifiers.Control), items[2].InputGesture);
+            Assert.True(items[2].Command!.CanExecute(null));
+            Assert.False(items[3].Command!.CanExecute(null)); // Close Other Tabs (single tab)
+            Assert.False(items[4].Command!.CanExecute(null)); // Close Tabs to the Right (last tab)
             Assert.True(items[5].Command!.CanExecute(null));
-            Assert.Equal("Pin Tab", items[6].Header);
-            Assert.True(items[6].Command!.CanExecute(null));
-            Assert.Equal("Copy Full Path", items[7].Header);
-            Assert.False(items[7].Command!.CanExecute(null));
-            Assert.Equal("Open Containing Folder", items[8].Header);
-            Assert.False(items[8].Command!.CanExecute(null));
+            Assert.False(items[6].Command!.CanExecute(null));
+            var restoreHeader = Assert.IsType<StackPanel>(items[6].Header);
+            Assert.Equal(["Restore Closed Tab", "Ctrl+K, Ctrl+Z"],
+                restoreHeader.Children.OfType<TextBlock>().Select(text => text.Text));
+            Assert.Equal("Move To New Window", items[7].Header);
+            Assert.True(items[7].Command!.CanExecute(null));
+            Assert.Equal("Duplicate", items[8].Header);
+            Assert.False(items[8].IsEnabled);
+            Assert.IsType<MenuItem>(Assert.Single(items[8].Items));
+            Assert.Equal("Pin Tab", items[9].Header);
+            Assert.True(items[9].Command!.CanExecute(null));
+            Assert.Equal("Copy Full Path", items[10].Header);
+            Assert.False(items[10].Command!.CanExecute(null));
+            Assert.Equal("Open Containing Folder", items[11].Header);
+            Assert.False(items[11].Command!.CanExecute(null));
 
             var query = doc.GetValue(QueryDocument.StateProperty)!;
             query.PickFile = async _ =>
