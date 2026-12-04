@@ -56,13 +56,15 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     private OutputWindowView? _outputView;
 
     public ShellDockFactory(Localizer language, CommandRegistry commands, ObjectExplorerModel explorer,
-        BookmarkStore bookmarks, OutputLogStore outputLog, Func<KeyEventArgs, bool>? handleShortcut = null)
+        BookmarkStore bookmarks, OutputLogStore outputLog, KeyBindingMap keyMap,
+        Func<KeyEventArgs, bool>? handleShortcut = null)
     {
         _language = language;
         _commands = commands;
         _explorer = explorer;
         _bookmarks = bookmarks;
         _outputLog = outputLog;
+        KeyMap = keyMap;
         _handleShortcut = handleShortcut;
         HideToolsOnClose = true;
         DockableUnpinned += (_, e) =>
@@ -526,6 +528,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     internal Func<Document, bool>? CanSaveDocument { get; set; }
 
     internal Func<Document, Task<bool>>? SaveDocumentAsync { get; set; }
+
+    internal KeyBindingMap KeyMap { get; }
 
     internal void InvokeTabGroupCommand(string commandName, Document document) =>
         _commands[commandName].Execute(document);

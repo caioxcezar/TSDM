@@ -263,7 +263,10 @@ public sealed class MainWindow : Window
         OutputLog = new OutputLogStore(optionsSettings);
         var navigator = new DocumentNavigator(language);
         var shortcutUsesControl = false;
-        var factory = new ShellDockFactory(language, Commands, Explorer, Bookmarks, OutputLog, HandleShortcutKeyDown) { Settings = optionsSettings };
+        var factory = new ShellDockFactory(language, Commands, Explorer, Bookmarks, OutputLog, KeyMap, HandleShortcutKeyDown)
+        {
+            Settings = optionsSettings
+        };
         var layout = factory.CreateLayout();
         try
         {

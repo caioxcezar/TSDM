@@ -104,6 +104,41 @@ public class DocumentTabMenuAndPinTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void SH007_DocumentTabMenuReflectsReboundAndRemovedShortcuts()
+    {
+        var window = OpenWindow();
+        try
+        {
+            var doc = OpenQuery(window, "SELECT 1;");
+            var closeShortcut = KeyChord.Parse("Ctrl+Shift+W");
+            var restoreShortcut = KeyChord.Parse("Ctrl+K, Ctrl+Y");
+            Assert.True(window.KeyMap.Assign("CloseDocument", closeShortcut, KeyBindingScopes.Document));
+            Assert.True(window.KeyMap.Assign("RestoreClosedTab", restoreShortcut));
+
+            var items = OpenTabMenuItems(window, doc);
+            var closeItem = Assert.Single(items, item => item.Name == "CloseTab");
+            Assert.Equal(new KeyGesture(Key.W, KeyModifiers.Control | KeyModifiers.Shift), closeItem.InputGesture);
+            var restoreItem = Assert.Single(items, item => item.Name == "RestoreClosedTab");
+            Assert.False(restoreItem.Command!.CanExecute(null));
+            var restoreHeader = Assert.IsType<StackPanel>(restoreItem.Header);
+            Assert.Equal(["Restore Closed Tab", "Ctrl+K, Ctrl+Y"],
+                restoreHeader.Children.OfType<TextBlock>().Select(text => text.Text));
+
+            Assert.True(window.KeyMap.Remove("CloseDocument", closeShortcut, KeyBindingScopes.Document));
+            Assert.True(window.KeyMap.Remove("CloseDocument", KeyChord.Parse("Ctrl+W"), KeyBindingScopes.Document));
+            Assert.True(window.KeyMap.Remove("RestoreClosedTab", restoreShortcut, KeyBindingScopes.Global));
+            Assert.True(window.KeyMap.Remove("RestoreClosedTab", KeyChord.Parse("Ctrl+K, Ctrl+Z"), KeyBindingScopes.Global));
+
+            items = OpenTabMenuItems(window, doc);
+            Assert.Null(Assert.Single(items, item => item.Name == "CloseTab").InputGesture);
+            restoreItem = Assert.Single(items, item => item.Name == "RestoreClosedTab");
+            Assert.Null(restoreItem.InputGesture);
+            Assert.Equal("Restore Closed Tab", restoreItem.Header);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task SH006_CopyFullPathAndOpenContainingFolder_ExecuteForPathBackedDocsAndDisableForNonFileDocs()
     {
         var savedPath = Path.Combine(_directory, "SalesSummary.sql");
