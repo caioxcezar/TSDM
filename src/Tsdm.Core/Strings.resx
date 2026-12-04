@@ -100,6 +100,7 @@
   </data>
   <data name="ScriptErrorAutomaticStatistic" xml:space="preserve">
     <value>Statistics created by an index or by the query optimizer cannot be scripted separately.</value>
+    <comment>Scripting failure reason when the selected statistic was created by an index or automatically by the query optimizer (OE-006).</comment>
   </data>
   <data name="ScriptErrorEncrypted" xml:space="preserve">
     <value>The text is encrypted.</value>
