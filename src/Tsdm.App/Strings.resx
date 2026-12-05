@@ -5410,6 +5410,38 @@
     <value>Modify</value>
     <comment>Object Explorer context menu item that modifies the selected object (OE-004).</comment>
   </data>
+  <data name="ErrorLogTabTitle" xml:space="preserve">
+    <value>{0} - Error Log - {1}</value>
+    <comment>Error log viewer tab title (OE-004 §6.11). {0} is the server name; {1} is the log node text (Current or Archive #n).</comment>
+  </data>
+  <data name="ErrorLogFilterLabel" xml:space="preserve">
+    <value>_Filter:</value>
+    <comment>Label of the filter box in the error log viewer tab.</comment>
+  </data>
+  <data name="ErrorLogFilterName" xml:space="preserve">
+    <value>Filter log entries</value>
+    <comment>Accessible name of the error log viewer filter box.</comment>
+  </data>
+  <data name="ErrorLogFilterPlaceholder" xml:space="preserve">
+    <value>Text in date, source or message</value>
+    <comment>Placeholder of the error log viewer filter box.</comment>
+  </data>
+  <data name="ErrorLogTextName" xml:space="preserve">
+    <value>Error log text</value>
+    <comment>Accessible name of the read-only error log text.</comment>
+  </data>
+  <data name="ErrorLogLoading" xml:space="preserve">
+    <value>Reading log...</value>
+    <comment>Error log viewer status while the log is being read.</comment>
+  </data>
+  <data name="ErrorLogEntryCount" xml:space="preserve">
+    <value>{0} of {1} entries</value>
+    <comment>Error log viewer status. {0} is the number of entries shown after filtering; {1} is the total.</comment>
+  </data>
+  <data name="ErrorLogLoadFailed" xml:space="preserve">
+    <value>The log could not be read: {0}</value>
+    <comment>Error log viewer status when reading the log fails. {0} is the server error message.</comment>
+  </data>
   <data name="ObjectExplorerViewLog" xml:space="preserve">
     <value>View Log</value>
     <comment>Object Explorer context menu default item for an error log entry (OE-004).</comment>
