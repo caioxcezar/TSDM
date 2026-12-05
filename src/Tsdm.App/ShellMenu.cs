@@ -34,6 +34,7 @@ internal sealed partial class ShellMenu : Border
     private readonly MenuItem _query;
     private readonly MenuItem _resultsTo;
     private readonly List<MenuItem> _toggleItems = [];
+    private readonly List<MenuItem> _formatItems = [];
     private readonly MenuItem _designer;
     private readonly MenuItem _primaryKey;
     private bool _primaryKeyRemoves;
@@ -164,18 +165,10 @@ internal sealed partial class ShellMenu : Border
                 Action("UncommentSelection"),
                 Action("IncreaseIndent"),
                 Action("DecreaseIndent"),
-                Branch("EndOfLineMenu",
-                    Action("CrLf"),
-                    Action("Lf")),
-                Branch("IndentationMenu",
-                    Action("Tabs"),
-                    Action("Spaces")),
-                Branch("EncodingMenu",
-                    Action("Utf8Bom"),
-                    Action("Utf8"),
-                    Action("Utf16Le"),
-                    Action("Utf16Be"),
-                    Action("Windows1252"))),
+                FormatBranch("EndOfLineMenu", FileFormatCommands.CrLf, FileFormatCommands.Lf),
+                FormatBranch("IndentationMenu", FileFormatCommands.Tabs, FileFormatCommands.Spaces),
+                FormatBranch("EncodingMenu", FileFormatCommands.Utf8Bom, FileFormatCommands.Utf8,
+                    FileFormatCommands.Utf16Le, FileFormatCommands.Utf16Be, FileFormatCommands.Windows1252)),
             Branch("BookmarksMenu",
                 Action("ToggleBookmark"),
                 Action("EnableAllBookmarks"),
@@ -404,6 +397,22 @@ internal sealed partial class ShellMenu : Border
             return item;
         }
 
+        // SH-002 §6: Set End of Line Sequence, Set Indentation and Set Encoding mark the active document's choice.
+        MenuItem FormatBranch(string key, params string[] commandKeys)
+        {
+            var branch = Branch(key);
+            foreach (var commandKey in commandKeys)
+            {
+                var item = Action(commandKey);
+                item.ToggleType = MenuItemToggleType.Radio;
+                item.GroupName = key;
+                _formatItems.Add(item);
+                branch.Items.Add(item);
+            }
+            branch.SubmenuOpened += (_, _) => SyncFormatState();
+            return branch;
+        }
+
         MenuItem Destination(string key, string gesture, ResultDestination destination)
         {
             var item = Action(key, gesture);
@@ -492,6 +501,18 @@ internal sealed partial class ShellMenu : Border
             if (item.Icon is Border frame)
                 frame.Classes.Set("selected", selected);
         }
+    }
+
+    /// <summary>Whether the active document's line endings, indentation or encoding match a
+    /// <see cref="FileFormatCommands"/> item; false without a text document.</summary>
+    internal Func<string, bool> ActiveFormatState { get; set; } = _ => false;
+
+    /// <summary>Marks the active document's choice in Edit ▸ Advanced ▸ Set End of Line Sequence,
+    /// Set Indentation and Set Encoding (SH-002 §6).</summary>
+    internal void SyncFormatState()
+    {
+        foreach (var item in _formatItems)
+            item.IsChecked = item.Name is { } name && ActiveFormatState(name);
     }
 
     /// <summary>True when the active Table Designer row is part of the key (DLG-008 §6 item 1).</summary>

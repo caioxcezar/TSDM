@@ -169,6 +169,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         editor.Text,
         settings?.Get(SettingsStore.IntelliSenseMaxScriptSize) ?? SettingsStore.IntelliSenseMaxScriptSize.DefaultValue);
 
+    /// <summary>Whether Edit ▸ Advanced marks <paramref name="command"/> for this document (SH-002 §6).</summary>
+    internal bool IsFormatChecked(string command) =>
+        FileFormatCommands.IsChecked(command, _format, ActiveEditor.UsesSpaceIndentation);
+
     /// <summary>Reports the toggle state shown by menus and toolbars for <paramref name="command"/>.</summary>
     internal bool IsToggled(string command) => command switch
     {
@@ -301,11 +305,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             CanChangeFormat);
         commands.Register("Lf", () => ApplyFormat(TextEncodingCatalog.Apply(_format, _format.Encoding, LineEndingOption.Lf)),
             CanChangeFormat);
-        commands.Register("Utf8Bom", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf8Bom }));
-        commands.Register("Utf8", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf8 }));
-        commands.Register("Utf16Le", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf16Le }));
-        commands.Register("Utf16Be", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf16Be }));
-        commands.Register("Windows1252", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Windows1252 }));
+        commands.Register("Utf8Bom", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf8Bom }), CanChangeFormat);
+        commands.Register("Utf8", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf8 }), CanChangeFormat);
+        commands.Register("Utf16Le", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf16Le }), CanChangeFormat);
+        commands.Register("Utf16Be", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf16Be }), CanChangeFormat);
+        commands.Register("Windows1252", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Windows1252 }), CanChangeFormat);
         view.MarginBar.BindFileCommands(registry);
         commands.Register("ConnectQuery", async () => await ConnectFromMenuAsync(),
             () => Session == null && !IsExecuting && !_preparing && !IsClosed);

@@ -310,6 +310,84 @@ public partial class QueryDocumentTests
         bitmap.Save(Path.Combine(captureDir, filename), new PngBitmapEncoderOptions());
     }
 
+    [AvaloniaFact]
+    public void Q42_EditAdvancedSetEolIndentationEncoding_UpdateDocumentMarginAndMenuChecks()
+    {
+        var directory = Directory.CreateTempSubdirectory("tsdm-q42-");
+        var settings = new SettingsStore(new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName), _ => { });
+        var window = new MainWindow(settings: settings);
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var tab = OpenQuery(window, dock);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            var editor = view.Editor;
+            editor.Text = "SELECT 1\n\tFROM t\n  \tWHERE x = 1";
+            editor.Focus();
+            Update(window);
+
+            var menuBar = Assert.Single(window.GetVisualDescendants().OfType<ShellMenu>());
+            var editMenu = Assert.Single(menuBar.GetVisualDescendants().OfType<MenuItem>(), m => m.Name == "EditMenu");
+            var advanced = Assert.Single(editMenu.Items.OfType<MenuItem>(), m => m.Name == "AdvancedMenu");
+            MenuItem[] Items(string branch) =>
+                Assert.Single(advanced.Items.OfType<MenuItem>(), m => m.Name == branch).Items.OfType<MenuItem>().ToArray();
+            var formatItems = Items("EndOfLineMenu").Concat(Items("IndentationMenu")).Concat(Items("EncodingMenu")).ToArray();
+            Assert.Equal(["CrLf", "Lf", "Tabs", "Spaces", "Utf8Bom", "Utf8", "Utf16Le", "Utf16Be", "Windows1252"],
+                formatItems.Select(item => item.Name));
+            Assert.All(formatItems, item => Assert.Equal(MenuItemToggleType.Radio, item.ToggleType));
+            string[] Checked()
+            {
+                menuBar.SyncFormatState();
+                return formatItems.Where(item => item.IsChecked).Select(item => item.Name!).ToArray();
+            }
+
+            Assert.Equal(["Lf", "Tabs", "Utf8Bom"], Checked());
+            Assert.Equal("TABS", MarginControl<TextBlock>(view, "MarginIndentation").Text);
+
+            // Set Indentation ▸ Spaces converts the leading whitespace in one undo step.
+            Assert.True(window.Commands["Spaces"].CanExecute(null));
+            window.Commands["Spaces"].Execute(null);
+            Update(window);
+            Assert.Equal("SELECT 1\n    FROM t\n    WHERE x = 1", editor.Text);
+            Assert.True(editor.Options.ConvertTabsToSpaces);
+            Assert.Equal("SPC", MarginControl<TextBlock>(view, "MarginIndentation").Text);
+            Assert.Equal(["Lf", "Spaces", "Utf8Bom"], Checked());
+            editor.Undo();
+            Assert.Equal("SELECT 1\n\tFROM t\n  \tWHERE x = 1", editor.Text);
+            editor.Redo();
+
+            // The choice stays with the document when editor settings change and carries into a split pane.
+            settings.Set(SettingsStore.EditorTabSize, 2);
+            Update(window);
+            Assert.True(editor.EditorOptions.InsertSpaces);
+            window.Commands["SplitTab"].Execute(null);
+            Update(window);
+            Assert.True(Assert.IsType<SqlEditor>(view.SecondaryEditor).EditorOptions.InsertSpaces);
+
+            editor.Focus();
+            Update(window);
+            window.Commands["Tabs"].Execute(null);
+            Update(window);
+            Assert.Equal("SELECT 1\n\t\tFROM t\n\t\tWHERE x = 1", editor.Text);
+            Assert.False(view.SecondaryEditor!.EditorOptions.InsertSpaces);
+            Assert.Equal("TABS", MarginControl<TextBlock>(view, "MarginIndentation").Text);
+
+            // Set End of Line Sequence and Set Encoding change the save format and mark the document modified.
+            window.Commands["CrLf"].Execute(null);
+            window.Commands["Utf16Le"].Execute(null);
+            Update(window);
+            Assert.Equal("CRLF", MarginControl<Button>(view, "MarginLineEnding").Content);
+            Assert.Equal("UTF-16 LE", MarginControl<Button>(view, "MarginEncoding").Content);
+            Assert.Equal(["CrLf", "Tabs", "Utf16Le"], Checked());
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
     private static T MarginControl<T>(QueryDocumentView view, string name) where T : Control =>
         Assert.Single(view.MarginBar.GetVisualDescendants().OfType<T>(), control => control.Name == name);
 

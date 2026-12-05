@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -45,6 +46,8 @@ internal sealed class SqlEditor : TextEditor
     private bool _typingGroupOpen;
     private bool _arrangingMargins;
     private bool _applyingOptions;
+    // SH-002 §6 Set Indentation: the per-document choice, keyed by the buffer both split panes share.
+    private static readonly ConditionalWeakTable<TextDocument, StrongBox<bool>> IndentationChoices = new();
     private int? _engineMajorVersion;
     private string _batchSeparator = BatchSplitter.DefaultSeparator;
 
@@ -391,6 +394,8 @@ internal sealed class SqlEditor : TextEditor
         focus.Register("ExpandToLine", ExpandSelectionToLine, () => Document != null);
         focus.Register("IncreaseIndent", IncreaseIndent, () => CanEdit);
         focus.Register("DecreaseIndent", DecreaseIndent, () => CanEdit);
+        focus.Register(FileFormatCommands.Tabs, () => SetIndentation(useSpaces: false), () => CanEdit);
+        focus.Register(FileFormatCommands.Spaces, () => SetIndentation(useSpaces: true), () => CanEdit);
         focus.Register("Uppercase", MakeUppercase, () => CanEdit);
         focus.Register("Lowercase", MakeLowercase, () => CanEdit);
         focus.Register("ToggleOutlining", Outlining.Toggle, () => Outlining.CanToggle);
@@ -650,7 +655,12 @@ internal sealed class SqlEditor : TextEditor
                 RefreshHighlighting();
             }
             if (refreshOptions && _settings != null)
-                ApplyOptions(EditorOptions.WithSettings(_settings));
+            {
+                var next = EditorOptions.WithSettings(_settings);
+                if (Document is { } document && IndentationChoices.TryGetValue(document, out var choice))
+                    next = next with { InsertSpaces = choice.Value };
+                ApplyOptions(next);
+            }
         }
 
         if (Dispatcher.UIThread.CheckAccess())
@@ -1124,6 +1134,28 @@ internal sealed class SqlEditor : TextEditor
             if (result.CaretOffset is { } caret)
                 CaretOffset = Math.Clamp(caret, 0, document.TextLength);
         }
+    }
+
+    /// <summary>True when the margin's whitespace cell reads <c>SPC</c> (QE-002 §4.1).</summary>
+    internal bool UsesSpaceIndentation => EditorOptions.UsesSpaceIndentation(Text);
+
+    /// <summary>SH-002 §6 Edit ▸ Advanced ▸ Set Indentation: converts the leading whitespace of every line
+    /// to tabs or spaces as one undo step, and makes Tab and new indents use that choice for this
+    /// document (shared by split panes and kept when editor settings change) †.</summary>
+    internal void SetIndentation(bool useSpaces)
+    {
+        if (!CanEdit || Document is not { } document)
+            return;
+
+        IndentationChoices.AddOrUpdate(document, new StrongBox<bool>(useSpaces));
+        var lines = new List<TextLineSpan>(document.LineCount);
+        foreach (var line in document.Lines)
+            lines.Add(new TextLineSpan(line.Offset, document.GetText(line.Offset, line.Length)));
+        var edits = SqlTextTransforms.ConvertIndentation(lines, useSpaces, EditorOptions.TabSize);
+        if (edits.Count > 0)
+            ApplyEdits(edits, TextArea.Selection);
+        if (EditorOptions.InsertSpaces != useSpaces)
+            ApplyOptions(EditorOptions with { InsertSpaces = useSpaces });
     }
 
     /// <summary>QE-002 §7: shifts every touched line right by one indent unit as one undo step.</summary>

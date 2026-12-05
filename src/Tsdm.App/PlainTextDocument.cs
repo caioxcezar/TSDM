@@ -35,6 +35,10 @@ internal sealed class PlainTextDocument(Window owner, Localizer language, Docume
     internal Func<DocumentFileOptions> DocumentOptions { get; set; } = () => DocumentFileOptions.FromSettings(settings);
 
     internal bool IsSaving { get; private set; }
+
+    /// <summary>Whether Edit ▸ Advanced marks <paramref name="command"/> for this document (SH-002 §6).</summary>
+    internal bool IsFormatChecked(string command) =>
+        FileFormatCommands.IsChecked(command, _format, editor.UsesSpaceIndentation);
     internal TextFileFormat FileFormat => _format;
     internal string? FilePath => _filePath;
     internal string FileName => _file?.Name ?? language.Format("TextFileTab", _number);
