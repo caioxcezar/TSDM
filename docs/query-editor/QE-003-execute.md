@@ -126,6 +126,15 @@ success, runs † (session state such as temp tables is gone; a message line
 - If reconnecting or restoring the database fails, Execute falls back to Execute flow 1: DLG-001
   opens pre-filled with the last parameters †. The query never runs silently in another database.
   Database names compare case-sensitively, so a case-sensitive instance never skips the restore.
+- If the new connection drops while its Query Options are restored, the reconnect has failed
+  too: the new session is closed and DLG-001 opens pre-filled †. An option the server rejects on
+  a connection that is still open does not fail the reconnect; the run retries it and reports
+  the error in Messages.
+- A run that finds its session's connection closed treats the session as lost, so the next
+  Execute reconnects instead of reusing it.
+- The reconnect happens before the Save Results chooser (Execute flow 2). Canceling the chooser
+  keeps the new session and runs nothing. The `Connection was re-established.` line is then
+  written by the next run that sends SQL on that session.
 - The silent attempt never prompts. Entra MFA uses only cached sign-in; when sign-in needs a
   browser or device code, Execute falls back to DLG-001 instead.
 - Parse stays disabled until the editor is connected again.

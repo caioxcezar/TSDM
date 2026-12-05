@@ -1,8 +1,10 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Tsdm.App;
+using Tsdm.Core;
 using Tsdm.Data;
 using Xunit;
 
@@ -162,6 +164,186 @@ public partial class QueryDocumentTests
             Assert.Same(sibling, query.Session);
             Assert.Equal(["Sales"], sibling.DatabaseChanges);
             Assert.Equal("Sales", sibling.Database);
+            Assert.Equal([view.Editor.Text], sibling.Sent);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE003_CanceledSaveResultsChooser_KeepsReconnectNoticeForNextRun()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var sibling = new FakeQuerySession { Spid = 58, Database = "master" };
+        var lost = LosingSession(sibling);
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(lost) };
+        window.Show();
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var tab = OpenSelect(window);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            var query = State(tab);
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.True(query.HasLostConnection);
+
+            query.Destination = ResultDestination.File;
+            query.PickFile = _ => Task.FromResult<IStorageFile?>(null);
+            await query.ExecuteAsync();
+            Update(window);
+
+            // The chooser was canceled: nothing ran and the previous output is kept.
+            Assert.Same(sibling, query.Session);
+            Assert.Empty(sibling.Sent);
+            Assert.Contains(TransportError, Pane(tab).Messages.Text, StringComparison.Ordinal);
+
+            var path = Path.Combine(directory.FullName, "out.rpt");
+            query.PickFile = async _ => await window.StorageProvider.TryGetFileFromPathAsync(path);
+            File.WriteAllText(path, string.Empty);
+            await query.ExecuteAsync();
+            Update(window);
+
+            Assert.Equal([view.Editor.Text], sibling.Sent);
+            var messages = Pane(tab).Messages.Text;
+            Assert.StartsWith("Connection was re-established.\n", messages, StringComparison.Ordinal);
+            Assert.True(messages.IndexOf("Connection was re-established.", StringComparison.Ordinal) <
+                messages.IndexOf("Completion time: ", StringComparison.Ordinal));
+
+            // The notice belongs to the first run on the reopened session only.
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.DoesNotContain("Connection was re-established.", Pane(tab).Messages.Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task QE003_ConnectionLostDuringOptionsRestore_FallsBackToPrefilledConnectDialog()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var sibling = new FakeQuerySession
+        {
+            Spid = 58,
+            Database = "master",
+            OnApplyOptions = (session, _) =>
+            {
+                session.IsOpen = false;
+                throw new InvalidOperationException(TransportError);
+            }
+        };
+        var lost = LosingSession(sibling);
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(lost) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            var query = State(tab);
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.True(query.HasLostConnection);
+
+            var running = query.ExecuteAsync();
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ConnectDialog>().Any());
+            Assert.True(sibling.Disposed);
+            Assert.Empty(sibling.Sent);
+            Assert.Null(query.Session);
+            var dialog = Assert.IsType<ConnectDialog>(Assert.Single(window.OwnedWindows));
+            await AssertPrefilledWithLostConnectionAsync(dialog);
+            Click(Find<Button>(dialog, "Cancel"));
+            await running;
+            Update(window);
+
+            Assert.Null(query.Session);
+            Assert.Empty(sibling.Sent);
+            Assert.Equal("Disconnected.", view.Status.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE003_OptionRejectedDuringReconnect_RunsAndReportsItOnTheReopenedSession()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var reject = true;
+        var sibling = new FakeQuerySession
+        {
+            Spid = 58,
+            Database = "master",
+            OnApplyOptions = (_, _) =>
+            {
+                if (reject)
+                    throw new InvalidOperationException("option rejected");
+            }
+        };
+        var lost = LosingSession(sibling);
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(lost) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var query = State(tab);
+            await query.ExecuteAsync();
+            Update(window);
+
+            await query.ExecuteAsync();
+            Update(window);
+
+            // Still connected: the reconnect succeeds, the retried options report the error and the
+            // session stays attached for the next run.
+            Assert.Empty(window.OwnedWindows);
+            Assert.Same(sibling, query.Session);
+            Assert.False(query.HasLostConnection);
+            Assert.Empty(sibling.Sent);
+            var messages = Pane(tab).Messages.Text;
+            Assert.StartsWith("Connection was re-established.\n", messages, StringComparison.Ordinal);
+            Assert.Contains("option rejected", messages, StringComparison.Ordinal);
+
+            reject = false;
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.NotEmpty(sibling.AppliedOptionsSql);
+            Assert.Single(sibling.Sent);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE003_SessionClosedWhileApplyingPendingOptions_IsTreatedAsConnectionLoss()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var sibling = new FakeQuerySession { Spid = 58, Database = "master" };
+        var session = new FakeQuerySession
+        {
+            Sibling = sibling,
+            OnApplyOptions = (current, _) =>
+            {
+                current.IsOpen = false;
+                throw new InvalidOperationException("ExecuteNonQuery requires an open and available Connection.");
+            }
+        };
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            var query = State(tab);
+            await query.ExecuteAsync();
+            Update(window);
+
+            Assert.Null(query.Session);
+            Assert.True(session.Disposed);
+            Assert.True(query.HasLostConnection);
+            Assert.Equal("Disconnected.", view.Status.Text);
+
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.Same(sibling, query.Session);
             Assert.Equal([view.Editor.Text], sibling.Sent);
         }
         finally { window.Close(); }

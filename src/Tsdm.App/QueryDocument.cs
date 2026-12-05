@@ -82,6 +82,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     // database it was using, kept so the next Execute can reconnect without DLG-001.
     private IQuerySession? _reconnectSource;
     private string? _reconnectDatabase;
+    // The silently reopened session whose first run has not yet written the
+    // `Connection was re-established.` notice. Canceling the Save Results chooser keeps it pending.
+    private IQuerySession? _reestablishedSession;
     private bool _isChangingDatabase;
     private CancellationTokenSource? _execution;
     private Task? _cancelRequest;
@@ -504,9 +507,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         if (IsExecuting || _preparing || IsClosed)
             return;
-        bool reestablished = false;
         if (Session == null && !parseOnly && _reconnectSource != null)
-            reestablished = await ReconnectAsync();
+            await ReconnectAsync();
         if (IsClosed)
             return;
         if (Session == null && (parseOnly || !await ConnectAsync()))
@@ -543,8 +545,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _pane.Clear(destination);
         _pane.ShowTabs(ResultTabs.For(destination, ResultRunState.Executing, 0));
         view.ResultsVisible = true;
-        if (reestablished)
+        if (_reestablishedSession != null && ReferenceEquals(_reestablishedSession, Session))
             Message(language["ConnectionReestablishedMessage"]);
+        _reestablishedSession = null;
         _returnedRows = 0;
         _lastCompletedAt = null;
         _lastStartedAt = DateTimeOffset.Now;
@@ -807,8 +810,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     }
 
     /// <summary>Reopens a session with the lost connection's stored parameters and restores its
-    /// database, without showing DLG-001 (QE-003 §7 Connection loss during execution). Returns
-    /// false when that fails, so the caller falls back to DLG-001.</summary>
+    /// database and Query Options, without showing DLG-001 (QE-003 §7 Connection loss during
+    /// execution). Returns false when that fails, so the caller falls back to DLG-001.</summary>
     private async Task<bool> ReconnectAsync()
     {
         if (_reconnectSource is not { } source)
@@ -829,12 +832,28 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             if (!string.IsNullOrEmpty(database) &&
                 !string.Equals(reopened.Database, database, StringComparison.Ordinal))
                 await reopened.ChangeDatabaseAsync(database);
+            // Restore Query Options before attaching. A replacement that drops here counts as a
+            // failed reconnect; an option the server rejects stays pending and the run reports it.
+            reopened.CommandTimeoutSeconds = _queryOptions.ExecutionTimeoutSeconds;
+            var optionsApplied = false;
+            try
+            {
+                await ApplySessionOptionBatchesAsync(reopened, _queryOptions.BuildFullSessionBatches(),
+                    _queryOptions.SuppressUnsupportedSettingErrors);
+                optionsApplied = true;
+            }
+            catch (Exception error) when ((error is DbException or InvalidOperationException or IOException) &&
+                reopened.IsOpen)
+            {
+                // Still connected: keep the options pending so the run retries and reports them.
+            }
             if (IsClosed)
             {
                 await DisposeSessionQuietlyAsync(reopened);
                 return false;
             }
-            await AttachSessionAsync(reopened);
+            await AttachSessionAsync(reopened, optionsPending: !optionsApplied);
+            _reestablishedSession = reopened;
             return true;
         }
         catch (Exception error) when (error is DbException or CertificateValidationException
@@ -860,9 +879,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _reconnectDatabase = null;
     }
 
-    private async Task AttachSessionAsync(IQuerySession connected)
+    /// <summary>Makes <paramref name="connected"/> the editor's session. Without
+    /// <paramref name="optionsPending"/> the Query Options are applied quietly here; otherwise the
+    /// caller already tried and reports whether they still need to be applied.</summary>
+    private async Task AttachSessionAsync(IQuerySession connected, bool? optionsPending = null)
     {
         ForgetLostConnection();
+        _reestablishedSession = null;
         await DisposeMetadataCacheAsync();
         Session = connected;
         RememberProfile(connected);
@@ -879,6 +902,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _returnedRows = 0;
         UpdateConnectionStatusBar("QueryConnectedStatus");
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        if (optionsPending is { } pending)
+        {
+            _sessionOptionsPending = pending;
+            return;
+        }
         await ApplySessionOptionsQuietlyAsync(connected, _queryOptions.BuildFullSessionBatches(),
             _queryOptions.SuppressUnsupportedSettingErrors);
     }
@@ -1265,7 +1293,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 _runErrors = true;
                 Message(ex.Message, isError: true);
             });
-            result = new BatchResult(BatchOutcome.Failed, !parseOnly);
+            // A session whose connection closed under it is lost, not reusable (QE-003 §7).
+            result = new BatchResult(BatchOutcome.Failed, !parseOnly && current.IsOpen);
         }
         // Posted after every event of this run, so the status is applied last.
         PostRunCompletion(() => FinishRunAsync(run, execution, result, parseOnly));

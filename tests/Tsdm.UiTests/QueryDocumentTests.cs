@@ -589,8 +589,21 @@ public partial class QueryDocumentTests
             return Task.CompletedTask;
         }
 
+        public bool IsOpen { get; set; } = true;
+
+        /// <summary>Runs before an options batch is recorded; may close the session or throw.</summary>
+        public Action<FakeQuerySession, string>? OnApplyOptions { get; set; }
+
         public Task ApplyOptionsAsync(string sql, CancellationToken cancellationToken = default)
         {
+            try
+            {
+                OnApplyOptions?.Invoke(this, sql);
+            }
+            catch (Exception error)
+            {
+                return Task.FromException(error);
+            }
             if (!string.IsNullOrWhiteSpace(sql))
                 AppliedOptionsSql.Add(sql);
             return Task.CompletedTask;
