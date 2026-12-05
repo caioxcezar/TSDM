@@ -44,8 +44,10 @@ public partial class TableDesignerTests
         }
     }
 
-    [AvaloniaFact]
-    public async Task SH006_RestoreClosedTableDesignerReloadsItsTable()
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SH006_RestoreClosedTableDesignerRequiresCurrentConnection(bool reconnect)
     {
         var connection = new TableDesignerFakeConnection();
         var session = new ExistingDesignerSession();
@@ -54,13 +56,44 @@ public partial class TableDesignerTests
         try
         {
             var (tab, view) = await OpenExistingDesignerAsync(window, connection, session);
+            var originalRoot = Assert.Single(window.Explorer.Roots);
             window.Commands["CloseDocument"].Execute(null);
+            window.Explorer.SelectedNode = originalRoot;
+            window.Commands["DisconnectObjectExplorer"].Execute(null);
+            Assert.Empty(window.Explorer.Roots);
+
+            var reconnectedRoot = reconnect
+                ? window.Explorer.ConnectServer(new TableDesignerFakeConnection()).Node
+                : null;
             window.Explorer.SelectedNode = null;
+            var reconnectedSession = new ExistingDesignerSession();
+            var requestedRoots = new List<ObjectExplorerNode>();
+            window.OpenTableDesignerSession = (root, database, _) =>
+            {
+                Assert.Equal("Sales", database);
+                requestedRoots.Add(root);
+                return Task.FromResult<ITableDesignerSession>(reconnectedSession);
+            };
             window.Commands["RestoreClosedTab"].Execute(null);
 
             var dock = GetDocumentDock(window);
+            if (!reconnect)
+            {
+                Assert.Empty(requestedRoots);
+                Assert.False(reconnectedSession.LoadStarted);
+                Assert.Null(dock.ActiveDockable);
+                var dialog = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+                Assert.Equal("Restore Closed Tab", dialog.Title);
+                Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(), text =>
+                    text.Text == "Could not reopen this tab because the connection to srv01 is closed.");
+                dialog.Close();
+                return;
+            }
+
+            Assert.Same(reconnectedRoot, Assert.Single(requestedRoots));
             await WaitUntilAsync(window, () => dock.ActiveDockable is Document current
                 && current.GetValue(TableDesignerDocument.StateProperty) != null);
+            Assert.True(reconnectedSession.LoadStarted);
             var restored = Assert.IsType<Document>(dock.ActiveDockable);
             var restoredView = Assert.IsType<TableDesignerDocument>(restored.GetValue(TableDesignerDocument.StateProperty)).View;
             Assert.NotSame(view, restoredView);

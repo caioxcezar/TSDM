@@ -1502,7 +1502,7 @@ public sealed class MainWindow : Window
                 openSession: (database, token) => OpenDesignerSession(serverRoot, connection, database, token),
                 onTableCreated: created => RefreshTablesFolder(serverRoot, created.DatabaseName));
             designerDoc.Initialize(commands, Commands.Refresh);
-            designer.SetValue(CaptureTabReopenProperty, () => CaptureDesignerReopen(serverRoot, model));
+            designer.SetValue(CaptureTabReopenProperty, () => CaptureDesignerReopen(connection.Facts, model));
             view.Loaded += FocusFirstCell;
             designer.SetValue(CommandScopeProperty, commands);
             return view;
@@ -1520,7 +1520,7 @@ public sealed class MainWindow : Window
             InsertNewDocument(designer);
         }
 
-        Func<Task> CaptureDesignerReopen(ObjectExplorerNode serverRoot, TableDesignerModel model)
+        Func<Task> CaptureDesignerReopen(ServerFacts facts, TableDesignerModel model)
         {
             var serverName = model.ServerName;
             var databaseName = model.DatabaseName;
@@ -1529,7 +1529,7 @@ public sealed class MainWindow : Window
             var isNewTable = model.IsNewTable;
             return async () =>
             {
-                if (serverRoot.Connection is not { } connection)
+                if (Explorer.FindServerRoot(facts.Server, facts.Login) is not { Connection: { } connection } serverRoot)
                     await ShowRestoreDisconnectedAsync(serverName);
                 else if (isNewTable)
                     OpenTableDesigner(serverRoot, connection, new TableDesignerModel(serverName, databaseName, tableName, schemaName));
@@ -3740,9 +3740,8 @@ public sealed class MainWindow : Window
                 Title = language.Format("ErrorLogTabTitle", serverName, logName),
                 Content = view
             };
-            tab.SetValue(CaptureTabReopenProperty, () => () => serverRoot.Connection is IServerSession current
-                ? ViewErrorLogAsync(serverRoot, current, archiveNumber, logName)
-                : ShowRestoreDisconnectedAsync(serverName));
+            tab.SetValue(CaptureTabReopenProperty,
+                () => CaptureErrorLogReopen(session.Facts, serverName, archiveNumber, logName));
 
             using var loading = new CancellationTokenSource();
             factory.DockableClosed += OnTabClosed;
@@ -3777,6 +3776,11 @@ public sealed class MainWindow : Window
 
             void OnWindowClosed(object? sender, EventArgs args) => loading.Cancel();
         }
+
+        Func<Task> CaptureErrorLogReopen(ServerFacts facts, string serverName, int archiveNumber, string logName) =>
+            () => Explorer.FindServerRoot(facts.Server, facts.Login) is { Connection: IServerSession session } serverRoot
+                ? ViewErrorLogAsync(serverRoot, session, archiveNumber, logName)
+                : ShowRestoreDisconnectedAsync(serverName);
 
         bool CanModifySelectedObject() =>
             Explorer.SelectedNode is { } node && ObjectExplorerContextMenuBuilder.CanModifyViaAlterScript(node);
