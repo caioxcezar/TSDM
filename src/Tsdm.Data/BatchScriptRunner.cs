@@ -9,7 +9,8 @@ public static class BatchScriptRunner
     /// Diagnostic lines are rewritten to editor lines, counting from
     /// <paramref name="firstLine"/>, the editor line on which the split text starts. A failed
     /// batch does not stop later batches; cancellation or a session that cannot be reused does.
-    /// Returns the most severe batch outcome and whether the session can be reused.</summary>
+    /// Returns the most severe batch outcome, whether the session can be reused, and the database
+    /// state the last batch reported.</summary>
     public static Task<BatchResult> RunAsync(IQuerySession session, IReadOnlyList<ScriptBatch> batches,
         Action<BatchEvent> receive, int firstLine = 1, CancellationToken cancellationToken = default)
     {
@@ -25,6 +26,7 @@ public static class BatchScriptRunner
         ArgumentNullException.ThrowIfNull(batches);
         ArgumentNullException.ThrowIfNull(receive);
         var outcome = BatchOutcome.Succeeded;
+        BatchResult? last = null;
         foreach (var batch in batches)
         {
             int repeatCount = repeatBatches ? batch.RepeatCount : 1;
@@ -33,20 +35,24 @@ public static class BatchScriptRunner
             for (int run = 0; run < repeatCount; run++)
             {
                 if (cancellationToken.IsCancellationRequested)
-                    return new BatchResult(Worse(outcome, BatchOutcome.Canceled), true);
+                    return Final(Worse(outcome, BatchOutcome.Canceled), true);
                 var result = await runBatch(batch.Text, item => receive(item switch
                 {
                     BatchEvent.Diagnostic { Procedure: null or "", Line: > 0 } message => message with { Line = batch.EditorLine(message.Line, firstLine) },
                     _ => item
                 }), cancellationToken).ConfigureAwait(false);
                 outcome = Worse(outcome, result.Outcome);
+                last = result;
                 if (result.Outcome is BatchOutcome.Canceled or BatchOutcome.ConnectionLost || !result.CanReuseConnection)
-                    return new BatchResult(outcome, result.CanReuseConnection);
+                    return Final(outcome, result.CanReuseConnection);
             }
             if (repeatCount > 1)
                 receive(new BatchEvent.LoopEnd(repeatCount));
         }
-        return new BatchResult(outcome, true);
+        return Final(outcome, true);
+
+        BatchResult Final(BatchOutcome final, bool canReuse) =>
+            new(final, canReuse, last?.Database, last?.DatabaseUnknown == true);
     }
 
     private static BatchOutcome Worse(BatchOutcome current, BatchOutcome next) =>

@@ -142,6 +142,13 @@ success, runs † (session state such as temp tables is gone; a message line
 - If the lost batch changed the database (`USE`) but the connection closed before TSDM could read
   the new database, the database context is unknown. Execute does not reconnect silently; it
   falls back to DLG-001 pre-filled †, so the query never runs in the old database.
+- The context is also unknown when the transport breaks before a `USE` response reaches TSDM:
+  a lost batch that confirmed fewer database changes than it has `USE` statements falls back to
+  DLG-001 the same way. A `USE` in a branch that did not run counts too, which only makes the
+  fallback more cautious.
+- Cancel discards the run's late output, but not its database state. A canceled run whose
+  session fails the reuse check restores the database the session confirmed, or falls back to
+  DLG-001 when that database is unknown.
 - If restoring Query Options hides a drop (for example, with "Suppress error messages from
   unsupported settings" on), the closed connection still fails the reconnect.
 - The silent attempt never prompts. Entra MFA uses only cached sign-in; when sign-in needs a

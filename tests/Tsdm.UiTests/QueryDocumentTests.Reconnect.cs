@@ -348,6 +348,133 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaFact]
+    public async Task QE003_CanceledRunFailingReuseCheckAfterUse_ReconnectRestoresConfirmedDatabase()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var sibling = new FakeQuerySession { Spid = 58, Database = "master" };
+        var acknowledge = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Action<BatchEvent>? post = null;
+        FakeQuerySession? session = null;
+        session = new FakeQuerySession
+        {
+            Database = "master",
+            Sibling = sibling,
+            RunBatch = async (receive, token) =>
+            {
+                post = receive;
+                await acknowledge.Task;
+                Assert.True(token.IsCancellationRequested);
+                // USE tempdb was confirmed live, then the session failed the reuse check after
+                // Cancel. Cancel drops this queued event; only the result carries the database.
+                receive(new BatchEvent.DatabaseChanged("tempdb"));
+                session!.IsOpen = false;
+                session.Database = "master";
+                receive(new BatchEvent.BatchEnd(false));
+                return new BatchResult(BatchOutcome.Canceled, false, "tempdb");
+            }
+        };
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            var query = State(tab);
+            view.Editor.Text = "USE tempdb; WAITFOR DELAY '00:01:00';";
+            var execution = query.ExecuteAsync();
+            await WaitUntilAsync(window, () => post != null);
+            var (_, cancel) = QueryExecutionMenu(window);
+            cancel.Command!.Execute(null);
+            acknowledge.SetResult();
+            await execution.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Update(window);
+            Assert.True(query.HasLostConnection);
+            Assert.Equal("Query canceled.", query.Status);
+
+            view.Editor.Text = "SELECT DB_NAME();";
+            await query.ExecuteAsync();
+            Update(window);
+
+            // The reconnect restores tempdb before the query is sent, never the old master.
+            Assert.Empty(window.OwnedWindows);
+            Assert.Same(sibling, query.Session);
+            Assert.Equal(["tempdb"], sibling.DatabaseChanges);
+            Assert.Equal("tempdb", query.SelectedDatabase);
+            Assert.Equal(["SELECT DB_NAME();"], sibling.Sent);
+        }
+        finally
+        {
+            acknowledge.TrySetResult();
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(BatchOutcome.Canceled)]
+    [InlineData(BatchOutcome.ConnectionLost)]
+    public async Task QE003_LostRunWithUnconfirmedUse_FallsBackToPrefilledConnectDialogWithoutRunning(BatchOutcome outcome)
+    {
+        using var paths = new TemporaryMessageSettings();
+        var sibling = new FakeQuerySession { Spid = 58, Database = "Sales" };
+        var acknowledge = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Action<BatchEvent>? post = null;
+        FakeQuerySession? session = null;
+        session = new FakeQuerySession
+        {
+            Sibling = sibling,
+            RunBatch = async (receive, _) =>
+            {
+                post = receive;
+                await acknowledge.Task;
+                // The transport broke before the USE response reached the client: no 5701,
+                // no DatabaseChanged and no DatabaseUnknown event, only the result's state.
+                if (outcome == BatchOutcome.ConnectionLost)
+                    receive(new BatchEvent.Diagnostic(10054, 20, 0, 1, null, TransportError));
+                session!.IsOpen = false;
+                receive(new BatchEvent.BatchEnd(false));
+                return new BatchResult(outcome, false, null, DatabaseUnknown: true);
+            }
+        };
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            var query = State(tab);
+            view.Editor.Text = "USE tempdb; WAITFOR DELAY '00:01:00';";
+            var execution = query.ExecuteAsync();
+            await WaitUntilAsync(window, () => post != null);
+            if (outcome == BatchOutcome.Canceled)
+                QueryExecutionMenu(window).Cancel.Command!.Execute(null);
+            acknowledge.SetResult();
+            await execution.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Update(window);
+            Assert.True(query.HasLostConnection);
+
+            var running = query.ExecuteAsync();
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ConnectDialog>().Any());
+            Assert.Null(session.SiblingOpenedWithInteractionSuppressed);
+            Assert.Empty(sibling.Sent);
+            var dialog = Assert.IsType<ConnectDialog>(Assert.Single(window.OwnedWindows));
+            await AssertPrefilledWithLostConnectionAsync(dialog);
+            Click(Find<Button>(dialog, "Cancel"));
+            await running;
+            Update(window);
+
+            Assert.Null(query.Session);
+            Assert.Single(session.Sent);
+            Assert.Empty(sibling.Sent);
+            Assert.Equal("Disconnected.", view.Status.Text);
+        }
+        finally
+        {
+            acknowledge.TrySetResult();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task QE003_SuppressedOptionErrorHidingDrop_FallsBackToPrefilledConnectDialog()
     {
         using var paths = new TemporaryMessageSettings();

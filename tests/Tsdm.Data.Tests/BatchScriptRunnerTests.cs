@@ -89,8 +89,29 @@ public class BatchScriptRunnerTests
         Assert.Single(session.Sent);
     }
 
+    [Theory]
+    [InlineData("tempdb", false)]
+    [InlineData(null, true)]
+    public async Task QE003_LostBatchDatabaseStateReachesTheCaller(string? database, bool unknown)
+    {
+        // A canceled run discards its queued events, so the lost session's database travels in the result.
+        var session = new FakeSession
+        {
+            Respond = sql => (sql.StartsWith("USE", StringComparison.Ordinal) ? BatchOutcome.Canceled : BatchOutcome.Succeeded, []),
+            Result = sql => sql.StartsWith("USE", StringComparison.Ordinal)
+                ? new BatchResult(BatchOutcome.Canceled, false, database, unknown)
+                : null
+        };
+        var outcome = await BatchScriptRunner.RunAsync(session,
+            BatchSplitter.Split("SELECT 1\nGO\nUSE tempdb; WAITFOR DELAY '00:00:10'\nGO\nSELECT 2"),
+            _ => { }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(new BatchResult(BatchOutcome.Canceled, false, database, unknown), outcome);
+        Assert.Equal(2, session.Sent.Count);
+    }
+
     private sealed class FakeSession : IQuerySession
     {
+        public Func<string, BatchResult?> Result { get; init; } = _ => null;
         public List<string> Sent { get; } = [];
         public Func<string, (BatchOutcome, BatchEvent[])> Respond { get; init; } = _ => (BatchOutcome.Succeeded, []);
         public bool Reusable { get; init; } = true;
@@ -110,7 +131,7 @@ public class BatchScriptRunnerTests
             foreach (var item in events)
                 receive(item);
             receive(new BatchEnd(outcome == BatchOutcome.Succeeded));
-            return Task.FromResult(new BatchResult(outcome, Reusable));
+            return Task.FromResult(Result(sql) ?? new BatchResult(outcome, Reusable));
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

@@ -7,7 +7,13 @@ namespace Tsdm.Data;
 
 public enum BatchOutcome { Succeeded, Failed, Canceled, TimedOut, ConnectionLost }
 
-public sealed record BatchResult(BatchOutcome Outcome, bool CanReuseConnection);
+/// <summary>The outcome of a batch or script run. For a session that cannot be reused,
+/// <paramref name="Database"/> is the database it last reported while its connection was open, or
+/// null when the run did not report one. <paramref name="DatabaseUnknown"/> is true when the run may have changed the
+/// database but the connection closed before the change could be confirmed (QE-003 §7). Both are
+/// returned rather than published so a canceled run still reports them.</summary>
+public sealed record BatchResult(BatchOutcome Outcome, bool CanReuseConnection,
+    string? Database = null, bool DatabaseUnknown = false);
 
 public static class SqlBatchExecutor
 {
@@ -47,6 +53,7 @@ public static class SqlBatchExecutor
         // connection reports its initial catalog, so a change seen only after a drop is unknown.
         string? liveDatabase = initialDatabase;
         bool databaseUnknown = false;
+        int confirmedDatabaseChanges = 0;
 
         void Publish(BatchEvent item)
         {
@@ -72,6 +79,7 @@ public static class SqlBatchExecutor
             success &= error.Class < 11;
             if (error.Number == ChangedDatabaseContext)
             {
+                confirmedDatabaseChanges++;
                 if (connection.State == ConnectionState.Open)
                 {
                     liveDatabase = connection.Database;
@@ -180,10 +188,12 @@ public static class SqlBatchExecutor
         };
         // An open connection reports its current database; read it before closing an unusable one.
         if (connection.State == ConnectionState.Open)
-        {
             liveDatabase = connection.Database;
-            databaseUnknown = false;
-        }
+        // A transport break can lose a USE response before it reaches SqlClient. When the session
+        // is lost and fewer database changes were confirmed than the batch has USE statements,
+        // the session may have switched to a database TSDM never saw.
+        if (!canReuse && !parseOnly && confirmedDatabaseChanges < SqlUseStatements.Count(sql))
+            databaseUnknown = true;
         if (!canReuse)
         {
             await connection.CloseAsync().ConfigureAwait(false);
@@ -195,7 +205,9 @@ public static class SqlBatchExecutor
             !string.Equals(liveDatabase, initialDatabase, StringComparison.Ordinal))
             Publish(new BatchEvent.DatabaseChanged(liveDatabase));
         Publish(new BatchEvent.BatchEnd(outcome == BatchOutcome.Succeeded));
-        return new BatchResult(outcome, canReuse);
+        // A reusable session reports its own database; a lost one needs the result to carry it.
+        return new BatchResult(outcome, canReuse,
+            canReuse || databaseUnknown || string.IsNullOrEmpty(liveDatabase) ? null : liveDatabase, databaseUnknown);
     }
 
     private static async Task<bool> VerifySessionAsync(SqlConnection connection, Guid sessionId, bool parseOnly)

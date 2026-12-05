@@ -1673,11 +1673,14 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         execution.Dispose();
         if (!result.CanReuseConnection && Session is { } disconnected)
         {
+            // The result carries the database state even when Cancel discarded the run's queued
+            // events, so a canceled run that loses its session never resumes in a stale database.
+            var lastDatabase = string.IsNullOrEmpty(result.Database) ? _lastObservedDatabase : result.Database;
             _reconnectSource = disconnected;
-            _reconnectDatabase = _lastObservedDatabase;
-            _reconnectDatabaseUnknown = _runDatabaseUnknown;
-            if (_lastProfile is { } lastProfile && !string.IsNullOrEmpty(_lastObservedDatabase))
-                _lastProfile = lastProfile with { Database = _lastObservedDatabase };
+            _reconnectDatabase = lastDatabase;
+            _reconnectDatabaseUnknown = result.DatabaseUnknown || (result.Database is null && _runDatabaseUnknown);
+            if (_lastProfile is { } lastProfile && !string.IsNullOrEmpty(lastDatabase))
+                _lastProfile = lastProfile with { Database = lastDatabase };
             Session = null;
             SetEngineMajorVersion(null);
             DismissCompletionAll();
@@ -1739,6 +1742,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             ResultRunState.Succeeded => "QuerySucceededStatus",
             _ => "QueryErrorsStatus"
         };
+        // Cancel discards the run's queued DatabaseChanged; a reusable session still reports its database.
+        if (_userCancellationRequested && Session is { IsOpen: true } reused)
+            SyncDatabaseFromSession(reused.Database);
         if (Session is { } activeSession)
             RememberProfile(activeSession);
         // QE-008 Disconnect after the query executes: the next Execute shows DLG-001 even after a loss.

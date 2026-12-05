@@ -621,9 +621,12 @@ public class QuerySessionTests
         await controller.ExecuteAsync("KILL " + spidText + ";", _ => { }, ct);
         var result = await execution;
 
-        Assert.Equal(new BatchResult(BatchOutcome.ConnectionLost, false), result);
+        Assert.Equal(BatchOutcome.ConnectionLost, result.Outcome);
+        Assert.False(result.CanReuseConnection);
         // The closed connection reports its initial catalog (master). The driver reports the
         // database the session switched to, or that it is unknown, but never the old one (QE-003 §7).
+        Assert.True(result is { Database: "tempdb", DatabaseUnknown: false } or { Database: null, DatabaseUnknown: true },
+            $"Unexpected database state: {result}");
         BatchEvent[] seen;
         lock (events)
             seen = [.. events];
