@@ -50,6 +50,8 @@ internal sealed partial class ShellMenu : Border
     private readonly Separator _recentSeparator;
     private readonly MenuItem _editorAppearanceMenu;
     private readonly MenuItem _windowMenu;
+    private readonly Control[] _windowPaneItems;
+    private readonly MenuItem _restoreClosedTab;
     private readonly MenuItem _pinTab;
     private readonly MenuItem _windowsItem;
     private readonly List<MenuItem> _windowDocumentItems = [];
@@ -292,11 +294,19 @@ internal sealed partial class ShellMenu : Border
             Action("Options"));
         var windowsItem = Action("Windows");
         var pinTab = Action("PinTab");
+        var nextPane = Action("NextPane", "F6");
+        var previousPane = Action("PreviousPane", "Shift+F6");
+        var showResultsPane = Action("ShowResultsPane", "Ctrl+R");
+        var paneSeparator = new Separator();
+        _windowPaneItems = [nextPane, previousPane, showResultsPane, paneSeparator];
+        foreach (var item in _windowPaneItems)
+            item.IsVisible = false;
+        _restoreClosedTab = new MenuItem { Name = "RestoreClosedTab", Command = commands["RestoreClosedTab"] };
         var windowMenu = Branch("WindowMenu",
-            Action("NextPane", "F6"),
-            Action("PreviousPane", "Shift+F6"),
-            Action("ShowResultsPane", "Ctrl+R"),
-            new Separator(),
+            nextPane,
+            previousPane,
+            showResultsPane,
+            paneSeparator,
             Action("SplitTab"),
             new Separator(),
             Action("Dock"),
@@ -314,7 +324,7 @@ internal sealed partial class ShellMenu : Border
             new Separator(),
             Action("AutoHideAll"),
             Action("CloseAllTabs"),
-            Action("RestoreClosedTab"),
+            _restoreClosedTab,
             new Separator(),
             Action("ResetExplorerDetails"),
             new Separator(),
@@ -451,6 +461,10 @@ internal sealed partial class ShellMenu : Border
     /// <summary>Synchronizes menu item shortcut displays with the current <see cref="KeyBindingMap"/> (SH-007 #7).</summary>
     internal void SyncShortcuts()
     {
+        var restoreShortcut = _keyMap == null
+            ? KeyChord.Parse("Ctrl+K, Ctrl+Z")
+            : _keyMap.GetPrimaryBinding("RestoreClosedTab")?.Chord;
+        MenuShortcut.Set(_restoreClosedTab, _language, "RestoreClosedTab", restoreShortcut);
         if (_keyMap == null)
             return;
         foreach (var (item, command, fallback) in _shortcutItems)
@@ -533,6 +547,8 @@ internal sealed partial class ShellMenu : Border
         bool gridFocused = false)
     {
         _query.IsVisible = query;
+        foreach (var item in _windowPaneItems)
+            item.IsVisible = query;
         _designer.IsVisible = designer;
         SyncDesignerState();
         _refresh.IsVisible = _refreshSeparator.IsVisible = !editorFocused;

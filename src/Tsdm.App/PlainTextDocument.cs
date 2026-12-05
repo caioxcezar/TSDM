@@ -41,6 +41,7 @@ internal sealed class PlainTextDocument(Window owner, Localizer language, Docume
         FileFormatCommands.IsChecked(command, _format, editor.UsesSpaceIndentation);
     internal TextFileFormat FileFormat => _format;
     internal string? FilePath => _filePath;
+    internal ClosedEditorTab CaptureClosedTab() => new(_file, IsQuery: false, _number);
     internal string FileName => _file?.Name ?? language.Format("TextFileTab", _number);
     internal bool HasExternalFileChange => !_closed && !IsSaving && _fileWatcher.HasExternalChange();
     internal string ExternalFileDisplayPath => _filePath ?? FileName;

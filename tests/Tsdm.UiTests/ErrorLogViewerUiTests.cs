@@ -79,6 +79,64 @@ public class ErrorLogViewerUiTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SH006_RestoreClosedErrorLogRequiresCurrentConnection(bool reconnect)
+    {
+        var session = new ErrorLogServerSession();
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            window.Explorer.SelectedNode = await ExpandErrorLogsAsync(window, session, 1);
+            window.Commands["ViewErrorLog"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ErrorLogView>());
+            var title = FindTab(window, view).Title;
+
+            window.Commands["CloseDocument"].Execute(null);
+            window.Explorer.SelectedNode = view.ServerRoot;
+            window.Commands["DisconnectObjectExplorer"].Execute(null);
+            Assert.Empty(window.Explorer.Roots);
+
+            var otherLogin = new ErrorLogServerSession("other");
+            var (otherRoot, _) = window.Explorer.ConnectServer(otherLogin);
+            var reconnected = new ErrorLogServerSession();
+            var reconnectedRoot = reconnect ? window.Explorer.ConnectServer(reconnected).Node : null;
+            window.Explorer.SelectedNode = otherRoot;
+            var restore = window.Commands["RestoreClosedTab"];
+            Assert.True(restore.CanExecute(null));
+            restore.Execute(null);
+            Update(window);
+
+            Assert.Equal([1], session.ReadRequests);
+            Assert.Empty(otherLogin.ReadRequests);
+            if (!reconnect)
+            {
+                Assert.Empty(window.GetVisualDescendants().OfType<ErrorLogView>());
+                var dialog = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+                Assert.Equal("Restore Closed Tab", dialog.Title);
+                Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(), text =>
+                    text.Text == "Could not reopen this tab because the connection to srv01 is closed.");
+                dialog.Close();
+                Update(window);
+                Assert.True(restore.CanExecute(null));
+                reconnectedRoot = window.Explorer.ConnectServer(reconnected).Node;
+                restore.Execute(null);
+                Update(window);
+            }
+
+            var restored = Assert.Single(window.GetVisualDescendants().OfType<ErrorLogView>());
+            Assert.NotSame(view, restored);
+            Assert.Same(reconnectedRoot, restored.ServerRoot);
+            Assert.Equal(title, FindTab(window, restored).Title);
+            Assert.Equal([1], reconnected.ReadRequests);
+            Assert.False(restore.CanExecute(null));
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaFact]
     public async Task OE004_ErrorLogEntry_DoubleClickOpensArchiveLog()
     {
@@ -225,10 +283,10 @@ public class ErrorLogViewerUiTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private sealed class ErrorLogServerSession : IServerSession
+    private sealed class ErrorLogServerSession(string login = "sa") : IServerSession
     {
-        public ConnectionProfile Profile { get; } = new("srv01", "sa");
-        public ServerFacts Facts { get; } = new("srv01", "16.0.4135", "sa", Database: "master");
+        public ConnectionProfile Profile { get; } = new("srv01", login);
+        public ServerFacts Facts { get; } = new("srv01", "16.0.4135", login, Database: "master");
         public List<int> ReadRequests { get; } = [];
         public Exception? Failure { get; init; }
         public TaskCompletionSource<IReadOnlyList<ErrorLogEntry>>? Pending { get; init; }

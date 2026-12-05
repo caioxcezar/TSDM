@@ -29,7 +29,7 @@ Phase 1. Priority: must.
 
 - Editor pane on top, results pane below, editor status bar at the bottom; taken from the
   reference screenshot.
-- The results pane is hidden until the first execution (or Parse) in that editor.
+- The results pane starts hidden. Execute, Parse or Show Results Pane can reveal it.
 - Default split after first execution: editor ≈ 45 %, results ≈ 55 % of the document height
   (G-Q1-RESULT-LEFT: editor 340 px, results 390 px).
 - Left margin, from left: indicator margin (bookmarks), line numbers (on by default, option),
@@ -80,7 +80,7 @@ keeps the custom name (22.8 fix).
 | Split handle | drag handle above the vertical scrollbar | tooltip `Split` † | unsplit | always | Drag down to split the editor pane into two synchronized views of the same text; drag to the top to remove. |
 | Margin bar | status strip | QE-002 §4.1 | visible | always | Zoom, issues, caret, whitespace, line endings, encoding. |
 | Splitter | horizontal drag bar | — | — | results pane visible | Double-click toggles between last position and 50/50 †. |
-| Results pane | tab control | QE-006 | hidden | after first run | Ctrl+R shows/hides. |
+| Results pane | tab control | QE-006 | hidden | after a run starts or when shown manually | Ctrl+R shows/hides. |
 | Editor status bar | status strip | QE-007 | visible | — | |
 
 ## 6. Menus & context menus
@@ -238,7 +238,7 @@ Shift+F6 (cycle panes), Shift+Alt+Enter (full screen), Ctrl+wheel (zoom), F4.
 - [ ] Ctrl+N with a connected server opens a tab titled `SQLQuery<n>.sql - <server>.<db> (<login> (<spid>))`.
 - [ ] Typing adds `*` to the title; saving removes it and replaces the file-name part with the saved name.
 - [ ] The second new query in a session is `SQLQuery2.sql` even if the first was closed.
-- [ ] The results pane is hidden until the first execution and toggles with Ctrl+R afterwards.
+- [ ] The results pane starts hidden, opens on execution and toggles with Ctrl+R.
 - [ ] The right-click menu shows the items of the table in order, with the dropped items absent.
 - [ ] Rename Tab on an unsaved tab changes its title; a name containing `?` is rejected; saving pre-fills the file name with the custom name and removes Rename Tab from the menu.
 - [ ] Opening a UTF-16 LE file and saving it unchanged leaves it byte-identical.

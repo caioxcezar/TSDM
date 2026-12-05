@@ -29,13 +29,16 @@ public class WindowMenuAndDialogTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void SH002_WindowMenu_ListsOpenDocumentsAboveWindowsWithBulletOnActiveAndActivatesOnClick()
+    public void SH002_WindowMenu_ListsPaneCommandsForQueriesAndMarksActiveDocument()
     {
         var window = OpenWindow();
         try
         {
             var menu = Assert.Single(window.GetVisualDescendants().OfType<Menu>());
             var windowMenu = Find(menu, "WindowMenu");
+            string[] paneCommands = ["NextPane", "PreviousPane", "ShowResultsPane"];
+            Assert.All(paneCommands, name => Assert.False(Find(windowMenu, name).IsVisible));
+            Assert.False(Assert.IsType<Separator>(windowMenu.Items[3]).IsVisible);
             var windowsItem = Find(windowMenu, "Windows");
             Assert.True(windowsItem.Command!.CanExecute(null));
             Assert.DoesNotContain(windowMenu.Items.OfType<MenuItem>(),
@@ -51,6 +54,13 @@ public class WindowMenuAndDialogTests : IDisposable
             window.Commands["NewQuery"].Execute(null);
             Dispatcher.UIThread.RunJobs();
             var second = Assert.IsType<Document>(dock.ActiveDockable);
+
+            Assert.Equal(paneCommands, windowMenu.Items.OfType<MenuItem>().Where(item => item.IsVisible)
+                .Take(3).Select(item => item.Name));
+            Assert.True(Assert.IsType<Separator>(windowMenu.Items[3]).IsVisible);
+            Assert.False(Find(windowMenu, "NextPane").Command!.CanExecute(null));
+            Assert.False(Find(windowMenu, "PreviousPane").Command!.CanExecute(null));
+            Assert.True(Find(windowMenu, "ShowResultsPane").Command!.CanExecute(null));
 
             var docItems = windowMenu.Items.OfType<MenuItem>()
                 .Where(i => i.Name?.StartsWith("WindowDocument_", StringComparison.Ordinal) == true)
@@ -80,6 +90,17 @@ public class WindowMenuAndDialogTests : IDisposable
                 .ToArray();
             Assert.False(refreshed[0].IsChecked);
             Assert.True(refreshed[1].IsChecked);
+
+            window.Commands["Options"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(dock.ActiveDockable).Content);
+            Assert.All(paneCommands, name => Assert.False(Find(windowMenu, name).IsVisible));
+            Assert.False(Assert.IsType<Separator>(windowMenu.Items[3]).IsVisible);
+
+            window.Commands["CloseDocument"].Execute(null);
+            window.Commands["RestoreClosedTab"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(dock.ActiveDockable).Content);
         }
         finally
         {

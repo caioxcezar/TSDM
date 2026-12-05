@@ -131,7 +131,7 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaFact]
-    public void QE001_ResultsPaneHiddenUntilFirstExecutionThenCtrlRToggles()
+    public void QE001_ResultsPaneStartsHiddenAndCtrlRTogglesBeforeAndAfterExecution()
     {
         var window = new MainWindow
         {
@@ -145,6 +145,9 @@ public partial class QueryDocumentTests
             Assert.True(view.Editor.TextArea.IsFocused);
             Assert.False(view.ResultsPane.IsVisible);
 
+            Press(window, Key.R, RawInputModifiers.Control, PhysicalKey.R, "r");
+            Assert.True(view.ResultsPane.IsVisible);
+            Assert.False(window.Commands["NextPane"].CanExecute(null));
             Press(window, Key.R, RawInputModifiers.Control, PhysicalKey.R, "r");
             Assert.False(view.ResultsPane.IsVisible);
 

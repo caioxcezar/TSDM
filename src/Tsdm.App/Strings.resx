@@ -1742,6 +1742,10 @@
     <value>Restore Closed Tab</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="RestoreTabDisconnected" xml:space="preserve">
+    <value>Could not reopen this tab because the connection to {0} is closed.</value>
+    <comment>Shown when a closed server-backed tab cannot reopen. {0} is the server name.</comment>
+  </data>
   <data name="ResetExplorerDetails" xml:space="preserve">
     <value>Reset Current Object Explorer Details View</value>
     <comment>Main menu label.</comment>
