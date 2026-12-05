@@ -180,7 +180,15 @@ Find in Files (no default binding: Ctrl+Shift+F is Results to File), Replace in 
 | Decrease Line Indent | |
 | Set End of Line Sequence ▸ | CRLF / LF (QE-001) |
 | Set Indentation ▸ | Tabs / Spaces |
-| Set Encoding ▸ | QE-001 encodings |
+| Set Encoding ▸ | UTF-8 with signature, UTF-8 without signature, UTF-16 LE, UTF-16 BE, Western European (Windows 1252) (QE-001) |
+
+The three file-format submenus are radio groups that mark the active document's choice, matching
+the margin bar (QE-002 §4.1); a mixed or CR-only file leaves Set End of Line Sequence unmarked.
+Set End of Line Sequence and Set Encoding change the format written on the next save and mark the
+document modified, like Advanced Save Options (QE-001 §7), which keeps the full code-page list.
+Set Indentation converts the leading whitespace of every line to tabs or spaces at the current tab
+size as one undo step and makes Tab and new indents use that choice for the document until it
+closes, overriding the Tabs option †.
 
 Shortcuts with punctuation keys are given for a US layout; the capture machine's ABNT2 layout
 displayed `Ctrl+]` and `Ctrl+;` for the same physical keys.
