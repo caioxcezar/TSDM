@@ -50,6 +50,49 @@ public class LostUseBatchTests
         Assert.DoesNotContain(Snapshot(events), e => e is BatchEvent.DatabaseChanged);
     }
 
+    // Repeated changes send more notifications than the batch has USE statements, so they must
+    // not mask a final change whose response never arrives.
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE003_RepeatedUseThenTransportBreakBeforeLastUseResponse_ReportsDatabaseUnknown(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var proxy = CuttableProxy.Start(port);
+        using var controller = await Open(port);
+        using var connection = await Open(proxy.Port);
+
+        List<BatchEvent> events = [];
+        var execution = SqlBatchExecutor.ExecuteAsync(connection,
+            """
+            DECLARE @i int = 0;
+            WHILE @i < 2 BEGIN USE tempdb; USE master; SET @i += 1; END;
+            RAISERROR ('waiting', 0, 1) WITH NOWAIT;
+            USE msdb;
+            WAITFOR DELAY '00:00:10';
+            """, Collect(events), ct);
+        await WaitForWaitforAsync(controller, connection.ServerProcessId);
+        for (var attempt = 0; !Snapshot(events).Any(e => e is BatchEvent.Diagnostic { Text: "waiting" }); attempt++)
+        {
+            Assert.True(attempt < 100, "The flushed message did not arrive.");
+            await Task.Delay(50, ct);
+        }
+        Assert.Equal(4, Snapshot(events).Count(e => e is BatchEvent.Diagnostic { Number: 5701 }));
+        using (var probe = controller.CreateCommand())
+        {
+            probe.CommandText = string.Create(CultureInfo.InvariantCulture,
+                $"SELECT DB_NAME(database_id) FROM sys.dm_exec_requests WHERE session_id = {connection.ServerProcessId};");
+            Assert.Equal("msdb", await probe.ExecuteScalarAsync(ct));
+        }
+        // The msdb response is still in the server's output buffer when the transport breaks.
+        proxy.Cut();
+        var result = await execution.WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+        Assert.Equal(new BatchResult(BatchOutcome.ConnectionLost, false, null, DatabaseUnknown: true), result);
+        Assert.DoesNotContain(Snapshot(events), e => e is BatchEvent.DatabaseChanged);
+    }
+
     [Theory]
     [InlineData(15417, false)]
     [InlineData(15417, true)]

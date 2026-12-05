@@ -25,4 +25,17 @@ public class SqlUseStatementsTests
     [InlineData("SELECT 1 OPTION (\nUSE\nHINT ('X'));", 0)]
     public void QE003_CountsUseStatementsOnly(string sql, int expected) =>
         Assert.Equal(expected, SqlUseStatements.Count(sql));
+
+    [Theory]
+    [InlineData("USE tempdb; WAITFOR DELAY '00:00:10';", 1, false)]
+    [InlineData("IF 1 = 0 USE tempdb; ELSE USE msdb;", 2, false)]
+    [InlineData("SELECT 'WHILE', [exec] FROM t; -- GOTO x\nUSE tempdb;", 1, false)]
+    [InlineData("DECLARE @i int = 0; WHILE @i < 2 BEGIN USE tempdb; USE master; SET @i += 1; END; USE msdb;", 3, true)]
+    [InlineData("again: USE tempdb; GOTO again;", 1, true)]
+    [InlineData("EXEC (N'USE tempdb'); USE msdb;", 1, true)]
+    [InlineData("execute sys.sp_executesql N'USE tempdb'; USE msdb;", 1, true)]
+    [InlineData("sp_executesql N'USE tempdb'; USE msdb;", 1, true)]
+    [InlineData("/* lead */ [dbo].[RunUse]; USE msdb;", 1, true)]
+    public void QE003_FlagsBatchesThatCanRunUnlistedUse(string sql, int expectedCount, bool expectedUnlisted) =>
+        Assert.Equal((expectedCount, expectedUnlisted), SqlUseStatements.Analyze(sql));
 }

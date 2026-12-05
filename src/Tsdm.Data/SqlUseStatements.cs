@@ -11,14 +11,22 @@ internal static class SqlUseStatements
     /// inside <c>OPTION (...)</c>, so they are skipped only within parentheses. A top-level
     /// <c>USE hint</c> or <c>USE plan</c> switches to a database with that name. A <c>USE</c> in a
     /// branch that does not run is still counted, which only makes the result more cautious.</summary>
-    internal static int Count(string sql)
+    internal static int Count(string sql) => Analyze(sql).Count;
+
+    /// <summary>Counts the batch's <c>USE</c> statements as <see cref="Count"/> does, and reports
+    /// whether the server can send more database-change notifications than that count. A loop
+    /// (<c>WHILE</c>, <c>GOTO</c>) can run a <c>USE</c> more than once, and dynamic SQL or a
+    /// procedure call (<c>EXEC</c>, <c>EXECUTE</c>, or a procedure named as the first statement)
+    /// can run a <c>USE</c> the text does not show. For such a batch the number of confirmed
+    /// changes cannot show whether the last change was confirmed.</summary>
+    internal static (int Count, bool MayRunUnlisted) Analyze(string sql)
     {
         ArgumentNullException.ThrowIfNull(sql);
-        if (sql.IndexOf("use", StringComparison.OrdinalIgnoreCase) < 0)
-            return 0;
         var state = SqlLexState.Initial;
         List<SqlToken> tokens = [];
         var count = 0;
+        var mayRunUnlisted = false;
+        var first = true;
         var pendingUse = false;
         var pendingUseNested = false;
         var depth = 0;
@@ -32,6 +40,14 @@ internal static class SqlUseStatements
                     continue;
                 var word = line.Slice(token.Start, token.Length);
                 var isWord = token.Kind is SqlTokenKind.Keyword or SqlTokenKind.PlainText;
+                if (first)
+                {
+                    first = false;
+                    // A batch may call a procedure without EXEC only in its first statement.
+                    if (token.Kind is SqlTokenKind.PlainText or SqlTokenKind.QuotedIdentifier
+                        or SqlTokenKind.StoredProcedure or SqlTokenKind.SystemObject)
+                        mayRunUnlisted = true;
+                }
                 if (pendingUse)
                 {
                     pendingUse = false;
@@ -52,8 +68,15 @@ internal static class SqlUseStatements
                     pendingUse = true;
                     pendingUseNested = depth > 0;
                 }
+                else if (isWord && (word.Equals("WHILE", StringComparison.OrdinalIgnoreCase) ||
+                    word.Equals("GOTO", StringComparison.OrdinalIgnoreCase) ||
+                    word.Equals("EXEC", StringComparison.OrdinalIgnoreCase) ||
+                    word.Equals("EXECUTE", StringComparison.OrdinalIgnoreCase)))
+                {
+                    mayRunUnlisted = true;
+                }
             }
         }
-        return pendingUse ? count + 1 : count;
+        return (pendingUse ? count + 1 : count, mayRunUnlisted);
     }
 }

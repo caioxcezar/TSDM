@@ -149,6 +149,12 @@ success, runs † (session state such as temp tables is gone; a message line
   DLG-001 the same way. A `USE` in a branch that did not run counts too, which only makes the
   fallback more cautious. Only the `USE HINT` and `USE PLAN` query hints inside `OPTION (...)`
   are not counted. A top-level `USE hint` or `USE plan` changes to a database with that name.
+- A count of confirmed changes only shows that the last change was confirmed when each `USE` runs
+  at most once. A loop (`WHILE`, `GOTO`) can repeat a `USE`, and dynamic SQL or a procedure call
+  (`EXEC`, `EXECUTE`, or a procedure named as the batch's first statement) can run a `USE` that
+  the text does not show. A lost batch with such a construct that has `USE` statements or
+  confirmed any database change falls back to DLG-001, whatever the counts. Otherwise it also falls back
+  when it confirmed more changes than it has `USE` statements.
 - Cancel discards the run's late output, but not its database state. A canceled run whose
   session fails the reuse check restores the database the session confirmed, or falls back to
   DLG-001 when that database is unknown.

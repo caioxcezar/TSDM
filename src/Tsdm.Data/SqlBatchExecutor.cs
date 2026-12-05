@@ -193,9 +193,10 @@ public static class SqlBatchExecutor
         if (connection.State == ConnectionState.Open)
             liveDatabase = connection.Database;
         // A transport break can lose a USE response before it reaches SqlClient. When the session
-        // is lost and fewer database changes were confirmed than the batch has USE statements,
-        // the session may have switched to a database TSDM never saw.
-        if (!canReuse && !parseOnly && startedOpen && confirmedDatabaseChanges < SqlUseStatements.Count(sql))
+        // is lost, the last change is confirmed only if the batch runs each USE in its text at most
+        // once and every one of them was confirmed. Otherwise the session may have switched to a
+        // database TSDM never saw.
+        if (!canReuse && !parseOnly && startedOpen && LastDatabaseChangeUnconfirmed(sql, confirmedDatabaseChanges))
             databaseUnknown = true;
         if (!canReuse)
         {
@@ -211,6 +212,17 @@ public static class SqlBatchExecutor
         // A reusable session reports its own database; a lost one needs the result to carry it.
         return new BatchResult(outcome, canReuse,
             canReuse || databaseUnknown || string.IsNullOrEmpty(liveDatabase) ? null : liveDatabase, databaseUnknown);
+    }
+
+    /// <summary>True when a lost batch may have changed the database after its last confirmed
+    /// change. A loop, dynamic SQL or a procedure call can send more notifications than the text
+    /// has <c>USE</c> statements, so a matching count proves nothing for such a batch.</summary>
+    private static bool LastDatabaseChangeUnconfirmed(string sql, int confirmedDatabaseChanges)
+    {
+        var (count, mayRunUnlisted) = SqlUseStatements.Analyze(sql);
+        if (count == 0 && confirmedDatabaseChanges == 0)
+            return false;
+        return mayRunUnlisted || confirmedDatabaseChanges != count;
     }
 
     private static async Task<bool> VerifySessionAsync(SqlConnection connection, Guid sessionId, bool parseOnly)
