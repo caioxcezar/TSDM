@@ -1,8 +1,12 @@
 [Desktop Entry]
 Type=Application
 Name=TSDM
-Exec=Tsdm.App
+GenericName=Database Management
+Comment=Manage databases and run SQL queries
+Exec=Tsdm.App %F
 Icon=org.tsdm.TSDM
 Terminal=false
 Categories=Development;Database;
+MimeType=application/sql;text/x-sql;application/x-sqlplan;
+Keywords=SQL;Database;Query;
 StartupWMClass=TSDM
