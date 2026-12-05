@@ -591,6 +591,21 @@ public partial class QueryDocumentTests
 
         public bool IsOpen { get; set; } = true;
 
+        /// <summary>Replaces the Available Databases fetch; may close the session or throw.</summary>
+        public Func<FakeQuerySession, IReadOnlyList<string>>? OnListDatabases { get; init; }
+
+        public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return Task.FromResult(OnListDatabases?.Invoke(this) ?? [Database]);
+            }
+            catch (Exception error)
+            {
+                return Task.FromException<IReadOnlyList<string>>(error);
+            }
+        }
+
         /// <summary>Runs before an options batch is recorded; may close the session or throw.</summary>
         public Action<FakeQuerySession, string>? OnApplyOptions { get; set; }
 

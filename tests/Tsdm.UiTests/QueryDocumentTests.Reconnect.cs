@@ -3,6 +3,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Microsoft.Data.SqlClient;
 using Tsdm.App;
 using Tsdm.Core;
 using Tsdm.Data;
@@ -289,6 +290,76 @@ public partial class QueryDocumentTests
             Assert.Equal(["tempdb"], sibling.DatabaseChanges);
             Assert.Equal("tempdb", query.SelectedDatabase);
             Assert.Equal([view.Editor.Text], sibling.Sent);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE003_SessionClosedByDatabaseRefresh_ReconnectRestoresLastObservedDatabase()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var sibling = new FakeQuerySession { Spid = 58, Database = "master" };
+        // A connection that is closed and reports its initial catalog, master.
+        using var closed = new SqlConnection("Data Source=127.0.0.1,1;Initial Catalog=master");
+        var runs = 0;
+        FakeQuerySession? session = null;
+        session = new FakeQuerySession
+        {
+            Database = "master",
+            Sibling = sibling,
+            RunBatch = (receive, token) =>
+            {
+                if (++runs == 1)
+                {
+                    // USE tempdb succeeds on the live connection.
+                    session!.Database = "tempdb";
+                    receive(new BatchEvent.DatabaseChanged("tempdb"));
+                    receive(new BatchEvent.BatchEnd(true));
+                    return Task.FromResult(new BatchResult(BatchOutcome.Succeeded, true));
+                }
+                // The refresh already closed the connection; the real driver runs the batch on it.
+                return SqlBatchExecutor.ExecuteAsync(closed, "SELECT DB_NAME();", receive, token);
+            },
+            OnListDatabases = lost =>
+            {
+                lost.IsOpen = false;
+                lost.Database = "master";
+                throw new InvalidOperationException(TransportError);
+            }
+        };
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            var query = State(tab);
+            view.Editor.Text = "USE tempdb;";
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.Equal("tempdb", query.SelectedDatabase);
+
+            // The Available Databases refresh fails, reports it and leaves the closed session attached.
+            var refresh = query.RefreshAvailableDatabasesAsync(force: true);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ErrorDialog>().Any());
+            Assert.Single(window.OwnedWindows.OfType<ErrorDialog>()).Close();
+            await refresh.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.Same(session, query.Session);
+
+            view.Editor.Text = "SELECT DB_NAME();";
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.True(query.HasLostConnection);
+
+            await query.ExecuteAsync();
+            Update(window);
+
+            // The reconnect restores tempdb before sending, never the closed connection's master.
+            Assert.Empty(window.OwnedWindows);
+            Assert.Same(sibling, query.Session);
+            Assert.Equal(["tempdb"], sibling.DatabaseChanges);
+            Assert.Equal("tempdb", query.SelectedDatabase);
+            Assert.Equal(["SELECT DB_NAME();"], sibling.Sent);
         }
         finally { window.Close(); }
     }

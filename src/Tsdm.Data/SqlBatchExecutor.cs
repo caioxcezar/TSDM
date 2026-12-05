@@ -38,7 +38,10 @@ public static class SqlBatchExecutor
         int? commandTimeoutSeconds)
     {
         var sessionId = connection.ClientConnectionId;
-        var initialDatabase = connection.Database;
+        // A closed connection reports its initial catalog, not the session's last database, so a
+        // batch that starts on a closed connection reports no database and sends nothing (QE-003 §7).
+        bool startedOpen = connection.State == ConnectionState.Open;
+        var initialDatabase = startedOpen ? connection.Database : null;
         using var command = connection.CreateCommand();
         command.CommandText = sql;
         if (commandTimeoutSeconds.HasValue)
@@ -192,7 +195,7 @@ public static class SqlBatchExecutor
         // A transport break can lose a USE response before it reaches SqlClient. When the session
         // is lost and fewer database changes were confirmed than the batch has USE statements,
         // the session may have switched to a database TSDM never saw.
-        if (!canReuse && !parseOnly && confirmedDatabaseChanges < SqlUseStatements.Count(sql))
+        if (!canReuse && !parseOnly && startedOpen && confirmedDatabaseChanges < SqlUseStatements.Count(sql))
             databaseUnknown = true;
         if (!canReuse)
         {

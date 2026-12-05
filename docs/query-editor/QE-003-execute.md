@@ -139,6 +139,8 @@ success, runs † (session state such as temp tables is gone; a message line
   DLG-001 leaves it untouched.
 - The last database is the one the session reported while its connection was open. A closed
   connection reports its initial catalog instead, so TSDM ignores it.
+  A batch that starts on a connection that is already closed (for example, after a failed
+  Available Databases refresh) sends nothing, so the reconnect keeps the last observed database.
 - If the lost batch changed the database (`USE`) but the connection closed before TSDM could read
   the new database, the database context is unknown. Execute does not reconnect silently; it
   falls back to DLG-001 pre-filled †, so the query never runs in the old database.

@@ -634,4 +634,65 @@ public class QuerySessionTests
         Assert.DoesNotContain(seen, e => e is BatchEvent.DatabaseChanged { Database: not "tempdb" });
         Assert.IsType<BatchEvent.BatchEnd>(seen[^1]);
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE003_BatchOnSessionClosedBeforeExecute_NeverReportsTheInitialCatalog(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
+        var profile = new ConnectionProfile($"127.0.0.1,{port}", "sa") { TrustServerCertificate = true, Database = "master" };
+        await using var lost = await QuerySession.OpenAsync("fixture",
+            token => SqlConnections.OpenAsync(profile, password!, token), ct, profile);
+        await using var controller = await lost.OpenSiblingAsync(ct);
+        // The initial catalog is master; the session then switches to tempdb while open.
+        Assert.Equal("master", lost.Database);
+        await lost.ChangeDatabaseAsync("tempdb", ct);
+        Assert.Equal("tempdb", lost.Database);
+        var lastObserved = lost.Database;
+
+        var spidText = lost.Spid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await controller.ExecuteAsync("KILL " + spidText + ";", _ => { }, ct);
+        for (var attempt = 1; ; attempt++)
+        {
+            var remaining = 0;
+            await controller.ExecuteAsync($"SELECT 1 FROM sys.dm_exec_sessions WHERE session_id = {spidText};",
+                item =>
+                {
+                    if (item is BatchEvent.Row)
+                        remaining++;
+                }, ct);
+            if (remaining == 0)
+                break;
+            Assert.True(attempt < 100, "The killed session did not end.");
+            await Task.Delay(100, ct);
+        }
+
+        // An Available Databases refresh drops the connection and leaves the session attached.
+        await Assert.ThrowsAsync<SqlException>(() => lost.ListDatabasesAsync(ct));
+        // SqlClient closes the doomed connection asynchronously after the transport error.
+        for (var attempt = 1; lost.IsOpen; attempt++)
+        {
+            Assert.True(attempt < 100, "The lost connection did not close.");
+            await Task.Delay(20, ct);
+        }
+        // The closed connection now reports its initial catalog, not tempdb.
+        Assert.Equal("master", lost.Database);
+
+        foreach (var sql in new[] { "SELECT DB_NAME();", "USE msdb; SELECT DB_NAME();" })
+        {
+            List<BatchEvent> events = [];
+            var result = await lost.ExecuteAsync(sql, events.Add, ct);
+
+            // The batch never reached the server, so it reports neither the closed connection's
+            // initial catalog nor an unknown database; the editor keeps tempdb (QE-003 §7).
+            Assert.Equal(new BatchResult(BatchOutcome.ConnectionLost, false), result);
+            Assert.DoesNotContain(events, e => e is BatchEvent.DatabaseChanged or BatchEvent.DatabaseUnknown);
+            Assert.Equal(new BatchEvent.BatchEnd(false), events[^1]);
+            Assert.Equal("tempdb", result.Database ?? lastObserved);
+        }
+    }
 }
