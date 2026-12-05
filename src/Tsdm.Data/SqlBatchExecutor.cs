@@ -11,6 +11,9 @@ public sealed record BatchResult(BatchOutcome Outcome, bool CanReuseConnection);
 
 public static class SqlBatchExecutor
 {
+    /// <summary>The server's "Changed database context to ..." message, sent after each <c>USE</c>.</summary>
+    private const int ChangedDatabaseContext = 5701;
+
     /// <summary>Runs one verbatim batch on the caller's open, exclusively held connection.
     /// Events are delivered serially off the calling thread. The returned result describes
     /// the outcome and whether the same session can run another batch.</summary>
@@ -40,6 +43,10 @@ public static class SqlBatchExecutor
         List<BatchEvent> readAhead = [];
         bool reading = false;
         ExceptionDispatchInfo? callbackFailure = null;
+        // The database this batch last switched to while the connection was open. A closed
+        // connection reports its initial catalog, so a change seen only after a drop is unknown.
+        string? liveDatabase = initialDatabase;
+        bool databaseUnknown = false;
 
         void Publish(BatchEvent item)
         {
@@ -63,6 +70,18 @@ public static class SqlBatchExecutor
         void Report(SqlError error)
         {
             success &= error.Class < 11;
+            if (error.Number == ChangedDatabaseContext)
+            {
+                if (connection.State == ConnectionState.Open)
+                {
+                    liveDatabase = connection.Database;
+                    databaseUnknown = false;
+                }
+                else
+                {
+                    databaseUnknown = true;
+                }
+            }
             Observe(new BatchEvent.Diagnostic(error.Number, error.Class, error.State, error.LineNumber,
                 string.IsNullOrEmpty(error.Procedure) ? null : error.Procedure, error.Message));
         }
@@ -159,14 +178,22 @@ public static class SqlBatchExecutor
             BatchOutcome.ConnectionLost => false,
             _ => connection.State == ConnectionState.Open && connection.ClientConnectionId == sessionId
         };
+        // An open connection reports its current database; read it before closing an unusable one.
+        if (connection.State == ConnectionState.Open)
+        {
+            liveDatabase = connection.Database;
+            databaseUnknown = false;
+        }
         if (!canReuse)
         {
             await connection.CloseAsync().ConfigureAwait(false);
             if (outcome is BatchOutcome.Succeeded or BatchOutcome.Failed) outcome = BatchOutcome.ConnectionLost;
         }
-        if (canReuse && !string.IsNullOrEmpty(connection.Database) &&
-            !string.Equals(connection.Database, initialDatabase, StringComparison.Ordinal))
-            Publish(new BatchEvent.DatabaseChanged(connection.Database));
+        if (databaseUnknown)
+            Publish(new BatchEvent.DatabaseUnknown());
+        else if (!string.IsNullOrEmpty(liveDatabase) &&
+            !string.Equals(liveDatabase, initialDatabase, StringComparison.Ordinal))
+            Publish(new BatchEvent.DatabaseChanged(liveDatabase));
         Publish(new BatchEvent.BatchEnd(outcome == BatchOutcome.Succeeded));
         return new BatchResult(outcome, canReuse);
     }

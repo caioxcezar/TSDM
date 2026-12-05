@@ -82,6 +82,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     // database it was using, kept so the next Execute can reconnect without DLG-001.
     private IQuerySession? _reconnectSource;
     private string? _reconnectDatabase;
+    // The run's session switched databases but closed before reporting which one, so a silent
+    // reconnect cannot restore it and Execute falls back to DLG-001 (QE-003 §7).
+    private bool _runDatabaseUnknown;
+    private bool _reconnectDatabaseUnknown;
     // The silently reopened session whose first run has not yet written the
     // `Connection was re-established.` notice. Canceling the Save Results chooser keeps it pending.
     private IQuerySession? _reestablishedSession;
@@ -546,6 +550,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _userCancellationRequested = false;
         _reportFailed = false;
         _batchHasOutput = false;
+        _runDatabaseUnknown = false;
         _showCompletionTime = _queryOptions.ShowCompletionTime;
         _suppressProviderHeaders = _queryOptions.SuppressProviderMessageHeaders;
         _pane.ScrollTextAsReceived = _scrollTextAsReceived;
@@ -830,7 +835,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (_reconnectSource is not { } source)
             return false;
         var database = _reconnectDatabase;
+        var databaseUnknown = _reconnectDatabaseUnknown;
         ForgetLostConnection();
+        // The lost session changed databases before it could report which one; never guess.
+        if (databaseUnknown)
+            return false;
         _preparing = true;
         _refreshCommands();
         view.SetStatus("QueryConnectingStatus");
@@ -891,6 +900,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         _reconnectSource = null;
         _reconnectDatabase = null;
+        _reconnectDatabaseUnknown = false;
     }
 
     /// <summary>Makes <paramref name="connected"/> the editor's session. Without
@@ -1453,7 +1463,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 ReportDiagnostic(message);
                 break;
             case BatchEvent.DatabaseChanged changed:
+                _runDatabaseUnknown = false;
                 SyncDatabaseFromSession(changed.Database);
+                break;
+            case BatchEvent.DatabaseUnknown:
+                _runDatabaseUnknown = true;
                 break;
             case BatchEvent.BatchEnd end:
                 if (end.Success && !_batchHasOutput)
@@ -1661,6 +1675,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         {
             _reconnectSource = disconnected;
             _reconnectDatabase = _lastObservedDatabase;
+            _reconnectDatabaseUnknown = _runDatabaseUnknown;
             if (_lastProfile is { } lastProfile && !string.IsNullOrEmpty(_lastObservedDatabase))
                 _lastProfile = lastProfile with { Database = _lastObservedDatabase };
             Session = null;

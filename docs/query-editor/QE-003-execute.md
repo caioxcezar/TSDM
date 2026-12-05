@@ -139,6 +139,9 @@ success, runs † (session state such as temp tables is gone; a message line
   DLG-001 leaves it untouched.
 - The last database is the one the session reported while its connection was open. A closed
   connection reports its initial catalog instead, so TSDM ignores it.
+- If the lost batch changed the database (`USE`) but the connection closed before TSDM could read
+  the new database, the database context is unknown. Execute does not reconnect silently; it
+  falls back to DLG-001 pre-filled †, so the query never runs in the old database.
 - If restoring Query Options hides a drop (for example, with "Suppress error messages from
   unsupported settings" on), the closed connection still fails the reconnect.
 - The silent attempt never prompts. Entra MFA uses only cached sign-in; when sign-in needs a

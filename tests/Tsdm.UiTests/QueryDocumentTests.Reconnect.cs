@@ -294,6 +294,60 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaFact]
+    public async Task QE003_ConnectionLostInSameBatchAsUse_FallsBackToPrefilledConnectDialogWithoutRunning()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var sibling = new FakeQuerySession { Spid = 58, Database = "Sales" };
+        FakeQuerySession? session = null;
+        session = new FakeQuerySession
+        {
+            Sibling = sibling,
+            RunBatch = (receive, _) =>
+            {
+                // USE tempdb succeeds, then the connection drops in the same batch. The server's
+                // "Changed database context" message only arrives with the transport error, after
+                // the connection closed, so the driver cannot tell which database the session used.
+                receive(new BatchEvent.Diagnostic(5701, 0, 2, 1, null, "Changed database context to 'tempdb'."));
+                receive(new BatchEvent.Diagnostic(10054, 20, 0, 1, null, TransportError));
+                session!.IsOpen = false;
+                receive(new BatchEvent.DatabaseUnknown());
+                receive(new BatchEvent.BatchEnd(false));
+                return Task.FromResult(new BatchResult(BatchOutcome.ConnectionLost, false));
+            }
+        };
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            var query = State(tab);
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.True(query.HasLostConnection);
+            Assert.Equal("Disconnected.", view.Status.Text);
+
+            var running = query.ExecuteAsync();
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ConnectDialog>().Any());
+            // No silent reconnect: the old database (Sales) is never assumed.
+            Assert.Null(session.SiblingOpenedWithInteractionSuppressed);
+            Assert.Empty(sibling.Sent);
+            var dialog = Assert.IsType<ConnectDialog>(Assert.Single(window.OwnedWindows));
+            await AssertPrefilledWithLostConnectionAsync(dialog);
+            Click(Find<Button>(dialog, "Cancel"));
+            await running;
+            Update(window);
+
+            Assert.Null(query.Session);
+            Assert.False(query.HasLostConnection);
+            Assert.Single(session.Sent);
+            Assert.Empty(sibling.Sent);
+            Assert.Equal("Disconnected.", view.Status.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task QE003_SuppressedOptionErrorHidingDrop_FallsBackToPrefilledConnectDialog()
     {
         using var paths = new TemporaryMessageSettings();

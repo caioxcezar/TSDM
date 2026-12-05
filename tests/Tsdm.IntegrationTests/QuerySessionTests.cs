@@ -583,4 +583,52 @@ public class QuerySessionTests
         Assert.Equal(new BatchResult(BatchOutcome.Succeeded, true), check);
         Assert.Equal(["gone"], cells);
     }
+
+    [Theory]
+    [InlineData(15417, false)]
+    [InlineData(15417, true)]
+    [InlineData(15422, false)]
+    [InlineData(15422, true)]
+    [InlineData(15425, false)]
+    [InlineData(15425, true)]
+    public async Task QE003_ConnectionLostInSameBatchAsUse_NeverReportsTheOldDatabase(int port, bool flushBeforeWait)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var lost = await Open(port);
+        await using var controller = await lost.OpenSiblingAsync(ct);
+        Assert.Equal("master", lost.Database);
+        var spidText = lost.Spid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        List<BatchEvent> events = [];
+        var execution = lost.ExecuteAsync(flushBeforeWait
+            ? "USE tempdb; RAISERROR ('waiting', 0, 1) WITH NOWAIT; WAITFOR DELAY '00:00:10';"
+            : "USE tempdb; WAITFOR DELAY '00:00:10';", item =>
+            {
+                lock (events)
+                    events.Add(item);
+            }, ct);
+        for (var attempt = 1; ; attempt++)
+        {
+            var waiting = false;
+            await controller.ExecuteAsync(
+                $"SELECT 1 FROM sys.dm_exec_requests WHERE session_id = {spidText} AND command = 'WAITFOR';",
+                item => waiting |= item is BatchEvent.Row, ct);
+            if (waiting)
+                break;
+            Assert.True(attempt < 100, "The batch did not reach WAITFOR.");
+            await Task.Delay(50, ct);
+        }
+        await controller.ExecuteAsync("KILL " + spidText + ";", _ => { }, ct);
+        var result = await execution;
+
+        Assert.Equal(new BatchResult(BatchOutcome.ConnectionLost, false), result);
+        // The closed connection reports its initial catalog (master). The driver reports the
+        // database the session switched to, or that it is unknown, but never the old one (QE-003 §7).
+        BatchEvent[] seen;
+        lock (events)
+            seen = [.. events];
+        Assert.Contains(seen, e => e is BatchEvent.DatabaseChanged { Database: "tempdb" } or BatchEvent.DatabaseUnknown);
+        Assert.DoesNotContain(seen, e => e is BatchEvent.DatabaseChanged { Database: not "tempdb" });
+        Assert.IsType<BatchEvent.BatchEnd>(seen[^1]);
+    }
 }
