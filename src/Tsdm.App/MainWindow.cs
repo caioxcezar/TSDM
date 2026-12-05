@@ -649,7 +649,7 @@ public sealed class MainWindow : Window
                 CanOpenExistingTableDesigner);
             Commands.Global.Register("ViewErrorLog", () => _ = ViewSelectedErrorLogAsync(), CanViewSelectedErrorLog);
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
-                HasConnectedQueryEditor);
+                HasDisconnectableQueryEditor);
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
             Commands.Global.Register("DatabaseEngineQuery", async () =>
             {
@@ -1721,9 +1721,11 @@ public sealed class MainWindow : Window
         RegisterNewObjectTemplateCommand("NewClusteredColumnstoreIndex");
         RegisterNewObjectTemplateCommand("NewNonClusteredColumnstoreIndex");
 
-        bool HasConnectedQueryEditor() =>
+        // An editor that lost its connection counts too, so Disconnect All can forget it (QE-003 §7).
+        bool HasDisconnectableQueryEditor() =>
             factory.GetOpenDocuments(layout)
-                .Any(doc => doc.GetValue(QueryDocument.StateProperty)?.Session != null);
+                .Any(doc => doc.GetValue(QueryDocument.StateProperty) is { } query &&
+                    (query.Session != null || query.HasLostConnection));
 
         // QE-005 §5, §7: disconnects every idle query editor; executing editors are skipped †; Object Explorer stays connected.
         async Task DisconnectAllQueriesAsync()

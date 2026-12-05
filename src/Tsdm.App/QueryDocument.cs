@@ -821,10 +821,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         IQuerySession? reopened = null;
         try
         {
-            reopened = await source.OpenSiblingAsync();
-            // Run in the database the lost session was using, never silently in another one.
+            // A silent reconnect never prompts; Entra sign-in that needs interaction falls back to DLG-001.
+            using (EntraSignIn.SuppressInteraction())
+                reopened = await source.OpenSiblingAsync();
+            // Run in the database the lost session was using, never silently in another one. Names
+            // compare ordinally: on a case-sensitive instance, Sales and sales are different databases.
             if (!string.IsNullOrEmpty(database) &&
-                !string.Equals(reopened.Database, database, StringComparison.OrdinalIgnoreCase))
+                !string.Equals(reopened.Database, database, StringComparison.Ordinal))
                 await reopened.ChangeDatabaseAsync(database);
             if (IsClosed)
             {

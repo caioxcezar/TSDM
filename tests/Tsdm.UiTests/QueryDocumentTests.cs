@@ -567,15 +567,23 @@ public partial class QueryDocumentTests
         public Exception? SiblingError { get; set; }
         public List<string> DatabaseChanges { get; } = [];
 
-        public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
-            SiblingError is { } error
+        public Exception? ChangeDatabaseError { get; set; }
+        public bool? SiblingOpenedWithInteractionSuppressed { get; private set; }
+
+        public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default)
+        {
+            SiblingOpenedWithInteractionSuppressed = EntraSignIn.IsInteractionSuppressed;
+            return SiblingError is { } error
                 ? Task.FromException<IQuerySession>(error)
                 : Task.FromResult<IQuerySession>(Sibling ?? new FakeQuerySession { Spid = Spid + 1, Database = Database });
+        }
 
         public IIntelliSenseMetadataSource? CreateMetadataSource() => MetadataSource;
 
         public Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken = default)
         {
+            if (ChangeDatabaseError is { } error)
+                return Task.FromException(error);
             DatabaseChanges.Add(database);
             Database = database;
             return Task.CompletedTask;

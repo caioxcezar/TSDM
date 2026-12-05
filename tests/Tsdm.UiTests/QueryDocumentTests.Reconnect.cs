@@ -1,5 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
 using Tsdm.App;
 using Tsdm.Data;
 using Xunit;
@@ -48,6 +50,8 @@ public partial class QueryDocumentTests
             Update(window);
 
             Assert.Empty(window.OwnedWindows);
+            Assert.True(lost.SiblingOpenedWithInteractionSuppressed);
+            Assert.False(EntraSignIn.IsInteractionSuppressed);
             Assert.Same(sibling, query.Session);
             Assert.False(query.HasLostConnection);
             Assert.Equal(["Sales"], sibling.DatabaseChanges);
@@ -64,7 +68,7 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaFact]
-    public async Task QE003_FailedSilentReconnect_FallsBackToConnectDialog()
+    public async Task QE003_FailedSilentReconnect_FallsBackToPrefilledConnectDialog()
     {
         using var paths = new TemporaryMessageSettings();
         var lost = LosingSession();
@@ -83,6 +87,7 @@ public partial class QueryDocumentTests
             var running = query.ExecuteAsync();
             await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ConnectDialog>().Any());
             var dialog = Assert.IsType<ConnectDialog>(Assert.Single(window.OwnedWindows));
+            await AssertPrefilledWithLostConnectionAsync(dialog);
             Click(Find<Button>(dialog, "Cancel"));
             await running;
             Update(window);
@@ -93,6 +98,85 @@ public partial class QueryDocumentTests
             Assert.Equal("Disconnected.", view.Status.Text);
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE003_FailedDatabaseRestore_DisposesReopenedSessionAndFallsBackToPrefilledConnectDialog()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var sibling = new FakeQuerySession
+        {
+            Spid = 58,
+            Database = "master",
+            ChangeDatabaseError = new InvalidOperationException("database offline")
+        };
+        var lost = LosingSession(sibling);
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(lost) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            var query = State(tab);
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.True(query.HasLostConnection);
+
+            var running = query.ExecuteAsync();
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ConnectDialog>().Any());
+            Assert.True(sibling.Disposed);
+            Assert.Empty(sibling.Sent);
+            Assert.Empty(sibling.AppliedOptionsSql);
+            var dialog = Assert.IsType<ConnectDialog>(Assert.Single(window.OwnedWindows));
+            await AssertPrefilledWithLostConnectionAsync(dialog);
+            Click(Find<Button>(dialog, "Cancel"));
+            await running;
+            Update(window);
+
+            Assert.Null(query.Session);
+            Assert.Empty(sibling.Sent);
+            Assert.Equal("Disconnected.", view.Status.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE003_Reconnect_RestoresDatabaseThatDiffersOnlyByCase()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var sibling = new FakeQuerySession { Spid = 58, Database = "sales" };
+        var lost = LosingSession(sibling);
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(lost) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            var query = State(tab);
+            await query.ExecuteAsync();
+            Update(window);
+
+            await query.ExecuteAsync();
+            Update(window);
+
+            Assert.Same(sibling, query.Session);
+            Assert.Equal(["Sales"], sibling.DatabaseChanges);
+            Assert.Equal("Sales", sibling.Database);
+            Assert.Equal([view.Editor.Text], sibling.Sent);
+        }
+        finally { window.Close(); }
+    }
+
+    private static async Task AssertPrefilledWithLostConnectionAsync(ConnectDialog dialog)
+    {
+        Assert.Equal("srv01", Find<TextBox>(dialog, "ServerName").Text);
+        Assert.Equal("sa", Find<TextBox>(dialog, "Login").Text);
+        Click(Find<Button>(dialog, "Options"));
+        Find<TabControl>(dialog, "ConnectionOptionsTabs").SelectedIndex = 1;
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        var database = Assert.Single(dialog.GetLogicalDescendants().OfType<TextBox>().Distinct(),
+            box => box.Name == "ConnectToDatabase");
+        Assert.Equal("Sales", database.Text);
     }
 
     [AvaloniaFact]
@@ -123,32 +207,35 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaFact]
-    public async Task QE003_DisconnectAll_ForgetsLostConnection()
+    public async Task QE003_DisconnectAll_ForgetsLostConnectionOfOnlyEditor()
     {
         using var paths = new TemporaryMessageSettings();
-        var lost = LosingSession(new FakeQuerySession { Spid = 58 });
-        var connected = new FakeQuerySession { Spid = 60 };
-        var sessions = new Queue<FakeQuerySession>([lost, connected]);
-        var window = new MainWindow(null, paths.Store)
-        {
-            ServerConnection = _ => Task.FromResult<IQuerySession>(sessions.Dequeue())
-        };
+        var sibling = new FakeQuerySession { Spid = 58 };
+        var lost = LosingSession(sibling);
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(lost) };
         window.Show();
         try
         {
-            var dock = FindDock(window);
-            var lostTab = OpenSelect(window);
-            var query = State(lostTab);
+            var query = State(OpenSelect(window));
             await query.ExecuteAsync();
             Update(window);
             Assert.True(query.HasLostConnection);
-            var other = State(OpenQuery(window, dock));
-            Assert.Same(connected, other.Session);
 
-            window.Commands["DisconnectAllQueries"].Execute(null);
-            await WaitUntilAsync(window, () => other.Session == null);
+            var disconnectAll = window.Commands["DisconnectAllQueries"];
+            Assert.True(disconnectAll.CanExecute(null));
+            disconnectAll.Execute(null);
+            await WaitUntilAsync(window, () => !query.HasLostConnection);
+            Update(window);
+            Assert.False(disconnectAll.CanExecute(null));
 
-            Assert.False(query.HasLostConnection);
+            var running = query.ExecuteAsync();
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ConnectDialog>().Any());
+            Click(Find<Button>(Assert.IsType<ConnectDialog>(Assert.Single(window.OwnedWindows)), "Cancel"));
+            await running;
+
+            Assert.Null(sibling.SiblingOpenedWithInteractionSuppressed);
+            Assert.Null(lost.SiblingOpenedWithInteractionSuppressed);
+            Assert.Empty(sibling.Sent);
         }
         finally { window.Close(); }
     }

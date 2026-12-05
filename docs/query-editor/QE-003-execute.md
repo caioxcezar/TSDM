@@ -125,6 +125,9 @@ success, runs † (session state such as temp tables is gone; a message line
   `Connection was re-established.` line is the first line of the cleared Messages output.
 - If reconnecting or restoring the database fails, Execute falls back to Execute flow 1: DLG-001
   opens pre-filled with the last parameters †. The query never runs silently in another database.
+  Database names compare case-sensitively, so a case-sensitive instance never skips the restore.
+- The silent attempt never prompts. Entra MFA uses only cached sign-in; when sign-in needs a
+  browser or device code, Execute falls back to DLG-001 instead.
 - Parse stays disabled until the editor is connected again.
 - Disconnect All and Disconnect after the query executes (QE-008) forget the lost connection,
   so the next Execute shows DLG-001. Connecting through DLG-001 replaces it.

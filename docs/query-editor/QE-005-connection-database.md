@@ -27,7 +27,7 @@ Connection ▸  Connect...
 | --- | --- | --- | --- | --- |
 | Connect | menu item / toolbar button | `Connect...` | editor disconnected | DLG-001 → attach. |
 | Disconnect | menu item | `Disconnect` | editor connected and idle | Closes this editor's connection. |
-| Disconnect All Queries | menu item | `Disconnect All Queries` | any editor connected | Closes the connections of all query editors (not Object Explorer). Executing editors are skipped †. |
+| Disconnect All Queries | menu item | `Disconnect All Queries` | any editor connected or holding a lost connection (QE-003 §7) | Closes the connections of all query editors (not Object Explorer). Executing editors are skipped †. |
 | Change Connection | menu item / toolbar button | `Change Connection...` | editor idle | DLG-001 → replace. |
 | Available Databases | drop-down in toolbar | — | connected and idle | Section 7. |
 | Open Server in Object Explorer | menu item | `Open Server in Object Explorer` (Alt+F8) | connected | Section 7. |
