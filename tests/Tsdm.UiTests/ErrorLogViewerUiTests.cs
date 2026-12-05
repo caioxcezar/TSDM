@@ -80,6 +80,33 @@ public class ErrorLogViewerUiTests
     }
 
     [AvaloniaFact]
+    public async Task SH006_RestoreClosedErrorLogUsesItsOriginalArchive()
+    {
+        var session = new ErrorLogServerSession();
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            window.Explorer.SelectedNode = await ExpandErrorLogsAsync(window, session, 1);
+            window.Commands["ViewErrorLog"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ErrorLogView>());
+            var title = FindTab(window, view).Title;
+
+            window.Commands["CloseDocument"].Execute(null);
+            window.Explorer.SelectedNode = null;
+            window.Commands["RestoreClosedTab"].Execute(null);
+            Update(window);
+
+            var restored = Assert.Single(window.GetVisualDescendants().OfType<ErrorLogView>());
+            Assert.NotSame(view, restored);
+            Assert.Equal(title, FindTab(window, restored).Title);
+            Assert.Equal([1, 1], session.ReadRequests);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task OE004_ErrorLogEntry_DoubleClickOpensArchiveLog()
     {
         var session = new ErrorLogServerSession();

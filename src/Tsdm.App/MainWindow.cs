@@ -210,6 +210,10 @@ public sealed class MainWindow : Window
     internal static readonly AttachedProperty<CommandScope?> CommandScopeProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, AvaloniaObject, CommandScope?>("CommandScope");
 
+    // Take the snapshot at close so it reflects successful saves and holds no editor or live session.
+    private static readonly AttachedProperty<Func<Func<Task>>?> CaptureTabReopenProperty =
+        AvaloniaProperty.RegisterAttached<MainWindow, Document, Func<Func<Task>>?>("CaptureTabReopen");
+
     internal static readonly AttachedProperty<string?> KeyScopeProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, AvaloniaObject, string?>("KeyScope");
 
@@ -534,6 +538,8 @@ public sealed class MainWindow : Window
         var textFileNumber = 0;
         var openedFileNumber = 0;
         var viewerNumber = 0;
+        var closedTabs = new Stack<Func<Task>>();
+        var restoringClosedTab = false;
         var lastFileDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "TSDM");
         var lastOptionsCategoryId = OptionsCatalog.EnvironmentGeneralId;
@@ -729,6 +735,8 @@ public sealed class MainWindow : Window
             Commands.Global.Register("CloseAllTabs",
                 () => _ = factory.CloseDocumentsAsync(factory.GetOpenDocuments(layout)),
                 () => factory.GetOpenDocuments(layout).Count > 0);
+            Commands.Global.Register("RestoreClosedTab", () => _ = RestoreClosedTabAsync(),
+                () => closedTabs.Count > 0 && !restoringClosedTab);
             Commands.Global.RegisterParameterized("CloseAllButPinned",
                 parameter =>
                 {
@@ -1049,9 +1057,10 @@ public sealed class MainWindow : Window
         }
 
         QueryDocument OpenQuery(IQuerySession? session, IStorageFile? file = null, DecodedTextFile? decoded = null,
-            string? initialText = null, LineEndingStyle? normalizeLineEndings = null)
+            string? initialText = null, LineEndingStyle? normalizeLineEndings = null, int? restoredNumber = null,
+            string? restoredName = null)
         {
-            var number = file == null ? ++queryNumber : 0;
+            var number = file == null ? restoredNumber ?? ++queryNumber : 0;
             var view = new QueryDocumentView(language, optionsSettings);
             var editor = view.Editor;
             view.ResultsPane.JsonInTextAsLink = optionsSettings.Get(SettingsStore.DisplayJsonAsHyperlink);
@@ -1098,6 +1107,8 @@ public sealed class MainWindow : Window
             {
                 queryDoc.LoadScript(initialText);
             }
+            if (restoredName != null)
+                queryDoc.TrySetCustomName(restoredName);
             WireQueryEditor(query, editor);
             view.SecondaryEditorCreated += (_, secondary) => WireQueryEditor(query, secondary);
             editor.Loaded += FocusEditor;
@@ -1137,9 +1148,9 @@ public sealed class MainWindow : Window
         }
 
         // RS-001 §5 Hyperlink cell: the complete value in a new document tab.
-        void OpenValueViewer(CellLinkRequest request)
+        void OpenValueViewer(CellLinkRequest request, int? restoredNumber = null)
         {
-            var number = ++viewerNumber;
+            var number = restoredNumber ?? ++viewerNumber;
             var tab = new Document
             {
                 Id = FormattableString.Invariant($"value-{number}"),
@@ -1147,6 +1158,7 @@ public sealed class MainWindow : Window
             };
             var viewer = new ValueViewer(this, language, tab, request.Kind, request.Value);
             tab.Content = viewer;
+            tab.SetValue(CaptureTabReopenProperty, () => () => ReopenSynchronousTab(() => OpenValueViewer(request, number)));
             var commands = new CommandScope();
             tab.SetValue(CommandScopeProperty, commands);
             viewer.RegisterCommands(commands, Commands.Refresh);
@@ -1190,6 +1202,7 @@ public sealed class MainWindow : Window
                 Id = "options",
                 Content = optionsView
             };
+            tab.SetValue(CaptureTabReopenProperty, () => () => ReopenSynchronousTab(OpenOptions));
             factory.BindTitle(tab, "OptionsTabTitle");
             InsertNewDocument(tab);
         }
@@ -1212,6 +1225,7 @@ public sealed class MainWindow : Window
                 Id = "settings-json",
                 Title = Path.GetFileName(optionsSettings.FilePath)
             };
+            tab.SetValue(CaptureTabReopenProperty, () => () => ReopenSynchronousTab(OpenSettingsJson));
             var jsonEditor = new SettingsJsonEditor(this, language, tab, optionsSettings);
             jsonEditor.PropertyChanged += (_, args) =>
             {
@@ -1391,6 +1405,12 @@ public sealed class MainWindow : Window
                 })
                 return;
 
+            await OpenExistingTableDesignerForAsync(serverRoot, connection, databaseName, schemaName, tableName);
+        }
+
+        async Task OpenExistingTableDesignerForAsync(ObjectExplorerNode serverRoot, IObjectExplorerConnection connection,
+            string databaseName, string schemaName, string tableName)
+        {
             var name = ObjectExplorerTablesAndViews.FormatSchemaQualifiedName(schemaName, tableName);
             var serverName = !string.IsNullOrWhiteSpace(connection.Facts.Server)
                 ? connection.Facts.Server : serverRoot.BaseText;
@@ -1482,6 +1502,7 @@ public sealed class MainWindow : Window
                 openSession: (database, token) => OpenDesignerSession(serverRoot, connection, database, token),
                 onTableCreated: created => RefreshTablesFolder(serverRoot, created.DatabaseName));
             designerDoc.Initialize(commands, Commands.Refresh);
+            designer.SetValue(CaptureTabReopenProperty, () => CaptureDesignerReopen(serverRoot, model));
             view.Loaded += FocusFirstCell;
             designer.SetValue(CommandScopeProperty, commands);
             return view;
@@ -1497,6 +1518,24 @@ public sealed class MainWindow : Window
         void ShowTableDesignerTab(Document designer)
         {
             InsertNewDocument(designer);
+        }
+
+        Func<Task> CaptureDesignerReopen(ObjectExplorerNode serverRoot, TableDesignerModel model)
+        {
+            var serverName = model.ServerName;
+            var databaseName = model.DatabaseName;
+            var schemaName = model.SchemaName;
+            var tableName = model.TableName;
+            var isNewTable = model.IsNewTable;
+            return async () =>
+            {
+                if (serverRoot.Connection is not { } connection)
+                    await ShowRestoreDisconnectedAsync(serverName);
+                else if (isNewTable)
+                    OpenTableDesigner(serverRoot, connection, new TableDesignerModel(serverName, databaseName, tableName, schemaName));
+                else
+                    await OpenExistingTableDesignerForAsync(serverRoot, connection, databaseName, schemaName, tableName);
+            };
         }
 
         // DLG-008 §7 New table 4: the Tables folder of the database refreshes after a new table is saved.
@@ -1812,8 +1851,46 @@ public sealed class MainWindow : Window
             }
         }
 
+        async Task RestoreClosedTabAsync()
+        {
+            if (restoringClosedTab || GetTargetDocumentDock() == null || !closedTabs.TryPop(out var reopen))
+                return;
+            restoringClosedTab = true;
+            Commands.Refresh();
+            try
+            {
+                await reopen();
+            }
+            finally
+            {
+                restoringClosedTab = false;
+                Commands.Refresh();
+            }
+        }
+
+        async Task RestoreClosedEditorAsync(ClosedEditorTab closed)
+        {
+            if (closed.File is { } file)
+                await OpenStorageFilesAsync([file], OpenConnectionMode.Disconnected, openAsQuery: closed.IsQuery);
+            else if (closed.IsQuery)
+                OpenQuery(null, initialText: closed.InitialText, restoredNumber: closed.Number,
+                    restoredName: closed.CustomName);
+            else
+                OpenTextFile(restoredNumber: closed.Number);
+        }
+
+        static Task ReopenSynchronousTab(Action open)
+        {
+            open();
+            return Task.CompletedTask;
+        }
+
+        Task ShowRestoreDisconnectedAsync(string serverName) =>
+            new ErrorDialog(language["RestoreClosedTab"], language.Format("RestoreTabDisconnected", serverName), [])
+                .ShowDialog(this);
+
         async Task OpenStorageFilesAsync(IReadOnlyList<IStorageFile> files, OpenConnectionMode mode,
-            Func<Task<IQuerySession?>>? connect = null, Func<Task>? onMissing = null)
+            Func<Task<IQuerySession?>>? connect = null, Func<Task>? onMissing = null, bool? openAsQuery = null)
         {
             if (documents == null)
                 return;
@@ -1862,7 +1939,7 @@ public sealed class MainWindow : Window
                 var normalizeLineEndings = await DocumentSaveGuard.AskNormalizeLineEndingsAsync(this, language,
                     DocumentFileOptions.FromSettings(optionsSettings), decoded.Format, localPath ?? file.Name);
 
-                if (Path.GetExtension(file.Name).Equals(".sql", StringComparison.OrdinalIgnoreCase))
+                if (openAsQuery ?? Path.GetExtension(file.Name).Equals(".sql", StringComparison.OrdinalIgnoreCase))
                 {
                     var session = connect != null ? await connect() : await ResolveOpenSqlConnectionAsync(mode);
                     OpenQuery(session, file, decoded, normalizeLineEndings: normalizeLineEndings);
@@ -1920,12 +1997,12 @@ public sealed class MainWindow : Window
         }
 
         void OpenTextFile(IStorageFile? file = null, DecodedTextFile? decoded = null,
-            LineEndingStyle? normalizeLineEndings = null)
+            LineEndingStyle? normalizeLineEndings = null, int? restoredNumber = null)
         {
             if (documents == null)
                 return;
 
-            var number = file == null ? ++textFileNumber : 0;
+            var number = file == null ? restoredNumber ?? ++textFileNumber : 0;
             var editor = new SqlEditor(language, settings ?? app?.Settings) { SyntaxHighlighting = null };
             editor.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "TextEditorName"));
             var tab = new Document
@@ -2929,14 +3006,19 @@ public sealed class MainWindow : Window
                 lastOptionsCategoryId = closedOptions.SelectedCategoryId;
             if (e.Dockable is Document closedDoc)
             {
+                var closed = closedDoc.GetValue(QueryDocument.StateProperty)?.CaptureClosedTab()
+                    ?? closedDoc.GetValue(PlainTextDocument.StateProperty)?.CaptureClosedTab();
+                if (closed != null)
+                    closedTabs.Push(() => RestoreClosedEditorAsync(closed));
+                else if (closedDoc.GetValue(CaptureTabReopenProperty)?.Invoke() is { } reopen)
+                    closedTabs.Push(reopen);
                 GetDocumentEditor(closedDoc)?.IncrementalSearch.Detach();
                 var closedKey = GetBookmarkDocumentKey(closedDoc);
                 var closedFilePath = closedDoc.GetValue(QueryDocument.StateProperty)?.FilePath
                     ?? closedDoc.GetValue(PlainTextDocument.StateProperty)?.FilePath;
                 if (!string.IsNullOrEmpty(closedKey) && string.IsNullOrWhiteSpace(closedFilePath))
                     NavigationHistory.RemoveDocument(closedKey);
-                else
-                    Commands.Refresh();
+                Commands.Refresh();
                 menuBar.SyncWindowDocuments();
             }
         };
@@ -3636,6 +3718,11 @@ public sealed class MainWindow : Window
                 ErrorLogViewer.GetArchiveNumber(node) is not { } archiveNumber)
                 return;
 
+            await ViewErrorLogAsync(serverRoot, session, archiveNumber, node.Text);
+        }
+
+        async Task ViewErrorLogAsync(ObjectExplorerNode serverRoot, IServerSession session, int archiveNumber, string logName)
+        {
             if (factory.GetOpenDocuments(layout).FirstOrDefault(doc =>
                     doc.Content is ErrorLogView open && open.ServerRoot == serverRoot &&
                     open.ArchiveNumber == archiveNumber) is { } existing)
@@ -3650,9 +3737,12 @@ public sealed class MainWindow : Window
             var tab = new Document
             {
                 Id = FormattableString.Invariant($"error-log-{++errorLogNumber}"),
-                Title = language.Format("ErrorLogTabTitle", serverName, node.Text),
+                Title = language.Format("ErrorLogTabTitle", serverName, logName),
                 Content = view
             };
+            tab.SetValue(CaptureTabReopenProperty, () => () => serverRoot.Connection is IServerSession current
+                ? ViewErrorLogAsync(serverRoot, current, archiveNumber, logName)
+                : ShowRestoreDisconnectedAsync(serverName));
 
             using var loading = new CancellationTokenSource();
             factory.DockableClosed += OnTabClosed;

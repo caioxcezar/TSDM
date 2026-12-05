@@ -84,7 +84,7 @@ The item matching the current state is disabled. Access keys are underlined in t
 | 4 | Close Other Tabs | | disabled with one tab |
 | 5 | Close Tabs to the Right | | disabled when the tab is the last one |
 | 6 | Close All Tabs | | |
-| 7 | Restore Closed Tab | Ctrl+K, Ctrl+Z | disabled until a tab was closed |
+| 7 | Restore Closed Tab | Ctrl+K, Ctrl+Z | enabled when a closed document tab can be reopened |
 | --- | | | |
 | 8 | Move To New Window | | floats the document |
 | 9 | Duplicate ▸ | | `could`: opens a second view of the document |
@@ -136,6 +136,11 @@ menu when the well has at least two tabs (`could`), as in earlier versions.
    (215 px by default); the tooltip always shows the full title. Observed: `SQLQuery1.s...MUser (56))`,
    `DESKTOP-9O...o.Customer` (SHELL-QE-OPEN, T-DESIGNER). While a query runs the right part
    is replaced by `Executing...` (`SQLQuery1.s...Executing...*`, G-Q3-EXECUTING).
+7. Restore Closed Tab reopens documents in reverse order of closing within the current TSDM
+   window. Saved files are read from storage. Untitled editors reopen with their previous
+   names and any original generated script. Discarded edits stay discarded. A restored query
+   opens disconnected with an empty results pane. Error log tabs and Table Designer tabs reopen
+   through the current Object Explorer connection to their server.
 
 ### Full screen
 1. View ▸ Full Screen and Shift+Alt+Enter toggle full screen for the window that hosts the
@@ -163,6 +168,7 @@ A corrupt layout file is renamed to `window-layout.json.bad` and defaults are us
 | Action | Shortcut |
 | --- | --- |
 | Close document | Ctrl+F4, Ctrl+W (tab focus; see SH-007 §7 rule 5) |
+| Restore Closed Tab | Ctrl+K, Ctrl+Z |
 | Close/hide current tool window | Shift+Esc |
 | Next / previous document | Ctrl+F6 / Ctrl+Shift+F6 |
 | Navigator (documents) | Ctrl+Tab / Ctrl+Shift+Tab |

@@ -301,7 +301,7 @@ TSDM keeps:
 ### Window (`&Window`) — M-WINDOW-NC, M-WINDOW-QE
 | # | Item | Shortcut | Enabled when | Behavior |
 | --- | --- | --- | --- | --- |
-| 1 | Next Pane | F6 | QE with a results pane | Moves focus editor → results tabs. |
+| 1 | Next Pane | F6 | QE with visible results or a split editor | Cycles focus through the editor pane(s) and visible results. |
 | 2 | Previous Pane | Shift+F6 | same | Reverse. |
 | 3 | Show Results Pane | Ctrl+R | QE | Toggles the results pane (QE-006). |
 | --- | | | | |
@@ -321,7 +321,7 @@ TSDM keeps:
 | --- | | | | |
 | 14 | Auto Hide All | | any docked tool window | SH-006. |
 | 15 | Close All Tabs | | any document | Save prompt, then closes all. |
-| 16 | Restore Closed Tab | Ctrl+K, Ctrl+Z | a tab was closed this session | Reopens the last closed document. |
+| 16 | Restore Closed Tab | Ctrl+K, Ctrl+Z | a document tab was closed this session | Reopens the last closed document tab (SH-006). |
 | --- | | | | |
 | 17 | Reset Current Object Explorer Details View | | OED active | Restores OE-008 default columns. |
 | --- | | | | |

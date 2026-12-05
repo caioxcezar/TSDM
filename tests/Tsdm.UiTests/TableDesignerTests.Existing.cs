@@ -45,6 +45,32 @@ public partial class TableDesignerTests
     }
 
     [AvaloniaFact]
+    public async Task SH006_RestoreClosedTableDesignerReloadsItsTable()
+    {
+        var connection = new TableDesignerFakeConnection();
+        var session = new ExistingDesignerSession();
+        var window = CreateWindow(connection);
+        window.Show();
+        try
+        {
+            var (tab, view) = await OpenExistingDesignerAsync(window, connection, session);
+            window.Commands["CloseDocument"].Execute(null);
+            window.Explorer.SelectedNode = null;
+            window.Commands["RestoreClosedTab"].Execute(null);
+
+            var dock = GetDocumentDock(window);
+            await WaitUntilAsync(window, () => dock.ActiveDockable is Document current
+                && current.GetValue(TableDesignerDocument.StateProperty) != null);
+            var restored = Assert.IsType<Document>(dock.ActiveDockable);
+            var restoredView = Assert.IsType<TableDesignerDocument>(restored.GetValue(TableDesignerDocument.StateProperty)).View;
+            Assert.NotSame(view, restoredView);
+            Assert.Equal(tab.Title, restored.Title);
+            Assert.Equal("CustomerId", GetColumnNameBox(restoredView, 0).Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task DLG008_8_DesignLoadsColumnsAndCtrlSAppendsWithOneAlterTable()
     {
         var connection = new TableDesignerFakeConnection();

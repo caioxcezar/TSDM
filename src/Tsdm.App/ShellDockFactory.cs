@@ -543,8 +543,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     internal bool CanInvokeDocumentCommand(string commandName, Document document) =>
         _commands[commandName].CanExecute(document);
 
-    internal string FormatLocalized(string key, params object[] args) =>
-        _language.Format(key, args);
+    internal Localizer Language => _language;
 
     internal static bool IsDocumentPinned(IDockable? dockable) =>
         dockable is Document doc && doc is not ITool && MainWindow.GetIsDocumentPinned(doc);

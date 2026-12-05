@@ -7,9 +7,12 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Dock.Model.Avalonia.Controls;
 using Tsdm.Core;
 using Tsdm.Data;
@@ -114,6 +117,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     internal TextFileFormat FileFormat => _format;
     internal bool HasFile => _file != null;
     internal string? FilePath => _filePath;
+    internal ClosedEditorTab CaptureClosedTab() => new(_file, IsQuery: true, _number, _customName,
+        InitialText: _file == null ? _savedText : null);
     internal bool HasExternalFileChange => !IsClosed && !IsSaving && _fileWatcher.HasExternalChange();
     internal string ExternalFileDisplayPath => _filePath ?? FileName;
 
@@ -334,7 +339,12 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 () => !IsExecuting && !_preparing && !IsClosed &&
                       !string.IsNullOrWhiteSpace(_queryShortcuts.GetValueOrDefault(commandName)));
         }
-        commands.Register("ShowResultsPane", () => view.ResultsVisible = !view.ResultsVisible, () => _hasRun);
+        var resultsLastFocused = false;
+        view.AddHandler(InputElement.GotFocusEvent, (_, args) =>
+            resultsLastFocused = args.Source is Visual source &&
+                source.FindAncestorOfType<ResultsPane>(includeSelf: true) == _pane,
+            RoutingStrategies.Bubble, handledEventsToo: true);
+        commands.Register("ShowResultsPane", ToggleResultsPane, () => !IsClosed);
         commands.Register("SplitTab", () => view.ToggleSplit(), () => !IsClosed);
         commands.Register("NextPane", () => CyclePane(1), CanCyclePane);
         commands.Register("PreviousPane", () => CyclePane(-1), CanCyclePane);
@@ -362,7 +372,16 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         void RegisterDestination(string name, ResultDestination destination) =>
             commands.Register(name, () => Destination = destination, () => !IsExecuting && !_preparing && !IsClosed);
 
-        bool CanCyclePane() => view.IsSplit || view.ResultsVisible;
+        void ToggleResultsPane()
+        {
+            var show = !view.ResultsVisible;
+            if (!show && (_pane.IsKeyboardFocusWithin || resultsLastFocused))
+                ActiveEditor.TextArea.Focus();
+            view.ResultsVisible = show;
+            _refreshCommands();
+        }
+
+        bool CanCyclePane() => !IsClosed && (view.IsSplit || _hasRun && view.ResultsVisible);
 
         void CyclePane(int delta)
         {
@@ -379,9 +398,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 panes.Add(() => secondary.TextArea.Focus());
             }
 
-            if (view.ResultsVisible)
+            if (_hasRun && view.ResultsVisible)
             {
-                if (_pane.IsKeyboardFocusWithin)
+                if (_pane.IsKeyboardFocusWithin || current < 0 && resultsLastFocused)
                     current = panes.Count;
                 panes.Add(() => _pane.FocusActiveTabContent());
             }
