@@ -118,6 +118,17 @@ Error in Messages (`A transport-level error has occurred…` from the driver), s
 success, runs † (session state such as temp tables is gone; a message line
 `Connection was re-established.` † notes this).
 
+- This applies whenever a run leaves the session unusable: a transport failure, a
+  connection-terminating error, or a session that fails the reuse check after cancel or time-out.
+- The reconnect restores the database the lost session last reported and reapplies the editor's
+  Query Options (QE-008) before the run. The status bar shows the new session's SPID. The
+  `Connection was re-established.` line is the first line of the cleared Messages output.
+- If reconnecting or restoring the database fails, Execute falls back to Execute flow 1: DLG-001
+  opens pre-filled with the last parameters †. The query never runs silently in another database.
+- Parse stays disabled until the editor is connected again.
+- Disconnect All and Disconnect after the query executes (QE-008) forget the lost connection,
+  so the next Execute shows DLG-001. Connecting through DLG-001 replaces it.
+
 ### Transactions
 TSDM never wraps user batches in a transaction. Implicit transactions follow the QE-008 option.
 The open-transaction check happens on close (QE-001).
