@@ -132,9 +132,15 @@ success, runs † (session state such as temp tables is gone; a message line
   the error in Messages.
 - A run that finds its session's connection closed treats the session as lost, so the next
   Execute reconnects instead of reusing it.
-- The reconnect happens before the Save Results chooser (Execute flow 2). Canceling the chooser
-  keeps the new session and runs nothing. The `Connection was re-established.` line is then
-  written by the next run that sends SQL on that session.
+- With Results to File, the Save Results chooser (Execute flow 2) opens before the silent
+  reconnect. Canceling it runs nothing and leaves the editor disconnected, with the status bar
+  and previous results unchanged (RS-003 §7); the next Execute tries again. The chosen file is
+  opened only after the editor is connected, so a failed reconnect followed by a canceled
+  DLG-001 leaves it untouched.
+- The last database is the one the session reported while its connection was open. A closed
+  connection reports its initial catalog instead, so TSDM ignores it.
+- If restoring Query Options hides a drop (for example, with "Suppress error messages from
+  unsupported settings" on), the closed connection still fails the reconnect.
 - The silent attempt never prompts. Entra MFA uses only cached sign-in; when sign-in needs a
   browser or device code, Execute falls back to DLG-001 instead.
 - Parse stays disabled until the editor is connected again.

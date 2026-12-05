@@ -507,15 +507,25 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         if (IsExecuting || _preparing || IsClosed)
             return;
+        var destination = parseOnly ? ResultDestination.Grid : Destination;
+        IStorageFile? reportFile = null;
         if (Session == null && !parseOnly && _reconnectSource != null)
+        {
+            // A pending silent reconnect waits for the Save Results chooser, so canceling it leaves
+            // the editor, its status bar and the previous results unchanged (RS-003 §7, QE-003 §7).
+            if (destination == ResultDestination.File && (reportFile = await PickReportFileAsync()) == null)
+                return;
+            if (IsClosed)
+                return;
             await ReconnectAsync();
+        }
         if (IsClosed)
             return;
         if (Session == null && (parseOnly || !await ConnectAsync()))
             return;
-        var destination = parseOnly ? ResultDestination.Grid : Destination;
         StreamWriter? report = null;
-        if (destination == ResultDestination.File && (report = await OpenReportAsync()) == null)
+        if (destination == ResultDestination.File &&
+            ((reportFile ??= await PickReportFileAsync()) == null || (report = await OpenReportAsync(reportFile)) == null))
             return;
         if (IsClosed)
         {
@@ -847,7 +857,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             {
                 // Still connected: keep the options pending so the run retries and reports them.
             }
-            if (IsClosed)
+            // Suppressed option errors can hide a drop, so check the connection itself.
+            if (IsClosed || !reopened.IsOpen)
             {
                 await DisposeSessionQuietlyAsync(reopened);
                 return false;
@@ -1320,14 +1331,14 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
     /// <summary>Shows the Save Results chooser and opens the chosen file (RS-003 §4, §7).
     /// Returns null when the user cancels or the file cannot be opened.</summary>
-    private async Task<StreamWriter?> OpenReportAsync()
+    private async Task<IStorageFile?> PickReportFileAsync()
     {
         _preparing = true;
         _refreshCommands();
         try
         {
             using var startFolder = await GetResultsFolderAsync();
-            var file = await PickFile(new FilePickerSaveOptions
+            return await PickFile(new FilePickerSaveOptions
             {
                 Title = language["SaveResultsTitle"],
                 SuggestedFileName = language.Format("ResultsFileName", _number),
@@ -1339,18 +1350,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                     new FilePickerFileType(language["AllFiles"]) { Patterns = ["*"] }
                 ]
             });
-            if (file == null)
-                return null;
-            var stream = await OpenReportStream(file);
-            if (stream.CanSeek)
-                stream.SetLength(0);
-            // RS-003 §7 Results to File 4 †: UTF-8 with signature, LF line ends.
-            return new StreamWriter(stream, new UTF8Encoding(true));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            await new ErrorDialog(language["ResultsFile"], language["ResultsFileFailed"],
-                [new OperationError(ex.Message)]).ShowDialog(owner);
+            await ShowReportFileErrorAsync(ex);
             return null;
         }
         finally
@@ -1359,6 +1362,34 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             _refreshCommands();
         }
     }
+
+    private async Task<StreamWriter?> OpenReportAsync(IStorageFile file)
+    {
+        _preparing = true;
+        _refreshCommands();
+        try
+        {
+            var stream = await OpenReportStream(file);
+            if (stream.CanSeek)
+                stream.SetLength(0);
+            // RS-003 §7 Results to File 4 †: UTF-8 with signature, LF line ends.
+            return new StreamWriter(stream, new UTF8Encoding(true));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await ShowReportFileErrorAsync(ex);
+            return null;
+        }
+        finally
+        {
+            _preparing = false;
+            _refreshCommands();
+        }
+    }
+
+    private Task ShowReportFileErrorAsync(Exception error) =>
+        new ErrorDialog(language["ResultsFile"], language["ResultsFileFailed"],
+            [new OperationError(error.Message)]).ShowDialog(owner);
 
     private async Task<IStorageFolder?> GetResultsFolderAsync(string? lastFolder = null)
     {
@@ -1425,7 +1456,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 if (end.Success && !_batchHasOutput)
                     Message(language["CommandsCompletedMessage"]);
                 _batchHasOutput = false;
-                SyncDatabaseFromSession(Session?.Database);
+                // A lost connection is already closed here and reports its initial catalog, not the
+                // database it last used; keep the last live value so a reconnect restores it (QE-003 §7).
+                if (Session is { IsOpen: true } open)
+                    SyncDatabaseFromSession(open.Database);
                 break;
             case BatchEvent.LoopStart:
                 Message(language["ExecutionLoopStartMessage"]);
