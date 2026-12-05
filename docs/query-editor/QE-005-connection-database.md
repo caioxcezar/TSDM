@@ -82,6 +82,12 @@ Execute opens DLG-001.
 If Object Explorer has no node for the editor's server+login, connect one (no dialog, same
 parameters; password prompt only if not available). Then expand Databases and select the
 editor's current database node; focus moves to Object Explorer.
+- The new Object Explorer node reuses the editor's in-memory credentials, so no dialog appears.
+  DLG-001 opens pre-filled with the editor's parameters only when they cannot be reused.
+- System databases and snapshots are found under System Databases and Database Snapshots. Only
+  the group that holds the database is expanded †.
+- If an already loaded tree lacks the database (created later), Databases is refreshed once.
+  If it is still missing, the Databases folder is selected †.
 
 ### Connection loss
 Detected on the next round trip. Status `Disconnected.`; QE-003 describes reconnect on Execute.

@@ -732,11 +732,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
         if (ReuseExistingServerConnection)
         {
-            var existing = Roots.FirstOrDefault(root =>
-                root.Connection is { } current &&
-                string.Equals(current.Facts.Server, connection.Facts.Server, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(current.Facts.Login, connection.Facts.Login, StringComparison.OrdinalIgnoreCase));
-            if (existing != null)
+            if (FindServerRoot(connection.Facts.Server, connection.Facts.Login) is { } existing)
             {
                 existing.IsExpanded = true;
                 SelectedNode = existing;
@@ -924,6 +920,114 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             if (match != null)
                 SelectedNode = match;
         });
+    }
+
+    /// <summary>Returns the connected server root for <paramref name="server"/> + <paramref name="login"/>
+    /// (case-insensitive), or null when Object Explorer has none (QE-005 §7 Open Server in Object Explorer).</summary>
+    public ObjectExplorerNode? FindServerRoot(string server, string login) =>
+        Roots.FirstOrDefault(root =>
+            root.Connection is { } current &&
+            string.Equals(current.Facts.Server, server, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(current.Facts.Login, login, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Expands <paramref name="serverRoot"/> and its Databases folder, then selects the node for
+    /// <paramref name="databaseName"/> (QE-005 §7 Open Server in Object Explorer). User databases are
+    /// searched first, then System Databases and Database Snapshots; only the group that holds the
+    /// database is expanded. When the name is missing from an already loaded tree, the Databases folder
+    /// is refreshed once. Falls back to selecting the Databases folder. Returns the selected node.</summary>
+    public async Task<ObjectExplorerNode?> SelectDatabaseAsync(ObjectExplorerNode serverRoot, string? databaseName)
+    {
+        ArgumentNullException.ThrowIfNull(serverRoot);
+        if (!Contains(serverRoot))
+            return null;
+
+        serverRoot.SetExpandedSilently(true);
+        var databasesFolder = serverRoot.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+        if (databasesFolder == null)
+        {
+            SelectedNode = serverRoot;
+            return serverRoot;
+        }
+
+        databasesFolder.SetExpandedSilently(true);
+        var wasLoaded = databasesFolder.HasCompletedLoad;
+        await EnsureLoadedAsync(databasesFolder);
+        if (string.IsNullOrEmpty(databaseName))
+        {
+            SelectedNode = databasesFolder;
+            return databasesFolder;
+        }
+
+        var match = await FindDatabaseNodeAsync(databasesFolder, databaseName);
+        if (match == null && wasLoaded && Contains(databasesFolder))
+        {
+            await RefreshNodeAsync(databasesFolder);
+            match = await FindDatabaseNodeAsync(databasesFolder, databaseName);
+        }
+
+        if (match == null || !Contains(match))
+        {
+            SelectedNode = Contains(databasesFolder) ? databasesFolder : serverRoot;
+            return SelectedNode;
+        }
+
+        for (var parent = match.Parent; parent != null && parent != databasesFolder; parent = parent.Parent)
+            parent.SetExpandedSilently(true);
+        SelectedNode = match;
+        return match;
+    }
+
+    private async Task<ObjectExplorerNode?> FindDatabaseNodeAsync(ObjectExplorerNode databasesFolder, string databaseName)
+    {
+        if (FindDatabaseChild(databasesFolder, databaseName) is { } userDatabase)
+            return userDatabase;
+
+        foreach (var kind in DatabaseGroupFolders)
+        {
+            if (databasesFolder.Children.FirstOrDefault(child => child.FolderKind == kind) is not { } group)
+                continue;
+            await EnsureLoadedAsync(group);
+            if (FindDatabaseChild(group, databaseName) is { } found)
+                return found;
+        }
+        return null;
+    }
+
+    private static readonly ObjectExplorerFolderKind[] DatabaseGroupFolders =
+        [ObjectExplorerFolderKind.SystemDatabases, ObjectExplorerFolderKind.DatabaseSnapshots];
+
+    private static ObjectExplorerNode? FindDatabaseChild(ObjectExplorerNode folder, string databaseName) =>
+        folder.Children.FirstOrDefault(child =>
+            child.FolderKind == ObjectExplorerFolderKind.Database &&
+            string.Equals(child.DatabaseName, databaseName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Loads a lazy folder once, or waits for its in-flight load to finish.</summary>
+    private async Task EnsureLoadedAsync(ObjectExplorerNode node)
+    {
+        if (node.NeedsLoadOnExpand)
+        {
+            await StartFolderLoadAsync(node, isRefresh: false, restore: null);
+            return;
+        }
+        if (!node.IsLoading)
+            return;
+
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(ObjectExplorerNode.IsLoading) && !node.IsLoading)
+                finished.TrySetResult();
+        }
+        node.PropertyChanged += OnChanged;
+        try
+        {
+            if (node.IsLoading)
+                await finished.Task;
+        }
+        finally
+        {
+            node.PropertyChanged -= OnChanged;
+        }
     }
 
     /// <summary>Applies a session-only filter to a filterable folder and reloads it from the server

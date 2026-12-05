@@ -186,12 +186,7 @@ public class QueryEditorContextMenuTests
             Assert.True(Find(connection, "DisconnectAllQueries").Command!.CanExecute(null));
             Assert.True(Find(connection, "ChangeConnection").Command!.CanExecute(null));
 
-            var openInExplorerAllowed = false;
-            var docScope = queryTab.GetValue(MainWindow.CommandScopeProperty)!;
-            docScope.Register("OpenServerInExplorer", () => { }, () => openInExplorerAllowed);
-            Assert.False(Find(contextMenu, "OpenServerInExplorer").Command!.CanExecute(null));
-            openInExplorerAllowed = true;
-            window.Commands.Refresh();
+            // QE-005 §5: Open Server in Object Explorer is enabled while the editor is connected.
             Assert.True(Find(contextMenu, "OpenServerInExplorer").Command!.CanExecute(null));
 
             // Execute disables while running and re-enables on completion.
