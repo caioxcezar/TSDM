@@ -1008,6 +1008,11 @@ public sealed class MainWindow : Window
             }
             menuBar.ActiveDestination = () =>
                 GetActiveDocument()?.GetValue(QueryDocument.StateProperty)?.Destination;
+            menuBar.ActiveFormatState = command =>
+                GetActiveDocument() is Document formatDoc
+                && (formatDoc.GetValue(QueryDocument.StateProperty)?.IsFormatChecked(command)
+                    ?? formatDoc.GetValue(PlainTextDocument.StateProperty)?.IsFormatChecked(command)
+                    ?? false);
             menuBar.ActivePrimaryKeyRemoves = () =>
                 GetActiveDocument()?.GetValue(TableDesignerDocument.StateProperty)?.Model
                 .ActiveRowIsPrimaryKey == true;
