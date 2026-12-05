@@ -164,6 +164,52 @@ public partial class QueryDocumentTests
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task SH006_RestoreClosedFileCanRetryAfterReadFailure(bool isQuery)
+    {
+        using var paths = new TemporaryMessageSettings();
+        var path = Path.Combine(paths.Paths.Config, isQuery ? "query.sql" : "notes.txt");
+        await File.WriteAllTextAsync(path, "old contents");
+        var window = new MainWindow(settings: paths.Store);
+        window.PickOpenFiles = async _ =>
+            [Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(path))];
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            window.Commands["OpenFileDisconnected"].Execute(null);
+            await WaitUntilAsync(window, () => dock.ActiveDockable is Document);
+            var closed = Assert.IsType<Document>(dock.ActiveDockable);
+            var factory = Assert.IsType<ShellDockFactory>(dock.Factory);
+            Assert.True(await factory.CloseDocumentAsync(closed));
+            File.Delete(path);
+
+            var restore = FindWindowAction(window, "RestoreClosedTab");
+            Invoke(restore);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ErrorDialog>().Any());
+            var error = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+            Assert.Null(dock.ActiveDockable);
+            Assert.False(restore.Command!.CanExecute(null));
+            Click(Find<Button>(error, "ErrorOk"));
+            await WaitUntilAsync(window, () => restore.Command.CanExecute(null));
+            Assert.True(restore.Command.CanExecute(null));
+
+            await File.WriteAllTextAsync(path, "current contents");
+            Invoke(restore);
+            await WaitUntilAsync(window, () => dock.ActiveDockable is Document);
+            var restored = Assert.IsType<Document>(dock.ActiveDockable);
+            Assert.Equal(path, MainWindow.GetDocumentTooltip(restored));
+            var editor = isQuery
+                ? Assert.IsType<QueryDocumentView>(restored.Content).Editor
+                : Assert.IsType<SqlEditor>(restored.Content);
+            Assert.Equal("current contents", editor.Text);
+            Assert.False(restore.Command.CanExecute(null));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task CaptureWindowPaneMenu(bool dark)
     {
         var directory = Environment.GetEnvironmentVariable("TSDM_CAPTURE_S34_SCREENSHOTS");

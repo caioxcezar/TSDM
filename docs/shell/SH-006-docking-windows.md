@@ -140,7 +140,8 @@ menu when the well has at least two tabs (`could`), as in earlier versions.
    window. Saved files are read from storage. Untitled editors reopen with their previous
    names and any original generated script. Discarded edits stay discarded. A restored query
    opens disconnected with an empty results pane. Error log tabs and Table Designer tabs reopen
-   through the current Object Explorer connection to their server.
+   through the current Object Explorer connection to their server. If a tab cannot be reopened,
+   its entry stays in the close history so the user can retry.
 
 ### Full screen
 1. View ▸ Full Screen and Shift+Alt+Enter toggle full screen for the window that hosts the

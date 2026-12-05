@@ -105,7 +105,9 @@ public class ErrorLogViewerUiTests
             var reconnected = new ErrorLogServerSession();
             var reconnectedRoot = reconnect ? window.Explorer.ConnectServer(reconnected).Node : null;
             window.Explorer.SelectedNode = otherRoot;
-            window.Commands["RestoreClosedTab"].Execute(null);
+            var restore = window.Commands["RestoreClosedTab"];
+            Assert.True(restore.CanExecute(null));
+            restore.Execute(null);
             Update(window);
 
             Assert.Equal([1], session.ReadRequests);
@@ -118,7 +120,11 @@ public class ErrorLogViewerUiTests
                 Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(), text =>
                     text.Text == "Could not reopen this tab because the connection to srv01 is closed.");
                 dialog.Close();
-                return;
+                Update(window);
+                Assert.True(restore.CanExecute(null));
+                reconnectedRoot = window.Explorer.ConnectServer(reconnected).Node;
+                restore.Execute(null);
+                Update(window);
             }
 
             var restored = Assert.Single(window.GetVisualDescendants().OfType<ErrorLogView>());
@@ -126,6 +132,7 @@ public class ErrorLogViewerUiTests
             Assert.Same(reconnectedRoot, restored.ServerRoot);
             Assert.Equal(title, FindTab(window, restored).Title);
             Assert.Equal([1], reconnected.ReadRequests);
+            Assert.False(restore.CanExecute(null));
         }
         finally { window.Close(); }
     }

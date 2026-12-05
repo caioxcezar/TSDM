@@ -211,8 +211,8 @@ public sealed class MainWindow : Window
         AvaloniaProperty.RegisterAttached<MainWindow, AvaloniaObject, CommandScope?>("CommandScope");
 
     // Take the snapshot at close so it reflects successful saves and holds no editor or live session.
-    private static readonly AttachedProperty<Func<Func<Task>>?> CaptureTabReopenProperty =
-        AvaloniaProperty.RegisterAttached<MainWindow, Document, Func<Func<Task>>?>("CaptureTabReopen");
+    private static readonly AttachedProperty<Func<Func<Task<bool>>>?> CaptureTabReopenProperty =
+        AvaloniaProperty.RegisterAttached<MainWindow, Document, Func<Func<Task<bool>>>?>("CaptureTabReopen");
 
     internal static readonly AttachedProperty<string?> KeyScopeProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, AvaloniaObject, string?>("KeyScope");
@@ -538,7 +538,7 @@ public sealed class MainWindow : Window
         var textFileNumber = 0;
         var openedFileNumber = 0;
         var viewerNumber = 0;
-        var closedTabs = new Stack<Func<Task>>();
+        var closedTabs = new LinkedList<Func<Task<bool>>>();
         var restoringClosedTab = false;
         var lastFileDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "TSDM");
@@ -1408,7 +1408,7 @@ public sealed class MainWindow : Window
             await OpenExistingTableDesignerForAsync(serverRoot, connection, databaseName, schemaName, tableName);
         }
 
-        async Task OpenExistingTableDesignerForAsync(ObjectExplorerNode serverRoot, IObjectExplorerConnection connection,
+        async Task<bool> OpenExistingTableDesignerForAsync(ObjectExplorerNode serverRoot, IObjectExplorerConnection connection,
             string databaseName, string schemaName, string tableName)
         {
             var name = ObjectExplorerTablesAndViews.FormatSchemaQualifiedName(schemaName, tableName);
@@ -1431,17 +1431,18 @@ public sealed class MainWindow : Window
                     table = await session.LoadTableAsync(schemaName, tableName, loading.Token);
 
                 if (loading.IsCancellationRequested)
-                    return;
+                    return false;
                 if (table == null)
                 {
                     factory.CloseDockable(designer);
                     await new ErrorDialog(language["TableDesignerOpenTitle"], language.Format("TableDesignerTableUnavailable", name), [])
                         .ShowDialog(this);
-                    return;
+                    return false;
                 }
 
                 tabContent.Child = InitializeTableDesigner(designer, serverRoot, connection,
                     TableDesignerModel.OpenExisting(serverName, databaseName, schemaName, tableName, table));
+                return true;
             }
             catch (OperationCanceledException) when (loading.IsCancellationRequested)
             {
@@ -1460,6 +1461,7 @@ public sealed class MainWindow : Window
                 factory.DockableClosed -= OnTabClosed;
                 Closed -= OnWindowClosed;
             }
+            return false;
 
             void OnTabClosed(object? sender, DockableClosedEventArgs args)
             {
@@ -1520,7 +1522,7 @@ public sealed class MainWindow : Window
             InsertNewDocument(designer);
         }
 
-        Func<Task> CaptureDesignerReopen(ServerFacts facts, TableDesignerModel model)
+        Func<Task<bool>> CaptureDesignerReopen(ServerFacts facts, TableDesignerModel model)
         {
             var serverName = model.ServerName;
             var databaseName = model.DatabaseName;
@@ -1530,11 +1532,12 @@ public sealed class MainWindow : Window
             return async () =>
             {
                 if (Explorer.FindServerRoot(facts.Server, facts.Login) is not { Connection: { } connection } serverRoot)
-                    await ShowRestoreDisconnectedAsync(serverName);
-                else if (isNewTable)
-                    OpenTableDesigner(serverRoot, connection, new TableDesignerModel(serverName, databaseName, tableName, schemaName));
-                else
-                    await OpenExistingTableDesignerForAsync(serverRoot, connection, databaseName, schemaName, tableName);
+                    return await ShowRestoreDisconnectedAsync(serverName);
+                if (!isNewTable)
+                    return await OpenExistingTableDesignerForAsync(serverRoot, connection, databaseName, schemaName, tableName);
+
+                OpenTableDesigner(serverRoot, connection, new TableDesignerModel(serverName, databaseName, tableName, schemaName));
+                return true;
             };
         }
 
@@ -1853,13 +1856,15 @@ public sealed class MainWindow : Window
 
         async Task RestoreClosedTabAsync()
         {
-            if (restoringClosedTab || GetTargetDocumentDock() == null || !closedTabs.TryPop(out var reopen))
+            if (restoringClosedTab || GetTargetDocumentDock() == null || closedTabs.Last is not { } entry)
                 return;
             restoringClosedTab = true;
             Commands.Refresh();
             try
             {
-                await reopen();
+                // Other tabs can close while the reopen is awaiting I/O.
+                if (await entry.Value())
+                    closedTabs.Remove(entry);
             }
             finally
             {
@@ -1868,33 +1873,38 @@ public sealed class MainWindow : Window
             }
         }
 
-        async Task RestoreClosedEditorAsync(ClosedEditorTab closed)
+        async Task<bool> RestoreClosedEditorAsync(ClosedEditorTab closed)
         {
             if (closed.File is { } file)
-                await OpenStorageFilesAsync([file], OpenConnectionMode.Disconnected, openAsQuery: closed.IsQuery);
-            else if (closed.IsQuery)
+                return await OpenStorageFilesAsync([file], OpenConnectionMode.Disconnected, openAsQuery: closed.IsQuery);
+            if (closed.IsQuery)
                 OpenQuery(null, initialText: closed.InitialText, restoredNumber: closed.Number,
                     restoredName: closed.CustomName);
             else
                 OpenTextFile(restoredNumber: closed.Number);
+            return true;
         }
 
-        static Task ReopenSynchronousTab(Action open)
+        static Task<bool> ReopenSynchronousTab(Action open)
         {
             open();
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
 
-        Task ShowRestoreDisconnectedAsync(string serverName) =>
-            new ErrorDialog(language["RestoreClosedTab"], language.Format("RestoreTabDisconnected", serverName), [])
+        async Task<bool> ShowRestoreDisconnectedAsync(string serverName)
+        {
+            await new ErrorDialog(language["RestoreClosedTab"], language.Format("RestoreTabDisconnected", serverName), [])
                 .ShowDialog(this);
+            return false;
+        }
 
-        async Task OpenStorageFilesAsync(IReadOnlyList<IStorageFile> files, OpenConnectionMode mode,
+        async Task<bool> OpenStorageFilesAsync(IReadOnlyList<IStorageFile> files, OpenConnectionMode mode,
             Func<Task<IQuerySession?>>? connect = null, Func<Task>? onMissing = null, bool? openAsQuery = null)
         {
             if (documents == null)
-                return;
+                return false;
 
+            var openedAny = false;
             foreach (var file in files)
             {
                 var localPath = file.TryGetLocalPath();
@@ -1909,6 +1919,7 @@ public sealed class MainWindow : Window
                     ActivateDocumentWindow(existing);
                     if (!string.IsNullOrWhiteSpace(localPath))
                         UpdateRecentFiles(localPath);
+                    openedAny = true;
                     continue;
                 }
 
@@ -1950,7 +1961,9 @@ public sealed class MainWindow : Window
                 }
                 if (!string.IsNullOrWhiteSpace(localPath))
                     UpdateRecentFiles(localPath);
+                openedAny = true;
             }
+            return openedAny;
         }
 
         async Task<IQuerySession?> ResolveOpenSqlConnectionAsync(OpenConnectionMode mode)
@@ -3009,9 +3022,9 @@ public sealed class MainWindow : Window
                 var closed = closedDoc.GetValue(QueryDocument.StateProperty)?.CaptureClosedTab()
                     ?? closedDoc.GetValue(PlainTextDocument.StateProperty)?.CaptureClosedTab();
                 if (closed != null)
-                    closedTabs.Push(() => RestoreClosedEditorAsync(closed));
+                    closedTabs.AddLast(() => RestoreClosedEditorAsync(closed));
                 else if (closedDoc.GetValue(CaptureTabReopenProperty)?.Invoke() is { } reopen)
-                    closedTabs.Push(reopen);
+                    closedTabs.AddLast(reopen);
                 GetDocumentEditor(closedDoc)?.IncrementalSearch.Detach();
                 var closedKey = GetBookmarkDocumentKey(closedDoc);
                 var closedFilePath = closedDoc.GetValue(QueryDocument.StateProperty)?.FilePath
@@ -3777,10 +3790,16 @@ public sealed class MainWindow : Window
             void OnWindowClosed(object? sender, EventArgs args) => loading.Cancel();
         }
 
-        Func<Task> CaptureErrorLogReopen(ServerFacts facts, string serverName, int archiveNumber, string logName) =>
-            () => Explorer.FindServerRoot(facts.Server, facts.Login) is { Connection: IServerSession session } serverRoot
-                ? ViewErrorLogAsync(serverRoot, session, archiveNumber, logName)
-                : ShowRestoreDisconnectedAsync(serverName);
+        Func<Task<bool>> CaptureErrorLogReopen(ServerFacts facts, string serverName, int archiveNumber, string logName) =>
+            async () =>
+            {
+                if (Explorer.FindServerRoot(facts.Server, facts.Login) is not { Connection: IServerSession session } serverRoot)
+                    return await ShowRestoreDisconnectedAsync(serverName);
+
+                // The tab opens immediately and displays any read error in its view.
+                await ViewErrorLogAsync(serverRoot, session, archiveNumber, logName);
+                return true;
+            };
 
         bool CanModifySelectedObject() =>
             Explorer.SelectedNode is { } node && ObjectExplorerContextMenuBuilder.CanModifyViaAlterScript(node);

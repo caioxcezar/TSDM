@@ -74,7 +74,9 @@ public partial class TableDesignerTests
                 requestedRoots.Add(root);
                 return Task.FromResult<ITableDesignerSession>(reconnectedSession);
             };
-            window.Commands["RestoreClosedTab"].Execute(null);
+            var restore = window.Commands["RestoreClosedTab"];
+            Assert.True(restore.CanExecute(null));
+            restore.Execute(null);
 
             var dock = GetDocumentDock(window);
             if (!reconnect)
@@ -87,7 +89,9 @@ public partial class TableDesignerTests
                 Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(), text =>
                     text.Text == "Could not reopen this tab because the connection to srv01 is closed.");
                 dialog.Close();
-                return;
+                await WaitUntilAsync(window, () => restore.CanExecute(null));
+                reconnectedRoot = window.Explorer.ConnectServer(new TableDesignerFakeConnection()).Node;
+                restore.Execute(null);
             }
 
             Assert.Same(reconnectedRoot, Assert.Single(requestedRoots));
@@ -99,6 +103,7 @@ public partial class TableDesignerTests
             Assert.NotSame(view, restoredView);
             Assert.Equal(tab.Title, restored.Title);
             Assert.Equal("CustomerId", GetColumnNameBox(restoredView, 0).Text);
+            Assert.False(restore.CanExecute(null));
         }
         finally { window.Close(); }
     }
