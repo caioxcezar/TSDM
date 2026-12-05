@@ -534,11 +534,38 @@ public class QuerySessionTests
                     waiting.TrySetResult();
             }, ct);
         await waiting.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
-        await controller.ExecuteAsync("KILL " + lostSpid.ToString(System.Globalization.CultureInfo.InvariantCulture) + ";",
-            _ => { }, ct);
+        var spidText = lostSpid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string? loginTime = null;
+        await controller.ExecuteAsync(
+            $"SELECT CONVERT(varchar(30), login_time, 126) FROM sys.dm_exec_sessions WHERE session_id = {spidText};",
+            item =>
+            {
+                if (item is BatchEvent.Row row)
+                    loginTime = row.Cells[0];
+            }, ct);
+        Assert.NotNull(loginTime);
+        await controller.ExecuteAsync("KILL " + spidText + ";", _ => { }, ct);
         var result = await execution;
         Assert.False(result.CanReuseConnection);
         await lost.DisposeAsync();
+        // KILL finishes asynchronously on the server. Wait until the killed session is gone so the
+        // tests that follow on this fixture never meet it in the kill state.
+        for (var attempt = 1; ; attempt++)
+        {
+            var remaining = 0;
+            await controller.ExecuteAsync($"""
+                SELECT session_id FROM sys.dm_exec_sessions
+                WHERE session_id = {spidText} AND CONVERT(varchar(30), login_time, 126) = '{loginTime}';
+                """, item =>
+                {
+                    if (item is BatchEvent.Row)
+                        remaining++;
+                }, ct);
+            if (remaining == 0)
+                break;
+            Assert.True(attempt < 100, "The killed session did not end.");
+            await Task.Delay(100, ct);
+        }
 
         // QueryDocument reopens from the disposed session and restores the database it last observed.
         await using var reopened = await lost.OpenSiblingAsync(ct);
