@@ -116,7 +116,7 @@ Documented by the reference's command-line utility page; version 22 replaced `-E
 
 | Argument | Meaning |
 | --- | --- |
-| `scriptfile ...` | Files to open, separated by spaces or commas. SQL scripts open in the query editor. Plan files open as text pending graphical plan support (P-05). |
+| `scriptfile ...` | Files to open, separated by spaces or commas (an existing file's name is never split). SQL scripts open in the query editor. Plan files open as text pending graphical plan support (P-05). |
 | `projectfile`, `solutionfile` | Project or solution to open (P2-005). |
 | `-S servername` | Server to connect to. |
 | `-d databasename` | Initial database. |
@@ -223,8 +223,15 @@ None.
 - " (Administrator)" is shown when the effective uid is 0.
 - Settings and layout live in `$XDG_CONFIG_HOME/tsdm/` (default `~/.config/tsdm/`); caches in
   `$XDG_CACHE_HOME/tsdm/`.
-- A `.desktop` file registers TSDM for `.sql` and `.sqlplan` MIME types instead of the reference
-  app's file-association options page.
+- A `.desktop` file (`org.tsdm.TSDM.desktop`, `Exec=Tsdm.App %F`) registers TSDM for `.sql` and
+  `.sqlplan` MIME types instead of the reference app's file-association options page. `.sql` uses
+  the shared `application/sql` type (alias `text/x-sql`). TSDM's shared-mime-info package
+  `org.tsdm.TSDM.xml` defines `application/x-sqlplan` for `*.sqlplan`, a subclass of
+  `application/xml`. The AppImage carries both files under `usr/share/` for AppImage integrators.
+  `packaging/linux/install-desktop-integration.sh` installs them into `$XDG_DATA_HOME` for the
+  current user. TSDM registers as a handler and leaves the default application to the user.
+- A launcher passes each selected file as its own argument, so a startup argument that names an
+  existing file opens that file even if its name contains commas.
 
 ## 11. Acceptance criteria
 - [ ] First launch shows the main window at 1280×800 with the menu bar, Standard toolbar, Object Explorer docked left and the application status bar reading `Ready`.
