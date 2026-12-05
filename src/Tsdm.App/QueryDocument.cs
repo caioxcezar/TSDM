@@ -524,9 +524,12 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (Session == null && (parseOnly || !await ConnectAsync()))
             return;
         StreamWriter? report = null;
-        if (destination == ResultDestination.File &&
-            ((reportFile ??= await PickReportFileAsync()) == null || (report = await OpenReportAsync(reportFile)) == null))
-            return;
+        if (destination == ResultDestination.File)
+        {
+            reportFile ??= await PickReportFileAsync();
+            if (reportFile == null || (report = await OpenReportAsync(reportFile)) == null)
+                return;
+        }
         if (IsClosed)
         {
             await (report?.DisposeAsync() ?? ValueTask.CompletedTask);
