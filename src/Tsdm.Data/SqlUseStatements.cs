@@ -7,7 +7,9 @@ namespace Tsdm.Data;
 internal static class SqlUseStatements
 {
     /// <summary>Counts <c>USE</c> keywords outside comments, strings and quoted identifiers.
-    /// <c>USE HINT</c> and <c>USE PLAN</c> query hints are not statements. A <c>USE</c> in a
+    /// The <c>USE HINT</c> and <c>USE PLAN</c> query hints are not statements. They only occur
+    /// inside <c>OPTION (...)</c>, so they are skipped only within parentheses. A top-level
+    /// <c>USE hint</c> or <c>USE plan</c> switches to a database with that name. A <c>USE</c> in a
     /// branch that does not run is still counted, which only makes the result more cautious.</summary>
     internal static int Count(string sql)
     {
@@ -18,6 +20,8 @@ internal static class SqlUseStatements
         List<SqlToken> tokens = [];
         var count = 0;
         var pendingUse = false;
+        var pendingUseNested = false;
+        var depth = 0;
         foreach (var line in sql.AsSpan().EnumerateLines())
         {
             state = SqlTokenizer.TokenizeLine(line, state, SqlVocabulary.Latest, tokens,
@@ -31,12 +35,23 @@ internal static class SqlUseStatements
                 if (pendingUse)
                 {
                     pendingUse = false;
-                    if (!(isWord && (word.Equals("HINT", StringComparison.OrdinalIgnoreCase) ||
+                    if (!(pendingUseNested && isWord &&
+                        (word.Equals("HINT", StringComparison.OrdinalIgnoreCase) ||
                         word.Equals("PLAN", StringComparison.OrdinalIgnoreCase))))
                         count++;
                 }
+                if (token.Kind == SqlTokenKind.Operator && word.Length == 1)
+                {
+                    if (word[0] == '(')
+                        depth++;
+                    else if (word[0] == ')' && depth > 0)
+                        depth--;
+                }
                 if (isWord && word.Equals("USE", StringComparison.OrdinalIgnoreCase))
+                {
                     pendingUse = true;
+                    pendingUseNested = depth > 0;
+                }
             }
         }
         return pendingUse ? count + 1 : count;

@@ -17,19 +17,30 @@ public class LostUseBatchTests
         "USE tempdb; RAISERROR ('waiting', 0, 1) WITH NOWAIT; WAITFOR DELAY '00:00:10';";
 
     [Theory]
-    [InlineData(15417)]
-    [InlineData(15422)]
-    [InlineData(15425)]
-    public async Task QE003_TransportBreakBeforeUseResponse_ReportsDatabaseUnknown(int port)
+    [InlineData(15417, "tempdb")]
+    [InlineData(15422, "tempdb")]
+    [InlineData(15425, "tempdb")]
+    // "hint" is a valid unquoted database name, so USE hint is a database change, not a query hint.
+    [InlineData(15417, "hint")]
+    [InlineData(15422, "hint")]
+    [InlineData(15425, "hint")]
+    public async Task QE003_TransportBreakBeforeUseResponse_ReportsDatabaseUnknown(int port, string database)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var proxy = CuttableProxy.Start(port);
-        using var connection = await Open(proxy.Port);
         using var controller = await Open(port);
+        if (database != "tempdb")
+        {
+            using var create = controller.CreateCommand();
+            create.CommandText = $"IF DB_ID(N'{database}') IS NULL CREATE DATABASE [{database}];";
+            await create.ExecuteNonQueryAsync(ct);
+        }
+        using var connection = await Open(proxy.Port);
         Assert.Equal("master", connection.Database);
 
         List<BatchEvent> events = [];
-        var execution = SqlBatchExecutor.ExecuteAsync(connection, UseThenWait, Collect(events), ct);
+        var execution = SqlBatchExecutor.ExecuteAsync(connection,
+            $"USE {database}; WAITFOR DELAY '00:00:10';", Collect(events), ct);
         await WaitForWaitforAsync(controller, connection.ServerProcessId);
         // The USE response is still in the server's output buffer when the transport breaks.
         proxy.Cut();

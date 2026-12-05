@@ -145,7 +145,8 @@ success, runs † (session state such as temp tables is gone; a message line
 - The context is also unknown when the transport breaks before a `USE` response reaches TSDM:
   a lost batch that confirmed fewer database changes than it has `USE` statements falls back to
   DLG-001 the same way. A `USE` in a branch that did not run counts too, which only makes the
-  fallback more cautious.
+  fallback more cautious. Only the `USE HINT` and `USE PLAN` query hints inside `OPTION (...)`
+  are not counted. A top-level `USE hint` or `USE plan` changes to a database with that name.
 - Cancel discards the run's late output, but not its database state. A canceled run whose
   session fails the reuse check restores the database the session confirmed, or falls back to
   DLG-001 when that database is unknown.

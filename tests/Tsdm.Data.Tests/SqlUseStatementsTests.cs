@@ -17,6 +17,12 @@ public class SqlUseStatementsTests
     [InlineData("SELECT 1 OPTION (MAXDOP 1, USE PLAN N'<xml/>');", 0)]
     [InlineData("SELECT 1 OPTION (USE HINT ('X')); USE tempdb;", 1)]
     [InlineData("DECLARE @use int; SELECT @use;", 0)]
+    [InlineData("USE hint; WAITFOR DELAY '00:00:10';", 1)]
+    [InlineData("USE HINT", 1)]
+    [InlineData("USE plan;", 1)]
+    [InlineData("USE hint\nSELECT 1 OPTION (USE HINT ('X'));", 1)]
+    [InlineData("SELECT 1 OPTION (USE HINT ('X')); USE hint;", 1)]
+    [InlineData("SELECT 1 OPTION (\nUSE\nHINT ('X'));", 0)]
     public void QE003_CountsUseStatementsOnly(string sql, int expected) =>
         Assert.Equal(expected, SqlUseStatements.Count(sql));
 }
