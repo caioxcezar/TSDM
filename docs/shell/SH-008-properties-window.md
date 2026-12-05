@@ -126,9 +126,11 @@ and value columns; Ctrl+C copies the value; Alt+Down opens a drop-down editor.
 
 ## 9. SQL it runs
 None. Connection properties come from client-side connection state and from values captured at
-connect time (`@@SPID`, `SERVERPROPERTY('ProductVersion')`, `CONNECTIONPROPERTY('encrypt_option')`,
-`CONNECTIONPROPERTY('protocol_version')`, and `SERVERPROPERTY('EngineEdition')` to show the Session
-Tracing ID, the client connection ID, only on Azure SQL Database), in the same login query.
+connect time: `@@SPID`, `SERVERPROPERTY('ProductVersion')` and `SERVERPROPERTY('EngineEdition')`
+(to show the Session Tracing ID, the client connection ID, only on Azure SQL Database) in the login
+query, then `encrypt_option` and `protocol_version` from `sys.dm_exec_connections` for the session's
+own connection. `CONNECTIONPROPERTY` does not expose either value. The DMV needs VIEW SERVER STATE
+(VIEW DATABASE STATE on Azure SQL Database); without it, Encrypted and TDS version stay empty.
 
 ## 10. Linux adaptation
 None.

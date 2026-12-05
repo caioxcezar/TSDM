@@ -175,21 +175,23 @@ public sealed class QuerySession : IQuerySession
                 SELECT @@SPID, SUSER_SNAME(),
                        CONVERT(nvarchar(128), SERVERPROPERTY('ProductVersion')),
                        CONVERT(nvarchar(128), SERVERPROPERTY('ProductLevel')),
-                       CONVERT(nvarchar(8), CONNECTIONPROPERTY('encrypt_option')),
-                       CONVERT(bigint, CONNECTIONPROPERTY('protocol_version')),
                        CONVERT(int, SERVERPROPERTY('EngineEdition'));
                 """;
-            using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-            var spid = Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture);
-            var login = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
-            var version = reader.IsDBNull(2) ? connection.ServerVersion : reader.GetString(2);
-            var productLevel = reader.IsDBNull(3) ? null : reader.GetString(3);
-            var encrypted = ParseEncryptOption(reader.IsDBNull(4) ? null : reader.GetString(4));
-            int? tds = reader.IsDBNull(5) ? null : unchecked((int)reader.GetInt64(5));
-            var tracingId = !reader.IsDBNull(6) && reader.GetInt32(6) == AzureSqlDatabaseEdition
-                ? connection.ClientConnectionId.ToString()
-                : null;
+            int spid;
+            string login, version;
+            string? productLevel, tracingId;
+            using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+            {
+                await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                spid = Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture);
+                login = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+                version = reader.IsDBNull(2) ? connection.ServerVersion : reader.GetString(2);
+                productLevel = reader.IsDBNull(3) ? null : reader.GetString(3);
+                tracingId = !reader.IsDBNull(4) && reader.GetInt32(4) == AzureSqlDatabaseEdition
+                    ? connection.ClientConnectionId.ToString()
+                    : null;
+            }
+            var (encrypted, tds) = await ReadTransportFactsAsync(connection, cancellationToken).ConfigureAwait(false);
             return new QuerySession(server, open, connection, login, spid, version, productLevel, profile,
                 new ConnectionFacts(encrypted, tds, tracingId));
         }
@@ -197,6 +199,36 @@ public sealed class QuerySession : IQuerySession
         {
             await connection.DisposeAsync().ConfigureAwait(false);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Reads encryption and the negotiated TDS version from <c>sys.dm_exec_connections</c> (SH-008 §4).
+    /// <c>CONNECTIONPROPERTY</c> does not expose either value, and the DMV needs VIEW SERVER STATE
+    /// (VIEW DATABASE STATE on Azure SQL Database), so a permission error leaves both unknown.
+    /// </summary>
+    private static async Task<(bool? Encrypted, int? TdsProtocolVersion)> ReadTransportFactsAsync(
+        SqlConnection connection, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT CONVERT(nvarchar(40), encrypt_option), CONVERT(bigint, protocol_version)
+                FROM sys.dm_exec_connections WHERE session_id = @@SPID AND parent_connection_id IS NULL;
+                """;
+            using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return (null, null);
+            }
+            var encrypted = ParseEncryptOption(reader.IsDBNull(0) ? null : reader.GetString(0));
+            int? tds = reader.IsDBNull(1) ? null : unchecked((int)reader.GetInt64(1));
+            return (encrypted, tds);
+        }
+        catch (SqlException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return (null, null);
         }
     }
 
