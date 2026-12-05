@@ -529,6 +529,7 @@ public sealed class MainWindow : Window
         Commands.Global.Register("ResetWindowLayout", async () => await ResetWindowLayoutAsync());
         var queryNumber = 0;
         var tableDesignerNumber = 0;
+        var errorLogNumber = 0;
         var newTableNumber = 0;
         var textFileNumber = 0;
         var openedFileNumber = 0;
@@ -640,6 +641,7 @@ public sealed class MainWindow : Window
                 ObjectExplorerContextMenuBuilder.DesignTableCommandName,
                 async () => await OpenExistingTableDesignerAsync(),
                 CanOpenExistingTableDesigner);
+            Commands.Global.Register("ViewErrorLog", () => _ = ViewSelectedErrorLogAsync(), CanViewSelectedErrorLog);
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
                 HasConnectedQueryEditor);
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
@@ -3613,6 +3615,72 @@ public sealed class MainWindow : Window
                     return await session.LoadDependenciesAsync(target, direction, token);
                 });
             dependenciesDialog.Show(this);
+        }
+
+        bool CanViewSelectedErrorLog() =>
+            GetTargetDocumentDock() != null &&
+            Explorer.SelectedNode is { } node &&
+            ErrorLogViewer.GetArchiveNumber(node) is not null &&
+            node.ServerRoot.Connection is IServerSession;
+
+        // OE-004 §6.11: View Log opens the selected error log read-only in a document tab with a filter box.
+        async Task ViewSelectedErrorLogAsync()
+        {
+            if (!CanViewSelectedErrorLog() ||
+                Explorer.SelectedNode is not { ServerRoot: { Connection: IServerSession session } serverRoot } node ||
+                ErrorLogViewer.GetArchiveNumber(node) is not { } archiveNumber)
+                return;
+
+            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc =>
+                    doc.Content is ErrorLogView open && open.ServerRoot == serverRoot &&
+                    open.ArchiveNumber == archiveNumber) is { } existing)
+            {
+                ActivateDocumentWindow(existing);
+                return;
+            }
+
+            var serverName = !string.IsNullOrWhiteSpace(session.Facts.Server)
+                ? session.Facts.Server : serverRoot.BaseText;
+            var view = new ErrorLogView(language, serverRoot, archiveNumber);
+            var tab = new Document
+            {
+                Id = FormattableString.Invariant($"error-log-{++errorLogNumber}"),
+                Title = language.Format("ErrorLogTabTitle", serverName, node.Text),
+                Content = view
+            };
+
+            using var loading = new CancellationTokenSource();
+            factory.DockableClosed += OnTabClosed;
+            Closed += OnWindowClosed;
+            try
+            {
+                InsertNewDocument(tab);
+                var entries = await session.ReadErrorLogAsync(archiveNumber, loading.Token);
+                if (!loading.IsCancellationRequested)
+                    view.ShowEntries(entries);
+            }
+            catch (OperationCanceledException) when (loading.IsCancellationRequested)
+            {
+            }
+            catch (Exception error) when (error is DbException or InvalidOperationException or NotSupportedException
+                or CertificateValidationException or IOException)
+            {
+                if (!loading.IsCancellationRequested)
+                    view.ShowError(error.Message);
+            }
+            finally
+            {
+                factory.DockableClosed -= OnTabClosed;
+                Closed -= OnWindowClosed;
+            }
+
+            void OnTabClosed(object? sender, DockableClosedEventArgs args)
+            {
+                if (args.Dockable == tab)
+                    loading.Cancel();
+            }
+
+            void OnWindowClosed(object? sender, EventArgs args) => loading.Cancel();
         }
 
         bool CanModifySelectedObject() =>

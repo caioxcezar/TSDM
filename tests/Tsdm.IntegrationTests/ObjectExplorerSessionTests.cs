@@ -763,6 +763,41 @@ public class ObjectExplorerSessionTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task OE004_ViewLog_ReadsCurrentAndArchivedErrorLogs(int port)
+    {
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(TestContext.Current.CancellationToken);
+        var marker = $"tsdm_errorlog_{Guid.NewGuid():N}";
+        await ExecuteOkAsync(query, $"RAISERROR(N'{marker}', 10, 1) WITH LOG;");
+
+        var current = await session.ReadErrorLogAsync(0, TestContext.Current.CancellationToken);
+        Assert.NotEmpty(current);
+        Assert.All(current, entry => Assert.NotEqual(default, entry.LogDate));
+        var match = Assert.Single(ErrorLogViewer.Filter(current, marker.ToUpperInvariant()));
+        Assert.Contains(marker, match.Text, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrEmpty(match.ProcessInfo));
+
+        var model = new ObjectExplorerModel();
+        var (root, _) = model.ConnectServer(session);
+        var management = root.Children[3];
+        await model.ExpandNodeAsync(management);
+        var logs = management.Children[1];
+        await model.ExpandNodeAsync(logs);
+        foreach (var log in logs.Children)
+        {
+            var archive = Assert.IsType<int>(ErrorLogViewer.GetArchiveNumber(log));
+            var entries = await session.ReadErrorLogAsync(archive, TestContext.Current.CancellationToken);
+            if (archive == 0)
+                Assert.Contains(entries, entry => entry.Text.Contains(marker, StringComparison.Ordinal));
+            else
+                Assert.DoesNotContain(entries, entry => entry.Text.Contains(marker, StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task OE002_11_ServerCatalogLoadsSupportedObjectsAndLogs(int port)
     {
         await using var session = await Open(port);

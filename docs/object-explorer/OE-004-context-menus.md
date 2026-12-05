@@ -311,7 +311,7 @@ Database role and schema node menus were not captured; they follow the user patt
 | Job (C-JOB) | New Job..., ---, Start Job at Step..., Stop Job, ---, Script Job as ▸, View History, Enable, Disable, ---, Rename, Delete, ---, Refresh, **Properties** (P2-013) |
 | Job Activity Monitor (C-JOBACTIVITY) | **View Job Activity**, ---, Refresh |
 | Error Logs folder | Refresh |
-| Error log entry | **View Log** (opens the log text read-only in a document tab with a filter box) |
+| Error log entry | **View Log** (also the double-click action). Opens the log read-only in a document tab titled `<server> - Error Log - <Current or Archive #n>`, one line per entry (`yyyy-MM-dd HH:mm:ss.ff  <source>  <message>`). The filter box keeps entries whose date, source or message contains the text, ignoring case, and the status shows `<shown> of <total> entries`. Viewing a log that is already open activates its tab; closing the tab cancels the read; a read failure is shown in the tab. |
 | System folders (System Tables, …) | Filter ▸, ---, Refresh |
 
 ### 6.12 View Dependencies dialog
