@@ -159,7 +159,8 @@ success, runs † (session state such as temp tables is gone; a message line
   session fails the reuse check restores the database the session confirmed, or falls back to
   DLG-001 when that database is unknown. In a multi-batch script, this is the database confirmed
   by the latest batch that reported one, so a `USE` confirmed by an earlier batch survives a later
-  batch that starts on a closed connection and reports no database.
+  batch that starts on a closed connection and reports no database. This also holds when Cancel
+  stops a later batch before it runs, for example while it waits for the session's command lock.
 - If restoring Query Options hides a drop (for example, with "Suppress error messages from
   unsupported settings" on), the closed connection still fails the reconnect.
 - The silent attempt never prompts. Entra MFA uses only cached sign-in; when sign-in needs a

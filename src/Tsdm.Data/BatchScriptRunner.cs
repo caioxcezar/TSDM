@@ -9,7 +9,8 @@ public static class BatchScriptRunner
     /// Diagnostic lines are rewritten to editor lines, counting from
     /// <paramref name="firstLine"/>, the editor line on which the split text starts. A failed
     /// batch does not stop later batches; cancellation or a session that cannot be reused does.
-    /// Returns the most severe batch outcome and whether the session can be reused. When it cannot,
+    /// A batch that is canceled before it reports a result leaves the session's state unverified,
+    /// so the run is then reported as not reusable. Returns the most severe batch outcome and whether the session can be reused. When it cannot,
     /// the result also carries the database the run last confirmed in any batch, or that it is
     /// unknown, so a caller that discards queued events still restores it (QE-003 §7).</summary>
     public static Task<BatchResult> RunAsync(IQuerySession session, IReadOnlyList<ScriptBatch> batches,
@@ -42,15 +43,26 @@ public static class BatchScriptRunner
             {
                 if (cancellationToken.IsCancellationRequested)
                     return Final(Worse(outcome, BatchOutcome.Canceled), true);
-                var result = await runBatch(batch.Text, item =>
+                BatchResult result;
+                try
                 {
-                    Track(item);
-                    receive(item switch
+                    result = await runBatch(batch.Text, item =>
                     {
-                        BatchEvent.Diagnostic { Procedure: null or "", Line: > 0 } message => message with { Line = batch.EditorLine(message.Line, firstLine) },
-                        _ => item
-                    });
-                }, cancellationToken).ConfigureAwait(false);
+                        Track(item);
+                        receive(item switch
+                        {
+                            BatchEvent.Diagnostic { Procedure: null or "", Line: > 0 } message => message with { Line = batch.EditorLine(message.Line, firstLine) },
+                            _ => item
+                        });
+                    }, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    // Cancel reached the batch before it ran, for example while the session waited
+                    // for its command lock; the executor reports cancellation once a batch runs.
+                    // Nothing of this batch was sent, so the database state tracked so far still holds.
+                    return Final(Worse(outcome, BatchOutcome.Canceled), false);
+                }
                 outcome = Worse(outcome, result.Outcome);
                 last = result;
                 if (result.DatabaseUnknown)

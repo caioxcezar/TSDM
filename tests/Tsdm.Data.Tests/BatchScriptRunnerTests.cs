@@ -129,6 +129,51 @@ public class BatchScriptRunnerTests
     }
 
     [Fact]
+    public async Task QE003_CancelAtTheSessionLockStillCarriesTheEarlierBatchDatabase()
+    {
+        // QuerySession waits on its command lock with the execution token. Cancel that arrives after
+        // the runner's own check throws from that wait before the executor can return a result.
+        using var execution = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var sessionLock = new SemaphoreSlim(0, 1);
+        int runs = 0;
+        var outcome = await BatchScriptRunner.RunAsync(async (sql, receive, token) =>
+        {
+            if (++runs == 1)
+            {
+                receive(new DatabaseChanged("tempdb"));
+                receive(new BatchEnd(true));
+                return new BatchResult(BatchOutcome.Succeeded, true);
+            }
+            await execution.CancelAsync();
+            await sessionLock.WaitAsync(token);
+            throw new InvalidOperationException("The session lock must not be acquired.");
+        }, BatchSplitter.Split("USE tempdb;\nGO\nSELECT 1;"), _ => { }, 1, repeatBatches: true, execution.Token);
+        Assert.Equal(2, runs);
+        Assert.Equal(new BatchResult(BatchOutcome.Canceled, false, "tempdb"), outcome);
+    }
+
+    [Fact]
+    public async Task QE003_CancelAtTheSessionLockKeepsAnEarlierUnknownDatabase()
+    {
+        using var execution = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var sessionLock = new SemaphoreSlim(0, 1);
+        int runs = 0;
+        var outcome = await BatchScriptRunner.RunAsync(async (sql, receive, token) =>
+        {
+            if (++runs == 1)
+            {
+                receive(new BatchEvent.DatabaseUnknown());
+                receive(new BatchEnd(true));
+                return new BatchResult(BatchOutcome.Succeeded, true);
+            }
+            await execution.CancelAsync();
+            await sessionLock.WaitAsync(token);
+            throw new InvalidOperationException("The session lock must not be acquired.");
+        }, BatchSplitter.Split("USE tempdb;\nGO\nSELECT 1;"), _ => { }, 1, repeatBatches: true, execution.Token);
+        Assert.Equal(new BatchResult(BatchOutcome.Canceled, false, null, true), outcome);
+    }
+
+    [Fact]
     public async Task QE003_EarlierUnknownDatabaseIsNotReplacedByAnOlderConfirmedOne()
     {
         var session = new FakeSession
