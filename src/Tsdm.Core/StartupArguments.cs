@@ -50,7 +50,12 @@ public sealed record StartupArguments(IReadOnlyList<string> Files, ConnectionPro
                 default:
                     if (argument.StartsWith('-'))
                         throw new ArgumentException(Localizer.CoreText("StartupUnknownArgument"));
-                    files.AddRange(argument.Split(',', StringSplitOptions.RemoveEmptyEntries));
+                    // A desktop launcher passes each selected file whole (SH-001 §10), so an existing
+                    // file keeps its commas; other arguments are comma-separated lists.
+                    if (File.Exists(argument))
+                        files.Add(argument);
+                    else
+                        files.AddRange(argument.Split(',', StringSplitOptions.RemoveEmptyEntries));
                     break;
             }
 

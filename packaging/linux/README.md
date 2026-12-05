@@ -19,6 +19,23 @@ run `./TSDM-x86_64.AppImage --appimage-extract-and-run`. Linux CI builds and
 smoke-tests a temporary bundle, then deletes it. Use the build command above
 when you want to keep a copy.
 
+## Desktop integration
+
+The AppImage includes the desktop entry, icon and MIME package under `usr/share/`
+(`org.tsdm.TSDM.desktop`, `org.tsdm.TSDM.svg`, `org.tsdm.TSDM.xml`). An AppImage
+integrator can register them from there. To register TSDM yourself as a handler for
+`.sql` (`application/sql`) and `.sqlplan` (`application/x-sqlplan`) files and add it
+to the application menu, run this from a repository checkout:
+
+```sh
+packaging/linux/install-desktop-integration.sh ./TSDM-x86_64.AppImage
+packaging/linux/install-desktop-integration.sh --uninstall
+```
+
+The script writes to `$XDG_DATA_HOME` (default `~/.local/share`) and refreshes
+the MIME and desktop databases. Choose TSDM as the default application in the
+file manager's Open With dialog.
+
 [appimagetool 1.9.1]: https://github.com/AppImage/appimagetool/releases/tag/1.9.1
 
 ## Verification
@@ -34,7 +51,9 @@ xvfb-run -a -s '-screen 0 3200x2200x24' dbus-run-session -- \
 The smoke test checks the loaded .NET and ICU libraries, the window width at
 100%, 150% and 200% Avalonia scaling, the AT-SPI frame and New Query toolbar
 button, and Unicode clipboard transfer in both directions between xclip and a new text
-file editor (File > New > File, Text File).
+file editor (File > New > File, Text File). It also validates the bundled desktop
+entry, installs the desktop integration into a temporary profile, checks the
+`.sql`/`.sqlplan` registration, and opens `plan, v2.sqlplan` through the installed entry.
 
 For desktop verification:
 
