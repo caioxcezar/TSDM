@@ -60,6 +60,13 @@ public interface IServerSession : IObjectExplorerConnection
     Task<TaskDialogSession<IDeleteObjectSession>> OpenDeleteObjectSessionAsync(
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Delete Object session is not supported by this session.");
+
+    /// <summary>Reads the entries of database engine error log <paramref name="archiveNumber"/>
+    /// (0 = current) for the read-only viewer tab (OE-004 §6.11, §9).</summary>
+    Task<IReadOnlyList<ErrorLogEntry>> ReadErrorLogAsync(
+        int archiveNumber,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Error log reading is not supported by this session.");
 }
 
 public sealed class ObjectExplorerSession : IServerSession
@@ -333,6 +340,7 @@ public sealed class ObjectExplorerSession : IServerSession
     private const string LinkedServersSql = "SELECT name, server_id FROM sys.servers WHERE is_linked = 1;";
     private const string ServerTriggersSql = "SELECT name, object_id, is_disabled FROM sys.server_triggers;";
     private const string ErrorLogsSql = "EXEC master.sys.xp_enumerrorlogs;";
+    private const string ReadErrorLogSqlFormat = "EXEC master.sys.xp_readerrorlog {0}, 1;";
 
     private const string EventSessionsSql = """
         IF HAS_PERMS_BY_NAME(NULL, NULL, CASE WHEN CONVERT(int, SERVERPROPERTY('ProductMajorVersion')) >= 16
@@ -1353,6 +1361,20 @@ public sealed class ObjectExplorerSession : IServerSession
         }
         return Task.CompletedTask;
     }
+
+    public async Task<IReadOnlyList<ErrorLogEntry>> ReadErrorLogAsync(
+        int archiveNumber,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(archiveNumber);
+        var sql = string.Format(CultureInfo.InvariantCulture, ReadErrorLogSqlFormat, archiveNumber);
+        return await ReadServerScopedEntriesAsync(sql, ReadErrorLogEntry, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static ErrorLogEntry ReadErrorLogEntry(SqlDataReader reader) => new(
+        reader.IsDBNull(0) ? default : reader.GetDateTime(0),
+        reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
+        reader.IsDBNull(2) ? string.Empty : reader.GetString(2));
 
     private static ObjectExplorerNodeDescriptor ReadEventSessionNode(SqlDataReader reader)
     {
