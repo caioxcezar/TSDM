@@ -48,6 +48,41 @@ public class QuerySessionTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task QE005_9_AltF8_EditorSessionOpensObjectExplorerAndSelectsItsDatabase(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
+        var profile = new ConnectionProfile($"127.0.0.1,{port}", "sa") { TrustServerCertificate = true };
+        await using var session = await QuerySession.OpenAsync(profile.Server,
+            token => SqlConnections.OpenAsync(profile, password!, token), ct, profile);
+        var use = await session.ExecuteAsync("USE tempdb;", _ => { }, ct);
+        Assert.Equal(BatchOutcome.Succeeded, use.Outcome);
+
+        await using var server = await session.OpenServerSessionAsync(ct);
+        var model = new ObjectExplorerModel();
+        var (root, _) = model.ConnectServer(server);
+        Assert.Same(root, model.FindServerRoot(session.Server, session.Login));
+
+        var selected = await model.SelectDatabaseAsync(root, session.Database);
+
+        Assert.NotNull(selected);
+        Assert.Equal("tempdb", selected.DatabaseName);
+        Assert.Equal(ObjectExplorerFolderKind.SystemDatabases, selected.Parent!.FolderKind);
+        Assert.Equal("tempdb", session.Database);
+    }
+
+    [Fact]
+    public async Task QE005_9_SessionWithoutProfileCannotOpenObjectExplorer()
+    {
+        await using var session = await Open(15417);
+        await Assert.ThrowsAsync<NotSupportedException>(() => session.OpenServerSessionAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task SH008_SessionCapturesEncryptionAndTdsProtocolVersionAtConnect(int port)
     {
         await using var session = await Open(port);

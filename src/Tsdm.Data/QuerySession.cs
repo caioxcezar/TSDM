@@ -35,6 +35,12 @@ public interface IQuerySession : IAsyncDisposable
     /// <summary>Opens another session with the same connection parameters and current database.</summary>
     Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Opens an Object Explorer session with this editor's connection parameters and
+    /// credentials, so no dialog is shown (QE-005 §7 Open Server in Object Explorer).</summary>
+    /// <exception cref="NotSupportedException">The session cannot reuse its credentials.</exception>
+    Task<IServerSession> OpenServerSessionAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     /// <summary>Returns the session's current <c>@@TRANCOUNT</c>, or <see langword="null"/> when
     /// the server did not return a count (for example under <c>SET NOEXEC ON</c>) (QE-005 §9).</summary>
     Task<int?> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default) => Task.FromResult<int?>(0);
@@ -254,6 +260,14 @@ public sealed class QuerySession : IQuerySession
                 throw;
             }
         }, cancellationToken, siblingProfile).ConfigureAwait(false);
+    }
+
+    public async Task<IServerSession> OpenServerSessionAsync(CancellationToken cancellationToken = default)
+    {
+        if (Profile is not { } profile)
+            throw new NotSupportedException();
+        // Object Explorer opens its own metadata connections; it never shares this editor's (QE-005 §7).
+        return await ObjectExplorerSession.OpenAsync(profile, _open, _open, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<int?> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default) =>
