@@ -480,6 +480,67 @@ public partial class QueryDocumentTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task QE003_CanceledRunAfterEarlierBatchUse_ReconnectRestoresConfirmedDatabase()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var sibling = new FakeQuerySession { Spid = 58, Database = "master" };
+        // A connection that is closed and reports its initial catalog, master.
+        using var closed = new SqlConnection("Data Source=127.0.0.1,1;Initial Catalog=master");
+        var runs = 0;
+        Action? cancel = null;
+        FakeQuerySession? session = null;
+        session = new FakeQuerySession
+        {
+            Database = "master",
+            Sibling = sibling,
+            RunBatch = (receive, token) =>
+            {
+                if (++runs == 1)
+                {
+                    // USE tempdb is confirmed on a reusable session; only a queued event carries it.
+                    receive(new BatchEvent.DatabaseChanged("tempdb"));
+                    receive(new BatchEvent.BatchEnd(true));
+                    // The connection then closes before the next batch and reports its initial catalog.
+                    session!.IsOpen = false;
+                    session.Database = "master";
+                    return Task.FromResult(new BatchResult(BatchOutcome.Succeeded, true));
+                }
+                // Cancel before the first batch's queued DatabaseChanged reaches the editor, so it is
+                // discarded; the real driver then runs the second batch on the closed connection.
+                cancel!();
+                return SqlBatchExecutor.ExecuteAsync(closed, "SELECT 1;", receive, token);
+            }
+        };
+        var window = new MainWindow(null, paths.Store) { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            var query = State(tab);
+            cancel = () => QueryExecutionMenu(window).Cancel.Command!.Execute(null);
+            view.Editor.Text = "USE tempdb;\nGO\nSELECT 1;";
+            await query.ExecuteAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Update(window);
+            Assert.Equal(2, runs);
+            Assert.True(query.HasLostConnection);
+            Assert.Equal("Query canceled.", query.Status);
+
+            view.Editor.Text = "SELECT DB_NAME();";
+            await query.ExecuteAsync();
+            Update(window);
+
+            // The reconnect restores tempdb before the query is sent, never the stale master.
+            Assert.Empty(window.OwnedWindows);
+            Assert.Same(sibling, query.Session);
+            Assert.Equal(["tempdb"], sibling.DatabaseChanges);
+            Assert.Equal("tempdb", query.SelectedDatabase);
+            Assert.Equal(["SELECT DB_NAME();"], sibling.Sent);
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaTheory]
     [InlineData(BatchOutcome.Canceled)]
     [InlineData(BatchOutcome.ConnectionLost)]

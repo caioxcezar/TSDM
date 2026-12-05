@@ -9,8 +9,9 @@ public static class BatchScriptRunner
     /// Diagnostic lines are rewritten to editor lines, counting from
     /// <paramref name="firstLine"/>, the editor line on which the split text starts. A failed
     /// batch does not stop later batches; cancellation or a session that cannot be reused does.
-    /// Returns the most severe batch outcome, whether the session can be reused, and the database
-    /// state the last batch reported.</summary>
+    /// Returns the most severe batch outcome and whether the session can be reused. When it cannot,
+    /// the result also carries the database the run last confirmed in any batch, or that it is
+    /// unknown, so a caller that discards queued events still restores it (QE-003 §7).</summary>
     public static Task<BatchResult> RunAsync(IQuerySession session, IReadOnlyList<ScriptBatch> batches,
         Action<BatchEvent> receive, int firstLine = 1, CancellationToken cancellationToken = default)
     {
@@ -27,6 +28,11 @@ public static class BatchScriptRunner
         ArgumentNullException.ThrowIfNull(receive);
         var outcome = BatchOutcome.Succeeded;
         BatchResult? last = null;
+        // The run's most recent database state, tracked here rather than through the caller's
+        // event queue: a reusable batch reports its change only as an event, and a later batch that
+        // starts on a closed connection reports no database.
+        string? confirmedDatabase = null;
+        bool databaseUnknown = false;
         foreach (var batch in batches)
         {
             int repeatCount = repeatBatches ? batch.RepeatCount : 1;
@@ -36,13 +42,21 @@ public static class BatchScriptRunner
             {
                 if (cancellationToken.IsCancellationRequested)
                     return Final(Worse(outcome, BatchOutcome.Canceled), true);
-                var result = await runBatch(batch.Text, item => receive(item switch
+                var result = await runBatch(batch.Text, item =>
                 {
-                    BatchEvent.Diagnostic { Procedure: null or "", Line: > 0 } message => message with { Line = batch.EditorLine(message.Line, firstLine) },
-                    _ => item
-                }), cancellationToken).ConfigureAwait(false);
+                    Track(item);
+                    receive(item switch
+                    {
+                        BatchEvent.Diagnostic { Procedure: null or "", Line: > 0 } message => message with { Line = batch.EditorLine(message.Line, firstLine) },
+                        _ => item
+                    });
+                }, cancellationToken).ConfigureAwait(false);
                 outcome = Worse(outcome, result.Outcome);
                 last = result;
+                if (result.DatabaseUnknown)
+                    (confirmedDatabase, databaseUnknown) = (null, true);
+                else if (!string.IsNullOrEmpty(result.Database))
+                    (confirmedDatabase, databaseUnknown) = (result.Database, false);
                 if (result.Outcome is BatchOutcome.Canceled or BatchOutcome.ConnectionLost || !result.CanReuseConnection)
                     return Final(outcome, result.CanReuseConnection);
             }
@@ -51,8 +65,17 @@ public static class BatchScriptRunner
         }
         return Final(outcome, true);
 
-        BatchResult Final(BatchOutcome final, bool canReuse) =>
-            new(final, canReuse, last?.Database, last?.DatabaseUnknown == true);
+        void Track(BatchEvent item)
+        {
+            if (item is BatchEvent.DatabaseChanged changed)
+                (confirmedDatabase, databaseUnknown) = (changed.Database, false);
+            else if (item is BatchEvent.DatabaseUnknown)
+                (confirmedDatabase, databaseUnknown) = (null, true);
+        }
+
+        BatchResult Final(BatchOutcome final, bool canReuse) => canReuse
+            ? new(final, canReuse, last?.Database, last?.DatabaseUnknown == true)
+            : new(final, canReuse, databaseUnknown ? null : confirmedDatabase, databaseUnknown);
     }
 
     private static BatchOutcome Worse(BatchOutcome current, BatchOutcome next) =>

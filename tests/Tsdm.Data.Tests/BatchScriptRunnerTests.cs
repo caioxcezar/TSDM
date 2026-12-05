@@ -109,6 +109,40 @@ public class BatchScriptRunnerTests
         Assert.Equal(2, session.Sent.Count);
     }
 
+    [Theory]
+    [InlineData(BatchOutcome.Canceled)]
+    [InlineData(BatchOutcome.ConnectionLost)]
+    public async Task QE003_EarlierBatchDatabaseChangeReachesTheCallerWhenALaterBatchReportsNone(BatchOutcome lost)
+    {
+        // A reusable batch reports USE only as an event; a later batch that starts on a closed
+        // connection reports no database. The result still carries tempdb for a caller that discards events.
+        var session = new FakeSession
+        {
+            Respond = sql => sql.StartsWith("USE", StringComparison.Ordinal)
+                ? (BatchOutcome.Succeeded, [new DatabaseChanged("tempdb")])
+                : (lost, []),
+            Result = sql => sql.StartsWith("USE", StringComparison.Ordinal) ? null : new BatchResult(lost, false)
+        };
+        var outcome = await BatchScriptRunner.RunAsync(session, BatchSplitter.Split("USE tempdb;\nGO\nSELECT 1;"),
+            _ => { }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(new BatchResult(lost, false, "tempdb"), outcome);
+    }
+
+    [Fact]
+    public async Task QE003_EarlierUnknownDatabaseIsNotReplacedByAnOlderConfirmedOne()
+    {
+        var session = new FakeSession
+        {
+            Respond = sql => sql.StartsWith("USE", StringComparison.Ordinal)
+                ? (BatchOutcome.Succeeded, [new DatabaseChanged("tempdb"), new BatchEvent.DatabaseUnknown()])
+                : (BatchOutcome.ConnectionLost, []),
+            Result = sql => sql.StartsWith("USE", StringComparison.Ordinal) ? null : new BatchResult(BatchOutcome.ConnectionLost, false)
+        };
+        var outcome = await BatchScriptRunner.RunAsync(session, BatchSplitter.Split("USE tempdb;\nGO\nSELECT 1;"),
+            _ => { }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(new BatchResult(BatchOutcome.ConnectionLost, false, null, true), outcome);
+    }
+
     private sealed class FakeSession : IQuerySession
     {
         public Func<string, BatchResult?> Result { get; init; } = _ => null;
