@@ -564,13 +564,19 @@ public partial class QueryDocumentTests
 
         public FakeQuerySession? Sibling { get; set; }
 
+        public Exception? SiblingError { get; set; }
+        public List<string> DatabaseChanges { get; } = [];
+
         public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IQuerySession>(Sibling ?? new FakeQuerySession { Spid = Spid + 1, Database = Database });
+            SiblingError is { } error
+                ? Task.FromException<IQuerySession>(error)
+                : Task.FromResult<IQuerySession>(Sibling ?? new FakeQuerySession { Spid = Spid + 1, Database = Database });
 
         public IIntelliSenseMetadataSource? CreateMetadataSource() => MetadataSource;
 
         public Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken = default)
         {
+            DatabaseChanges.Add(database);
             Database = database;
             return Task.CompletedTask;
         }

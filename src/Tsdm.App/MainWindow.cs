@@ -1730,7 +1730,9 @@ public sealed class MainWindow : Window
         {
             foreach (var document in factory.GetOpenDocuments(layout).ToArray())
             {
-                if (document.GetValue(QueryDocument.StateProperty) is { Session: not null, IsExecuting: false, IsPreparing: false, IsClosed: false } query)
+                // A lost connection is forgotten too, so no editor reconnects silently afterwards (QE-003 §7).
+                if (document.GetValue(QueryDocument.StateProperty) is { IsExecuting: false, IsPreparing: false, IsClosed: false } query &&
+                    (query.Session != null || query.HasLostConnection))
                     await query.DisconnectAsync();
             }
             Commands.Refresh();

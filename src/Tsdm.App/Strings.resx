@@ -2134,6 +2134,10 @@
     <value>Commands completed successfully.</value>
     <comment>Successful batch with no other output.</comment>
   </data>
+  <data name="ConnectionReestablishedMessage" xml:space="preserve">
+    <value>Connection was re-established.</value>
+    <comment>First Messages line when Execute silently reconnected after a lost connection; session state such as temp tables is gone (QE-003 §7, OQ-005).</comment>
+  </data>
   <data name="QueryCanceledMessage" xml:space="preserve">
     <value>Query was canceled by user.</value>
     <comment>Final message after cancellation.</comment>

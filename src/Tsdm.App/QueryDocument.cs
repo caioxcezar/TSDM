@@ -78,6 +78,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private Task? _databaseRefresh;
     private IQuerySession? _databaseRefreshSession;
     private string? _lastObservedDatabase;
+    // QE-003 §7 Connection loss during execution: the lost session's stored parameters and the
+    // database it was using, kept so the next Execute can reconnect without DLG-001.
+    private IQuerySession? _reconnectSource;
+    private string? _reconnectDatabase;
     private bool _isChangingDatabase;
     private CancellationTokenSource? _execution;
     private Task? _cancelRequest;
@@ -189,6 +193,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     internal ConnectionProfile? LastProfile => _lastProfile;
     internal bool IsExecuting { get; private set; }
     internal bool IsPreparing => _preparing;
+    /// <summary>The last run lost the connection; the next Execute reconnects silently (QE-003 §7).</summary>
+    internal bool HasLostConnection => _reconnectSource != null;
     internal bool IsClosed => _gate.IsClosed;
     /// <summary>True when the Available Databases selector may fetch or change databases (QE-005 §5, §7.4).</summary>
     internal bool CanSelectDatabase => Session != null && !IsExecuting && !_preparing && !_isChangingDatabase && !IsClosed;
@@ -498,6 +504,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         if (IsExecuting || _preparing || IsClosed)
             return;
+        bool reestablished = false;
+        if (Session == null && !parseOnly && _reconnectSource != null)
+            reestablished = await ReconnectAsync();
+        if (IsClosed)
+            return;
         if (Session == null && (parseOnly || !await ConnectAsync()))
             return;
         var destination = parseOnly ? ResultDestination.Grid : Destination;
@@ -532,6 +543,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _pane.Clear(destination);
         _pane.ShowTabs(ResultTabs.For(destination, ResultRunState.Executing, 0));
         view.ResultsVisible = true;
+        if (reestablished)
+            Message(language["ConnectionReestablishedMessage"]);
         _returnedRows = 0;
         _lastCompletedAt = null;
         _lastStartedAt = DateTimeOffset.Now;
@@ -685,7 +698,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     /// <c>@@TRANCOUNT &gt; 0</c> and leaves the editor connected if the user cancels.</summary>
     internal async Task<bool> DisconnectAsync()
     {
-        if (Session is not { } current || IsExecuting || _preparing || IsClosed)
+        if (IsExecuting || _preparing || IsClosed)
+            return false;
+        // A user disconnect also forgets a lost connection, so the next Execute shows DLG-001.
+        ForgetLostConnection();
+        if (Session is not { } current)
             return false;
 
         _preparing = true;
@@ -789,8 +806,60 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
     }
 
+    /// <summary>Reopens a session with the lost connection's stored parameters and restores its
+    /// database, without showing DLG-001 (QE-003 §7 Connection loss during execution). Returns
+    /// false when that fails, so the caller falls back to DLG-001.</summary>
+    private async Task<bool> ReconnectAsync()
+    {
+        if (_reconnectSource is not { } source)
+            return false;
+        var database = _reconnectDatabase;
+        ForgetLostConnection();
+        _preparing = true;
+        _refreshCommands();
+        view.SetStatus("QueryConnectingStatus");
+        IQuerySession? reopened = null;
+        try
+        {
+            reopened = await source.OpenSiblingAsync();
+            // Run in the database the lost session was using, never silently in another one.
+            if (!string.IsNullOrEmpty(database) &&
+                !string.Equals(reopened.Database, database, StringComparison.OrdinalIgnoreCase))
+                await reopened.ChangeDatabaseAsync(database);
+            if (IsClosed)
+            {
+                await DisposeSessionQuietlyAsync(reopened);
+                return false;
+            }
+            await AttachSessionAsync(reopened);
+            return true;
+        }
+        catch (Exception error) when (error is DbException or CertificateValidationException
+            or EntraSignInException or KerberosAuthenticationException or InvalidOperationException
+            or IOException or NotSupportedException or TimeoutException)
+        {
+            if (reopened != null)
+                await DisposeSessionQuietlyAsync(reopened);
+            return false;
+        }
+        finally
+        {
+            if (!IsClosed && Session == null)
+                view.SetStatus("QueryDisconnectedStatus");
+            _preparing = false;
+            _refreshCommands();
+        }
+    }
+
+    private void ForgetLostConnection()
+    {
+        _reconnectSource = null;
+        _reconnectDatabase = null;
+    }
+
     private async Task AttachSessionAsync(IQuerySession connected)
     {
+        ForgetLostConnection();
         await DisposeMetadataCacheAsync();
         Session = connected;
         RememberProfile(connected);
@@ -1521,6 +1590,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         execution.Dispose();
         if (!result.CanReuseConnection && Session is { } disconnected)
         {
+            _reconnectSource = disconnected;
+            _reconnectDatabase = _lastObservedDatabase;
+            if (_lastProfile is { } lastProfile && !string.IsNullOrEmpty(_lastObservedDatabase))
+                _lastProfile = lastProfile with { Database = _lastObservedDatabase };
             Session = null;
             SetEngineMajorVersion(null);
             DismissCompletionAll();
@@ -1584,6 +1657,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         };
         if (Session is { } activeSession)
             RememberProfile(activeSession);
+        // QE-008 Disconnect after the query executes: the next Execute shows DLG-001 even after a loss.
+        if (!parseOnly && _queryOptions.DisconnectAfterExecution)
+            ForgetLostConnection();
         if (!parseOnly && _queryOptions.DisconnectAfterExecution && Session is { } toDisconnect)
         {
             Session = null;
@@ -1610,6 +1686,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (IsClosed)
             return;
         _gate.Close();
+        ForgetLostConnection();
         _gridExportCancellation?.Cancel();
         if (_gridExportWrite is { } exportWrite)
             await Task.WhenAny(exportWrite);

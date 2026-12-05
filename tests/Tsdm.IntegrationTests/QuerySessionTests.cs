@@ -510,4 +510,50 @@ public class QuerySessionTests
         var row = Assert.Single(probeEvents.OfType<BatchEvent.Row>());
         Assert.Equal(["0", "2500"], row.Cells);
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE003_LostSessionReopensWithStoredParametersAndRestoresDatabase(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var lost = await Open(port);
+        await using var controller = await lost.OpenSiblingAsync(ct);
+        Assert.Equal(BatchOutcome.Succeeded,
+            (await lost.ExecuteAsync("USE tempdb; CREATE TABLE #lost_state (i int);", _ => { }, ct)).Outcome);
+        var lostSpid = lost.Spid;
+
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var execution = lost.ExecuteAsync("""
+            RAISERROR ('waiting', 0, 1) WITH NOWAIT;
+            WAITFOR DELAY '00:00:10';
+            """, item =>
+            {
+                if (item is BatchEvent.Diagnostic { Text: "waiting" })
+                    waiting.TrySetResult();
+            }, ct);
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        await controller.ExecuteAsync("KILL " + lostSpid.ToString(System.Globalization.CultureInfo.InvariantCulture) + ";",
+            _ => { }, ct);
+        var result = await execution;
+        Assert.False(result.CanReuseConnection);
+        await lost.DisposeAsync();
+
+        // QueryDocument reopens from the disposed session and restores the database it last observed.
+        await using var reopened = await lost.OpenSiblingAsync(ct);
+        if (!string.Equals(reopened.Database, "tempdb", StringComparison.OrdinalIgnoreCase))
+            await reopened.ChangeDatabaseAsync("tempdb", ct);
+        Assert.Equal("tempdb", reopened.Database);
+        // A new session: the lost session's temp table is gone (QE-003 §7).
+        List<string?> cells = [];
+        var check = await reopened.ExecuteAsync("SELECT CASE WHEN OBJECT_ID('tempdb..#lost_state') IS NULL THEN 'gone' END;",
+            item =>
+            {
+                if (item is BatchEvent.Row row)
+                    cells.AddRange(row.Cells);
+            }, ct);
+        Assert.Equal(new BatchResult(BatchOutcome.Succeeded, true), check);
+        Assert.Equal(["gone"], cells);
+    }
 }
