@@ -19,3 +19,16 @@ public class QuerySessionVersionTests
     public void ParseEngineMajorVersionExtractsLeadingMajorNumber(string? serverVersion, int? expected) =>
         Assert.Equal(expected, QuerySession.ParseEngineMajorVersion(serverVersion));
 }
+
+public class QuerySessionConnectionFactsTests
+{
+    [Theory]
+    [InlineData("TRUE", true)]
+    [InlineData("true", true)]
+    [InlineData("FALSE", false)]
+    [InlineData(" FALSE ", false)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void SH008_ParseEncryptOptionMapsConnectionPropertyValue(string? value, bool? expected) =>
+        Assert.Equal(expected, QuerySession.ParseEncryptOption(value));
+}

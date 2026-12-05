@@ -35,6 +35,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private readonly DispatcherTimer _gridRefresh = new() { Interval = GridRefreshInterval };
     private readonly Stopwatch _elapsed = new();
     private DateTimeOffset? _lastCompletedAt;
+    private DateTimeOffset? _lastStartedAt;
     private long _returnedRows;
     private string _savedText = string.Empty;
     private IStorageFile? _file;
@@ -195,6 +196,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
     internal event EventHandler? DestinationChanged;
     internal event EventHandler? ConnectionChanged;
+    /// <summary>Raised when connection or execution values shown by the Properties window change.</summary>
+    internal event EventHandler? PropertiesChanged;
     /// <summary>Raised when the IntelliSense Enabled or SQLCMD Mode toggle changes.</summary>
     internal event EventHandler? ToggleStateChanged;
     internal event EventHandler? DatabaseSelectorRequested;
@@ -508,6 +511,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         view.ResultsVisible = true;
         _returnedRows = 0;
         _lastCompletedAt = null;
+        _lastStartedAt = DateTimeOffset.Now;
         _elapsed.Restart();
         RefreshStatusMetrics();
         view.SetStatus("QueryExecutingStatus");
@@ -776,6 +780,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         UpdateTitle();
         _elapsed.Reset();
         _lastCompletedAt = null;
+        _lastStartedAt = null;
         _returnedRows = 0;
         UpdateConnectionStatusBar("QueryConnectedStatus");
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
@@ -985,8 +990,45 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         RefreshStatusMetrics();
     }
 
-    private void RefreshStatusMetrics() =>
+    private void RefreshStatusMetrics()
+    {
         view.UpdateStatusMetrics(Session != null, _elapsed.Elapsed, _returnedRows, _lastCompletedAt);
+        PropertiesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Connection and last-run state for the Properties window (SH-008 §4, §7), or null when the
+    /// editor has never been connected.</summary>
+    internal QueryConnectionSnapshot? GetPropertiesSnapshot()
+    {
+        if (IsClosed)
+            return null;
+        var started = _lastStartedAt;
+        if (Session is { } current)
+        {
+            return new QueryConnectionSnapshot(current.Server, current.Login)
+            {
+                IsOpen = true,
+                Spid = current.Spid,
+                ServerVersion = current.EngineVersion,
+                IsEncrypted = current.IsEncrypted,
+                TdsProtocolVersion = current.TdsProtocolVersion,
+                SessionTracingId = current.SessionTracingId,
+                StartTime = started,
+                FinishTime = _lastCompletedAt,
+                Elapsed = started is null ? null : _elapsed.Elapsed,
+                RowsReturned = _returnedRows
+            };
+        }
+        return _lastProfile is { } profile
+            ? new QueryConnectionSnapshot(profile.Server, profile.Login)
+            {
+                StartTime = started,
+                FinishTime = _lastCompletedAt,
+                Elapsed = started is null ? null : _elapsed.Elapsed,
+                RowsReturned = _returnedRows
+            }
+            : null;
+    }
 
     private async Task<bool> ResolveOpenTransactionsAsync(IQuerySession current, Action? beforePrompt = null)
     {

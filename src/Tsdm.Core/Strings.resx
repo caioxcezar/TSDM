@@ -190,4 +190,204 @@
     <value>Provide a value after {0}.</value>
     <comment>Command-line error. {0} is the option name.</comment>
   </data>
+  <data name="QueryPropertyCategoryAggregateStatus" xml:space="preserve">
+    <value>Aggregate Status</value>
+    <comment>Properties window category for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyCategoryConnection" xml:space="preserve">
+    <value>Connection</value>
+    <comment>Properties window category for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyCategoryConnectionDetails" xml:space="preserve">
+    <value>Connection Details</value>
+    <comment>Properties window category for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionFailures" xml:space="preserve">
+    <value>Connection failures</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionFailuresDescription" xml:space="preserve">
+    <value>Servers that could not be connected.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyElapsedTime" xml:space="preserve">
+    <value>Elapsed time</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyElapsedTimeDescription" xml:space="preserve">
+    <value>Time taken to run the command and process results from all servers.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyFinishTime" xml:space="preserve">
+    <value>Finish time</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyFinishTimeDescription" xml:space="preserve">
+    <value>Date and time the last result was returned.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyNameDescription" xml:space="preserve">
+    <value>Name of the connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyRowsReturned" xml:space="preserve">
+    <value>Rows returned</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyRowsReturnedDescription" xml:space="preserve">
+    <value>Total rows returned from all servers.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStartTime" xml:space="preserve">
+    <value>Start time</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStartTimeDescription" xml:space="preserve">
+    <value>Date and time the command started.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyState" xml:space="preserve">
+    <value>State</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStateDescription" xml:space="preserve">
+    <value>State of the connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionName" xml:space="preserve">
+    <value>Connection name</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionNameDescription" xml:space="preserve">
+    <value>List of server connections; select one to see its details.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionElapsedTime" xml:space="preserve">
+    <value>Connection elapsed time</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionElapsedTimeDescription" xml:space="preserve">
+    <value>Time taken to run the command and process results for the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionEncryption" xml:space="preserve">
+    <value>Connection encryption</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionEncryptionDescription" xml:space="preserve">
+    <value>Encryption status of the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionFinishTime" xml:space="preserve">
+    <value>Connection finish time</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionFinishTimeDescription" xml:space="preserve">
+    <value>Date and time results were returned for the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionRowsReturned" xml:space="preserve">
+    <value>Connection rows returned</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionRowsReturnedDescription" xml:space="preserve">
+    <value>Rows returned by the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionStartTime" xml:space="preserve">
+    <value>Connection start time</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionStartTimeDescription" xml:space="preserve">
+    <value>Date and time the command started for the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionState" xml:space="preserve">
+    <value>Connection state</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionStateDescription" xml:space="preserve">
+    <value>State of the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyDisplayName" xml:space="preserve">
+    <value>Display name</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyDisplayNameDescription" xml:space="preserve">
+    <value>Display name of the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyLoginName" xml:space="preserve">
+    <value>Login name</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyLoginNameDescription" xml:space="preserve">
+    <value>Login of the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyServerName" xml:space="preserve">
+    <value>Server name</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyServerNameDescription" xml:space="preserve">
+    <value>Server of the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyServerVersion" xml:space="preserve">
+    <value>Server version</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyServerVersionDescription" xml:space="preserve">
+    <value>Engine version of the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertySessionTracingId" xml:space="preserve">
+    <value>Session Tracing ID</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertySessionTracingIdDescription" xml:space="preserve">
+    <value>Tracing ID of the current session (Azure SQL Database only).</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertySpid" xml:space="preserve">
+    <value>SPID</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertySpidDescription" xml:space="preserve">
+    <value>Server process ID of the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyTdsProtocolVersion" xml:space="preserve">
+    <value>TDS protocol version</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyTdsProtocolVersionDescription" xml:space="preserve">
+    <value>TDS protocol version, in hexadecimal.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStateOpen" xml:space="preserve">
+    <value>Open</value>
+    <comment>Properties window connection state value (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStateClosed" xml:space="preserve">
+    <value>Closed</value>
+    <comment>Properties window connection state value (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyEncrypted" xml:space="preserve">
+    <value>Encrypted</value>
+    <comment>Properties window connection encryption value (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyNotEncrypted" xml:space="preserve">
+    <value>Not encrypted</value>
+    <comment>Properties window connection encryption value (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionNameFormat" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>Properties window Connection name value (SH-008). {0} is the server, {1} is the login.</comment>
+  </data>
 </root>

@@ -48,6 +48,28 @@ public class QuerySessionTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task SH008_SessionCapturesEncryptionAndTdsProtocolVersionAtConnect(int port)
+    {
+        await using var session = await Open(port);
+        var events = new List<BatchEvent>();
+        var result = await session.ExecuteAsync("""
+            SELECT encrypt_option, CONVERT(bigint, protocol_version)
+            FROM sys.dm_exec_connections WHERE session_id = @@SPID;
+            """, events.Add, TestContext.Current.CancellationToken);
+
+        Assert.Equal(BatchOutcome.Succeeded, result.Outcome);
+        var row = Assert.Single(events.OfType<BatchEvent.Row>());
+        Assert.Equal(QuerySession.ParseEncryptOption(row.Cells[0]), session.IsEncrypted);
+        Assert.NotNull(session.IsEncrypted);
+        Assert.Equal(row.Cells[1], session.TdsProtocolVersion?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("0x74000004", QueryConnectionProperties.FormatTdsVersion(session.TdsProtocolVersion));
+        Assert.Null(session.SessionTracingId);
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task QE007_SessionStreamsResultRowsSeparatelyFromAffectedRowsAndReportsMsdb(int port)
     {
         await using var session = await Open(port);

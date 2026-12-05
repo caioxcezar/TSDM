@@ -543,6 +543,8 @@ public partial class QueryDocumentTests
         public string Database { get; set; } = "Sales";
         public string? EngineVersion { get; init; }
         public string? EngineProductLevel { get; init; }
+        public bool? IsEncrypted { get; init; }
+        public int? TdsProtocolVersion { get; init; }
         public Func<Action<BatchEvent>, Task>? OnExecute { get; set; }
         public Func<Action<BatchEvent>, CancellationToken, Task<BatchResult>>? RunBatch { get; init; }
         public Func<IReadOnlyList<ScriptBatch>, Action<BatchEvent>, int, CancellationToken, Task<BatchResult>>? RunParse { get; init; }
