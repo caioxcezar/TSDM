@@ -43,6 +43,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     internal const string BookmarksId = "Bookmarks";
     internal const string SolutionExplorerId = "Solution Explorer";
     internal const string OutputId = "Output";
+    internal const string PropertiesId = "Properties";
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
     private readonly ObjectExplorerModel _explorer;
@@ -54,6 +55,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     private BookmarksView? _bookmarksView;
     private SolutionExplorerView? _solutionExplorerView;
     private OutputWindowView? _outputView;
+    private PropertyGrid? _propertiesGrid;
+    private IReadOnlyList<PropertyGridEntry> _properties = [];
 
     public ShellDockFactory(Localizer language, CommandRegistry commands, ObjectExplorerModel explorer,
         BookmarkStore bookmarks, OutputLogStore outputLog, KeyBindingMap keyMap,
@@ -998,6 +1001,14 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     internal BookmarksView? BookmarksView => _bookmarksView;
 
     internal OutputWindowView? OutputView => _outputView;
+    internal PropertyGrid? PropertiesGrid => _propertiesGrid;
+
+    /// <summary>Replaces the rows shown by the Properties window (SH-008 §7).</summary>
+    internal void SetProperties(IReadOnlyList<PropertyGridEntry> entries)
+    {
+        _properties = entries;
+        _propertiesGrid?.SetProperties(entries);
+    }
 
     internal Binding Localize(string key) => LocExtension.Bind(_language, key);
 
@@ -1508,6 +1519,60 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         }
     }
 
+    /// <summary>Shows the Properties window, docked right at 300 px on first use (SH-008 §4, F4).</summary>
+    internal PropertyGrid? ShowProperties(IRootDock root, double workspaceWidth = DefaultWindowWidth)
+    {
+        var tool = FindTool(root, PropertiesId);
+        if (tool == null)
+        {
+            if (FindDockable(root, d => d.Id == "documents") is not IDocumentDock documents)
+                return null;
+            var pane = CreateToolDock();
+            pane.Id = "properties-dock";
+            pane.Alignment = Alignment.Right;
+            SplitToDock(documents, pane, DockOperation.Right);
+            var proportion = double.IsFinite(workspaceWidth) && workspaceWidth > 0
+                ? Math.Clamp(DefaultExplorerWidth / workspaceWidth, 0.1, 0.5)
+                : DefaultExplorerWidth / DefaultWindowWidth;
+            pane.Proportion = proportion;
+            documents.Proportion = 1 - proportion;
+            tool = new Tool { Id = PropertiesId };
+            BindProperties(tool);
+            AddDockable(pane, tool);
+        }
+        else if (tool.Content is not PropertyGrid)
+        {
+            BindProperties(tool);
+        }
+        if (tool.DockingState.HasFlag(DockingWindowState.Hidden))
+        {
+            RestoreDockable(tool);
+            if (_hiddenAutoHide.Remove(tool))
+                PinDockable(tool);
+        }
+        if (IsDockablePinned(tool))
+            PreviewPinnedDockable(tool);
+        SetActiveDockable(tool);
+        if (FindRoot(tool)?.Window is { Host: null } window)
+            window.Present(window.IsModal);
+        ActivateWindow(tool);
+        if (_propertiesGrid is { } grid)
+        {
+            if (grid.IsAttachedToVisualTree())
+                Dispatcher.UIThread.Post(grid.FocusRows, DispatcherPriority.Input);
+            else
+                grid.Loaded += FocusPropertiesWhenLoaded;
+        }
+        return _propertiesGrid;
+
+        void FocusPropertiesWhenLoaded(object? sender, RoutedEventArgs e)
+        {
+            var content = (Control)sender!;
+            content.Loaded -= FocusPropertiesWhenLoaded;
+            _propertiesGrid?.FocusRows();
+        }
+    }
+
     private Tool? FindTool(IRootDock root, string id)
     {
         if (FindDockable(root, d => d is ITool && d.Id == id) is Tool visible)
@@ -1614,6 +1679,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             oldSolutionExplorer.Content = null;
         if (FindTool(current, OutputId) is { } oldOutput)
             oldOutput.Content = null;
+        if (FindTool(current, PropertiesId) is { } oldProperties)
+            oldProperties.Content = null;
         foreach (var document in openDocuments)
         {
             if (document.Owner is IDock owner)
@@ -1754,6 +1821,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             BindSolutionExplorer(solutionExplorer);
         if (FindTool(root, OutputId) is Tool output)
             BindOutput(output);
+        if (FindTool(root, PropertiesId) is Tool properties)
+            BindProperties(properties);
         if (FindDockable(root, d => d.Id == "documents") is DocumentDock documents)
             documents.EmptyContent = string.Empty;
         InitLayout(root);
@@ -1799,6 +1868,17 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         _outputView ??= new OutputWindowView(_language, _outputLog, Settings);
         BindTitle(output, "Output");
         output.Content = _outputView;
+    }
+
+    private void BindProperties(Tool tool)
+    {
+        if (_propertiesGrid == null)
+        {
+            _propertiesGrid = new PropertyGrid(_language, Settings, "properties-window");
+            _propertiesGrid.SetProperties(_properties);
+        }
+        BindTitle(tool, "PropertiesToolTitle");
+        tool.Content = _propertiesGrid;
     }
 
     internal void BindTitle(DockableBase dockable, string key) =>

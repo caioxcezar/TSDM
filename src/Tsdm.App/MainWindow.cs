@@ -313,6 +313,7 @@ public sealed class MainWindow : Window
         solutionCommands.Workspace.Changed += (_, _) => Commands.Refresh();
         Solutions = solutionCommands;
         Commands.Global.Register("Output", () => factory.ShowOutput(layout));
+        Commands.Global.Register("PropertiesWindow", () => factory.ShowProperties(layout, host.Bounds.Width));
         AddHandler(KeyDownEvent, (_, e) =>
         {
             if (HandleShortcutKeyDown(e) || (!e.Handled && ToolPositionMenu.HandleShortcut(e)))
@@ -1293,6 +1294,7 @@ public sealed class MainWindow : Window
                 activeQuery.DestinationChanged -= QueryDestinationChanged;
                 activeQuery.ToggleStateChanged -= QueryDestinationChanged;
                 activeQuery.DatabaseSelectorRequested -= OpenDatabaseSelector;
+                activeQuery.PropertiesChanged -= QueryPropertiesChanged;
             }
             sqlEditorBar.BindDocument(null, hasActiveDocument: false);
         };
@@ -2484,8 +2486,20 @@ public sealed class MainWindow : Window
             {
                 UpdateTitle();
                 UpdateStatus();
+                UpdateProperties();
             }
         }
+
+        void QueryPropertiesChanged(object? sender, EventArgs args)
+        {
+            if (ReferenceEquals(sender, activeQuery))
+                UpdateProperties();
+        }
+
+        // SH-008 §7: the Properties window follows the active document; anything but a query editor is empty.
+        void UpdateProperties() =>
+            factory.SetProperties(QueryConnectionProperties.Build(activeQuery?.GetPropertiesSnapshot(),
+                key => language[key], language.Culture));
 
         void QueryDestinationChanged(object? sender, EventArgs args) => menuBar.SyncQueryState();
 
@@ -2563,6 +2577,7 @@ public sealed class MainWindow : Window
                     activeQuery.DestinationChanged -= QueryDestinationChanged;
                     activeQuery.ToggleStateChanged -= QueryDestinationChanged;
                     activeQuery.DatabaseSelectorRequested -= OpenDatabaseSelector;
+                    activeQuery.PropertiesChanged -= QueryPropertiesChanged;
                 }
                 activeDocument = selected;
                 activeQuery = (activeDocument as Document)?.GetValue(QueryDocument.StateProperty);
@@ -2573,8 +2588,10 @@ public sealed class MainWindow : Window
                     activeQuery.DestinationChanged += QueryDestinationChanged;
                     activeQuery.ToggleStateChanged += QueryDestinationChanged;
                     activeQuery.DatabaseSelectorRequested += OpenDatabaseSelector;
+                    activeQuery.PropertiesChanged += QueryPropertiesChanged;
                 }
                 sqlEditorBar.BindDocument(activeQuery, hasActiveDocument: activeDocument != null);
+                UpdateProperties();
                 if (activeDocument is Document newDoc && GetDocumentEditor(newDoc) is { } newEditor)
                     RecordEditorLocation(newDoc, newEditor);
             }

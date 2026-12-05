@@ -9377,4 +9377,8 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Some characters cannot be saved in the {0} encoding. Save the file as Unicode (UTF-8 with signature) to keep them? Choose No to save anyway with those characters replaced.</value>
     <comment>Message of the Unicode save prompt. {0} is the encoding name.</comment>
   </data>
+  <data name="PropertiesToolTitle" xml:space="preserve">
+    <value>Properties</value>
+    <comment>Title of the Properties tool window (SH-008).</comment>
+  </data>
 </root>
