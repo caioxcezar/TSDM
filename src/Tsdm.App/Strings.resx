@@ -2154,6 +2154,10 @@
     <value>Batch execution completed {0} times.</value>
     <comment>Query message after the last run of a repeated batch. {0} is the repeat count.</comment>
   </data>
+  <data name="OpenServerInExplorerConnectError" xml:space="preserve">
+    <value>Could not connect Object Explorer to the query's server.</value>
+    <comment>Error box text when Open Server in Object Explorer (Alt+F8) cannot connect the editor's server.</comment>
+  </data>
   <data name="NewQueryConnectError" xml:space="preserve">
     <value>Could not connect the new query.</value>
     <comment>Error box text when New Query cannot open a connection.</comment>

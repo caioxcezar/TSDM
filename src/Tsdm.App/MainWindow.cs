@@ -51,6 +51,10 @@ public sealed class MainWindow : Window
     /// a session without a server.</summary>
     internal OpenQuerySessionHandler? OpenQuerySession { get; set; }
 
+    /// <summary>Opens the Object Explorer session for Open Server in Object Explorer from an editor's
+    /// session (QE-005 §7). Replaceable so tests can connect without a live SQL Server instance.</summary>
+    internal Func<IQuerySession, CancellationToken, Task<IServerSession>>? OpenExplorerSessionFromQuery { get; set; }
+
     internal delegate Task<IQuerySession> OpenQuerySessionHandler(ConnectionProfile profile, string password,
         Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken);
 
@@ -1075,6 +1079,8 @@ public sealed class MainWindow : Window
                 }
             };
             queryDoc.Initialize(number, commands, Commands, ConnectQuery);
+            commands.Register("OpenServerInExplorer", () => _ = OpenServerInExplorerAsync(queryDoc),
+                () => queryDoc.Session != null && !queryDoc.IsClosed);
             if (file != null && decoded != null)
             {
                 queryDoc.LoadFile(file, decoded, normalizeLineEndings);
@@ -1515,6 +1521,57 @@ public sealed class MainWindow : Window
                 return;
             }
             OpenQuery(session);
+        }
+
+        // QE-005 §7 Open Server in Object Explorer (Alt+F8): reuse the Object Explorer node for the
+        // editor's server + login, or connect one with the editor's parameters (DLG-001 only when its
+        // credentials cannot be reused), then select the editor's current database and focus the tree.
+        async Task OpenServerInExplorerAsync(QueryDocument query)
+        {
+            if (query.Session is not { } session)
+                return;
+
+            var root = Explorer.FindServerRoot(session.Server, session.Login);
+            if (root == null)
+            {
+                IServerSession? server = null;
+                try
+                {
+                    server = OpenExplorerSessionFromQuery != null
+                        ? await OpenExplorerSessionFromQuery(session, CancellationToken.None)
+                        : await session.OpenServerSessionAsync(CancellationToken.None);
+                }
+                catch (NotSupportedException)
+                {
+                    // Fall back to DLG-001 pre-filled with the editor's parameters.
+                }
+                catch (Exception error) when (error is DbException or CertificateValidationException
+                    or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException)
+                {
+                    await new ErrorDialog(language["OpenServerInExplorer"], language["OpenServerInExplorerConnectError"],
+                        OperationErrors.Capture(error)).ShowDialog(this);
+                    return;
+                }
+
+                if (server != null)
+                {
+                    (root, var added) = Explorer.ConnectServer(server, key => language[key], language["ObjectExplorerServerNode"]);
+                    if (!added)
+                        await DisposeQuietlyAsync(server);
+                }
+                else if (!await ShowConnectDialog(session.Profile ?? query.LastProfile) || Explorer.SelectedServerRoot is not { } connected)
+                {
+                    return;
+                }
+                else
+                {
+                    root = connected;
+                }
+            }
+
+            factory.ShowObjectExplorer(layout);
+            await Explorer.SelectDatabaseAsync(root, session.Database);
+            Commands.Refresh();
         }
 
         async Task OpenNewQueryAsync()
