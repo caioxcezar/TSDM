@@ -387,7 +387,8 @@ public sealed class IntelliSenseDatabaseMetadata
     }
 }
 
-/// <summary>Immutable snapshot of an editor's IntelliSense metadata cache.</summary>
+/// <summary>Immutable snapshot of an editor's IntelliSense metadata cache (apart from a memo of the last script
+/// overlay, see <see cref="GetEffectiveDatabaseBefore"/>).</summary>
 public sealed class IntelliSenseCatalogSnapshot
 {
     public static IntelliSenseCatalogSnapshot Empty { get; } = new(
@@ -447,4 +448,43 @@ public sealed class IntelliSenseCatalogSnapshot
         var overlay = IntelliSenseScriptScanner.Scan(scriptText, caretOffset, batchSeparator, engineMajorVersion);
         return baseMetadata.WithOverlay(overlay);
     }
+
+    private EffectiveDatabaseMemo? _effectiveDatabaseMemo;
+    private int _scriptScanCount;
+
+    /// <summary>Number of script scans <see cref="GetEffectiveDatabaseBefore"/> performed (memo misses).</summary>
+    internal int ScriptScanCount => Volatile.Read(ref _scriptScanCount);
+
+    /// <summary>Like <see cref="GetEffectiveDatabase"/> for the script before <paramref name="offset"/>, remembering
+    /// the last result: while the text before <paramref name="offset"/> is unchanged (caret movement or typing after
+    /// it, as when Parameter Info follows the caret through a call), the script is not parsed again. The offset must
+    /// be the start of a token, such as a called name, so that the line it is on is never a batch separator and the
+    /// result depends only on the text before it.</summary>
+    public IntelliSenseDatabaseMetadata GetEffectiveDatabaseBefore(
+        string scriptText,
+        int offset,
+        string? databaseName = null,
+        string batchSeparator = BatchSplitter.DefaultSeparator,
+        int? engineMajorVersion = null)
+    {
+        offset = Math.Clamp(offset, 0, scriptText.Length);
+        var memo = Volatile.Read(ref _effectiveDatabaseMemo);
+        if (memo != null && memo.Prefix.Length == offset && memo.DatabaseName == databaseName &&
+            memo.BatchSeparator == batchSeparator && memo.EngineMajorVersion == engineMajorVersion &&
+            scriptText.AsSpan(0, offset).SequenceEqual(memo.Prefix))
+            return memo.Metadata;
+
+        Interlocked.Increment(ref _scriptScanCount);
+        var metadata = GetEffectiveDatabase(scriptText, offset, databaseName, batchSeparator, engineMajorVersion);
+        Volatile.Write(ref _effectiveDatabaseMemo,
+            new EffectiveDatabaseMemo(scriptText[..offset], databaseName, batchSeparator, engineMajorVersion, metadata));
+        return metadata;
+    }
+
+    private sealed record EffectiveDatabaseMemo(
+        string Prefix,
+        string? DatabaseName,
+        string BatchSeparator,
+        int? EngineMajorVersion,
+        IntelliSenseDatabaseMetadata Metadata);
 }

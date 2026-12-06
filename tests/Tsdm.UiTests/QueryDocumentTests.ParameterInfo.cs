@@ -115,6 +115,33 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaFact]
+    public async Task ExecName_EscThenSpaceInComment_KeepsParameterInfoDismissed()
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            var editor = view.Editor;
+            editor.Text = "EXEC dbo.uspGetBillOfMaterials";
+            editor.CaretOffset = editor.Text.Length;
+            Update(window);
+
+            TypeText(window, " ");
+            var popup = editor.ParameterInfoPopup;
+            Assert.True(popup.IsOpen);
+
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(popup.IsOpen);
+
+            TypeText(window, "-- comment");
+            editor.DismissCompletion();
+            TypeText(window, " ");
+            Assert.False(popup.IsOpen);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task QE004_ParameterInfoCommand_ShowsCallAtCaret_AndUpDownSwitchOverloads()
     {
         var (window, view, _) = await OpenConnectedCompletionEditorAsync();

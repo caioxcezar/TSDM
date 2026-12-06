@@ -162,12 +162,13 @@ public static partial class SqlCompletionEngine
     };
 
     /// <summary>Statement keywords beyond <see cref="StatementStarters"/> that end the argument list of an
-    /// <c>EXEC</c> written without a semicolon.</summary>
+    /// <c>EXEC</c> written without a semicolon, including unreserved ones that only start a statement
+    /// (<c>ENABLE TRIGGER</c>, <c>DISABLE TRIGGER</c>, <c>SEND</c>, <c>RECEIVE</c>).</summary>
     private static readonly HashSet<string> ExecArgumentTerminators = new(StringComparer.OrdinalIgnoreCase)
     {
         "WAITFOR", "THROW", "RAISERROR", "BREAK", "CONTINUE", "GOTO", "OPEN", "FETCH", "CLOSE", "DEALLOCATE",
         "BULK", "CHECKPOINT", "DBCC", "KILL", "RECONFIGURE", "SHUTDOWN", "READTEXT", "WRITETEXT", "UPDATETEXT",
-        "BACKUP", "RESTORE", "REVERT", "SETUSER"
+        "BACKUP", "RESTORE", "REVERT", "SETUSER", "ENABLE", "DISABLE", "SEND", "RECEIVE"
     };
 
     /// <summary>Resolves Parameter Info at <paramref name="caretOffset"/>: the innermost unclosed call to a known
@@ -195,16 +196,18 @@ public static partial class SqlCompletionEngine
         if (tokens.Count == 0 || IsInsideUnsupportedBody(tokens))
             return null;
 
+        // Script objects are those declared before the called name, so the snapshot's memo serves every caret
+        // position in the same call (and typing in its arguments) without parsing the script again.
         IntelliSenseDatabaseMetadata? effectiveDb = null;
         var effectiveDbLoaded = false;
-        IntelliSenseDatabaseMetadata? EffectiveDb()
+        IntelliSenseDatabaseMetadata? EffectiveDb(int nameStart)
         {
             if (!effectiveDbLoaded)
             {
                 effectiveDbLoaded = true;
-                effectiveDb = snapshot?.GetEffectiveDatabase(
+                effectiveDb = snapshot?.GetEffectiveDatabaseBefore(
                     scriptText,
-                    caretOffset,
+                    batchStart + nameStart,
                     batchSeparator: batchSeparator,
                     engineMajorVersion: engineMajorVersion);
             }
@@ -256,7 +259,7 @@ public static partial class SqlCompletionEngine
         List<LexToken> tokens,
         int open,
         IntelliSenseCatalogSnapshot? snapshot,
-        Func<IntelliSenseDatabaseMetadata?> effectiveDb,
+        Func<int, IntelliSenseDatabaseMetadata?> effectiveDb,
         int? engineMajorVersion)
     {
         var nameIndex = open - 1;
@@ -293,7 +296,8 @@ public static partial class SqlCompletionEngine
         var name = parts[^1];
         var schema = parts.Count >= 2 ? parts[^2] : null;
         var database = parts.Count >= 3 ? parts[^3] : null;
-        var db = database == null ? effectiveDb() : ResolveDatabaseMetadata(database, snapshot, effectiveDb());
+        var effective = effectiveDb(tokens[chainStart].Start);
+        var db = database == null ? effective : ResolveDatabaseMetadata(database, snapshot, effective);
         if (db == null)
             return null;
         var function = db.FindObjects(name, schema)
@@ -338,7 +342,7 @@ public static partial class SqlCompletionEngine
         int batchStart,
         int caretOffset,
         IntelliSenseCatalogSnapshot? snapshot,
-        Func<IntelliSenseDatabaseMetadata?> effectiveDbProvider,
+        Func<int, IntelliSenseDatabaseMetadata?> effectiveDbProvider,
         bool atProcedureNameOnly)
     {
         var exec = -1;
@@ -380,12 +384,14 @@ public static partial class SqlCompletionEngine
         if (procedure is not { Name: { } name } || batchStart + tokens[argsStart - 1].End >= caretOffset ||
             !char.IsWhiteSpace(scriptText[batchStart + tokens[argsStart - 1].End]))
             return null;
-        // A typed space opens the tooltip only right after the procedure name, not between arguments.
-        if (atProcedureNameOnly && argsStart < tokens.Count)
+        // A typed space opens the tooltip only right after the procedure name: only white space may separate them,
+        // so a space after an argument or inside a comment never reopens a dismissed tooltip.
+        if (atProcedureNameOnly && (argsStart < tokens.Count ||
+            !string.IsNullOrWhiteSpace(scriptText[(batchStart + tokens[argsStart - 1].End)..caretOffset])))
             return null;
 
         // Script metadata is resolved only once the caret is known to be in an EXEC argument list.
-        var effectiveDb = effectiveDbProvider();
+        var effectiveDb = effectiveDbProvider(tokens[i].Start);
         var db = procedure.Value.Database == null
             ? effectiveDb
             : ResolveDatabaseMetadata(procedure.Value.Database, snapshot, effectiveDb);

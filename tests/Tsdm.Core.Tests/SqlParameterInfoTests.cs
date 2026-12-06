@@ -275,6 +275,43 @@ public class SqlParameterInfoTests
     }
 
     [Fact]
+    public void ProceduresOnly_SpaceInsideACommentAfterTheName_DoesNotOpen()
+    {
+        static SqlParameterInfo? ProceduresOnly(string sql) =>
+            SqlCompletionEngine.GetParameterInfo(sql, sql.Length, CreateSnapshot(), proceduresOnly: true);
+
+        Assert.NotNull(ProceduresOnly("EXEC dbo.uspGetBillOfMaterials \t "));
+        Assert.Null(ProceduresOnly("EXEC dbo.uspGetBillOfMaterials -- "));
+        Assert.Null(ProceduresOnly("EXEC dbo.uspGetBillOfMaterials -- comment "));
+        Assert.Null(ProceduresOnly("EXEC dbo.uspGetBillOfMaterials /* comment */ "));
+        // An open tooltip still follows the caret through a comment inside the call.
+        Assert.NotNull(At("EXEC dbo.uspGetBillOfMaterials -- comment "));
+    }
+
+    [Fact]
+    public void CaretMovingThroughTheSameCall_ParsesTheScriptOnce()
+    {
+        var snapshot = CreateSnapshot();
+        var script = "CREATE PROCEDURE dbo.uspDemo @Id int, @Name varchar(10) AS SELECT 1\nGO\n" +
+            "EXEC dbo.uspDemo 12345, 'abc'";
+        SqlParameterInfo? Resolve(string text, int caret) => SqlCompletionEngine.GetParameterInfo(text, caret, snapshot);
+
+        foreach (var caret in new[] { script.Length - 1, script.Length - 4, script.IndexOf("234", StringComparison.Ordinal), script.Length })
+            Assert.Equal("dbo.uspDemo @Id int, @Name varchar(10)", Resolve(script, caret)!.Signatures[0].ToString());
+        Assert.Equal(1, snapshot.ScriptScanCount);
+
+        // Typing in the arguments keeps the text before the call, so the scan is reused.
+        var typed = script + ", 1";
+        Assert.Equal(2, Resolve(typed, typed.Length)!.ArgumentIndex);
+        Assert.Equal(1, snapshot.ScriptScanCount);
+
+        // An edit before the call parses the script again.
+        var edited = "-- x\n" + script;
+        Assert.NotNull(Resolve(edited, edited.Length));
+        Assert.Equal(2, snapshot.ScriptScanCount);
+    }
+
+    [Fact]
     public void ExtendedStoredProcedure_IsNotSupported()
     {
         Assert.Null(At("EXEC dbo.xp_custom "));
@@ -295,6 +332,8 @@ public class SqlParameterInfoTests
     [InlineData("GOTO done ")]
     [InlineData("FETCH NEXT FROM c ")]
     [InlineData("DBCC CHECKDB ")]
+    [InlineData("ENABLE TRIGGER ALL ON dbo.t")]
+    [InlineData("DISABLE TRIGGER ALL ON dbo.t")]
     public void ExecEndsAtNextStatement_WithoutSemicolon(string nextStatement)
     {
         Assert.Null(At("EXEC dbo.uspGetBillOfMaterials 1, '2026-01-01'\n" + nextStatement));
