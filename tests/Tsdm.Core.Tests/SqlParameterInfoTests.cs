@@ -22,7 +22,7 @@ public class SqlParameterInfoTests
 
         Assert.NotNull(info);
         Assert.Equal(0, info.ArgumentIndex);
-        Assert.Equal("DATEADD(**datepart**, number int, date) RETURNS type of date, or datetime when date is a string literal", Bold(info));
+        Assert.Equal("DATEADD(**datepart**, number bigint, date) RETURNS type of date, or datetime when date is a string literal", Bold(info));
         Assert.Equal("SELECT ".Length, info.CallStart);
     }
 
@@ -33,8 +33,8 @@ public class SqlParameterInfoTests
 
         Assert.NotNull(info);
         Assert.Equal(1, info.ArgumentIndex);
-        Assert.Equal("DATEADD(datepart, **number int**, date) RETURNS type of date, or datetime when date is a string literal", Bold(info));
-        Assert.Equal("DATEADD(datepart, number int, date) RETURNS type of date, or datetime when date is a string literal", info.Signatures[0].ToString());
+        Assert.Equal("DATEADD(datepart, **number bigint**, date) RETURNS type of date, or datetime when date is a string literal", Bold(info));
+        Assert.Equal("DATEADD(datepart, number bigint, date) RETURNS type of date, or datetime when date is a string literal", info.Signatures[0].ToString());
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class SqlParameterInfoTests
         Assert.Equal("LEN(**string_expression varchar**) RETURNS int, or bigint when string_expression is (max)", Bold(inner!));
 
         var outer = At("SELECT DATEADD(day, LEN(@s), ");
-        Assert.Equal("DATEADD(datepart, number int, **date**) RETURNS type of date, or datetime when date is a string literal", Bold(outer!));
+        Assert.Equal("DATEADD(datepart, number bigint, **date**) RETURNS type of date, or datetime when date is a string literal", Bold(outer!));
     }
 
     [Fact]
@@ -92,7 +92,8 @@ public class SqlParameterInfoTests
     [InlineData("SELECT LEN(CAST('abc' AS varchar(max))", "int, or bigint when string_expression is (max)")]
     [InlineData("SELECT DATALENGTH(CAST('abc' AS varchar(max))", "int, or bigint when expression is (max)")]
     [InlineData("SELECT DATE_BUCKET(day, 1, CAST('20250101' AS date)", "type of date", 16)]
-    [InlineData("SELECT DATETRUNC(day, CAST('20250101' AS date)", "type of date", 16)]
+    [InlineData("SELECT DATETRUNC(day, CAST('20250101' AS date)", "type of date, or datetime2(7) when date is a string literal", 16)]
+    [InlineData("SELECT DATETRUNC(day, '20250101'", "type of date, or datetime2(7) when date is a string literal", 16)]
     [InlineData("SELECT CEILING(CAST(1 AS smallint)", "int for tinyint, smallint or int; otherwise depends on the type of numeric_expression")]
     [InlineData("SELECT CEILING(CAST(1 AS tinyint)", "int for tinyint, smallint or int; otherwise depends on the type of numeric_expression")]
     [InlineData("SELECT FLOOR(CAST(1 AS smallint)", "int for tinyint, smallint or int; otherwise depends on the type of numeric_expression")]
@@ -138,6 +139,18 @@ public class SqlParameterInfoTests
         {
             foreach (var overload in function.Value.EnumerateArray())
             {
+                if (overload.TryGetProperty("parameterRules", out var parameterRules))
+                {
+                    var parameters = overload.GetProperty("parameters").EnumerateArray().Select(p => p.GetString()).ToList();
+                    foreach (var parameterRule in parameterRules.EnumerateObject())
+                    {
+                        Assert.Contains(parameterRule.Name, parameters);
+                        var ruleName = parameterRule.Value.GetProperty("rule").GetString();
+                        Assert.False(string.IsNullOrEmpty(Localizer.CoreStrings.GetString(
+                            SqlBuiltInSignatures.ParameterRuleResourcePrefix + ruleName,
+                            System.Globalization.CultureInfo.InvariantCulture)), $"{function.Name}: {ruleName}");
+                    }
+                }
                 if (overload.TryGetProperty("returnsRule", out var rule))
                 {
                     // Explanatory prose comes from Core resources; the table holds only SQL tokens.
@@ -177,6 +190,44 @@ public class SqlParameterInfoTests
         var info = At("SELECT CONCAT(@a, @b, @c, ");
 
         Assert.Equal("CONCAT(string_value1, **string_value2 [, ...]**) RETURNS depends on the types of the arguments", Bold(info!));
+    }
+
+    [Theory]
+    [InlineData(14, "number int")]
+    [InlineData(15, "number int")]
+    [InlineData(16, "number int")]
+    [InlineData(17, "number bigint")]
+    [InlineData(null, "number bigint")]
+    public void DateAddNumber_AcceptsBigintFromSqlServer2025(int? engineMajorVersion, string number)
+    {
+        var info = At("SELECT DATEADD(second, ", engineMajorVersion);
+
+        Assert.NotNull(info);
+        Assert.Single(info.Signatures);
+        Assert.Equal(
+            $"DATEADD(datepart, **{number}**, date) RETURNS type of date, or datetime when date is a string literal",
+            Bold(info));
+    }
+
+    [Theory]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(null)]
+    public void DateTruncAndDateBucket_StateTheAcceptedDateTypes(int? engineMajorVersion)
+    {
+        var truncate = At("SELECT DATETRUNC(day, '20250101'", engineMajorVersion);
+        Assert.Equal(
+            "DATETRUNC(datepart, **date (any date or time type, or a string literal)**) RETURNS type of date, or datetime2(7) when date is a string literal",
+            Bold(truncate!));
+
+        var bucket = At("SELECT DATE_BUCKET(day, 1, CAST('20250101' AS date), ", engineMajorVersion);
+        Assert.Equal(2, bucket!.Signatures.Count);
+        Assert.Equal(
+            "DATE_BUCKET(datepart, number int, date (any date or time type)) RETURNS type of date",
+            bucket.Signatures[0].ToString());
+        Assert.Equal(
+            "DATE_BUCKET(datepart, number int, date (any date or time type), **origin (same type as date)**) RETURNS type of date",
+            Bold(bucket));
     }
 
     [Fact]
@@ -338,6 +389,23 @@ public class SqlParameterInfoTests
         Assert.Null(At("INSERT dbo.Customers ("));
     }
 
+    [Theory]
+    [InlineData("WITH LEN(")]
+    [InlineData("WITH LEN (n, ")]
+    [InlineData(";WITH c AS (SELECT 1 AS n), LEN(")]
+    [InlineData("WITH c (n) AS (SELECT LEN('a')), d AS (SELECT (1) AS m), LEN(")]
+    [InlineData("WITH c AS (SELECT 1 AS n), [fnTotal] (")]
+    [InlineData("WITH c AS (SELECT 1 AS n), dbo.fnTotal(")]
+    public void CommonTableExpressionColumnList_ShowsNothing(string sql) => Assert.Null(At(sql));
+
+    [Theory]
+    [InlineData("WITH c AS (SELECT LEN(", "LEN")]
+    [InlineData("WITH c (n) AS (SELECT 1) SELECT n, LEN(", "LEN")]
+    [InlineData("SELECT CAST(1 AS int), LEN(", "LEN")]
+    [InlineData("SELECT a FROM t WITH (NOLOCK) WHERE x IN (1, LEN(", "LEN")]
+    public void CallsAroundCommonTableExpressions_StillShowTheSignature(string sql, string name) =>
+        Assert.Equal(name, At(sql)!.Signatures[0].Name);
+
     [Fact]
     public void ProceduresOnly_ResolvesExecWithoutLookingAtFunctionCalls()
     {
@@ -368,6 +436,10 @@ public class SqlParameterInfoTests
     [InlineData("EXEC [a]]b[c] ")]
     [InlineData("EXEC [s[t].[p[q] ")]
     [InlineData("SELECT '[' EXEC [p] ")]
+    [InlineData("EXEC dbo /* schema */ .p ")]
+    [InlineData("EXEC [dbo]/* schema */.[p] ")]
+    [InlineData("EXEC Sample /* db */ . /* schema */ .p ")]
+    [InlineData("EXEC dbo -- schema\n .p ")]
     public void MayFollowExecProcedureName_AcceptsEveryProcedureNameForm(string sql) =>
         Assert.True(SqlCompletionEngine.MayFollowExecProcedureName(offset => sql[offset], sql.Length));
 
@@ -384,6 +456,7 @@ public class SqlParameterInfoTests
     [InlineData("SELECT [p[q] ")]
     [InlineData("SELECT \"p\"\"q\" ")]
     [InlineData("EXEC p [q] ")]
+    [InlineData("SELECT a\n.b ")]
     public void MayFollowExecProcedureName_RejectsOtherSpaces(string sql) =>
         Assert.False(SqlCompletionEngine.MayFollowExecProcedureName(offset => sql[offset], sql.Length));
 
@@ -405,6 +478,19 @@ public class SqlParameterInfoTests
         Assert.Equal(Reads(Batch(2)), Reads(large));
         Assert.True(Reads(large) < 200);
         Assert.Null(SqlCompletionEngine.GetParameterInfo(large, large.Length, CreateSnapshot(), proceduresOnly: true));
+    }
+
+    [Theory]
+    [InlineData("EXEC dbo /* schema */ .uspGetBillOfMaterials ")]
+    [InlineData("EXEC dbo -- schema\n.uspGetBillOfMaterials ")]
+    [InlineData("EXEC dbo /* a */ . /* b */ uspGetBillOfMaterials ")]
+    public void ProceduresOnly_CommentBetweenNameParts_ResolvesTheProcedure(string sql)
+    {
+        Assert.True(SqlCompletionEngine.MayFollowExecProcedureName(offset => sql[offset], sql.Length));
+        var info = SqlCompletionEngine.GetParameterInfo(sql, sql.Length, CreateSnapshot(), proceduresOnly: true);
+
+        Assert.NotNull(info);
+        Assert.Equal("dbo.uspGetBillOfMaterials **@StartProductID int**, @CheckDate datetime", Bold(info));
     }
 
     [Theory]

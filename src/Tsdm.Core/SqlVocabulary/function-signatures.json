@@ -30,10 +30,13 @@
     "COUNT_BIG": [{ "parameters": ["expression"], "returns": "bigint" }],
     "DATALENGTH": [{ "parameters": ["expression"], "returnsRule": "LargeWhenMax", "returnsArguments": ["int", "bigint", "expression"] }],
     "DATE_BUCKET": [
-      { "parameters": ["datepart", "number int", "date datetime2"], "returnsRule": "TypeOf", "returnsArguments": ["date"] },
-      { "parameters": ["datepart", "number int", "date datetime2", "origin datetime2"], "returnsRule": "TypeOf", "returnsArguments": ["date"] }
+      { "parameters": ["datepart", "number int", "date"], "parameterRules": { "date": { "rule": "DateOrTime" } }, "returnsRule": "TypeOf", "returnsArguments": ["date"] },
+      { "parameters": ["datepart", "number int", "date", "origin"], "parameterRules": { "date": { "rule": "DateOrTime" }, "origin": { "rule": "SameTypeAs", "arguments": ["date"] } }, "returnsRule": "TypeOf", "returnsArguments": ["date"] }
     ],
-    "DATEADD": [{ "parameters": ["datepart", "number int", "date"], "returnsRule": "TypeOfOrForStringLiteral", "returnsArguments": ["date", "datetime"] }],
+    "DATEADD": [
+      { "parameters": ["datepart", "number int", "date"], "returnsRule": "TypeOfOrForStringLiteral", "returnsArguments": ["date", "datetime"], "maxVersion": 16 },
+      { "parameters": ["datepart", "number bigint", "date"], "returnsRule": "TypeOfOrForStringLiteral", "returnsArguments": ["date", "datetime"], "minVersion": 17 }
+    ],
     "DATEDIFF": [{ "parameters": ["datepart", "startdate datetime", "enddate datetime"], "returns": "int" }],
     "DATEDIFF_BIG": [{ "parameters": ["datepart", "startdate datetime", "enddate datetime"], "returns": "bigint" }],
     "DATEFROMPARTS": [{ "parameters": ["year int", "month int", "day int"], "returns": "date" }],
@@ -41,7 +44,7 @@
     "DATEPART": [{ "parameters": ["datepart", "date datetime"], "returns": "int" }],
     "DATETIME2FROMPARTS": [{ "parameters": ["year int", "month int", "day int", "hour int", "minute int", "seconds int", "fractions int", "precision int"], "returns": "datetime2" }],
     "DATETIMEFROMPARTS": [{ "parameters": ["year int", "month int", "day int", "hour int", "minute int", "seconds int", "milliseconds int"], "returns": "datetime" }],
-    "DATETRUNC": [{ "parameters": ["datepart", "date datetime2"], "returnsRule": "TypeOf", "returnsArguments": ["date"] }],
+    "DATETRUNC": [{ "parameters": ["datepart", "date"], "parameterRules": { "date": { "rule": "DateOrTimeOrStringLiteral" } }, "returnsRule": "TypeOfOrForStringLiteral", "returnsArguments": ["date", "datetime2(7)"] }],
     "DAY": [{ "parameters": ["date datetime"], "returns": "int" }],
     "DB_ID": [
       { "parameters": [], "returns": "int" },

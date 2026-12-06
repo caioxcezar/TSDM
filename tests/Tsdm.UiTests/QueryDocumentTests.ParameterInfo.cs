@@ -28,14 +28,14 @@ public partial class QueryDocumentTests
             Assert.Equal("SELECT DATEADD(", editor.Text);
             var popup = editor.ParameterInfoPopup;
             Assert.True(popup.IsOpen);
-            Assert.Equal("DATEADD(datepart, number int, date) RETURNS type of date, or datetime when date is a string literal", popup.Text);
+            Assert.Equal("DATEADD(datepart, number bigint, date) RETURNS type of date, or datetime when date is a string literal", popup.Text);
             Assert.Equal("datepart", popup.CurrentParameter);
             Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(popup.Popup.Child!)));
 
             TypeText(window, "day,");
 
             Assert.True(popup.IsOpen);
-            Assert.Equal("number int", popup.CurrentParameter);
+            Assert.Equal("number bigint", popup.CurrentParameter);
             Update(window);
             Assert.True(popup.Popup.Child!.Bounds.Width > 0);
 
@@ -52,7 +52,7 @@ public partial class QueryDocumentTests
             Assert.Equal("LEN(string_expression varchar) RETURNS int, or bigint when string_expression is (max)", popup.Text);
             TypeText(window, "'a')");
             Assert.True(popup.IsOpen);
-            Assert.Equal("DATEADD(datepart, number int, date) RETURNS type of date, or datetime when date is a string literal", popup.Text);
+            Assert.Equal("DATEADD(datepart, number bigint, date) RETURNS type of date, or datetime when date is a string literal", popup.Text);
             TypeText(window, ", GETDATE())");
             Assert.False(popup.IsOpen);
         }

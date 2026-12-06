@@ -83,7 +83,8 @@ public static class SqlBuiltInSignatures
     public static IEnumerable<string> Names => Functions.Keys;
 
     /// <summary>The overloads of built-in <paramref name="name"/> available on <paramref name="engineMajorVersion"/>
-    /// (all of them when the version is unknown), or an empty list. A function that the versioned
+    /// (when the version is unknown, those of the latest engine: every overload except one superseded by a later
+    /// engine's, such as <c>DATEADD</c> with <c>number int</c> before SQL Server 2025), or an empty list. A function that the versioned
     /// <see cref="SqlVocabulary"/> introduces after the oldest supported engine is hidden on older engines.</summary>
     public static IReadOnlyList<SqlParameterSignature> Find(string name, int? engineMajorVersion)
     {
@@ -95,13 +96,28 @@ public static class SqlBuiltInSignatures
         return
         [
             .. entries
-                .Where(entry => engineMajorVersion is not { } version || entry.MinVersion is not { } min || version >= min)
-                .Select(entry => new SqlParameterSignature(upper, entry.Parameters ?? [], Returns(entry), IsVariadic: entry.Variadic))
+                .Where(entry => engineMajorVersion is { } version
+                    ? (entry.MinVersion is not { } min || version >= min) && (entry.MaxVersion is not { } max || version <= max)
+                    : entry.MaxVersion is null)
+                .Select(entry => new SqlParameterSignature(upper, Parameters(entry), Returns(entry), IsVariadic: entry.Variadic))
         ];
     }
 
     /// <summary>Prefix of the Core resource keys that state an input-dependent return type.</summary>
     internal const string ReturnsRuleResourcePrefix = "ParameterInfoReturns";
+
+    /// <summary>Prefix of the Core resource keys that state the accepted types of a parameter.</summary>
+    internal const string ParameterRuleResourcePrefix = "ParameterInfoParameter";
+
+    /// <summary>The parameter declarations as shipped, with a parameter that has a rule stated by its localized
+    /// resource (<c>origin (same type as date)</c>), keeping the SQL parameter names invariant (ADR-0002).</summary>
+    private static string[] Parameters(Entry entry) =>
+    [
+        .. (entry.Parameters ?? []).Select(parameter =>
+            entry.ParameterRules is { } rules && rules.TryGetValue(parameter, out var rule)
+                ? Localizer.CoreText(ParameterRuleResourcePrefix + rule.Rule, [parameter, .. rule.Arguments ?? []])
+                : parameter)
+    ];
 
     /// <summary>A fixed SQL return type as shipped, or the localized rule for one that depends on the arguments
     /// (<c>type of check_expression</c>), with SQL types and parameter names kept invariant (ADR-0002).</summary>
@@ -139,14 +155,22 @@ public static class SqlBuiltInSignatures
 
     /// <summary>One overload: <see cref="Returns"/> is a SQL type; <see cref="ReturnsRule"/> instead names the
     /// <c>ParameterInfoReturns…</c> resource that states an input-dependent type, formatted with
-    /// <see cref="ReturnsArguments"/> (SQL types and parameter names).</summary>
+    /// <see cref="ReturnsArguments"/> (SQL types and parameter names). <see cref="ParameterRules"/> maps a
+    /// parameter to the <c>ParameterInfoParameter…</c> resource that states its accepted types.
+    /// <see cref="MinVersion"/> and <see cref="MaxVersion"/> bound the engines that have the overload.</summary>
     private sealed record Entry(
         string[]? Parameters,
         string? Returns,
         bool Variadic,
         int? MinVersion,
+        int? MaxVersion = null,
         string? ReturnsRule = null,
-        string[]? ReturnsArguments = null);
+        string[]? ReturnsArguments = null,
+        Dictionary<string, ParameterRule>? ParameterRules = null);
+
+    /// <summary>A <c>ParameterInfoParameter…</c> resource, formatted with the parameter name, then
+    /// <see cref="Arguments"/>.</summary>
+    private sealed record ParameterRule(string Rule, string[]? Arguments = null);
 }
 
 public static partial class SqlCompletionEngine
@@ -155,7 +179,7 @@ public static partial class SqlCompletionEngine
     private static readonly HashSet<string> DefinitionIntroducers = new(StringComparer.OrdinalIgnoreCase)
     {
         "FUNCTION", "PROCEDURE", "PROC", "TABLE", "VIEW", "TYPE", "INDEX", "INTO", "INSERT", "REFERENCES", "ON",
-        "INCLUDE", "UPDATE", "MERGE", "KEY", "UNIQUE", "TRIGGER"
+        "INCLUDE", "UPDATE", "MERGE", "KEY", "UNIQUE", "TRIGGER", "WITH"
     };
 
     /// <summary>Words whose <c>ON</c> starts a search condition (a join or MERGE predicate) rather than the table
@@ -326,9 +350,11 @@ public static partial class SqlCompletionEngine
         var i = SkipWhiteSpaceBackward(charAt, partStart - 1);
         if (i >= 0 && charAt(i) == '.')
         {
+            var dot = i;
             while (i >= 0 && (charAt(i) == '.' || char.IsWhiteSpace(charAt(i))))
                 i--;
-            return parts < 4 && MayEndProcedureName(charAt, i, parts);
+            // A comment before the dot (dbo /* c */ .p) is left to the full resolver, like one after EXEC.
+            return parts < 4 && (MayEndProcedureName(charAt, i, parts) || MayFollowComment(charAt, i, dot));
         }
 
         var nameStart = partStart;
@@ -382,8 +408,9 @@ public static partial class SqlCompletionEngine
         return true;
     }
 
-    /// <summary>True when a comment may separate <c>EXEC</c> from the name starting at <paramref name="nameStart"/>:
-    /// the text before the name ends a block comment, or the name starts a line after a line with <c>--</c>.</summary>
+    /// <summary>True when a comment may end at <paramref name="end"/>, before the name or dot starting at
+    /// <paramref name="nameStart"/>: the text there ends a block comment, or <paramref name="nameStart"/> is on a
+    /// later line than a line with <c>--</c>.</summary>
     private static bool MayFollowComment(Func<int, char> charAt, int end, int nameStart)
     {
         if (end < 1)
@@ -439,6 +466,9 @@ public static partial class SqlCompletionEngine
         if (introducer != null && DefinitionIntroducers.Contains(introducer) &&
             !(string.Equals(introducer, "ON", StringComparison.OrdinalIgnoreCase) && IsPredicateOn(tokens, chainStart - 1)))
             return null;
+        // WITH c AS (…), d ( names the columns of a later common table expression.
+        if (chainStart > 0 && tokens[chainStart - 1].Kind == LexTokenKind.Comma && FollowsCommonTableExpression(tokens, chainStart - 1))
+            return null;
         // After FROM/JOIN/APPLY only a table-valued function is a call; anything else is a table hint list.
         var tableValuedOnly = introducer != null && TableValuedCallIntroducers.Contains(introducer);
 
@@ -463,6 +493,30 @@ public static partial class SqlCompletionEngine
         if (function == null)
             return null;
         return ([CatalogSignature(db, function, database, isProcedure: false)], tokens[chainStart].Start);
+    }
+
+    /// <summary>True when the comma at <paramref name="comma"/> follows a common table expression definition,
+    /// <c>name [(columns)] AS (query)</c>, in a list that starts with <c>WITH</c>.</summary>
+    private static bool FollowsCommonTableExpression(List<LexToken> tokens, int comma)
+    {
+        while (true)
+        {
+            var open = comma > 0 && tokens[comma - 1].Kind == LexTokenKind.CloseParen
+                ? FindMatchingOpenParen(tokens, comma - 1)
+                : -1;
+            if (open < 1 || !IsWord(tokens[open - 1], "AS"))
+                return false;
+            var name = open - 2;
+            if (name >= 0 && tokens[name].Kind == LexTokenKind.CloseParen)
+                name = FindMatchingOpenParen(tokens, name) - 1;
+            if (name < 1 || tokens[name].Kind is not (LexTokenKind.Word or LexTokenKind.QuotedIdentifier))
+                return false;
+            if (IsWord(tokens[name - 1], "WITH"))
+                return true;
+            if (tokens[name - 1].Kind != LexTokenKind.Comma)
+                return false;
+            comma = name - 1;
+        }
     }
 
     /// <summary>True when the <c>ON</c> at <paramref name="on"/> starts a join or MERGE search condition: the nearest

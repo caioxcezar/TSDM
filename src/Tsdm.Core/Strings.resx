@@ -390,6 +390,18 @@
     <value>{0} ({1})</value>
     <comment>Properties window Connection name value (SH-008). {0} is the server, {1} is the login.</comment>
   </data>
+  <data name="ParameterInfoParameterDateOrTime" xml:space="preserve">
+    <value>{0} (any date or time type)</value>
+    <comment>Parameter Info declaration of a built-in function parameter that accepts date, time, smalldatetime, datetime, datetime2 or datetimeoffset, such as the date of DATE_BUCKET (QE-004 §7). {0} is the SQL parameter name; keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoParameterDateOrTimeOrStringLiteral" xml:space="preserve">
+    <value>{0} (any date or time type, or a string literal)</value>
+    <comment>Parameter Info declaration of a built-in function parameter that accepts a date or time type or a string literal, such as the date of DATETRUNC (QE-004 §7). {0} is the SQL parameter name; keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoParameterSameTypeAs" xml:space="preserve">
+    <value>{0} (same type as {1})</value>
+    <comment>Parameter Info declaration of a built-in function parameter whose type must match another parameter, such as the origin of DATE_BUCKET (QE-004 §7). {0} and {1} are SQL parameter names; keep them unchanged.</comment>
+  </data>
   <data name="ParameterInfoReturnsTypeOf" xml:space="preserve">
     <value>type of {0}</value>
     <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name such as check_expression; keep it unchanged.</comment>
