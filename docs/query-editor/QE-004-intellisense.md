@@ -143,6 +143,17 @@ IntelliSense does not support, the pop-up says the type is not supported. Hoveri
 `column Name(nvarchar(50), not null)`, `function DATEADD(...) RETURNS datetime`, variable type,
 or the error message when hovering a squiggle.
 
+TSDM details: the pop-up opens 500 ms after the pointer rests on an identifier (when *Show Quick Info
+on hover* is on) or for the identifier at or just before the caret with Ctrl+K, Ctrl+I, and closes
+on any key, a click, scrolling or moving off the identifier. It resolves the same names the
+completion list offers: columns via aliases, table names and the statement's sources (including
+`INSERT` column lists, `UPDATE … SET` and `OUTPUT inserted.`/`deleted.`), tables, views, synonyms,
+procedures and functions with their parameter list (`procedure dbo.uspGetOrders(@CustomerId int)`,
+`function dbo.fnTotal(@OrderId int) RETURNS decimal(10, 2)`), schemas, databases, and variables and
+parameters with their declared type (`variable @n int`); objects created earlier in the script
+use their script definition. Built-in function signatures arrive with parameter info (Q-34). The
+dark theme uses a dark olive background † (OQ-048).
+
 ### Parameter info (documented)
 Opens after typing `(` following a function name, or a space following a stored procedure name,
 or with Ctrl+Shift+Space. Shows the full declaration with the next required parameter in bold;
