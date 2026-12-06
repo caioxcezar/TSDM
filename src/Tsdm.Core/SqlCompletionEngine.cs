@@ -340,7 +340,9 @@ public static partial class SqlCompletionEngine
             filtered.Count > 0 ? 0 : -1);
     }
 
-    private readonly record struct TableSource(string? Name, string? Schema, string? Database);
+    /// <summary>A table source. <paramref name="DerivedOpen"/> is the token index of a derived table's opening
+    /// parenthesis (its <paramref name="Name"/> is null), or -1.</summary>
+    private readonly record struct TableSource(string? Name, string? Schema, string? Database, int DerivedOpen = -1);
 
     private struct QueryScope(int outerLookupEnd)
     {
@@ -618,8 +620,11 @@ public static partial class SqlCompletionEngine
             return null;
 
         // Local aliases hide outer ones even when their columns are unavailable in the catalog.
+        var derivedOpen = -1;
         if (index < tokens.Count && tokens[index].Kind == LexTokenKind.OpenParen)
         {
+            if (name == null)
+                derivedOpen = index;
             name = null;
             index = SkipParenthesized(tokens, index);
         }
@@ -630,7 +635,7 @@ public static partial class SqlCompletionEngine
         sourceQualifier = index < tokens.Count && IsSourceIdentifier(tokens[index])
             ? tokens[index].UnquotedText
             : explicitAlias ? null : name;
-        return new TableSource(name, schema, database);
+        return new TableSource(name, schema, database, derivedOpen);
     }
 
     private static int SkipParenthesized(List<LexToken> tokens, int index)

@@ -690,7 +690,7 @@ public static partial class SqlCompletionEngine
             AddSourceColumns(dmlTarget, ctes, snapshot, effectiveDb, vocabulary, candidates);
     }
 
-    /// <summary>Every named source in the FROM clause of the query starting at <paramref name="queryStart"/>.</summary>
+    /// <summary>Every named source and derived table in the FROM clause of the query starting at <paramref name="queryStart"/>.</summary>
     private static List<TableSource> EnumerateSourcesInQuery(List<LexToken> tokens, int queryStart, int lookupEnd)
     {
         var sources = new List<TableSource>();
@@ -741,7 +741,8 @@ public static partial class SqlCompletionEngine
                     joinGroupDepth++;
                     i++;
                 }
-                if (ReadTableSource(tokens, i + 1, out _) is { Name: not null } source)
+                if (ReadTableSource(tokens, i + 1, out _) is { } source &&
+                    (source.Name != null || source.DerivedOpen >= 0))
                     sources.Add(source);
             }
         }

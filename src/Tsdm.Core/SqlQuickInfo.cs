@@ -228,6 +228,8 @@ public static partial class SqlCompletionEngine
         var clause = DetectClause(prefix, index, out var afterObjectInTableSource);
         var objectPosition = clause is ClauseKind.TableSource or ClauseKind.Procedure or ClauseKind.ProcedureTarget
             or ClauseKind.ViewTarget && !afterObjectInTableSource;
+        if (!objectPosition && FindOrderByAliasColumn(context, allTokens, index, name) is { } aliasColumn)
+            return aliasColumn;
         if (!objectPosition && FindScopeColumn(context, allTokens, index, name) is { } scopeColumn)
             return scopeColumn;
 
@@ -244,6 +246,80 @@ public static partial class SqlCompletionEngine
         if (context.Snapshot is { } snapshot && IsKnownDatabase(snapshot, name))
             return Info(context, SqlQuickInfoKind.Database, name);
         return null;
+    }
+
+    /// <summary>A bare <c>ORDER BY</c> item that names a select list alias binds to that select item before the
+    /// sources' columns: the projected catalog column, or only the name for a computed item.</summary>
+    private static SqlQuickInfo? FindOrderByAliasColumn(QuickInfoContext context, List<LexToken> tokens, int index, string name)
+    {
+        if (index == 0)
+            return null;
+        var scope = FindQueryScopes(tokens, index).Peek();
+        if (scope.Start < 0 || !IsWord(tokens[scope.Start], "SELECT"))
+            return null;
+        // After a set operator the ORDER BY sorts the whole result; leave that to the source lookup.
+        if (scope.Start > 0 && tokens[scope.Start - 1] is var before &&
+            (IsWord(before, "ALL") || (before.Kind == LexTokenKind.Word && SetOperators.Contains(before.UnquotedText))))
+            return null;
+
+        // Only a whole ORDER BY item can name an alias; an expression binds to the sources.
+        var previous = tokens[index - 1];
+        if (!IsWord(previous, "BY") && previous.Kind != LexTokenKind.Comma)
+            return null;
+        if (index + 1 < tokens.Count && tokens[index + 1] is var next &&
+            !(next.Kind is LexTokenKind.Comma or LexTokenKind.Semicolon or LexTokenKind.CloseParen ||
+              (next.Kind == LexTokenKind.Word && !IsWord(next, "COLLATE"))))
+            return null;
+
+        var depth = 0;
+        var inOrderBy = false;
+        for (var k = scope.Start + 1; k < index; k++)
+        {
+            var token = tokens[k];
+            if (token.Kind == LexTokenKind.OpenParen)
+                depth++;
+            else if (token.Kind == LexTokenKind.CloseParen)
+                depth--;
+            else if (depth == 0 && IsWord(token, "BY") && IsWord(tokens[k - 1], "ORDER"))
+                inOrderBy = true;
+        }
+        if (!inOrderBy || depth != 0 ||
+            !TryGetSelectItems(tokens, scope.Start, tokens.Count, out var select, out var items))
+            return null;
+
+        foreach (var (itemStart, itemEnd) in items)
+        {
+            if (TryReadDirectColumn(tokens, itemStart, itemEnd, out var qualifier, out var sourceColumn, out var outputName))
+            {
+                if (sourceColumn == null || !string.Equals(outputName, name, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                return ResolveColumnInBody(context, select, qualifier, sourceColumn, -1) is { } projected
+                    ? projected with { Name = outputName ?? name }
+                    : null;
+            }
+            if (TryReadComputedAlias(tokens, itemStart, itemEnd) is { } alias &&
+                string.Equals(alias, name, StringComparison.OrdinalIgnoreCase))
+                return Info(context, SqlQuickInfoKind.Column, alias);
+        }
+        return null;
+    }
+
+    /// <summary>The alias of a computed select item (<c>expr AS a</c>, <c>a = expr</c>, <c>expr a</c>), or null.</summary>
+    private static string? TryReadComputedAlias(List<LexToken> tokens, int start, int end)
+    {
+        if (end - start < 2)
+            return null;
+        if (end - start >= 3 && IsSourceIdentifier(tokens[start]) && IsOperator(tokens[start + 1], "="))
+            return tokens[start].UnquotedText;
+        var last = tokens[end - 1];
+        if (!IsSourceIdentifier(last))
+            return null;
+        var beforeLast = tokens[end - 2];
+        return IsWord(beforeLast, "AS") ||
+            beforeLast.Kind is LexTokenKind.CloseParen or LexTokenKind.Number or LexTokenKind.String or LexTokenKind.Word or
+                LexTokenKind.QuotedIdentifier
+            ? last.UnquotedText
+            : null;
     }
 
     /// <summary>Columns of the enclosing query's sources and DML target. Expression parentheses (function
@@ -294,6 +370,8 @@ public static partial class SqlCompletionEngine
 
     private static SqlQuickInfo? ResolveColumn(QuickInfoContext context, TableSource source, string name, int cteDepth = 0)
     {
+        if (source.DerivedOpen >= 0)
+            return ResolveDerivedColumn(context, source, name, cteDepth);
         if (source.Name is not { } table)
             return null;
         if (TryGetCteColumns(source, context.Ctes, out var cteColumns))
@@ -335,71 +413,210 @@ public static partial class SqlCompletionEngine
     /// <summary>The catalog column behind a CTE column when the CTE's first SELECT projects it directly
     /// (<c>Name</c>, <c>c.Name</c>, <c>c.Name AS n</c>, <c>n = c.Name</c>, <c>*</c>); null for computed
     /// columns.</summary>
-    private static SqlQuickInfo? ResolveCteColumnOrigin(QuickInfoContext context, string cte, string column, int depth)
+    private static SqlQuickInfo? ResolveCteColumnOrigin(QuickInfoContext context, string cte, string column, int depth) =>
+        TryFindCteDefinition(context.Tokens, context.TokenIndex, cte, out var explicitColumns, out var bodyStart, out var bodyEnd)
+            ? ResolveProjectedColumn(context, bodyStart, bodyEnd, explicitColumns, column, depth)
+            : null;
+
+    /// <summary>A column of a derived table: the catalog column it projects directly, or only its name when it
+    /// is computed; null when the derived table has no such column.</summary>
+    private static SqlQuickInfo? ResolveDerivedColumn(QuickInfoContext context, TableSource source, string name, int depth)
     {
-        const int MaxCteDepth = 8;
+        if (!TryGetDerivedBody(context.Tokens, source.DerivedOpen, out var bodyStart, out var bodyEnd, out var explicitColumns))
+            return null;
+        var outputs = explicitColumns ??
+            InferSelectColumns(context.Tokens, bodyStart, bodyEnd, context.Ctes, context.Snapshot, context.EffectiveDb);
+        var column = outputs.FirstOrDefault(c => string.Equals(c, name, StringComparison.OrdinalIgnoreCase));
+        if (column == null)
+            return null;
+        if (ResolveProjectedColumn(context, bodyStart, bodyEnd, explicitColumns, column, depth) is { } origin)
+            return origin with { Name = column };
+        return Info(context, SqlQuickInfoKind.Column, column);
+    }
+
+    /// <summary>Body bounds of the derived table opened at <paramref name="open"/> and the column list after its
+    /// alias (<c>(SELECT …) AS d (a, b)</c>), if any.</summary>
+    private static bool TryGetDerivedBody(
+        List<LexToken> tokens,
+        int open,
+        out int bodyStart,
+        out int bodyEnd,
+        out List<string>? explicitColumns)
+    {
+        explicitColumns = null;
+        bodyStart = open + 1;
+        bodyEnd = -1;
+        if (open < 0 || open >= tokens.Count || tokens[open].Kind != LexTokenKind.OpenParen)
+            return false;
+
+        var close = SkipParenthesized(tokens, open);
+        bodyEnd = Math.Min(close, tokens.Count);
+        var k = close;
+        if (k < tokens.Count && IsWord(tokens[k], "AS"))
+            k++;
+        if (k + 1 < tokens.Count && IsSourceIdentifier(tokens[k]) && tokens[k + 1].Kind == LexTokenKind.OpenParen)
+        {
+            var listClose = SkipParenthesized(tokens, k + 1);
+            explicitColumns = [];
+            for (var c = k + 2; c < listClose - 1; c++)
+            {
+                if (IsSourceIdentifier(tokens[c]))
+                    explicitColumns.Add(tokens[c].UnquotedText);
+            }
+        }
+        return true;
+    }
+
+    /// <summary>One output column of a select list, with <c>*</c> expanded to its sources' columns in order.
+    /// <paramref name="Name"/> is null for a computed column without an alias. <paramref name="UnknownStar"/>
+    /// marks a <c>*</c> (or one of its sources) whose columns are not known, so later positions are unknown.</summary>
+    private readonly record struct ProjectedColumn(
+        string? Name,
+        TableSource? Qualifier,
+        string? SourceColumn,
+        TableSource? StarSource,
+        bool UnknownStar = false);
+
+    /// <summary>The catalog column behind output <paramref name="column"/> of the first SELECT in a CTE or derived
+    /// table body when it is projected directly; explicit column names match by expanded position.</summary>
+    private static SqlQuickInfo? ResolveProjectedColumn(
+        QuickInfoContext context,
+        int bodyStart,
+        int bodyEnd,
+        List<string>? explicitColumns,
+        string column,
+        int depth)
+    {
+        const int MaxProjectionDepth = 8;
         var tokens = context.Tokens;
-        if (depth >= MaxCteDepth ||
-            !TryFindCteDefinition(tokens, context.TokenIndex, cte, out var explicitColumns, out var bodyStart, out var bodyEnd) ||
-            !TryGetSelectItems(tokens, bodyStart, bodyEnd, out var select, out var items))
+        if (depth >= MaxProjectionDepth || !TryGetSelectItems(tokens, bodyStart, bodyEnd, out var select, out var items))
             return null;
 
-        int? position = null;
+        var position = -1;
         if (explicitColumns != null)
         {
             position = explicitColumns.FindIndex(c => string.Equals(c, column, StringComparison.OrdinalIgnoreCase));
-            if (position < 0 || position >= items.Count)
+            if (position < 0)
                 return null;
         }
 
-        for (var n = 0; n < items.Count; n++)
+        var projected = ExpandSelectItems(context, select, items, depth);
+        for (var n = 0; n < projected.Count; n++)
         {
-            if (position is { } p && n != p)
-                continue;
-            var (itemStart, itemEnd) = items[n];
-            if (!TryReadDirectColumn(tokens, itemStart, itemEnd, out var qualifier, out var sourceColumn, out var outputName))
+            var item = projected[n];
+            if (item.UnknownStar)
             {
-                if (position != null)
+                // Positions after a * with unknown columns are unknown; a name can still match its source.
+                if (position >= 0)
                     return null;
+                var found = item.StarSource is { } unknownSource
+                    ? ResolveColumn(context, unknownSource, column, depth + 1)
+                    : ResolveColumnInBody(context, select, item.Qualifier, column, depth);
+                if (found != null)
+                    return found;
                 continue;
             }
 
-            if (sourceColumn == null)
-            {
-                // SELECT * or q.*: positions are unknown, so only a name lookup is possible.
-                if (position != null)
-                    return null;
-                if (ResolveColumnInBody(context, tokens, select, bodyEnd, qualifier, column, depth) is { } starColumn)
-                    return starColumn;
+            if (position >= 0 ? n != position : !string.Equals(item.Name, column, StringComparison.OrdinalIgnoreCase))
                 continue;
-            }
-
-            if (position == null && !string.Equals(outputName, column, StringComparison.OrdinalIgnoreCase))
-                continue;
-            return ResolveColumnInBody(context, tokens, select, bodyEnd, qualifier, sourceColumn, depth);
+            if (item.StarSource is { } starSource)
+                return ResolveColumn(context, starSource, item.SourceColumn!, depth + 1);
+            return item.SourceColumn is { } sourceColumn
+                ? ResolveColumnInBody(context, select, item.Qualifier, sourceColumn, depth)
+                : null;
         }
         return null;
     }
 
+    private static List<ProjectedColumn> ExpandSelectItems(
+        QuickInfoContext context,
+        int select,
+        List<(int Start, int End)> items,
+        int depth)
+    {
+        var tokens = context.Tokens;
+        var projected = new List<ProjectedColumn>();
+        foreach (var (itemStart, itemEnd) in items)
+        {
+            if (!TryReadDirectColumn(tokens, itemStart, itemEnd, out var qualifier, out var sourceColumn, out var outputName))
+            {
+                var names = new List<string>();
+                AddSelectItemColumns(
+                    tokens, select, tokens.Count, itemStart, itemEnd, context.Ctes, context.Snapshot, context.EffectiveDb, names);
+                projected.Add(new ProjectedColumn(names.Count > 0 ? names[0] : null, null, null, null));
+                continue;
+            }
+            if (sourceColumn != null)
+            {
+                projected.Add(new ProjectedColumn(outputName, qualifier, sourceColumn, null));
+                continue;
+            }
+
+            var matched = false;
+            foreach (var source in EnumerateSourcesInQuery(tokens, select, tokens.Count))
+            {
+                if (qualifier is { } q && !MatchesStarQualifier(tokens, select, source, q))
+                    continue;
+                matched = true;
+                var columns = GetProjectedColumnNames(context, source);
+                if (columns.Count == 0)
+                {
+                    projected.Add(new ProjectedColumn(null, null, null, source, UnknownStar: true));
+                    continue;
+                }
+                foreach (var name in columns)
+                    projected.Add(new ProjectedColumn(name, null, name, source));
+            }
+            if (!matched)
+                projected.Add(new ProjectedColumn(null, qualifier, null, null, UnknownStar: true));
+        }
+        return projected;
+    }
+
+    private static bool MatchesStarQualifier(List<LexToken> tokens, int select, TableSource source, TableSource qualifier)
+    {
+        if (qualifier is { Schema: null, Database: null, Name: { } alias })
+            return FindAliasInQuery(tokens, select, tokens.Count, alias) is { } aliased && aliased == source;
+        return string.Equals(source.Name, qualifier.Name, StringComparison.OrdinalIgnoreCase) &&
+            (qualifier.Schema == null || string.Equals(source.Schema, qualifier.Schema, StringComparison.OrdinalIgnoreCase)) &&
+            (qualifier.Database == null || string.Equals(source.Database, qualifier.Database, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Output column names of a source, in order: catalog or script columns, CTE columns, or a derived
+    /// table's columns.</summary>
+    private static IReadOnlyList<string> GetProjectedColumnNames(QuickInfoContext context, TableSource source)
+    {
+        if (source.DerivedOpen >= 0)
+        {
+            return TryGetDerivedBody(context.Tokens, source.DerivedOpen, out var bodyStart, out var bodyEnd, out var explicitColumns)
+                ? explicitColumns ??
+                  InferSelectColumns(context.Tokens, bodyStart, bodyEnd, context.Ctes, context.Snapshot, context.EffectiveDb)
+                : [];
+        }
+        return [.. GetSourceColumnNames(source, context.Ctes, context.Snapshot, context.EffectiveDb)];
+    }
+
+    /// <summary>Resolves a column referenced in the query whose SELECT is at <paramref name="select"/>, through
+    /// <paramref name="qualifier"/> (an alias or table name) or the query's sources.</summary>
     private static SqlQuickInfo? ResolveColumnInBody(
         QuickInfoContext context,
-        List<LexToken> tokens,
         int select,
-        int bodyEnd,
         TableSource? qualifier,
         string column,
         int depth)
     {
+        // The body's closing parenthesis ends the source scans, so the whole token list is the lookup range.
+        var tokens = context.Tokens;
         if (qualifier is { } q)
         {
             var source = q.Schema == null && q.Database == null && q.Name is { } alias &&
-                FindAliasInQuery(tokens, select, bodyEnd, alias) is { Name: not null } aliased
+                FindAliasInQuery(tokens, select, tokens.Count, alias) is { } aliased
                 ? aliased
                 : q;
             return ResolveColumn(context, source, column, depth + 1);
         }
 
-        foreach (var source in EnumerateSourcesInQuery(tokens, select, bodyEnd))
+        foreach (var source in EnumerateSourcesInQuery(tokens, select, tokens.Count))
         {
             if (ResolveColumn(context, source, column, depth + 1) is { } found)
                 return found;

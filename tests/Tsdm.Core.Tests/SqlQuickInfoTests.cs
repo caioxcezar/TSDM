@@ -136,6 +136,91 @@ public class SqlQuickInfoTests
         Assert.Equal(sql.LastIndexOf(marker, StringComparison.Ordinal), info.Start);
     }
 
+    [Theory]
+    [InlineData("WITH cte (Id, Who, Mail, Extra) AS (SELECT c.*, c.CustomerId FROM dbo.Customers c) SELECT Who FROM cte;", "Who", "nvarchar(50)", false)]
+    [InlineData("WITH cte (Id, Who, Mail, Extra) AS (SELECT c.*, c.CustomerId FROM dbo.Customers c) SELECT Extra FROM cte;", "Extra", "int", false)]
+    [InlineData("WITH cte (Id, Who, Mail) AS (SELECT c.* FROM dbo.Customers c) SELECT Mail FROM cte;", "Mail", "varchar(100)", true)]
+    [InlineData("WITH cte (A, B, C, D) AS (SELECT c.Email, * FROM dbo.Customers c) SELECT C FROM cte;", "C", "nvarchar(50)", false)]
+    [InlineData("WITH cte (A, B, C, D, E) AS (SELECT c.*, i.* FROM dbo.Customers c, billing.Invoices i) SELECT E FROM cte;", "E", "money", true)]
+    public void QE004_05_HoverCteColumnListAfterWildcard_UsesExpandedPosition(
+        string sql, string marker, string type, bool nullable)
+    {
+        var info = SqlCompletionEngine.GetQuickInfo(sql, sql.LastIndexOf(marker, StringComparison.Ordinal), CreateSnapshot());
+
+        Assert.NotNull(info);
+        Assert.Equal(SqlQuickInfoKind.Column, info.Kind);
+        Assert.Equal((marker, type, (bool?)nullable), (info.Name, info.DataType, info.IsNullable));
+    }
+
+    [Theory]
+    [InlineData("SELECT CustomerId AS Name FROM dbo.Customers ORDER BY Name;", "Name", "int", false)]
+    [InlineData("SELECT Name = Email FROM dbo.Customers ORDER BY Name;", "Name", "varchar(100)", true)]
+    [InlineData("SELECT c.CustomerId Name FROM dbo.Customers c ORDER BY Name DESC;", "Name", "int", false)]
+    [InlineData("SELECT Email AS Mail FROM dbo.Customers ORDER BY Mail;", "Mail", "varchar(100)", true)]
+    public void QE004_05_HoverSelectAliasInOrderBy_ResolvesProjectedColumn(
+        string sql, string marker, string type, bool nullable)
+    {
+        var info = SqlCompletionEngine.GetQuickInfo(sql, sql.LastIndexOf(marker, StringComparison.Ordinal), CreateSnapshot());
+
+        Assert.NotNull(info);
+        Assert.Equal(SqlQuickInfoKind.Column, info.Kind);
+        Assert.Equal((marker, type, (bool?)nullable), (info.Name, info.DataType, info.IsNullable));
+    }
+
+    [Fact]
+    public void QE004_05_HoverSelectAliasOutsideOrderBy_UsesTableColumn()
+    {
+        // WHERE binds to the source column, not the SELECT alias.
+        var info = At("SELECT CustomerId AS Name FROM dbo.Customers WHERE Name = N'x' ORDER BY Name;", "Name", 1);
+
+        Assert.Equal(("nvarchar(50)", (bool?)false), (info!.DataType, info.IsNullable));
+
+        // A qualified ORDER BY column still binds to the source.
+        var qualified = At("SELECT CustomerId AS Name FROM dbo.Customers c ORDER BY c.Name;", "Name", 1);
+        Assert.Equal("nvarchar(50)", qualified!.DataType);
+
+        // An alias inside an ORDER BY expression or an OVER clause is not visible.
+        Assert.Equal("nvarchar(50)", At("SELECT CustomerId AS Name FROM dbo.Customers ORDER BY Name + N'x';", "Name", 1)!.DataType);
+        Assert.Equal(
+            "nvarchar(50)",
+            At("SELECT CustomerId AS Name, ROW_NUMBER() OVER (ORDER BY Name) AS r FROM dbo.Customers;", "Name", 1)!.DataType);
+
+        // A computed item's alias shows only its name.
+        var computed = At("SELECT LEN(Email) AS Name FROM dbo.Customers ORDER BY Name;", "Name", 1);
+        Assert.Equal(("Name", (string?)null), (computed!.Name, computed.DataType));
+    }
+
+    [Fact]
+    public void QE004_05_HoverDerivedTableComputedOrUnknownColumn_ShowsNameOrNothing()
+    {
+        var computed = At("SELECT d.n FROM (SELECT LEN(Name) AS n FROM dbo.Customers) d;", "n");
+        Assert.Equal((SqlQuickInfoKind.Column, "n", (string?)null), (computed!.Kind, computed.Name, computed.DataType));
+
+        Assert.Null(At("SELECT d.Missing FROM (SELECT Name FROM dbo.Customers) d;", "Missing"));
+
+        // Positions after a * whose columns are unknown cannot be mapped to the explicit column list.
+        var unknown = At("WITH cte (A, B) AS (SELECT u.*, c.Name FROM dbo.Unknown u, dbo.Customers c) SELECT B FROM cte;", "B", 1);
+        Assert.Equal(("B", (string?)null), (unknown!.Name, unknown.DataType));
+    }
+
+    [Theory]
+    [InlineData("SELECT d.Name FROM (SELECT Name FROM dbo.Customers) AS d;", "Name", 0, "nvarchar(50)", false)]
+    [InlineData("SELECT Name FROM (SELECT Name FROM dbo.Customers) d;", "Name", 0, "nvarchar(50)", false)]
+    [InlineData("SELECT d.Mail FROM (SELECT c.Email AS Mail FROM dbo.Customers c) d;", "Mail", 0, "varchar(100)", true)]
+    [InlineData("SELECT d.Who FROM (SELECT CustomerId, Name FROM dbo.Customers) d (Id, Who);", "Who", 0, "nvarchar(50)", false)]
+    [InlineData("SELECT d.Amount FROM (SELECT * FROM billing.Invoices) d;", "Amount", 0, "money", true)]
+    [InlineData("SELECT e.Name FROM (SELECT d.Name FROM (SELECT Name FROM dbo.Customers) d) e;", "Name", 0, "nvarchar(50)", false)]
+    public void QE004_05_HoverDerivedTableColumnProjectedFromTable_ShowsTypeAndNullability(
+        string sql, string marker, int occurrence, string type, bool nullable)
+    {
+        var info = At(sql, marker, occurrence);
+
+        Assert.NotNull(info);
+        Assert.Equal(SqlQuickInfoKind.Column, info.Kind);
+        Assert.Equal((marker, type, (bool?)nullable), (info.Name, info.DataType, info.IsNullable));
+        Assert.Equal(sql.IndexOf(marker, StringComparison.Ordinal), info.Start);
+    }
+
     [Fact]
     public void QE004_05_HoverComputedCteColumn_ShowsNameOnly()
     {

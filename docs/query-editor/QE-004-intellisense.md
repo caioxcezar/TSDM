@@ -150,8 +150,10 @@ completion list offers: columns via aliases, table names and the statement's sou
 `INSERT` column lists, `UPDATE … SET` and `OUTPUT inserted.`/`deleted.`, also inside `OUTPUT`
 expressions; unqualified columns inside function arguments or parentheses use the enclosing query, a
 correlated subquery also sees its outer queries, and a derived table does not see the sources beside
-it; a CTE column that the CTE's first `SELECT` projects directly from a table, aliased or through `*`,
-shows that column's type and nullability, while a computed CTE column shows only its name), tables,
+it; a CTE or derived-table column that its first `SELECT` projects directly from a table, aliased or
+through `*`, shows that column's type and nullability (an explicit column list matches the projection
+by position, with `*` expanded in source column order), while a computed column shows only its name;
+a bare `ORDER BY` item that names a select-list alias resolves to that select item first), tables,
 views, synonyms,
 procedures and functions with their parameter list (`procedure dbo.uspGetOrders(@CustomerId int)`,
 `function dbo.fnTotal(@OrderId int) RETURNS decimal(10, 2)`), schemas, databases, and variables and
