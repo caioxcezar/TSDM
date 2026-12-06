@@ -207,6 +207,9 @@ public static partial class SqlCompletionEngine
         // Comments and string literals are skipped by the tokenizer, so a string argument keeps its call.
         if (string.IsNullOrEmpty(scriptText) || caretOffset <= 0 || caretOffset > scriptText.Length)
             return null;
+        // A typed space looks only at the text just before the caret, so an ordinary space never scans the batch.
+        if (proceduresOnly && !MayFollowExecProcedureName(offset => scriptText[offset], caretOffset))
+            return null;
 
         var (batchStart, batchEnd) = FindCurrentBatch(scriptText, caretOffset, batchSeparator);
         if (batchEnd <= batchStart || caretOffset < batchStart)
@@ -262,6 +265,126 @@ public static partial class SqlCompletionEngine
         }
 
         return ResolveExecCall(tokens, scriptText, batchStart, caretOffset, snapshot, EffectiveDb, proceduresOnly);
+    }
+
+    /// <summary>How far back a line comment between <c>EXEC</c> and a name on the next line is looked for.</summary>
+    private const int MaxCommentLookBack = 512;
+
+    /// <summary>Longest bracketed or double-quoted identifier part, with every closing delimiter doubled.</summary>
+    private const int MaxDelimitedIdentifierLength = 2 * 128 + 2;
+
+    /// <summary>Cheap check that a space typed at <paramref name="caretOffset"/> may follow an <c>EXEC</c> procedure
+    /// name: reading back from the caret over white space, a dotted name (<c>db..p</c>, <c>[s].[p]</c>) and an
+    /// optional <c>@rc =</c> reaches <c>EXEC</c> or <c>EXECUTE</c>. Only characters near the caret are read, so a
+    /// space after <c>SELECT</c> in a large batch costs a few character reads. False only when no <c>EXEC</c> call
+    /// can end there; a comment between <c>EXEC</c> and the name returns true and is left to the full resolver.</summary>
+    public static bool MayFollowExecProcedureName(Func<int, char> charAt, int caretOffset)
+    {
+        ArgumentNullException.ThrowIfNull(charAt);
+        var i = caretOffset - 1;
+        if (i < 0 || !char.IsWhiteSpace(charAt(i)))
+            return false;
+        i = SkipWhiteSpaceBackward(charAt, i);
+
+        // The name: parts separated by dots, where omitted parts (Sample..p) are allowed.
+        var parts = 0;
+        int nameStart;
+        while (true)
+        {
+            var partStart = ReadIdentifierPartBackward(charAt, i);
+            if (partStart < 0)
+                return false;
+            parts++;
+            nameStart = partStart;
+            i = SkipWhiteSpaceBackward(charAt, partStart - 1);
+            if (i < 0 || charAt(i) != '.')
+                break;
+            while (i >= 0 && (charAt(i) == '.' || char.IsWhiteSpace(charAt(i))))
+                i--;
+            if (parts >= 4)
+                return false;
+        }
+
+        var beforeName = i;
+        if (i >= 0 && charAt(i) == '=')
+        {
+            // EXEC @rc = name
+            i = SkipWhiteSpaceBackward(charAt, i - 1);
+            var variableStart = ReadIdentifierPartBackward(charAt, i);
+            if (variableStart < 0 || charAt(variableStart) != '@')
+                return false;
+            i = SkipWhiteSpaceBackward(charAt, variableStart - 1);
+        }
+
+        // The word before the name, read at most one character past EXECUTE.
+        var wordStart = i;
+        while (wordStart >= 0 && i - wordStart <= "EXECUTE".Length && IsIdentifierPartChar(charAt(wordStart)))
+            wordStart--;
+        var length = i - wordStart;
+        if ((length == 4 && MatchesWord(charAt, wordStart + 1, "EXEC")) ||
+            (length == 7 && MatchesWord(charAt, wordStart + 1, "EXECUTE")))
+            return true;
+        return MayFollowComment(charAt, beforeName, nameStart);
+    }
+
+    private static int SkipWhiteSpaceBackward(Func<int, char> charAt, int i)
+    {
+        while (i >= 0 && char.IsWhiteSpace(charAt(i)))
+            i--;
+        return i;
+    }
+
+    /// <summary>Start of the identifier part ending at <paramref name="end"/>, or -1 when none ends there.</summary>
+    private static int ReadIdentifierPartBackward(Func<int, char> charAt, int end)
+    {
+        if (end < 0)
+            return -1;
+        var last = charAt(end);
+        if (last is ']' or '"')
+        {
+            var open = last == ']' ? '[' : '"';
+            for (var k = end - 1; k >= 0 && end - k < MaxDelimitedIdentifierLength; k--)
+            {
+                if (charAt(k) == open)
+                    return k;
+            }
+            return -1;
+        }
+        var start = end;
+        while (start >= 0 && end - start < 128 && IsIdentifierPartChar(charAt(start)))
+            start--;
+        return start == end ? -1 : start + 1;
+    }
+
+    private static bool MatchesWord(Func<int, char> charAt, int start, string word)
+    {
+        for (var k = 0; k < word.Length; k++)
+        {
+            if (char.ToUpperInvariant(charAt(start + k)) != word[k])
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>True when a comment may separate <c>EXEC</c> from the name starting at <paramref name="nameStart"/>:
+    /// the text before the name ends a block comment, or the name starts a line after a line with <c>--</c>.</summary>
+    private static bool MayFollowComment(Func<int, char> charAt, int end, int nameStart)
+    {
+        if (end < 1)
+            return false;
+        if (charAt(end) == '/' && charAt(end - 1) == '*')
+            return true;
+        var lineBreak = false;
+        for (var k = end + 1; k < nameStart && !lineBreak; k++)
+            lineBreak = charAt(k) is '\n' or '\r';
+        if (!lineBreak)
+            return false;
+        for (var k = end; k > 0 && end - k < MaxCommentLookBack && charAt(k) is not ('\n' or '\r'); k--)
+        {
+            if (charAt(k) == '-' && charAt(k - 1) == '-')
+                return true;
+        }
+        return false;
     }
 
     private static SqlParameterInfo? Create(IReadOnlyList<SqlParameterSignature> signatures, int argument, int callStart)
@@ -415,9 +538,9 @@ public static partial class SqlCompletionEngine
         var db = procedure.Value.Database == null
             ? effectiveDb
             : ResolveDatabaseMetadata(procedure.Value.Database, snapshot, effectiveDb);
-        var target = db?.FindObjects(name, procedure.Value.Schema)
-            .FirstOrDefault(obj => obj.Kind is IntelliSenseObjectKind.StoredProcedure or IntelliSenseObjectKind.ClrStoredProcedure);
-        if (db == null || target == null)
+        // Extended stored procedures are not supported: the call shows nothing rather than another schema's procedure.
+        var target = db?.FindProcedure(name, procedure.Value.Schema);
+        if (db == null || target is null or { Kind: IntelliSenseObjectKind.ExtendedStoredProcedure })
             return null;
         var signature = CatalogSignature(db, target, procedure.Value.Database, isProcedure: true);
 

@@ -86,6 +86,37 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaFact]
+    public async Task ConnectedEditor_SpaceAfterSelectInALargeBatch_SkipsTheParameterInfoResolver()
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            var editor = view.Editor;
+            var resolve = editor.ParameterInfoProvider!;
+            var calls = 0;
+            editor.ParameterInfoProvider = (text, offset, proceduresOnly) =>
+            {
+                calls++;
+                return resolve(text, offset, proceduresOnly);
+            };
+            editor.Text = string.Concat(Enumerable.Repeat("SELECT CustomerId FROM dbo.Customers WHERE CustomerId = 1;\n", 15_000)) +
+                "SELECT";
+            editor.CaretOffset = editor.Text.Length;
+            Update(window);
+
+            TypeText(window, " ");
+            Assert.Equal(0, calls);
+            Assert.False(editor.ParameterInfoPopup.IsOpen);
+
+            TypeText(window, "1;\nEXEC dbo.uspGetBillOfMaterials ");
+            Assert.Equal(1, calls);
+            Assert.True(editor.ParameterInfoPopup.IsOpen);
+            Assert.Equal("@StartProductID int", editor.ParameterInfoPopup.CurrentParameter);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task ExecArgument_EscThenSpace_KeepsParameterInfoDismissed()
     {
         var (window, view, _) = await OpenConnectedCompletionEditorAsync();

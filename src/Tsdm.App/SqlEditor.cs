@@ -837,7 +837,9 @@ internal sealed class SqlEditor : TextEditor
         }
 
         if (!string.IsNullOrEmpty(e.Text) && e.Text.Length == 1 && !_parameterInfoPopup.IsOpen &&
-            EditorOptions.ParameterInformation && e.Text[0] is '(' or ',' or ' ')
+            EditorOptions.ParameterInformation && e.Text[0] is '(' or ',' or ' ' &&
+            // A space reads only the characters before it, so it never copies or scans a large document.
+            (e.Text[0] != ' ' || SqlCompletionEngine.MayFollowExecProcedureName(Document.GetCharAt, CaretOffset)))
             ShowParameterInfo(proceduresOnly: e.Text[0] == ' ');
 
         if (CompletionProvider != null && !string.IsNullOrEmpty(e.Text) && e.Text.Length == 1)

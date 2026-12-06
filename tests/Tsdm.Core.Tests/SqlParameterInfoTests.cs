@@ -93,7 +93,14 @@ public class SqlParameterInfoTests
     [InlineData("SELECT DATALENGTH(CAST('abc' AS varchar(max))", "int, or bigint when expression is (max)")]
     [InlineData("SELECT DATE_BUCKET(day, 1, CAST('20250101' AS date)", "type of date", 16)]
     [InlineData("SELECT DATETRUNC(day, CAST('20250101' AS date)", "type of date", 16)]
-    [InlineData("SELECT ABS(CAST(1 AS int)", "type of numeric_expression")]
+    [InlineData("SELECT CEILING(CAST(1 AS smallint)", "int for tinyint, smallint or int; otherwise depends on the type of numeric_expression")]
+    [InlineData("SELECT CEILING(CAST(1 AS tinyint)", "int for tinyint, smallint or int; otherwise depends on the type of numeric_expression")]
+    [InlineData("SELECT FLOOR(CAST(1 AS smallint)", "int for tinyint, smallint or int; otherwise depends on the type of numeric_expression")]
+    [InlineData("SELECT FLOOR(CAST(1 AS tinyint)", "int for tinyint, smallint or int; otherwise depends on the type of numeric_expression")]
+    [InlineData("SELECT ABS(CAST(1 AS int)", "int for tinyint, smallint or int; otherwise depends on the type of numeric_expression")]
+    [InlineData("SELECT SIGN(CAST(1 AS tinyint)", "int for tinyint, smallint or int; otherwise depends on the type of numeric_expression")]
+    [InlineData("SELECT DEGREES(CAST(1 AS smallint)", "int for tinyint, smallint or int; otherwise depends on the type of numeric_expression")]
+    [InlineData("SELECT RADIANS(CAST(1 AS tinyint)", "int for tinyint, smallint or int; otherwise depends on the type of numeric_expression")]
     [InlineData("SELECT ROUND(1.5, ", "depends on the type of numeric_expression")]
     [InlineData("SELECT SUM(", "depends on the type of expression")]
     [InlineData("SELECT LEFT(N'abc', ", "varchar, or nvarchar when character_expression is Unicode")]
@@ -342,6 +349,102 @@ public class SqlParameterInfoTests
         Assert.Null(ProceduresOnly("SELECT "));
     }
 
+    [Theory]
+    [InlineData("EXEC p ")]
+    [InlineData("exec dbo.p ")]
+    [InlineData("EXECUTE Sample..p\t")]
+    [InlineData("EXEC [Sample].[dbo].[my proc] ")]
+    [InlineData("EXEC \"dbo\" . \"p\" ")]
+    [InlineData("EXEC @rc = dbo.p ")]
+    [InlineData("EXEC\n  dbo.p\n ")]
+    [InlineData("EXEC /* c */ dbo.p ")]
+    [InlineData("EXEC -- c\n dbo.p ")]
+    public void MayFollowExecProcedureName_AcceptsEveryProcedureNameForm(string sql) =>
+        Assert.True(SqlCompletionEngine.MayFollowExecProcedureName(offset => sql[offset], sql.Length));
+
+    [Theory]
+    [InlineData("SELECT ")]
+    [InlineData("SELECT a ")]
+    [InlineData("SELECT a.b ")]
+    [InlineData("SET @x = a ")]
+    [InlineData("WHERE a = b ")]
+    [InlineData("EXEC p 1 ")]
+    [InlineData("EXEC p, ")]
+    [InlineData("EXEC p")]
+    [InlineData(" ")]
+    public void MayFollowExecProcedureName_RejectsOtherSpaces(string sql) =>
+        Assert.False(SqlCompletionEngine.MayFollowExecProcedureName(offset => sql[offset], sql.Length));
+
+    [Fact]
+    public void ProceduresOnly_SpaceAfterSelectInALargeBatch_ReadsOnlyTheTextNearTheCaret()
+    {
+        static string Batch(int lines) =>
+            string.Concat(Enumerable.Repeat("SELECT CustomerId FROM dbo.Customers WHERE CustomerId = 1;\n", lines)) + "SELECT ";
+        static int Reads(string batch)
+        {
+            var reads = 0;
+            Assert.False(SqlCompletionEngine.MayFollowExecProcedureName(offset => { reads++; return batch[offset]; }, batch.Length));
+            return reads;
+        }
+
+        var large = Batch(15_000);
+        Assert.True(large.Length > 800_000);
+        // Only the text before the caret and at most the previous line (a comment after EXEC) are read.
+        Assert.Equal(Reads(Batch(2)), Reads(large));
+        Assert.True(Reads(large) < 200);
+        Assert.Null(SqlCompletionEngine.GetParameterInfo(large, large.Length, CreateSnapshot(), proceduresOnly: true));
+    }
+
+    [Theory]
+    [InlineData("EXEC Sales..uspGetBillOfMaterials ")]
+    [InlineData("EXEC Sales. .uspGetBillOfMaterials ")]
+    [InlineData("EXEC [Sales]..[uspGetBillOfMaterials] ")]
+    public void ExecWithOmittedSchema_ResolvesTheProcedure(string sql)
+    {
+        var info = At(sql);
+
+        Assert.NotNull(info);
+        Assert.Equal("Sales.dbo.uspGetBillOfMaterials **@StartProductID int**, @CheckDate datetime", Bold(info));
+    }
+
+    [Theory]
+    [InlineData(null, "dbo.p @Dbo int")]
+    [InlineData("dbo", "dbo.p @Dbo int")]
+    [InlineData("other", "other.p @Other int")]
+    [InlineData("sales", "dbo.p @Dbo int")]
+    public void ExecUnqualifiedName_UsesSqlServerSchemaOrder(string? defaultSchema, string expected)
+    {
+        // other.p is listed first; SQL Server looks in sys, the caller's default schema, then dbo.
+        var snapshot = CreateSnapshot(defaultSchema, [
+            new(30, 2, "other", "p", IntelliSenseObjectKind.StoredProcedure),
+            new(31, 1, "dbo", "p", IntelliSenseObjectKind.StoredProcedure)]);
+
+        var info = SqlCompletionEngine.GetParameterInfo("EXEC p ", 7, snapshot, proceduresOnly: true);
+
+        Assert.NotNull(info);
+        Assert.Equal(expected, info.Signatures[0].ToString());
+        Assert.Equal(expected, SqlCompletionEngine.GetParameterInfo("EXEC p 1, ", 10, snapshot)!.Signatures[0].ToString());
+    }
+
+    [Fact]
+    public void ExecUnqualifiedName_PrefersTheSysSchema()
+    {
+        var snapshot = CreateSnapshot("other", [
+            new(30, 2, "other", "p", IntelliSenseObjectKind.StoredProcedure),
+            new(32, 3, "sys", "p", IntelliSenseObjectKind.StoredProcedure, IsSystem: true)]);
+
+        Assert.Equal("sys.p @Sys int", SqlCompletionEngine.GetParameterInfo("EXEC p ", 7, snapshot)!.Signatures[0].ToString());
+    }
+
+    [Fact]
+    public void ExecUnqualifiedName_OnlyInAnotherSchema_ShowsNothingWhenTheDefaultSchemaIsKnown()
+    {
+        var snapshot = CreateSnapshot("dbo", [new(30, 2, "other", "p", IntelliSenseObjectKind.StoredProcedure)]);
+
+        Assert.Null(SqlCompletionEngine.GetParameterInfo("EXEC p ", 7, snapshot));
+        Assert.NotNull(SqlCompletionEngine.GetParameterInfo("EXEC other.p ", 13, snapshot));
+    }
+
     [Fact]
     public void ProceduresOnly_SpaceAfterAnArgument_DoesNotOpen()
     {
@@ -476,7 +579,9 @@ public class SqlParameterInfoTests
         Assert.All(names, name => Assert.NotEmpty(SqlBuiltInSignatures.Find(name, null)));
     }
 
-    private static IntelliSenseCatalogSnapshot CreateSnapshot()
+    private static IntelliSenseCatalogSnapshot CreateSnapshot(
+        string? defaultSchema = null,
+        IReadOnlyList<IntelliSenseObject>? extraProcedures = null)
     {
         var objects = new List<IntelliSenseObject>
         {
@@ -517,15 +622,21 @@ public class SqlParameterInfoTests
             [20] = [new IntelliSenseParameter(20, 1, "@Id", 56, "int", 4, 10, 0, false)],
             [21] = [new IntelliSenseParameter(21, 1, "@Id", 56, "int", 4, 10, 0, false)],
             [22] = [new IntelliSenseParameter(22, 1, "@Id", 56, "int", 4, 10, 0, false)],
-            [23] = [new IntelliSenseParameter(23, 1, "@Id", 56, "int", 4, 10, 0, false)]
+            [23] = [new IntelliSenseParameter(23, 1, "@Id", 56, "int", 4, 10, 0, false)],
+            [30] = [new IntelliSenseParameter(30, 1, "@Other", 56, "int", 4, 10, 0, false)],
+            [31] = [new IntelliSenseParameter(31, 1, "@Dbo", 56, "int", 4, 10, 0, false)],
+            [32] = [new IntelliSenseParameter(32, 1, "@Sys", 56, "int", 4, 10, 0, false)]
         };
+        // Extra procedures come first, so a lookup that takes the first match shows the wrong one.
+        objects.InsertRange(0, extraProcedures ?? []);
         var db = new IntelliSenseDatabaseMetadata(
             "Sales",
             [new IntelliSenseSchema(1, "dbo")],
             objects,
             new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseColumn>>(columns),
             new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseParameter>>(parameters),
-            []);
+            [],
+            defaultSchema);
 
         return new IntelliSenseCatalogSnapshot(
             ["master", "Sales"],

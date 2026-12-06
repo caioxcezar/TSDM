@@ -176,7 +176,7 @@ available for extended stored procedures and CLR user-defined types (documented)
 
 TSDM details: with *Parameter information* on, typing `(` or `,` in a call, or a space after the
 procedure name of an `EXEC`/`EXECUTE` (also `EXEC @rc =`), opens the tooltip; a space typed after an argument
-or inside a comment does not, so a tooltip dismissed with Esc stays closed. Ctrl+Shift+Space opens it regardless of that option.
+or inside a comment does not, so a tooltip dismissed with Esc stays closed. A typed space first reads back only over the name and `EXEC` before the caret, so a space elsewhere (after `SELECT`, in a large batch) never scans the batch. Ctrl+Shift+Space opens it regardless of that option.
 An `EXEC` argument list ends at a semicolon or at the next statement keyword (`SELECT`, `WAITFOR`, `THROW`, `ENABLE TRIGGER`, …); such a word only ends it in statement position, so a procedure named `Send`, `Receive`, `Enable` or `Disable` (`EXEC dbo.Send `, `EXEC Enable `) is still a call. It sits above the caret line, aligned with the called name, follows the caret
 (grouping parentheses, string literals and comments inside the call keep it open) and closes when the caret
 leaves the call; while it follows the caret through one call, objects defined earlier in the script are not parsed again unless the text before the call changes. The bold follows the comma count; for a procedure, an argument written as `@name =` bolds
@@ -185,9 +185,9 @@ Several overloads show an `n of m` counter, and the first overload that accepts 
 shown unless Up/Down picked another. Built-in function signatures come from a shipped table
 (`SqlVocabulary/function-signatures.json`, with a minimum engine version per overload where it differs; a
 function that the versioned vocabulary first lists for a later engine, such as `DATETRUNC` on SQL Server 2022,
-shows nothing on older engines; a return type that depends on the arguments states the documented rule, such as `CHARINDEX … RETURNS int, or bigint when expressionToSearch is (max)`, `ISNULL … RETURNS type of check_expression` or `LEFT … RETURNS varchar, or nvarchar when character_expression is Unicode`; the table names the rule and its SQL tokens, and the wording comes from localized resources);
+shows nothing on older engines; a return type that depends on the arguments states the documented rule, such as `CHARINDEX … RETURNS int, or bigint when expressionToSearch is (max)`, `ISNULL … RETURNS type of check_expression`, `CEILING … RETURNS int for tinyint, smallint or int; otherwise depends on the type of numeric_expression` or `LEFT … RETURNS varchar, or nvarchar when character_expression is Unicode`; the table names the rule and its SQL tokens, and the wording comes from localized resources);
 user and system functions and procedures use the catalog parameters, including functions and procedures
-created earlier in the script. After `FROM`, `JOIN` or `APPLY` only a table-valued function opens it; a table
+created earlier in the script. A procedure name may omit its schema (`EXEC Sales..p`); an unqualified one resolves as SQL Server does in a batch: the `sys` schema, the connected user's default schema (`SCHEMA_NAME()`, loaded with the catalog), then `dbo`. After `FROM`, `JOIN` or `APPLY` only a table-valued function opens it; a table
 name followed by `(` is a table hint list. A name followed by `(` after `INSERT` (with or without `INTO`) or
 after a DDL `ON` (`CREATE INDEX … ON t (`) is a column list, while a join or `MERGE` `ON` condition shows
 function calls as usual. One Esc closes Parameter Info together with an open completion list or Quick Info tooltip.

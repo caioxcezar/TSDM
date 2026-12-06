@@ -1,6 +1,6 @@
 {
   "functions": {
-    "ABS": [{ "parameters": ["numeric_expression"], "returnsRule": "TypeOf", "returnsArguments": ["numeric_expression"] }],
+    "ABS": [{ "parameters": ["numeric_expression"], "returnsRule": "IntForSmallIntegers", "returnsArguments": ["numeric_expression"] }],
     "ACOS": [{ "parameters": ["float_expression float"], "returns": "float" }],
     "ASCII": [{ "parameters": ["character_expression varchar"], "returns": "int" }],
     "ASIN": [{ "parameters": ["float_expression float"], "returns": "float" }],
@@ -8,7 +8,7 @@
     "ATN2": [{ "parameters": ["float_expression float", "float_expression float"], "returns": "float" }],
     "AVG": [{ "parameters": ["expression"], "returnsRule": "DependsOn", "returnsArguments": ["expression"] }],
     "CAST": [{ "parameters": ["expression AS data_type"], "returns": "data_type" }],
-    "CEILING": [{ "parameters": ["numeric_expression"], "returnsRule": "TypeOf", "returnsArguments": ["numeric_expression"] }],
+    "CEILING": [{ "parameters": ["numeric_expression"], "returnsRule": "IntForSmallIntegers", "returnsArguments": ["numeric_expression"] }],
     "CHAR": [{ "parameters": ["integer_expression int"], "returns": "char(1)" }],
     "CHARINDEX": [
       { "parameters": ["expressionToFind", "expressionToSearch"], "returnsRule": "LargeWhenMax", "returnsArguments": ["int", "bigint", "expressionToSearch"] },
@@ -51,14 +51,14 @@
       { "parameters": [], "returns": "nvarchar(128)" },
       { "parameters": ["database_id int"], "returns": "nvarchar(128)" }
     ],
-    "DEGREES": [{ "parameters": ["numeric_expression"], "returnsRule": "TypeOf", "returnsArguments": ["numeric_expression"] }],
+    "DEGREES": [{ "parameters": ["numeric_expression"], "returnsRule": "IntForSmallIntegers", "returnsArguments": ["numeric_expression"] }],
     "DIFFERENCE": [{ "parameters": ["character_expression varchar", "character_expression varchar"], "returns": "int" }],
     "EOMONTH": [
       { "parameters": ["start_date date"], "returns": "date" },
       { "parameters": ["start_date date", "month_to_add int"], "returns": "date" }
     ],
     "EXP": [{ "parameters": ["float_expression float"], "returns": "float" }],
-    "FLOOR": [{ "parameters": ["numeric_expression"], "returnsRule": "TypeOf", "returnsArguments": ["numeric_expression"] }],
+    "FLOOR": [{ "parameters": ["numeric_expression"], "returnsRule": "IntForSmallIntegers", "returnsArguments": ["numeric_expression"] }],
     "FORMAT": [
       { "parameters": ["value", "format nvarchar"], "returns": "nvarchar(4000)" },
       { "parameters": ["value", "format nvarchar", "culture nvarchar"], "returns": "nvarchar(4000)" }
@@ -126,7 +126,7 @@
       { "parameters": ["character_string sysname"], "returns": "nvarchar(258)" },
       { "parameters": ["character_string sysname", "quote_character char(1)"], "returns": "nvarchar(258)" }
     ],
-    "RADIANS": [{ "parameters": ["numeric_expression"], "returnsRule": "TypeOf", "returnsArguments": ["numeric_expression"] }],
+    "RADIANS": [{ "parameters": ["numeric_expression"], "returnsRule": "IntForSmallIntegers", "returnsArguments": ["numeric_expression"] }],
     "RAND": [
       { "parameters": [], "returns": "float" },
       { "parameters": ["seed int"], "returns": "float" }
@@ -153,7 +153,7 @@
     ],
     "SCOPE_IDENTITY": [{ "parameters": [], "returns": "numeric(38, 0)" }],
     "SERVERPROPERTY": [{ "parameters": ["property varchar(128)"], "returns": "sql_variant" }],
-    "SIGN": [{ "parameters": ["numeric_expression"], "returnsRule": "TypeOf", "returnsArguments": ["numeric_expression"] }],
+    "SIGN": [{ "parameters": ["numeric_expression"], "returnsRule": "IntForSmallIntegers", "returnsArguments": ["numeric_expression"] }],
     "SIN": [{ "parameters": ["float_expression float"], "returns": "float" }],
     "SOUNDEX": [{ "parameters": ["character_expression varchar"], "returns": "varchar(4)" }],
     "SPACE": [{ "parameters": ["integer_expression int"], "returns": "varchar" }],
