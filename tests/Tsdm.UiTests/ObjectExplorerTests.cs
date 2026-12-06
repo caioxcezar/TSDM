@@ -1727,6 +1727,135 @@ public class ObjectExplorerTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task OE001_12_HideSystemObjectsOption_HidesSystemDatabasesOnNewConnectionAndRootRefresh()
+    {
+        var tempDirectory = Path.Combine(Path.GetTempPath(), $"tsdm-o39-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDirectory);
+        var paths = new AppPaths(tempDirectory, tempDirectory, tempDirectory, tempDirectory);
+
+        try
+        {
+            var settings = new SettingsStore(paths, _ => { });
+            DatabaseCatalogEntry[] catalog =
+            [
+                new("master", 1, "ONLINE", false, "MULTI_USER"),
+                new("model", 3, "ONLINE", false, "MULTI_USER"),
+                new("Sales", 5, "ONLINE", false, "MULTI_USER")
+            ];
+            TableCatalogEntry[] tables =
+            [
+                new("dbo", "Orders", 101, IsMsShipped: false, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false),
+                new("dbo", "spt_monitor", 102, IsMsShipped: true, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false)
+            ];
+            ViewCatalogEntry[] views =
+            [
+                new("dbo", "ActiveOrders", 201, IsMsShipped: false),
+                new("sys", "tables", 202, IsMsShipped: true)
+            ];
+            StoredProcedureCatalogEntry[] procedures =
+            [
+                new("dbo", "GetOrders", 301, IsMsShipped: false),
+                new("sys", "sp_who", 302, IsMsShipped: true)
+            ];
+
+            var window = new MainWindow(settings: settings)
+            {
+                OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                    new DatabasesCatalogSession(profile, "16.0.4135.4", catalog, tables: tables, views: views, procedures: procedures))
+            };
+            window.Show();
+            try
+            {
+                Update(window);
+                var connectButton = FindButton(window, "ObjectExplorerConnect");
+
+                // Connect srv01 with default (HideSystemObjects = false): System Databases is visible.
+                await ConnectViaButton(window, connectButton, "srv01", "sa", "secret");
+                var root1 = Assert.Single(window.Explorer.Roots);
+                var databases1 = root1.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+                await window.Explorer.ExpandNodeAsync(databases1);
+                Update(window);
+                Assert.Contains(databases1.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+
+                // Enable "Hide system objects in Object Explorer" (DLG-010 -> Object Explorer -> General).
+                settings.Set(SettingsStore.ObjectExplorerHideSystemObjects, true);
+                Update(window);
+                Assert.True(window.Explorer.HideSystemObjects);
+
+                // Newly connected srv02 omits System Databases, System Tables, System Views, and System Stored Procedures.
+                await ConnectViaButton(window, connectButton, "srv02", "sa", "secret");
+                var root2 = window.Explorer.Roots[1];
+                var databases2 = root2.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+                await window.Explorer.ExpandNodeAsync(databases2);
+                Update(window);
+                Assert.DoesNotContain(databases2.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+                Assert.Contains(databases2.Children, child => child.FolderKind == ObjectExplorerFolderKind.DatabaseSnapshots);
+                var sales2 = Assert.Single(databases2.Children, child => child.DatabaseName == "Sales");
+
+                await window.Explorer.ExpandNodeAsync(sales2);
+                var tables2 = sales2.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+                await window.Explorer.ExpandNodeAsync(tables2);
+                Assert.DoesNotContain(tables2.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemTables);
+                Assert.Contains(tables2.Children, child => child.Text == "dbo.Orders");
+
+                var views2 = sales2.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Views);
+                await window.Explorer.ExpandNodeAsync(views2);
+                Assert.DoesNotContain(views2.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemViews);
+                Assert.Contains(views2.Children, child => child.Text == "dbo.ActiveOrders");
+
+                var prog2 = sales2.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Programmability);
+                await window.Explorer.ExpandNodeAsync(prog2);
+                var procs2 = prog2.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.StoredProcedures);
+                await window.Explorer.ExpandNodeAsync(procs2);
+                Assert.DoesNotContain(procs2.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemStoredProcedures);
+                Assert.Contains(procs2.Children, child => child.Text == "dbo.GetOrders");
+
+                // srv01 still shows System Databases until root refresh.
+                Assert.Contains(databases1.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+                await window.Explorer.RefreshNodeAsync(root1);
+                Update(window);
+                Assert.DoesNotContain(databases1.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            // Saved setting persists across restarts and applies to new connections on startup.
+            var reloadedSettings = new SettingsStore(paths, _ => { });
+            reloadedSettings.Reload();
+            var restartedWindow = new MainWindow(settings: reloadedSettings)
+            {
+                OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                    new DatabasesCatalogSession(profile, "16.0.4135.4", catalog))
+            };
+            restartedWindow.Show();
+            try
+            {
+                Update(restartedWindow);
+                Assert.True(restartedWindow.Explorer.HideSystemObjects);
+
+                var connectButton = FindButton(restartedWindow, "ObjectExplorerConnect");
+                await ConnectViaButton(restartedWindow, connectButton, "srv03", "sa", "secret");
+                var root3 = Assert.Single(restartedWindow.Explorer.Roots);
+                var databases3 = root3.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+                await restartedWindow.Explorer.ExpandNodeAsync(databases3);
+                Update(restartedWindow);
+                Assert.DoesNotContain(databases3.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+            }
+            finally
+            {
+                restartedWindow.Close();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDirectory))
+                Directory.Delete(tempDirectory, recursive: true);
+        }
+    }
+
     private static Task ConnectViaButton(MainWindow window, Button button, string server, string login, string password) =>
         ConnectViaCommand(window, () => PressButton(window, button), server, login, password);
 

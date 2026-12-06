@@ -189,6 +189,7 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
     private ObjectExplorerModel.RefreshRestoreState? _pendingRestore;
     private bool _overflowed;
     private bool _isBelowMinimumSupportedVersion;
+    private bool _hideSystemObjects;
 
     internal ObjectExplorerNode(
         ObjectExplorerModel? owner,
@@ -210,7 +211,8 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         string? defaultLabelFormat = null,
         string? secondLabelFormatArgument = null,
         bool isFixedRole = false,
-        bool isIndexStatistic = false)
+        bool isIndexStatistic = false,
+        bool hideSystemObjects = false)
     {
         _owner = owner;
         Parent = parent;
@@ -233,6 +235,7 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         ObjectName = objectName;
         ObjectId = objectId;
         _isBelowMinimumSupportedVersion = connection?.Facts.IsBelowMinimumSupportedVersion == true;
+        _hideSystemObjects = hideSystemObjects;
         Children.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowExpander));
     }
 
@@ -450,6 +453,14 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
 
     public bool IsBelowMinimumSupportedVersion => _isBelowMinimumSupportedVersion;
 
+    /// <summary>Snapshot of the "Hide system objects in Object Explorer" preference captured for this
+    /// server root on connect or root refresh (OE-001 §7, DLG-010 §5/§7).</summary>
+    public bool HideSystemObjects
+    {
+        get => _hideSystemObjects;
+        internal set => SetField(ref _hideSystemObjects, value);
+    }
+
     public void UpdateServerFacts(ServerFacts facts, string? serverNodeFormat = null)
     {
         ArgumentNullException.ThrowIfNull(facts);
@@ -664,6 +675,19 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
     /// <summary>OE-001 §7 Lazy loading #5 († / OQ-048): maximum children displayed per folder.</summary>
     public int MaxChildrenPerFolder { get; set; } = DefaultMaxChildrenPerFolder;
 
+    /// <summary>OE-001 §7 Hide system objects / DLG-010 §5: removes System Databases, System Tables,
+    /// System Views, and System Stored Procedures folders on servers connected after the change or on
+    /// server root refresh.</summary>
+    public bool HideSystemObjects { get; set; }
+
+    /// <summary>Returns true for system object folders omitted when <see cref="HideSystemObjects"/> is enabled
+    /// (OE-001 §7).</summary>
+    public static bool IsSystemObjectFolder(ObjectExplorerFolderKind folderKind) => folderKind is
+        ObjectExplorerFolderKind.SystemDatabases
+        or ObjectExplorerFolderKind.SystemTables
+        or ObjectExplorerFolderKind.SystemViews
+        or ObjectExplorerFolderKind.SystemStoredProcedures;
+
     internal string ExpandingFormat { get; private set; } = DefaultExpandingFormat;
 
     internal string FilteredFormat { get; private set; } = DefaultFilteredFormat;
@@ -749,7 +773,8 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             nodeKey: $"Server:{connection.Facts.Server}|{connection.Facts.Login}",
             text: connection.Facts.FormatRootLabel(serverNodeFormat ?? _serverNodeFormat),
             hasLazyChildren: false,
-            isExpanded: true);
+            isExpanded: true,
+            hideSystemObjects: HideSystemObjects);
 
         foreach (var folder in TopLevelFolders)
         {
@@ -1112,18 +1137,36 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         if (!hadActiveLoad)
             ActiveLoadCount++;
 
+        var reloadReady = new TaskCompletionSource<Task?>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
             var facts = await server.RefreshFactsAsync(cts.Token).ConfigureAwait(false);
             RunOnModelThread(() =>
             {
                 if (!root.AcceptsLoad(loadId))
+                {
+                    reloadReady.TrySetResult(null);
                     return;
+                }
                 root.EndLoad(completed: true, partial: false);
                 ActiveLoadCount--;
                 root.UpdateServerFacts(facts, _serverNodeFormat);
                 UpdateUnsupportedEngineVersion();
+
+                var nextHideSystemObjects = HideSystemObjects;
+                if (root.HideSystemObjects != nextHideSystemObjects)
+                {
+                    root.HideSystemObjects = nextHideSystemObjects;
+                    reloadReady.TrySetResult(RefreshSystemObjectBranchesAsync(root));
+                }
+                else
+                {
+                    reloadReady.TrySetResult(null);
+                }
             });
+            var reloadTask = await reloadReady.Task.ConfigureAwait(false);
+            if (reloadTask != null)
+                await reloadTask.ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -1147,6 +1190,21 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
                 LoadFailed?.Invoke(root, error);
             });
         }
+    }
+
+    private Task RefreshSystemObjectBranchesAsync(ObjectExplorerNode root)
+    {
+        var databasesFolder = root.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+        if (databasesFolder == null)
+            return Task.CompletedTask;
+
+        if (databasesFolder.IsExpanded || databasesFolder.IsLoading)
+            return RefreshNodeAsync(databasesFolder);
+
+        if (databasesFolder.HasCompletedLoad || databasesFolder.HasPartialLoad || databasesFolder.Children.Count > 0)
+            databasesFolder.ResetUnloaded();
+
+        return Task.CompletedTask;
     }
 
     private async Task StartFolderLoadAsync(
@@ -1193,6 +1251,9 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         RunOnModelThread(() =>
         {
             if (!parent.AcceptsLoad(loadId) || parent.Overflowed)
+                return;
+
+            if (parent.ServerRoot.HideSystemObjects && IsSystemObjectFolder(descriptor.FolderKind))
                 return;
 
             if (parent.Children.Count >= MaxChildrenPerFolder)
@@ -1310,8 +1371,13 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
         if (descriptor.StaticChildren != null)
         {
+            var hideSystemObjects = parent.ServerRoot.HideSystemObjects;
             foreach (var child in descriptor.StaticChildren)
+            {
+                if (hideSystemObjects && IsSystemObjectFolder(child.FolderKind))
+                    continue;
                 node.Children.Add(CreateNodeFromDescriptor(node, child));
+            }
         }
 
         return node;
