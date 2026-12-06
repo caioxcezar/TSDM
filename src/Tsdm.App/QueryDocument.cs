@@ -1000,7 +1000,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             session.EngineMajorVersion);
     }
 
-    private SqlParameterInfo? ProvideParameterInfo(string text, int offset)
+    private SqlParameterInfo? ProvideParameterInfo(string text, int offset, bool proceduresOnly)
     {
         if (Session is not { } session || !IsIntelliSenseActive)
             return null;
@@ -1010,7 +1010,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             offset,
             _metadataCache?.Snapshot,
             _queryOptions.BatchSeparator,
-            session.EngineMajorVersion);
+            session.EngineMajorVersion,
+            proceduresOnly);
     }
 
     private SqlQuickInfo? ProvideQuickInfo(string text, int offset)

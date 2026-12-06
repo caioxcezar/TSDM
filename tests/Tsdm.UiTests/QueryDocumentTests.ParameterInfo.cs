@@ -79,11 +79,7 @@ public partial class QueryDocumentTests
 
             window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
             Dispatcher.UIThread.RunJobs();
-            if (editor.CompletionPopup.IsOpen)
-            {
-                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
-                Dispatcher.UIThread.RunJobs();
-            }
+            Assert.False(editor.CompletionPopup.IsOpen);
             Assert.False(popup.IsOpen);
         }
         finally { window.Close(); }
@@ -119,6 +115,33 @@ public partial class QueryDocumentTests
             editor.CaretOffset = 3;
             Dispatcher.UIThread.RunJobs();
             Assert.False(popup.IsOpen);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Escape_WithListMembersOpen_ClosesBothListAndParameterInfo()
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            var editor = view.Editor;
+            TypeText(window, "SELECT DATEADD(day, ");
+            if (editor.CompletionPopup.IsOpen)
+                editor.DismissCompletion();
+            window.Commands["ParameterInfo"].Execute(null);
+            window.Commands["ListMembers"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(editor.ParameterInfoPopup.IsOpen);
+            Assert.True(editor.CompletionPopup.IsOpen);
+            var text = editor.Text;
+
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(editor.CompletionPopup.IsOpen);
+            Assert.False(editor.ParameterInfoPopup.IsOpen);
+            Assert.Equal(text, editor.Text);
         }
         finally { window.Close(); }
     }

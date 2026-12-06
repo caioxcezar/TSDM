@@ -193,7 +193,7 @@ internal sealed class SqlEditor : TextEditor
 
     /// <summary>Delegate resolving the call around a caret offset for Parameter Info (QE-004 §7); null when the
     /// caret is not in a known call or IntelliSense is inactive for the editor.</summary>
-    internal Func<string, int, SqlParameterInfo?>? ParameterInfoProvider { get; set; }
+    internal Func<string, int, bool, SqlParameterInfo?>? ParameterInfoProvider { get; set; }
 
     /// <summary>True while a hover is waiting for the Quick Info delay to elapse.</summary>
     internal bool IsQuickInfoHoverPending => _quickInfoHoverTimer.IsEnabled;
@@ -878,7 +878,7 @@ internal sealed class SqlEditor : TextEditor
     /// a procedure name: shows the declaration of the call around the caret (QE-004 §7 Parameter info).</summary>
     internal bool ShowParameterInfo(bool proceduresOnly = false)
     {
-        var info = ParameterInfoProvider?.Invoke(Text, CaretOffset);
+        var info = ParameterInfoProvider?.Invoke(Text, CaretOffset, proceduresOnly);
         if (info == null || (proceduresOnly && !info.Signatures[0].IsProcedure))
         {
             if (!proceduresOnly)
@@ -916,7 +916,7 @@ internal sealed class SqlEditor : TextEditor
     {
         if (!_parameterInfoPopup.IsOpen || _parameterInfoPopup.Info is not { } shown)
             return;
-        if (ParameterInfoProvider?.Invoke(Text, CaretOffset) is not { } info)
+        if (ParameterInfoProvider?.Invoke(Text, CaretOffset, false) is not { } info)
         {
             DismissParameterInfo();
             return;
@@ -1555,7 +1555,9 @@ internal sealed class SqlEditor : TextEditor
 
         if (e.Key == Key.Escape)
         {
+            // One Esc closes every IntelliSense popup, including Parameter Info under the list (QE-004 §7).
             DismissCompletion();
+            DismissParameterInfo();
             e.Handled = true;
             return true;
         }
