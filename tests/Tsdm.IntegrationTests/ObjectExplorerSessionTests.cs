@@ -678,6 +678,7 @@ public class ObjectExplorerSessionTests
         var onlineClause = bringOnlineFirst
             ? $"IF EXISTS (SELECT 1 FROM sys.databases WHERE name = N'{escapedLiteral}' AND state_desc = N'OFFLINE') ALTER DATABASE {quotedIdentifier} SET ONLINE;"
             : string.Empty;
+        await session.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
         SqlPools.ClearBeforeRollbackImmediate();
         var sql = $"""
             IF DB_ID(N'{escapedLiteral}') IS NOT NULL
