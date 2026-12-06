@@ -143,6 +143,60 @@ public class SqlParameterInfoTests
     }
 
     [Fact]
+    public void FunctionCreatedEarlierInScript_ShowsItsParametersAndReturnType()
+    {
+        var scalar = At("CREATE FUNCTION dbo.fnNew(@n int) RETURNS int AS BEGIN RETURN @n; END\nGO\nSELECT dbo.fnNew(");
+        Assert.Equal("dbo.fnNew(**@n int**) RETURNS int", Bold(scalar!));
+
+        var inline = At("CREATE OR ALTER FUNCTION dbo.fnRows(@a int, @b varchar(10)) RETURNS TABLE AS RETURN SELECT @a AS a\n" +
+            "GO\nSELECT * FROM dbo.fnRows(1, ");
+        Assert.Equal("dbo.fnRows(@a int, **@b varchar(10)**) RETURNS TABLE", Bold(inline!));
+
+        var multi = At("CREATE FUNCTION dbo.fnMulti(@a int) RETURNS @t TABLE (x int) AS BEGIN RETURN; END\n" +
+            "GO\nSELECT * FROM dbo.fnMulti(");
+        Assert.Equal("dbo.fnMulti(**@a int**) RETURNS TABLE", Bold(multi!));
+    }
+
+    [Fact]
+    public void TableValuedCalls_AfterFromJoinOrApply_ShowTheirSignature()
+    {
+        Assert.Equal(
+            "STRING_SPLIT(**string nvarchar(max)**, separator nvarchar(1)) RETURNS TABLE",
+            Bold(At("SELECT * FROM STRING_SPLIT(", engineMajorVersion: 14)!));
+        Assert.Equal("dbo.fnOrders(**@CustomerId int**) RETURNS TABLE", Bold(At("SELECT * FROM dbo.fnOrders(")!));
+        Assert.Equal(
+            "dbo.fnOrders(**@CustomerId int**) RETURNS TABLE",
+            Bold(At("SELECT * FROM dbo.Customers c CROSS APPLY dbo.fnOrders(")!));
+        Assert.Equal(
+            "dbo.fnOrders(**@CustomerId int**) RETURNS TABLE",
+            Bold(At("SELECT * FROM dbo.Customers c INNER JOIN dbo.fnOrders(")!));
+        Assert.Equal("SELECT * FROM ".Length, At("SELECT * FROM dbo.fnOrders(")!.CallStart);
+    }
+
+    [Fact]
+    public void TableSourceParenthesis_ThatIsNotATableValuedCall_ShowsNothing()
+    {
+        // Table hints and scalar functions are not table-valued calls.
+        Assert.Null(At("SELECT * FROM dbo.Customers ("));
+        Assert.Null(At("SELECT * FROM dbo.fnTotal("));
+        Assert.Null(At("SELECT * FROM LEN("));
+        Assert.Null(At("SELECT * FROM dbo.Customers c CROSS APPLY dbo.Customers("));
+    }
+
+    [Fact]
+    public void ProceduresOnly_ResolvesExecWithoutLookingAtFunctionCalls()
+    {
+        static SqlParameterInfo? ProceduresOnly(string sql) =>
+            SqlCompletionEngine.GetParameterInfo(sql, sql.Length, CreateSnapshot(), proceduresOnly: true);
+
+        Assert.Equal(
+            "dbo.uspGetBillOfMaterials **@StartProductID int**, @CheckDate datetime",
+            Bold(ProceduresOnly("EXEC dbo.uspGetBillOfMaterials ")!));
+        Assert.Null(ProceduresOnly("SELECT DATEADD(day, "));
+        Assert.Null(ProceduresOnly("SELECT "));
+    }
+
+    [Fact]
     public void ExtendedStoredProcedure_IsNotSupported()
     {
         Assert.Null(At("EXEC dbo.xp_custom "));
@@ -189,7 +243,8 @@ public class SqlParameterInfoTests
             new(14, 1, "dbo", "uspGetOrders", IntelliSenseObjectKind.StoredProcedure),
             new(15, 1, "dbo", "fnTotal", IntelliSenseObjectKind.ScalarFunction),
             new(17, 1, "dbo", "uspGetBillOfMaterials", IntelliSenseObjectKind.StoredProcedure),
-            new(18, 1, "dbo", "xp_custom", IntelliSenseObjectKind.ExtendedStoredProcedure)
+            new(18, 1, "dbo", "xp_custom", IntelliSenseObjectKind.ExtendedStoredProcedure),
+            new(19, 1, "dbo", "fnOrders", IntelliSenseObjectKind.InlineTableValuedFunction)
         };
         var columns = new Dictionary<int, IReadOnlyList<IntelliSenseColumn>>
         {
@@ -212,7 +267,8 @@ public class SqlParameterInfoTests
                 new IntelliSenseParameter(17, 1, "@StartProductID", 56, "int", 4, 10, 0, false),
                 new IntelliSenseParameter(17, 2, "@CheckDate", 61, "datetime", 8, 23, 3, false)
             ],
-            [18] = [new IntelliSenseParameter(18, 1, "@a", 56, "int", 4, 10, 0, false)]
+            [18] = [new IntelliSenseParameter(18, 1, "@a", 56, "int", 4, 10, 0, false)],
+            [19] = [new IntelliSenseParameter(19, 1, "@CustomerId", 56, "int", 4, 10, 0, false)]
         };
         var db = new IntelliSenseDatabaseMetadata(
             "Sales",

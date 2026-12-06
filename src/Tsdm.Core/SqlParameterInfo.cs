@@ -121,19 +121,28 @@ public static partial class SqlCompletionEngine
     private static readonly HashSet<string> DefinitionIntroducers = new(StringComparer.OrdinalIgnoreCase)
     {
         "FUNCTION", "PROCEDURE", "PROC", "TABLE", "VIEW", "TYPE", "INDEX", "INTO", "REFERENCES", "ON", "INCLUDE",
-        "UPDATE", "MERGE", "JOIN", "FROM", "APPLY", "KEY", "UNIQUE", "TRIGGER"
+        "UPDATE", "MERGE", "KEY", "UNIQUE", "TRIGGER"
+    };
+
+    /// <summary>Words after which a parenthesis is either a table-valued function call or a table hint, never a
+    /// scalar call.</summary>
+    private static readonly HashSet<string> TableValuedCallIntroducers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "FROM", "JOIN", "APPLY"
     };
 
     /// <summary>Resolves Parameter Info at <paramref name="caretOffset"/>: the innermost unclosed call to a known
     /// function, or the argument list of an <c>EXEC</c> procedure call, with the argument the caret is in
     /// (QE-004 §7 Parameter info). Returns null outside a call, for calls written inside comments and strings,
-    /// inside unsupported bodies, and for extended stored procedures.</summary>
+    /// inside unsupported bodies, and for extended stored procedures. With <paramref name="proceduresOnly"/> only an
+    /// <c>EXEC</c> argument list is resolved, so a typed space outside one never loads script metadata.</summary>
     public static SqlParameterInfo? GetParameterInfo(
         string scriptText,
         int caretOffset,
         IntelliSenseCatalogSnapshot? snapshot,
         string batchSeparator = BatchSplitter.DefaultSeparator,
-        int? engineMajorVersion = null)
+        int? engineMajorVersion = null,
+        bool proceduresOnly = false)
     {
         // Comments and string literals are skipped by the tokenizer, so a string argument keeps its call.
         if (string.IsNullOrEmpty(scriptText) || caretOffset <= 0 || caretOffset > scriptText.Length)
@@ -165,7 +174,7 @@ public static partial class SqlCompletionEngine
         // Innermost unclosed parenthesis that calls a known function; grouping parentheses are transparent.
         var depth = 0;
         var commas = 0;
-        for (var k = tokens.Count - 1; k >= 0; k--)
+        for (var k = proceduresOnly ? -1 : tokens.Count - 1; k >= 0; k--)
         {
             var token = tokens[k];
             switch (token.Kind)
@@ -190,7 +199,7 @@ public static partial class SqlCompletionEngine
             }
         }
 
-        return ResolveExecCall(tokens, scriptText, batchStart, caretOffset, snapshot, EffectiveDb());
+        return ResolveExecCall(tokens, scriptText, batchStart, caretOffset, snapshot, EffectiveDb);
     }
 
     private static SqlParameterInfo? Create(IReadOnlyList<SqlParameterSignature> signatures, int argument, int callStart)
@@ -223,13 +232,22 @@ public static partial class SqlCompletionEngine
             chainStart -= 2;
             parts.Insert(0, tokens[chainStart].UnquotedText);
         }
-        if (chainStart > 0 && tokens[chainStart - 1].Kind == LexTokenKind.Word &&
-            DefinitionIntroducers.Contains(tokens[chainStart - 1].UnquotedText))
+        var introducer = chainStart > 0 && tokens[chainStart - 1].Kind == LexTokenKind.Word
+            ? tokens[chainStart - 1].UnquotedText
+            : null;
+        if (introducer != null && DefinitionIntroducers.Contains(introducer))
             return null;
+        // After FROM/JOIN/APPLY only a table-valued function is a call; anything else is a table hint list.
+        var tableValuedOnly = introducer != null && TableValuedCallIntroducers.Contains(introducer);
 
         if (parts.Count == 1 && tokens[nameIndex].Kind == LexTokenKind.Word &&
             SqlBuiltInSignatures.Find(parts[0], engineMajorVersion) is { Count: > 0 } builtIn)
-            return (builtIn, tokens[nameIndex].Start);
+        {
+            if (tableValuedOnly)
+                builtIn = [.. builtIn.Where(signature => string.Equals(signature.Returns, "TABLE", StringComparison.OrdinalIgnoreCase))];
+            if (builtIn.Count > 0)
+                return (builtIn, tokens[nameIndex].Start);
+        }
 
         var name = parts[^1];
         var schema = parts.Count >= 2 ? parts[^2] : null;
@@ -237,7 +255,8 @@ public static partial class SqlCompletionEngine
         var db = database == null ? effectiveDb() : ResolveDatabaseMetadata(database, snapshot, effectiveDb());
         if (db == null)
             return null;
-        var function = db.FindObjects(name, schema).FirstOrDefault(obj => IsFunctionObject(obj.Kind));
+        var function = db.FindObjects(name, schema)
+            .FirstOrDefault(obj => tableValuedOnly ? IsTableValuedFunctionObject(obj.Kind) : IsFunctionObject(obj.Kind));
         if (function == null)
             return null;
         return ([CatalogSignature(db, function, database, isProcedure: false)], tokens[chainStart].Start);
@@ -249,7 +268,7 @@ public static partial class SqlCompletionEngine
         int batchStart,
         int caretOffset,
         IntelliSenseCatalogSnapshot? snapshot,
-        IntelliSenseDatabaseMetadata? effectiveDb)
+        Func<IntelliSenseDatabaseMetadata?> effectiveDbProvider)
     {
         var exec = -1;
         var depth = 0;
@@ -291,6 +310,8 @@ public static partial class SqlCompletionEngine
             !char.IsWhiteSpace(scriptText[batchStart + tokens[argsStart - 1].End]))
             return null;
 
+        // Script metadata is resolved only once the caret is known to be in an EXEC argument list.
+        var effectiveDb = effectiveDbProvider();
         var db = procedure.Value.Database == null
             ? effectiveDb
             : ResolveDatabaseMetadata(procedure.Value.Database, snapshot, effectiveDb);
@@ -331,6 +352,11 @@ public static partial class SqlCompletionEngine
     private static bool IsFunctionObject(IntelliSenseObjectKind kind) => kind is
         IntelliSenseObjectKind.ScalarFunction or
         IntelliSenseObjectKind.ClrScalarFunction or
+        IntelliSenseObjectKind.InlineTableValuedFunction or
+        IntelliSenseObjectKind.TableValuedFunction or
+        IntelliSenseObjectKind.ClrTableValuedFunction;
+
+    private static bool IsTableValuedFunctionObject(IntelliSenseObjectKind kind) => kind is
         IntelliSenseObjectKind.InlineTableValuedFunction or
         IntelliSenseObjectKind.TableValuedFunction or
         IntelliSenseObjectKind.ClrTableValuedFunction;
