@@ -152,11 +152,13 @@ expressions; unqualified columns inside function arguments or parentheses use th
 correlated subquery also sees its outer queries, and a derived table does not see the sources beside
 it; a table-valued function's result columns resolve from the catalog like a table's; a CTE, derived-table
 or `APPLY` column that its first `SELECT` projects directly from a table, aliased or through `*`, shows that
-column's type and nullability (an `APPLY` body also sees the sources to its left; an explicit column list
+column's type and nullability (an `APPLY` body also sees the sources to its left in its own comma-separated join
+group, including for `q.*`; an explicit column list
 matches the projection by position, with `*` expanded in source column order, catalog columns by
 column id, `q.*` expanding only the source whose alias is `q` even in a self-join, and `*` over a derived table expanding its output columns), while a computed
 column shows only its name;
-a bare `ORDER BY` item that names a select-list alias resolves to that select item first), tables,
+a bare `ORDER BY` item that names a select-list alias resolves to that select item first, and after
+`UNION`, `EXCEPT` or `INTERSECT` to the set result's column as the first operand projects it), tables,
 views, synonyms,
 procedures and functions with their parameter list (`procedure dbo.uspGetOrders(@CustomerId int)`,
 `function dbo.fnTotal(@OrderId int) RETURNS decimal(10, 2)`), schemas, databases, and variables and

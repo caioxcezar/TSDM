@@ -257,10 +257,6 @@ public static partial class SqlCompletionEngine
         var scope = FindQueryScopes(tokens, index).Peek();
         if (scope.Start < 0 || !IsWord(tokens[scope.Start], "SELECT"))
             return null;
-        // After a set operator the ORDER BY sorts the whole result; leave that to the source lookup.
-        if (scope.Start > 0 && tokens[scope.Start - 1] is var before &&
-            (IsWord(before, "ALL") || (before.Kind == LexTokenKind.Word && SetOperators.Contains(before.UnquotedText))))
-            return null;
 
         // Only a whole ORDER BY item can name an alias; an expression binds to the sources.
         var previous = tokens[index - 1];
@@ -283,9 +279,13 @@ public static partial class SqlCompletionEngine
             else if (depth == 0 && IsWord(token, "BY") && IsWord(tokens[k - 1], "ORDER"))
                 inOrderBy = true;
         }
-        if (!inOrderBy || depth != 0 ||
-            !TryGetSelectItems(tokens, scope.Start, tokens.Count, out var select, out var items))
+        // After a set operator the ORDER BY sorts the whole result, whose columns are named by the first operand.
+        var setStart = IsAfterSetOperator(tokens, scope.Start) ? FindFirstSetOperand(tokens, scope.Start) : scope.Start;
+        if (!inOrderBy || depth != 0 || setStart < 0 ||
+            !TryGetSelectItems(tokens, setStart, tokens.Count, out var select, out var items))
             return null;
+        if (setStart != scope.Start)
+            return ResolveSetOutputColumn(context, select, items, name);
 
         foreach (var (itemStart, itemEnd) in items)
         {
@@ -302,6 +302,90 @@ public static partial class SqlCompletionEngine
                 return Info(context, SqlQuickInfoKind.Column, alias);
         }
         return null;
+    }
+
+    /// <summary>A set result's output column <paramref name="name"/>, named by the first operand's select list:
+    /// the catalog column that operand projects directly, only the name when it is computed, or null when the
+    /// result has no such column.</summary>
+    private static SqlQuickInfo? ResolveSetOutputColumn(
+        QuickInfoContext context,
+        int select,
+        List<(int Start, int End)> items,
+        string name)
+    {
+        foreach (var item in ExpandSelectItems(context, select, items, 0))
+        {
+            if (item.UnknownStar)
+                return null;
+            if (!string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var origin = item.StarSource is { } starSource
+                ? ResolveColumn(context, starSource, item.SourceColumn!, 1)
+                : item.SourceColumn is { } sourceColumn
+                    ? ResolveColumnInBody(context, select, item.Qualifier, sourceColumn, 0)
+                    : null;
+            return origin is { } projected
+                ? projected with { Name = item.Name! }
+                : Info(context, SqlQuickInfoKind.Column, item.Name!);
+        }
+        return null;
+    }
+
+    private static bool IsAfterSetOperator(List<LexToken> tokens, int index) =>
+        index > 0 && tokens[index - 1] is var before &&
+        ((IsWord(before, "ALL") && index > 1 && IsWord(tokens[index - 2], "UNION")) ||
+         (before.Kind == LexTokenKind.Word && SetOperators.Contains(before.UnquotedText)));
+
+    /// <summary>Start of the first operand of the set operation whose later operand starts at
+    /// <paramref name="operandStart"/>: its SELECT, or the opening parenthesis of a parenthesized operand;
+    /// -1 when it cannot be found.</summary>
+    private static int FindFirstSetOperand(List<LexToken> tokens, int operandStart)
+    {
+        var start = operandStart;
+        while (IsAfterSetOperator(tokens, start))
+        {
+            var setOperator = IsWord(tokens[start - 1], "ALL") ? start - 2 : start - 1;
+            var previous = -1;
+            var depth = 0;
+            for (var k = setOperator - 1; k >= 0; k--)
+            {
+                var token = tokens[k];
+                if (token.Kind == LexTokenKind.CloseParen)
+                    depth++;
+                else if (token.Kind == LexTokenKind.OpenParen && --depth < 0)
+                    break;
+                else if (depth > 0)
+                    continue;
+                else if (token.Kind == LexTokenKind.Semicolon ||
+                    (token.Kind == LexTokenKind.Word && SetOperators.Contains(token.UnquotedText)))
+                    break;
+                else if (IsWord(token, "SELECT"))
+                {
+                    previous = k;
+                    break;
+                }
+            }
+            // (SELECT …) UNION SELECT …: the operand is the parenthesized query.
+            if (previous < 0 && setOperator > 0 && tokens[setOperator - 1].Kind == LexTokenKind.CloseParen)
+                previous = FindMatchingOpenParen(tokens, setOperator - 1);
+            if (previous < 0)
+                return -1;
+            start = previous;
+        }
+        return start;
+    }
+
+    private static int FindMatchingOpenParen(List<LexToken> tokens, int close)
+    {
+        var depth = 0;
+        for (var k = close; k >= 0; k--)
+        {
+            if (tokens[k].Kind == LexTokenKind.CloseParen)
+                depth++;
+            else if (tokens[k].Kind == LexTokenKind.OpenParen && --depth == 0)
+                return k;
+        }
+        return -1;
     }
 
     /// <summary>The alias of a computed select item (<c>expr AS a</c>, <c>a = expr</c>, <c>expr a</c>), or null.</summary>
@@ -341,7 +425,10 @@ public static partial class SqlCompletionEngine
                 var scopeLookupEnd = scope.InSourceList ? Math.Min(lookupEnd, index) : lookupEnd;
                 if (scopeLookupEnd > scope.Start)
                 {
-                    foreach (var source in EnumerateSourcesInQuery(allTokens, scope.Start, scopeLookupEnd))
+                    // A lookup that ends inside the source list (an ON clause, an APPLY body) sees only its own
+                    // comma-separated join group, as alias resolution does.
+                    var withinSourceList = scopeLookupEnd < allTokens.Count;
+                    foreach (var source in EnumerateSourcesInQuery(allTokens, scope.Start, scopeLookupEnd, withinSourceList))
                     {
                         if (ResolveColumn(context, source, name, depth) is { } column)
                             return column;
@@ -557,11 +644,16 @@ public static partial class SqlCompletionEngine
                 continue;
             }
 
+            var sources = EnumerateQualifiedSourcesInQuery(tokens, select, tokens.Count)
+                .Where(s => qualifier is not { } q || MatchesStarQualifier(s.Source, s.Qualifier, q))
+                .Select(s => s.Source)
+                .ToList();
+            // q.* in an APPLY body can name a source to the APPLY's left.
+            if (sources.Count == 0 && FindVisibleStarSource(tokens, select, qualifier) is { } visible)
+                sources.Add(visible);
             var matched = false;
-            foreach (var (source, sourceQualifier) in EnumerateQualifiedSourcesInQuery(tokens, select, tokens.Count))
+            foreach (var source in sources)
             {
-                if (qualifier is { } q && !MatchesStarQualifier(source, sourceQualifier, q))
-                    continue;
                 matched = true;
                 var columns = GetSourceColumnNames(tokens, source, context.Ctes, context.Snapshot, context.EffectiveDb)
                     .ToList();

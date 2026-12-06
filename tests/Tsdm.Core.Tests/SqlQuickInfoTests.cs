@@ -255,6 +255,62 @@ public class SqlQuickInfoTests
         Assert.Equal(IndexOf(sql, marker, 0), info.Start);
     }
 
+    [Theory]
+    [InlineData("SELECT d.Name FROM dbo.Customers c CROSS APPLY (SELECT c.*) d;", "Name", "nvarchar(50)", false)]
+    [InlineData("SELECT d.Email FROM dbo.Customers c CROSS APPLY (SELECT c.*) AS d;", "Email", "varchar(100)", true)]
+    [InlineData("SELECT d.Who FROM dbo.Customers c CROSS APPLY (SELECT c.*) d (Id, Who, Mail);", "Who", "nvarchar(50)", false)]
+    [InlineData("SELECT d.Mail FROM dbo.Customers c OUTER APPLY (SELECT c.*) d (Id, Who, Mail);", "Mail", "varchar(100)", true)]
+    public void QE004_05_HoverApplyWildcardOverLeftSource_ShowsTypeAndNullability(
+        string sql, string marker, string type, bool nullable)
+    {
+        var info = At(sql, marker);
+
+        Assert.NotNull(info);
+        Assert.Equal((SqlQuickInfoKind.Column, marker, type, nullable), (info.Kind, info.Name, info.DataType, info.IsNullable));
+        Assert.Equal(sql.IndexOf(marker, StringComparison.Ordinal), info.Start);
+
+        // A derived table beside the source cannot expand its alias: no catalog details, at most the listed name.
+        Assert.Null(At(sql.Replace("CROSS APPLY", ",", StringComparison.Ordinal).Replace("OUTER APPLY", ",", StringComparison.Ordinal), marker)?.DataType);
+    }
+
+    [Theory]
+    // Customers.Name is nvarchar(50) NOT NULL; Invoices.Name is varchar(25) NULL.
+    [InlineData("SELECT d.Name FROM dbo.Customers c, billing.Invoices i CROSS APPLY (SELECT Name) d;", 0, "varchar(25)", true)]
+    [InlineData("SELECT d.Name FROM billing.Invoices i, dbo.Customers c CROSS APPLY (SELECT Name) d;", 0, "nvarchar(50)", false)]
+    [InlineData("SELECT 1 FROM dbo.Customers c, billing.Invoices i JOIN billing.Invoices j ON Name = N'x';", 0, "varchar(25)", true)]
+    public void QE004_05_HoverUnqualifiedColumnInJoinGroup_IgnoresEarlierCommaGroups(
+        string sql, int occurrence, string type, bool nullable)
+    {
+        var info = At(sql, "Name", occurrence, CreateSnapshot(invoiceName: true));
+
+        Assert.NotNull(info);
+        Assert.Equal((SqlQuickInfoKind.Column, "Name", type, nullable), (info.Kind, info.Name, info.DataType, info.IsNullable));
+    }
+
+    [Theory]
+    [InlineData("SELECT CustomerId AS Name FROM dbo.Customers UNION ALL SELECT CustomerId FROM dbo.Customers ORDER BY Name;", "Name", "int", false)]
+    [InlineData("SELECT CustomerId AS Id FROM dbo.Customers UNION ALL SELECT CustomerId FROM dbo.Customers ORDER BY Id;", "Id", "int", false)]
+    [InlineData("SELECT Email AS Name FROM dbo.Customers UNION SELECT Name FROM dbo.Customers EXCEPT SELECT Name FROM dbo.Customers ORDER BY Name DESC;", "Name", "varchar(100)", true)]
+    [InlineData("(SELECT c.CustomerId AS Name FROM dbo.Customers c) UNION SELECT Name FROM dbo.Customers ORDER BY Name;", "Name", "int", false)]
+    [InlineData("SELECT * FROM dbo.Customers UNION ALL SELECT * FROM dbo.Customers ORDER BY Email;", "Email", "varchar(100)", true)]
+    public void QE004_05_HoverOrderByAfterSetOperator_ResolvesFirstOperandColumn(
+        string sql, string marker, string type, bool nullable)
+    {
+        var info = SqlCompletionEngine.GetQuickInfo(sql, sql.LastIndexOf(marker, StringComparison.Ordinal), CreateSnapshot());
+
+        Assert.NotNull(info);
+        Assert.Equal((SqlQuickInfoKind.Column, marker, type, nullable), (info.Kind, info.Name, info.DataType, info.IsNullable));
+    }
+
+    [Fact]
+    public void QE004_05_HoverOrderByAfterSetOperator_ComputedFirstOperandShowsNameOnly()
+    {
+        const string sql = "SELECT LEN(Email) AS Name FROM dbo.Customers UNION ALL SELECT Name FROM dbo.Customers ORDER BY Name;";
+        var info = SqlCompletionEngine.GetQuickInfo(sql, sql.LastIndexOf("Name", StringComparison.Ordinal), CreateSnapshot());
+
+        Assert.Equal((SqlQuickInfoKind.Column, "Name", (string?)null, (bool?)null), (info!.Kind, info.Name, info.DataType, info.IsNullable));
+    }
+
     [Fact]
     public void QE004_05_HoverDerivedTableProjectingSiblingSource_ShowsNameOnly()
     {
@@ -383,7 +439,7 @@ public class SqlQuickInfoTests
         return index;
     }
 
-    private static IntelliSenseCatalogSnapshot CreateSnapshot(bool shuffleCustomerColumns = false)
+    private static IntelliSenseCatalogSnapshot CreateSnapshot(bool shuffleCustomerColumns = false, bool invoiceName = false)
     {
         var objects = new List<IntelliSenseObject>
         {
@@ -416,6 +472,8 @@ public class SqlQuickInfoTests
                 new IntelliSenseColumn(20, 2, "Amount", 60, "money", 8, 19, 4, true)
             ]
         };
+        if (invoiceName)
+            columns[20] = [.. columns[20], new IntelliSenseColumn(20, 3, "Name", 167, "varchar", 25, 0, 0, true)];
         var parameters = new Dictionary<int, IReadOnlyList<IntelliSenseParameter>>
         {
             [14] =

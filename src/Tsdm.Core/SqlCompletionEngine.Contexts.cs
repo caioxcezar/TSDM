@@ -691,15 +691,22 @@ public static partial class SqlCompletionEngine
     }
 
     /// <summary>Every named source and derived table in the FROM clause of the query starting at <paramref name="queryStart"/>.</summary>
-    private static List<TableSource> EnumerateSourcesInQuery(List<LexToken> tokens, int queryStart, int lookupEnd) =>
-        [.. EnumerateQualifiedSourcesInQuery(tokens, queryStart, lookupEnd).Select(s => s.Source)];
+    /// <summary>With <paramref name="lastJoinGroup"/>, only the comma-separated join group that
+    /// <paramref name="lookupEnd"/> falls in (what a JOIN's ON clause or an APPLY body can see).</summary>
+    private static List<TableSource> EnumerateSourcesInQuery(
+        List<LexToken> tokens,
+        int queryStart,
+        int lookupEnd,
+        bool lastJoinGroup = false) =>
+        [.. EnumerateQualifiedSourcesInQuery(tokens, queryStart, lookupEnd, lastJoinGroup).Select(s => s.Source)];
 
     /// <summary>The query's sources in order, each with the name that qualifies its columns (its alias, or its
     /// own name when it has none). Two occurrences of the same table stay distinct through their qualifiers.</summary>
     private static List<(TableSource Source, string? Qualifier)> EnumerateQualifiedSourcesInQuery(
         List<LexToken> tokens,
         int queryStart,
-        int lookupEnd)
+        int lookupEnd,
+        bool lastJoinGroup = false)
     {
         var sources = new List<(TableSource Source, string? Qualifier)>();
         var depth = 0;
@@ -741,9 +748,12 @@ public static partial class SqlCompletionEngine
                 inSourceList = false;
             }
 
-            if (StartsSourceList(token) || (inSourceList && token.Kind == LexTokenKind.Comma))
+            var nextSource = inSourceList && token.Kind == LexTokenKind.Comma;
+            if (StartsSourceList(token) || nextSource)
             {
                 inSourceList = true;
+                if (lastJoinGroup && nextSource)
+                    sources.Clear();
                 while (IsJoinGroupStart(tokens, i + 1))
                 {
                     joinGroupDepth++;
@@ -1058,10 +1068,16 @@ public static partial class SqlCompletionEngine
             var qualifier = itemEnd - itemStart == 3 && tokens[itemStart + 1].Kind == LexTokenKind.Dot
                 ? tokens[itemStart].UnquotedText
                 : null;
-            foreach (var (source, sourceQualifier) in EnumerateQualifiedSourcesInQuery(tokens, select, end))
+            var sources = EnumerateQualifiedSourcesInQuery(tokens, select, end)
+                .Where(s => qualifier == null || string.Equals(s.Qualifier, qualifier, StringComparison.OrdinalIgnoreCase))
+                .Select(s => s.Source)
+                .ToList();
+            // q.* in an APPLY body can name a source to the APPLY's left.
+            if (sources.Count == 0 && qualifier != null &&
+                FindVisibleStarSource(tokens, select, new TableSource(qualifier, null, null)) is { } visible)
+                sources.Add(visible);
+            foreach (var source in sources)
             {
-                if (qualifier != null && !string.Equals(sourceQualifier, qualifier, StringComparison.OrdinalIgnoreCase))
-                    continue;
                 foreach (var column in GetSourceColumnNames(tokens, source, visibleCtes, snapshot, effectiveDb))
                     AddDistinct(columns, column);
             }
@@ -1071,6 +1087,13 @@ public static partial class SqlCompletionEngine
         if (IsSourceIdentifier(last))
             AddDistinct(columns, last.UnquotedText);
     }
+
+    /// <summary>The source an alias-qualified <c>q.*</c> names outside its own query, through the usual scope walk
+    /// (an <c>APPLY</c> body sees the sources to its left in its join group; a derived table sees none).</summary>
+    private static TableSource? FindVisibleStarSource(List<LexToken> tokens, int select, TableSource? qualifier) =>
+        qualifier is { Schema: null, Database: null, Name: { } alias }
+            ? FindAliasSource([.. tokens], select + 1, string.Empty, alias)
+            : null;
 
     /// <summary>Output column names of a source, in order: a derived table's inferred or listed columns, CTE
     /// columns, or catalog columns by column id (the catalog reader keeps row order, which is unspecified).</summary>
