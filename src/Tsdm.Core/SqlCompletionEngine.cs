@@ -33,6 +33,9 @@ public sealed record SqlCompletionPolicy
     public bool UpperCaseBuiltInFunctions { get; init; } = true;
 
     /// <summary>Characters that commit the selected completion item and are then inserted (QE-004 §7.4).</summary>
+    /// <summary>QE-004 §5: how long the pointer rests on an identifier before Quick Info opens.</summary>
+    public TimeSpan QuickInfoHoverDelay { get; init; } = TimeSpan.FromMilliseconds(500);
+
     public static bool IsCommitCharacter(char c) => c is ' ' or ',' or '(' or '.' or ';';
 }
 

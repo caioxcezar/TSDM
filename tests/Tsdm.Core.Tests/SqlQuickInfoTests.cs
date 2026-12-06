@@ -1,0 +1,186 @@
+using System.Collections.ObjectModel;
+using Tsdm.Core;
+using Xunit;
+
+namespace Tsdm.Core.Tests;
+
+public class SqlQuickInfoTests
+{
+    private static SqlQuickInfo? At(string sql, string marker, int occurrence = 0, IntelliSenseCatalogSnapshot? snapshot = null)
+    {
+        var index = -1;
+        for (var i = 0; i <= occurrence; i++)
+            index = sql.IndexOf(marker, index + 1, StringComparison.Ordinal);
+        Assert.True(index >= 0, $"'{marker}' not found");
+        return SqlCompletionEngine.GetQuickInfo(sql, index, snapshot ?? CreateSnapshot());
+    }
+
+    [Fact]
+    public void QE004_05_HoverColumnViaAlias_ShowsTypeAndNullability()
+    {
+        var info = At("SELECT c.Name FROM dbo.Customers c", "Name");
+
+        Assert.NotNull(info);
+        Assert.Equal(SqlQuickInfoKind.Column, info.Kind);
+        Assert.Equal("Name", info.Name);
+        Assert.Equal("nvarchar(50)", info.DataType);
+        Assert.False(info.IsNullable);
+        Assert.Equal(9, info.Start);
+        Assert.Equal(4, info.Length);
+    }
+
+    [Fact]
+    public void QE004_05_HoverUnqualifiedColumn_ResolvesFromStatementSources()
+    {
+        var info = At("SELECT Email FROM dbo.Customers WHERE CustomerId = 1", "Email");
+
+        Assert.NotNull(info);
+        Assert.Equal(SqlQuickInfoKind.Column, info.Kind);
+        Assert.Equal("varchar(100)", info.DataType);
+        Assert.True(info.IsNullable);
+
+        var key = At("SELECT Email FROM dbo.Customers WHERE CustomerId = 1", "CustomerId");
+        Assert.Equal(("int", false), (key!.DataType, key.IsNullable));
+    }
+
+    [Fact]
+    public void QE004_05_HoverTableQualifiedAndSchemaQualifiedColumns()
+    {
+        Assert.Equal("nvarchar(50)", At("SELECT Customers.Name FROM dbo.Customers", "Name")!.DataType);
+        Assert.Equal("nvarchar(50)", At("SELECT dbo.Customers.Name FROM dbo.Customers", "Name")!.DataType);
+    }
+
+    [Fact]
+    public void QE004_05_HoverColumnInInsertListAndUpdateSet()
+    {
+        var insert = At("INSERT INTO dbo.Customers (Name, Email) VALUES (N'a', 'b')", "Email");
+        Assert.Equal((SqlQuickInfoKind.Column, "varchar(100)"), (insert!.Kind, insert.DataType));
+
+        var update = At("UPDATE dbo.Customers SET Name = N'x'", "Name");
+        Assert.Equal((SqlQuickInfoKind.Column, "nvarchar(50)"), (update!.Kind, update.DataType));
+    }
+
+    [Fact]
+    public void QE004_05_HoverColumnOfTableCreatedEarlierInScript()
+    {
+        const string sql = "CREATE TABLE t (a int NOT NULL, b varchar(10) NULL)\nGO\nSELECT b FROM t";
+
+        var info = At(sql, "b", occurrence: 1);
+
+        Assert.NotNull(info);
+        Assert.Equal(SqlQuickInfoKind.Column, info.Kind);
+        Assert.Equal("varchar(10)", info.DataType);
+        Assert.True(info.IsNullable);
+    }
+
+    [Fact]
+    public void QE004_QuickInfo_HoverObjects_ShowsKindAndQualifiedName()
+    {
+        var table = At("SELECT * FROM dbo.Customers", "Customers");
+        Assert.Equal((SqlQuickInfoKind.Table, "dbo.Customers"), (table!.Kind, table.Name));
+
+        var unqualified = At("SELECT * FROM Customers", "Customers");
+        Assert.Equal((SqlQuickInfoKind.Table, "dbo.Customers"), (unqualified!.Kind, unqualified.Name));
+
+        var view = At("SELECT * FROM dbo.ActiveCustomers", "ActiveCustomers");
+        Assert.Equal((SqlQuickInfoKind.View, "dbo.ActiveCustomers"), (view!.Kind, view.Name));
+
+        var schema = At("SELECT * FROM billing.Invoices", "billing");
+        Assert.Equal((SqlQuickInfoKind.Schema, "billing"), (schema!.Kind, schema.Name));
+
+        var database = At("USE Sales", "Sales");
+        Assert.Equal((SqlQuickInfoKind.Database, "Sales"), (database!.Kind, database.Name));
+    }
+
+    [Fact]
+    public void QE004_QuickInfo_HoverAlias_ShowsItsSource()
+    {
+        var info = At("SELECT c.Name FROM dbo.Customers c", "c.");
+
+        Assert.Equal((SqlQuickInfoKind.Table, "dbo.Customers"), (info!.Kind, info.Name));
+    }
+
+    [Fact]
+    public void QE004_QuickInfo_HoverProcedureAndFunction_ShowsSignature()
+    {
+        var proc = At("EXEC dbo.uspGetOrders 1", "uspGetOrders");
+        Assert.Equal(SqlQuickInfoKind.Procedure, proc!.Kind);
+        Assert.Equal("dbo.uspGetOrders", proc.Name);
+        Assert.Equal("(@CustomerId int, @Total money OUTPUT)", proc.DataType);
+
+        var function = At("SELECT dbo.fnTotal(1)", "fnTotal");
+        Assert.Equal(SqlQuickInfoKind.Function, function!.Kind);
+        Assert.Equal("(@OrderId int) RETURNS decimal(10, 2)", function.DataType);
+    }
+
+    [Fact]
+    public void QE004_QuickInfo_HoverVariable_ShowsDeclaredType()
+    {
+        const string sql = "DECLARE @Name nvarchar ( 50 ), @n int = 1;\nSELECT @Name, @n";
+
+        var name = At(sql, "@Name", occurrence: 1);
+        Assert.Equal((SqlQuickInfoKind.Variable, "@Name", "nvarchar(50)"), (name!.Kind, name.Name, name.DataType));
+        Assert.Equal("int", At(sql, "@n", occurrence: 3)!.DataType);
+        Assert.Equal("table", At("DECLARE @t TABLE (a int); SELECT * FROM @t", "@t", 1)!.DataType);
+    }
+
+    [Fact]
+    public void QE004_QuickInfo_NothingForKeywordsCommentsStringsOrUnknownNames()
+    {
+        Assert.Null(At("SELECT Name FROM dbo.Customers", "SELECT"));
+        Assert.Null(At("SELECT 1 -- Name\n", "Name"));
+        Assert.Null(At("SELECT 'Name'", "Name"));
+        Assert.Null(At("SELECT Missing FROM dbo.Customers", "Missing"));
+        Assert.Null(SqlCompletionEngine.GetQuickInfo("SELECT 1", 7, null));
+    }
+
+    private static IntelliSenseCatalogSnapshot CreateSnapshot()
+    {
+        var objects = new List<IntelliSenseObject>
+        {
+            new(10, 1, "dbo", "Customers", IntelliSenseObjectKind.UserTable),
+            new(13, 1, "dbo", "ActiveCustomers", IntelliSenseObjectKind.View),
+            new(14, 1, "dbo", "uspGetOrders", IntelliSenseObjectKind.StoredProcedure),
+            new(15, 1, "dbo", "fnTotal", IntelliSenseObjectKind.ScalarFunction),
+            new(20, 2, "billing", "Invoices", IntelliSenseObjectKind.UserTable)
+        };
+        var columns = new Dictionary<int, IReadOnlyList<IntelliSenseColumn>>
+        {
+            [10] =
+            [
+                new IntelliSenseColumn(10, 1, "CustomerId", 56, "int", 4, 10, 0, false),
+                new IntelliSenseColumn(10, 2, "Name", 231, "nvarchar", 100, 0, 0, false),
+                new IntelliSenseColumn(10, 3, "Email", 167, "varchar", 100, 0, 0, true)
+            ]
+        };
+        var parameters = new Dictionary<int, IReadOnlyList<IntelliSenseParameter>>
+        {
+            [14] =
+            [
+                new IntelliSenseParameter(14, 1, "@CustomerId", 56, "int", 4, 10, 0, false),
+                new IntelliSenseParameter(14, 2, "@Total", 60, "money", 8, 19, 4, true)
+            ],
+            [15] =
+            [
+                new IntelliSenseParameter(15, 0, "", 106, "decimal", 9, 10, 2, false),
+                new IntelliSenseParameter(15, 1, "@OrderId", 56, "int", 4, 10, 0, false)
+            ]
+        };
+        var db = new IntelliSenseDatabaseMetadata(
+            "Sales",
+            [new IntelliSenseSchema(1, "dbo"), new IntelliSenseSchema(2, "billing")],
+            objects,
+            new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseColumn>>(columns),
+            new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseParameter>>(parameters),
+            []);
+
+        return new IntelliSenseCatalogSnapshot(
+            ["master", "Sales"],
+            "Sales",
+            new ReadOnlyDictionary<string, IntelliSenseDatabaseMetadata>(
+                new Dictionary<string, IntelliSenseDatabaseMetadata>(StringComparer.OrdinalIgnoreCase) { ["Sales"] = db }),
+            isLoading: false,
+            lastError: null,
+            version: 1);
+    }
+}
