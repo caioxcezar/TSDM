@@ -103,6 +103,7 @@ public class GenerateScriptsCatalogTests
                 try
                 {
                     sql.ChangeDatabase("master");
+                    SqlPools.ClearBeforeRollbackImmediate();
                     await ExecuteAsync(sql, $"ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}];", CancellationToken.None);
                 }
                 catch

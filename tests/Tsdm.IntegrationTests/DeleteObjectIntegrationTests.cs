@@ -73,6 +73,7 @@ public class DeleteObjectIntegrationTests
         }
         finally
         {
+            SqlPools.ClearBeforeRollbackImmediate();
             await admin.ExecuteAsync(
                 $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;",
                 _ => { },
@@ -113,6 +114,7 @@ public class DeleteObjectIntegrationTests
         }
         finally
         {
+            SqlPools.ClearBeforeRollbackImmediate();
             await admin.ExecuteAsync(
                 $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;",
                 _ => { },
@@ -175,6 +177,7 @@ public class DeleteObjectIntegrationTests
         }
         finally
         {
+            SqlPools.ClearBeforeRollbackImmediate();
             await admin.ExecuteAsync(
                 $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;",
                 _ => { },
