@@ -95,6 +95,16 @@ public class SqlParameterInfoTests
         Assert.Equal(2, At("SELECT LTRIM(", engineMajorVersion: 16)!.Signatures.Count);
     }
 
+    [Fact]
+    public void IsJsonTypeConstraintOverload_RequiresSqlServer2022()
+    {
+        Assert.Single(At("SELECT ISJSON(", engineMajorVersion: 14)!.Signatures);
+        Assert.Single(At("SELECT ISJSON(", engineMajorVersion: 15)!.Signatures);
+        var info = At("SELECT ISJSON(@j, ", engineMajorVersion: 16)!;
+        Assert.Equal(2, info.Signatures.Count);
+        Assert.Equal("ISJSON(expression nvarchar(max), **json_type_constraint**) RETURNS bit", Bold(info));
+    }
+
     [Theory]
     [InlineData("DATETRUNC", "SELECT DATETRUNC(")]
     [InlineData("DATE_BUCKET", "SELECT DATE_BUCKET(")]
@@ -251,6 +261,20 @@ public class SqlParameterInfoTests
     }
 
     [Fact]
+    public void ProceduresOnly_SpaceAfterAnArgument_DoesNotOpen()
+    {
+        static SqlParameterInfo? ProceduresOnly(string sql) =>
+            SqlCompletionEngine.GetParameterInfo(sql, sql.Length, CreateSnapshot(), proceduresOnly: true);
+
+        Assert.NotNull(ProceduresOnly("EXEC @rc = dbo.uspGetBillOfMaterials "));
+        Assert.Null(ProceduresOnly("EXEC dbo.uspGetBillOfMaterials 1 "));
+        Assert.Null(ProceduresOnly("EXEC dbo.uspGetBillOfMaterials 1, "));
+        Assert.Null(ProceduresOnly("EXEC dbo.uspGetBillOfMaterials @CheckDate = "));
+        // Ctrl+Shift+Space and a typed comma still resolve inside the argument list.
+        Assert.NotNull(At("EXEC dbo.uspGetBillOfMaterials 1 "));
+    }
+
+    [Fact]
     public void ExtendedStoredProcedure_IsNotSupported()
     {
         Assert.Null(At("EXEC dbo.xp_custom "));
@@ -261,6 +285,19 @@ public class SqlParameterInfoTests
     {
         Assert.Null(At("EXEC dbo.uspGetOrders 1; SELECT "));
         Assert.Null(At("EXEC dbo.uspGetOrders 1\nSELECT "));
+    }
+
+    [Theory]
+    [InlineData("WAITFOR DELAY '00:00:01'")]
+    [InlineData("THROW 50000, 'x', ")]
+    [InlineData("RAISERROR ('x', 16, ")]
+    [InlineData("BREAK ")]
+    [InlineData("GOTO done ")]
+    [InlineData("FETCH NEXT FROM c ")]
+    [InlineData("DBCC CHECKDB ")]
+    public void ExecEndsAtNextStatement_WithoutSemicolon(string nextStatement)
+    {
+        Assert.Null(At("EXEC dbo.uspGetBillOfMaterials 1, '2026-01-01'\n" + nextStatement));
     }
 
     [Fact]

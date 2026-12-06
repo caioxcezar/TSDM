@@ -72,7 +72,7 @@
     "ISDATE": [{ "parameters": ["expression"], "returns": "int" }],
     "ISJSON": [
       { "parameters": ["expression nvarchar(max)"], "returns": "bit" },
-      { "parameters": ["expression nvarchar(max)", "json_type_constraint"], "returns": "bit" }
+      { "parameters": ["expression nvarchar(max)", "json_type_constraint"], "returns": "bit", "minVersion": 16 }
     ],
     "ISNULL": [{ "parameters": ["check_expression", "replacement_value"], "returns": "sql_variant" }],
     "ISNUMERIC": [{ "parameters": ["expression"], "returns": "int" }],

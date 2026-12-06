@@ -175,8 +175,9 @@ complete; closes at `)` (functions) or Esc. Up/Down switch overloads (TSDM addit
 available for extended stored procedures and CLR user-defined types (documented).
 
 TSDM details: with *Parameter information* on, typing `(` or `,` in a call, or a space after the
-procedure name of an `EXEC`/`EXECUTE` (also `EXEC @rc =`), opens the tooltip; Ctrl+Shift+Space opens it
-regardless of that option. It sits above the caret line, aligned with the called name, follows the caret
+procedure name of an `EXEC`/`EXECUTE` (also `EXEC @rc =`), opens the tooltip; a space typed after an argument
+does not, so a tooltip dismissed with Esc stays closed. Ctrl+Shift+Space opens it regardless of that option.
+An `EXEC` argument list ends at a semicolon or at the next statement keyword (`SELECT`, `WAITFOR`, `THROW`, …). It sits above the caret line, aligned with the called name, follows the caret
 (grouping parentheses, string literals and comments inside the call keep it open) and closes when the caret
 leaves the call. The bold follows the comma count; for a procedure, an argument written as `@name =` bolds
 that parameter, and a variadic function (`CONCAT`, `COALESCE`) keeps its repeating last parameter bold.

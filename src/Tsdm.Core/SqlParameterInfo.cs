@@ -161,11 +161,21 @@ public static partial class SqlCompletionEngine
         "FROM", "JOIN", "APPLY"
     };
 
+    /// <summary>Statement keywords beyond <see cref="StatementStarters"/> that end the argument list of an
+    /// <c>EXEC</c> written without a semicolon.</summary>
+    private static readonly HashSet<string> ExecArgumentTerminators = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "WAITFOR", "THROW", "RAISERROR", "BREAK", "CONTINUE", "GOTO", "OPEN", "FETCH", "CLOSE", "DEALLOCATE",
+        "BULK", "CHECKPOINT", "DBCC", "KILL", "RECONFIGURE", "SHUTDOWN", "READTEXT", "WRITETEXT", "UPDATETEXT",
+        "BACKUP", "RESTORE", "REVERT", "SETUSER"
+    };
+
     /// <summary>Resolves Parameter Info at <paramref name="caretOffset"/>: the innermost unclosed call to a known
     /// function, or the argument list of an <c>EXEC</c> procedure call, with the argument the caret is in
     /// (QE-004 §7 Parameter info). Returns null outside a call, for calls written inside comments and strings,
-    /// inside unsupported bodies, and for extended stored procedures. With <paramref name="proceduresOnly"/> only an
-    /// <c>EXEC</c> argument list is resolved, so a typed space outside one never loads script metadata.</summary>
+    /// inside unsupported bodies, and for extended stored procedures. With <paramref name="proceduresOnly"/> (a typed
+    /// space) only the white space right after an <c>EXEC</c> procedure name, before any argument, is resolved, so a
+    /// space elsewhere never loads script metadata or reopens a dismissed tooltip.</summary>
     public static SqlParameterInfo? GetParameterInfo(
         string scriptText,
         int caretOffset,
@@ -229,7 +239,7 @@ public static partial class SqlCompletionEngine
             }
         }
 
-        return ResolveExecCall(tokens, scriptText, batchStart, caretOffset, snapshot, EffectiveDb);
+        return ResolveExecCall(tokens, scriptText, batchStart, caretOffset, snapshot, EffectiveDb, proceduresOnly);
     }
 
     private static SqlParameterInfo? Create(IReadOnlyList<SqlParameterSignature> signatures, int argument, int callStart)
@@ -328,7 +338,8 @@ public static partial class SqlCompletionEngine
         int batchStart,
         int caretOffset,
         IntelliSenseCatalogSnapshot? snapshot,
-        Func<IntelliSenseDatabaseMetadata?> effectiveDbProvider)
+        Func<IntelliSenseDatabaseMetadata?> effectiveDbProvider,
+        bool atProcedureNameOnly)
     {
         var exec = -1;
         var depth = 0;
@@ -353,7 +364,7 @@ public static partial class SqlCompletionEngine
                 continue;
             if (ProcedureIntroducers.Contains(token.UnquotedText))
                 exec = k;
-            else if (StatementStarters.Contains(token.UnquotedText))
+            else if (StatementStarters.Contains(token.UnquotedText) || ExecArgumentTerminators.Contains(token.UnquotedText))
                 return null;
         }
         if (exec < 0)
@@ -368,6 +379,9 @@ public static partial class SqlCompletionEngine
         // The argument list starts after the name and at least one character of white space.
         if (procedure is not { Name: { } name } || batchStart + tokens[argsStart - 1].End >= caretOffset ||
             !char.IsWhiteSpace(scriptText[batchStart + tokens[argsStart - 1].End]))
+            return null;
+        // A typed space opens the tooltip only right after the procedure name, not between arguments.
+        if (atProcedureNameOnly && argsStart < tokens.Count)
             return null;
 
         // Script metadata is resolved only once the caret is known to be in an EXEC argument list.
