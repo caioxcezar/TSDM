@@ -125,6 +125,8 @@ public class SqlQuickInfoTests
     [InlineData("WITH cte (Id, Who) AS (SELECT CustomerId, Name FROM dbo.Customers) SELECT Who FROM cte;", "Who", "nvarchar(50)", false)]
     [InlineData("WITH cte AS (SELECT * FROM billing.Invoices) SELECT Amount FROM cte;", "Amount", "money", true)]
     [InlineData("WITH a AS (SELECT Name FROM dbo.Customers), b AS (SELECT Name FROM a) SELECT Name FROM b;", "Name", "nvarchar(50)", false)]
+    [InlineData("WITH cte AS (SELECT d.* FROM (SELECT Name FROM dbo.Customers) AS d) SELECT Name FROM cte;", "Name", "nvarchar(50)", false)]
+    [InlineData("WITH cte AS (SELECT * FROM (SELECT Email FROM dbo.Customers) d) SELECT cte.Email FROM cte;", "Email", "varchar(100)", true)]
     public void QE004_05_HoverCteColumnProjectedFromTable_ShowsTypeAndNullability(
         string sql, string marker, string type, bool nullable)
     {
@@ -142,6 +144,9 @@ public class SqlQuickInfoTests
     [InlineData("WITH cte (Id, Who, Mail) AS (SELECT c.* FROM dbo.Customers c) SELECT Mail FROM cte;", "Mail", "varchar(100)", true)]
     [InlineData("WITH cte (A, B, C, D) AS (SELECT c.Email, * FROM dbo.Customers c) SELECT C FROM cte;", "C", "nvarchar(50)", false)]
     [InlineData("WITH cte (A, B, C, D, E) AS (SELECT c.*, i.* FROM dbo.Customers c, billing.Invoices i) SELECT E FROM cte;", "E", "money", true)]
+    [InlineData("WITH cte (Id, Who, Mail, OtherMail) AS (SELECT a.*, b.Email FROM dbo.Customers a JOIN dbo.Customers b ON a.CustomerId = b.CustomerId) SELECT OtherMail FROM cte;", "OtherMail", "varchar(100)", true)]
+    [InlineData("WITH cte (A, B, C, Id, Who) AS (SELECT a.*, b.CustomerId, b.Name FROM dbo.Customers a JOIN dbo.Customers b ON a.CustomerId = b.CustomerId) SELECT Who FROM cte;", "Who", "nvarchar(50)", false)]
+    [InlineData("WITH cte (Mail, Id, Who, Mail2) AS (SELECT a.Email, b.* FROM dbo.Customers a, dbo.Customers b) SELECT Mail2 FROM cte;", "Mail2", "varchar(100)", true)]
     public void QE004_05_HoverCteColumnListAfterWildcard_UsesExpandedPosition(
         string sql, string marker, string type, bool nullable)
     {
@@ -210,6 +215,8 @@ public class SqlQuickInfoTests
     [InlineData("SELECT d.Who FROM (SELECT CustomerId, Name FROM dbo.Customers) d (Id, Who);", "Who", 0, "nvarchar(50)", false)]
     [InlineData("SELECT d.Amount FROM (SELECT * FROM billing.Invoices) d;", "Amount", 0, "money", true)]
     [InlineData("SELECT e.Name FROM (SELECT d.Name FROM (SELECT Name FROM dbo.Customers) d) e;", "Name", 0, "nvarchar(50)", false)]
+    [InlineData("SELECT e.Name FROM (SELECT d.* FROM (SELECT Name FROM dbo.Customers) AS d) AS e;", "Name", 0, "nvarchar(50)", false)]
+    [InlineData("SELECT Name FROM (SELECT * FROM (SELECT Name, Email FROM dbo.Customers) d) e;", "Name", 0, "nvarchar(50)", false)]
     public void QE004_05_HoverDerivedTableColumnProjectedFromTable_ShowsTypeAndNullability(
         string sql, string marker, int occurrence, string type, bool nullable)
     {

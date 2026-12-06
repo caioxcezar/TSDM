@@ -553,12 +553,13 @@ public static partial class SqlCompletionEngine
             }
 
             var matched = false;
-            foreach (var source in EnumerateSourcesInQuery(tokens, select, tokens.Count))
+            foreach (var (source, sourceQualifier) in EnumerateQualifiedSourcesInQuery(tokens, select, tokens.Count))
             {
-                if (qualifier is { } q && !MatchesStarQualifier(tokens, select, source, q))
+                if (qualifier is { } q && !MatchesStarQualifier(source, sourceQualifier, q))
                     continue;
                 matched = true;
-                var columns = GetProjectedColumnNames(context, source);
+                var columns = GetSourceColumnNames(tokens, source, context.Ctes, context.Snapshot, context.EffectiveDb)
+                    .ToList();
                 if (columns.Count == 0)
                 {
                     projected.Add(new ProjectedColumn(null, null, null, source, UnknownStar: true));
@@ -573,27 +574,15 @@ public static partial class SqlCompletionEngine
         return projected;
     }
 
-    private static bool MatchesStarQualifier(List<LexToken> tokens, int select, TableSource source, TableSource qualifier)
+    /// <summary>Whether <c>q.*</c> expands <paramref name="source"/>. A bare qualifier matches the source's alias
+    /// (or its name when unaliased), so each occurrence of a self-joined table expands only through its own alias.</summary>
+    private static bool MatchesStarQualifier(TableSource source, string? sourceQualifier, TableSource qualifier)
     {
         if (qualifier is { Schema: null, Database: null, Name: { } alias })
-            return FindAliasInQuery(tokens, select, tokens.Count, alias) is { } aliased && aliased == source;
+            return string.Equals(sourceQualifier, alias, StringComparison.OrdinalIgnoreCase);
         return string.Equals(source.Name, qualifier.Name, StringComparison.OrdinalIgnoreCase) &&
             (qualifier.Schema == null || string.Equals(source.Schema, qualifier.Schema, StringComparison.OrdinalIgnoreCase)) &&
             (qualifier.Database == null || string.Equals(source.Database, qualifier.Database, StringComparison.OrdinalIgnoreCase));
-    }
-
-    /// <summary>Output column names of a source, in order: catalog or script columns, CTE columns, or a derived
-    /// table's columns.</summary>
-    private static IReadOnlyList<string> GetProjectedColumnNames(QuickInfoContext context, TableSource source)
-    {
-        if (source.DerivedOpen >= 0)
-        {
-            return TryGetDerivedBody(context.Tokens, source.DerivedOpen, out var bodyStart, out var bodyEnd, out var explicitColumns)
-                ? explicitColumns ??
-                  InferSelectColumns(context.Tokens, bodyStart, bodyEnd, context.Ctes, context.Snapshot, context.EffectiveDb)
-                : [];
-        }
-        return [.. GetSourceColumnNames(source, context.Ctes, context.Snapshot, context.EffectiveDb)];
     }
 
     /// <summary>Resolves a column referenced in the query whose SELECT is at <paramref name="select"/>, through

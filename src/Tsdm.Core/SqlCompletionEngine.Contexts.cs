@@ -691,9 +691,17 @@ public static partial class SqlCompletionEngine
     }
 
     /// <summary>Every named source and derived table in the FROM clause of the query starting at <paramref name="queryStart"/>.</summary>
-    private static List<TableSource> EnumerateSourcesInQuery(List<LexToken> tokens, int queryStart, int lookupEnd)
+    private static List<TableSource> EnumerateSourcesInQuery(List<LexToken> tokens, int queryStart, int lookupEnd) =>
+        [.. EnumerateQualifiedSourcesInQuery(tokens, queryStart, lookupEnd).Select(s => s.Source)];
+
+    /// <summary>The query's sources in order, each with the name that qualifies its columns (its alias, or its
+    /// own name when it has none). Two occurrences of the same table stay distinct through their qualifiers.</summary>
+    private static List<(TableSource Source, string? Qualifier)> EnumerateQualifiedSourcesInQuery(
+        List<LexToken> tokens,
+        int queryStart,
+        int lookupEnd)
     {
-        var sources = new List<TableSource>();
+        var sources = new List<(TableSource Source, string? Qualifier)>();
         var depth = 0;
         var joinGroupDepth = 0;
         var caseDepth = 0;
@@ -741,9 +749,9 @@ public static partial class SqlCompletionEngine
                     joinGroupDepth++;
                     i++;
                 }
-                if (ReadTableSource(tokens, i + 1, out _) is { } source &&
+                if (ReadTableSource(tokens, i + 1, out var qualifier) is { } source &&
                     (source.Name != null || source.DerivedOpen >= 0))
-                    sources.Add(source);
+                    sources.Add((source, qualifier));
             }
         }
         return sources;
@@ -1050,11 +1058,11 @@ public static partial class SqlCompletionEngine
             var qualifier = itemEnd - itemStart == 3 && tokens[itemStart + 1].Kind == LexTokenKind.Dot
                 ? tokens[itemStart].UnquotedText
                 : null;
-            foreach (var source in EnumerateSourcesInQuery(tokens, select, end))
+            foreach (var (source, sourceQualifier) in EnumerateQualifiedSourcesInQuery(tokens, select, end))
             {
-                if (qualifier != null && FindAliasInQuery(tokens, select, end, qualifier) is { } aliased && aliased != source)
+                if (qualifier != null && !string.Equals(sourceQualifier, qualifier, StringComparison.OrdinalIgnoreCase))
                     continue;
-                foreach (var column in GetSourceColumnNames(source, visibleCtes, snapshot, effectiveDb))
+                foreach (var column in GetSourceColumnNames(tokens, source, visibleCtes, snapshot, effectiveDb))
                     AddDistinct(columns, column);
             }
             return;
@@ -1062,6 +1070,22 @@ public static partial class SqlCompletionEngine
 
         if (IsSourceIdentifier(last))
             AddDistinct(columns, last.UnquotedText);
+    }
+
+    /// <summary>Output column names of a source, in order: a derived table's inferred or listed columns, CTE
+    /// columns, or catalog columns.</summary>
+    private static IEnumerable<string> GetSourceColumnNames(
+        List<LexToken> tokens,
+        TableSource source,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> ctes,
+        IntelliSenseCatalogSnapshot? snapshot,
+        IntelliSenseDatabaseMetadata? effectiveDb)
+    {
+        if (source.DerivedOpen < 0)
+            return GetSourceColumnNames(source, ctes, snapshot, effectiveDb);
+        return TryGetDerivedBody(tokens, source.DerivedOpen, out var bodyStart, out var bodyEnd, out var explicitColumns)
+            ? explicitColumns ?? InferSelectColumns(tokens, bodyStart, bodyEnd, ctes, snapshot, effectiveDb)
+            : [];
     }
 
     private static IEnumerable<string> GetSourceColumnNames(

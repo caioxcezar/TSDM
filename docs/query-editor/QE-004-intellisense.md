@@ -152,7 +152,9 @@ expressions; unqualified columns inside function arguments or parentheses use th
 correlated subquery also sees its outer queries, and a derived table does not see the sources beside
 it; a CTE or derived-table column that its first `SELECT` projects directly from a table, aliased or
 through `*`, shows that column's type and nullability (an explicit column list matches the projection
-by position, with `*` expanded in source column order), while a computed column shows only its name;
+by position, with `*` expanded in source column order, `q.*` expanding only the source whose alias is
+`q` even in a self-join, and `*` over a derived table expanding its output columns), while a computed
+column shows only its name;
 a bare `ORDER BY` item that names a select-list alias resolves to that select item first), tables,
 views, synonyms,
 procedures and functions with their parameter list (`procedure dbo.uspGetOrders(@CustomerId int)`,
