@@ -254,9 +254,6 @@ public static partial class SqlCompletionEngine
     {
         if (index == 0)
             return null;
-        var scope = FindQueryScopes(tokens, index).Peek();
-        if (scope.Start < 0 || !IsWord(tokens[scope.Start], "SELECT"))
-            return null;
 
         // Only a whole ORDER BY item can name an alias; an expression binds to the sources.
         var previous = tokens[index - 1];
@@ -265,6 +262,23 @@ public static partial class SqlCompletionEngine
         if (index + 1 < tokens.Count && tokens[index + 1] is var next &&
             !(next.Kind is LexTokenKind.Comma or LexTokenKind.Semicolon or LexTokenKind.CloseParen ||
               (next.Kind == LexTokenKind.Word && !IsWord(next, "COLLATE"))))
+            return null;
+
+        // … UNION (SELECT …) ORDER BY or (SELECT … UNION SELECT …) ORDER BY: the query expression ends in a
+        // parenthesized operand, so the scope walk has already left it. The first operand names the result.
+        if (FindOrderByKeyword(tokens, index) is var order and > 0 &&
+            tokens[order - 1].Kind == LexTokenKind.CloseParen &&
+            FindMatchingOpenParen(tokens, order - 1) is var open and >= 0 &&
+            IsParenthesizedQuery(tokens, open))
+        {
+            var first = IsAfterSetOperator(tokens, open) ? FindFirstSetOperand(tokens, open) : open;
+            return first >= 0 && TryGetSelectItems(tokens, first, tokens.Count, out var setSelect, out var setItems)
+                ? ResolveSetOutputColumn(context, setSelect, setItems, name)
+                : null;
+        }
+
+        var scope = FindQueryScopes(tokens, index).Peek();
+        if (scope.Start < 0 || !IsWord(tokens[scope.Start], "SELECT"))
             return null;
 
         var depth = 0;
@@ -373,6 +387,43 @@ public static partial class SqlCompletionEngine
             start = previous;
         }
         return start;
+    }
+
+    /// <summary>The ORDER keyword of the ORDER BY clause that the sort item at <paramref name="index"/> belongs
+    /// to at the same nesting level, or -1.</summary>
+    private static int FindOrderByKeyword(List<LexToken> tokens, int index)
+    {
+        var depth = 0;
+        for (var k = index - 1; k > 0; k--)
+        {
+            var token = tokens[k];
+            if (token.Kind == LexTokenKind.CloseParen)
+                depth++;
+            else if (token.Kind == LexTokenKind.OpenParen && --depth < 0)
+                return -1;
+            else if (depth > 0)
+                continue;
+            else if (token.Kind == LexTokenKind.Semicolon || IsWord(token, "SELECT") || IsWord(token, "FROM") ||
+                (token.Kind == LexTokenKind.Word && SetOperators.Contains(token.UnquotedText)))
+                return -1;
+            else if (IsWord(token, "BY") && IsWord(tokens[k - 1], "ORDER"))
+                return k - 1;
+        }
+        return -1;
+    }
+
+    /// <summary>Whether the parenthesis at <paramref name="open"/> encloses a query expression that stands as a
+    /// statement or set operand, unlike a subquery in an expression (<c>IN (SELECT …)</c>).</summary>
+    private static bool IsParenthesizedQuery(List<LexToken> tokens, int open)
+    {
+        if (open + 1 >= tokens.Count ||
+            !(IsWord(tokens[open + 1], "SELECT") || tokens[open + 1].Kind == LexTokenKind.OpenParen))
+            return false;
+        if (open == 0 || IsAfterSetOperator(tokens, open))
+            return true;
+        var before = tokens[open - 1];
+        return before.Kind is LexTokenKind.Semicolon or LexTokenKind.OpenParen or LexTokenKind.CloseParen ||
+            IsWord(before, "BEGIN") || IsWord(before, "ELSE");
     }
 
     private static int FindMatchingOpenParen(List<LexToken> tokens, int close)

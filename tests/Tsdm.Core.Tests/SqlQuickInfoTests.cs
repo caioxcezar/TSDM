@@ -293,6 +293,10 @@ public class SqlQuickInfoTests
     [InlineData("SELECT Email AS Name FROM dbo.Customers UNION SELECT Name FROM dbo.Customers EXCEPT SELECT Name FROM dbo.Customers ORDER BY Name DESC;", "Name", "varchar(100)", true)]
     [InlineData("(SELECT c.CustomerId AS Name FROM dbo.Customers c) UNION SELECT Name FROM dbo.Customers ORDER BY Name;", "Name", "int", false)]
     [InlineData("SELECT * FROM dbo.Customers UNION ALL SELECT * FROM dbo.Customers ORDER BY Email;", "Email", "varchar(100)", true)]
+    [InlineData("SELECT CustomerId AS Name FROM dbo.Customers UNION ALL (SELECT CustomerId FROM dbo.Customers) ORDER BY Name;", "Name", "int", false)]
+    [InlineData("(SELECT CustomerId AS Name FROM dbo.Customers UNION ALL SELECT CustomerId FROM dbo.Customers) ORDER BY Name;", "Name", "int", false)]
+    [InlineData("((SELECT CustomerId AS Name FROM dbo.Customers) UNION ALL (SELECT CustomerId FROM dbo.Customers)) ORDER BY Name;", "Name", "int", false)]
+    [InlineData("SELECT Email AS Name FROM dbo.Customers UNION (SELECT Name FROM dbo.Customers EXCEPT SELECT Name FROM dbo.Customers) ORDER BY Name;", "Name", "varchar(100)", true)]
     public void QE004_05_HoverOrderByAfterSetOperator_ResolvesFirstOperandColumn(
         string sql, string marker, string type, bool nullable)
     {
@@ -300,6 +304,16 @@ public class SqlQuickInfoTests
 
         Assert.NotNull(info);
         Assert.Equal((SqlQuickInfoKind.Column, marker, type, nullable), (info.Kind, info.Name, info.DataType, info.IsNullable));
+    }
+
+    [Fact]
+    public void QE004_05_HoverOrderByAfterSubqueryPredicate_ResolvesSourceColumn()
+    {
+        // A trailing IN (SELECT …) is an expression, not a parenthesized query, so Name binds to the source.
+        const string sql = "SELECT Name FROM dbo.Customers WHERE CustomerId IN (SELECT CustomerId AS Name FROM dbo.Customers) ORDER BY Name;";
+        var info = SqlCompletionEngine.GetQuickInfo(sql, sql.LastIndexOf("Name", StringComparison.Ordinal), CreateSnapshot());
+
+        Assert.Equal((SqlQuickInfoKind.Column, "Name", "nvarchar(50)", (bool?)false), (info!.Kind, info.Name, info.DataType, info.IsNullable));
     }
 
     [Fact]

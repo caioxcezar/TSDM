@@ -158,7 +158,7 @@ matches the projection by position, with `*` expanded in source column order, ca
 column id, `q.*` expanding only the source whose alias is `q` even in a self-join, and `*` over a derived table expanding its output columns), while a computed
 column shows only its name;
 a bare `ORDER BY` item that names a select-list alias resolves to that select item first, and after
-`UNION`, `EXCEPT` or `INTERSECT` to the set result's column as the first operand projects it), tables,
+`UNION`, `EXCEPT` or `INTERSECT`, or after a parenthesized query or operand, to the set result's column as the first operand projects it), tables,
 views, synonyms,
 procedures and functions with their parameter list (`procedure dbo.uspGetOrders(@CustomerId int)`,
 `function dbo.fnTotal(@OrderId int) RETURNS decimal(10, 2)`), schemas, databases, and variables and
