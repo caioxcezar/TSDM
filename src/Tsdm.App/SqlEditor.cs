@@ -40,6 +40,9 @@ internal sealed class SqlEditor : TextEditor
     private readonly CompletionListPopup _completionPopup;
     private readonly QuickInfoPopup _quickInfoPopup;
     private readonly ParameterInfoPopup _parameterInfoPopup;
+    private readonly Stack<SqlParameterInfo> _parameterInfoOuterCalls = new();
+    private bool _parameterInfoCurrentValid;
+    private TextDocument? _parameterInfoDocument;
     private bool _parameterInfoOverloadChosen;
     private readonly DispatcherTimer _quickInfoHoverTimer;
     private Point? _quickInfoHoverPoint;
@@ -98,6 +101,7 @@ internal sealed class SqlEditor : TextEditor
         TextArea.TextView.PointerPressed += (_, _) => CancelQuickInfoHover(hide: true);
         TextArea.TextView.ScrollOffsetChanged += (_, _) => CancelQuickInfoHover(hide: true);
         _parameterInfoPopup = new ParameterInfoPopup(language, TextArea.TextView);
+        AttachParameterInfoDocument();
         TextArea.Caret.PositionChanged += (_, _) =>
         {
             _delimiterHighlight.Show(null);
@@ -115,6 +119,7 @@ internal sealed class SqlEditor : TextEditor
             DismissCompletion();
             DismissQuickInfo();
             DismissParameterInfo();
+            AttachParameterInfoDocument();
         };
         TextArea.LostFocus += (_, _) =>
         {
@@ -194,6 +199,18 @@ internal sealed class SqlEditor : TextEditor
     /// <summary>Delegate resolving the call around a caret offset for Parameter Info (QE-004 §7); null when the
     /// caret is not in a known call or IntelliSense is inactive for the editor.</summary>
     internal Func<string, int, bool, SqlParameterInfo?>? ParameterInfoProvider { get; set; }
+
+    /// <summary>Delegate refreshing an already-open Parameter Info call from only the text starting at its
+    /// <see cref="SqlParameterInfo.CallStart"/>; returns false when a full resolve is needed.</summary>
+    internal delegate bool TryRefreshParameterInfoDelegate(
+        SqlParameterInfo current,
+        string callText,
+        int caretOffset,
+        Func<string> fullScriptProvider,
+        out SqlParameterInfo? refreshed);
+
+    /// <summary>Fast-path refresh delegate for an open Parameter Info tooltip (QE-004 §7).</summary>
+    internal TryRefreshParameterInfoDelegate? ParameterInfoRefreshProvider { get; set; }
 
     /// <summary>True while a hover is waiting for the Quick Info delay to elapse.</summary>
     internal bool IsQuickInfoHoverPending => _quickInfoHoverTimer.IsEnabled;
@@ -888,6 +905,8 @@ internal sealed class SqlEditor : TextEditor
             return false;
         }
 
+        _parameterInfoOuterCalls.Clear();
+        _parameterInfoCurrentValid = true;
         _parameterInfoOverloadChosen = false;
         _parameterInfoPopup.Show(info, info.SelectedSignature, GetParameterInfoAnchor(info));
         return true;
@@ -896,6 +915,8 @@ internal sealed class SqlEditor : TextEditor
     /// <summary>Closes the Parameter Info tooltip.</summary>
     internal void DismissParameterInfo()
     {
+        _parameterInfoOuterCalls.Clear();
+        _parameterInfoCurrentValid = false;
         _parameterInfoOverloadChosen = false;
         _parameterInfoPopup.Hide();
     }
@@ -912,23 +933,100 @@ internal sealed class SqlEditor : TextEditor
         return true;
     }
 
+    private void AttachParameterInfoDocument()
+    {
+        if (_parameterInfoDocument != null)
+            _parameterInfoDocument.Changed -= OnParameterInfoDocumentChanged;
+        _parameterInfoDocument = Document;
+        if (_parameterInfoDocument != null)
+            _parameterInfoDocument.Changed += OnParameterInfoDocumentChanged;
+    }
+
+    private void OnParameterInfoDocumentChanged(object? sender, DocumentChangeEventArgs e)
+    {
+        if (!_parameterInfoPopup.IsOpen || _parameterInfoPopup.Info is not { } shown)
+            return;
+        var headerEnd = shown.ArgumentListStart >= shown.CallStart ? shown.ArgumentListStart : shown.CallStart;
+        if (e.Offset < headerEnd)
+            _parameterInfoCurrentValid = false;
+        while (_parameterInfoOuterCalls.Count > 0)
+        {
+            var outer = _parameterInfoOuterCalls.Peek();
+            var outerEnd = outer.ArgumentListStart >= outer.CallStart ? outer.ArgumentListStart : outer.CallStart;
+            if (e.Offset < outerEnd)
+                _parameterInfoOuterCalls.Pop();
+            else
+                break;
+        }
+    }
+
     /// <summary>Follows the caret while the tooltip is open: the bold moves with the argument, a nested call takes
-    /// over until it is complete, and leaving the call closes the tooltip.</summary>
+    /// over until it is complete, and leaving the call closes the tooltip. While the edit stays inside the open
+    /// call, only the text from <see cref="SqlParameterInfo.CallStart"/> to the caret is tokenized.</summary>
     private void RefreshParameterInfo()
     {
         if (!_parameterInfoPopup.IsOpen || _parameterInfoPopup.Info is not { } shown)
             return;
-        if (ParameterInfoProvider?.Invoke(Text, CaretOffset, false) is not { } info)
+
+        SqlParameterInfo? info = null;
+        var resolved = false;
+
+        if (ParameterInfoRefreshProvider is { } tryRefresh && Document is { } document)
+        {
+            if (_parameterInfoCurrentValid && TryRefreshCall(tryRefresh, document, shown, out info))
+            {
+                resolved = true;
+                if (info != null && info.CallStart > shown.CallStart)
+                    _parameterInfoOuterCalls.Push(shown);
+            }
+            else
+            {
+                while (_parameterInfoOuterCalls.Count > 0)
+                {
+                    var outer = _parameterInfoOuterCalls.Pop();
+                    if (TryRefreshCall(tryRefresh, document, outer, out info))
+                    {
+                        resolved = true;
+                        if (info != null && info.CallStart > outer.CallStart)
+                            _parameterInfoOuterCalls.Push(outer);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!resolved)
+        {
+            _parameterInfoOuterCalls.Clear();
+            info = ParameterInfoProvider?.Invoke(Text, CaretOffset, false);
+        }
+
+        if (info is null)
         {
             DismissParameterInfo();
             return;
         }
 
+        _parameterInfoCurrentValid = true;
         var sameCall = info.CallStart == shown.CallStart && info.Signatures.Count == shown.Signatures.Count;
         if (!sameCall)
             _parameterInfoOverloadChosen = false;
         var index = _parameterInfoOverloadChosen ? _parameterInfoPopup.SignatureIndex : info.SelectedSignature;
         _parameterInfoPopup.Show(info, index, GetParameterInfoAnchor(info));
+    }
+
+    private bool TryRefreshCall(
+        TryRefreshParameterInfoDelegate tryRefresh,
+        TextDocument document,
+        SqlParameterInfo call,
+        out SqlParameterInfo? refreshed)
+    {
+        refreshed = null;
+        var minCaret = call.ArgumentListStart >= call.CallStart ? call.ArgumentListStart : call.CallStart + 1;
+        if (CaretOffset < minCaret || CaretOffset > document.TextLength || call.CallStart < 0)
+            return false;
+        var callText = document.GetText(call.CallStart, CaretOffset - call.CallStart);
+        return tryRefresh(call, callText, CaretOffset, () => Text, out refreshed);
     }
 
     /// <summary>Anchors the tooltip above the caret line, aligned with the called name when it is on that line.</summary>

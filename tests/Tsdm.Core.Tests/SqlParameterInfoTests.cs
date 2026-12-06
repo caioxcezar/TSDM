@@ -361,6 +361,34 @@ public class SqlParameterInfoTests
         Assert.Null(At("SELECT * FROM dbo.Customers c CROSS APPLY dbo.Customers("));
     }
 
+    [Theory]
+    [InlineData("SELECT * FROM dbo.T, LEN (")]
+    [InlineData("SELECT * FROM dbo.T AS t, LEN(")]
+    [InlineData("SELECT * FROM dbo.T (NOLOCK), LEN (")]
+    [InlineData("SELECT * FROM dbo.T WITH (NOLOCK), LEN (")]
+    [InlineData("SELECT * FROM dbo.T FOR SYSTEM_TIME ALL, LEN (")]
+    [InlineData("SELECT * FROM dbo.A JOIN dbo.B ON dbo.A.Id = dbo.B.Id, LEN (")]
+    [InlineData("SELECT * FROM dbo.T, dbo.fnTotal(")]
+    [InlineData("UPDATE dbo.T SET a = 1 FROM dbo.T, LEN (")]
+    public void FromClauseComma_TableHintOrScalarFunction_ShowsNothing(string sql) => Assert.Null(At(sql));
+
+    [Theory]
+    [InlineData("SELECT * FROM dbo.T, STRING_SPLIT(", "STRING_SPLIT")]
+    [InlineData("SELECT * FROM dbo.T WITH (NOLOCK), STRING_SPLIT(", "STRING_SPLIT")]
+    [InlineData("SELECT * FROM dbo.T, dbo.fnOrders(", "dbo.fnOrders")]
+    public void FromClauseComma_TableValuedFunction_ShowsItsSignature(string sql, string name) =>
+        Assert.Equal(name, At(sql)!.Signatures[0].Name);
+
+    [Theory]
+    [InlineData("SELECT a, LEN(", "LEN")]
+    [InlineData("SELECT * FROM dbo.T WHERE x IN (1, LEN(", "LEN")]
+    [InlineData("SELECT * FROM dbo.T GROUP BY a, LEN(", "LEN")]
+    [InlineData("SELECT * FROM dbo.T ORDER BY a, LEN(", "LEN")]
+    [InlineData("UPDATE dbo.T SET a = 1, b = LEN(", "LEN")]
+    [InlineData("SELECT * FROM dbo.A JOIN dbo.B ON a.x = COALESCE(1, LEN(", "LEN")]
+    public void NonFromClauseComma_StillOpensScalarCalls(string sql, string name) =>
+        Assert.Equal(name, At(sql)!.Signatures[0].Name);
+
     [Fact]
     public void JoinAndMergePredicates_ShowScalarCalls()
     {
@@ -608,6 +636,76 @@ public class SqlParameterInfoTests
         var edited = "-- x\n" + script;
         Assert.NotNull(Resolve(edited, edited.Length));
         Assert.Equal(2, snapshot.ScriptScanCount);
+    }
+
+    [Fact]
+    public void TryRefreshParameterInfo_TracksArgumentsAndNestedCallsWithoutFullScript()
+    {
+        var snapshot = CreateSnapshot();
+        var prefix = string.Concat(Enumerable.Repeat("SELECT 1;\n", 90_000));
+        var openedSql = prefix + "SELECT DATEADD(day, 1, ";
+        var current = SqlCompletionEngine.GetParameterInfo(openedSql, openedSql.Length, snapshot)!;
+        Assert.Equal(2, current.ArgumentIndex);
+        Assert.Equal(prefix.Length + "SELECT ".Length, current.CallStart);
+
+        static string NeverReadFullScript() => throw new InvalidOperationException("Full script should not be read.");
+
+        // Typing spaces in the open call stays on the bounded fast path.
+        var withSpaces = "DATEADD(day, 1, " + new string(' ', 25);
+        Assert.True(SqlCompletionEngine.TryRefreshParameterInfo(
+            current, withSpaces, current.CallStart + withSpaces.Length, snapshot, out var refreshed, NeverReadFullScript));
+        Assert.Equal(2, refreshed!.ArgumentIndex);
+        Assert.Equal(current.CallStart, refreshed.CallStart);
+
+        // Entering a nested built-in call resolves from the call slice without reading the full script.
+        var nestedCall = withSpaces + "LEN('a'";
+        Assert.True(SqlCompletionEngine.TryRefreshParameterInfo(
+            refreshed, nestedCall, current.CallStart + nestedCall.Length, snapshot, out var nested, NeverReadFullScript));
+        Assert.Equal("LEN", nested!.Signatures[0].Name);
+        Assert.Equal(0, nested.ArgumentIndex);
+
+        // Closing the nested call asks the caller to pop back to the outer call.
+        var closedNested = "LEN('a')";
+        Assert.False(SqlCompletionEngine.TryRefreshParameterInfo(
+            nested, closedNested, nested.CallStart + closedNested.Length, snapshot, out _, NeverReadFullScript));
+
+        // Refreshing the outer call after the nested call closed returns to DATEADD without reading the full script.
+        var backToOuter = nestedCall + ")";
+        Assert.True(SqlCompletionEngine.TryRefreshParameterInfo(
+            current, backToOuter, current.CallStart + backToOuter.Length, snapshot, out var outer, NeverReadFullScript));
+        Assert.Equal("DATEADD", outer!.Signatures[0].Name);
+        Assert.Equal(2, outer.ArgumentIndex);
+
+        // Closing the outer call, a semicolon, or a batch separator exits the fast path.
+        Assert.False(SqlCompletionEngine.TryRefreshParameterInfo(
+            current, backToOuter + ")", current.CallStart + backToOuter.Length + 1, snapshot, out _, NeverReadFullScript));
+        Assert.False(SqlCompletionEngine.TryRefreshParameterInfo(
+            current, withSpaces + ";", current.CallStart + withSpaces.Length + 1, snapshot, out _, NeverReadFullScript));
+        Assert.False(SqlCompletionEngine.TryRefreshParameterInfo(
+            current, withSpaces + "\nGO\n", current.CallStart + withSpaces.Length + 4, snapshot, out _, NeverReadFullScript));
+    }
+
+    [Fact]
+    public void TryRefreshParameterInfo_ExecProcedure_TracksPositionalAndNamedArguments()
+    {
+        var snapshot = CreateSnapshot();
+        var sql = "EXEC dbo.uspGetBillOfMaterials ";
+        var current = SqlCompletionEngine.GetParameterInfo(sql, sql.Length, snapshot)!;
+        static string NeverReadFullScript() => throw new InvalidOperationException("Full script should not be read.");
+
+        var secondArg = "dbo.uspGetBillOfMaterials 1, ";
+        Assert.True(SqlCompletionEngine.TryRefreshParameterInfo(
+            current, secondArg, current.CallStart + secondArg.Length, snapshot, out var refreshed, NeverReadFullScript));
+        Assert.Equal(1, refreshed!.ArgumentIndex);
+
+        var namedArg = "dbo.uspGetBillOfMaterials @CheckDate = '2026-01-01'";
+        Assert.True(SqlCompletionEngine.TryRefreshParameterInfo(
+            current, namedArg, current.CallStart + namedArg.Length, snapshot, out var named, NeverReadFullScript));
+        Assert.Equal(1, named!.ArgumentIndex);
+
+        var ended = "dbo.uspGetBillOfMaterials 1\nSELECT ";
+        Assert.False(SqlCompletionEngine.TryRefreshParameterInfo(
+            current, ended, current.CallStart + ended.Length, snapshot, out _, NeverReadFullScript));
     }
 
     [Fact]

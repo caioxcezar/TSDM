@@ -117,6 +117,49 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaFact]
+    public async Task ConnectedEditor_TypingInOpenParameterInfoNearEndOfLargeBatch_ReusesCallContext()
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            var editor = view.Editor;
+            var resolve = editor.ParameterInfoProvider!;
+            var fullResolveCalls = 0;
+            editor.ParameterInfoProvider = (text, offset, proceduresOnly) =>
+            {
+                fullResolveCalls++;
+                return resolve(text, offset, proceduresOnly);
+            };
+            // ~900 KB single batch (below the 1 MB default IntelliSense maximum script size).
+            editor.Text = string.Concat(Enumerable.Repeat("SELECT 1;\n", 90_000)) + "SELECT DATEADD";
+            editor.CaretOffset = editor.Text.Length;
+            Update(window);
+
+            TypeText(window, "(");
+            Assert.Equal(1, fullResolveCalls);
+            Assert.True(editor.ParameterInfoPopup.IsOpen);
+            Assert.Equal("datepart", editor.ParameterInfoPopup.CurrentParameter);
+
+            // Typing arguments, spaces, and a nested call inside the open call reuses the bounded call context.
+            TypeText(window, "day, 1,     ");
+            Assert.Equal(1, fullResolveCalls);
+            Assert.True(editor.ParameterInfoPopup.IsOpen);
+            Assert.Equal("date", editor.ParameterInfoPopup.CurrentParameter);
+
+            TypeText(window, "LEN('a'");
+            Assert.Equal(1, fullResolveCalls);
+            Assert.True(editor.ParameterInfoPopup.IsOpen);
+            Assert.Equal("string_expression varchar", editor.ParameterInfoPopup.CurrentParameter);
+
+            TypeText(window, ")");
+            Assert.Equal(1, fullResolveCalls);
+            Assert.True(editor.ParameterInfoPopup.IsOpen);
+            Assert.Equal("date", editor.ParameterInfoPopup.CurrentParameter);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task ExecArgument_EscThenSpace_KeepsParameterInfoDismissed()
     {
         var (window, view, _) = await OpenConnectedCompletionEditorAsync();

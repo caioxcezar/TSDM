@@ -314,6 +314,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         editor.CompletionProvider = ProvideCompletion;
         editor.QuickInfoProvider = ProvideQuickInfo;
         editor.ParameterInfoProvider = ProvideParameterInfo;
+        editor.ParameterInfoRefreshProvider = TryRefreshParameterInfo;
         editor.RegisterCommands(new CommandScope(), commands, registry.Refresh);
         _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination, keyMap, IsToggled);
         editor.ContextMenu = _contextMenu;
@@ -463,6 +464,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         secondary.CompletionProvider = ProvideCompletion;
         secondary.QuickInfoProvider = ProvideQuickInfo;
         secondary.ParameterInfoProvider = ProvideParameterInfo;
+        secondary.ParameterInfoRefreshProvider = TryRefreshParameterInfo;
         secondary.PropertyChanged += OnEditorPropertyChanged;
         if (_documentCommands != null && _commandRegistry != null)
         {
@@ -1012,6 +1014,30 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             _queryOptions.BatchSeparator,
             session.EngineMajorVersion,
             proceduresOnly);
+    }
+
+    private bool TryRefreshParameterInfo(
+        SqlParameterInfo current,
+        string callText,
+        int caretOffset,
+        Func<string> fullScriptProvider,
+        out SqlParameterInfo? refreshed)
+    {
+        if (Session is not { } session || !IsIntelliSenseActive)
+        {
+            refreshed = null;
+            return true;
+        }
+
+        return SqlCompletionEngine.TryRefreshParameterInfo(
+            current,
+            callText,
+            caretOffset,
+            _metadataCache?.Snapshot,
+            out refreshed,
+            fullScriptProvider,
+            _queryOptions.BatchSeparator,
+            session.EngineMajorVersion);
     }
 
     private SqlQuickInfo? ProvideQuickInfo(string text, int offset)

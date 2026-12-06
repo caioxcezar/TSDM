@@ -68,11 +68,14 @@ public sealed record SqlParameterSignature(
 /// <param name="ArgumentIndex">Zero-based argument the caret is in.</param>
 /// <param name="SelectedSignature">The overload shown first: the first that accepts the current argument.</param>
 /// <param name="CallStart">Script offset of the called name; identifies the call and anchors the tooltip.</param>
+/// <param name="ArgumentListStart">Script offset where the call's argument list begins (right after <c>(</c> for a
+/// function, or right after the white space following an <c>EXEC</c> procedure name), or -1 when unspecified.</param>
 public sealed record SqlParameterInfo(
     IReadOnlyList<SqlParameterSignature> Signatures,
     int ArgumentIndex,
     int SelectedSignature,
-    int CallStart);
+    int CallStart,
+    int ArgumentListStart = -1);
 
 /// <summary>Built-in function signatures loaded from the embedded <c>function-signatures.json</c> table.</summary>
 public static class SqlBuiltInSignatures
@@ -282,13 +285,203 @@ public static partial class SqlCompletionEngine
                     continue;
                 case LexTokenKind.OpenParen:
                     if (ResolveFunctionCall(tokens, k, snapshot, EffectiveDb, engineMajorVersion) is { } call)
-                        return Create(call.Signatures, commas, batchStart + call.NameStart);
+                        return Create(call.Signatures, commas, batchStart + call.NameStart, batchStart + token.End);
                     commas = 0;
                     continue;
             }
         }
 
         return ResolveExecCall(tokens, scriptText, batchStart, caretOffset, snapshot, EffectiveDb, proceduresOnly);
+    }
+
+    /// <summary>Refreshes an already-open Parameter Info tooltip using only the text from
+    /// <see cref="SqlParameterInfo.CallStart"/> to <paramref name="caretOffset"/>, avoiding a full-script batch split
+    /// and tokenization on every keystroke inside the call. Returns true when <paramref name="refreshed"/> is
+    /// authoritative (updated argument index or nested call); returns false when the caret left
+    /// <paramref name="current"/>, crossed a batch separator, or changed its header and the caller should fall back to
+    /// an outer call or <see cref="GetParameterInfo"/>.</summary>
+    public static bool TryRefreshParameterInfo(
+        SqlParameterInfo current,
+        string callText,
+        int caretOffset,
+        IntelliSenseCatalogSnapshot? snapshot,
+        out SqlParameterInfo? refreshed,
+        Func<string>? fullScriptProvider = null,
+        string batchSeparator = BatchSplitter.DefaultSeparator,
+        int? engineMajorVersion = null)
+    {
+        refreshed = null;
+        if (current is null || current.Signatures.Count == 0 || string.IsNullOrEmpty(callText) ||
+            caretOffset != current.CallStart + callText.Length)
+            return false;
+
+        if (callText.IndexOfAny(['\r', '\n']) >= 0)
+        {
+            var (batchStart, _) = FindCurrentBatch(callText, callText.Length, batchSeparator);
+            if (batchStart > 0)
+                return false;
+        }
+
+        var tokens = TokenizeForCompletion(callText);
+        if (tokens.Count == 0)
+            return false;
+
+        IntelliSenseDatabaseMetadata? effectiveDb = null;
+        var effectiveDbLoaded = false;
+        var effectiveDbUnavailable = false;
+        IntelliSenseDatabaseMetadata? EffectiveDb(int nameStart)
+        {
+            if (!effectiveDbLoaded)
+            {
+                effectiveDbLoaded = true;
+                if (snapshot == null)
+                    return null;
+                if (fullScriptProvider == null)
+                {
+                    effectiveDbUnavailable = true;
+                    return null;
+                }
+                effectiveDb = snapshot.GetEffectiveDatabaseBefore(
+                    fullScriptProvider(),
+                    current.CallStart + nameStart,
+                    batchSeparator: batchSeparator,
+                    engineMajorVersion: engineMajorVersion);
+            }
+            return effectiveDb;
+        }
+
+        if (!current.Signatures[0].IsProcedure)
+        {
+            if (tokens[0].Kind is not (LexTokenKind.Word or LexTokenKind.QuotedIdentifier))
+                return false;
+            var nameEnd = 0;
+            while (nameEnd + 2 < tokens.Count && tokens[nameEnd + 1].Kind == LexTokenKind.Dot &&
+                   tokens[nameEnd + 2].Kind is LexTokenKind.Word or LexTokenKind.QuotedIdentifier)
+                nameEnd += 2;
+            var open = nameEnd + 1;
+            if (open >= tokens.Count || tokens[open].Kind != LexTokenKind.OpenParen)
+                return false;
+
+            var verifyDepth = 1;
+            for (var k = open + 1; k < tokens.Count; k++)
+            {
+                if (tokens[k].Kind == LexTokenKind.OpenParen)
+                    verifyDepth++;
+                else if (tokens[k].Kind == LexTokenKind.CloseParen)
+                {
+                    verifyDepth--;
+                    if (verifyDepth == 0)
+                        return false;
+                }
+                else if (tokens[k].Kind == LexTokenKind.Semicolon && verifyDepth == 1)
+                    return false;
+            }
+
+            var depth = 0;
+            var commas = 0;
+            for (var k = tokens.Count - 1; k >= open; k--)
+            {
+                var token = tokens[k];
+                switch (token.Kind)
+                {
+                    case LexTokenKind.CloseParen:
+                        depth++;
+                        continue;
+                    case LexTokenKind.Comma when depth == 0:
+                        commas++;
+                        continue;
+                    case LexTokenKind.Semicolon when depth == 0:
+                        return false;
+                    case LexTokenKind.OpenParen when depth > 0:
+                        depth--;
+                        continue;
+                    case LexTokenKind.OpenParen when k == open:
+                        refreshed = Create(current.Signatures, commas, current.CallStart, current.CallStart + token.End);
+                        return true;
+                    case LexTokenKind.OpenParen:
+                        if (ResolveFunctionCall(tokens, k, snapshot, EffectiveDb, engineMajorVersion) is { } nested)
+                        {
+                            refreshed = Create(nested.Signatures, commas, current.CallStart + nested.NameStart, current.CallStart + token.End);
+                            return true;
+                        }
+                        if (effectiveDbUnavailable)
+                            return false;
+                        commas = 0;
+                        continue;
+                }
+            }
+            return false;
+        }
+
+        if (!IsSourceIdentifier(tokens[0]))
+            return false;
+        var procedure = ReadNameChain(tokens, 0, out var argsStart);
+        if (procedure is not { Name: not null } || tokens[argsStart - 1].End >= callText.Length ||
+            !char.IsWhiteSpace(callText[tokens[argsStart - 1].End]))
+            return false;
+
+        var funcDepth = 0;
+        var funcCommas = 0;
+        for (var k = tokens.Count - 1; k >= argsStart; k--)
+        {
+            var token = tokens[k];
+            switch (token.Kind)
+            {
+                case LexTokenKind.CloseParen:
+                    funcDepth++;
+                    continue;
+                case LexTokenKind.Comma when funcDepth == 0:
+                    funcCommas++;
+                    continue;
+                case LexTokenKind.Semicolon when funcDepth == 0:
+                    return false;
+                case LexTokenKind.OpenParen when funcDepth > 0:
+                    funcDepth--;
+                    continue;
+                case LexTokenKind.OpenParen:
+                    if (ResolveFunctionCall(tokens, k, snapshot, EffectiveDb, engineMajorVersion) is { } nested)
+                    {
+                        refreshed = Create(nested.Signatures, funcCommas, current.CallStart + nested.NameStart, current.CallStart + token.End);
+                        return true;
+                    }
+                    if (effectiveDbUnavailable)
+                        return false;
+                    funcCommas = 0;
+                    continue;
+            }
+        }
+
+        var execDepth = 0;
+        for (var k = argsStart; k < tokens.Count; k++)
+        {
+            var token = tokens[k];
+            if (token.Kind == LexTokenKind.Semicolon)
+                return false;
+            if (token.Kind == LexTokenKind.OpenParen)
+            {
+                execDepth++;
+                continue;
+            }
+            if (token.Kind == LexTokenKind.CloseParen)
+            {
+                if (execDepth == 0)
+                    return false;
+                execDepth--;
+                continue;
+            }
+            if (execDepth > 0 || token.Kind != LexTokenKind.Word)
+                continue;
+            if (ProcedureIntroducers.Contains(token.UnquotedText) ||
+                StatementStarters.Contains(token.UnquotedText) ||
+                (ExecArgumentTerminators.Contains(token.UnquotedText) && StartsExecTerminatingStatement(tokens, k)))
+                return false;
+        }
+        if (execDepth != 0)
+            return false;
+
+        var argument = ResolveExecArgumentIndex(tokens, argsStart, current.Signatures[0]);
+        refreshed = new SqlParameterInfo(current.Signatures, argument, 0, current.CallStart, current.CallStart + tokens[argsStart - 1].End + 1);
+        return true;
     }
 
     /// <summary>How far back a line comment between <c>EXEC</c> and a name on the next line is looked for.</summary>
@@ -430,14 +623,14 @@ public static partial class SqlCompletionEngine
         return false;
     }
 
-    private static SqlParameterInfo? Create(IReadOnlyList<SqlParameterSignature> signatures, int argument, int callStart)
+    private static SqlParameterInfo? Create(IReadOnlyList<SqlParameterSignature> signatures, int argument, int callStart, int argumentListStart)
     {
         if (signatures.Count == 0)
             return null;
         var selected = 0;
         while (selected < signatures.Count - 1 && !signatures[selected].Accepts(argument))
             selected++;
-        return new SqlParameterInfo(signatures, argument, selected, callStart);
+        return new SqlParameterInfo(signatures, argument, selected, callStart, argumentListStart);
     }
 
     private static (IReadOnlyList<SqlParameterSignature> Signatures, int NameStart)? ResolveFunctionCall(
@@ -469,8 +662,10 @@ public static partial class SqlCompletionEngine
         // WITH c AS (…), d ( names the columns of a later common table expression.
         if (chainStart > 0 && tokens[chainStart - 1].Kind == LexTokenKind.Comma && FollowsCommonTableExpression(tokens, chainStart - 1))
             return null;
-        // After FROM/JOIN/APPLY only a table-valued function is a call; anything else is a table hint list.
-        var tableValuedOnly = introducer != null && TableValuedCallIntroducers.Contains(introducer);
+        // After FROM/JOIN/APPLY (or a comma in a FROM source list) only a table-valued function is a call;
+        // anything else is a table hint list.
+        var tableValuedOnly = (introducer != null && TableValuedCallIntroducers.Contains(introducer)) ||
+            (chainStart > 0 && tokens[chainStart - 1].Kind == LexTokenKind.Comma && IsTableSourceComma(tokens, chainStart - 1));
 
         if (parts.Count == 1 && tokens[nameIndex].Kind == LexTokenKind.Word &&
             SqlBuiltInSignatures.Find(parts[0], engineMajorVersion) is { Count: > 0 } builtIn)
@@ -493,6 +688,44 @@ public static partial class SqlCompletionEngine
         if (function == null)
             return null;
         return ([CatalogSignature(db, function, database, isProcedure: false)], tokens[chainStart].Start);
+    }
+
+    /// <summary>True when the comma at <paramref name="comma"/> separates table sources in a <c>FROM</c> clause
+    /// (<c>FROM dbo.T, LEN (NOLOCK)</c>, <c>FROM dbo.T, STRING_SPLIT(</c>), where only a table-valued function is a
+    /// call and a table name followed by <c>(</c> is a table hint list.</summary>
+    private static bool IsTableSourceComma(List<LexToken> tokens, int comma)
+    {
+        var depth = 0;
+        for (var k = comma - 1; k >= 0; k--)
+        {
+            var token = tokens[k];
+            if (token.Kind == LexTokenKind.CloseParen)
+                depth++;
+            else if (token.Kind == LexTokenKind.OpenParen)
+            {
+                if (depth == 0)
+                    return false;
+                depth--;
+            }
+            else if (token.Kind == LexTokenKind.Semicolon && depth == 0)
+                return false;
+            else if (depth == 0 && token.Kind == LexTokenKind.Word)
+            {
+                if (TableValuedCallIntroducers.Contains(token.UnquotedText))
+                    return true;
+                if (IsWord(token, "WITH") && k + 1 < tokens.Count && tokens[k + 1].Kind == LexTokenKind.OpenParen)
+                    continue;
+                if (IsWord(token, "FOR") && k + 1 < tokens.Count && IsWord(tokens[k + 1], "SYSTEM_TIME"))
+                    continue;
+                if (SourceListTerminators.Contains(token.UnquotedText) ||
+                    StatementStarters.Contains(token.UnquotedText) ||
+                    SetOperators.Contains(token.UnquotedText) ||
+                    IsWord(token, "VALUES") ||
+                    IsWord(token, "INTO"))
+                    return false;
+            }
+        }
+        return false;
     }
 
     /// <summary>True when the comma at <paramref name="comma"/> follows a common table expression definition,
@@ -614,10 +847,17 @@ public static partial class SqlCompletionEngine
             return null;
         var signature = CatalogSignature(db, target, procedure.Value.Database, isProcedure: true);
 
-        // Positional argument, or the parameter named at the start of the current argument (@p = …).
+        var argument = ResolveExecArgumentIndex(tokens, argsStart, signature);
+        return new SqlParameterInfo([signature], argument, 0, batchStart + tokens[i].Start, batchStart + tokens[argsStart - 1].End + 1);
+    }
+
+    /// <summary>Positional argument index, or the index of the parameter named at the start of the current argument
+    /// (<c>@p = …</c>).</summary>
+    private static int ResolveExecArgumentIndex(List<LexToken> tokens, int argsStart, SqlParameterSignature signature)
+    {
         var argument = 0;
         var segmentStart = argsStart;
-        depth = 0;
+        var depth = 0;
         for (var k = argsStart; k < tokens.Count; k++)
         {
             if (tokens[k].Kind == LexTokenKind.OpenParen)
@@ -639,7 +879,7 @@ public static partial class SqlCompletionEngine
                     string.Equals(p.text, tokens[segmentStart].RawText, StringComparison.OrdinalIgnoreCase));
             argument = named.text == null ? -1 : named.index;
         }
-        return new SqlParameterInfo([signature], argument, 0, batchStart + tokens[i].Start);
+        return argument;
     }
 
     /// <summary>True when the terminator word at <paramref name="k"/> starts a statement rather than naming an object
