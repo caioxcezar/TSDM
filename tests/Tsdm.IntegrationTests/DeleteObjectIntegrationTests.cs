@@ -73,11 +73,7 @@ public class DeleteObjectIntegrationTests
         }
         finally
         {
-            SqlPools.ClearBeforeRollbackImmediate();
-            await admin.ExecuteAsync(
-                $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;",
-                _ => { },
-                CancellationToken.None);
+            await DropDatabaseAsync(admin, dbName);
         }
     }
 
@@ -114,11 +110,7 @@ public class DeleteObjectIntegrationTests
         }
         finally
         {
-            SqlPools.ClearBeforeRollbackImmediate();
-            await admin.ExecuteAsync(
-                $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;",
-                _ => { },
-                CancellationToken.None);
+            await DropDatabaseAsync(admin, dbName);
         }
     }
 
@@ -177,11 +169,17 @@ public class DeleteObjectIntegrationTests
         }
         finally
         {
-            SqlPools.ClearBeforeRollbackImmediate();
-            await admin.ExecuteAsync(
-                $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;",
-                _ => { },
-                CancellationToken.None);
+            await DropDatabaseAsync(admin, dbName);
         }
+    }
+
+    private static async Task DropDatabaseAsync(IQuerySession admin, string dbName)
+    {
+        await admin.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+        SqlPools.ClearBeforeRollbackImmediate();
+        await admin.ExecuteAsync(
+            $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;",
+            _ => { },
+            CancellationToken.None);
     }
 }
