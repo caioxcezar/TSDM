@@ -4,12 +4,7 @@ using Xunit;
 
 namespace Tsdm.IntegrationTests;
 
-[CollectionDefinition(nameof(LoginMappingIsolation), DisableParallelization = true)]
-public sealed class LoginMappingIsolation;
-
-/// <summary>Loading a login reads every accessible database, so these tests run alone: other tests that
-/// drop databases with SET SINGLE_USER WITH ROLLBACK IMMEDIATE would otherwise kill the session.</summary>
-[Collection(nameof(LoginMappingIsolation))]
+[Collection(nameof(DatabaseAccessScanCollection))]
 public class LoginIntegrationTests
 {
     private static async Task<ObjectExplorerSession> Open(int port)
