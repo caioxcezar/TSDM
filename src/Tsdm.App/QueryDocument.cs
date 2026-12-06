@@ -312,6 +312,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         editor.TextChanged += (_, _) => UpdateModified();
         editor.PropertyChanged += OnEditorPropertyChanged;
         editor.CompletionProvider = ProvideCompletion;
+        editor.QuickInfoProvider = ProvideQuickInfo;
         editor.RegisterCommands(new CommandScope(), commands, registry.Refresh);
         _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination, keyMap, IsToggled);
         editor.ContextMenu = _contextMenu;
@@ -344,6 +345,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             () => Session != null && !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ListMembers", () => ActiveEditor.TriggerCompletion(), () => IsIntelliSenseActive);
         commands.Register("CompleteWord", () => ActiveEditor.TriggerCompletion(completeWord: true), () => IsIntelliSenseActive);
+        commands.Register("QuickInfo", () => ActiveEditor.ShowQuickInfoAtCaret(), () => IsIntelliSenseActive);
         commands.Register("RefreshCache", RefreshLocalCache, () => IsIntelliSenseActive && _metadataCache != null);
         commands.Register("IntelliSenseEnabled", () => IsIntelliSenseEnabled = !IsIntelliSenseEnabled, () => !IsClosed);
         commands.Register("SqlCmdMode", () => IsSqlCmdMode = !IsSqlCmdMode, () => !IsExecuting && !_preparing && !IsClosed);
@@ -457,6 +459,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         secondary.EngineMajorVersion = Session?.EngineMajorVersion;
         secondary.BatchSeparator = _queryOptions.BatchSeparator;
         secondary.CompletionProvider = ProvideCompletion;
+        secondary.QuickInfoProvider = ProvideQuickInfo;
         secondary.PropertyChanged += OnEditorPropertyChanged;
         if (_documentCommands != null && _commandRegistry != null)
         {
@@ -485,7 +488,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private void DismissCompletionAll()
     {
         editor.DismissCompletion();
+        editor.DismissQuickInfo();
         view.SecondaryEditor?.DismissCompletion();
+        view.SecondaryEditor?.DismissQuickInfo();
     }
 
     /// <summary>Runs the selection, or the whole text when nothing is selected, batch by batch
@@ -986,6 +991,19 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             _metadataCache?.Snapshot,
             SqlVocabulary.ForEngineVersion(session.EngineMajorVersion),
             editor.CompletionPolicy,
+            _queryOptions.BatchSeparator,
+            session.EngineMajorVersion);
+    }
+
+    private SqlQuickInfo? ProvideQuickInfo(string text, int offset)
+    {
+        if (Session is not { } session || !IsIntelliSenseActive)
+            return null;
+
+        return SqlCompletionEngine.GetQuickInfo(
+            text,
+            offset,
+            _metadataCache?.Snapshot,
             _queryOptions.BatchSeparator,
             session.EngineMajorVersion);
     }

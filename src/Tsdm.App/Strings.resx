@@ -5594,6 +5594,62 @@
     <value>IntelliSense completion list</value>
     <comment>Accessible name for the IntelliSense completion list popup (QE-004 §4).</comment>
   </data>
+  <data name="QuickInfoPopupName" xml:space="preserve">
+    <value>IntelliSense Quick Info</value>
+    <comment>Accessible name for the Quick Info tooltip in the query editor (QE-004 §4).</comment>
+  </data>
+  <data name="QuickInfoColumnTyped" xml:space="preserve">
+    <value>column {0}({1}, {2})</value>
+    <comment>Quick Info for a column (QE-004 §7). {0} column name, {1} SQL data type such as nvarchar(50), {2} QuickInfoNull or QuickInfoNotNull. Keep the SQL type untranslated.</comment>
+  </data>
+  <data name="QuickInfoColumnTypeOnly" xml:space="preserve">
+    <value>column {0}({1})</value>
+    <comment>Quick Info for a column whose nullability is unknown. {0} column name, {1} SQL data type.</comment>
+  </data>
+  <data name="QuickInfoColumn" xml:space="preserve">
+    <value>column {0}</value>
+    <comment>Quick Info for a column whose type is unknown (for example a common table expression column). {0} column name.</comment>
+  </data>
+  <data name="QuickInfoNull" xml:space="preserve">
+    <value>null</value>
+    <comment>Nullability word inside a column's Quick Info: the column allows NULL.</comment>
+  </data>
+  <data name="QuickInfoNotNull" xml:space="preserve">
+    <value>not null</value>
+    <comment>Nullability word inside a column's Quick Info: the column does not allow NULL.</comment>
+  </data>
+  <data name="QuickInfoTable" xml:space="preserve">
+    <value>table {0}</value>
+    <comment>Quick Info for a table. {0} schema-qualified table name, for example Sales.Customer.</comment>
+  </data>
+  <data name="QuickInfoView" xml:space="preserve">
+    <value>view {0}</value>
+    <comment>Quick Info for a view. {0} schema-qualified view name.</comment>
+  </data>
+  <data name="QuickInfoSynonym" xml:space="preserve">
+    <value>synonym {0}</value>
+    <comment>Quick Info for a synonym. {0} schema-qualified synonym name.</comment>
+  </data>
+  <data name="QuickInfoProcedure" xml:space="preserve">
+    <value>procedure {0}</value>
+    <comment>Quick Info for a stored procedure. {0} schema-qualified name followed by its T-SQL parameter list.</comment>
+  </data>
+  <data name="QuickInfoFunction" xml:space="preserve">
+    <value>function {0}</value>
+    <comment>Quick Info for a function. {0} schema-qualified name followed by its T-SQL parameter list and RETURNS type.</comment>
+  </data>
+  <data name="QuickInfoSchema" xml:space="preserve">
+    <value>schema {0}</value>
+    <comment>Quick Info for a schema name. {0} schema name.</comment>
+  </data>
+  <data name="QuickInfoDatabase" xml:space="preserve">
+    <value>database {0}</value>
+    <comment>Quick Info for a database name. {0} database name.</comment>
+  </data>
+  <data name="QuickInfoVariable" xml:space="preserve">
+    <value>variable {0} {1}</value>
+    <comment>Quick Info for a T-SQL variable or parameter. {0} variable name such as @Total, {1} its declared SQL type.</comment>
+  </data>
   <data name="FilterSettingsServerLabel" xml:space="preserve">
     <value>Server:</value>
     <comment>Read-only server label in the Object Explorer Filter Settings dialog (OE-005 §5).</comment>

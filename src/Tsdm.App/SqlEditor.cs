@@ -38,6 +38,9 @@ internal sealed class SqlEditor : TextEditor
     private readonly SqlHighlightingColorizer _colorizer;
     private readonly SqlDelimiterHighlight _delimiterHighlight;
     private readonly CompletionListPopup _completionPopup;
+    private readonly QuickInfoPopup _quickInfoPopup;
+    private readonly DispatcherTimer _quickInfoHoverTimer;
+    private Point? _quickInfoHoverPoint;
     private readonly TypingUndoGrouping _typing = new();
     private SqlCompletionPolicy _completionPolicy = SqlCompletionPolicy.Default;
     private SqlCompletionResult? _activeCompletion;
@@ -85,16 +88,28 @@ internal sealed class SqlEditor : TextEditor
         TextArea.TextView.BackgroundRenderers.Add(_delimiterHighlight);
         _completionPopup = new CompletionListPopup(language, TextArea.TextView, _completionPolicy);
         _completionPopup.ItemCommitted += (_, item) => CommitCompletionItem(item);
+        _quickInfoPopup = new QuickInfoPopup(language, TextArea.TextView);
+        _quickInfoHoverTimer = new DispatcherTimer { Interval = _completionPolicy.QuickInfoHoverDelay };
+        _quickInfoHoverTimer.Tick += (_, _) => OnQuickInfoHoverElapsed();
+        TextArea.TextView.PointerMoved += OnTextViewPointerMoved;
+        TextArea.TextView.PointerExited += (_, _) => CancelQuickInfoHover(hide: true);
+        TextArea.TextView.PointerPressed += (_, _) => CancelQuickInfoHover(hide: true);
+        TextArea.TextView.ScrollOffsetChanged += (_, _) => CancelQuickInfoHover(hide: true);
         TextArea.Caret.PositionChanged += (_, _) =>
         {
             _delimiterHighlight.Show(null);
             OnCaretPositionChangedForCompletion();
         };
-        TextChanged += (_, _) => _delimiterHighlight.Show(null);
+        TextChanged += (_, _) =>
+        {
+            _delimiterHighlight.Show(null);
+            DismissQuickInfo();
+        };
         DocumentChanged += (_, _) =>
         {
             _delimiterHighlight.Show(null);
             DismissCompletion();
+            DismissQuickInfo();
         };
         TextArea.LostFocus += (_, _) => DismissCompletion();
         AddHandler(KeyDownEvent, HandleEditorKeyDown, RoutingStrategies.Tunnel);
@@ -157,6 +172,16 @@ internal sealed class SqlEditor : TextEditor
     /// <summary>Delegate supplying completion results for the current text and caret offset.</summary>
     internal Func<string, int, SqlCompletionResult>? CompletionProvider { get; set; }
 
+    /// <summary>QE-004 §4 Quick info tooltip hosted in the editor's container.</summary>
+    internal QuickInfoPopup QuickInfoPopup => _quickInfoPopup;
+
+    /// <summary>Delegate resolving the declaration under a script offset for Quick Info (QE-004 §7); null
+    /// when nothing resolves or IntelliSense is inactive for the editor.</summary>
+    internal Func<string, int, SqlQuickInfo?>? QuickInfoProvider { get; set; }
+
+    /// <summary>True while a hover is waiting for the Quick Info delay to elapse.</summary>
+    internal bool IsQuickInfoHoverPending => _quickInfoHoverTimer.IsEnabled;
+
     /// <summary>Configurable completion policy (OQ-022 triggers, filtering, layout).</summary>
     internal SqlCompletionPolicy CompletionPolicy
     {
@@ -165,6 +190,7 @@ internal sealed class SqlEditor : TextEditor
         {
             _completionPolicy = value ?? SqlCompletionPolicy.Default;
             _completionPopup.UpdatePolicy(_completionPolicy);
+            _quickInfoHoverTimer.Interval = _completionPolicy.QuickInfoHoverDelay;
         }
     }
 
@@ -828,6 +854,106 @@ internal sealed class SqlEditor : TextEditor
         return true;
     }
 
+    /// <summary>Edit ▸ IntelliSense ▸ Quick Info (Ctrl+K, Ctrl+I): shows Quick Info for the identifier at or
+    /// just before the caret (QE-004 §5).</summary>
+    internal bool ShowQuickInfoAtCaret()
+    {
+        CancelQuickInfoHover(hide: true);
+        var offset = CaretOffset;
+        return ShowQuickInfoAt(offset) || (offset > 0 && ShowQuickInfoAt(offset - 1));
+    }
+
+    /// <summary>Resolves and shows Quick Info for the character at <paramref name="offset"/>.</summary>
+    internal bool ShowQuickInfoAt(int offset)
+    {
+        if (QuickInfoProvider == null || Document is not { } document || offset < 0 || offset >= document.TextLength ||
+            QuickInfoProvider(Text, offset) is not { } info)
+        {
+            DismissQuickInfo();
+            return false;
+        }
+
+        _quickInfoPopup.Show(info, GetOffsetVisualRect(info.Start));
+        return true;
+    }
+
+    /// <summary>Closes the Quick Info tooltip.</summary>
+    internal void DismissQuickInfo() => CancelQuickInfoHover(hide: true);
+
+    private void CancelQuickInfoHover(bool hide)
+    {
+        _quickInfoHoverTimer.Stop();
+        _quickInfoHoverPoint = null;
+        if (hide)
+            _quickInfoPopup.Hide();
+    }
+
+    private void OnTextViewPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!EditorOptions.ShowQuickInfoOnHover || QuickInfoProvider == null ||
+            e.GetCurrentPoint(TextArea.TextView).Properties.IsLeftButtonPressed)
+        {
+            CancelQuickInfoHover(hide: true);
+            return;
+        }
+
+        var point = e.GetPosition(TextArea.TextView);
+        var offset = GetOffsetAtPoint(point);
+        if (_quickInfoPopup.Info is { } shown && offset >= shown.Start && offset < shown.Start + shown.Length)
+            return;
+
+        _quickInfoPopup.Hide();
+        _quickInfoHoverTimer.Stop();
+        if (offset < 0)
+        {
+            _quickInfoHoverPoint = null;
+            return;
+        }
+        _quickInfoHoverPoint = point;
+        _quickInfoHoverTimer.Start();
+    }
+
+    /// <summary>QE-004 §5: the pointer rested on the text for the hover delay.</summary>
+    internal void OnQuickInfoHoverElapsed()
+    {
+        _quickInfoHoverTimer.Stop();
+        if (_quickInfoHoverPoint is not { } point)
+            return;
+        _quickInfoHoverPoint = null;
+        var offset = GetOffsetAtPoint(point);
+        if (offset >= 0)
+            ShowQuickInfoAt(offset);
+    }
+
+    /// <summary>Document offset of the character under <paramref name="point"/> (TextView coordinates), or -1
+    /// when the point is past the end of a line or below the text.</summary>
+    internal int GetOffsetAtPoint(Point point)
+    {
+        if (Document is not { } document)
+            return -1;
+        var textView = TextArea.TextView;
+        textView.EnsureVisualLines();
+        if (textView.GetPositionFloor(point + textView.ScrollOffset) is not { } position || position.IsAtEndOfLine)
+            return -1;
+        var line = textView.GetVisualLineFromVisualTop(point.Y + textView.ScrollOffset.Y);
+        if (line == null)
+            return -1;
+        var offset = document.GetOffset(position.Location);
+        return offset < document.TextLength && document.GetCharAt(offset) is not ('\r' or '\n') ? offset : -1;
+    }
+
+    private Rect GetOffsetVisualRect(int offset)
+    {
+        var textView = TextArea.TextView;
+        textView.EnsureVisualLines();
+        var location = Document.GetLocation(Math.Clamp(offset, 0, Document.TextLength));
+        var visualPosition = textView.GetVisualPosition(new TextViewPosition(location), VisualYPosition.LineTop);
+        var lineHeight = textView.DefaultLineHeight > 0 ? textView.DefaultLineHeight : FontSize * 1.3;
+        var x = Math.Max(0, visualPosition.X - textView.ScrollOffset.X);
+        var y = Math.Max(0, visualPosition.Y - textView.ScrollOffset.Y);
+        return new Rect(x, y, 1, lineHeight);
+    }
+
     /// <summary>Closes the completion list without inserting text (QE-004 §7.4, #3).</summary>
     internal void DismissCompletion()
     {
@@ -1376,6 +1502,20 @@ internal sealed class SqlEditor : TextEditor
 
     private void HandleEditorKeyDown(object? sender, KeyEventArgs e)
     {
+        if (_quickInfoPopup.IsOpen && e.Key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift
+                or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin))
+        {
+            var escape = e.Key == Key.Escape && !_completionPopup.IsOpen;
+            DismissQuickInfo();
+            if (escape)
+            {
+                e.Handled = true;
+                return;
+            }
+        }
+        else
+            CancelQuickInfoHover(hide: false);
+
         if (TryHandleCompletionKeyDown(e))
             return;
 
