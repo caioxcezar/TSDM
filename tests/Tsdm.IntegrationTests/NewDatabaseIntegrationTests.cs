@@ -74,6 +74,7 @@ public class NewDatabaseIntegrationTests
         }
         finally
         {
+            SqlPools.ClearBeforeRollbackImmediate();
             await cleanup.ExecuteAsync(
                 $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END",
                 _ => { },
