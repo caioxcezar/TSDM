@@ -128,7 +128,6 @@ public class SelectTopRowsIntegrationTests
         finally
         {
             await using var cleanup = await explorerSession.OpenQuerySessionAsync("master", ct);
-            SqlPools.ClearBeforeRollbackImmediate();
             await cleanup.ExecuteAsync($"""
                 IF DB_ID(N'{dbName}') IS NOT NULL
                 BEGIN

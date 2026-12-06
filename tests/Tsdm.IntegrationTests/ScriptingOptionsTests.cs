@@ -95,7 +95,6 @@ public class ScriptingOptionsTests
         finally
         {
             sql.ChangeDatabase("master");
-            SqlPools.ClearBeforeRollbackImmediate();
             foreach (string name in created)
                 await ExecuteAsync(sql, $"ALTER DATABASE {name} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {name}", CancellationToken.None);
         }

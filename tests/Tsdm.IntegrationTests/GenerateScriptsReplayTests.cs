@@ -251,7 +251,6 @@ public partial class GenerateScriptsReplayTests
     private static async Task DropDatabaseAsync(SqlConnection sql, string name)
     {
         sql.ChangeDatabase("master");
-        SqlPools.ClearBeforeRollbackImmediate();
         await ExecuteAsync(sql, $"IF DB_ID(N'{name}') IS NOT NULL BEGIN ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}]; END", CancellationToken.None);
     }
 

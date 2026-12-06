@@ -93,7 +93,6 @@ public class DatabasePropertiesIntegrationTests
             }
 
             // DLG-004 #9: Take database offline and verify General still loads with IsOffline = true
-            SqlPools.ClearBeforeRollbackImmediate();
             await admin.ExecuteAsync(
                 $"ALTER DATABASE [{dbName}] SET OFFLINE WITH ROLLBACK IMMEDIATE;",
                 _ => { },
@@ -111,7 +110,6 @@ public class DatabasePropertiesIntegrationTests
         }
         finally
         {
-            SqlPools.ClearBeforeRollbackImmediate();
             await admin.ExecuteAsync(
                 $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN IF (SELECT state_desc FROM sys.databases WHERE name = N'{dbName}') = 'OFFLINE' ALTER DATABASE [{dbName}] SET ONLINE; ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END",
                 _ => { },
@@ -225,7 +223,6 @@ public class DatabasePropertiesIntegrationTests
         }
         finally
         {
-            SqlPools.ClearBeforeRollbackImmediate();
             await admin.ExecuteAsync(
                 $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END",
                 _ => { },

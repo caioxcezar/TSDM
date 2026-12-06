@@ -410,7 +410,6 @@ public class DmlAndExecuteTemplateTests
         {
             try
             {
-                SqlPools.ClearBeforeRollbackImmediate();
                 await using var cmd = sql.CreateCommand();
                 cmd.CommandText = $"IF DB_ID(N'{name}') IS NOT NULL BEGIN ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}]; END";
                 await cmd.ExecuteNonQueryAsync(CancellationToken.None);

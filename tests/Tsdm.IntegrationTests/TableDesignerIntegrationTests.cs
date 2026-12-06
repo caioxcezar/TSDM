@@ -628,7 +628,6 @@ public class TableDesignerIntegrationTests
     {
         if (admin.Database != "master")
             await admin.ChangeDatabaseAsync("master", CancellationToken.None);
-        SqlPools.ClearBeforeRollbackImmediate();
         await Execute(admin,
             $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;",
             CancellationToken.None);

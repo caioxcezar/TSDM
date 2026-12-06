@@ -307,7 +307,6 @@ public class ModuleScriptingReplayTests
     private static async Task DropDatabasesAsync(SqlConnection sql, List<string> created)
     {
         sql.ChangeDatabase("master");
-        SqlPools.ClearBeforeRollbackImmediate();
         foreach (string name in created)
             await ExecuteAsync(sql, $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}]", CancellationToken.None);
     }

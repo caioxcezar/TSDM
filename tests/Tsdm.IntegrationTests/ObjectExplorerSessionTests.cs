@@ -209,9 +209,7 @@ public class ObjectExplorerSessionTests
         {
             await ExecuteOkAsync(querySession, $"CREATE DATABASE [{zetaDb}];");
             await ExecuteOkAsync(querySession, $"CREATE DATABASE [{alphaDb}];");
-            SqlPools.ClearBeforeRollbackImmediate();
             await ExecuteOkAsync(querySession, $"CREATE DATABASE [{readOnlyDb}]; ALTER DATABASE [{readOnlyDb}] SET READ_ONLY WITH ROLLBACK IMMEDIATE;");
-            SqlPools.ClearBeforeRollbackImmediate();
             await ExecuteOkAsync(querySession, $"CREATE DATABASE [{offlineDb}]; ALTER DATABASE [{offlineDb}] SET OFFLINE WITH ROLLBACK IMMEDIATE;");
 
             var snapshotSql = $"""
@@ -678,7 +676,6 @@ public class ObjectExplorerSessionTests
         var onlineClause = bringOnlineFirst
             ? $"IF EXISTS (SELECT 1 FROM sys.databases WHERE name = N'{escapedLiteral}' AND state_desc = N'OFFLINE') ALTER DATABASE {quotedIdentifier} SET ONLINE;"
             : string.Empty;
-        SqlPools.ClearBeforeRollbackImmediate();
         var sql = $"""
             IF DB_ID(N'{escapedLiteral}') IS NOT NULL
             BEGIN
@@ -755,7 +752,6 @@ public class ObjectExplorerSessionTests
         }
         finally
         {
-            SqlPools.ClearBeforeRollbackImmediate();
             await querySession.ExecuteAsync(
                 $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;",
                 _ => { },
