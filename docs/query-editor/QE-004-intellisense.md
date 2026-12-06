@@ -143,6 +143,29 @@ IntelliSense does not support, the pop-up says the type is not supported. Hoveri
 `column Name(nvarchar(50), not null)`, `function DATEADD(...) RETURNS datetime`, variable type,
 or the error message when hovering a squiggle.
 
+TSDM details: the pop-up opens 500 ms after the pointer rests on an identifier (when *Show Quick Info
+on hover* is on) or for the identifier at or just before the caret with Ctrl+K, Ctrl+I, and closes
+on any key, a click, scrolling or moving off the identifier. It resolves the same names the
+completion list offers: columns via aliases, table names and the statement's sources (including
+`INSERT` column lists, `UPDATE … SET` and `OUTPUT inserted.`/`deleted.`, also inside `OUTPUT`
+expressions; unqualified columns inside function arguments or parentheses use the enclosing query, a
+correlated subquery also sees its outer queries, and a derived table does not see the sources beside
+it; a table-valued function's result columns resolve from the catalog like a table's; a CTE, derived-table
+or `APPLY` column that its first `SELECT` projects directly from a table, aliased or through `*`, shows that
+column's type and nullability (an `APPLY` body also sees the sources to its left in its own comma-separated join
+group, including for `q.*`; an explicit column list
+matches the projection by position, with `*` expanded in source column order, catalog columns by
+column id, `q.*` expanding only the source whose alias is `q` even in a self-join, and `*` over a derived table expanding its output columns), while a computed
+column shows only its name;
+a bare `ORDER BY` item that names a select-list alias resolves to that select item first, and after
+`UNION`, `EXCEPT` or `INTERSECT`, or after a parenthesized query or operand, to the set result's column as the first operand projects it), tables,
+views, synonyms,
+procedures and functions with their parameter list (`procedure dbo.uspGetOrders(@CustomerId int)`,
+`function dbo.fnTotal(@OrderId int) RETURNS decimal(10, 2)`), schemas, databases, and variables and
+parameters with their declared type (`variable @n int`); objects created earlier in the script
+use their script definition. Built-in function signatures arrive with parameter info (Q-34). The
+dark theme uses a dark olive background † (OQ-048).
+
 ### Parameter info (documented)
 Opens after typing `(` following a function name, or a space following a stored procedure name,
 or with Ctrl+Shift+Space. Shows the full declaration with the next required parameter in bold;

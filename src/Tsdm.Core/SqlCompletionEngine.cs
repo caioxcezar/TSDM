@@ -33,6 +33,9 @@ public sealed record SqlCompletionPolicy
     public bool UpperCaseBuiltInFunctions { get; init; } = true;
 
     /// <summary>Characters that commit the selected completion item and are then inserted (QE-004 §7.4).</summary>
+    /// <summary>QE-004 §5: how long the pointer rests on an identifier before Quick Info opens.</summary>
+    public TimeSpan QuickInfoHoverDelay { get; init; } = TimeSpan.FromMilliseconds(500);
+
     public static bool IsCommitCharacter(char c) => c is ' ' or ',' or '(' or '.' or ';';
 }
 
@@ -337,7 +340,9 @@ public static partial class SqlCompletionEngine
             filtered.Count > 0 ? 0 : -1);
     }
 
-    private readonly record struct TableSource(string? Name, string? Schema, string? Database);
+    /// <summary>A table source. <paramref name="DerivedOpen"/> is the token index of a derived table's opening
+    /// parenthesis (its <paramref name="Name"/> is null), or -1.</summary>
+    private readonly record struct TableSource(string? Name, string? Schema, string? Database, int DerivedOpen = -1);
 
     private struct QueryScope(int outerLookupEnd)
     {
@@ -614,10 +619,13 @@ public static partial class SqlCompletionEngine
         else if (tokens[index].Kind != LexTokenKind.OpenParen)
             return null;
 
-        // Local aliases hide outer ones even when their columns are unavailable in the catalog.
+        // Local aliases hide outer ones even when their columns are unavailable in the catalog. A table-valued
+        // function call keeps its name, so its catalog result columns resolve like a table's.
+        var derivedOpen = -1;
         if (index < tokens.Count && tokens[index].Kind == LexTokenKind.OpenParen)
         {
-            name = null;
+            if (name == null)
+                derivedOpen = index;
             index = SkipParenthesized(tokens, index);
         }
 
@@ -627,7 +635,7 @@ public static partial class SqlCompletionEngine
         sourceQualifier = index < tokens.Count && IsSourceIdentifier(tokens[index])
             ? tokens[index].UnquotedText
             : explicitAlias ? null : name;
-        return new TableSource(name, schema, database);
+        return new TableSource(name, schema, database, derivedOpen);
     }
 
     private static int SkipParenthesized(List<LexToken> tokens, int index)
