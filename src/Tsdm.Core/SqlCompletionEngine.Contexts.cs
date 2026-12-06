@@ -503,7 +503,14 @@ public static partial class SqlCompletionEngine
             if (token.Kind == LexTokenKind.OpenParen)
             {
                 if (depth == 0)
+                {
+                    // OUTPUT expressions can wrap inserted./deleted. in function calls or grouping
+                    // parentheses; a subquery is a scope of its own.
+                    if (requireOutput && !sawOutput &&
+                        !(k + 1 < tokens.Count && IsWord(tokens[k + 1], "SELECT")))
+                        continue;
                     return null;
+                }
                 depth--;
                 continue;
             }
@@ -932,11 +939,28 @@ public static partial class SqlCompletionEngine
         IntelliSenseDatabaseMetadata? effectiveDb)
     {
         var columns = new List<string>();
-        var select = start;
+        if (!TryGetSelectItems(tokens, start, end, out var select, out var items))
+            return columns;
+        foreach (var (itemStart, itemEnd) in items)
+            AddSelectItemColumns(tokens, select, end, itemStart, itemEnd, visibleCtes, snapshot, effectiveDb, columns);
+        return columns;
+    }
+
+    /// <summary>Token ranges of the top-level select list items of the query body starting at
+    /// <paramref name="start"/> (a CTE body or derived table), and the index of its SELECT keyword.</summary>
+    private static bool TryGetSelectItems(
+        List<LexToken> tokens,
+        int start,
+        int end,
+        out int select,
+        out List<(int Start, int End)> items)
+    {
+        items = [];
+        select = start;
         while (select < end && tokens[select].Kind == LexTokenKind.OpenParen)
             select++;
         if (select >= end || !IsWord(tokens[select], "SELECT"))
-            return columns;
+            return false;
 
         var i = select + 1;
         if (i < end && (IsWord(tokens[i], "DISTINCT") || IsWord(tokens[i], "ALL")))
@@ -971,7 +995,7 @@ public static partial class SqlCompletionEngine
                 continue;
             if (token.Kind == LexTokenKind.Comma)
             {
-                AddSelectItemColumns(tokens, select, end, itemStart, i, visibleCtes, snapshot, effectiveDb, columns);
+                items.Add((itemStart, i));
                 itemStart = i + 1;
             }
             else if (token.Kind == LexTokenKind.Word && SelectListTerminators.Contains(token.UnquotedText))
@@ -979,8 +1003,8 @@ public static partial class SqlCompletionEngine
                 break;
             }
         }
-        AddSelectItemColumns(tokens, select, end, itemStart, i, visibleCtes, snapshot, effectiveDb, columns);
-        return columns;
+        items.Add((itemStart, i));
+        return true;
     }
 
     private static void AddSelectItemColumns(

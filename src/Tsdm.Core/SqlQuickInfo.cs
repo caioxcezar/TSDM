@@ -89,7 +89,7 @@ public static partial class SqlCompletionEngine
             batchSeparator: batchSeparator,
             engineMajorVersion: engineMajorVersion);
         var ctes = CollectCtes(allTokens, chainStart, snapshot, effectiveDb);
-        var context = new QuickInfoContext(snapshot, effectiveDb, ctes, start, token.Length);
+        var context = new QuickInfoContext(snapshot, effectiveDb, ctes, allTokens, index, start, token.Length);
         var chainPrefix = allTokens.GetRange(0, chainStart);
 
         if (isQualifier)
@@ -103,6 +103,8 @@ public static partial class SqlCompletionEngine
         IntelliSenseCatalogSnapshot? Snapshot,
         IntelliSenseDatabaseMetadata? EffectiveDb,
         IReadOnlyDictionary<string, IReadOnlyList<string>> Ctes,
+        List<LexToken> Tokens,
+        int TokenIndex,
         int Start,
         int Length);
 
@@ -290,7 +292,7 @@ public static partial class SqlCompletionEngine
         return null;
     }
 
-    private static SqlQuickInfo? ResolveColumn(QuickInfoContext context, TableSource source, string name)
+    private static SqlQuickInfo? ResolveColumn(QuickInfoContext context, TableSource source, string name, int cteDepth = 0)
     {
         if (source.Name is not { } table)
             return null;
@@ -298,8 +300,12 @@ public static partial class SqlCompletionEngine
         {
             foreach (var cteColumn in cteColumns)
             {
-                if (string.Equals(cteColumn, name, StringComparison.OrdinalIgnoreCase))
-                    return Info(context, SqlQuickInfoKind.Column, cteColumn);
+                if (!string.Equals(cteColumn, name, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                // A column the CTE projects directly from a table keeps that column's type and nullability.
+                if (ResolveCteColumnOrigin(context, table, cteColumn, cteDepth) is { } origin)
+                    return origin with { Name = cteColumn };
+                return Info(context, SqlQuickInfoKind.Column, cteColumn);
             }
             return null;
         }
@@ -324,6 +330,205 @@ public static partial class SqlCompletionEngine
             }
         }
         return null;
+    }
+
+    /// <summary>The catalog column behind a CTE column when the CTE's first SELECT projects it directly
+    /// (<c>Name</c>, <c>c.Name</c>, <c>c.Name AS n</c>, <c>n = c.Name</c>, <c>*</c>); null for computed
+    /// columns.</summary>
+    private static SqlQuickInfo? ResolveCteColumnOrigin(QuickInfoContext context, string cte, string column, int depth)
+    {
+        const int MaxCteDepth = 8;
+        var tokens = context.Tokens;
+        if (depth >= MaxCteDepth ||
+            !TryFindCteDefinition(tokens, context.TokenIndex, cte, out var explicitColumns, out var bodyStart, out var bodyEnd) ||
+            !TryGetSelectItems(tokens, bodyStart, bodyEnd, out var select, out var items))
+            return null;
+
+        int? position = null;
+        if (explicitColumns != null)
+        {
+            position = explicitColumns.FindIndex(c => string.Equals(c, column, StringComparison.OrdinalIgnoreCase));
+            if (position < 0 || position >= items.Count)
+                return null;
+        }
+
+        for (var n = 0; n < items.Count; n++)
+        {
+            if (position is { } p && n != p)
+                continue;
+            var (itemStart, itemEnd) = items[n];
+            if (!TryReadDirectColumn(tokens, itemStart, itemEnd, out var qualifier, out var sourceColumn, out var outputName))
+            {
+                if (position != null)
+                    return null;
+                continue;
+            }
+
+            if (sourceColumn == null)
+            {
+                // SELECT * or q.*: positions are unknown, so only a name lookup is possible.
+                if (position != null)
+                    return null;
+                if (ResolveColumnInBody(context, tokens, select, bodyEnd, qualifier, column, depth) is { } starColumn)
+                    return starColumn;
+                continue;
+            }
+
+            if (position == null && !string.Equals(outputName, column, StringComparison.OrdinalIgnoreCase))
+                continue;
+            return ResolveColumnInBody(context, tokens, select, bodyEnd, qualifier, sourceColumn, depth);
+        }
+        return null;
+    }
+
+    private static SqlQuickInfo? ResolveColumnInBody(
+        QuickInfoContext context,
+        List<LexToken> tokens,
+        int select,
+        int bodyEnd,
+        TableSource? qualifier,
+        string column,
+        int depth)
+    {
+        if (qualifier is { } q)
+        {
+            var source = q.Schema == null && q.Database == null && q.Name is { } alias &&
+                FindAliasInQuery(tokens, select, bodyEnd, alias) is { Name: not null } aliased
+                ? aliased
+                : q;
+            return ResolveColumn(context, source, column, depth + 1);
+        }
+
+        foreach (var source in EnumerateSourcesInQuery(tokens, select, bodyEnd))
+        {
+            if (ResolveColumn(context, source, column, depth + 1) is { } found)
+                return found;
+        }
+        return null;
+    }
+
+    /// <summary>Reads a select list item that is a bare column reference, optionally qualified and aliased,
+    /// or a star. <paramref name="column"/> is null for a star.</summary>
+    private static bool TryReadDirectColumn(
+        List<LexToken> tokens,
+        int start,
+        int end,
+        out TableSource? qualifier,
+        out string? column,
+        out string? outputName)
+    {
+        qualifier = null;
+        column = null;
+        outputName = null;
+        if (end - start >= 3 && IsSourceIdentifier(tokens[start]) && IsOperator(tokens[start + 1], "="))
+        {
+            outputName = tokens[start].UnquotedText;
+            start += 2;
+        }
+        else if (end - start >= 3 && IsWord(tokens[end - 2], "AS") && IsSourceIdentifier(tokens[end - 1]))
+        {
+            outputName = tokens[end - 1].UnquotedText;
+            end -= 2;
+        }
+        else if (end - start >= 2 && IsSourceIdentifier(tokens[end - 1]) && IsSourceIdentifier(tokens[end - 2]))
+        {
+            outputName = tokens[end - 1].UnquotedText;
+            end--;
+        }
+
+        // name, or up to three dot-separated qualifiers before it.
+        var parts = new List<string>();
+        for (var k = start; k < end; k++)
+        {
+            var expectName = (k - start) % 2 == 0;
+            var token = tokens[k];
+            if (expectName && IsOperator(token, "*") && k == end - 1)
+            {
+                if (outputName != null || parts.Count > 3)
+                    return false;
+                qualifier = ToSource(parts);
+                return true;
+            }
+            if (expectName ? !IsSourceIdentifier(token) : token.Kind != LexTokenKind.Dot)
+                return false;
+            if (expectName)
+                parts.Add(token.UnquotedText);
+        }
+        if ((end - start) % 2 == 0 || parts.Count is 0 or > 4)
+            return false;
+
+        column = parts[^1];
+        outputName ??= column;
+        parts.RemoveAt(parts.Count - 1);
+        qualifier = ToSource(parts);
+        return true;
+
+        static TableSource? ToSource(List<string> names) => names.Count switch
+        {
+            0 => null,
+            1 => new TableSource(names[0], null, null),
+            2 => new TableSource(names[1], names[0], null),
+            _ => new TableSource(names[^1], names[^2], names[^3])
+        };
+    }
+
+    /// <summary>Finds the last definition of CTE <paramref name="name"/> before <paramref name="beforeIndex"/>.</summary>
+    private static bool TryFindCteDefinition(
+        List<LexToken> tokens,
+        int beforeIndex,
+        string name,
+        out List<string>? explicitColumns,
+        out int bodyStart,
+        out int bodyEnd)
+    {
+        explicitColumns = null;
+        bodyStart = bodyEnd = -1;
+        var found = false;
+        var limit = Math.Min(beforeIndex, tokens.Count);
+        for (var i = 0; i < limit; i++)
+        {
+            if (!IsWord(tokens[i], "WITH") || !StartsCte(tokens, i + 1))
+                continue;
+
+            var j = i + 1;
+            while (j < limit && IsSourceIdentifier(tokens[j]))
+            {
+                var cteName = tokens[j++].UnquotedText;
+                List<string>? columns = null;
+                if (j < tokens.Count && tokens[j].Kind == LexTokenKind.OpenParen)
+                {
+                    var close = SkipParenthesized(tokens, j);
+                    columns = [];
+                    for (var k = j + 1; k < close - 1; k++)
+                    {
+                        if (IsSourceIdentifier(tokens[k]))
+                            columns.Add(tokens[k].UnquotedText);
+                    }
+                    j = close;
+                }
+                if (j + 1 >= tokens.Count || !IsWord(tokens[j], "AS") || tokens[j + 1].Kind != LexTokenKind.OpenParen)
+                    break;
+
+                var open = j + 1;
+                var bodyClose = SkipParenthesized(tokens, open);
+                if (string.Equals(cteName, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    explicitColumns = columns;
+                    bodyStart = open + 1;
+                    bodyEnd = Math.Min(bodyClose, tokens.Count);
+                    found = true;
+                }
+                j = bodyClose;
+                if (j < tokens.Count && tokens[j].Kind == LexTokenKind.Comma)
+                {
+                    j++;
+                    continue;
+                }
+                break;
+            }
+            i = Math.Max(i, j - 1);
+        }
+        return found;
     }
 
     private static SqlQuickInfo? ResolveObject(QuickInfoContext context, TableSource source)

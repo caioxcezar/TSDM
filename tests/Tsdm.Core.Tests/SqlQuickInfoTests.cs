@@ -95,6 +95,64 @@ public class SqlQuickInfoTests
         Assert.Null(At("SELECT * FROM dbo.Customers c, (SELECT LEN(Name) AS n FROM billing.Invoices) d", "Name"));
     }
 
+    [Theory]
+    [InlineData("UPDATE dbo.Customers SET Name = N'x' OUTPUT UPPER(inserted.Name);", 1)]
+    [InlineData("UPDATE dbo.Customers SET Name = N'x' OUTPUT UPPER(deleted.Name), (inserted.Name);", 1)]
+    [InlineData("UPDATE dbo.Customers SET Name = N'x' OUTPUT UPPER(deleted.Name), (inserted.Name);", 2)]
+    [InlineData("DELETE FROM dbo.Customers OUTPUT UPPER(deleted.Name);", 0)]
+    [InlineData("DELETE FROM dbo.Customers OUTPUT LEN(LTRIM(deleted.Name)) INTO @log;", 0)]
+    [InlineData("INSERT INTO dbo.Customers (Name) OUTPUT UPPER(inserted.Name) VALUES (N'a');", 1)]
+    public void QE004_05_HoverOutputColumnInsideExpression_ShowsTypeAndNullability(string sql, int occurrence)
+    {
+        var info = At(sql, "Name", occurrence);
+
+        Assert.NotNull(info);
+        Assert.Equal(SqlQuickInfoKind.Column, info.Kind);
+        Assert.Equal(("Name", "nvarchar(50)", false), (info.Name, info.DataType, info.IsNullable));
+    }
+
+    [Fact]
+    public void QE004_05_HoverInsertedOutsideOutput_ShowsNothing()
+    {
+        Assert.Null(At("UPDATE dbo.Customers SET Name = UPPER(inserted.Name);", "Name", 1));
+    }
+
+    [Theory]
+    [InlineData("WITH cte AS (SELECT Name FROM dbo.Customers) SELECT Name FROM cte;", "Name", "nvarchar(50)", false)]
+    [InlineData("WITH cte AS (SELECT c.Name FROM dbo.Customers c) SELECT x.Name FROM cte x;", "Name", "nvarchar(50)", false)]
+    [InlineData("WITH cte AS (SELECT c.Email AS Mail FROM dbo.Customers c) SELECT Mail FROM cte;", "Mail", "varchar(100)", true)]
+    [InlineData("WITH cte AS (SELECT Mail = Email FROM dbo.Customers) SELECT Mail FROM cte;", "Mail", "varchar(100)", true)]
+    [InlineData("WITH cte (Id, Who) AS (SELECT CustomerId, Name FROM dbo.Customers) SELECT Who FROM cte;", "Who", "nvarchar(50)", false)]
+    [InlineData("WITH cte AS (SELECT * FROM billing.Invoices) SELECT Amount FROM cte;", "Amount", "money", true)]
+    [InlineData("WITH a AS (SELECT Name FROM dbo.Customers), b AS (SELECT Name FROM a) SELECT Name FROM b;", "Name", "nvarchar(50)", false)]
+    public void QE004_05_HoverCteColumnProjectedFromTable_ShowsTypeAndNullability(
+        string sql, string marker, string type, bool nullable)
+    {
+        var info = SqlCompletionEngine.GetQuickInfo(sql, sql.LastIndexOf(marker, StringComparison.Ordinal), CreateSnapshot());
+
+        Assert.NotNull(info);
+        Assert.Equal(SqlQuickInfoKind.Column, info.Kind);
+        Assert.Equal((marker, type, (bool?)nullable), (info.Name, info.DataType, info.IsNullable));
+        Assert.Equal(sql.LastIndexOf(marker, StringComparison.Ordinal), info.Start);
+    }
+
+    [Fact]
+    public void QE004_05_HoverComputedCteColumn_ShowsNameOnly()
+    {
+        var info = At("WITH cte AS (SELECT LEN(Name) AS n FROM dbo.Customers) SELECT n FROM cte;", "n FROM cte");
+
+        Assert.NotNull(info);
+        Assert.Equal((SqlQuickInfoKind.Column, "n"), (info.Kind, info.Name));
+        Assert.Null(info.DataType);
+        Assert.Null(info.IsNullable);
+
+        // A recursive CTE does not loop forever.
+        const string recursiveSql = "WITH r (Name) AS (SELECT Name FROM r UNION ALL SELECT Name FROM r) SELECT Name FROM r;";
+        var recursive = SqlCompletionEngine.GetQuickInfo(
+            recursiveSql, recursiveSql.LastIndexOf("Name", StringComparison.Ordinal), CreateSnapshot());
+        Assert.Equal((SqlQuickInfoKind.Column, "Name"), (recursive!.Kind, recursive.Name));
+    }
+
     [Fact]
     public void QE004_05_HoverColumnOfTableCreatedEarlierInScript()
     {
