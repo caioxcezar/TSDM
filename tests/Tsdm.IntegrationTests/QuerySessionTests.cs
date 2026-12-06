@@ -17,6 +17,50 @@ public class QuerySessionTests
     }
 
     [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE006_ClientStatisticsMeasureAllBatchesAndResetForEachTrial(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+        var setup = await session.ExecuteAsync("CREATE TABLE #ClientStats (n int);", _ => { }, ct);
+        Assert.Equal(BatchOutcome.Succeeded, setup.Outcome);
+        Assert.Null(setup.Statistics);
+
+        var result = await session.ExecuteWithStatisticsAsync(BatchSplitter.Split("""
+            INSERT #ClientStats VALUES (1), (2);
+            GO
+            SELECT n FROM #ClientStats;
+            GO 2
+            """), _ => { }, cancellationToken: ct);
+
+        Assert.Equal(BatchOutcome.Succeeded, result.Outcome);
+        var stats = Assert.IsType<ClientStatistics>(result.Statistics);
+        Assert.Equal(1, stats.IduStatements);
+        Assert.Equal(2, stats.IduRows);
+        Assert.Equal(2, stats.SelectStatements);
+        Assert.Equal(4, stats.SelectRows);
+        Assert.Equal(3, stats.RoundTrips);
+        Assert.True(stats.PacketsSent > 0);
+        Assert.True(stats.PacketsReceived > 0);
+        Assert.True(stats.BytesSent > 0);
+        Assert.True(stats.BytesReceived > 0);
+        Assert.True(stats.ExecutionMilliseconds >= stats.ServerWaitMilliseconds);
+
+        var unmeasured = await session.ExecuteAsync("SELECT n FROM #ClientStats;", _ => { }, ct);
+        Assert.Null(unmeasured.Statistics);
+        var next = await session.ExecuteWithStatisticsAsync(BatchSplitter.Split("SELECT 1;"), _ => { },
+            cancellationToken: ct);
+        Assert.Equal(BatchOutcome.Succeeded, next.Outcome);
+        var nextStats = Assert.IsType<ClientStatistics>(next.Statistics);
+        Assert.Equal(0, nextStats.IduStatements);
+        Assert.Equal(1, nextStats.SelectStatements);
+        Assert.Equal(1, nextStats.SelectRows);
+        Assert.Equal(1, nextStats.RoundTrips);
+    }
+
+    [Theory]
     [InlineData(15417, 14)]
     [InlineData(15422, 16)]
     [InlineData(15425, 17)]

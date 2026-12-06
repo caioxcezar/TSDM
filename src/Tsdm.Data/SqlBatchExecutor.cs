@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using System.Runtime.ExceptionServices;
 using Microsoft.Data.SqlClient;
+using Tsdm.Core;
 
 namespace Tsdm.Data;
 
@@ -13,7 +14,10 @@ public enum BatchOutcome { Succeeded, Failed, Canceled, TimedOut, ConnectionLost
 /// database but the connection closed before the change could be confirmed (QE-003 §7). Both are
 /// returned rather than published so a canceled run still reports them.</summary>
 public sealed record BatchResult(BatchOutcome Outcome, bool CanReuseConnection,
-    string? Database = null, bool DatabaseUnknown = false);
+    string? Database = null, bool DatabaseUnknown = false)
+{
+    public ClientStatistics? Statistics { get; init; }
+}
 
 public static class SqlBatchExecutor
 {
@@ -231,6 +235,10 @@ public static class SqlBatchExecutor
         using var probe = connection.CreateCommand();
         probe.CommandText = "SELECT 1";
         probe.CommandTimeout = 5;
+        // The connection-reuse probe is infrastructure, outside the user's measured script.
+        var collecting = connection.StatisticsEnabled;
+        if (collecting)
+            connection.StatisticsEnabled = false;
         try
         {
             if (parseOnly)
@@ -249,6 +257,11 @@ public static class SqlBatchExecutor
         catch (InvalidOperationException)
         {
             return false;
+        }
+        finally
+        {
+            if (collecting)
+                connection.StatisticsEnabled = true;
         }
     }
 }
