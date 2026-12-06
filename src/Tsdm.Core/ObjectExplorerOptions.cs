@@ -20,6 +20,9 @@ public static class ObjectExplorerCommands
     /// <summary>Maximum allowed row count for Select Top / Edit Top options.</summary>
     public const int MaxTopRowsLimit = 1_000_000_000;
 
+    /// <summary>Separator between column names when dragging a Columns folder into an editor (OE-001 §7, † / OQ-048).</summary>
+    public const string ColumnsDragSeparator = ", ";
+
     /// <summary>Formats the table/view context menu label for Select Top &lt;n&gt; Rows (OE-007 §7).</summary>
     public static string FormatSelectTopMenuLabel(
         int rowLimit,
@@ -102,6 +105,208 @@ public static class ObjectExplorerCommands
             return formattedObject;
 
         return $"{FormatIdentifier(schemaName, surroundWithBrackets)}.{formattedObject}";
+    }
+
+    /// <summary>Formats column names dragged from a Columns folder (OE-001 §7, † / OQ-048).</summary>
+    public static string? FormatDraggedColumnNames(
+        IEnumerable<string>? columnNames,
+        bool surroundWithBrackets)
+    {
+        if (columnNames == null)
+            return null;
+
+        List<string>? formatted = null;
+        foreach (var columnName in columnNames)
+        {
+            if (string.IsNullOrWhiteSpace(columnName))
+                continue;
+            formatted ??= [];
+            formatted.Add(FormatIdentifier(columnName, surroundWithBrackets));
+        }
+
+        return formatted is { Count: > 0 }
+            ? string.Join(ColumnsDragSeparator, formatted)
+            : null;
+    }
+
+    /// <summary>Returns true when <paramref name="node"/> can be dragged from Object Explorer into a query editor (OE-001 §7).</summary>
+    public static bool CanDragNode(ObjectExplorerNode? node)
+    {
+        if (node == null)
+            return false;
+
+        if (node.FolderKind == ObjectExplorerFolderKind.Columns)
+            return HasLoadedColumns(node) || NeedsLazyColumnsLoadForDrag(node);
+
+        return TryGetDraggedObjectParts(node, out _, out _, out _);
+    }
+
+    /// <summary>Returns true when dragging <paramref name="node"/> requires loading its table/view columns on drop.</summary>
+    public static bool NeedsLazyColumnsLoadForDrag(ObjectExplorerNode? node) =>
+        node is
+        {
+            FolderKind: ObjectExplorerFolderKind.Columns,
+            HasLazyChildren: true,
+            HasCompletedLoad: false,
+            Parent: not null
+        } &&
+        !HasLoadedColumns(node) &&
+        node.ServerRoot.Connection != null;
+
+    /// <summary>Formats the text to insert when dragging <paramref name="node"/> into a query editor (OE-001 §7),
+    /// or <c>null</c> when the node is not draggable or requires an async column load first.</summary>
+    public static string? FormatDraggedNode(
+        ObjectExplorerNode? node,
+        bool prependSchema,
+        bool surroundWithBrackets)
+    {
+        if (node == null)
+            return null;
+
+        if (node.FolderKind == ObjectExplorerFolderKind.Columns)
+            return FormatDraggedColumnNames(GetLoadedColumnNames(node), surroundWithBrackets);
+
+        if (!TryGetDraggedObjectParts(node, out var schemaName, out var objectName, out var preserveVerbatim))
+            return null;
+
+        return preserveVerbatim
+            ? objectName
+            : FormatDraggedObjectName(schemaName, objectName, prependSchema, surroundWithBrackets);
+    }
+
+    /// <summary>Formats the text to insert when dragging <paramref name="node"/> into a query editor,
+    /// loading column names from the server when dragging an unexpanded Columns folder (OE-001 §7).</summary>
+    public static async Task<string?> FormatDraggedNodeAsync(
+        ObjectExplorerNode? node,
+        bool prependSchema,
+        bool surroundWithBrackets,
+        CancellationToken cancellationToken = default)
+    {
+        if (FormatDraggedNode(node, prependSchema, surroundWithBrackets) is { } immediate)
+            return immediate;
+
+        if (!NeedsLazyColumnsLoadForDrag(node))
+            return null;
+
+        var connection = node!.ServerRoot.Connection!;
+        var columns = await connection.LoadColumnNamesAsync(node.Parent!, cancellationToken).ConfigureAwait(false);
+        return FormatDraggedColumnNames(columns, surroundWithBrackets);
+    }
+
+    private static bool HasLoadedColumns(ObjectExplorerNode folder)
+    {
+        foreach (var child in folder.Children)
+        {
+            if (IsColumnNode(child) && !string.IsNullOrWhiteSpace(GetColumnIdentifier(child)))
+                return true;
+        }
+        return false;
+    }
+
+    private static IEnumerable<string> GetLoadedColumnNames(ObjectExplorerNode folder)
+    {
+        foreach (var child in folder.Children)
+        {
+            if (!IsColumnNode(child))
+                continue;
+            var name = GetColumnIdentifier(child);
+            if (!string.IsNullOrWhiteSpace(name))
+                yield return name;
+        }
+    }
+
+    private static bool IsColumnNode(ObjectExplorerNode node) =>
+        node.Kind is ObjectExplorerNodeKind.Column
+            or ObjectExplorerNodeKind.PrimaryKeyColumn
+            or ObjectExplorerNodeKind.ForeignKeyColumn
+            or ObjectExplorerNodeKind.ComputedColumn;
+
+    private static string? GetColumnIdentifier(ObjectExplorerNode node) =>
+        !string.IsNullOrWhiteSpace(node.ObjectName) ? node.ObjectName : node.NodeKey;
+
+    private static bool TryGetDraggedObjectParts(
+        ObjectExplorerNode node,
+        out string? schemaName,
+        out string objectName,
+        out bool preserveVerbatim)
+    {
+        schemaName = null;
+        objectName = string.Empty;
+        preserveVerbatim = false;
+
+        switch (node.Kind)
+        {
+            case ObjectExplorerNodeKind.Unknown:
+            case ObjectExplorerNodeKind.Server:
+            case ObjectExplorerNodeKind.DisconnectedServer:
+            case ObjectExplorerNodeKind.Folder:
+            case ObjectExplorerNodeKind.FilteredFolder:
+            case ObjectExplorerNodeKind.Loading:
+            case ObjectExplorerNodeKind.ErrorLog:
+            case ObjectExplorerNodeKind.Agent:
+            case ObjectExplorerNodeKind.StoppedAgent:
+            case ObjectExplorerNodeKind.AgentJob:
+            case ObjectExplorerNodeKind.ReturnValue:
+                return false;
+
+            case ObjectExplorerNodeKind.Database:
+            case ObjectExplorerNodeKind.SystemDatabase:
+            case ObjectExplorerNodeKind.DatabaseSnapshot:
+            case ObjectExplorerNodeKind.OfflineDatabase:
+            case ObjectExplorerNodeKind.RestoringDatabase:
+            case ObjectExplorerNodeKind.DatabaseWarning:
+            case ObjectExplorerNodeKind.ReadOnlyDatabase:
+            case ObjectExplorerNodeKind.SingleUserDatabase:
+                objectName = !string.IsNullOrWhiteSpace(node.DatabaseName)
+                    ? node.DatabaseName
+                    : node.ObjectName ?? string.Empty;
+                return !string.IsNullOrWhiteSpace(objectName);
+
+            case ObjectExplorerNodeKind.Parameter:
+            case ObjectExplorerNodeKind.OutputParameter:
+                objectName = node.ObjectName ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(objectName))
+                    return false;
+                preserveVerbatim = objectName.StartsWith('@');
+                return true;
+
+            case ObjectExplorerNodeKind.Table:
+            case ObjectExplorerNodeKind.SystemTable:
+            case ObjectExplorerNodeKind.TemporalTable:
+            case ObjectExplorerNodeKind.ExternalTable:
+            case ObjectExplorerNodeKind.GraphTable:
+            case ObjectExplorerNodeKind.FileTable:
+            case ObjectExplorerNodeKind.View:
+            case ObjectExplorerNodeKind.Synonym:
+            case ObjectExplorerNodeKind.StoredProcedure:
+            case ObjectExplorerNodeKind.ScalarFunction:
+            case ObjectExplorerNodeKind.TableValuedFunction:
+            case ObjectExplorerNodeKind.AggregateFunction:
+            case ObjectExplorerNodeKind.DataType:
+            case ObjectExplorerNodeKind.TableType:
+            case ObjectExplorerNodeKind.Sequence:
+            case ObjectExplorerNodeKind.Trigger:
+            case ObjectExplorerNodeKind.DisabledTrigger:
+                schemaName = node.SchemaName;
+                objectName = node.ObjectName ?? string.Empty;
+                return !string.IsNullOrWhiteSpace(objectName);
+
+            case ObjectExplorerNodeKind.PrimaryKey:
+            case ObjectExplorerNodeKind.UniqueKey:
+            case ObjectExplorerNodeKind.ForeignKey:
+            case ObjectExplorerNodeKind.CheckConstraint:
+            case ObjectExplorerNodeKind.DefaultConstraint:
+                objectName = !string.IsNullOrWhiteSpace(node.NodeKey)
+                    ? node.NodeKey
+                    : node.ObjectName ?? string.Empty;
+                return !string.IsNullOrWhiteSpace(objectName);
+
+            default:
+                objectName = !string.IsNullOrWhiteSpace(node.ObjectName)
+                    ? node.ObjectName
+                    : node.NodeKey;
+                return !string.IsNullOrWhiteSpace(objectName);
+        }
     }
 
     private static string FormatIdentifier(string identifier, bool surroundWithBrackets)
