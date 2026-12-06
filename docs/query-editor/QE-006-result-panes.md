@@ -118,14 +118,19 @@ editor → results → editor.
 One column per trial (most recent run first, up to 10 †) plus an `Average` column; arrows show
 change against the previous trial †.
 
+TSDM collects one trial per measured execution across its batches, including `GO` repetitions.
+Parse and canceled executions add no trial. Each editor keeps its own history through subsequent
+executions, including when collection is off. **Include Client Statistics** toggles collection
+for that editor. New editors use **Include client statistics by default** from Options.
+
 | Section | Rows |
 | --- | --- |
 | Query Profile Statistics | Number of INSERT, DELETE and UPDATE statements; Rows affected by INSERT, DELETE, or UPDATE statements; Number of SELECT statements; Rows returned by SELECT statements; Number of transactions |
 | Network Statistics | Number of server roundtrips; TDS packets sent from client; TDS packets received from server; Bytes sent from client; Bytes received from server |
 | Time Statistics | Client processing time; Total execution time; Wait time on server replies |
 
-Row labels are `UNSPECIFIED (OQ-044)` best guess. Query ▸ Reset Client Statistics † clears the
-trials.
+Row labels are `UNSPECIFIED (OQ-044)` best guess. **Query ▸ Reset Client Statistics** clears the
+editor's trials and hides the tab.
 
 ### Memory protection
 Grid data is held in a disk-backed row store (temp file under `$XDG_CACHE_HOME/tsdm/results/`,
@@ -145,7 +150,8 @@ Ctrl+D / Ctrl+T / Ctrl+Shift+F destination · Ctrl+R show/hide pane · F6 / Shif
 Ctrl+PageDown / Ctrl+PageUp † next/previous results tab · Shift+Alt+S client statistics.
 
 ## 9. SQL it runs
-None of its own. Client statistics are computed client-side from driver counters.
+None of its own. Client statistics are computed from SqlClient provider counters. Time values
+are in milliseconds, and client processing time is total driver execution time minus server wait time.
 
 ## 10. Linux adaptation
 Temp files honor `$XDG_CACHE_HOME` and `$TMPDIR`; they are created with mode 0600.
@@ -168,6 +174,8 @@ QE-001, QE-003, RS-001, RS-002, RS-003, RS-004, DLG-010.
 
 ## 13. Sources
 - Reference captures (version 22.12): `docs/reference-captures/results-grid.md` G-Q1-RESULT-LEFT, G-Q2-RESULT, G-Q3-EXECUTING, G-Q4-ERRORS, G-Q5-SYNTAX, G-Q6-CANCELLED, G-TEXT-RESULT, G-MSG-CTX; `options.md` Query Results ▸ Results to Grid.
+- Client Statistics commands and default: `menus.md` M-QUERY-QE, `context-menus.md` C-QE-TEXT, and `options.md` Query Execution ▸ SQL Server ▸ General.
+- https://learn.microsoft.com/en-us/dotnet/framework/data/adonet/sql/provider-statistics-for-sql-server
 - https://learn.microsoft.com/ssms/f1-help/database-engine-query-editor-sql-server-management-studio (results to text/grid/file, client statistics)
 - https://learn.microsoft.com/ssms/quickstarts/ssms-connect-query-sql-server (screenshots `query-results.png`, `results.png`)
 - https://learn.microsoft.com/ssms/menu-help/options-environment-fonts-and-colors-page (Grid Results, Text Results display items)
