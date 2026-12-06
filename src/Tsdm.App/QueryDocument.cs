@@ -357,7 +357,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             _clientStatistics.Reset();
             _pane.ShowClientStatistics(_clientStatistics.Trials);
             _refreshCommands();
-        }, () => !IsExecuting && !_preparing && !IsClosed && _clientStatistics.Trials.Count > 0);
+        }, () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("QueryOptions", async () => await ShowQueryOptionsAsync(),
             () => !IsExecuting && !_preparing && !IsClosed);
         foreach (var slot in QueryShortcutCatalog.Slots)

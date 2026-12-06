@@ -130,7 +130,8 @@ for that editor. New editors use **Include client statistics by default** from O
 | Time Statistics | Client processing time; Total execution time; Wait time on server replies |
 
 Row labels are `UNSPECIFIED (OQ-044)` best guess. **Query ▸ Reset Client Statistics** clears the
-editor's trials and hides the tab.
+editor's trials and hides the tab. Like the M-QUERY-QE capture, it's enabled whenever the editor
+is idle, even before the first trial and after a reset.
 
 ### Memory protection
 Grid data is held in a disk-backed row store (temp file under `$XDG_CACHE_HOME/tsdm/results/`,

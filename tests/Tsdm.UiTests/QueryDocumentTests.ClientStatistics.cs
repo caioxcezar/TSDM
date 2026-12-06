@@ -66,10 +66,13 @@ public partial class QueryDocumentTests
             var reset = FindQueryAction(window, "ResetClientStatistics");
             var toolbar = Assert.Single(window.GetVisualDescendants().OfType<ToggleButton>(),
                 button => button.Name == "ClientStatistics");
+            Assert.True(reset.Command!.CanExecute(reset.CommandParameter));
+            Invoke(reset);
+            Assert.False(pane.ClientStatisticsTab.IsVisible);
             await document.ExecuteAsync();
             Update(window);
             Assert.False(pane.ClientStatisticsTab.IsVisible);
-            Assert.False(reset.Command!.CanExecute(reset.CommandParameter));
+            Assert.True(reset.Command.CanExecute(reset.CommandParameter));
 
             Assert.True(view.Editor.TextArea.Focus());
             Press(window, Key.S, RawInputModifiers.Shift | RawInputModifiers.Alt, PhysicalKey.S, "s");
@@ -123,7 +126,7 @@ public partial class QueryDocumentTests
             Invoke(reset);
             Assert.False(pane.ClientStatisticsTab.IsVisible);
             Assert.Same(pane.ResultsTab, pane.Tabs.SelectedItem);
-            Assert.False(reset.Command.CanExecute(reset.CommandParameter));
+            Assert.True(reset.Command.CanExecute(reset.CommandParameter));
             Invoke(include);
             await document.ExecuteAsync();
             Update(window);
