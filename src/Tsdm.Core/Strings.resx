@@ -390,4 +390,44 @@
     <value>{0} ({1})</value>
     <comment>Properties window Connection name value (SH-008). {0} is the server, {1} is the login.</comment>
   </data>
+  <data name="ParameterInfoReturnsTypeOf" xml:space="preserve">
+    <value>type of {0}</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name such as check_expression; keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsTypeOfFirst" xml:space="preserve">
+    <value>type of the first {0}</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name (expression); keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsHighestPrecedenceOfExpressions" xml:space="preserve">
+    <value>highest-precedence type of the expressions</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7).</comment>
+  </data>
+  <data name="ParameterInfoReturnsHighestPrecedenceOfValues" xml:space="preserve">
+    <value>highest-precedence type of the values</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7).</comment>
+  </data>
+  <data name="ParameterInfoReturnsHighestPrecedenceOfPair" xml:space="preserve">
+    <value>highest-precedence type of {0} and {1}</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} and {1} are SQL parameter names (true_value, false_value); keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsLargeWhenMax" xml:space="preserve">
+    <value>{0}, or {1} when {2} is (max)</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} and {1} are SQL types (int, bigint), {2} is a SQL parameter name; keep them and (max) unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsUnicodeWhen" xml:space="preserve">
+    <value>{0}, or {1} when {2} is Unicode</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} and {1} are SQL types (varchar, nvarchar), {2} is a SQL parameter name; keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsUnicodeWhenAny" xml:space="preserve">
+    <value>{0}, or {1} when any argument is Unicode</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} and {1} are SQL types (varchar, nvarchar); keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsDependsOn" xml:space="preserve">
+    <value>depends on the type of {0}</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name such as numeric_expression; keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsDependsOnArguments" xml:space="preserve">
+    <value>depends on the types of the arguments</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7).</comment>
+  </data>
 </root>

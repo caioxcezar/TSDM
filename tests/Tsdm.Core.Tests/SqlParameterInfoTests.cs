@@ -41,7 +41,7 @@ public class SqlParameterInfoTests
     public void NestedFunction_ShowsInnerCall_ThenRevertsToOuterWhenComplete()
     {
         var inner = At("SELECT DATEADD(day, LEN(");
-        Assert.Equal("LEN(**string_expression varchar**) RETURNS int", Bold(inner!));
+        Assert.Equal("LEN(**string_expression varchar**) RETURNS int, or bigint when string_expression is (max)", Bold(inner!));
 
         var outer = At("SELECT DATEADD(day, LEN(@s), ");
         Assert.Equal("DATEADD(datepart, number int, **date datetime**) RETURNS datetime", Bold(outer!));
@@ -89,12 +89,66 @@ public class SqlParameterInfoTests
     [InlineData("SELECT IIF(1 = 1, ", "highest-precedence type of true_value and false_value")]
     [InlineData("SELECT MAX(", "type of expression")]
     [InlineData("SELECT LAG(", "type of scalar_expression")]
-    public void InputDependentReturnType_StatesTheRule(string sql, string returns)
+    [InlineData("SELECT LEN(CAST('abc' AS varchar(max))", "int, or bigint when string_expression is (max)")]
+    [InlineData("SELECT DATALENGTH(CAST('abc' AS varchar(max))", "int, or bigint when expression is (max)")]
+    [InlineData("SELECT DATE_BUCKET(day, 1, CAST('20250101' AS date)", "type of date", 16)]
+    [InlineData("SELECT DATETRUNC(day, CAST('20250101' AS date)", "type of date", 16)]
+    [InlineData("SELECT ABS(CAST(1 AS int)", "type of numeric_expression")]
+    [InlineData("SELECT ROUND(1.5, ", "depends on the type of numeric_expression")]
+    [InlineData("SELECT SUM(", "depends on the type of expression")]
+    [InlineData("SELECT LEFT(N'abc', ", "varchar, or nvarchar when character_expression is Unicode")]
+    [InlineData("SELECT REPLACE(N'abc', ", "varchar, or nvarchar when any argument is Unicode")]
+    [InlineData("SELECT SUBSTRING(0x0102, ", "depends on the type of expression")]
+    [InlineData("SELECT CONCAT(1, ", "depends on the types of the arguments")]
+    public void InputDependentReturnType_StatesTheRule(string sql, string returns, int? engineMajorVersion = null)
     {
-        var info = At(sql);
+        var info = At(sql, engineMajorVersion);
 
         Assert.NotNull(info);
         Assert.All(info.Signatures, signature => Assert.Equal(returns, signature.Returns));
+    }
+
+    [Theory]
+    [InlineData("ISNUMERIC", "int")]
+    [InlineData("ISDATE", "int")]
+    [InlineData("COUNT", "int")]
+    [InlineData("COUNT_BIG", "bigint")]
+    [InlineData("DATEDIFF", "int")]
+    [InlineData("ISJSON", "bit")]
+    public void FixedReturnType_IsTheDocumentedSqlType(string name, string returns) =>
+        Assert.All(SqlBuiltInSignatures.Find(name, null), signature => Assert.Equal(returns, signature.Returns));
+
+    [Fact]
+    public void ShippedSignatures_KeepReturnProseInResources()
+    {
+        using var stream = typeof(SqlBuiltInSignatures).Assembly
+            .GetManifestResourceStream("Tsdm.Core.SqlVocabulary.function-signatures.json")!;
+        using var table = System.Text.Json.JsonDocument.Parse(stream);
+        var rules = 0;
+        foreach (var function in table.RootElement.GetProperty("functions").EnumerateObject())
+        {
+            foreach (var overload in function.Value.EnumerateArray())
+            {
+                if (overload.TryGetProperty("returnsRule", out var rule))
+                {
+                    // Explanatory prose comes from Core resources; the table holds only SQL tokens.
+                    Assert.False(overload.TryGetProperty("returns", out _), function.Name);
+                    var format = Localizer.CoreStrings.GetString(
+                        SqlBuiltInSignatures.ReturnsRuleResourcePrefix + rule.GetString(),
+                        System.Globalization.CultureInfo.InvariantCulture);
+                    Assert.False(string.IsNullOrEmpty(format), $"{function.Name}: {rule.GetString()}");
+                    rules++;
+                }
+                else
+                {
+                    var returns = overload.GetProperty("returns").GetString()!;
+                    Assert.Matches(@"^[A-Za-z_0-9]+(\((max|\d+(, \d+)?)\))?$", returns);
+                }
+            }
+        }
+        Assert.True(rules > 0);
+        Assert.All(SqlBuiltInSignatures.Names, name =>
+            Assert.All(SqlBuiltInSignatures.Find(name, null), signature => Assert.False(string.IsNullOrEmpty(signature.Returns))));
     }
 
     [Fact]
@@ -113,7 +167,7 @@ public class SqlParameterInfoTests
     {
         var info = At("SELECT CONCAT(@a, @b, @c, ");
 
-        Assert.Equal("CONCAT(string_value1, **string_value2 [, ...]**) RETURNS nvarchar(max)", Bold(info!));
+        Assert.Equal("CONCAT(string_value1, **string_value2 [, ...]**) RETURNS depends on the types of the arguments", Bold(info!));
     }
 
     [Fact]
@@ -251,7 +305,7 @@ public class SqlParameterInfoTests
     public void JoinAndMergePredicates_ShowScalarCalls()
     {
         Assert.Equal(
-            "LEN(**string_expression varchar**) RETURNS int",
+            "LEN(**string_expression varchar**) RETURNS int, or bigint when string_expression is (max)",
             Bold(At("SELECT * FROM dbo.Customers a JOIN dbo.Customers b ON LEN(")!));
         Assert.NotNull(At("SELECT * FROM dbo.Customers a JOIN dbo.Customers b ON a.CustomerID = LEN("));
         Assert.NotNull(At("SELECT * FROM dbo.Customers a LEFT JOIN (SELECT 1 AS x) b ON LEN("));

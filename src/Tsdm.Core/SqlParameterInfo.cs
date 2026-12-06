@@ -96,9 +96,19 @@ public static class SqlBuiltInSignatures
         [
             .. entries
                 .Where(entry => engineMajorVersion is not { } version || entry.MinVersion is not { } min || version >= min)
-                .Select(entry => new SqlParameterSignature(upper, entry.Parameters ?? [], entry.Returns, IsVariadic: entry.Variadic))
+                .Select(entry => new SqlParameterSignature(upper, entry.Parameters ?? [], Returns(entry), IsVariadic: entry.Variadic))
         ];
     }
+
+    /// <summary>Prefix of the Core resource keys that state an input-dependent return type.</summary>
+    internal const string ReturnsRuleResourcePrefix = "ParameterInfoReturns";
+
+    /// <summary>A fixed SQL return type as shipped, or the localized rule for one that depends on the arguments
+    /// (<c>type of check_expression</c>), with SQL types and parameter names kept invariant (ADR-0002).</summary>
+    private static string? Returns(Entry entry) =>
+        entry.ReturnsRule is { } rule
+            ? Localizer.CoreText(ReturnsRuleResourcePrefix + rule, [.. entry.ReturnsArguments ?? []])
+            : entry.Returns;
 
     /// <summary>The first supported engine version whose vocabulary lists <paramref name="name"/> as a system
     /// function, or null when the function is not versioned there (present since the oldest supported engine or
@@ -127,7 +137,16 @@ public static class SqlBuiltInSignatures
 
     private sealed record Table(Dictionary<string, Entry[]> Functions);
 
-    private sealed record Entry(string[]? Parameters, string? Returns, bool Variadic, int? MinVersion);
+    /// <summary>One overload: <see cref="Returns"/> is a SQL type; <see cref="ReturnsRule"/> instead names the
+    /// <c>ParameterInfoReturns…</c> resource that states an input-dependent type, formatted with
+    /// <see cref="ReturnsArguments"/> (SQL types and parameter names).</summary>
+    private sealed record Entry(
+        string[]? Parameters,
+        string? Returns,
+        bool Variadic,
+        int? MinVersion,
+        string? ReturnsRule = null,
+        string[]? ReturnsArguments = null);
 }
 
 public static partial class SqlCompletionEngine

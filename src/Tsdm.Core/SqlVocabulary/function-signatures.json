@@ -1,26 +1,26 @@
 {
   "functions": {
-    "ABS": [{ "parameters": ["numeric_expression"], "returns": "numeric" }],
+    "ABS": [{ "parameters": ["numeric_expression"], "returnsRule": "TypeOf", "returnsArguments": ["numeric_expression"] }],
     "ACOS": [{ "parameters": ["float_expression float"], "returns": "float" }],
     "ASCII": [{ "parameters": ["character_expression varchar"], "returns": "int" }],
     "ASIN": [{ "parameters": ["float_expression float"], "returns": "float" }],
     "ATAN": [{ "parameters": ["float_expression float"], "returns": "float" }],
     "ATN2": [{ "parameters": ["float_expression float", "float_expression float"], "returns": "float" }],
-    "AVG": [{ "parameters": ["expression"], "returns": "numeric" }],
+    "AVG": [{ "parameters": ["expression"], "returnsRule": "DependsOn", "returnsArguments": ["expression"] }],
     "CAST": [{ "parameters": ["expression AS data_type"], "returns": "data_type" }],
-    "CEILING": [{ "parameters": ["numeric_expression"], "returns": "numeric" }],
+    "CEILING": [{ "parameters": ["numeric_expression"], "returnsRule": "TypeOf", "returnsArguments": ["numeric_expression"] }],
     "CHAR": [{ "parameters": ["integer_expression int"], "returns": "char(1)" }],
     "CHARINDEX": [
-      { "parameters": ["expressionToFind", "expressionToSearch"], "returns": "int, or bigint when expressionToSearch is (max)" },
-      { "parameters": ["expressionToFind", "expressionToSearch", "start_location bigint"], "returns": "int, or bigint when expressionToSearch is (max)" }
+      { "parameters": ["expressionToFind", "expressionToSearch"], "returnsRule": "LargeWhenMax", "returnsArguments": ["int", "bigint", "expressionToSearch"] },
+      { "parameters": ["expressionToFind", "expressionToSearch", "start_location bigint"], "returnsRule": "LargeWhenMax", "returnsArguments": ["int", "bigint", "expressionToSearch"] }
     ],
     "CHECKSUM": [{ "parameters": ["expression"], "variadic": true, "returns": "int" }],
-    "CHOOSE": [{ "parameters": ["index int", "val_1", "val_2"], "variadic": true, "returns": "highest-precedence type of the values" }],
-    "COALESCE": [{ "parameters": ["expression", "expression"], "variadic": true, "returns": "highest-precedence type of the expressions" }],
+    "CHOOSE": [{ "parameters": ["index int", "val_1", "val_2"], "variadic": true, "returnsRule": "HighestPrecedenceOfValues" }],
+    "COALESCE": [{ "parameters": ["expression", "expression"], "variadic": true, "returnsRule": "HighestPrecedenceOfExpressions" }],
     "COL_LENGTH": [{ "parameters": ["table nvarchar(776)", "column sysname"], "returns": "smallint" }],
     "COL_NAME": [{ "parameters": ["table_id int", "column_id int"], "returns": "sysname" }],
-    "CONCAT": [{ "parameters": ["string_value1", "string_value2"], "variadic": true, "returns": "nvarchar(max)" }],
-    "CONCAT_WS": [{ "parameters": ["separator", "argument1", "argument2"], "variadic": true, "returns": "nvarchar(max)" }],
+    "CONCAT": [{ "parameters": ["string_value1", "string_value2"], "variadic": true, "returnsRule": "DependsOnArguments" }],
+    "CONCAT_WS": [{ "parameters": ["separator", "argument1", "argument2"], "variadic": true, "returnsRule": "DependsOnArguments" }],
     "CONVERT": [
       { "parameters": ["data_type", "expression"], "returns": "data_type" },
       { "parameters": ["data_type", "expression", "style int"], "returns": "data_type" }
@@ -28,10 +28,10 @@
     "COS": [{ "parameters": ["float_expression float"], "returns": "float" }],
     "COUNT": [{ "parameters": ["expression"], "returns": "int" }],
     "COUNT_BIG": [{ "parameters": ["expression"], "returns": "bigint" }],
-    "DATALENGTH": [{ "parameters": ["expression"], "returns": "int" }],
+    "DATALENGTH": [{ "parameters": ["expression"], "returnsRule": "LargeWhenMax", "returnsArguments": ["int", "bigint", "expression"] }],
     "DATE_BUCKET": [
-      { "parameters": ["datepart", "number int", "date datetime2"], "returns": "datetime2" },
-      { "parameters": ["datepart", "number int", "date datetime2", "origin datetime2"], "returns": "datetime2" }
+      { "parameters": ["datepart", "number int", "date datetime2"], "returnsRule": "TypeOf", "returnsArguments": ["date"] },
+      { "parameters": ["datepart", "number int", "date datetime2", "origin datetime2"], "returnsRule": "TypeOf", "returnsArguments": ["date"] }
     ],
     "DATEADD": [{ "parameters": ["datepart", "number int", "date datetime"], "returns": "datetime" }],
     "DATEDIFF": [{ "parameters": ["datepart", "startdate datetime", "enddate datetime"], "returns": "int" }],
@@ -41,7 +41,7 @@
     "DATEPART": [{ "parameters": ["datepart", "date datetime"], "returns": "int" }],
     "DATETIME2FROMPARTS": [{ "parameters": ["year int", "month int", "day int", "hour int", "minute int", "seconds int", "fractions int", "precision int"], "returns": "datetime2" }],
     "DATETIMEFROMPARTS": [{ "parameters": ["year int", "month int", "day int", "hour int", "minute int", "seconds int", "milliseconds int"], "returns": "datetime" }],
-    "DATETRUNC": [{ "parameters": ["datepart", "date datetime2"], "returns": "datetime2" }],
+    "DATETRUNC": [{ "parameters": ["datepart", "date datetime2"], "returnsRule": "TypeOf", "returnsArguments": ["date"] }],
     "DAY": [{ "parameters": ["date datetime"], "returns": "int" }],
     "DB_ID": [
       { "parameters": [], "returns": "int" },
@@ -51,14 +51,14 @@
       { "parameters": [], "returns": "nvarchar(128)" },
       { "parameters": ["database_id int"], "returns": "nvarchar(128)" }
     ],
-    "DEGREES": [{ "parameters": ["numeric_expression"], "returns": "numeric" }],
+    "DEGREES": [{ "parameters": ["numeric_expression"], "returnsRule": "TypeOf", "returnsArguments": ["numeric_expression"] }],
     "DIFFERENCE": [{ "parameters": ["character_expression varchar", "character_expression varchar"], "returns": "int" }],
     "EOMONTH": [
       { "parameters": ["start_date date"], "returns": "date" },
       { "parameters": ["start_date date", "month_to_add int"], "returns": "date" }
     ],
     "EXP": [{ "parameters": ["float_expression float"], "returns": "float" }],
-    "FLOOR": [{ "parameters": ["numeric_expression"], "returns": "numeric" }],
+    "FLOOR": [{ "parameters": ["numeric_expression"], "returnsRule": "TypeOf", "returnsArguments": ["numeric_expression"] }],
     "FORMAT": [
       { "parameters": ["value", "format nvarchar"], "returns": "nvarchar(4000)" },
       { "parameters": ["value", "format nvarchar", "culture nvarchar"], "returns": "nvarchar(4000)" }
@@ -66,15 +66,15 @@
     "FORMATMESSAGE": [{ "parameters": ["msg_number_or_string", "param_value"], "variadic": true, "returns": "nvarchar(2047)" }],
     "GETDATE": [{ "parameters": [], "returns": "datetime" }],
     "GETUTCDATE": [{ "parameters": [], "returns": "datetime" }],
-    "GREATEST": [{ "parameters": ["expression1", "expression2"], "variadic": true, "returns": "highest-precedence type of the expressions", "minVersion": 16 }],
+    "GREATEST": [{ "parameters": ["expression1", "expression2"], "variadic": true, "returnsRule": "HighestPrecedenceOfExpressions", "minVersion": 16 }],
     "HASHBYTES": [{ "parameters": ["algorithm varchar", "input varbinary(max)"], "returns": "varbinary(8000)" }],
-    "IIF": [{ "parameters": ["boolean_expression", "true_value", "false_value"], "returns": "highest-precedence type of true_value and false_value" }],
+    "IIF": [{ "parameters": ["boolean_expression", "true_value", "false_value"], "returnsRule": "HighestPrecedenceOfPair", "returnsArguments": ["true_value", "false_value"] }],
     "ISDATE": [{ "parameters": ["expression"], "returns": "int" }],
     "ISJSON": [
       { "parameters": ["expression nvarchar(max)"], "returns": "bit" },
       { "parameters": ["expression nvarchar(max)", "json_type_constraint"], "returns": "bit", "minVersion": 16 }
     ],
-    "ISNULL": [{ "parameters": ["check_expression", "replacement_value"], "returns": "type of check_expression" }],
+    "ISNULL": [{ "parameters": ["check_expression", "replacement_value"], "returnsRule": "TypeOf", "returnsArguments": ["check_expression"] }],
     "ISNUMERIC": [{ "parameters": ["expression"], "returns": "int" }],
     "JSON_MODIFY": [{ "parameters": ["expression nvarchar(max)", "path nvarchar(4000)", "newValue"], "returns": "nvarchar(max)" }],
     "JSON_QUERY": [
@@ -82,28 +82,28 @@
       { "parameters": ["expression nvarchar(max)", "path nvarchar(4000)"], "returns": "nvarchar(max)" }
     ],
     "JSON_VALUE": [{ "parameters": ["expression nvarchar(max)", "path nvarchar(4000)"], "returns": "nvarchar(4000)" }],
-    "LAG": [{ "parameters": ["scalar_expression", "offset bigint", "default"], "returns": "type of scalar_expression" }],
-    "LEAD": [{ "parameters": ["scalar_expression", "offset bigint", "default"], "returns": "type of scalar_expression" }],
-    "LEAST": [{ "parameters": ["expression1", "expression2"], "variadic": true, "returns": "highest-precedence type of the expressions", "minVersion": 16 }],
-    "LEFT": [{ "parameters": ["character_expression varchar", "integer_expression int"], "returns": "varchar" }],
-    "LEN": [{ "parameters": ["string_expression varchar"], "returns": "int" }],
+    "LAG": [{ "parameters": ["scalar_expression", "offset bigint", "default"], "returnsRule": "TypeOf", "returnsArguments": ["scalar_expression"] }],
+    "LEAD": [{ "parameters": ["scalar_expression", "offset bigint", "default"], "returnsRule": "TypeOf", "returnsArguments": ["scalar_expression"] }],
+    "LEAST": [{ "parameters": ["expression1", "expression2"], "variadic": true, "returnsRule": "HighestPrecedenceOfExpressions", "minVersion": 16 }],
+    "LEFT": [{ "parameters": ["character_expression varchar", "integer_expression int"], "returnsRule": "UnicodeWhen", "returnsArguments": ["varchar", "nvarchar", "character_expression"] }],
+    "LEN": [{ "parameters": ["string_expression varchar"], "returnsRule": "LargeWhenMax", "returnsArguments": ["int", "bigint", "string_expression"] }],
     "LOG": [
       { "parameters": ["float_expression float"], "returns": "float" },
       { "parameters": ["float_expression float", "base int"], "returns": "float" }
     ],
     "LOG10": [{ "parameters": ["float_expression float"], "returns": "float" }],
-    "LOWER": [{ "parameters": ["character_expression varchar"], "returns": "varchar" }],
+    "LOWER": [{ "parameters": ["character_expression varchar"], "returnsRule": "UnicodeWhen", "returnsArguments": ["varchar", "nvarchar", "character_expression"] }],
     "LTRIM": [
-      { "parameters": ["character_expression varchar"], "returns": "varchar" },
-      { "parameters": ["character_expression varchar", "characters varchar"], "returns": "varchar", "minVersion": 16 }
+      { "parameters": ["character_expression varchar"], "returnsRule": "UnicodeWhen", "returnsArguments": ["varchar", "nvarchar", "character_expression"] },
+      { "parameters": ["character_expression varchar", "characters varchar"], "returnsRule": "UnicodeWhen", "returnsArguments": ["varchar", "nvarchar", "character_expression"], "minVersion": 16 }
     ],
-    "MAX": [{ "parameters": ["expression"], "returns": "type of expression" }],
-    "MIN": [{ "parameters": ["expression"], "returns": "type of expression" }],
+    "MAX": [{ "parameters": ["expression"], "returnsRule": "TypeOf", "returnsArguments": ["expression"] }],
+    "MIN": [{ "parameters": ["expression"], "returnsRule": "TypeOf", "returnsArguments": ["expression"] }],
     "MONTH": [{ "parameters": ["date datetime"], "returns": "int" }],
     "NCHAR": [{ "parameters": ["integer_expression int"], "returns": "nchar(1)" }],
     "NEWID": [{ "parameters": [], "returns": "uniqueidentifier" }],
     "NTILE": [{ "parameters": ["integer_expression bigint"], "returns": "bigint" }],
-    "NULLIF": [{ "parameters": ["expression", "expression"], "returns": "type of the first expression" }],
+    "NULLIF": [{ "parameters": ["expression", "expression"], "returnsRule": "TypeOfFirst", "returnsArguments": ["expression"] }],
     "OBJECT_DEFINITION": [{ "parameters": ["object_id int"], "returns": "nvarchar(max)" }],
     "OBJECT_ID": [
       { "parameters": ["object_name nvarchar"], "returns": "int" },
@@ -119,29 +119,29 @@
     ],
     "OBJECTPROPERTY": [{ "parameters": ["id int", "property varchar"], "returns": "int" }],
     "PARSENAME": [{ "parameters": ["object_name sysname", "object_piece int"], "returns": "nchar" }],
-    "PATINDEX": [{ "parameters": ["pattern varchar", "expression varchar"], "returns": "int, or bigint when expression is (max)" }],
+    "PATINDEX": [{ "parameters": ["pattern varchar", "expression varchar"], "returnsRule": "LargeWhenMax", "returnsArguments": ["int", "bigint", "expression"] }],
     "PI": [{ "parameters": [], "returns": "float" }],
     "POWER": [{ "parameters": ["float_expression float", "y float"], "returns": "float" }],
     "QUOTENAME": [
       { "parameters": ["character_string sysname"], "returns": "nvarchar(258)" },
       { "parameters": ["character_string sysname", "quote_character char(1)"], "returns": "nvarchar(258)" }
     ],
-    "RADIANS": [{ "parameters": ["numeric_expression"], "returns": "numeric" }],
+    "RADIANS": [{ "parameters": ["numeric_expression"], "returnsRule": "TypeOf", "returnsArguments": ["numeric_expression"] }],
     "RAND": [
       { "parameters": [], "returns": "float" },
       { "parameters": ["seed int"], "returns": "float" }
     ],
-    "REPLACE": [{ "parameters": ["string_expression varchar", "string_pattern varchar", "string_replacement varchar"], "returns": "varchar" }],
-    "REPLICATE": [{ "parameters": ["string_expression varchar", "integer_expression bigint"], "returns": "varchar" }],
-    "REVERSE": [{ "parameters": ["string_expression varchar"], "returns": "varchar" }],
-    "RIGHT": [{ "parameters": ["character_expression varchar", "integer_expression int"], "returns": "varchar" }],
+    "REPLACE": [{ "parameters": ["string_expression varchar", "string_pattern varchar", "string_replacement varchar"], "returnsRule": "UnicodeWhenAny", "returnsArguments": ["varchar", "nvarchar"] }],
+    "REPLICATE": [{ "parameters": ["string_expression varchar", "integer_expression bigint"], "returnsRule": "TypeOf", "returnsArguments": ["string_expression"] }],
+    "REVERSE": [{ "parameters": ["string_expression varchar"], "returnsRule": "UnicodeWhen", "returnsArguments": ["varchar", "nvarchar", "string_expression"] }],
+    "RIGHT": [{ "parameters": ["character_expression varchar", "integer_expression int"], "returnsRule": "UnicodeWhen", "returnsArguments": ["varchar", "nvarchar", "character_expression"] }],
     "ROUND": [
-      { "parameters": ["numeric_expression", "length int"], "returns": "numeric" },
-      { "parameters": ["numeric_expression", "length int", "function int"], "returns": "numeric" }
+      { "parameters": ["numeric_expression", "length int"], "returnsRule": "DependsOn", "returnsArguments": ["numeric_expression"] },
+      { "parameters": ["numeric_expression", "length int", "function int"], "returnsRule": "DependsOn", "returnsArguments": ["numeric_expression"] }
     ],
     "RTRIM": [
-      { "parameters": ["character_expression varchar"], "returns": "varchar" },
-      { "parameters": ["character_expression varchar", "characters varchar"], "returns": "varchar", "minVersion": 16 }
+      { "parameters": ["character_expression varchar"], "returnsRule": "UnicodeWhen", "returnsArguments": ["varchar", "nvarchar", "character_expression"] },
+      { "parameters": ["character_expression varchar", "characters varchar"], "returnsRule": "UnicodeWhen", "returnsArguments": ["varchar", "nvarchar", "character_expression"], "minVersion": 16 }
     ],
     "SCHEMA_ID": [
       { "parameters": [], "returns": "int" },
@@ -153,7 +153,7 @@
     ],
     "SCOPE_IDENTITY": [{ "parameters": [], "returns": "numeric(38, 0)" }],
     "SERVERPROPERTY": [{ "parameters": ["property varchar(128)"], "returns": "sql_variant" }],
-    "SIGN": [{ "parameters": ["numeric_expression"], "returns": "numeric" }],
+    "SIGN": [{ "parameters": ["numeric_expression"], "returnsRule": "TypeOf", "returnsArguments": ["numeric_expression"] }],
     "SIN": [{ "parameters": ["float_expression float"], "returns": "float" }],
     "SOUNDEX": [{ "parameters": ["character_expression varchar"], "returns": "varchar(4)" }],
     "SPACE": [{ "parameters": ["integer_expression int"], "returns": "varchar" }],
@@ -165,15 +165,15 @@
       { "parameters": ["float_expression float", "length int"], "returns": "varchar" },
       { "parameters": ["float_expression float", "length int", "decimal int"], "returns": "varchar" }
     ],
-    "STRING_AGG": [{ "parameters": ["expression", "separator"], "returns": "nvarchar(max)" }],
+    "STRING_AGG": [{ "parameters": ["expression", "separator"], "returnsRule": "DependsOn", "returnsArguments": ["expression"] }],
     "STRING_ESCAPE": [{ "parameters": ["text nvarchar(max)", "type"], "returns": "nvarchar(max)" }],
     "STRING_SPLIT": [
       { "parameters": ["string nvarchar(max)", "separator nvarchar(1)"], "returns": "TABLE" },
       { "parameters": ["string nvarchar(max)", "separator nvarchar(1)", "enable_ordinal int"], "returns": "TABLE", "minVersion": 16 }
     ],
-    "STUFF": [{ "parameters": ["character_expression varchar", "start int", "length int", "replace_with_expression varchar"], "returns": "varchar" }],
-    "SUBSTRING": [{ "parameters": ["expression varchar", "start bigint", "length bigint"], "returns": "varchar" }],
-    "SUM": [{ "parameters": ["expression"], "returns": "numeric" }],
+    "STUFF": [{ "parameters": ["character_expression varchar", "start int", "length int", "replace_with_expression varchar"], "returnsRule": "DependsOn", "returnsArguments": ["character_expression"] }],
+    "SUBSTRING": [{ "parameters": ["expression varchar", "start bigint", "length bigint"], "returnsRule": "DependsOn", "returnsArguments": ["expression"] }],
+    "SUM": [{ "parameters": ["expression"], "returnsRule": "DependsOn", "returnsArguments": ["expression"] }],
     "SWITCHOFFSET": [{ "parameters": ["datetimeoffset_expression datetimeoffset", "timezoneoffset_expression"], "returns": "datetimeoffset" }],
     "SYSDATETIME": [{ "parameters": [], "returns": "datetime2(7)" }],
     "SYSDATETIMEOFFSET": [{ "parameters": [], "returns": "datetimeoffset(7)" }],
@@ -181,8 +181,8 @@
     "TAN": [{ "parameters": ["float_expression float"], "returns": "float" }],
     "TIMEFROMPARTS": [{ "parameters": ["hour int", "minute int", "seconds int", "fractions int", "precision int"], "returns": "time" }],
     "TODATETIMEOFFSET": [{ "parameters": ["datetime_expression datetime2", "timezoneoffset_expression"], "returns": "datetimeoffset" }],
-    "TRANSLATE": [{ "parameters": ["inputString nvarchar", "characters nvarchar", "translations nvarchar"], "returns": "nvarchar" }],
-    "TRIM": [{ "parameters": ["string varchar"], "returns": "varchar" }],
+    "TRANSLATE": [{ "parameters": ["inputString nvarchar", "characters nvarchar", "translations nvarchar"], "returnsRule": "TypeOf", "returnsArguments": ["inputString"] }],
+    "TRIM": [{ "parameters": ["string varchar"], "returnsRule": "UnicodeWhen", "returnsArguments": ["varchar", "nvarchar", "string"] }],
     "TRY_CAST": [{ "parameters": ["expression AS data_type"], "returns": "data_type" }],
     "TRY_CONVERT": [
       { "parameters": ["data_type", "expression"], "returns": "data_type" },
@@ -191,7 +191,7 @@
     "TYPE_ID": [{ "parameters": ["type_name sysname"], "returns": "int" }],
     "TYPE_NAME": [{ "parameters": ["type_id int"], "returns": "sysname" }],
     "UNICODE": [{ "parameters": ["ncharacter_expression nchar"], "returns": "int" }],
-    "UPPER": [{ "parameters": ["character_expression varchar"], "returns": "varchar" }],
+    "UPPER": [{ "parameters": ["character_expression varchar"], "returnsRule": "UnicodeWhen", "returnsArguments": ["varchar", "nvarchar", "character_expression"] }],
     "USER_NAME": [
       { "parameters": [], "returns": "nvarchar(128)" },
       { "parameters": ["id int"], "returns": "nvarchar(128)" }
