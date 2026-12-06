@@ -422,6 +422,7 @@ public partial class QueryDocumentTests
                 new IntelliSenseObject(12, 1, "dbo", "Order Details", IntelliSenseObjectKind.UserTable),
                 new IntelliSenseObject(13, 1, "dbo", "ActiveCustomers", IntelliSenseObjectKind.View),
                 new IntelliSenseObject(14, 1, "dbo", "uspGetOrders", IntelliSenseObjectKind.StoredProcedure),
+                new IntelliSenseObject(15, 1, "dbo", "uspGetBillOfMaterials", IntelliSenseObjectKind.StoredProcedure),
                 new IntelliSenseObject(20, 2, "billing", "Invoices", IntelliSenseObjectKind.UserTable)
             ],
             new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseColumn>>(
@@ -434,6 +435,13 @@ public partial class QueryDocumentTests
                     ]
                 }),
             new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseParameter>>(
-                new Dictionary<int, IReadOnlyList<IntelliSenseParameter>>()),
+                new Dictionary<int, IReadOnlyList<IntelliSenseParameter>>
+                {
+                    [15] =
+                    [
+                        new IntelliSenseParameter(15, 1, "@StartProductID", 56, "int", 4, 10, 0, false),
+                        new IntelliSenseParameter(15, 2, "@CheckDate", 61, "datetime", 8, 23, 3, false)
+                    ]
+                }),
             []);
 }

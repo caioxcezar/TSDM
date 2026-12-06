@@ -1,0 +1,154 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Xunit;
+
+namespace Tsdm.UiTests;
+
+public partial class QueryDocumentTests
+{
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task QE004_06_TypingDateAddParen_ShowsSignatureAndCommaMovesBold(bool dark)
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+            var editor = view.Editor;
+
+            TypeText(window, "SELECT DATEADD(");
+
+            Assert.Equal("SELECT DATEADD(", editor.Text);
+            var popup = editor.ParameterInfoPopup;
+            Assert.True(popup.IsOpen);
+            Assert.Equal("DATEADD(datepart, number int, date datetime) RETURNS datetime", popup.Text);
+            Assert.Equal("datepart", popup.CurrentParameter);
+            Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(popup.Popup.Child!)));
+
+            TypeText(window, "day,");
+
+            Assert.True(popup.IsOpen);
+            Assert.Equal("number int", popup.CurrentParameter);
+            Update(window);
+            Assert.True(popup.Popup.Child!.Bounds.Width > 0);
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_Q34_DIR") is { Length: > 0 } directory)
+            {
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(window);
+                Directory.CreateDirectory(directory);
+                bitmap.Save(Path.Combine(directory, $"Q-34-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+            }
+
+            // A nested call takes over until it is complete; the closing parenthesis closes the tooltip.
+            TypeText(window, " LEN(");
+            Assert.Equal("LEN(string_expression varchar) RETURNS int", popup.Text);
+            TypeText(window, "'a')");
+            Assert.True(popup.IsOpen);
+            Assert.Equal("DATEADD(datepart, number int, date datetime) RETURNS datetime", popup.Text);
+            TypeText(window, ", GETDATE())");
+            Assert.False(popup.IsOpen);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE004_12_TypingExecProcedureSpace_ShowsProcedureParameters()
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            var editor = view.Editor;
+            editor.Text = "EXEC dbo.uspGetBillOfMaterials";
+            editor.CaretOffset = editor.Text.Length;
+            Update(window);
+
+            TypeText(window, " ");
+
+            var popup = editor.ParameterInfoPopup;
+            Assert.True(popup.IsOpen);
+            Assert.Equal("dbo.uspGetBillOfMaterials @StartProductID int, @CheckDate datetime", popup.Text);
+            Assert.Equal("@StartProductID int", popup.CurrentParameter);
+
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+            if (editor.CompletionPopup.IsOpen)
+            {
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                Dispatcher.UIThread.RunJobs();
+            }
+            Assert.False(popup.IsOpen);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE004_ParameterInfoCommand_ShowsCallAtCaret_AndUpDownSwitchOverloads()
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            var editor = view.Editor;
+            editor.Text = "SELECT CHARINDEX('a', 'abc')";
+            editor.CaretOffset = editor.Text.IndexOf("'abc'", StringComparison.Ordinal);
+            Update(window);
+
+            window.KeyPress(Key.Space, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.Space, null);
+            Dispatcher.UIThread.RunJobs();
+
+            var popup = editor.ParameterInfoPopup;
+            Assert.True(popup.IsOpen);
+            Assert.Equal("expressionToSearch", popup.CurrentParameter);
+            Assert.Equal("1 of 2", popup.OverloadText);
+            Assert.Equal("CHARINDEX(expressionToFind, expressionToSearch) RETURNS int", popup.Text);
+
+            window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("2 of 2", popup.OverloadText);
+            Assert.Equal("CHARINDEX(expressionToFind, expressionToSearch, start_location bigint) RETURNS int", popup.Text);
+            Assert.Equal(editor.Text.IndexOf("'abc'", StringComparison.Ordinal), editor.CaretOffset);
+
+            // Moving the caret out of the call closes it.
+            editor.CaretOffset = 3;
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(popup.IsOpen);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE004_08_ParameterInfoOffOrIntelliSenseOff_DoesNotOpenAutomatically()
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            var editor = view.Editor;
+            editor.ApplyOptions(editor.EditorOptions with { ParameterInformation = false });
+            editor.Text = "SELECT DATEADD";
+            editor.CaretOffset = editor.Text.Length;
+            Update(window);
+
+            TypeText(window, "(");
+            Assert.False(editor.ParameterInfoPopup.IsOpen);
+            // The command still works with the automatic option off.
+            window.Commands["ParameterInfo"].Execute(null);
+            Assert.True(editor.ParameterInfoPopup.IsOpen);
+
+            editor.ApplyOptions(editor.EditorOptions with { ParameterInformation = true });
+            window.Commands["IntelliSenseEnabled"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(editor.ParameterInfoPopup.IsOpen);
+            Assert.False(window.Commands["ParameterInfo"].CanExecute(null));
+            TypeText(window, "day,");
+            Assert.False(editor.ParameterInfoPopup.IsOpen);
+        }
+        finally { window.Close(); }
+    }
+}
