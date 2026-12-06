@@ -194,6 +194,16 @@
     <Setter Property="LinkForeground" Value="{DynamicResource LinkCellBrush}" />
   </Style>
 
+  <Style Selector="Border.clientStatisticsCell">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,1,1" />
+    <Setter Property="Padding" Value="8,2" />
+  </Style>
+  <Style Selector="Border.clientStatisticsCell.clientStatisticsHeader">
+    <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
+  </Style>
+
   <Style Selector=":is(Control).sqlEditor, :is(Control).resultsGrid, :is(Control).resultsText, :is(Control).messagesText, :is(Control).valueViewer, :is(Control).settingsJsonEditor">
     <Setter Property="FlowDirection" Value="LeftToRight" />
   </Style>

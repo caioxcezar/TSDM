@@ -72,6 +72,11 @@ public interface IQuerySession : IAsyncDisposable
     Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Runs the script and, if supported, collects one client statistics snapshot.</summary>
+    Task<BatchResult> ExecuteWithStatisticsAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
+        int firstLine = 1, CancellationToken cancellationToken = default) =>
+        BatchScriptRunner.RunAsync(this, batches, receive, firstLine, cancellationToken);
+
     /// <summary>Checks each batch's syntax on this session. Only diagnostics are published.</summary>
     Task<BatchResult> ParseAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
         int firstLine = 1, CancellationToken cancellationToken = default) =>
@@ -342,6 +347,47 @@ public sealed class QuerySession : IQuerySession
     private Task<BatchResult> ExecuteCoreAsync(string sql, Action<BatchEvent> receive,
         CancellationToken cancellationToken) =>
         SqlBatchExecutor.ExecuteAsync(_connection, sql, receive, cancellationToken, CommandTimeoutSeconds);
+
+    public Task<BatchResult> ExecuteWithStatisticsAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
+        int firstLine = 1, CancellationToken cancellationToken = default) =>
+        RunExclusiveAsync(async () =>
+        {
+            var wasEnabled = _connection.StatisticsEnabled;
+            _connection.StatisticsEnabled = true;
+            try
+            {
+                _connection.ResetStatistics();
+                var result = await BatchScriptRunner.RunAsync(ExecuteCoreAsync, batches, receive, firstLine,
+                    repeatBatches: true, cancellationToken).ConfigureAwait(false);
+                if (batches.Count == 0 || cancellationToken.IsCancellationRequested)
+                    return result;
+
+                var counters = _connection.RetrieveStatistics();
+                long Read(string name) => counters[name] is long value ? value : 0;
+                return result with
+                {
+                    Statistics = new ClientStatistics
+                    {
+                        IduStatements = Read("IduCount"),
+                        IduRows = Read("IduRows"),
+                        SelectStatements = Read("SelectCount"),
+                        SelectRows = Read("SelectRows"),
+                        Transactions = Read("Transactions"),
+                        RoundTrips = Read("ServerRoundtrips"),
+                        PacketsSent = Read("BuffersSent"),
+                        PacketsReceived = Read("BuffersReceived"),
+                        BytesSent = Read("BytesSent"),
+                        BytesReceived = Read("BytesReceived"),
+                        ExecutionMilliseconds = Read("ExecutionTime"),
+                        ServerWaitMilliseconds = Read("NetworkServerTime")
+                    }
+                };
+            }
+            finally
+            {
+                _connection.StatisticsEnabled = wasEnabled;
+            }
+        }, cancellationToken);
 
     public Task<BatchResult> ParseAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
         int firstLine = 1, CancellationToken cancellationToken = default)

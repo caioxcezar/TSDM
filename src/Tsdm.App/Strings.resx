@@ -1550,6 +1550,106 @@
     <value>Reset Client Statistics</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="ClientStatisticsTab" xml:space="preserve">
+    <value>Client Statistics</value>
+    <comment>Query results tab showing client statistics trials.</comment>
+  </data>
+  <data name="StatisticsTrial" xml:space="preserve">
+    <value>Trial {0}</value>
+    <comment>Client Statistics column header. {0} is the run number.</comment>
+  </data>
+  <data name="StatisticsAverage" xml:space="preserve">
+    <value>Average</value>
+    <comment>Client Statistics column header for the mean of visible trials.</comment>
+  </data>
+  <data name="StatisticsQueryProfile" xml:space="preserve">
+    <value>Query Profile Statistics</value>
+    <comment>Client Statistics section for query and transaction counters.</comment>
+  </data>
+  <data name="StatisticsNetwork" xml:space="preserve">
+    <value>Network Statistics</value>
+    <comment>Client Statistics section for network counters.</comment>
+  </data>
+  <data name="StatisticsTime" xml:space="preserve">
+    <value>Time Statistics</value>
+    <comment>Client Statistics section for driver timing counters.</comment>
+  </data>
+  <data name="StatisticsIduStatements" xml:space="preserve">
+    <value>Number of INSERT, DELETE and UPDATE statements</value>
+    <comment>Client Statistics row label. Keep SQL keywords in English.</comment>
+  </data>
+  <data name="StatisticsIduRows" xml:space="preserve">
+    <value>Rows affected by INSERT, DELETE, or UPDATE statements</value>
+    <comment>Client Statistics row label. Keep SQL keywords in English.</comment>
+  </data>
+  <data name="StatisticsSelectStatements" xml:space="preserve">
+    <value>Number of SELECT statements</value>
+    <comment>Client Statistics row label. Keep the SQL keyword in English.</comment>
+  </data>
+  <data name="StatisticsSelectRows" xml:space="preserve">
+    <value>Rows returned by SELECT statements</value>
+    <comment>Client Statistics row label. Keep the SQL keyword in English.</comment>
+  </data>
+  <data name="StatisticsTransactions" xml:space="preserve">
+    <value>Number of transactions</value>
+    <comment>Client Statistics row label for user transactions.</comment>
+  </data>
+  <data name="StatisticsRoundTrips" xml:space="preserve">
+    <value>Number of server roundtrips</value>
+    <comment>Client Statistics row label for trips to the server and back.</comment>
+  </data>
+  <data name="StatisticsPacketsSent" xml:space="preserve">
+    <value>TDS packets sent from client</value>
+    <comment>Client Statistics row label for outgoing protocol packets.</comment>
+  </data>
+  <data name="StatisticsPacketsReceived" xml:space="preserve">
+    <value>TDS packets received from server</value>
+    <comment>Client Statistics row label for incoming protocol packets.</comment>
+  </data>
+  <data name="StatisticsBytesSent" xml:space="preserve">
+    <value>Bytes sent from client</value>
+    <comment>Client Statistics row label for outgoing bytes.</comment>
+  </data>
+  <data name="StatisticsBytesReceived" xml:space="preserve">
+    <value>Bytes received from server</value>
+    <comment>Client Statistics row label for incoming bytes.</comment>
+  </data>
+  <data name="StatisticsClientTime" xml:space="preserve">
+    <value>Client processing time</value>
+    <comment>Client Statistics row label for time spent in the driver outside server waits.</comment>
+  </data>
+  <data name="StatisticsExecutionTime" xml:space="preserve">
+    <value>Total execution time</value>
+    <comment>Client Statistics row label for the driver's total processing and wait time.</comment>
+  </data>
+  <data name="StatisticsServerWait" xml:space="preserve">
+    <value>Wait time on server replies</value>
+    <comment>Client Statistics row label for time waiting for server replies.</comment>
+  </data>
+  <data name="StatisticsMilliseconds" xml:space="preserve">
+    <value>{0} ms</value>
+    <comment>Client Statistics time value. {0} is a formatted number of milliseconds.</comment>
+  </data>
+  <data name="StatisticsIncrease" xml:space="preserve">
+    <value>{0} ↑</value>
+    <comment>Measured value {0} with an indicator that it increased from the preceding trial.</comment>
+  </data>
+  <data name="StatisticsDecrease" xml:space="preserve">
+    <value>{0} ↓</value>
+    <comment>Measured value {0} with an indicator that it decreased from the preceding trial.</comment>
+  </data>
+  <data name="StatisticsIncreaseAccessible" xml:space="preserve">
+    <value>{0}, increased from the previous trial</value>
+    <comment>Screen-reader text for an increase. {0} is the measured value.</comment>
+  </data>
+  <data name="StatisticsDecreaseAccessible" xml:space="preserve">
+    <value>{0}, decreased from the previous trial</value>
+    <comment>Screen-reader text for a decrease. {0} is the measured value.</comment>
+  </data>
+  <data name="StatisticsCellAccessible" xml:space="preserve">
+    <value>{0}, {1}, {2}</value>
+    <comment>Screen-reader name for a cell. {0} is the metric, {1} the column (trial or average), {2} the value and any trend.</comment>
+  </data>
   <data name="SqlCmdMode" xml:space="preserve">
     <value>SQLCMD Mode</value>
     <comment>Main menu label.</comment>

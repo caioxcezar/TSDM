@@ -550,6 +550,7 @@ public partial class QueryDocumentTests
         public int? TdsProtocolVersion { get; init; }
         public Func<Action<BatchEvent>, Task>? OnExecute { get; set; }
         public Func<Action<BatchEvent>, CancellationToken, Task<BatchResult>>? RunBatch { get; init; }
+        public Func<ClientStatistics>? CaptureStatistics { get; init; }
         public Func<IReadOnlyList<ScriptBatch>, Action<BatchEvent>, int, CancellationToken, Task<BatchResult>>? RunParse { get; init; }
         public string? LastSql { get; private set; }
         public List<string> Sent { get; } = [];
@@ -641,6 +642,13 @@ public partial class QueryDocumentTests
         public Task<BatchResult> ParseAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
             int firstLine = 1, CancellationToken cancellationToken = default) =>
             RunParse!(batches, receive, firstLine, cancellationToken);
+
+        public async Task<BatchResult> ExecuteWithStatisticsAsync(IReadOnlyList<ScriptBatch> batches,
+            Action<BatchEvent> receive, int firstLine = 1, CancellationToken cancellationToken = default)
+        {
+            var result = await BatchScriptRunner.RunAsync(this, batches, receive, firstLine, cancellationToken);
+            return result with { Statistics = CaptureStatistics?.Invoke() };
+        }
 
         public Task<int?> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default)
         {

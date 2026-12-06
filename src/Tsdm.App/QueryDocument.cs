@@ -108,6 +108,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     // P-23 owns SQLCMD behavior; this editor only tracks the mode so IntelliSense can respect it (QE-004 §7).
     private bool _sqlCmdMode =
         settings?.Get(SettingsStore.QueryOpenSqlCmdMode) ?? SettingsStore.QueryOpenSqlCmdMode.DefaultValue;
+    private bool _includeClientStatistics = settings?.Get(SettingsStore.QueryIncludeClientStatistics)
+        ?? SettingsStore.QueryIncludeClientStatistics.DefaultValue;
+    private readonly ClientStatisticsHistory _clientStatistics = new();
     internal bool IsSaving { get; private set; }
 
     internal static readonly AttachedProperty<QueryDocument?> StateProperty =
@@ -194,6 +197,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         "IntelliSenseEnabled" => _intelliSenseEnabled,
         "SqlCmdMode" => _sqlCmdMode,
+        "ClientStatistics" => _includeClientStatistics,
         "WordWrap" => ActiveEditor.WordWrap,
         _ => false
     };
@@ -343,6 +347,17 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         commands.Register("RefreshCache", RefreshLocalCache, () => IsIntelliSenseActive && _metadataCache != null);
         commands.Register("IntelliSenseEnabled", () => IsIntelliSenseEnabled = !IsIntelliSenseEnabled, () => !IsClosed);
         commands.Register("SqlCmdMode", () => IsSqlCmdMode = !IsSqlCmdMode, () => !IsExecuting && !_preparing && !IsClosed);
+        commands.Register("ClientStatistics", () =>
+        {
+            _includeClientStatistics = !_includeClientStatistics;
+            ToggleStateChanged?.Invoke(this, EventArgs.Empty);
+        }, () => !IsExecuting && !_preparing && !IsClosed);
+        commands.Register("ResetClientStatistics", () =>
+        {
+            _clientStatistics.Reset();
+            _pane.ShowClientStatistics(_clientStatistics.Trials);
+            _refreshCommands();
+        }, () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("QueryOptions", async () => await ShowQueryOptionsAsync(),
             () => !IsExecuting && !_preparing && !IsClosed);
         foreach (var slot in QueryShortcutCatalog.Slots)
@@ -1296,9 +1311,12 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             }
             current.CommandTimeoutSeconds = _queryOptions.ExecutionTimeoutSeconds;
             var batches = BatchSplitter.Split(sql, _queryOptions.BatchSeparator);
-            result = parseOnly
-                ? await current.ParseAsync(batches, PostEvent, firstLine, cancellationToken)
-                : await BatchScriptRunner.RunAsync(current, batches, PostEvent, firstLine, cancellationToken);
+            if (parseOnly)
+                result = await current.ParseAsync(batches, PostEvent, firstLine, cancellationToken);
+            else if (_includeClientStatistics)
+                result = await current.ExecuteWithStatisticsAsync(batches, PostEvent, firstLine, cancellationToken);
+            else
+                result = await BatchScriptRunner.RunAsync(current, batches, PostEvent, firstLine, cancellationToken);
 
             void PostEvent(BatchEvent item) =>
                 Dispatcher.UIThread.Post(() => Receive(run, item, cancellationToken));
@@ -1735,6 +1753,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 state = ResultRunState.Canceled;
             else if (result.Outcome == BatchOutcome.Succeeded && !_runErrors)
                 state = ResultRunState.Succeeded;
+        }
+        if (!_userCancellationRequested && !parseOnly && result.Statistics is { } statistics)
+        {
+            _clientStatistics.Record(statistics);
+            _pane.ShowClientStatistics(_clientStatistics.Trials);
         }
         _pane.ShowTabs(ResultTabs.For(_runDestination, state, _resultSets));
         var completionStatusKey = state switch
