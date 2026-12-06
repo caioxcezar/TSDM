@@ -129,6 +129,12 @@ internal sealed class SqlEditor : TextEditor
         AddHandler(KeyDownEvent, HandleEditorKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, HandleEditorKeyUp, RoutingStrategies.Tunnel);
         AddHandler(PointerWheelChangedEvent, HandlePointerWheelChanged, RoutingStrategies.Tunnel);
+        DragDrop.SetAllowDrop(this, true);
+        DragDrop.SetAllowDrop(TextArea.TextView, true);
+        TextArea.TextView.AddHandler(DragDrop.DragOverEvent, OnObjectExplorerDragOver, RoutingStrategies.Bubble);
+        TextArea.TextView.AddHandler(DragDrop.DropEvent, OnObjectExplorerDrop, RoutingStrategies.Bubble);
+        AddHandler(DragDrop.DragOverEvent, OnObjectExplorerDragOver, RoutingStrategies.Bubble);
+        AddHandler(DragDrop.DropEvent, OnObjectExplorerDrop, RoutingStrategies.Bubble);
         RemoveConflictingKeyBindings();
         EditorRectangularSelection.InstallClipboardHandlers(this);
         IncrementalSearch = new EditorIncrementalSearch(this);
@@ -1783,6 +1789,106 @@ internal sealed class SqlEditor : TextEditor
             return;
         _typingGroupOpen = false;
         Document?.UndoStack.EndUndoGroup();
+    }
+
+    private void OnObjectExplorerDragOver(object? sender, DragEventArgs e)
+    {
+        if (!ObjectExplorerDragDrop.CanAcceptDrop(e.DataTransfer))
+            return;
+
+        if (IsReadOnly || Document == null)
+        {
+            e.DragEffects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        var dropOffset = GetDropOffset(e.GetPosition(TextArea.TextView));
+        TextArea.ClearSelection();
+        TextArea.Caret.Offset = dropOffset;
+        e.DragEffects = DragDropEffects.Copy;
+        e.Handled = true;
+    }
+
+    private void OnObjectExplorerDrop(object? sender, DragEventArgs e)
+    {
+        if (!ObjectExplorerDragDrop.CanAcceptDrop(e.DataTransfer))
+            return;
+
+        if (IsReadOnly || Document == null)
+        {
+            e.DragEffects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        e.DragEffects = DragDropEffects.Copy;
+        e.Handled = true;
+
+        var targetDocument = Document;
+        var dropOffset = GetDropOffset(e.GetPosition(TextArea.TextView));
+        if (ObjectExplorerDragDrop.TryGetImmediateDropText(e.DataTransfer, out var text))
+        {
+            InsertDroppedObjectName(targetDocument, dropOffset, text);
+            return;
+        }
+
+        if (ObjectExplorerDragDrop.TryBeginDeferredDropAsync(e.DataTransfer) is { } deferredTask)
+        {
+            // Track the drop point through edits made while the column lookup is pending.
+            var dropAnchor = targetDocument.CreateAnchor(Math.Clamp(dropOffset, 0, targetDocument.TextLength));
+            dropAnchor.SurviveDeletion = true;
+            _ = InsertDeferredDroppedObjectNameAsync(deferredTask, targetDocument, dropAnchor);
+        }
+    }
+
+    private async Task InsertDeferredDroppedObjectNameAsync(
+        Task<string?> deferredTask,
+        TextDocument targetDocument,
+        TextAnchor dropAnchor)
+    {
+        try
+        {
+            var text = await deferredTask.ConfigureAwait(true);
+            if (string.IsNullOrEmpty(text) || IsReadOnly || !ReferenceEquals(Document, targetDocument))
+                return;
+
+            InsertDroppedObjectName(targetDocument, dropAnchor.Offset, text);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception)
+        {
+            // Ignore failed lazy column fetch on drop so an unhandled async void / fire-and-forget exception never crashes the UI.
+        }
+    }
+
+    private void InsertDroppedObjectName(TextDocument document, int offset, string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+
+        EndTyping();
+        var clampedOffset = Math.Clamp(offset, 0, document.TextLength);
+        document.Replace(clampedOffset, 0, text);
+        TextArea.ClearSelection();
+        TextArea.Caret.Offset = clampedOffset + text.Length;
+        TextArea.Caret.BringCaretToView();
+        TextArea.Focus();
+    }
+
+    private int GetDropOffset(Point textViewPoint)
+    {
+        if (Document == null)
+            return 0;
+
+        var textView = TextArea.TextView;
+        textView.EnsureVisualLines();
+        if (textView.GetPosition(textViewPoint + textView.ScrollOffset) is { } position)
+            return Document.GetOffset(position.Location);
+
+        return textViewPoint.Y < 0 ? 0 : Document.TextLength;
     }
 
     private sealed class SqlSmartIndentationStrategy(SqlEditor editor) : IIndentationStrategy

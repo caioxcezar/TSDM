@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
@@ -40,6 +41,12 @@ internal sealed class ObjectExplorerView : DockPanel
     private readonly Border _minimumVersionBanner;
     private readonly MenuFlyout _nodeContextMenu;
     private bool _syncingSelection;
+    private const double DragThreshold = 6;
+    private Point? _dragStart;
+    private PointerPressedEventArgs? _dragPressedArgs;
+    private ObjectExplorerNode? _dragCandidate;
+
+    internal Func<PointerEventArgs, IDataTransfer, DragDropEffects, Task<DragDropEffects>>? DragDropLauncher { get; set; }
 
     internal MenuFlyout NodeContextMenu => _nodeContextMenu;
 
@@ -211,6 +218,11 @@ internal sealed class ObjectExplorerView : DockPanel
             ShowContextMenuForNode(node, item);
             args.Handled = true;
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+
+        Tree.AddHandler(PointerPressedEvent, OnTreePointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerMovedEvent, OnTreePointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerReleasedEvent, (_, _) => ClearDragCandidate(), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerCaptureLostEvent, (_, _) => ClearDragCandidate(), Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
         Tree.KeyDown += (_, args) =>
         {
@@ -680,5 +692,60 @@ internal sealed class ObjectExplorerView : DockPanel
         mark.Bind(Shape.StrokeProperty, new DynamicResourceExtension("WarningBannerIconBrush"));
 
         return new Canvas { Width = 16, Height = 16, Children = { triangle, mark } };
+    }
+
+    private void OnTreePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        ClearDragCandidate();
+        if (e.ClickCount != 1 || !e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed)
+            return;
+        if (e.Source is not Visual source || source.FindAncestorOfType<ToggleButton>(includeSelf: true) != null)
+            return;
+        if (source.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext is not ObjectExplorerNode node ||
+            !ObjectExplorerCommands.CanDragNode(node))
+            return;
+
+        _dragStart = e.GetPosition(Tree);
+        _dragPressedArgs = e;
+        _dragCandidate = node;
+    }
+
+    private async void OnTreePointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_dragStart is not { } start || _dragPressedArgs is not { } pressed || _dragCandidate is not { } node)
+            return;
+        if (!e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed)
+        {
+            ClearDragCandidate();
+            return;
+        }
+
+        var current = e.GetPosition(Tree);
+        if (double.Hypot(current.X - start.X, current.Y - start.Y) < DragThreshold)
+            return;
+
+        ClearDragCandidate();
+        var data = ObjectExplorerDragDrop.CreateDataTransfer(node, _settings, out var deferredToken);
+        if (data == null)
+            return;
+
+        try
+        {
+            if (DragDropLauncher != null)
+                await DragDropLauncher(pressed, data, DragDropEffects.Copy);
+            else
+                await DragDrop.DoDragDropAsync(pressed, data, DragDropEffects.Copy);
+        }
+        finally
+        {
+            ObjectExplorerDragDrop.ReleaseDeferredToken(deferredToken);
+        }
+    }
+
+    private void ClearDragCandidate()
+    {
+        _dragStart = null;
+        _dragPressedArgs = null;
+        _dragCandidate = null;
     }
 }
