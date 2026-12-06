@@ -192,6 +192,7 @@ public class TablePropertiesIntegrationTests
     {
         try
         {
+            SqlPools.ClearBeforeRollbackImmediate();
             await admin.ExecuteAsync($"""
                 IF DB_ID(N'{dbName}') IS NOT NULL
                 BEGIN

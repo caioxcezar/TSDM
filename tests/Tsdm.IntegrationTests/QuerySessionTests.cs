@@ -393,6 +393,7 @@ public class QuerySessionTests
         }
         finally
         {
+            SqlPools.ClearBeforeRollbackImmediate();
             await admin.ExecuteAsync($"""
                 IF EXISTS (SELECT 1 FROM sys.server_principals WHERE name = '{loginName}')
                     DROP LOGIN [{loginName}];
