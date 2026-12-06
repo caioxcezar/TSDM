@@ -1614,6 +1614,9 @@ internal sealed class SqlEditor : TextEditor
             DismissQuickInfo();
             if (escape)
             {
+                // One Esc closes both tooltips, as it does with an open completion list (QE-004 §7).
+                if (_parameterInfoPopup.IsOpen && e.KeyModifiers == KeyModifiers.None)
+                    DismissParameterInfo();
                 e.Handled = true;
                 return;
             }

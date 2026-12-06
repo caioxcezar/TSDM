@@ -49,7 +49,7 @@ public partial class QueryDocumentTests
 
             // A nested call takes over until it is complete; the closing parenthesis closes the tooltip.
             TypeText(window, " LEN(");
-            Assert.Equal("LEN(string_expression varchar) RETURNS int", popup.Text);
+            Assert.Equal("LEN(string_expression varchar) RETURNS int, or bigint when string_expression is (max)", popup.Text);
             TypeText(window, "'a')");
             Assert.True(popup.IsOpen);
             Assert.Equal("DATEADD(datepart, number int, date datetime) RETURNS datetime", popup.Text);
@@ -196,6 +196,37 @@ public partial class QueryDocumentTests
             Dispatcher.UIThread.RunJobs();
 
             Assert.False(editor.CompletionPopup.IsOpen);
+            Assert.False(editor.ParameterInfoPopup.IsOpen);
+            Assert.Equal(text, editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Escape_WithQuickInfoOpen_ClosesBothQuickInfoAndParameterInfo()
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            var editor = view.Editor;
+            editor.Text = "EXEC dbo.uspGetBillOfMaterials 1";
+            editor.CaretOffset = editor.Text.Length;
+            Update(window);
+            window.Commands["ParameterInfo"].Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(editor.ParameterInfoPopup.IsOpen);
+
+            HoverOffset(window, editor, editor.Text.IndexOf("uspGet", StringComparison.Ordinal) + 2);
+            editor.OnQuickInfoHoverElapsed();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(editor.QuickInfoPopup.IsOpen);
+            Assert.False(editor.CompletionPopup.IsOpen);
+            var text = editor.Text;
+
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(editor.QuickInfoPopup.IsOpen);
             Assert.False(editor.ParameterInfoPopup.IsOpen);
             Assert.Equal(text, editor.Text);
         }
