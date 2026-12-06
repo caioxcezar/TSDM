@@ -294,8 +294,10 @@ public partial class QueryDocumentTests
         finally { window.Close(); }
     }
 
-    [AvaloniaFact]
-    public async Task QE003_SessionClosedByDatabaseRefresh_ReconnectRestoresLastObservedDatabase()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task QE003_SessionClosedByDatabaseRefresh_ReconnectRestoresLastObservedDatabase(bool separatorOnlyRunFirst)
     {
         using var paths = new TemporaryMessageSettings();
         var sibling = new FakeQuerySession { Spid = 58, Database = "master" };
@@ -346,10 +348,24 @@ public partial class QueryDocumentTests
             await refresh.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Assert.Same(session, query.Session);
 
-            view.Editor.Text = "SELECT DB_NAME();";
-            await query.ExecuteAsync();
-            Update(window);
-            Assert.True(query.HasLostConnection);
+            if (separatorOnlyRunFirst)
+            {
+                // A run with no batches sends nothing, but it still finds the connection closed.
+                view.Editor.Text = "GO";
+                await query.ExecuteAsync();
+                Update(window);
+                Assert.Equal(1, runs);
+                Assert.True(query.HasLostConnection);
+                Assert.Null(query.Session);
+                view.Editor.Text = "SELECT DB_NAME();";
+            }
+            else
+            {
+                view.Editor.Text = "SELECT DB_NAME();";
+                await query.ExecuteAsync();
+                Update(window);
+                Assert.True(query.HasLostConnection);
+            }
 
             await query.ExecuteAsync();
             Update(window);

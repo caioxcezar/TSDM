@@ -131,7 +131,9 @@ success, runs † (session state such as temp tables is gone; a message line
   a connection that is still open does not fail the reconnect; the run retries it and reports
   the error in Messages.
 - A run that finds its session's connection closed treats the session as lost, so the next
-  Execute reconnects instead of reusing it.
+  Execute reconnects instead of reusing it. This includes a run that sends nothing, such as a
+  script of only batch separators, after a failed Available Databases refresh closed the
+  connection; the reconnect still restores the last observed database.
 - With Results to File, the Save Results chooser (Execute flow 2) opens before the silent
   reconnect. Canceling it runs nothing and leaves the editor disconnected, with the status bar
   and previous results unchanged (RS-003 §7); the next Execute tries again. The chosen file is

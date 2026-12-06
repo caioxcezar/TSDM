@@ -1671,7 +1671,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _gate.Cancel();
         _execution = null;
         execution.Dispose();
-        if (!result.CanReuseConnection && Session is { } disconnected)
+        // A run that finds its connection closed loses the session even when it sent nothing, for
+        // example a run with no batches after a failed Available Databases refresh (QE-003 §7).
+        if (Session is { } disconnected && (!result.CanReuseConnection || !disconnected.IsOpen))
         {
             // The result carries the database state even when Cancel discarded the run's queued
             // events, so a canceled run that loses its session never resumes in a stale database.
