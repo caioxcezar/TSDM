@@ -696,6 +696,7 @@ public static partial class SqlCompletionEngine
     private static bool IsTableSourceComma(List<LexToken> tokens, int comma)
     {
         var depth = 0;
+        var caseDepth = 0;
         for (var k = comma - 1; k >= 0; k--)
         {
             var token = tokens[k];
@@ -711,6 +712,26 @@ public static partial class SqlCompletionEngine
                 return false;
             else if (depth == 0 && token.Kind == LexTokenKind.Word)
             {
+                if (IsWord(token, "END"))
+                {
+                    if (k + 1 < tokens.Count && (IsWord(tokens[k + 1], "TRY") || IsWord(tokens[k + 1], "CATCH")))
+                        return false;
+                    caseDepth++;
+                    continue;
+                }
+                if (IsWord(token, "CASE"))
+                {
+                    if (caseDepth == 0)
+                        return false;
+                    caseDepth--;
+                    continue;
+                }
+                if (caseDepth > 0)
+                {
+                    if (IsWord(token, "BEGIN"))
+                        return false;
+                    continue;
+                }
                 if (TableValuedCallIntroducers.Contains(token.UnquotedText))
                     return true;
                 if (IsWord(token, "WITH") && k + 1 < tokens.Count && tokens[k + 1].Kind == LexTokenKind.OpenParen)

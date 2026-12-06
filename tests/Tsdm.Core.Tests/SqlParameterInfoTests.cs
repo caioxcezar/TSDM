@@ -368,6 +368,8 @@ public class SqlParameterInfoTests
     [InlineData("SELECT * FROM dbo.T WITH (NOLOCK), LEN (")]
     [InlineData("SELECT * FROM dbo.T FOR SYSTEM_TIME ALL, LEN (")]
     [InlineData("SELECT * FROM dbo.A JOIN dbo.B ON dbo.A.Id = dbo.B.Id, LEN (")]
+    [InlineData("SELECT * FROM dbo.A a JOIN dbo.B b ON CASE WHEN a.id = b.id THEN 1 ELSE 0 END = 1, LEN (")]
+    [InlineData("SELECT * FROM dbo.A a JOIN dbo.B b ON CASE WHEN a.id = b.id THEN CASE WHEN a.x = 1 THEN 1 ELSE 0 END ELSE 0 END = 1, LEN (")]
     [InlineData("SELECT * FROM dbo.T, dbo.fnTotal(")]
     [InlineData("UPDATE dbo.T SET a = 1 FROM dbo.T, LEN (")]
     public void FromClauseComma_TableHintOrScalarFunction_ShowsNothing(string sql) => Assert.Null(At(sql));
@@ -376,13 +378,17 @@ public class SqlParameterInfoTests
     [InlineData("SELECT * FROM dbo.T, STRING_SPLIT(", "STRING_SPLIT")]
     [InlineData("SELECT * FROM dbo.T WITH (NOLOCK), STRING_SPLIT(", "STRING_SPLIT")]
     [InlineData("SELECT * FROM dbo.T, dbo.fnOrders(", "dbo.fnOrders")]
+    [InlineData("SELECT * FROM dbo.A a JOIN dbo.B b ON CASE WHEN a.id = b.id THEN 1 ELSE 0 END = 1, STRING_SPLIT(", "STRING_SPLIT")]
+    [InlineData("SELECT * FROM dbo.A a JOIN dbo.B b ON CASE WHEN a.id = b.id THEN 1 ELSE 0 END = 1, dbo.fnOrders(", "dbo.fnOrders")]
     public void FromClauseComma_TableValuedFunction_ShowsItsSignature(string sql, string name) =>
         Assert.Equal(name, At(sql)!.Signatures[0].Name);
 
     [Theory]
     [InlineData("SELECT a, LEN(", "LEN")]
+    [InlineData("SELECT CASE WHEN a = 1 THEN 1 ELSE 0 END, LEN(", "LEN")]
     [InlineData("SELECT * FROM dbo.T WHERE x IN (1, LEN(", "LEN")]
     [InlineData("SELECT * FROM dbo.T GROUP BY a, LEN(", "LEN")]
+    [InlineData("SELECT * FROM dbo.T GROUP BY CASE WHEN a = 1 THEN 1 ELSE 0 END, LEN(", "LEN")]
     [InlineData("SELECT * FROM dbo.T ORDER BY a, LEN(", "LEN")]
     [InlineData("UPDATE dbo.T SET a = 1, b = LEN(", "LEN")]
     [InlineData("SELECT * FROM dbo.A JOIN dbo.B ON a.x = COALESCE(1, LEN(", "LEN")]
