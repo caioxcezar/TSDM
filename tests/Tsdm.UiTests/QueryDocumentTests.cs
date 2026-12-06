@@ -564,19 +564,61 @@ public partial class QueryDocumentTests
 
         public FakeQuerySession? Sibling { get; set; }
 
-        public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IQuerySession>(Sibling ?? new FakeQuerySession { Spid = Spid + 1, Database = Database });
+        public Exception? SiblingError { get; set; }
+        public List<string> DatabaseChanges { get; } = [];
+
+        public Exception? ChangeDatabaseError { get; set; }
+        public bool? SiblingOpenedWithInteractionSuppressed { get; private set; }
+
+        public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default)
+        {
+            SiblingOpenedWithInteractionSuppressed = EntraSignIn.IsInteractionSuppressed;
+            return SiblingError is { } error
+                ? Task.FromException<IQuerySession>(error)
+                : Task.FromResult<IQuerySession>(Sibling ?? new FakeQuerySession { Spid = Spid + 1, Database = Database });
+        }
 
         public IIntelliSenseMetadataSource? CreateMetadataSource() => MetadataSource;
 
         public Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken = default)
         {
+            if (ChangeDatabaseError is { } error)
+                return Task.FromException(error);
+            DatabaseChanges.Add(database);
             Database = database;
             return Task.CompletedTask;
         }
 
+        public bool IsOpen { get; set; } = true;
+
+        /// <summary>Replaces the Available Databases fetch; may close the session or throw.</summary>
+        public Func<FakeQuerySession, IReadOnlyList<string>>? OnListDatabases { get; init; }
+
+        public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return Task.FromResult(OnListDatabases?.Invoke(this) ?? [Database]);
+            }
+            catch (Exception error)
+            {
+                return Task.FromException<IReadOnlyList<string>>(error);
+            }
+        }
+
+        /// <summary>Runs before an options batch is recorded; may close the session or throw.</summary>
+        public Action<FakeQuerySession, string>? OnApplyOptions { get; set; }
+
         public Task ApplyOptionsAsync(string sql, CancellationToken cancellationToken = default)
         {
+            try
+            {
+                OnApplyOptions?.Invoke(this, sql);
+            }
+            catch (Exception error)
+            {
+                return Task.FromException(error);
+            }
             if (!string.IsNullOrWhiteSpace(sql))
                 AppliedOptionsSql.Add(sql);
             return Task.CompletedTask;

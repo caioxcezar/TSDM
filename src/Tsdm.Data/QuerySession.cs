@@ -31,6 +31,9 @@ public interface IQuerySession : IAsyncDisposable
     ConnectionProfile? Profile => null;
     /// <summary>Optional custom status bar color (<c>#RRGGBB</c>) attached to this connection (QE-007 §7).</summary>
     string? CustomColor => Profile?.CustomColor;
+    /// <summary>Whether the underlying connection is still open. False once the transport is lost
+    /// or the session is disposed (QE-003 §7 Connection loss during execution).</summary>
+    bool IsOpen => true;
 
     /// <summary>Opens another session with the same connection parameters and current database.</summary>
     Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default);
@@ -136,6 +139,7 @@ public sealed class QuerySession : IQuerySession
     public string Login { get; }
     public int Spid { get; }
     public string Database => _connection.Database;
+    public bool IsOpen => _connection.State == ConnectionState.Open;
     public int? EngineMajorVersion { get; }
     public string EngineVersion { get; }
     public string? EngineProductLevel { get; }

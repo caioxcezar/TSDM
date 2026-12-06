@@ -118,6 +118,59 @@ Error in Messages (`A transport-level error has occurred…` from the driver), s
 success, runs † (session state such as temp tables is gone; a message line
 `Connection was re-established.` † notes this).
 
+- This applies whenever a run leaves the session unusable: a transport failure, a
+  connection-terminating error, or a session that fails the reuse check after cancel or time-out.
+- The reconnect restores the database the lost session last reported and reapplies the editor's
+  Query Options (QE-008) before the run. The status bar shows the new session's SPID. The
+  `Connection was re-established.` line is the first line of the cleared Messages output.
+- If reconnecting or restoring the database fails, Execute falls back to Execute flow 1: DLG-001
+  opens pre-filled with the last parameters †. The query never runs silently in another database.
+  Database names compare case-sensitively, so a case-sensitive instance never skips the restore.
+- If the new connection drops while its Query Options are restored, the reconnect has failed
+  too: the new session is closed and DLG-001 opens pre-filled †. An option the server rejects on
+  a connection that is still open does not fail the reconnect; the run retries it and reports
+  the error in Messages.
+- A run that finds its session's connection closed treats the session as lost, so the next
+  Execute reconnects instead of reusing it. This includes a run that sends nothing, such as a
+  script of only batch separators, after a failed Available Databases refresh closed the
+  connection; the reconnect still restores the last observed database.
+- With Results to File, the Save Results chooser (Execute flow 2) opens before the silent
+  reconnect. Canceling it runs nothing and leaves the editor disconnected, with the status bar
+  and previous results unchanged (RS-003 §7); the next Execute tries again. The chosen file is
+  opened only after the editor is connected, so a failed reconnect followed by a canceled
+  DLG-001 leaves it untouched.
+- The last database is the one the session reported while its connection was open. A closed
+  connection reports its initial catalog instead, so TSDM ignores it.
+  A batch that starts on a connection that is already closed (for example, after a failed
+  Available Databases refresh) sends nothing, so the reconnect keeps the last observed database.
+- If the lost batch changed the database (`USE`) but the connection closed before TSDM could read
+  the new database, the database context is unknown. Execute does not reconnect silently; it
+  falls back to DLG-001 pre-filled †, so the query never runs in the old database.
+- The context is also unknown when the transport breaks before a `USE` response reaches TSDM:
+  a lost batch that confirmed fewer database changes than it has `USE` statements falls back to
+  DLG-001 the same way. A `USE` in a branch that did not run counts too, which only makes the
+  fallback more cautious. Only the `USE HINT` and `USE PLAN` query hints inside `OPTION (...)`
+  are not counted. A top-level `USE hint` or `USE plan` changes to a database with that name.
+- A count of confirmed changes only shows that the last change was confirmed when each `USE` runs
+  at most once. A loop (`WHILE`, `GOTO`) can repeat a `USE`, and dynamic SQL or a procedure call
+  (`EXEC`, `EXECUTE`, or a procedure named as the batch's first statement) can run a `USE` that
+  the text does not show. A lost batch with such a construct that has `USE` statements or
+  confirmed any database change falls back to DLG-001, whatever the counts. Otherwise it also falls back
+  when it confirmed more changes than it has `USE` statements.
+- Cancel discards the run's late output, but not its database state. A canceled run whose
+  session fails the reuse check restores the database the session confirmed, or falls back to
+  DLG-001 when that database is unknown. In a multi-batch script, this is the database confirmed
+  by the latest batch that reported one, so a `USE` confirmed by an earlier batch survives a later
+  batch that starts on a closed connection and reports no database. This also holds when Cancel
+  stops a later batch before it runs, for example while it waits for the session's command lock.
+- If restoring Query Options hides a drop (for example, with "Suppress error messages from
+  unsupported settings" on), the closed connection still fails the reconnect.
+- The silent attempt never prompts. Entra MFA uses only cached sign-in; when sign-in needs a
+  browser or device code, Execute falls back to DLG-001 instead.
+- Parse stays disabled until the editor is connected again.
+- Disconnect All and Disconnect after the query executes (QE-008) forget the lost connection,
+  so the next Execute shows DLG-001. Connecting through DLG-001 replaces it.
+
 ### Transactions
 TSDM never wraps user batches in a transaction. Implicit transactions follow the QE-008 option.
 The open-transaction check happens on close (QE-001).

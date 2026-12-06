@@ -510,4 +510,189 @@ public class QuerySessionTests
         var row = Assert.Single(probeEvents.OfType<BatchEvent.Row>());
         Assert.Equal(["0", "2500"], row.Cells);
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE003_LostSessionReopensWithStoredParametersAndRestoresDatabase(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var lost = await Open(port);
+        await using var controller = await lost.OpenSiblingAsync(ct);
+        Assert.Equal(BatchOutcome.Succeeded,
+            (await lost.ExecuteAsync("USE tempdb; CREATE TABLE #lost_state (i int);", _ => { }, ct)).Outcome);
+        var lostSpid = lost.Spid;
+
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var execution = lost.ExecuteAsync("""
+            RAISERROR ('waiting', 0, 1) WITH NOWAIT;
+            WAITFOR DELAY '00:00:10';
+            """, item =>
+            {
+                if (item is BatchEvent.Diagnostic { Text: "waiting" })
+                    waiting.TrySetResult();
+            }, ct);
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        var spidText = lostSpid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string? loginTime = null;
+        await controller.ExecuteAsync(
+            $"SELECT CONVERT(varchar(30), login_time, 126) FROM sys.dm_exec_sessions WHERE session_id = {spidText};",
+            item =>
+            {
+                if (item is BatchEvent.Row row)
+                    loginTime = row.Cells[0];
+            }, ct);
+        Assert.NotNull(loginTime);
+        await controller.ExecuteAsync("KILL " + spidText + ";", _ => { }, ct);
+        var result = await execution;
+        Assert.False(result.CanReuseConnection);
+        await lost.DisposeAsync();
+        // KILL finishes asynchronously on the server. Wait until the killed session is gone so the
+        // tests that follow on this fixture never meet it in the kill state.
+        for (var attempt = 1; ; attempt++)
+        {
+            var remaining = 0;
+            await controller.ExecuteAsync($"""
+                SELECT session_id FROM sys.dm_exec_sessions
+                WHERE session_id = {spidText} AND CONVERT(varchar(30), login_time, 126) = '{loginTime}';
+                """, item =>
+                {
+                    if (item is BatchEvent.Row)
+                        remaining++;
+                }, ct);
+            if (remaining == 0)
+                break;
+            Assert.True(attempt < 100, "The killed session did not end.");
+            await Task.Delay(100, ct);
+        }
+
+        // QueryDocument reopens from the disposed session and restores the database it last observed.
+        await using var reopened = await lost.OpenSiblingAsync(ct);
+        if (!string.Equals(reopened.Database, "tempdb", StringComparison.OrdinalIgnoreCase))
+            await reopened.ChangeDatabaseAsync("tempdb", ct);
+        Assert.Equal("tempdb", reopened.Database);
+        // A new session: the lost session's temp table is gone (QE-003 §7).
+        List<string?> cells = [];
+        var check = await reopened.ExecuteAsync("SELECT CASE WHEN OBJECT_ID('tempdb..#lost_state') IS NULL THEN 'gone' END;",
+            item =>
+            {
+                if (item is BatchEvent.Row row)
+                    cells.AddRange(row.Cells);
+            }, ct);
+        Assert.Equal(new BatchResult(BatchOutcome.Succeeded, true), check);
+        Assert.Equal(["gone"], cells);
+    }
+
+    [Theory]
+    [InlineData(15417, false)]
+    [InlineData(15417, true)]
+    [InlineData(15422, false)]
+    [InlineData(15422, true)]
+    [InlineData(15425, false)]
+    [InlineData(15425, true)]
+    public async Task QE003_ConnectionLostInSameBatchAsUse_NeverReportsTheOldDatabase(int port, bool flushBeforeWait)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var lost = await Open(port);
+        await using var controller = await lost.OpenSiblingAsync(ct);
+        Assert.Equal("master", lost.Database);
+        var spidText = lost.Spid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        List<BatchEvent> events = [];
+        var execution = lost.ExecuteAsync(flushBeforeWait
+            ? "USE tempdb; RAISERROR ('waiting', 0, 1) WITH NOWAIT; WAITFOR DELAY '00:00:10';"
+            : "USE tempdb; WAITFOR DELAY '00:00:10';", item =>
+            {
+                lock (events)
+                    events.Add(item);
+            }, ct);
+        for (var attempt = 1; ; attempt++)
+        {
+            var waiting = false;
+            await controller.ExecuteAsync(
+                $"SELECT 1 FROM sys.dm_exec_requests WHERE session_id = {spidText} AND command = 'WAITFOR';",
+                item => waiting |= item is BatchEvent.Row, ct);
+            if (waiting)
+                break;
+            Assert.True(attempt < 100, "The batch did not reach WAITFOR.");
+            await Task.Delay(50, ct);
+        }
+        await controller.ExecuteAsync("KILL " + spidText + ";", _ => { }, ct);
+        var result = await execution;
+
+        Assert.Equal(BatchOutcome.ConnectionLost, result.Outcome);
+        Assert.False(result.CanReuseConnection);
+        // The closed connection reports its initial catalog (master). The driver reports the
+        // database the session switched to, or that it is unknown, but never the old one (QE-003 §7).
+        Assert.True(result is { Database: "tempdb", DatabaseUnknown: false } or { Database: null, DatabaseUnknown: true },
+            $"Unexpected database state: {result}");
+        BatchEvent[] seen;
+        lock (events)
+            seen = [.. events];
+        Assert.Contains(seen, e => e is BatchEvent.DatabaseChanged { Database: "tempdb" } or BatchEvent.DatabaseUnknown);
+        Assert.DoesNotContain(seen, e => e is BatchEvent.DatabaseChanged { Database: not "tempdb" });
+        Assert.IsType<BatchEvent.BatchEnd>(seen[^1]);
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task QE003_BatchOnSessionClosedBeforeExecute_NeverReportsTheInitialCatalog(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
+        var profile = new ConnectionProfile($"127.0.0.1,{port}", "sa") { TrustServerCertificate = true, Database = "master" };
+        await using var lost = await QuerySession.OpenAsync("fixture",
+            token => SqlConnections.OpenAsync(profile, password!, token), ct, profile);
+        await using var controller = await lost.OpenSiblingAsync(ct);
+        // The initial catalog is master; the session then switches to tempdb while open.
+        Assert.Equal("master", lost.Database);
+        await lost.ChangeDatabaseAsync("tempdb", ct);
+        Assert.Equal("tempdb", lost.Database);
+        var lastObserved = lost.Database;
+
+        var spidText = lost.Spid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await controller.ExecuteAsync("KILL " + spidText + ";", _ => { }, ct);
+        for (var attempt = 1; ; attempt++)
+        {
+            var remaining = 0;
+            await controller.ExecuteAsync($"SELECT 1 FROM sys.dm_exec_sessions WHERE session_id = {spidText};",
+                item =>
+                {
+                    if (item is BatchEvent.Row)
+                        remaining++;
+                }, ct);
+            if (remaining == 0)
+                break;
+            Assert.True(attempt < 100, "The killed session did not end.");
+            await Task.Delay(100, ct);
+        }
+
+        // An Available Databases refresh drops the connection and leaves the session attached.
+        await Assert.ThrowsAsync<SqlException>(() => lost.ListDatabasesAsync(ct));
+        // SqlClient closes the doomed connection asynchronously after the transport error.
+        for (var attempt = 1; lost.IsOpen; attempt++)
+        {
+            Assert.True(attempt < 100, "The lost connection did not close.");
+            await Task.Delay(20, ct);
+        }
+        // The closed connection now reports its initial catalog, not tempdb.
+        Assert.Equal("master", lost.Database);
+
+        foreach (var sql in new[] { "SELECT DB_NAME();", "USE msdb; SELECT DB_NAME();" })
+        {
+            List<BatchEvent> events = [];
+            var result = await lost.ExecuteAsync(sql, events.Add, ct);
+
+            // The batch never reached the server, so it reports neither the closed connection's
+            // initial catalog nor an unknown database; the editor keeps tempdb (QE-003 §7).
+            Assert.Equal(new BatchResult(BatchOutcome.ConnectionLost, false), result);
+            Assert.DoesNotContain(events, e => e is BatchEvent.DatabaseChanged or BatchEvent.DatabaseUnknown);
+            Assert.Equal(new BatchEvent.BatchEnd(false), events[^1]);
+            Assert.Equal("tempdb", result.Database ?? lastObserved);
+        }
+    }
 }

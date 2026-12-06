@@ -24,11 +24,30 @@ public sealed class EntraSignIn
     private const string ProjectClientId = "bb98099e-8323-4eba-aff6-af28db73b936";
     private const string ProjectTenantId = "3e541687-1326-4279-a7dd-6a4e21f77e8c";
     private static readonly string[] Scopes = ["https://database.windows.net/.default"];
+    private static readonly AsyncLocal<bool> InteractionSuppressed = new();
     private readonly SemaphoreSlim _gate = new(1);
     private IPublicClientApplication? _client;
     private MsalCacheHelper? _cache;
     private Guid _clientId;
     private Guid _tenantId;
+
+    /// <summary>True inside a <see cref="SuppressInteraction"/> scope on the current async flow.</summary>
+    public static bool IsInteractionSuppressed => InteractionSuppressed.Value;
+
+    /// <summary>Limits sign-in on the current async flow to cached tokens until disposed. A sign-in
+    /// that needs a browser or device code throws <see cref="EntraSignInException"/> instead
+    /// (QE-003 §7 silent reconnect).</summary>
+    public static IDisposable SuppressInteraction()
+    {
+        var previous = InteractionSuppressed.Value;
+        InteractionSuppressed.Value = true;
+        return new InteractionScope(previous);
+    }
+
+    private sealed class InteractionScope(bool previous) : IDisposable
+    {
+        public void Dispose() => InteractionSuppressed.Value = previous;
+    }
 
     internal async Task<string> AcquireAsync(string loginHint, Func<EntraDeviceCode, Task> showDeviceCode,
         CancellationToken cancellationToken)
@@ -36,6 +55,9 @@ public sealed class EntraSignIn
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            // Without a login hint no cached account can be chosen silently.
+            if (loginHint.Length == 0 && IsInteractionSuppressed)
+                throw new EntraSignInException(EntraSignInFailure.Authentication);
             var client = await GetClientAsync().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (loginHint.Length > 0)
@@ -55,6 +77,8 @@ public sealed class EntraSignIn
                 }
             }
 
+            if (IsInteractionSuppressed)
+                throw new EntraSignInException(EntraSignInFailure.Authentication);
             var result = await SignInInteractivelyAsync(client, loginHint, showDeviceCode, cancellationToken)
                 .ConfigureAwait(false);
 

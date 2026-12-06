@@ -78,6 +78,17 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private Task? _databaseRefresh;
     private IQuerySession? _databaseRefreshSession;
     private string? _lastObservedDatabase;
+    // QE-003 §7 Connection loss during execution: the lost session's stored parameters and the
+    // database it was using, kept so the next Execute can reconnect without DLG-001.
+    private IQuerySession? _reconnectSource;
+    private string? _reconnectDatabase;
+    // The run's session switched databases but closed before reporting which one, so a silent
+    // reconnect cannot restore it and Execute falls back to DLG-001 (QE-003 §7).
+    private bool _runDatabaseUnknown;
+    private bool _reconnectDatabaseUnknown;
+    // The silently reopened session whose first run has not yet written the
+    // `Connection was re-established.` notice. Canceling the Save Results chooser keeps it pending.
+    private IQuerySession? _reestablishedSession;
     private bool _isChangingDatabase;
     private CancellationTokenSource? _execution;
     private Task? _cancelRequest;
@@ -189,6 +200,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     internal ConnectionProfile? LastProfile => _lastProfile;
     internal bool IsExecuting { get; private set; }
     internal bool IsPreparing => _preparing;
+    /// <summary>The last run lost the connection; the next Execute reconnects silently (QE-003 §7).</summary>
+    internal bool HasLostConnection => _reconnectSource != null;
     internal bool IsClosed => _gate.IsClosed;
     /// <summary>True when the Available Databases selector may fetch or change databases (QE-005 §5, §7.4).</summary>
     internal bool CanSelectDatabase => Session != null && !IsExecuting && !_preparing && !_isChangingDatabase && !IsClosed;
@@ -498,12 +511,29 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         if (IsExecuting || _preparing || IsClosed)
             return;
+        var destination = parseOnly ? ResultDestination.Grid : Destination;
+        IStorageFile? reportFile = null;
+        if (Session == null && !parseOnly && _reconnectSource != null)
+        {
+            // A pending silent reconnect waits for the Save Results chooser, so canceling it leaves
+            // the editor, its status bar and the previous results unchanged (RS-003 §7, QE-003 §7).
+            if (destination == ResultDestination.File && (reportFile = await PickReportFileAsync()) == null)
+                return;
+            if (IsClosed)
+                return;
+            await ReconnectAsync();
+        }
+        if (IsClosed)
+            return;
         if (Session == null && (parseOnly || !await ConnectAsync()))
             return;
-        var destination = parseOnly ? ResultDestination.Grid : Destination;
         StreamWriter? report = null;
-        if (destination == ResultDestination.File && (report = await OpenReportAsync()) == null)
-            return;
+        if (destination == ResultDestination.File)
+        {
+            reportFile ??= await PickReportFileAsync();
+            if (reportFile == null || (report = await OpenReportAsync(reportFile)) == null)
+                return;
+        }
         if (IsClosed)
         {
             await (report?.DisposeAsync() ?? ValueTask.CompletedTask);
@@ -520,6 +550,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _userCancellationRequested = false;
         _reportFailed = false;
         _batchHasOutput = false;
+        _runDatabaseUnknown = false;
         _showCompletionTime = _queryOptions.ShowCompletionTime;
         _suppressProviderHeaders = _queryOptions.SuppressProviderMessageHeaders;
         _pane.ScrollTextAsReceived = _scrollTextAsReceived;
@@ -532,6 +563,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _pane.Clear(destination);
         _pane.ShowTabs(ResultTabs.For(destination, ResultRunState.Executing, 0));
         view.ResultsVisible = true;
+        if (_reestablishedSession != null && ReferenceEquals(_reestablishedSession, Session))
+            Message(language["ConnectionReestablishedMessage"]);
+        _reestablishedSession = null;
         _returnedRows = 0;
         _lastCompletedAt = null;
         _lastStartedAt = DateTimeOffset.Now;
@@ -685,7 +719,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     /// <c>@@TRANCOUNT &gt; 0</c> and leaves the editor connected if the user cancels.</summary>
     internal async Task<bool> DisconnectAsync()
     {
-        if (Session is not { } current || IsExecuting || _preparing || IsClosed)
+        if (IsExecuting || _preparing || IsClosed)
+            return false;
+        // A user disconnect also forgets a lost connection, so the next Execute shows DLG-001.
+        ForgetLostConnection();
+        if (Session is not { } current)
             return false;
 
         _preparing = true;
@@ -789,8 +827,89 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
     }
 
-    private async Task AttachSessionAsync(IQuerySession connected)
+    /// <summary>Reopens a session with the lost connection's stored parameters and restores its
+    /// database and Query Options, without showing DLG-001 (QE-003 §7 Connection loss during
+    /// execution). Returns false when that fails, so the caller falls back to DLG-001.</summary>
+    private async Task<bool> ReconnectAsync()
     {
+        if (_reconnectSource is not { } source)
+            return false;
+        var database = _reconnectDatabase;
+        var databaseUnknown = _reconnectDatabaseUnknown;
+        ForgetLostConnection();
+        // The lost session changed databases before it could report which one; never guess.
+        if (databaseUnknown)
+            return false;
+        _preparing = true;
+        _refreshCommands();
+        view.SetStatus("QueryConnectingStatus");
+        IQuerySession? reopened = null;
+        try
+        {
+            // A silent reconnect never prompts; Entra sign-in that needs interaction falls back to DLG-001.
+            using (EntraSignIn.SuppressInteraction())
+                reopened = await source.OpenSiblingAsync();
+            // Run in the database the lost session was using, never silently in another one. Names
+            // compare ordinally: on a case-sensitive instance, Sales and sales are different databases.
+            if (!string.IsNullOrEmpty(database) &&
+                !string.Equals(reopened.Database, database, StringComparison.Ordinal))
+                await reopened.ChangeDatabaseAsync(database);
+            // Restore Query Options before attaching. A replacement that drops here counts as a
+            // failed reconnect; an option the server rejects stays pending and the run reports it.
+            reopened.CommandTimeoutSeconds = _queryOptions.ExecutionTimeoutSeconds;
+            var optionsApplied = false;
+            try
+            {
+                await ApplySessionOptionBatchesAsync(reopened, _queryOptions.BuildFullSessionBatches(),
+                    _queryOptions.SuppressUnsupportedSettingErrors);
+                optionsApplied = true;
+            }
+            catch (Exception error) when ((error is DbException or InvalidOperationException or IOException) &&
+                reopened.IsOpen)
+            {
+                // Still connected: keep the options pending so the run retries and reports them.
+            }
+            // Suppressed option errors can hide a drop, so check the connection itself.
+            if (IsClosed || !reopened.IsOpen)
+            {
+                await DisposeSessionQuietlyAsync(reopened);
+                return false;
+            }
+            await AttachSessionAsync(reopened, optionsPending: !optionsApplied);
+            _reestablishedSession = reopened;
+            return true;
+        }
+        catch (Exception error) when (error is DbException or CertificateValidationException
+            or EntraSignInException or KerberosAuthenticationException or InvalidOperationException
+            or IOException or NotSupportedException or TimeoutException)
+        {
+            if (reopened != null)
+                await DisposeSessionQuietlyAsync(reopened);
+            return false;
+        }
+        finally
+        {
+            if (!IsClosed && Session == null)
+                view.SetStatus("QueryDisconnectedStatus");
+            _preparing = false;
+            _refreshCommands();
+        }
+    }
+
+    private void ForgetLostConnection()
+    {
+        _reconnectSource = null;
+        _reconnectDatabase = null;
+        _reconnectDatabaseUnknown = false;
+    }
+
+    /// <summary>Makes <paramref name="connected"/> the editor's session. Without
+    /// <paramref name="optionsPending"/> the Query Options are applied quietly here; otherwise the
+    /// caller already tried and reports whether they still need to be applied.</summary>
+    private async Task AttachSessionAsync(IQuerySession connected, bool? optionsPending = null)
+    {
+        ForgetLostConnection();
+        _reestablishedSession = null;
         await DisposeMetadataCacheAsync();
         Session = connected;
         RememberProfile(connected);
@@ -807,6 +926,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _returnedRows = 0;
         UpdateConnectionStatusBar("QueryConnectedStatus");
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        if (optionsPending is { } pending)
+        {
+            _sessionOptionsPending = pending;
+            return;
+        }
         await ApplySessionOptionsQuietlyAsync(connected, _queryOptions.BuildFullSessionBatches(),
             _queryOptions.SuppressUnsupportedSettingErrors);
     }
@@ -1193,7 +1317,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 _runErrors = true;
                 Message(ex.Message, isError: true);
             });
-            result = new BatchResult(BatchOutcome.Failed, !parseOnly);
+            // A session whose connection closed under it is lost, not reusable (QE-003 §7).
+            result = new BatchResult(BatchOutcome.Failed, !parseOnly && current.IsOpen);
         }
         // Posted after every event of this run, so the status is applied last.
         PostRunCompletion(() => FinishRunAsync(run, execution, result, parseOnly));
@@ -1219,14 +1344,14 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
     /// <summary>Shows the Save Results chooser and opens the chosen file (RS-003 §4, §7).
     /// Returns null when the user cancels or the file cannot be opened.</summary>
-    private async Task<StreamWriter?> OpenReportAsync()
+    private async Task<IStorageFile?> PickReportFileAsync()
     {
         _preparing = true;
         _refreshCommands();
         try
         {
             using var startFolder = await GetResultsFolderAsync();
-            var file = await PickFile(new FilePickerSaveOptions
+            return await PickFile(new FilePickerSaveOptions
             {
                 Title = language["SaveResultsTitle"],
                 SuggestedFileName = language.Format("ResultsFileName", _number),
@@ -1238,18 +1363,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                     new FilePickerFileType(language["AllFiles"]) { Patterns = ["*"] }
                 ]
             });
-            if (file == null)
-                return null;
-            var stream = await OpenReportStream(file);
-            if (stream.CanSeek)
-                stream.SetLength(0);
-            // RS-003 §7 Results to File 4 †: UTF-8 with signature, LF line ends.
-            return new StreamWriter(stream, new UTF8Encoding(true));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            await new ErrorDialog(language["ResultsFile"], language["ResultsFileFailed"],
-                [new OperationError(ex.Message)]).ShowDialog(owner);
+            await ShowReportFileErrorAsync(ex);
             return null;
         }
         finally
@@ -1258,6 +1375,34 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             _refreshCommands();
         }
     }
+
+    private async Task<StreamWriter?> OpenReportAsync(IStorageFile file)
+    {
+        _preparing = true;
+        _refreshCommands();
+        try
+        {
+            var stream = await OpenReportStream(file);
+            if (stream.CanSeek)
+                stream.SetLength(0);
+            // RS-003 §7 Results to File 4 †: UTF-8 with signature, LF line ends.
+            return new StreamWriter(stream, new UTF8Encoding(true));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await ShowReportFileErrorAsync(ex);
+            return null;
+        }
+        finally
+        {
+            _preparing = false;
+            _refreshCommands();
+        }
+    }
+
+    private Task ShowReportFileErrorAsync(Exception error) =>
+        new ErrorDialog(language["ResultsFile"], language["ResultsFileFailed"],
+            [new OperationError(error.Message)]).ShowDialog(owner);
 
     private async Task<IStorageFolder?> GetResultsFolderAsync(string? lastFolder = null)
     {
@@ -1318,13 +1463,20 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 ReportDiagnostic(message);
                 break;
             case BatchEvent.DatabaseChanged changed:
+                _runDatabaseUnknown = false;
                 SyncDatabaseFromSession(changed.Database);
+                break;
+            case BatchEvent.DatabaseUnknown:
+                _runDatabaseUnknown = true;
                 break;
             case BatchEvent.BatchEnd end:
                 if (end.Success && !_batchHasOutput)
                     Message(language["CommandsCompletedMessage"]);
                 _batchHasOutput = false;
-                SyncDatabaseFromSession(Session?.Database);
+                // A lost connection is already closed here and reports its initial catalog, not the
+                // database it last used; keep the last live value so a reconnect restores it (QE-003 §7).
+                if (Session is { IsOpen: true } open)
+                    SyncDatabaseFromSession(open.Database);
                 break;
             case BatchEvent.LoopStart:
                 Message(language["ExecutionLoopStartMessage"]);
@@ -1519,8 +1671,18 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _gate.Cancel();
         _execution = null;
         execution.Dispose();
-        if (!result.CanReuseConnection && Session is { } disconnected)
+        // A run that finds its connection closed loses the session even when it sent nothing, for
+        // example a run with no batches after a failed Available Databases refresh (QE-003 §7).
+        if (Session is { } disconnected && (!result.CanReuseConnection || !disconnected.IsOpen))
         {
+            // The result carries the database state even when Cancel discarded the run's queued
+            // events, so a canceled run that loses its session never resumes in a stale database.
+            var lastDatabase = string.IsNullOrEmpty(result.Database) ? _lastObservedDatabase : result.Database;
+            _reconnectSource = disconnected;
+            _reconnectDatabase = lastDatabase;
+            _reconnectDatabaseUnknown = result.DatabaseUnknown || (result.Database is null && _runDatabaseUnknown);
+            if (_lastProfile is { } lastProfile && !string.IsNullOrEmpty(lastDatabase))
+                _lastProfile = lastProfile with { Database = lastDatabase };
             Session = null;
             SetEngineMajorVersion(null);
             DismissCompletionAll();
@@ -1582,8 +1744,14 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             ResultRunState.Succeeded => "QuerySucceededStatus",
             _ => "QueryErrorsStatus"
         };
+        // Cancel discards the run's queued DatabaseChanged; a reusable session still reports its database.
+        if (_userCancellationRequested && Session is { IsOpen: true } reused)
+            SyncDatabaseFromSession(reused.Database);
         if (Session is { } activeSession)
             RememberProfile(activeSession);
+        // QE-008 Disconnect after the query executes: the next Execute shows DLG-001 even after a loss.
+        if (!parseOnly && _queryOptions.DisconnectAfterExecution)
+            ForgetLostConnection();
         if (!parseOnly && _queryOptions.DisconnectAfterExecution && Session is { } toDisconnect)
         {
             Session = null;
@@ -1610,6 +1778,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (IsClosed)
             return;
         _gate.Close();
+        ForgetLostConnection();
         _gridExportCancellation?.Cancel();
         if (_gridExportWrite is { } exportWrite)
             await Task.WhenAny(exportWrite);
