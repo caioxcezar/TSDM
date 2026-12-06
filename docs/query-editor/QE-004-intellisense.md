@@ -182,10 +182,14 @@ leaves the call. The bold follows the comma count; for a procedure, an argument 
 that parameter, and a variadic function (`CONCAT`, `COALESCE`) keeps its repeating last parameter bold.
 Several overloads show an `n of m` counter, and the first overload that accepts the current argument is
 shown unless Up/Down picked another. Built-in function signatures come from a shipped table
-(`SqlVocabulary/function-signatures.json`, with a minimum engine version per overload where it differs);
+(`SqlVocabulary/function-signatures.json`, with a minimum engine version per overload where it differs; a
+function that the versioned vocabulary first lists for a later engine, such as `DATETRUNC` on SQL Server 2022,
+shows nothing on older engines);
 user and system functions and procedures use the catalog parameters, including functions and procedures
 created earlier in the script. After `FROM`, `JOIN` or `APPLY` only a table-valued function opens it; a table
-name followed by `(` is a table hint list. One Esc closes Parameter Info together with an open completion list.
+name followed by `(` is a table hint list. A name followed by `(` after `INSERT` (with or without `INTO`) or
+after a DDL `ON` (`CREATE INDEX … ON t (`) is a column list, while a join or `MERGE` `ON` condition shows
+function calls as usual. One Esc closes Parameter Info together with an open completion list.
 Built-in functions missing from the shipped table show no Parameter Info.
 
 ### Syntax and reference errors
