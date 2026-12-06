@@ -209,6 +209,62 @@ public class SqlQuickInfoTests
     }
 
     [Theory]
+    [InlineData("WITH cte (Id, Who, Mail) AS (SELECT c.* FROM dbo.Customers AS c) SELECT Mail FROM cte;", "Mail", "varchar(100)", true)]
+    [InlineData("WITH cte (Id, Who, Mail) AS (SELECT c.* FROM dbo.Customers AS c) SELECT Who FROM cte;", "Who", "nvarchar(50)", false)]
+    [InlineData("WITH cte (Id, Who, Mail) AS (SELECT * FROM dbo.Customers) SELECT Id FROM cte;", "Id", "int", false)]
+    [InlineData("SELECT d.Mail FROM (SELECT c.* FROM dbo.Customers c) AS d (Id, Who, Mail);", "Mail", "varchar(100)", true)]
+    public void QE004_05_HoverWildcardProjection_ExpandsCatalogColumnsInColumnIdOrder(
+        string sql, string marker, string type, bool nullable)
+    {
+        // The catalog reader keeps row order, which SQL Server does not guarantee: rows arrive as ids 3, 1, 2.
+        var index = sql.LastIndexOf(marker, StringComparison.Ordinal);
+        var info = SqlCompletionEngine.GetQuickInfo(sql, index, CreateSnapshot(shuffleCustomerColumns: true));
+
+        Assert.NotNull(info);
+        Assert.Equal((SqlQuickInfoKind.Column, marker, type, nullable), (info.Kind, info.Name, info.DataType, info.IsNullable));
+    }
+
+    [Theory]
+    [InlineData("SELECT f.Name FROM dbo.ListCustomers() AS f;", "Name", 0, "nvarchar(50)", false)]
+    [InlineData("SELECT f.Balance FROM dbo.ListCustomers(1, N'x') f;", "Balance", 0, "money", true)]
+    [InlineData("SELECT Balance FROM dbo.ListCustomers() f WHERE f.Name = N'a';", "Balance", 0, "money", true)]
+    [InlineData("SELECT x.Balance FROM dbo.Customers c CROSS APPLY dbo.ListCustomers(c.CustomerId) AS x;", "Balance", 0, "money", true)]
+    public void QE004_05_HoverTableValuedFunctionColumn_ShowsTypeAndNullability(
+        string sql, string marker, int occurrence, string type, bool nullable)
+    {
+        var info = At(sql, marker, occurrence);
+
+        Assert.NotNull(info);
+        Assert.Equal((SqlQuickInfoKind.Column, marker, type, nullable), (info.Kind, info.Name, info.DataType, info.IsNullable));
+        Assert.Equal(IndexOf(sql, marker, occurrence), info.Start);
+    }
+
+    [Theory]
+    [InlineData("SELECT d.Name FROM dbo.Customers AS c CROSS APPLY (SELECT c.Name) AS d;", "nvarchar(50)", false)]
+    [InlineData("SELECT d.Name FROM dbo.Customers c OUTER APPLY (SELECT c.Name, i.Amount FROM billing.Invoices i) d;", "nvarchar(50)", false)]
+    [InlineData("SELECT d.Email FROM dbo.Customers c CROSS APPLY (SELECT Email) d;", "varchar(100)", true)]
+    public void QE004_05_HoverApplyColumnProjectedFromLeftSource_ShowsTypeAndNullability(
+        string sql, string type, bool nullable)
+    {
+        // The first occurrence of the column is the outer select's reference to the APPLY output.
+        var marker = sql.Contains("Email", StringComparison.Ordinal) ? "Email" : "Name";
+        var info = At(sql, marker);
+
+        Assert.NotNull(info);
+        Assert.Equal((SqlQuickInfoKind.Column, marker, type, nullable), (info.Kind, info.Name, info.DataType, info.IsNullable));
+        Assert.Equal(IndexOf(sql, marker, 0), info.Start);
+    }
+
+    [Fact]
+    public void QE004_05_HoverDerivedTableProjectingSiblingSource_ShowsNameOnly()
+    {
+        // Unlike APPLY, a derived table cannot see the sources beside it, so its column has no catalog origin.
+        var info = At("SELECT d.Name FROM dbo.Customers AS c, (SELECT c.Name) AS d;", "Name");
+
+        Assert.Equal((SqlQuickInfoKind.Column, "Name", (string?)null), (info!.Kind, info.Name, info.DataType));
+    }
+
+    [Theory]
     [InlineData("SELECT d.Name FROM (SELECT Name FROM dbo.Customers) AS d;", "Name", 0, "nvarchar(50)", false)]
     [InlineData("SELECT Name FROM (SELECT Name FROM dbo.Customers) d;", "Name", 0, "nvarchar(50)", false)]
     [InlineData("SELECT d.Mail FROM (SELECT c.Email AS Mail FROM dbo.Customers c) d;", "Mail", 0, "varchar(100)", true)]
@@ -319,7 +375,15 @@ public class SqlQuickInfoTests
         Assert.Null(SqlCompletionEngine.GetQuickInfo("SELECT 1", 7, null));
     }
 
-    private static IntelliSenseCatalogSnapshot CreateSnapshot()
+    private static int IndexOf(string sql, string marker, int occurrence)
+    {
+        var index = -1;
+        for (var i = 0; i <= occurrence; i++)
+            index = sql.IndexOf(marker, index + 1, StringComparison.Ordinal);
+        return index;
+    }
+
+    private static IntelliSenseCatalogSnapshot CreateSnapshot(bool shuffleCustomerColumns = false)
     {
         var objects = new List<IntelliSenseObject>
         {
@@ -327,15 +391,24 @@ public class SqlQuickInfoTests
             new(13, 1, "dbo", "ActiveCustomers", IntelliSenseObjectKind.View),
             new(14, 1, "dbo", "uspGetOrders", IntelliSenseObjectKind.StoredProcedure),
             new(15, 1, "dbo", "fnTotal", IntelliSenseObjectKind.ScalarFunction),
+            new(16, 1, "dbo", "ListCustomers", IntelliSenseObjectKind.InlineTableValuedFunction),
             new(20, 2, "billing", "Invoices", IntelliSenseObjectKind.UserTable)
         };
+        IReadOnlyList<IntelliSenseColumn> customerColumns =
+        [
+            new IntelliSenseColumn(10, 1, "CustomerId", 56, "int", 4, 10, 0, false),
+            new IntelliSenseColumn(10, 2, "Name", 231, "nvarchar", 100, 0, 0, false),
+            new IntelliSenseColumn(10, 3, "Email", 167, "varchar", 100, 0, 0, true)
+        ];
+        if (shuffleCustomerColumns)
+            customerColumns = [customerColumns[2], customerColumns[0], customerColumns[1]];
         var columns = new Dictionary<int, IReadOnlyList<IntelliSenseColumn>>
         {
-            [10] =
+            [10] = customerColumns,
+            [16] =
             [
-                new IntelliSenseColumn(10, 1, "CustomerId", 56, "int", 4, 10, 0, false),
-                new IntelliSenseColumn(10, 2, "Name", 231, "nvarchar", 100, 0, 0, false),
-                new IntelliSenseColumn(10, 3, "Email", 167, "varchar", 100, 0, 0, true)
+                new IntelliSenseColumn(16, 1, "Name", 231, "nvarchar", 100, 0, 0, false),
+                new IntelliSenseColumn(16, 2, "Balance", 60, "money", 8, 19, 4, true)
             ],
             [20] =
             [

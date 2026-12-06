@@ -1073,7 +1073,7 @@ public static partial class SqlCompletionEngine
     }
 
     /// <summary>Output column names of a source, in order: a derived table's inferred or listed columns, CTE
-    /// columns, or catalog columns.</summary>
+    /// columns, or catalog columns by column id (the catalog reader keeps row order, which is unspecified).</summary>
     private static IEnumerable<string> GetSourceColumnNames(
         List<LexToken> tokens,
         TableSource source,
@@ -1099,7 +1099,7 @@ public static partial class SqlCompletionEngine
         if (TryGetCteColumns(source, ctes, out var cteColumns))
             return cteColumns;
         var db = source.Database == null ? effectiveDb : ResolveDatabaseMetadata(source.Database, snapshot, effectiveDb);
-        return db?.GetColumns(name, source.Schema).Select(column => column.Name) ?? [];
+        return db?.GetColumns(name, source.Schema).OrderBy(column => column.ColumnId).Select(column => column.Name) ?? [];
     }
 
     private static void AddDistinct(List<string> names, string name)

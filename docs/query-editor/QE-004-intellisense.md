@@ -150,10 +150,11 @@ completion list offers: columns via aliases, table names and the statement's sou
 `INSERT` column lists, `UPDATE … SET` and `OUTPUT inserted.`/`deleted.`, also inside `OUTPUT`
 expressions; unqualified columns inside function arguments or parentheses use the enclosing query, a
 correlated subquery also sees its outer queries, and a derived table does not see the sources beside
-it; a CTE or derived-table column that its first `SELECT` projects directly from a table, aliased or
-through `*`, shows that column's type and nullability (an explicit column list matches the projection
-by position, with `*` expanded in source column order, `q.*` expanding only the source whose alias is
-`q` even in a self-join, and `*` over a derived table expanding its output columns), while a computed
+it; a table-valued function's result columns resolve from the catalog like a table's; a CTE, derived-table
+or `APPLY` column that its first `SELECT` projects directly from a table, aliased or through `*`, shows that
+column's type and nullability (an `APPLY` body also sees the sources to its left; an explicit column list
+matches the projection by position, with `*` expanded in source column order, catalog columns by
+column id, `q.*` expanding only the source whose alias is `q` even in a self-join, and `*` over a derived table expanding its output columns), while a computed
 column shows only its name;
 a bare `ORDER BY` item that names a select-list alias resolves to that select item first), tables,
 views, synonyms,

@@ -619,13 +619,13 @@ public static partial class SqlCompletionEngine
         else if (tokens[index].Kind != LexTokenKind.OpenParen)
             return null;
 
-        // Local aliases hide outer ones even when their columns are unavailable in the catalog.
+        // Local aliases hide outer ones even when their columns are unavailable in the catalog. A table-valued
+        // function call keeps its name, so its catalog result columns resolve like a table's.
         var derivedOpen = -1;
         if (index < tokens.Count && tokens[index].Kind == LexTokenKind.OpenParen)
         {
             if (name == null)
                 derivedOpen = index;
-            name = null;
             index = SkipParenthesized(tokens, index);
         }
 

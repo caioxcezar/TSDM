@@ -325,7 +325,12 @@ public static partial class SqlCompletionEngine
     /// <summary>Columns of the enclosing query's sources and DML target. Expression parentheses (function
     /// arguments, grouping) are transparent; a correlated subquery falls back to its outer queries, while a
     /// derived table cannot see the sources beside it (same scope walk as alias resolution).</summary>
-    private static SqlQuickInfo? FindScopeColumn(QuickInfoContext context, List<LexToken> allTokens, int index, string name)
+    private static SqlQuickInfo? FindScopeColumn(
+        QuickInfoContext context,
+        List<LexToken> allTokens,
+        int index,
+        string name,
+        int depth = 0)
     {
         var lookupEnd = allTokens.Count;
         foreach (var scope in FindQueryScopes(allTokens, index))
@@ -338,14 +343,14 @@ public static partial class SqlCompletionEngine
                 {
                     foreach (var source in EnumerateSourcesInQuery(allTokens, scope.Start, scopeLookupEnd))
                     {
-                        if (ResolveColumn(context, source, name) is { } column)
+                        if (ResolveColumn(context, source, name, depth) is { } column)
                             return column;
                     }
 
                     var start = allTokens[scope.Start];
                     if ((IsWord(start, "UPDATE") || IsWord(start, "DELETE")) &&
                         TryReadDmlTarget(allTokens, scope.Start, out var target) && target is { } dmlTarget &&
-                        ResolveColumn(context, dmlTarget, name) is { } targetColumn)
+                        ResolveColumn(context, dmlTarget, name, depth) is { } targetColumn)
                         return targetColumn;
                 }
 
@@ -594,23 +599,19 @@ public static partial class SqlCompletionEngine
         string column,
         int depth)
     {
-        // The body's closing parenthesis ends the source scans, so the whole token list is the lookup range.
+        // Resolve from just inside the SELECT with the usual scope walk: the body's own sources first, then
+        // whatever the body can see outside (an APPLY body sees the sources to its left; a derived table, none).
         var tokens = context.Tokens;
         if (qualifier is { } q)
         {
             var source = q.Schema == null && q.Database == null && q.Name is { } alias &&
-                FindAliasInQuery(tokens, select, tokens.Count, alias) is { } aliased
+                FindAliasSource([.. tokens], select + 1, string.Empty, alias) is { } aliased
                 ? aliased
                 : q;
             return ResolveColumn(context, source, column, depth + 1);
         }
 
-        foreach (var source in EnumerateSourcesInQuery(tokens, select, tokens.Count))
-        {
-            if (ResolveColumn(context, source, column, depth + 1) is { } found)
-                return found;
-        }
-        return null;
+        return FindScopeColumn(context, tokens, select + 1, column, depth + 1);
     }
 
     /// <summary>Reads a select list item that is a bare column reference, optionally qualified and aliased,
