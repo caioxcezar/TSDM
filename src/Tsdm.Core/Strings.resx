@@ -394,6 +394,10 @@
     <value>type of {0}</value>
     <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name such as check_expression; keep it unchanged.</comment>
   </data>
+  <data name="ParameterInfoReturnsTypeOfOrForStringLiteral" xml:space="preserve">
+    <value>type of {0}, or {1} when {0} is a string literal</value>
+    <comment>Parameter Info return type of a built-in function such as DATEADD, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name (date) and {1} a SQL type (datetime); keep them unchanged.</comment>
+  </data>
   <data name="ParameterInfoReturnsTypeOfFirst" xml:space="preserve">
     <value>type of the first {0}</value>
     <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name (expression); keep it unchanged.</comment>

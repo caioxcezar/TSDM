@@ -33,7 +33,7 @@
       { "parameters": ["datepart", "number int", "date datetime2"], "returnsRule": "TypeOf", "returnsArguments": ["date"] },
       { "parameters": ["datepart", "number int", "date datetime2", "origin datetime2"], "returnsRule": "TypeOf", "returnsArguments": ["date"] }
     ],
-    "DATEADD": [{ "parameters": ["datepart", "number int", "date datetime"], "returns": "datetime" }],
+    "DATEADD": [{ "parameters": ["datepart", "number int", "date"], "returnsRule": "TypeOfOrForStringLiteral", "returnsArguments": ["date", "datetime"] }],
     "DATEDIFF": [{ "parameters": ["datepart", "startdate datetime", "enddate datetime"], "returns": "int" }],
     "DATEDIFF_BIG": [{ "parameters": ["datepart", "startdate datetime", "enddate datetime"], "returns": "bigint" }],
     "DATEFROMPARTS": [{ "parameters": ["year int", "month int", "day int"], "returns": "date" }],

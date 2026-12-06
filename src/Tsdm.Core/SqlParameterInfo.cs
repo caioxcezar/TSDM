@@ -29,7 +29,7 @@ public sealed record SqlParameterSignature(
         : IsVariadic && Parameters.Count > 0 ? Parameters.Count - 1
         : -1;
 
-    /// <summary>The full declaration, for example <c>DATEADD(datepart, number int, date datetime) RETURNS datetime</c>,
+    /// <summary>The full declaration, for example <c>DATEDIFF(datepart, startdate datetime, enddate datetime) RETURNS int</c>,
     /// split so that the parameter for <paramref name="argumentIndex"/> is its own segment.</summary>
     public IReadOnlyList<SqlSignatureSegment> Format(int argumentIndex)
     {
@@ -284,33 +284,60 @@ public static partial class SqlCompletionEngine
         var i = caretOffset - 1;
         if (i < 0 || !char.IsWhiteSpace(charAt(i)))
             return false;
-        i = SkipWhiteSpaceBackward(charAt, i);
+        return MayEndProcedureName(charAt, SkipWhiteSpaceBackward(charAt, i), 0);
+    }
 
-        // The name: parts separated by dots, where omitted parts (Sample..p) are allowed.
-        var parts = 0;
-        int nameStart;
-        while (true)
+    /// <summary>True when the identifier part ending at <paramref name="end"/> may end a procedure name after
+    /// <c>EXEC</c>, given <paramref name="parts"/> parts already read after it. A delimited part with an embedded
+    /// opening bracket (<c>[p[q]</c>) has several possible starts, and each is tried.</summary>
+    private static bool MayEndProcedureName(Func<int, char> charAt, int end, int parts)
+    {
+        if (end < 0)
+            return false;
+        var last = charAt(end);
+        if (last is ']' or '"')
         {
-            var partStart = ReadIdentifierPartBackward(charAt, i);
-            if (partStart < 0)
-                return false;
-            parts++;
-            nameStart = partStart;
-            i = SkipWhiteSpaceBackward(charAt, partStart - 1);
-            if (i < 0 || charAt(i) != '.')
-                break;
+            var open = last == ']' ? '[' : '"';
+            for (var k = end - 1; k >= 0 && end - k < MaxDelimitedIdentifierLength; k--)
+            {
+                var c = charAt(k);
+                if (c == last && k > 0 && charAt(k - 1) == last)
+                {
+                    // An escaped closing delimiter ("" or ]]) inside the part.
+                    k--;
+                    continue;
+                }
+                if (c == open && MayPrecedeProcedureNamePart(charAt, k, parts + 1))
+                    return true;
+                if (c == last)
+                    return false;
+            }
+            return false;
+        }
+        var start = ReadRegularIdentifierPartBackward(charAt, end);
+        return start >= 0 && MayPrecedeProcedureNamePart(charAt, start, parts + 1);
+    }
+
+    /// <summary>True when the text before the name part starting at <paramref name="partStart"/> continues a
+    /// procedure name after <c>EXEC</c>: a dot (omitted parts as in <c>Sample..p</c> are allowed), an optional
+    /// <c>@rc =</c>, then <c>EXEC</c>, <c>EXECUTE</c> or a comment.</summary>
+    private static bool MayPrecedeProcedureNamePart(Func<int, char> charAt, int partStart, int parts)
+    {
+        var i = SkipWhiteSpaceBackward(charAt, partStart - 1);
+        if (i >= 0 && charAt(i) == '.')
+        {
             while (i >= 0 && (charAt(i) == '.' || char.IsWhiteSpace(charAt(i))))
                 i--;
-            if (parts >= 4)
-                return false;
+            return parts < 4 && MayEndProcedureName(charAt, i, parts);
         }
 
+        var nameStart = partStart;
         var beforeName = i;
         if (i >= 0 && charAt(i) == '=')
         {
             // EXEC @rc = name
             i = SkipWhiteSpaceBackward(charAt, i - 1);
-            var variableStart = ReadIdentifierPartBackward(charAt, i);
+            var variableStart = ReadRegularIdentifierPartBackward(charAt, i);
             if (variableStart < 0 || charAt(variableStart) != '@')
                 return false;
             i = SkipWhiteSpaceBackward(charAt, variableStart - 1);
@@ -334,22 +361,11 @@ public static partial class SqlCompletionEngine
         return i;
     }
 
-    /// <summary>Start of the identifier part ending at <paramref name="end"/>, or -1 when none ends there.</summary>
-    private static int ReadIdentifierPartBackward(Func<int, char> charAt, int end)
+    /// <summary>Start of the undelimited identifier part ending at <paramref name="end"/>, or -1 when none ends there.</summary>
+    private static int ReadRegularIdentifierPartBackward(Func<int, char> charAt, int end)
     {
         if (end < 0)
             return -1;
-        var last = charAt(end);
-        if (last is ']' or '"')
-        {
-            var open = last == ']' ? '[' : '"';
-            for (var k = end - 1; k >= 0 && end - k < MaxDelimitedIdentifierLength; k--)
-            {
-                if (charAt(k) == open)
-                    return k;
-            }
-            return -1;
-        }
         var start = end;
         while (start >= 0 && end - start < 128 && IsIdentifierPartChar(charAt(start)))
             start--;

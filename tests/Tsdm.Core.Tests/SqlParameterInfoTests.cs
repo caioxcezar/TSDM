@@ -22,7 +22,7 @@ public class SqlParameterInfoTests
 
         Assert.NotNull(info);
         Assert.Equal(0, info.ArgumentIndex);
-        Assert.Equal("DATEADD(**datepart**, number int, date datetime) RETURNS datetime", Bold(info));
+        Assert.Equal("DATEADD(**datepart**, number int, date) RETURNS type of date, or datetime when date is a string literal", Bold(info));
         Assert.Equal("SELECT ".Length, info.CallStart);
     }
 
@@ -33,8 +33,8 @@ public class SqlParameterInfoTests
 
         Assert.NotNull(info);
         Assert.Equal(1, info.ArgumentIndex);
-        Assert.Equal("DATEADD(datepart, **number int**, date datetime) RETURNS datetime", Bold(info));
-        Assert.Equal("DATEADD(datepart, number int, date datetime) RETURNS datetime", info.Signatures[0].ToString());
+        Assert.Equal("DATEADD(datepart, **number int**, date) RETURNS type of date, or datetime when date is a string literal", Bold(info));
+        Assert.Equal("DATEADD(datepart, number int, date) RETURNS type of date, or datetime when date is a string literal", info.Signatures[0].ToString());
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class SqlParameterInfoTests
         Assert.Equal("LEN(**string_expression varchar**) RETURNS int, or bigint when string_expression is (max)", Bold(inner!));
 
         var outer = At("SELECT DATEADD(day, LEN(@s), ");
-        Assert.Equal("DATEADD(datepart, number int, **date datetime**) RETURNS datetime", Bold(outer!));
+        Assert.Equal("DATEADD(datepart, number int, **date**) RETURNS type of date, or datetime when date is a string literal", Bold(outer!));
     }
 
     [Fact]
@@ -101,6 +101,8 @@ public class SqlParameterInfoTests
     [InlineData("SELECT SIGN(CAST(1 AS tinyint)", "int for tinyint, smallint or int; otherwise depends on the type of numeric_expression")]
     [InlineData("SELECT DEGREES(CAST(1 AS smallint)", "int for tinyint, smallint or int; otherwise depends on the type of numeric_expression")]
     [InlineData("SELECT RADIANS(CAST(1 AS tinyint)", "int for tinyint, smallint or int; otherwise depends on the type of numeric_expression")]
+    [InlineData("SELECT DATEADD(day, 1, SYSDATETIME()", "type of date, or datetime when date is a string literal")]
+    [InlineData("SELECT DATEADD(day, 1, '20250101'", "type of date, or datetime when date is a string literal")]
     [InlineData("SELECT ROUND(1.5, ", "depends on the type of numeric_expression")]
     [InlineData("SELECT SUM(", "depends on the type of expression")]
     [InlineData("SELECT LEFT(N'abc', ", "varchar, or nvarchar when character_expression is Unicode")]
@@ -359,6 +361,13 @@ public class SqlParameterInfoTests
     [InlineData("EXEC\n  dbo.p\n ")]
     [InlineData("EXEC /* c */ dbo.p ")]
     [InlineData("EXEC -- c\n dbo.p ")]
+    [InlineData("EXEC dbo.\"p\"\"q\" ")]
+    [InlineData("EXEC \"\"\"p\" ")]
+    [InlineData("EXEC dbo.[p[q] ")]
+    [InlineData("EXEC [p[q] ")]
+    [InlineData("EXEC [a]]b[c] ")]
+    [InlineData("EXEC [s[t].[p[q] ")]
+    [InlineData("SELECT '[' EXEC [p] ")]
     public void MayFollowExecProcedureName_AcceptsEveryProcedureNameForm(string sql) =>
         Assert.True(SqlCompletionEngine.MayFollowExecProcedureName(offset => sql[offset], sql.Length));
 
@@ -372,6 +381,9 @@ public class SqlParameterInfoTests
     [InlineData("EXEC p, ")]
     [InlineData("EXEC p")]
     [InlineData(" ")]
+    [InlineData("SELECT [p[q] ")]
+    [InlineData("SELECT \"p\"\"q\" ")]
+    [InlineData("EXEC p [q] ")]
     public void MayFollowExecProcedureName_RejectsOtherSpaces(string sql) =>
         Assert.False(SqlCompletionEngine.MayFollowExecProcedureName(offset => sql[offset], sql.Length));
 
@@ -405,6 +417,22 @@ public class SqlParameterInfoTests
 
         Assert.NotNull(info);
         Assert.Equal("Sales.dbo.uspGetBillOfMaterials **@StartProductID int**, @CheckDate datetime", Bold(info));
+    }
+
+    [Theory]
+    [InlineData("EXEC dbo.\"p\"\"q\" ", "dbo.p\"q @Quote int")]
+    [InlineData("EXEC dbo.[p[q] ", "dbo.p[q @Bracket int")]
+    public void ProceduresOnly_DelimitedNameWithEscapedOrEmbeddedDelimiters_ResolvesTheProcedure(string sql, string expected)
+    {
+        var snapshot = CreateSnapshot(extraProcedures: [
+            new(33, 1, "dbo", "p\"q", IntelliSenseObjectKind.StoredProcedure),
+            new(34, 1, "dbo", "p[q", IntelliSenseObjectKind.StoredProcedure)]);
+
+        Assert.True(SqlCompletionEngine.MayFollowExecProcedureName(offset => sql[offset], sql.Length));
+        var info = SqlCompletionEngine.GetParameterInfo(sql, sql.Length, snapshot, proceduresOnly: true);
+
+        Assert.NotNull(info);
+        Assert.Equal(expected, info.Signatures[0].ToString());
     }
 
     [Theory]
@@ -625,7 +653,9 @@ public class SqlParameterInfoTests
             [23] = [new IntelliSenseParameter(23, 1, "@Id", 56, "int", 4, 10, 0, false)],
             [30] = [new IntelliSenseParameter(30, 1, "@Other", 56, "int", 4, 10, 0, false)],
             [31] = [new IntelliSenseParameter(31, 1, "@Dbo", 56, "int", 4, 10, 0, false)],
-            [32] = [new IntelliSenseParameter(32, 1, "@Sys", 56, "int", 4, 10, 0, false)]
+            [32] = [new IntelliSenseParameter(32, 1, "@Sys", 56, "int", 4, 10, 0, false)],
+            [33] = [new IntelliSenseParameter(33, 1, "@Quote", 56, "int", 4, 10, 0, false)],
+            [34] = [new IntelliSenseParameter(34, 1, "@Bracket", 56, "int", 4, 10, 0, false)]
         };
         // Extra procedures come first, so a lookup that takes the first match shows the wrong one.
         objects.InsertRange(0, extraProcedures ?? []);
