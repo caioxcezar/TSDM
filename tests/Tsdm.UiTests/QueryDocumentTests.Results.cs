@@ -133,7 +133,7 @@ public partial class QueryDocumentTests
 
             var pane = Pane(tab);
             Assert.Equal(Avalonia.Controls.Dock.Top, pane.Tabs.TabStripPlacement);
-            Assert.Equal([pane.ResultsTab, pane.MessagesTab], pane.Tabs.Items.Cast<TabItem>());
+            Assert.Equal([pane.ResultsTab, pane.MessagesTab], pane.Tabs.Items.OfType<TabItem>().Where(item => item.IsVisible));
             Assert.True(pane.ResultsTab.IsVisible);
             Assert.True(pane.MessagesTab.IsVisible);
             Assert.Same(pane.ResultsTab, pane.Tabs.SelectedItem);

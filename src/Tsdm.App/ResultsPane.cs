@@ -22,12 +22,14 @@ internal sealed class ResultsPane : DockPanel
     // Original icons: a 3×3 grid and a page with text lines, 12 px.
     private const string GridIcon = "M1,1 H11 V11 H1 Z M1,4.5 H11 M1,8 H11 M4.5,1 V11 M8,1 V11";
     private const string PageIcon = "M2,1 H8 L10,3 V11 H2 Z M4,5 H8 M4,7 H8 M4,9 H8";
+    private const string StatisticsIcon = "M1,11 H11 M3,11 V6 M6,11 V2 M9,11 V4";
     private const double DefaultMinimumGridHeight = 120;
     private const double GridSplitterHeight = 4;
 
     private readonly Localizer _language;
     private readonly Grid _grids = new() { Name = "ResultGrids" };
     private readonly ScrollViewer _gridScroll;
+    private readonly ClientStatisticsView _statistics;
     private readonly List<ResultGrid> _gridList = [];
     private readonly StringBuilder _messages = new();
     private readonly StringBuilder _pendingText = new();
@@ -74,20 +76,32 @@ internal sealed class ResultsPane : DockPanel
         TextView.TextArea.TextView.ScrollOffsetChanged += OnTextScrollOffsetChanged;
         ResultsTab = new TabItem { Name = "ResultsTab", IsVisible = false };
         MessagesTab = new TabItem { Name = "MessagesTab", IsVisible = false, Content = Messages };
+        _statistics = new ClientStatisticsView(language);
+        ClientStatisticsTab = new TabItem
+        {
+            Name = "ClientStatisticsTab",
+            IsVisible = false,
+            Content = _statistics,
+            Header = Header(StatisticsIcon, "ClientStatisticsTab")
+        };
         ResultsTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ResultsTab"));
         MessagesTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "MessagesTab"));
+        ClientStatisticsTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ClientStatisticsTab"));
         Tabs = new TabControl
         {
             Name = "ResultTabs",
             TabStripPlacement = Avalonia.Controls.Dock.Top,
             Classes = { "resultTabs" },
-            Items = { ResultsTab, MessagesTab }
+            Items = { ResultsTab, MessagesTab, ClientStatisticsTab }
         };
         Children.Add(Tabs);
         language.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == "Item[]")
+            {
                 UpdateHeaders();
+                _statistics.Refresh();
+            }
         };
         UpdateHeaders();
     }
@@ -95,6 +109,7 @@ internal sealed class ResultsPane : DockPanel
     public TabControl Tabs { get; }
     public TabItem ResultsTab { get; }
     public TabItem MessagesTab { get; }
+    public TabItem ClientStatisticsTab { get; }
     public MessageEditor Messages { get; }
     public TextEditor TextView { get; }
 
@@ -269,6 +284,14 @@ internal sealed class ResultsPane : DockPanel
         Tabs.SelectedItem = layout.Active == ResultTab.Results ? ResultsTab : MessagesTab;
     }
 
+    public void ShowClientStatistics(IReadOnlyList<ClientStatisticsTrial> trials)
+    {
+        _statistics.ShowTrials(trials);
+        if (trials.Count == 0 && Tabs.SelectedItem == ClientStatisticsTab)
+            Tabs.SelectedItem = ResultsTab.IsVisible ? ResultsTab : MessagesTab;
+        ClientStatisticsTab.IsVisible = trials.Count > 0;
+    }
+
     public bool SelectAdjacentTab(int delta)
     {
         var visible = Tabs.Items.OfType<TabItem>().Where(item => item.IsVisible).ToArray();
@@ -296,6 +319,10 @@ internal sealed class ResultsPane : DockPanel
         else if (Tabs.SelectedItem == MessagesTab)
         {
             return Messages.TextArea.Focus();
+        }
+        else if (Tabs.SelectedItem == ClientStatisticsTab)
+        {
+            return _statistics.Focus();
         }
 
         return Tabs.Focus();
@@ -500,7 +527,14 @@ internal sealed class ResultsPane : DockPanel
                 StrokeThickness = 1,
                 Classes = { "resultTabIcon" }
             },
-            new TextBlock { Text = _language[key], VerticalAlignment = VerticalAlignment.Center }
+            HeaderText(key)
         }
     };
+
+    private TextBlock HeaderText(string key)
+    {
+        var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        text.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, key));
+        return text;
+    }
 }
