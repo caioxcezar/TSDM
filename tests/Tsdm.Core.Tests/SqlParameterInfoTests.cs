@@ -1,0 +1,234 @@
+using System.Collections.ObjectModel;
+using Tsdm.Core;
+using Xunit;
+
+namespace Tsdm.Core.Tests;
+
+public class SqlParameterInfoTests
+{
+    private static SqlParameterInfo? At(string sql, int? engineMajorVersion = null) =>
+        SqlCompletionEngine.GetParameterInfo(sql, sql.Length, CreateSnapshot(), engineMajorVersion: engineMajorVersion);
+
+    private static string Bold(SqlParameterInfo info, int signature = -1)
+    {
+        var segments = info.Signatures[signature < 0 ? info.SelectedSignature : signature].Format(info.ArgumentIndex);
+        return string.Concat(segments.Select(s => s.IsCurrent ? $"**{s.Text}**" : s.Text));
+    }
+
+    [Fact]
+    public void QE004_06_DateAddOpenParen_ShowsSignatureWithFirstParameterBold()
+    {
+        var info = At("SELECT DATEADD(");
+
+        Assert.NotNull(info);
+        Assert.Equal(0, info.ArgumentIndex);
+        Assert.Equal("DATEADD(**datepart**, number int, date datetime) RETURNS datetime", Bold(info));
+        Assert.Equal("SELECT ".Length, info.CallStart);
+    }
+
+    [Fact]
+    public void QE004_06_DateAddComma_MovesBoldToSecondParameter()
+    {
+        var info = At("SELECT dateadd(day,");
+
+        Assert.NotNull(info);
+        Assert.Equal(1, info.ArgumentIndex);
+        Assert.Equal("DATEADD(datepart, **number int**, date datetime) RETURNS datetime", Bold(info));
+        Assert.Equal("DATEADD(datepart, number int, date datetime) RETURNS datetime", info.Signatures[0].ToString());
+    }
+
+    [Fact]
+    public void NestedFunction_ShowsInnerCall_ThenRevertsToOuterWhenComplete()
+    {
+        var inner = At("SELECT DATEADD(day, LEN(");
+        Assert.Equal("LEN(**string_expression varchar**) RETURNS int", Bold(inner!));
+
+        var outer = At("SELECT DATEADD(day, LEN(@s), ");
+        Assert.Equal("DATEADD(datepart, number int, **date datetime**) RETURNS datetime", Bold(outer!));
+    }
+
+    [Fact]
+    public void ClosingParenthesis_ClosesParameterInfo()
+    {
+        Assert.Null(At("SELECT DATEADD(day, 1, GETDATE())"));
+        Assert.Null(At("SELECT DATEADD(day, 1, GETDATE());"));
+    }
+
+    [Fact]
+    public void StringOrCommentArgument_KeepsTheCall()
+    {
+        Assert.Equal(1, At("SELECT CHARINDEX('a', 'ab")!.ArgumentIndex);
+        Assert.Equal(1, At("SELECT CHARINDEX('a', /* x")!.ArgumentIndex);
+        Assert.Equal(0, At("SELECT LEN('a,(b")!.ArgumentIndex);
+    }
+
+    [Fact]
+    public void GroupingParentheses_AreTransparent()
+    {
+        var info = At("SELECT DATEADD(day, (1 + 2) * (");
+
+        Assert.Equal(1, info!.ArgumentIndex);
+    }
+
+    [Fact]
+    public void Overloads_SelectFirstThatAcceptsTheArgument()
+    {
+        var info = At("SELECT CHARINDEX('a', @s, ");
+
+        Assert.Equal(2, info!.Signatures.Count);
+        Assert.Equal(1, info.SelectedSignature);
+        Assert.Equal("CHARINDEX(expressionToFind, expressionToSearch, **start_location bigint**) RETURNS int", Bold(info));
+    }
+
+    [Fact]
+    public void VariadicFunction_KeepsLastParameterBold()
+    {
+        var info = At("SELECT CONCAT(@a, @b, @c, ");
+
+        Assert.Equal("CONCAT(string_value1, **string_value2 [, ...]**) RETURNS nvarchar(max)", Bold(info!));
+    }
+
+    [Fact]
+    public void BuiltInOverloadsRespectEngineVersion()
+    {
+        Assert.Single(At("SELECT LTRIM(", engineMajorVersion: 14)!.Signatures);
+        Assert.Equal(2, At("SELECT LTRIM(", engineMajorVersion: 16)!.Signatures.Count);
+    }
+
+    [Fact]
+    public void CatalogFunction_ShowsParametersAndReturnType()
+    {
+        var info = At("SELECT dbo.fnTotal(");
+
+        Assert.Equal("dbo.fnTotal(**@OrderId int**) RETURNS decimal(10, 2)", Bold(info!));
+        Assert.Equal("SELECT ".Length, info!.CallStart);
+    }
+
+    [Fact]
+    public void QE004_12_ExecProcedureFollowedBySpace_ShowsProcedureParameters()
+    {
+        var info = At("EXEC dbo.uspGetBillOfMaterials ");
+
+        Assert.NotNull(info);
+        Assert.Equal("dbo.uspGetBillOfMaterials **@StartProductID int**, @CheckDate datetime", Bold(info));
+        Assert.True(info.Signatures[0].IsProcedure);
+    }
+
+    [Fact]
+    public void ExecWithoutSpace_DoesNotOpen()
+    {
+        Assert.Null(At("EXEC dbo.uspGetBillOfMaterials"));
+    }
+
+    [Fact]
+    public void ExecComma_MovesToNextParameter_AndNamedArgumentSelectsItsParameter()
+    {
+        Assert.Equal(
+            "dbo.uspGetBillOfMaterials @StartProductID int, **@CheckDate datetime**",
+            Bold(At("EXEC @rc = dbo.uspGetBillOfMaterials 1, ")!));
+        Assert.Equal(
+            "dbo.uspGetBillOfMaterials @StartProductID int, **@CheckDate datetime**",
+            Bold(At("EXECUTE dbo.uspGetBillOfMaterials @CheckDate = ")!));
+        Assert.Equal(
+            "dbo.uspGetOrders @CustomerId int, **@Total money OUTPUT**",
+            Bold(At("EXEC dbo.uspGetOrders 1, @t ")!));
+    }
+
+    [Fact]
+    public void ProcedureCreatedEarlierInScript_ShowsItsParameters()
+    {
+        var info = At("CREATE PROCEDURE dbo.uspNew @A int, @B varchar(10) AS SELECT 1\nGO\nEXEC dbo.uspNew 1, ");
+
+        Assert.Equal("dbo.uspNew @A int, **@B varchar(10)**", Bold(info!));
+    }
+
+    [Fact]
+    public void ExtendedStoredProcedure_IsNotSupported()
+    {
+        Assert.Null(At("EXEC dbo.xp_custom "));
+    }
+
+    [Fact]
+    public void ExecEndsAtNextStatement()
+    {
+        Assert.Null(At("EXEC dbo.uspGetOrders 1; SELECT "));
+        Assert.Null(At("EXEC dbo.uspGetOrders 1\nSELECT "));
+    }
+
+    [Fact]
+    public void NonCalls_ShowNothing()
+    {
+        Assert.Null(At("SELECT * FROM dbo.Customers WHERE CustomerId IN ("));
+        Assert.Null(At("INSERT INTO dbo.Customers ("));
+        Assert.Null(At("CREATE TABLE LEN ("));
+        Assert.Null(At("SELECT 'DATEADD("));
+        Assert.Null(At("SELECT 1 -- DATEADD("));
+        Assert.Null(At("SELECT dbo.Unknown("));
+    }
+
+    [Fact]
+    public void InsideFunctionBody_ShowsNothing()
+    {
+        Assert.Null(At("CREATE FUNCTION dbo.f() RETURNS int AS BEGIN RETURN DATEADD("));
+    }
+
+    [Fact]
+    public void ShippedSignaturesHaveUniqueUpperCaseNames()
+    {
+        var names = SqlBuiltInSignatures.Names.ToList();
+        Assert.Contains("DATEADD", names);
+        Assert.All(names, name => Assert.Equal(name.ToUpperInvariant(), name));
+        Assert.All(names, name => Assert.NotEmpty(SqlBuiltInSignatures.Find(name, null)));
+    }
+
+    private static IntelliSenseCatalogSnapshot CreateSnapshot()
+    {
+        var objects = new List<IntelliSenseObject>
+        {
+            new(10, 1, "dbo", "Customers", IntelliSenseObjectKind.UserTable),
+            new(14, 1, "dbo", "uspGetOrders", IntelliSenseObjectKind.StoredProcedure),
+            new(15, 1, "dbo", "fnTotal", IntelliSenseObjectKind.ScalarFunction),
+            new(17, 1, "dbo", "uspGetBillOfMaterials", IntelliSenseObjectKind.StoredProcedure),
+            new(18, 1, "dbo", "xp_custom", IntelliSenseObjectKind.ExtendedStoredProcedure)
+        };
+        var columns = new Dictionary<int, IReadOnlyList<IntelliSenseColumn>>
+        {
+            [10] = [new IntelliSenseColumn(10, 1, "CustomerId", 56, "int", 4, 10, 0, false)]
+        };
+        var parameters = new Dictionary<int, IReadOnlyList<IntelliSenseParameter>>
+        {
+            [14] =
+            [
+                new IntelliSenseParameter(14, 1, "@CustomerId", 56, "int", 4, 10, 0, false),
+                new IntelliSenseParameter(14, 2, "@Total", 60, "money", 8, 19, 4, true)
+            ],
+            [15] =
+            [
+                new IntelliSenseParameter(15, 0, "", 106, "decimal", 9, 10, 2, false),
+                new IntelliSenseParameter(15, 1, "@OrderId", 56, "int", 4, 10, 0, false)
+            ],
+            [17] =
+            [
+                new IntelliSenseParameter(17, 1, "@StartProductID", 56, "int", 4, 10, 0, false),
+                new IntelliSenseParameter(17, 2, "@CheckDate", 61, "datetime", 8, 23, 3, false)
+            ],
+            [18] = [new IntelliSenseParameter(18, 1, "@a", 56, "int", 4, 10, 0, false)]
+        };
+        var db = new IntelliSenseDatabaseMetadata(
+            "Sales",
+            [new IntelliSenseSchema(1, "dbo")],
+            objects,
+            new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseColumn>>(columns),
+            new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseParameter>>(parameters),
+            []);
+
+        return new IntelliSenseCatalogSnapshot(
+            ["master", "Sales"],
+            "Sales",
+            new ReadOnlyDictionary<string, IntelliSenseDatabaseMetadata>(
+                new Dictionary<string, IntelliSenseDatabaseMetadata>(StringComparer.OrdinalIgnoreCase) { ["Sales"] = db }),
+            isLoading: false,
+            lastError: null,
+            version: 1);
+    }
+}

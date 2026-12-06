@@ -1,0 +1,365 @@
+using System.Collections.Frozen;
+using System.Text.Json;
+
+namespace Tsdm.Core;
+
+/// <summary>One piece of a formatted signature; <see cref="IsCurrent"/> marks the parameter shown in bold.</summary>
+public readonly record struct SqlSignatureSegment(string Text, bool IsCurrent);
+
+/// <summary>A function or procedure declaration shown by Parameter Info (QE-004 §4, §7 Parameter info).</summary>
+/// <param name="Name">Display name (built-in functions in upper case, catalog objects schema-qualified).</param>
+/// <param name="Parameters">Parameter declarations in order, such as <c>number int</c> or <c>@Id int OUTPUT</c>.</param>
+/// <param name="Returns">Return type of a function, or null for procedures.</param>
+/// <param name="IsProcedure">True for stored procedures, whose arguments follow the name without parentheses.</param>
+/// <param name="IsVariadic">True when the last parameter repeats (<c>CONCAT</c>, <c>COALESCE</c>).</param>
+public sealed record SqlParameterSignature(
+    string Name,
+    IReadOnlyList<string> Parameters,
+    string? Returns,
+    bool IsProcedure = false,
+    bool IsVariadic = false)
+{
+    /// <summary>True when the signature has a parameter at <paramref name="index"/>.</summary>
+    public bool Accepts(int index) => index < Parameters.Count || (IsVariadic && Parameters.Count > 0);
+
+    /// <summary>The parameter index shown in bold for the argument at <paramref name="argumentIndex"/>, or -1.</summary>
+    public int CurrentParameter(int argumentIndex) =>
+        argumentIndex < 0 ? -1
+        : argumentIndex < Parameters.Count ? argumentIndex
+        : IsVariadic && Parameters.Count > 0 ? Parameters.Count - 1
+        : -1;
+
+    /// <summary>The full declaration, for example <c>DATEADD(datepart, number int, date datetime) RETURNS datetime</c>,
+    /// split so that the parameter for <paramref name="argumentIndex"/> is its own segment.</summary>
+    public IReadOnlyList<SqlSignatureSegment> Format(int argumentIndex)
+    {
+        var current = CurrentParameter(argumentIndex);
+        var segments = new List<SqlSignatureSegment>();
+        var pending = new System.Text.StringBuilder(Name);
+        pending.Append(IsProcedure ? (Parameters.Count > 0 ? " " : string.Empty) : "(");
+        for (var i = 0; i < Parameters.Count; i++)
+        {
+            if (i > 0)
+                pending.Append(", ");
+            var text = IsVariadic && i == Parameters.Count - 1 ? $"{Parameters[i]} [, ...]" : Parameters[i];
+            if (i == current)
+            {
+                segments.Add(new SqlSignatureSegment(pending.ToString(), false));
+                pending.Clear();
+                segments.Add(new SqlSignatureSegment(text, true));
+            }
+            else
+                pending.Append(text);
+        }
+        if (!IsProcedure)
+            pending.Append(')');
+        if (!string.IsNullOrEmpty(Returns))
+            pending.Append(" RETURNS ").Append(Returns);
+        if (pending.Length > 0)
+            segments.Add(new SqlSignatureSegment(pending.ToString(), false));
+        return segments;
+    }
+
+    public override string ToString() => string.Concat(Format(-1).Select(s => s.Text));
+}
+
+/// <summary>Parameter Info for the call around the caret (QE-004 §7 Parameter info).</summary>
+/// <param name="Signatures">The overloads, at least one.</param>
+/// <param name="ArgumentIndex">Zero-based argument the caret is in.</param>
+/// <param name="SelectedSignature">The overload shown first: the first that accepts the current argument.</param>
+/// <param name="CallStart">Script offset of the called name; identifies the call and anchors the tooltip.</param>
+public sealed record SqlParameterInfo(
+    IReadOnlyList<SqlParameterSignature> Signatures,
+    int ArgumentIndex,
+    int SelectedSignature,
+    int CallStart);
+
+/// <summary>Built-in function signatures loaded from the embedded <c>function-signatures.json</c> table.</summary>
+public static class SqlBuiltInSignatures
+{
+    private static readonly FrozenDictionary<string, IReadOnlyList<Entry>> Functions = Load();
+
+    /// <summary>Names with a shipped signature.</summary>
+    public static IEnumerable<string> Names => Functions.Keys;
+
+    /// <summary>The overloads of built-in <paramref name="name"/> available on <paramref name="engineMajorVersion"/>
+    /// (all of them when the version is unknown), or an empty list.</summary>
+    public static IReadOnlyList<SqlParameterSignature> Find(string name, int? engineMajorVersion)
+    {
+        if (!Functions.TryGetValue(name, out var entries))
+            return [];
+        var upper = name.ToUpperInvariant();
+        return
+        [
+            .. entries
+                .Where(entry => engineMajorVersion is not { } version || entry.MinVersion is not { } min || version >= min)
+                .Select(entry => new SqlParameterSignature(upper, entry.Parameters ?? [], entry.Returns, IsVariadic: entry.Variadic))
+        ];
+    }
+
+    private static FrozenDictionary<string, IReadOnlyList<Entry>> Load()
+    {
+        using var stream = typeof(SqlBuiltInSignatures).Assembly
+            .GetManifestResourceStream("Tsdm.Core.SqlVocabulary.function-signatures.json")
+            ?? throw new InvalidDataException("Missing built-in function signature resource.");
+        var data = JsonSerializer.Deserialize<Table>(stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidDataException("Empty built-in function signature resource.");
+        return data.Functions.ToFrozenDictionary(
+            pair => pair.Key,
+            pair => (IReadOnlyList<Entry>)pair.Value,
+            StringComparer.OrdinalIgnoreCase);
+    }
+
+    private sealed record Table(Dictionary<string, Entry[]> Functions);
+
+    private sealed record Entry(string[]? Parameters, string? Returns, bool Variadic, int? MinVersion);
+}
+
+public static partial class SqlCompletionEngine
+{
+    /// <summary>Words that precede a parenthesis that is a definition or column list, never a call.</summary>
+    private static readonly HashSet<string> DefinitionIntroducers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "FUNCTION", "PROCEDURE", "PROC", "TABLE", "VIEW", "TYPE", "INDEX", "INTO", "REFERENCES", "ON", "INCLUDE",
+        "UPDATE", "MERGE", "JOIN", "FROM", "APPLY", "KEY", "UNIQUE", "TRIGGER"
+    };
+
+    /// <summary>Resolves Parameter Info at <paramref name="caretOffset"/>: the innermost unclosed call to a known
+    /// function, or the argument list of an <c>EXEC</c> procedure call, with the argument the caret is in
+    /// (QE-004 §7 Parameter info). Returns null outside a call, for calls written inside comments and strings,
+    /// inside unsupported bodies, and for extended stored procedures.</summary>
+    public static SqlParameterInfo? GetParameterInfo(
+        string scriptText,
+        int caretOffset,
+        IntelliSenseCatalogSnapshot? snapshot,
+        string batchSeparator = BatchSplitter.DefaultSeparator,
+        int? engineMajorVersion = null)
+    {
+        // Comments and string literals are skipped by the tokenizer, so a string argument keeps its call.
+        if (string.IsNullOrEmpty(scriptText) || caretOffset <= 0 || caretOffset > scriptText.Length)
+            return null;
+
+        var (batchStart, batchEnd) = FindCurrentBatch(scriptText, caretOffset, batchSeparator);
+        if (batchEnd <= batchStart || caretOffset < batchStart)
+            return null;
+        var tokens = TokenizeForCompletion(scriptText[batchStart..caretOffset]);
+        if (tokens.Count == 0 || IsInsideUnsupportedBody(tokens))
+            return null;
+
+        IntelliSenseDatabaseMetadata? effectiveDb = null;
+        var effectiveDbLoaded = false;
+        IntelliSenseDatabaseMetadata? EffectiveDb()
+        {
+            if (!effectiveDbLoaded)
+            {
+                effectiveDbLoaded = true;
+                effectiveDb = snapshot?.GetEffectiveDatabase(
+                    scriptText,
+                    caretOffset,
+                    batchSeparator: batchSeparator,
+                    engineMajorVersion: engineMajorVersion);
+            }
+            return effectiveDb;
+        }
+
+        // Innermost unclosed parenthesis that calls a known function; grouping parentheses are transparent.
+        var depth = 0;
+        var commas = 0;
+        for (var k = tokens.Count - 1; k >= 0; k--)
+        {
+            var token = tokens[k];
+            switch (token.Kind)
+            {
+                case LexTokenKind.CloseParen:
+                    depth++;
+                    continue;
+                case LexTokenKind.Comma when depth == 0:
+                    commas++;
+                    continue;
+                case LexTokenKind.Semicolon when depth == 0:
+                    k = -1;
+                    continue;
+                case LexTokenKind.OpenParen when depth > 0:
+                    depth--;
+                    continue;
+                case LexTokenKind.OpenParen:
+                    if (ResolveFunctionCall(tokens, k, snapshot, EffectiveDb, engineMajorVersion) is { } call)
+                        return Create(call.Signatures, commas, batchStart + call.NameStart);
+                    commas = 0;
+                    continue;
+            }
+        }
+
+        return ResolveExecCall(tokens, scriptText, batchStart, caretOffset, snapshot, EffectiveDb());
+    }
+
+    private static SqlParameterInfo? Create(IReadOnlyList<SqlParameterSignature> signatures, int argument, int callStart)
+    {
+        if (signatures.Count == 0)
+            return null;
+        var selected = 0;
+        while (selected < signatures.Count - 1 && !signatures[selected].Accepts(argument))
+            selected++;
+        return new SqlParameterInfo(signatures, argument, selected, callStart);
+    }
+
+    private static (IReadOnlyList<SqlParameterSignature> Signatures, int NameStart)? ResolveFunctionCall(
+        List<LexToken> tokens,
+        int open,
+        IntelliSenseCatalogSnapshot? snapshot,
+        Func<IntelliSenseDatabaseMetadata?> effectiveDb,
+        int? engineMajorVersion)
+    {
+        var nameIndex = open - 1;
+        if (nameIndex < 0 || tokens[nameIndex].Kind is not (LexTokenKind.Word or LexTokenKind.QuotedIdentifier))
+            return null;
+
+        // The dot-qualified name ending just before the parenthesis.
+        var parts = new List<string> { tokens[nameIndex].UnquotedText };
+        var chainStart = nameIndex;
+        while (chainStart >= 2 && tokens[chainStart - 1].Kind == LexTokenKind.Dot &&
+               tokens[chainStart - 2].Kind is LexTokenKind.Word or LexTokenKind.QuotedIdentifier)
+        {
+            chainStart -= 2;
+            parts.Insert(0, tokens[chainStart].UnquotedText);
+        }
+        if (chainStart > 0 && tokens[chainStart - 1].Kind == LexTokenKind.Word &&
+            DefinitionIntroducers.Contains(tokens[chainStart - 1].UnquotedText))
+            return null;
+
+        if (parts.Count == 1 && tokens[nameIndex].Kind == LexTokenKind.Word &&
+            SqlBuiltInSignatures.Find(parts[0], engineMajorVersion) is { Count: > 0 } builtIn)
+            return (builtIn, tokens[nameIndex].Start);
+
+        var name = parts[^1];
+        var schema = parts.Count >= 2 ? parts[^2] : null;
+        var database = parts.Count >= 3 ? parts[^3] : null;
+        var db = database == null ? effectiveDb() : ResolveDatabaseMetadata(database, snapshot, effectiveDb());
+        if (db == null)
+            return null;
+        var function = db.FindObjects(name, schema).FirstOrDefault(obj => IsFunctionObject(obj.Kind));
+        if (function == null)
+            return null;
+        return ([CatalogSignature(db, function, database, isProcedure: false)], tokens[chainStart].Start);
+    }
+
+    private static SqlParameterInfo? ResolveExecCall(
+        List<LexToken> tokens,
+        string scriptText,
+        int batchStart,
+        int caretOffset,
+        IntelliSenseCatalogSnapshot? snapshot,
+        IntelliSenseDatabaseMetadata? effectiveDb)
+    {
+        var exec = -1;
+        var depth = 0;
+        for (var k = tokens.Count - 1; k >= 0 && exec < 0; k--)
+        {
+            var token = tokens[k];
+            if (token.Kind == LexTokenKind.Semicolon)
+                return null;
+            if (token.Kind == LexTokenKind.CloseParen)
+            {
+                depth++;
+                continue;
+            }
+            if (token.Kind == LexTokenKind.OpenParen)
+            {
+                if (depth == 0)
+                    return null;
+                depth--;
+                continue;
+            }
+            if (depth > 0 || token.Kind != LexTokenKind.Word)
+                continue;
+            if (ProcedureIntroducers.Contains(token.UnquotedText))
+                exec = k;
+            else if (StatementStarters.Contains(token.UnquotedText))
+                return null;
+        }
+        if (exec < 0)
+            return null;
+
+        var i = exec + 1;
+        if (i + 1 < tokens.Count && tokens[i].Kind == LexTokenKind.Variable && IsOperator(tokens[i + 1], "="))
+            i += 2;
+        if (i >= tokens.Count || !IsSourceIdentifier(tokens[i]))
+            return null;
+        var procedure = ReadNameChain(tokens, i, out var argsStart);
+        // The argument list starts after the name and at least one character of white space.
+        if (procedure is not { Name: { } name } || batchStart + tokens[argsStart - 1].End >= caretOffset ||
+            !char.IsWhiteSpace(scriptText[batchStart + tokens[argsStart - 1].End]))
+            return null;
+
+        var db = procedure.Value.Database == null
+            ? effectiveDb
+            : ResolveDatabaseMetadata(procedure.Value.Database, snapshot, effectiveDb);
+        var target = db?.FindObjects(name, procedure.Value.Schema)
+            .FirstOrDefault(obj => obj.Kind is IntelliSenseObjectKind.StoredProcedure or IntelliSenseObjectKind.ClrStoredProcedure);
+        if (db == null || target == null)
+            return null;
+        var signature = CatalogSignature(db, target, procedure.Value.Database, isProcedure: true);
+
+        // Positional argument, or the parameter named at the start of the current argument (@p = …).
+        var argument = 0;
+        var segmentStart = argsStart;
+        depth = 0;
+        for (var k = argsStart; k < tokens.Count; k++)
+        {
+            if (tokens[k].Kind == LexTokenKind.OpenParen)
+                depth++;
+            else if (tokens[k].Kind == LexTokenKind.CloseParen)
+                depth = Math.Max(0, depth - 1);
+            else if (tokens[k].Kind == LexTokenKind.Comma && depth == 0)
+            {
+                argument++;
+                segmentStart = k + 1;
+            }
+        }
+        if (segmentStart + 1 < tokens.Count && tokens[segmentStart].Kind == LexTokenKind.Variable &&
+            IsOperator(tokens[segmentStart + 1], "="))
+        {
+            var named = signature.Parameters
+                .Select((text, index) => (text, index))
+                .FirstOrDefault(p => p.text.StartsWith(tokens[segmentStart].RawText + " ", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(p.text, tokens[segmentStart].RawText, StringComparison.OrdinalIgnoreCase));
+            argument = named.text == null ? -1 : named.index;
+        }
+        return new SqlParameterInfo([signature], argument, 0, batchStart + tokens[i].Start);
+    }
+
+    private static bool IsFunctionObject(IntelliSenseObjectKind kind) => kind is
+        IntelliSenseObjectKind.ScalarFunction or
+        IntelliSenseObjectKind.ClrScalarFunction or
+        IntelliSenseObjectKind.InlineTableValuedFunction or
+        IntelliSenseObjectKind.TableValuedFunction or
+        IntelliSenseObjectKind.ClrTableValuedFunction;
+
+    private static SqlParameterSignature CatalogSignature(
+        IntelliSenseDatabaseMetadata db,
+        IntelliSenseObject obj,
+        string? database,
+        bool isProcedure)
+    {
+        var qualified = string.IsNullOrEmpty(obj.SchemaName) ? obj.Name : $"{obj.SchemaName}.{obj.Name}";
+        if (database != null)
+            qualified = $"{database}.{qualified}";
+
+        string? returns = null;
+        var parameters = new List<string>();
+        foreach (var parameter in db.GetParameters(obj.ObjectId).OrderBy(p => p.ParameterId))
+        {
+            if (parameter.ParameterId == 0)
+            {
+                returns = parameter.FormatType();
+                continue;
+            }
+            var text = $"{parameter.Name} {parameter.FormatType()}";
+            parameters.Add(parameter.IsOutput ? text + " OUTPUT" : text);
+        }
+        if (!isProcedure && returns == null && obj.Kind is IntelliSenseObjectKind.InlineTableValuedFunction or
+                IntelliSenseObjectKind.TableValuedFunction or IntelliSenseObjectKind.ClrTableValuedFunction)
+            returns = "TABLE";
+        return new SqlParameterSignature(qualified, parameters, isProcedure ? null : returns, isProcedure);
+    }
+}
