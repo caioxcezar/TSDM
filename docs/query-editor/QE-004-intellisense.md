@@ -183,8 +183,10 @@ that parameter, and a variadic function (`CONCAT`, `COALESCE`) keeps its repeati
 Several overloads show an `n of m` counter, and the first overload that accepts the current argument is
 shown unless Up/Down picked another. Built-in function signatures come from a shipped table
 (`SqlVocabulary/function-signatures.json`, with a minimum engine version per overload where it differs);
-user and system functions and procedures use the catalog parameters, including objects created earlier in
-the script. Built-in functions missing from the shipped table show no Parameter Info.
+user and system functions and procedures use the catalog parameters, including functions and procedures
+created earlier in the script. After `FROM`, `JOIN` or `APPLY` only a table-valued function opens it; a table
+name followed by `(` is a table hint list. One Esc closes Parameter Info together with an open completion list.
+Built-in functions missing from the shipped table show no Parameter Info.
 
 ### Syntax and reference errors
 1. A background parser checks the script 500 ms after the last keystroke.
