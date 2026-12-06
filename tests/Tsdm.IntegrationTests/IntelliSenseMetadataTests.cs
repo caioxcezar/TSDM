@@ -4,6 +4,7 @@ using Xunit;
 
 namespace Tsdm.IntegrationTests;
 
+[Collection(nameof(DatabaseAccessScanCollection))]
 public class IntelliSenseMetadataTests
 {
     private static async Task<QuerySession> Open(int port)
