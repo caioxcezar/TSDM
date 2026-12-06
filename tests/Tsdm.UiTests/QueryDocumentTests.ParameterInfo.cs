@@ -159,12 +159,12 @@ public partial class QueryDocumentTests
             Assert.True(popup.IsOpen);
             Assert.Equal("expressionToSearch", popup.CurrentParameter);
             Assert.Equal("1 of 2", popup.OverloadText);
-            Assert.Equal("CHARINDEX(expressionToFind, expressionToSearch) RETURNS int", popup.Text);
+            Assert.Equal("CHARINDEX(expressionToFind, expressionToSearch) RETURNS int, or bigint when expressionToSearch is (max)", popup.Text);
 
             window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
             Dispatcher.UIThread.RunJobs();
             Assert.Equal("2 of 2", popup.OverloadText);
-            Assert.Equal("CHARINDEX(expressionToFind, expressionToSearch, start_location bigint) RETURNS int", popup.Text);
+            Assert.Equal("CHARINDEX(expressionToFind, expressionToSearch, start_location bigint) RETURNS int, or bigint when expressionToSearch is (max)", popup.Text);
             Assert.Equal(editor.Text.IndexOf("'abc'", StringComparison.Ordinal), editor.CaretOffset);
 
             // Moving the caret out of the call closes it.

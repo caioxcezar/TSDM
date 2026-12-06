@@ -368,7 +368,8 @@ public static partial class SqlCompletionEngine
                 continue;
             if (ProcedureIntroducers.Contains(token.UnquotedText))
                 exec = k;
-            else if (StatementStarters.Contains(token.UnquotedText) || ExecArgumentTerminators.Contains(token.UnquotedText))
+            else if (StatementStarters.Contains(token.UnquotedText) ||
+                (ExecArgumentTerminators.Contains(token.UnquotedText) && StartsExecTerminatingStatement(tokens, k)))
                 return null;
         }
         if (exec < 0)
@@ -427,6 +428,30 @@ public static partial class SqlCompletionEngine
             argument = named.text == null ? -1 : named.index;
         }
         return new SqlParameterInfo([signature], argument, 0, batchStart + tokens[i].Start);
+    }
+
+    /// <summary>True when the terminator word at <paramref name="k"/> starts a statement rather than naming an object
+    /// or an argument: it is not part of a dotted name, not the procedure name right after <c>EXEC</c> (or
+    /// <c>EXEC @rc =</c>), and the unreserved words that open a statement are followed by their statement syntax
+    /// (<c>ENABLE</c>/<c>DISABLE TRIGGER</c>, <c>SEND ON</c>), so <c>EXEC dbo.Send</c> or <c>EXEC Enable</c> stay calls.</summary>
+    private static bool StartsExecTerminatingStatement(List<LexToken> tokens, int k)
+    {
+        if (k > 0 && tokens[k - 1].Kind == LexTokenKind.Dot)
+            return false;
+        if (k + 1 < tokens.Count && tokens[k + 1].Kind == LexTokenKind.Dot)
+            return false;
+        if (k > 0 && tokens[k - 1].Kind == LexTokenKind.Word && ProcedureIntroducers.Contains(tokens[k - 1].UnquotedText))
+            return false;
+        if (k > 2 && IsOperator(tokens[k - 1], "=") && tokens[k - 2].Kind == LexTokenKind.Variable &&
+            tokens[k - 3].Kind == LexTokenKind.Word && ProcedureIntroducers.Contains(tokens[k - 3].UnquotedText))
+            return false;
+        var next = k + 1 < tokens.Count && tokens[k + 1].Kind == LexTokenKind.Word ? tokens[k + 1].UnquotedText : null;
+        return tokens[k].UnquotedText.ToUpperInvariant() switch
+        {
+            "ENABLE" or "DISABLE" => string.Equals(next, "TRIGGER", StringComparison.OrdinalIgnoreCase),
+            "SEND" => string.Equals(next, "ON", StringComparison.OrdinalIgnoreCase),
+            _ => true
+        };
     }
 
     private static bool IsFunctionObject(IntelliSenseObjectKind kind) => kind is

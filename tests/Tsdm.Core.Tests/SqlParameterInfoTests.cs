@@ -77,7 +77,35 @@ public class SqlParameterInfoTests
 
         Assert.Equal(2, info!.Signatures.Count);
         Assert.Equal(1, info.SelectedSignature);
-        Assert.Equal("CHARINDEX(expressionToFind, expressionToSearch, **start_location bigint**) RETURNS int", Bold(info));
+        Assert.Equal("CHARINDEX(expressionToFind, expressionToSearch, **start_location bigint**) RETURNS int, or bigint when expressionToSearch is (max)", Bold(info));
+    }
+
+    [Theory]
+    [InlineData("SELECT CHARINDEX('a', CAST('abc' AS varchar(max))", "int, or bigint when expressionToSearch is (max)")]
+    [InlineData("SELECT PATINDEX('%a%', ", "int, or bigint when expression is (max)")]
+    [InlineData("SELECT ISNULL(CAST(NULL AS int), ", "type of check_expression")]
+    [InlineData("SELECT NULLIF(1, ", "type of the first expression")]
+    [InlineData("SELECT COALESCE(1, ", "highest-precedence type of the expressions")]
+    [InlineData("SELECT IIF(1 = 1, ", "highest-precedence type of true_value and false_value")]
+    [InlineData("SELECT MAX(", "type of expression")]
+    [InlineData("SELECT LAG(", "type of scalar_expression")]
+    public void InputDependentReturnType_StatesTheRule(string sql, string returns)
+    {
+        var info = At(sql);
+
+        Assert.NotNull(info);
+        Assert.All(info.Signatures, signature => Assert.Equal(returns, signature.Returns));
+    }
+
+    [Fact]
+    public void ShippedSignatures_UseSqlVariantOnlyForFunctionsThatReturnIt()
+    {
+        var variantReturns = SqlBuiltInSignatures.Names
+            .Where(name => SqlBuiltInSignatures.Find(name, null)
+                .Any(signature => string.Equals(signature.Returns, "sql_variant", StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+
+        Assert.Equal(["SERVERPROPERTY"], variantReturns);
     }
 
     [Fact]
@@ -339,6 +367,35 @@ public class SqlParameterInfoTests
         Assert.Null(At("EXEC dbo.uspGetBillOfMaterials 1, '2026-01-01'\n" + nextStatement));
     }
 
+    [Theory]
+    [InlineData("EXEC dbo.Send ", "dbo.Send")]
+    [InlineData("EXEC Send ", "dbo.Send")]
+    [InlineData("EXECUTE dbo.Receive ", "dbo.Receive")]
+    [InlineData("EXEC Receive ", "dbo.Receive")]
+    [InlineData("EXEC dbo.Enable ", "dbo.Enable")]
+    [InlineData("EXEC Enable ", "dbo.Enable")]
+    [InlineData("EXEC @rc = Disable ", "dbo.Disable")]
+    [InlineData("GO\nEXEC dbo.Disable ", "dbo.Disable")]
+    public void ExecProcedureNamedLikeAStatementKeyword_ShowsItsParameters(string sql, string name)
+    {
+        var info = At(sql);
+
+        Assert.NotNull(info);
+        Assert.Equal($"{name} **@Id int**", Bold(info));
+        Assert.True(info.Signatures[0].IsProcedure);
+    }
+
+    [Theory]
+    [InlineData("EXEC dbo.uspGetBillOfMaterials 1, enable")]
+    [InlineData("EXEC dbo.uspGetBillOfMaterials 1, send")]
+    public void ExecArgumentSpelledLikeAStatementKeyword_KeepsTheCall(string sql)
+    {
+        var info = At(sql);
+
+        Assert.NotNull(info);
+        Assert.Equal(1, info.ArgumentIndex);
+    }
+
     [Fact]
     public void NonCalls_ShowNothing()
     {
@@ -374,7 +431,11 @@ public class SqlParameterInfoTests
             new(15, 1, "dbo", "fnTotal", IntelliSenseObjectKind.ScalarFunction),
             new(17, 1, "dbo", "uspGetBillOfMaterials", IntelliSenseObjectKind.StoredProcedure),
             new(18, 1, "dbo", "xp_custom", IntelliSenseObjectKind.ExtendedStoredProcedure),
-            new(19, 1, "dbo", "fnOrders", IntelliSenseObjectKind.InlineTableValuedFunction)
+            new(19, 1, "dbo", "fnOrders", IntelliSenseObjectKind.InlineTableValuedFunction),
+            new(20, 1, "dbo", "Send", IntelliSenseObjectKind.StoredProcedure),
+            new(21, 1, "dbo", "Receive", IntelliSenseObjectKind.StoredProcedure),
+            new(22, 1, "dbo", "Enable", IntelliSenseObjectKind.StoredProcedure),
+            new(23, 1, "dbo", "Disable", IntelliSenseObjectKind.StoredProcedure)
         };
         var columns = new Dictionary<int, IReadOnlyList<IntelliSenseColumn>>
         {
@@ -398,7 +459,11 @@ public class SqlParameterInfoTests
                 new IntelliSenseParameter(17, 2, "@CheckDate", 61, "datetime", 8, 23, 3, false)
             ],
             [18] = [new IntelliSenseParameter(18, 1, "@a", 56, "int", 4, 10, 0, false)],
-            [19] = [new IntelliSenseParameter(19, 1, "@CustomerId", 56, "int", 4, 10, 0, false)]
+            [19] = [new IntelliSenseParameter(19, 1, "@CustomerId", 56, "int", 4, 10, 0, false)],
+            [20] = [new IntelliSenseParameter(20, 1, "@Id", 56, "int", 4, 10, 0, false)],
+            [21] = [new IntelliSenseParameter(21, 1, "@Id", 56, "int", 4, 10, 0, false)],
+            [22] = [new IntelliSenseParameter(22, 1, "@Id", 56, "int", 4, 10, 0, false)],
+            [23] = [new IntelliSenseParameter(23, 1, "@Id", 56, "int", 4, 10, 0, false)]
         };
         var db = new IntelliSenseDatabaseMetadata(
             "Sales",

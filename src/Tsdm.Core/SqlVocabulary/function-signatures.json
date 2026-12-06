@@ -11,12 +11,12 @@
     "CEILING": [{ "parameters": ["numeric_expression"], "returns": "numeric" }],
     "CHAR": [{ "parameters": ["integer_expression int"], "returns": "char(1)" }],
     "CHARINDEX": [
-      { "parameters": ["expressionToFind", "expressionToSearch"], "returns": "int" },
-      { "parameters": ["expressionToFind", "expressionToSearch", "start_location bigint"], "returns": "int" }
+      { "parameters": ["expressionToFind", "expressionToSearch"], "returns": "int, or bigint when expressionToSearch is (max)" },
+      { "parameters": ["expressionToFind", "expressionToSearch", "start_location bigint"], "returns": "int, or bigint when expressionToSearch is (max)" }
     ],
     "CHECKSUM": [{ "parameters": ["expression"], "variadic": true, "returns": "int" }],
-    "CHOOSE": [{ "parameters": ["index int", "val_1", "val_2"], "variadic": true, "returns": "sql_variant" }],
-    "COALESCE": [{ "parameters": ["expression", "expression"], "variadic": true, "returns": "sql_variant" }],
+    "CHOOSE": [{ "parameters": ["index int", "val_1", "val_2"], "variadic": true, "returns": "highest-precedence type of the values" }],
+    "COALESCE": [{ "parameters": ["expression", "expression"], "variadic": true, "returns": "highest-precedence type of the expressions" }],
     "COL_LENGTH": [{ "parameters": ["table nvarchar(776)", "column sysname"], "returns": "smallint" }],
     "COL_NAME": [{ "parameters": ["table_id int", "column_id int"], "returns": "sysname" }],
     "CONCAT": [{ "parameters": ["string_value1", "string_value2"], "variadic": true, "returns": "nvarchar(max)" }],
@@ -66,15 +66,15 @@
     "FORMATMESSAGE": [{ "parameters": ["msg_number_or_string", "param_value"], "variadic": true, "returns": "nvarchar(2047)" }],
     "GETDATE": [{ "parameters": [], "returns": "datetime" }],
     "GETUTCDATE": [{ "parameters": [], "returns": "datetime" }],
-    "GREATEST": [{ "parameters": ["expression1", "expression2"], "variadic": true, "returns": "sql_variant", "minVersion": 16 }],
+    "GREATEST": [{ "parameters": ["expression1", "expression2"], "variadic": true, "returns": "highest-precedence type of the expressions", "minVersion": 16 }],
     "HASHBYTES": [{ "parameters": ["algorithm varchar", "input varbinary(max)"], "returns": "varbinary(8000)" }],
-    "IIF": [{ "parameters": ["boolean_expression", "true_value", "false_value"], "returns": "sql_variant" }],
+    "IIF": [{ "parameters": ["boolean_expression", "true_value", "false_value"], "returns": "highest-precedence type of true_value and false_value" }],
     "ISDATE": [{ "parameters": ["expression"], "returns": "int" }],
     "ISJSON": [
       { "parameters": ["expression nvarchar(max)"], "returns": "bit" },
       { "parameters": ["expression nvarchar(max)", "json_type_constraint"], "returns": "bit", "minVersion": 16 }
     ],
-    "ISNULL": [{ "parameters": ["check_expression", "replacement_value"], "returns": "sql_variant" }],
+    "ISNULL": [{ "parameters": ["check_expression", "replacement_value"], "returns": "type of check_expression" }],
     "ISNUMERIC": [{ "parameters": ["expression"], "returns": "int" }],
     "JSON_MODIFY": [{ "parameters": ["expression nvarchar(max)", "path nvarchar(4000)", "newValue"], "returns": "nvarchar(max)" }],
     "JSON_QUERY": [
@@ -82,9 +82,9 @@
       { "parameters": ["expression nvarchar(max)", "path nvarchar(4000)"], "returns": "nvarchar(max)" }
     ],
     "JSON_VALUE": [{ "parameters": ["expression nvarchar(max)", "path nvarchar(4000)"], "returns": "nvarchar(4000)" }],
-    "LAG": [{ "parameters": ["scalar_expression", "offset bigint", "default"], "returns": "sql_variant" }],
-    "LEAD": [{ "parameters": ["scalar_expression", "offset bigint", "default"], "returns": "sql_variant" }],
-    "LEAST": [{ "parameters": ["expression1", "expression2"], "variadic": true, "returns": "sql_variant", "minVersion": 16 }],
+    "LAG": [{ "parameters": ["scalar_expression", "offset bigint", "default"], "returns": "type of scalar_expression" }],
+    "LEAD": [{ "parameters": ["scalar_expression", "offset bigint", "default"], "returns": "type of scalar_expression" }],
+    "LEAST": [{ "parameters": ["expression1", "expression2"], "variadic": true, "returns": "highest-precedence type of the expressions", "minVersion": 16 }],
     "LEFT": [{ "parameters": ["character_expression varchar", "integer_expression int"], "returns": "varchar" }],
     "LEN": [{ "parameters": ["string_expression varchar"], "returns": "int" }],
     "LOG": [
@@ -97,13 +97,13 @@
       { "parameters": ["character_expression varchar"], "returns": "varchar" },
       { "parameters": ["character_expression varchar", "characters varchar"], "returns": "varchar", "minVersion": 16 }
     ],
-    "MAX": [{ "parameters": ["expression"], "returns": "sql_variant" }],
-    "MIN": [{ "parameters": ["expression"], "returns": "sql_variant" }],
+    "MAX": [{ "parameters": ["expression"], "returns": "type of expression" }],
+    "MIN": [{ "parameters": ["expression"], "returns": "type of expression" }],
     "MONTH": [{ "parameters": ["date datetime"], "returns": "int" }],
     "NCHAR": [{ "parameters": ["integer_expression int"], "returns": "nchar(1)" }],
     "NEWID": [{ "parameters": [], "returns": "uniqueidentifier" }],
     "NTILE": [{ "parameters": ["integer_expression bigint"], "returns": "bigint" }],
-    "NULLIF": [{ "parameters": ["expression", "expression"], "returns": "sql_variant" }],
+    "NULLIF": [{ "parameters": ["expression", "expression"], "returns": "type of the first expression" }],
     "OBJECT_DEFINITION": [{ "parameters": ["object_id int"], "returns": "nvarchar(max)" }],
     "OBJECT_ID": [
       { "parameters": ["object_name nvarchar"], "returns": "int" },
@@ -119,7 +119,7 @@
     ],
     "OBJECTPROPERTY": [{ "parameters": ["id int", "property varchar"], "returns": "int" }],
     "PARSENAME": [{ "parameters": ["object_name sysname", "object_piece int"], "returns": "nchar" }],
-    "PATINDEX": [{ "parameters": ["pattern varchar", "expression varchar"], "returns": "bigint" }],
+    "PATINDEX": [{ "parameters": ["pattern varchar", "expression varchar"], "returns": "int, or bigint when expression is (max)" }],
     "PI": [{ "parameters": [], "returns": "float" }],
     "POWER": [{ "parameters": ["float_expression float", "y float"], "returns": "float" }],
     "QUOTENAME": [
