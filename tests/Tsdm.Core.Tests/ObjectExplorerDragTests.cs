@@ -127,6 +127,35 @@ public class ObjectExplorerDragTests
     }
 
     [Fact]
+    public async Task FormatDraggedNodeAsync_StoppedPartialColumnsFolder_LoadsAllColumnsFromConnection()
+    {
+        var connection = new StubDragConnection();
+        var model = new ObjectExplorerModel();
+        var root = model.ConnectServer(connection).Node;
+        var table = await ExpandToTableAsync(model, root);
+        await model.ExpandNodeAsync(table);
+        var columnsFolder = table.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Columns);
+
+        // Stop the tree load after the first of three columns arrives (OE-001 §7 partial list).
+        connection.ColumnsTreeLoadGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loadTask = model.ExpandNodeAsync(columnsFolder);
+        Assert.Single(columnsFolder.Children);
+        Assert.True(ObjectExplorerCommands.NeedsLazyColumnsLoadForDrag(columnsFolder));
+        model.Stop(columnsFolder);
+        await loadTask;
+
+        Assert.True(columnsFolder.HasPartialLoad);
+        Assert.Single(columnsFolder.Children);
+        Assert.True(ObjectExplorerCommands.CanDragNode(columnsFolder));
+        Assert.True(ObjectExplorerCommands.NeedsLazyColumnsLoadForDrag(columnsFolder));
+        Assert.Null(ObjectExplorerCommands.FormatDraggedNode(columnsFolder, prependSchema: true, surroundWithBrackets: true));
+
+        var formatted = await ObjectExplorerCommands.FormatDraggedNodeAsync(
+            columnsFolder, prependSchema: true, surroundWithBrackets: true, TestContext.Current.CancellationToken);
+        Assert.Equal("[CustomerId], [Full Name], [Tag]]Code]", formatted);
+    }
+
+    [Fact]
     public void CanDragNode_RejectsServerAndGenericFolders()
     {
         var model = new ObjectExplorerModel();
@@ -166,6 +195,9 @@ public class ObjectExplorerDragTests
         public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Facts);
 
+        /// <summary>When set, the next Columns load emits only its first column, then waits on this gate.</summary>
+        public TaskCompletionSource? ColumnsTreeLoadGate { get; set; }
+
         public Task LoadChildrenAsync(
             ObjectExplorerNode node,
             Action<ObjectExplorerNodeDescriptor> onChild,
@@ -190,11 +222,19 @@ public class ObjectExplorerDragTests
                         onChild(folder);
                     break;
                 case ObjectExplorerFolderKind.Columns:
-                    foreach (var col in ObjectExplorerTableChildren.CreateColumns([
+                    var columns = ObjectExplorerTableChildren.CreateColumns([
                         new ColumnCatalogEntry("CustomerId", 1, "int", null, 4, 10, 0, false, false, true, false, false),
                         new ColumnCatalogEntry("Full Name", 2, "nvarchar", null, 200, 0, 0, false, true, false, false, false),
                         new ColumnCatalogEntry("Tag]Code", 3, "varchar", null, 20, 0, 0, false, true, false, false, false)
-                    ]))
+                    ]).ToList();
+                    if (ColumnsTreeLoadGate is { } gate)
+                    {
+                        ColumnsTreeLoadGate = null;
+                        onChild(columns[0]);
+                        return gate.Task.WaitAsync(cancellationToken);
+                    }
+
+                    foreach (var col in columns)
                         onChild(col);
                     break;
                 case ObjectExplorerFolderKind.Indexes:

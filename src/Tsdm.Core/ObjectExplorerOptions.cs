@@ -136,21 +136,22 @@ public static class ObjectExplorerCommands
             return false;
 
         if (node.FolderKind == ObjectExplorerFolderKind.Columns)
-            return HasLoadedColumns(node) || NeedsLazyColumnsLoadForDrag(node);
+            return NeedsLazyColumnsLoadForDrag(node) || HasLoadedColumns(node);
 
         return TryGetDraggedObjectParts(node, out _, out _, out _);
     }
 
-    /// <summary>Returns true when dragging <paramref name="node"/> requires loading its table/view columns on drop.</summary>
+    /// <summary>Returns true when dragging <paramref name="node"/> requires loading its table/view columns on drop,
+    /// because the folder has not finished a complete load (never expanded, still loading, or stopped/failed with a
+    /// partial list). OE-001 §7 inserts all column names, so the cached children are used only after a complete load.</summary>
     public static bool NeedsLazyColumnsLoadForDrag(ObjectExplorerNode? node) =>
         node is
         {
             FolderKind: ObjectExplorerFolderKind.Columns,
             HasLazyChildren: true,
-            HasCompletedLoad: false,
             Parent: not null
         } &&
-        !HasLoadedColumns(node) &&
+        (!node.HasCompletedLoad || node.Overflowed) &&
         node.ServerRoot.Connection != null;
 
     /// <summary>Formats the text to insert when dragging <paramref name="node"/> into a query editor (OE-001 §7),
@@ -164,7 +165,11 @@ public static class ObjectExplorerCommands
             return null;
 
         if (node.FolderKind == ObjectExplorerFolderKind.Columns)
-            return FormatDraggedColumnNames(GetLoadedColumnNames(node), surroundWithBrackets);
+        {
+            return NeedsLazyColumnsLoadForDrag(node)
+                ? null
+                : FormatDraggedColumnNames(GetLoadedColumnNames(node), surroundWithBrackets);
+        }
 
         if (!TryGetDraggedObjectParts(node, out var schemaName, out var objectName, out var preserveVerbatim))
             return null;
