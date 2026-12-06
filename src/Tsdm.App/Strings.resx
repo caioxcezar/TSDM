@@ -5594,6 +5594,14 @@
     <value>IntelliSense completion list</value>
     <comment>Accessible name for the IntelliSense completion list popup (QE-004 §4).</comment>
   </data>
+  <data name="ParameterInfoPopupName" xml:space="preserve">
+    <value>IntelliSense Parameter Info</value>
+    <comment>Accessible name for the Parameter Info tooltip in the query editor (QE-004 §4).</comment>
+  </data>
+  <data name="ParameterInfoOverload" xml:space="preserve">
+    <value>{0} of {1}</value>
+    <comment>Parameter Info overload counter. {0} the overload on display, {1} the number of overloads.</comment>
+  </data>
   <data name="QuickInfoPopupName" xml:space="preserve">
     <value>IntelliSense Quick Info</value>
     <comment>Accessible name for the Quick Info tooltip in the query editor (QE-004 §4).</comment>

@@ -174,6 +174,25 @@ arguments it shows the inner function and reverts to the outer one when the inne
 complete; closes at `)` (functions) or Esc. Up/Down switch overloads (TSDM addition). Not
 available for extended stored procedures and CLR user-defined types (documented).
 
+TSDM details: with *Parameter information* on, typing `(` or `,` in a call, or a space after the
+procedure name of an `EXEC`/`EXECUTE` (also `EXEC @rc =`), opens the tooltip; a space typed after an argument
+or inside a comment does not, so a tooltip dismissed with Esc stays closed. A typed space first reads back only over the name and `EXEC` before the caret (delimited parts may hold doubled closing delimiters, as in `"p""q"`, or an opening bracket, as in `[p[q]`; a comment between `EXEC` and the name or between name parts, as in `EXEC dbo /* c */ .p`, is left to the full resolver), so a space elsewhere (after `SELECT`, in a large batch) never scans the batch. Ctrl+Shift+Space opens it regardless of that option.
+An `EXEC` argument list ends at a semicolon or at the next statement keyword (`SELECT`, `WAITFOR`, `THROW`, `ENABLE TRIGGER`, …); such a word only ends it in statement position, so a procedure named `Send`, `Receive`, `Enable` or `Disable` (`EXEC dbo.Send `, `EXEC Enable `) is still a call. It sits above the caret line, aligned with the called name, follows the caret
+(grouping parentheses, string literals and comments inside the call keep it open) and closes when the caret
+leaves the call; while it follows the caret through an open call, only the text from the called name to the caret is tokenized (and objects defined earlier in the script are not parsed again) unless the text before the call changes. The bold follows the comma count; for a procedure, an argument written as `@name =` bolds
+that parameter, and a variadic function (`CONCAT`, `COALESCE`) keeps its repeating last parameter bold.
+Several overloads show an `n of m` counter, and the first overload that accepts the current argument is
+shown unless Up/Down picked another. Built-in function signatures come from a shipped table
+(`SqlVocabulary/function-signatures.json`, with a minimum or maximum engine version per overload where it differs, such as `DATEADD(datepart, number bigint, date)` from SQL Server 2025 and `number int` before it; with the engine version unknown the latest engine's overloads are shown; a
+function that the versioned vocabulary first lists for a later engine, such as `DATETRUNC` on SQL Server 2022,
+shows nothing on older engines; a return type that depends on the arguments states the documented rule, such as `CHARINDEX … RETURNS int, or bigint when expressionToSearch is (max)`, `ISNULL … RETURNS type of check_expression`, `DATEADD(datepart, number int, date) RETURNS type of date, or datetime when date is a string literal`, `CEILING … RETURNS int for tinyint, smallint or int; otherwise depends on the type of numeric_expression` or `LEFT … RETURNS varchar, or nvarchar when character_expression is Unicode`; a parameter whose accepted types a single SQL type cannot state names a rule the same way, such as `DATETRUNC(datepart, date (any date or time type, or a string literal)) RETURNS type of date, or datetime2(7) when date is a string literal` or `DATE_BUCKET(…, date (any date or time type), origin (same type as date))`; the table names the rule and its SQL tokens, and the wording comes from localized resources);
+user and system functions and procedures use the catalog parameters, including functions and procedures
+created earlier in the script. A procedure name may omit its schema (`EXEC Sales..p`); an unqualified one resolves as SQL Server does in a batch: the `sys` schema, the connected user's default schema (`SCHEMA_NAME()`, loaded with the catalog), then `dbo`. After `FROM`, `JOIN` or `APPLY` (including comma-separated table sources in a `FROM` clause) only a table-valued function opens it; a table
+name followed by `(` is a table hint list. A name followed by `(` after `INSERT` (with or without `INTO`) or
+after a DDL `ON` (`CREATE INDEX … ON t (`) or a common table expression name (`WITH c (`, `WITH c AS (…), d (`) is a column list, while a join or `MERGE` `ON` condition shows
+function calls as usual. One Esc closes Parameter Info together with an open completion list or Quick Info tooltip.
+Built-in functions missing from the shipped table show no Parameter Info.
+
 ### Syntax and reference errors
 1. A background parser checks the script 500 ms after the last keystroke.
 2. Syntax errors and unresolved object/column names are underlined and listed in the Error List

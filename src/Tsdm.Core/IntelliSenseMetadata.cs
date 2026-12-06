@@ -208,9 +208,11 @@ public sealed class IntelliSenseDatabaseMetadata
         IReadOnlyList<IntelliSenseObject> objects,
         IReadOnlyDictionary<int, IReadOnlyList<IntelliSenseColumn>> columnsByObjectId,
         IReadOnlyDictionary<int, IReadOnlyList<IntelliSenseParameter>> parametersByObjectId,
-        IReadOnlyList<IntelliSenseType> types)
+        IReadOnlyList<IntelliSenseType> types,
+        string? defaultSchemaName = null)
     {
         DatabaseName = databaseName;
+        DefaultSchemaName = string.IsNullOrWhiteSpace(defaultSchemaName) ? null : defaultSchemaName;
         Schemas = schemas;
         Objects = objects;
         ColumnsByObjectId = columnsByObjectId;
@@ -257,6 +259,9 @@ public sealed class IntelliSenseDatabaseMetadata
         []);
 
     public string DatabaseName { get; }
+
+    /// <summary>The connected user's default schema in this database (<c>SCHEMA_NAME()</c>), or null when unknown.</summary>
+    public string? DefaultSchemaName { get; }
     public IReadOnlyList<IntelliSenseSchema> Schemas { get; }
     public IReadOnlyList<IntelliSenseObject> Objects { get; }
     public IReadOnlyDictionary<int, IReadOnlyList<IntelliSenseColumn>> ColumnsByObjectId { get; }
@@ -339,7 +344,36 @@ public sealed class IntelliSenseDatabaseMetadata
             mergedObjects,
             new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseColumn>>(mergedColumns),
             new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseParameter>>(mergedParameters),
-            Types);
+            Types,
+            DefaultSchemaName);
+    }
+
+    /// <summary>The stored procedure <c>EXEC</c> runs for <paramref name="name"/>. A schema-qualified name matches
+    /// only that schema; an unqualified one is looked up as SQL Server does in a batch: the <c>sys</c> schema, the
+    /// caller's default schema, then <c>dbo</c>. When the default schema is unknown, a procedure in another schema is
+    /// still offered, since it may be the default.</summary>
+    public IntelliSenseObject? FindProcedure(string name, string? schemaName = null)
+    {
+        IntelliSenseObject? fallback = null;
+        IntelliSenseObject? inDefault = null;
+        IntelliSenseObject? inDbo = null;
+        foreach (var candidate in FindObjects(name, schemaName))
+        {
+            if (candidate.Kind is not (IntelliSenseObjectKind.StoredProcedure or IntelliSenseObjectKind.ClrStoredProcedure
+                or IntelliSenseObjectKind.ExtendedStoredProcedure))
+                continue;
+            if (!string.IsNullOrWhiteSpace(schemaName))
+                return candidate;
+            if (string.Equals(candidate.SchemaName, "sys", StringComparison.OrdinalIgnoreCase))
+                return candidate;
+            if (DefaultSchemaName != null && string.Equals(candidate.SchemaName, DefaultSchemaName, StringComparison.OrdinalIgnoreCase))
+                inDefault ??= candidate;
+            else if (string.Equals(candidate.SchemaName, "dbo", StringComparison.OrdinalIgnoreCase))
+                inDbo ??= candidate;
+            else if (DefaultSchemaName == null)
+                fallback ??= candidate;
+        }
+        return inDefault ?? inDbo ?? fallback;
     }
 
     private IntelliSenseObject? ResolvePreferredObject(string objectName, string? schemaName)
@@ -387,7 +421,8 @@ public sealed class IntelliSenseDatabaseMetadata
     }
 }
 
-/// <summary>Immutable snapshot of an editor's IntelliSense metadata cache.</summary>
+/// <summary>Immutable snapshot of an editor's IntelliSense metadata cache (apart from a memo of the last script
+/// overlay, see <see cref="GetEffectiveDatabaseBefore"/>).</summary>
 public sealed class IntelliSenseCatalogSnapshot
 {
     public static IntelliSenseCatalogSnapshot Empty { get; } = new(
@@ -447,4 +482,43 @@ public sealed class IntelliSenseCatalogSnapshot
         var overlay = IntelliSenseScriptScanner.Scan(scriptText, caretOffset, batchSeparator, engineMajorVersion);
         return baseMetadata.WithOverlay(overlay);
     }
+
+    private EffectiveDatabaseMemo? _effectiveDatabaseMemo;
+    private int _scriptScanCount;
+
+    /// <summary>Number of script scans <see cref="GetEffectiveDatabaseBefore"/> performed (memo misses).</summary>
+    internal int ScriptScanCount => Volatile.Read(ref _scriptScanCount);
+
+    /// <summary>Like <see cref="GetEffectiveDatabase"/> for the script before <paramref name="offset"/>, remembering
+    /// the last result: while the text before <paramref name="offset"/> is unchanged (caret movement or typing after
+    /// it, as when Parameter Info follows the caret through a call), the script is not parsed again. The offset must
+    /// be the start of a token, such as a called name, so that the line it is on is never a batch separator and the
+    /// result depends only on the text before it.</summary>
+    public IntelliSenseDatabaseMetadata GetEffectiveDatabaseBefore(
+        string scriptText,
+        int offset,
+        string? databaseName = null,
+        string batchSeparator = BatchSplitter.DefaultSeparator,
+        int? engineMajorVersion = null)
+    {
+        offset = Math.Clamp(offset, 0, scriptText.Length);
+        var memo = Volatile.Read(ref _effectiveDatabaseMemo);
+        if (memo != null && memo.Prefix.Length == offset && memo.DatabaseName == databaseName &&
+            memo.BatchSeparator == batchSeparator && memo.EngineMajorVersion == engineMajorVersion &&
+            scriptText.AsSpan(0, offset).SequenceEqual(memo.Prefix))
+            return memo.Metadata;
+
+        Interlocked.Increment(ref _scriptScanCount);
+        var metadata = GetEffectiveDatabase(scriptText, offset, databaseName, batchSeparator, engineMajorVersion);
+        Volatile.Write(ref _effectiveDatabaseMemo,
+            new EffectiveDatabaseMemo(scriptText[..offset], databaseName, batchSeparator, engineMajorVersion, metadata));
+        return metadata;
+    }
+
+    private sealed record EffectiveDatabaseMemo(
+        string Prefix,
+        string? DatabaseName,
+        string BatchSeparator,
+        int? EngineMajorVersion,
+        IntelliSenseDatabaseMetadata Metadata);
 }

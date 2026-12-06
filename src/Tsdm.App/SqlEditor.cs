@@ -39,6 +39,11 @@ internal sealed class SqlEditor : TextEditor
     private readonly SqlDelimiterHighlight _delimiterHighlight;
     private readonly CompletionListPopup _completionPopup;
     private readonly QuickInfoPopup _quickInfoPopup;
+    private readonly ParameterInfoPopup _parameterInfoPopup;
+    private readonly Stack<SqlParameterInfo> _parameterInfoOuterCalls = new();
+    private bool _parameterInfoCurrentValid;
+    private TextDocument? _parameterInfoDocument;
+    private bool _parameterInfoOverloadChosen;
     private readonly DispatcherTimer _quickInfoHoverTimer;
     private Point? _quickInfoHoverPoint;
     private readonly TypingUndoGrouping _typing = new();
@@ -95,10 +100,13 @@ internal sealed class SqlEditor : TextEditor
         TextArea.TextView.PointerExited += (_, _) => CancelQuickInfoHover(hide: true);
         TextArea.TextView.PointerPressed += (_, _) => CancelQuickInfoHover(hide: true);
         TextArea.TextView.ScrollOffsetChanged += (_, _) => CancelQuickInfoHover(hide: true);
+        _parameterInfoPopup = new ParameterInfoPopup(language, TextArea.TextView);
+        AttachParameterInfoDocument();
         TextArea.Caret.PositionChanged += (_, _) =>
         {
             _delimiterHighlight.Show(null);
             OnCaretPositionChangedForCompletion();
+            RefreshParameterInfo();
         };
         TextChanged += (_, _) =>
         {
@@ -110,8 +118,14 @@ internal sealed class SqlEditor : TextEditor
             _delimiterHighlight.Show(null);
             DismissCompletion();
             DismissQuickInfo();
+            DismissParameterInfo();
+            AttachParameterInfoDocument();
         };
-        TextArea.LostFocus += (_, _) => DismissCompletion();
+        TextArea.LostFocus += (_, _) =>
+        {
+            DismissCompletion();
+            DismissParameterInfo();
+        };
         AddHandler(KeyDownEvent, HandleEditorKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, HandleEditorKeyUp, RoutingStrategies.Tunnel);
         AddHandler(PointerWheelChangedEvent, HandlePointerWheelChanged, RoutingStrategies.Tunnel);
@@ -178,6 +192,25 @@ internal sealed class SqlEditor : TextEditor
     /// <summary>Delegate resolving the declaration under a script offset for Quick Info (QE-004 §7); null
     /// when nothing resolves or IntelliSense is inactive for the editor.</summary>
     internal Func<string, int, SqlQuickInfo?>? QuickInfoProvider { get; set; }
+
+    /// <summary>QE-004 §4 Parameter info tooltip hosted in the editor's container.</summary>
+    internal ParameterInfoPopup ParameterInfoPopup => _parameterInfoPopup;
+
+    /// <summary>Delegate resolving the call around a caret offset for Parameter Info (QE-004 §7); null when the
+    /// caret is not in a known call or IntelliSense is inactive for the editor.</summary>
+    internal Func<string, int, bool, SqlParameterInfo?>? ParameterInfoProvider { get; set; }
+
+    /// <summary>Delegate refreshing an already-open Parameter Info call from only the text starting at its
+    /// <see cref="SqlParameterInfo.CallStart"/>; returns false when a full resolve is needed.</summary>
+    internal delegate bool TryRefreshParameterInfoDelegate(
+        SqlParameterInfo current,
+        string callText,
+        int caretOffset,
+        Func<string> fullScriptProvider,
+        out SqlParameterInfo? refreshed);
+
+    /// <summary>Fast-path refresh delegate for an open Parameter Info tooltip (QE-004 §7).</summary>
+    internal TryRefreshParameterInfoDelegate? ParameterInfoRefreshProvider { get; set; }
 
     /// <summary>True while a hover is waiting for the Quick Info delay to elapse.</summary>
     internal bool IsQuickInfoHoverPending => _quickInfoHoverTimer.IsEnabled;
@@ -820,6 +853,12 @@ internal sealed class SqlEditor : TextEditor
             return;
         }
 
+        if (!string.IsNullOrEmpty(e.Text) && e.Text.Length == 1 && !_parameterInfoPopup.IsOpen &&
+            EditorOptions.ParameterInformation && e.Text[0] is '(' or ',' or ' ' &&
+            // A space reads only the characters before it, so it never copies or scans a large document.
+            (e.Text[0] != ' ' || SqlCompletionEngine.MayFollowExecProcedureName(Document.GetCharAt, CaretOffset)))
+            ShowParameterInfo(proceduresOnly: e.Text[0] == ' ');
+
         if (CompletionProvider != null && !string.IsNullOrEmpty(e.Text) && e.Text.Length == 1)
         {
             if (_completionPopup.IsOpen)
@@ -852,6 +891,152 @@ internal sealed class SqlEditor : TextEditor
 
         _completionPopup.Show(result, GetCaretVisualRect());
         return true;
+    }
+
+    /// <summary>Edit ▸ IntelliSense ▸ Parameter Info (Ctrl+Shift+Space), or typing <c>(</c>, <c>,</c> or a space after
+    /// a procedure name: shows the declaration of the call around the caret (QE-004 §7 Parameter info).</summary>
+    internal bool ShowParameterInfo(bool proceduresOnly = false)
+    {
+        var info = ParameterInfoProvider?.Invoke(Text, CaretOffset, proceduresOnly);
+        if (info == null || (proceduresOnly && !info.Signatures[0].IsProcedure))
+        {
+            if (!proceduresOnly)
+                DismissParameterInfo();
+            return false;
+        }
+
+        _parameterInfoOuterCalls.Clear();
+        _parameterInfoCurrentValid = true;
+        _parameterInfoOverloadChosen = false;
+        _parameterInfoPopup.Show(info, info.SelectedSignature, GetParameterInfoAnchor(info));
+        return true;
+    }
+
+    /// <summary>Closes the Parameter Info tooltip.</summary>
+    internal void DismissParameterInfo()
+    {
+        _parameterInfoOuterCalls.Clear();
+        _parameterInfoCurrentValid = false;
+        _parameterInfoOverloadChosen = false;
+        _parameterInfoPopup.Hide();
+    }
+
+    /// <summary>Moves the open tooltip to the previous or next overload (Up/Down, a TSDM addition).</summary>
+    internal bool SwitchParameterInfoOverload(int delta)
+    {
+        if (!_parameterInfoPopup.IsOpen || _parameterInfoPopup.Info is not { Signatures.Count: > 1 } info)
+            return false;
+        var count = info.Signatures.Count;
+        _parameterInfoOverloadChosen = true;
+        _parameterInfoPopup.Show(info, ((_parameterInfoPopup.SignatureIndex + delta) % count + count) % count,
+            GetParameterInfoAnchor(info));
+        return true;
+    }
+
+    private void AttachParameterInfoDocument()
+    {
+        if (_parameterInfoDocument != null)
+            _parameterInfoDocument.Changed -= OnParameterInfoDocumentChanged;
+        _parameterInfoDocument = Document;
+        if (_parameterInfoDocument != null)
+            _parameterInfoDocument.Changed += OnParameterInfoDocumentChanged;
+    }
+
+    private void OnParameterInfoDocumentChanged(object? sender, DocumentChangeEventArgs e)
+    {
+        if (!_parameterInfoPopup.IsOpen || _parameterInfoPopup.Info is not { } shown)
+            return;
+        var headerEnd = shown.ArgumentListStart >= shown.CallStart ? shown.ArgumentListStart : shown.CallStart;
+        if (e.Offset < headerEnd)
+            _parameterInfoCurrentValid = false;
+        while (_parameterInfoOuterCalls.Count > 0)
+        {
+            var outer = _parameterInfoOuterCalls.Peek();
+            var outerEnd = outer.ArgumentListStart >= outer.CallStart ? outer.ArgumentListStart : outer.CallStart;
+            if (e.Offset < outerEnd)
+                _parameterInfoOuterCalls.Pop();
+            else
+                break;
+        }
+    }
+
+    /// <summary>Follows the caret while the tooltip is open: the bold moves with the argument, a nested call takes
+    /// over until it is complete, and leaving the call closes the tooltip. While the edit stays inside the open
+    /// call, only the text from <see cref="SqlParameterInfo.CallStart"/> to the caret is tokenized.</summary>
+    private void RefreshParameterInfo()
+    {
+        if (!_parameterInfoPopup.IsOpen || _parameterInfoPopup.Info is not { } shown)
+            return;
+
+        SqlParameterInfo? info = null;
+        var resolved = false;
+
+        if (ParameterInfoRefreshProvider is { } tryRefresh && Document is { } document)
+        {
+            if (_parameterInfoCurrentValid && TryRefreshCall(tryRefresh, document, shown, out info))
+            {
+                resolved = true;
+                if (info != null && info.CallStart > shown.CallStart)
+                    _parameterInfoOuterCalls.Push(shown);
+            }
+            else
+            {
+                while (_parameterInfoOuterCalls.Count > 0)
+                {
+                    var outer = _parameterInfoOuterCalls.Pop();
+                    if (TryRefreshCall(tryRefresh, document, outer, out info))
+                    {
+                        resolved = true;
+                        if (info != null && info.CallStart > outer.CallStart)
+                            _parameterInfoOuterCalls.Push(outer);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!resolved)
+        {
+            _parameterInfoOuterCalls.Clear();
+            info = ParameterInfoProvider?.Invoke(Text, CaretOffset, false);
+        }
+
+        if (info is null)
+        {
+            DismissParameterInfo();
+            return;
+        }
+
+        _parameterInfoCurrentValid = true;
+        var sameCall = info.CallStart == shown.CallStart && info.Signatures.Count == shown.Signatures.Count;
+        if (!sameCall)
+            _parameterInfoOverloadChosen = false;
+        var index = _parameterInfoOverloadChosen ? _parameterInfoPopup.SignatureIndex : info.SelectedSignature;
+        _parameterInfoPopup.Show(info, index, GetParameterInfoAnchor(info));
+    }
+
+    private bool TryRefreshCall(
+        TryRefreshParameterInfoDelegate tryRefresh,
+        TextDocument document,
+        SqlParameterInfo call,
+        out SqlParameterInfo? refreshed)
+    {
+        refreshed = null;
+        var minCaret = call.ArgumentListStart >= call.CallStart ? call.ArgumentListStart : call.CallStart + 1;
+        if (CaretOffset < minCaret || CaretOffset > document.TextLength || call.CallStart < 0)
+            return false;
+        var callText = document.GetText(call.CallStart, CaretOffset - call.CallStart);
+        return tryRefresh(call, callText, CaretOffset, () => Text, out refreshed);
+    }
+
+    /// <summary>Anchors the tooltip above the caret line, aligned with the called name when it is on that line.</summary>
+    private Rect GetParameterInfoAnchor(SqlParameterInfo info)
+    {
+        var caret = GetCaretVisualRect();
+        if (Document is { } document && info.CallStart >= 0 && info.CallStart <= document.TextLength &&
+            document.GetLineByOffset(info.CallStart).LineNumber == TextArea.Caret.Line)
+            return caret.WithX(GetOffsetVisualRect(info.CallStart).X);
+        return caret;
     }
 
     /// <summary>Edit ▸ IntelliSense ▸ Quick Info (Ctrl+K, Ctrl+I): shows Quick Info for the identifier at or
@@ -1439,6 +1624,24 @@ internal sealed class SqlEditor : TextEditor
             bindings.Remove(binding);
     }
 
+    private bool TryHandleParameterInfoKeyDown(KeyEventArgs e)
+    {
+        if (!_parameterInfoPopup.IsOpen || e.KeyModifiers != KeyModifiers.None)
+            return false;
+        switch (e.Key)
+        {
+            case Key.Escape:
+                DismissParameterInfo();
+                e.Handled = true;
+                return true;
+            case Key.Up or Key.Down when SwitchParameterInfoOverload(e.Key == Key.Up ? -1 : 1):
+                e.Handled = true;
+                return true;
+            default:
+                return false;
+        }
+    }
+
     internal bool TryHandleCompletionKeyDown(KeyEventArgs e)
     {
         if (!_completionPopup.IsOpen)
@@ -1452,7 +1655,9 @@ internal sealed class SqlEditor : TextEditor
 
         if (e.Key == Key.Escape)
         {
+            // One Esc closes every IntelliSense popup, including Parameter Info under the list (QE-004 §7).
             DismissCompletion();
+            DismissParameterInfo();
             e.Handled = true;
             return true;
         }
@@ -1509,6 +1714,9 @@ internal sealed class SqlEditor : TextEditor
             DismissQuickInfo();
             if (escape)
             {
+                // One Esc closes both tooltips, as it does with an open completion list (QE-004 §7).
+                if (_parameterInfoPopup.IsOpen && e.KeyModifiers == KeyModifiers.None)
+                    DismissParameterInfo();
                 e.Handled = true;
                 return;
             }
@@ -1517,6 +1725,9 @@ internal sealed class SqlEditor : TextEditor
             CancelQuickInfoHover(hide: false);
 
         if (TryHandleCompletionKeyDown(e))
+            return;
+
+        if (TryHandleParameterInfoKeyDown(e))
             return;
 
         if (IncrementalSearch.TryHandleKeyDown(e))

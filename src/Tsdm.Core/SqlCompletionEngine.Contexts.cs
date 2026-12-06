@@ -635,7 +635,7 @@ public static partial class SqlCompletionEngine
         var db = procedure.Value.Database == null
             ? effectiveDb
             : ResolveDatabaseMetadata(procedure.Value.Database, snapshot, effectiveDb);
-        var target = db?.FindObjects(name, procedure.Value.Schema).FirstOrDefault(obj => IsProcedureObject(obj.Kind));
+        var target = db?.FindProcedure(name, procedure.Value.Schema);
         if (db == null || target == null)
             return false;
 
@@ -1172,14 +1172,20 @@ public static partial class SqlCompletionEngine
     private static TableSource? ReadNameChain(List<LexToken> tokens, int start, out int next)
     {
         next = start;
-        var parts = new List<string>(3);
+        var parts = new List<string?>(3);
         while (next < tokens.Count && IsSourceIdentifier(tokens[next]))
         {
             parts.Add(tokens[next++].UnquotedText);
-            if (next + 1 < tokens.Count && tokens[next].Kind == LexTokenKind.Dot && IsSourceIdentifier(tokens[next + 1]))
-                next++;
-            else
+            // Consecutive dots omit a part, as in Sample..p (database, default schema, name).
+            var dots = 0;
+            while (next + dots < tokens.Count && tokens[next + dots].Kind == LexTokenKind.Dot)
+                dots++;
+            if (dots == 0 || parts.Count + dots > 4 || next + dots >= tokens.Count ||
+                !IsSourceIdentifier(tokens[next + dots]))
                 break;
+            for (var omitted = 1; omitted < dots; omitted++)
+                parts.Add(null);
+            next += dots;
         }
         return parts.Count switch
         {

@@ -313,6 +313,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         editor.PropertyChanged += OnEditorPropertyChanged;
         editor.CompletionProvider = ProvideCompletion;
         editor.QuickInfoProvider = ProvideQuickInfo;
+        editor.ParameterInfoProvider = ProvideParameterInfo;
+        editor.ParameterInfoRefreshProvider = TryRefreshParameterInfo;
         editor.RegisterCommands(new CommandScope(), commands, registry.Refresh);
         _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination, keyMap, IsToggled);
         editor.ContextMenu = _contextMenu;
@@ -346,6 +348,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         commands.Register("ListMembers", () => ActiveEditor.TriggerCompletion(), () => IsIntelliSenseActive);
         commands.Register("CompleteWord", () => ActiveEditor.TriggerCompletion(completeWord: true), () => IsIntelliSenseActive);
         commands.Register("QuickInfo", () => ActiveEditor.ShowQuickInfoAtCaret(), () => IsIntelliSenseActive);
+        commands.Register("ParameterInfo", () => ActiveEditor.ShowParameterInfo(), () => IsIntelliSenseActive);
         commands.Register("RefreshCache", RefreshLocalCache, () => IsIntelliSenseActive && _metadataCache != null);
         commands.Register("IntelliSenseEnabled", () => IsIntelliSenseEnabled = !IsIntelliSenseEnabled, () => !IsClosed);
         commands.Register("SqlCmdMode", () => IsSqlCmdMode = !IsSqlCmdMode, () => !IsExecuting && !_preparing && !IsClosed);
@@ -460,6 +463,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         secondary.BatchSeparator = _queryOptions.BatchSeparator;
         secondary.CompletionProvider = ProvideCompletion;
         secondary.QuickInfoProvider = ProvideQuickInfo;
+        secondary.ParameterInfoProvider = ProvideParameterInfo;
+        secondary.ParameterInfoRefreshProvider = TryRefreshParameterInfo;
         secondary.PropertyChanged += OnEditorPropertyChanged;
         if (_documentCommands != null && _commandRegistry != null)
         {
@@ -489,8 +494,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         editor.DismissCompletion();
         editor.DismissQuickInfo();
+        editor.DismissParameterInfo();
         view.SecondaryEditor?.DismissCompletion();
         view.SecondaryEditor?.DismissQuickInfo();
+        view.SecondaryEditor?.DismissParameterInfo();
     }
 
     /// <summary>Runs the selection, or the whole text when nothing is selected, batch by batch
@@ -991,6 +998,44 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             _metadataCache?.Snapshot,
             SqlVocabulary.ForEngineVersion(session.EngineMajorVersion),
             editor.CompletionPolicy,
+            _queryOptions.BatchSeparator,
+            session.EngineMajorVersion);
+    }
+
+    private SqlParameterInfo? ProvideParameterInfo(string text, int offset, bool proceduresOnly)
+    {
+        if (Session is not { } session || !IsIntelliSenseActive)
+            return null;
+
+        return SqlCompletionEngine.GetParameterInfo(
+            text,
+            offset,
+            _metadataCache?.Snapshot,
+            _queryOptions.BatchSeparator,
+            session.EngineMajorVersion,
+            proceduresOnly);
+    }
+
+    private bool TryRefreshParameterInfo(
+        SqlParameterInfo current,
+        string callText,
+        int caretOffset,
+        Func<string> fullScriptProvider,
+        out SqlParameterInfo? refreshed)
+    {
+        if (Session is not { } session || !IsIntelliSenseActive)
+        {
+            refreshed = null;
+            return true;
+        }
+
+        return SqlCompletionEngine.TryRefreshParameterInfo(
+            current,
+            callText,
+            caretOffset,
+            _metadataCache?.Snapshot,
+            out refreshed,
+            fullScriptProvider,
             _queryOptions.BatchSeparator,
             session.EngineMajorVersion);
     }
