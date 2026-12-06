@@ -244,24 +244,38 @@ public static partial class SqlCompletionEngine
         return null;
     }
 
-    /// <summary>Columns of the current query's sources and DML target, as for completion in expressions.</summary>
+    /// <summary>Columns of the enclosing query's sources and DML target. Expression parentheses (function
+    /// arguments, grouping) are transparent; a correlated subquery falls back to its outer queries, while a
+    /// derived table cannot see the sources beside it (same scope walk as alias resolution).</summary>
     private static SqlQuickInfo? FindScopeColumn(QuickInfoContext context, List<LexToken> allTokens, int index, string name)
     {
-        var scope = FindQueryScopes(allTokens, index).Peek();
-        if (scope.Start < 0)
-            return null;
-
-        var lookupEnd = scope.InSourceList ? index : allTokens.Count;
-        foreach (var source in EnumerateSourcesInQuery(allTokens, scope.Start, lookupEnd))
+        var lookupEnd = allTokens.Count;
+        foreach (var scope in FindQueryScopes(allTokens, index))
         {
-            if (ResolveColumn(context, source, name) is { } column)
-                return column;
-        }
+            if (scope.Start >= 0)
+            {
+                // Inside a join's ON clause only the sources to its left are visible.
+                var scopeLookupEnd = scope.InSourceList ? Math.Min(lookupEnd, index) : lookupEnd;
+                if (scopeLookupEnd > scope.Start)
+                {
+                    foreach (var source in EnumerateSourcesInQuery(allTokens, scope.Start, scopeLookupEnd))
+                    {
+                        if (ResolveColumn(context, source, name) is { } column)
+                            return column;
+                    }
 
-        var start = allTokens[scope.Start];
-        if ((IsWord(start, "UPDATE") || IsWord(start, "DELETE")) &&
-            TryReadDmlTarget(allTokens, scope.Start, out var target) && target is { } dmlTarget)
-            return ResolveColumn(context, dmlTarget, name);
+                    var start = allTokens[scope.Start];
+                    if ((IsWord(start, "UPDATE") || IsWord(start, "DELETE")) &&
+                        TryReadDmlTarget(allTokens, scope.Start, out var target) && target is { } dmlTarget &&
+                        ResolveColumn(context, dmlTarget, name) is { } targetColumn)
+                        return targetColumn;
+                }
+
+                lookupEnd = allTokens.Count;
+            }
+
+            lookupEnd = Math.Min(lookupEnd, scope.OuterLookupEnd);
+        }
         return null;
     }
 

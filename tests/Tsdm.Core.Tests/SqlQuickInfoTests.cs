@@ -60,6 +60,41 @@ public class SqlQuickInfoTests
         Assert.Equal((SqlQuickInfoKind.Column, "nvarchar(50)"), (update!.Kind, update.DataType));
     }
 
+    [Theory]
+    [InlineData("SELECT LEN(Name) FROM dbo.Customers")]
+    [InlineData("SELECT (Name) FROM dbo.Customers")]
+    [InlineData("SELECT UPPER(LTRIM(Name)) FROM dbo.Customers")]
+    [InlineData("SELECT CustomerId FROM dbo.Customers WHERE (LEN(Name) > 0)")]
+    [InlineData("SELECT * FROM dbo.Customers c JOIN billing.Invoices i ON (LEN(Name) = i.InvoiceId)")]
+    [InlineData("UPDATE dbo.Customers SET Email = NULL WHERE LEN(Name) > 0")]
+    public void QE004_05_HoverColumnInsideExpressionParentheses_ShowsTypeAndNullability(string sql)
+    {
+        var info = At(sql, "Name");
+
+        Assert.NotNull(info);
+        Assert.Equal(SqlQuickInfoKind.Column, info.Kind);
+        Assert.Equal("Name", info.Name);
+        Assert.Equal("nvarchar(50)", info.DataType);
+        Assert.False(info.IsNullable);
+        Assert.Equal(sql.IndexOf("Name", StringComparison.Ordinal), info.Start);
+        Assert.Equal(4, info.Length);
+    }
+
+    [Fact]
+    public void QE004_05_HoverColumnInsideSubqueries_FollowsScopeRules()
+    {
+        // The subquery's own source wins over the outer query.
+        var inner = At("SELECT Name FROM dbo.Customers WHERE EXISTS (SELECT 1 FROM billing.Invoices WHERE ABS(Amount) > 0)", "Amount");
+        Assert.Equal(("money", true), (inner!.DataType, inner.IsNullable));
+
+        // A correlated subquery sees the outer query's columns, including inside a function call.
+        var correlated = At("SELECT 1 FROM dbo.Customers WHERE EXISTS (SELECT 1 FROM billing.Invoices WHERE LEN(Name) = InvoiceId)", "Name", 0);
+        Assert.Equal(("nvarchar(50)", false), (correlated!.DataType, correlated.IsNullable));
+
+        // A derived table cannot see the sources beside it.
+        Assert.Null(At("SELECT * FROM dbo.Customers c, (SELECT LEN(Name) AS n FROM billing.Invoices) d", "Name"));
+    }
+
     [Fact]
     public void QE004_05_HoverColumnOfTableCreatedEarlierInScript()
     {
@@ -151,6 +186,11 @@ public class SqlQuickInfoTests
                 new IntelliSenseColumn(10, 1, "CustomerId", 56, "int", 4, 10, 0, false),
                 new IntelliSenseColumn(10, 2, "Name", 231, "nvarchar", 100, 0, 0, false),
                 new IntelliSenseColumn(10, 3, "Email", 167, "varchar", 100, 0, 0, true)
+            ],
+            [20] =
+            [
+                new IntelliSenseColumn(20, 1, "InvoiceId", 56, "int", 4, 10, 0, false),
+                new IntelliSenseColumn(20, 2, "Amount", 60, "money", 8, 19, 4, true)
             ]
         };
         var parameters = new Dictionary<int, IReadOnlyList<IntelliSenseParameter>>

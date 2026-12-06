@@ -147,7 +147,9 @@ TSDM details: the pop-up opens 500 ms after the pointer rests on an identifier (
 on hover* is on) or for the identifier at or just before the caret with Ctrl+K, Ctrl+I, and closes
 on any key, a click, scrolling or moving off the identifier. It resolves the same names the
 completion list offers: columns via aliases, table names and the statement's sources (including
-`INSERT` column lists, `UPDATE … SET` and `OUTPUT inserted.`/`deleted.`), tables, views, synonyms,
+`INSERT` column lists, `UPDATE … SET` and `OUTPUT inserted.`/`deleted.`; unqualified columns inside
+function arguments or parentheses use the enclosing query, a correlated subquery also sees its outer
+queries, and a derived table does not see the sources beside it), tables, views, synonyms,
 procedures and functions with their parameter list (`procedure dbo.uspGetOrders(@CustomerId int)`,
 `function dbo.fnTotal(@OrderId int) RETURNS decimal(10, 2)`), schemas, databases, and variables and
 parameters with their declared type (`variable @n int`); objects created earlier in the script
