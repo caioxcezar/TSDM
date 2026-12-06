@@ -1834,13 +1834,18 @@ internal sealed class SqlEditor : TextEditor
         }
 
         if (ObjectExplorerDragDrop.TryBeginDeferredDropAsync(e.DataTransfer) is { } deferredTask)
-            _ = InsertDeferredDroppedObjectNameAsync(deferredTask, targetDocument, dropOffset);
+        {
+            // Track the drop point through edits made while the column lookup is pending.
+            var dropAnchor = targetDocument.CreateAnchor(Math.Clamp(dropOffset, 0, targetDocument.TextLength));
+            dropAnchor.SurviveDeletion = true;
+            _ = InsertDeferredDroppedObjectNameAsync(deferredTask, targetDocument, dropAnchor);
+        }
     }
 
     private async Task InsertDeferredDroppedObjectNameAsync(
         Task<string?> deferredTask,
         TextDocument targetDocument,
-        int dropOffset)
+        TextAnchor dropAnchor)
     {
         try
         {
@@ -1848,7 +1853,7 @@ internal sealed class SqlEditor : TextEditor
             if (string.IsNullOrEmpty(text) || IsReadOnly || !ReferenceEquals(Document, targetDocument))
                 return;
 
-            InsertDroppedObjectName(targetDocument, dropOffset, text);
+            InsertDroppedObjectName(targetDocument, dropAnchor.Offset, text);
         }
         catch (OperationCanceledException)
         {

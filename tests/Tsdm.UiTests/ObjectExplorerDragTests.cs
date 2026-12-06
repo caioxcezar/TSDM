@@ -254,6 +254,53 @@ public class ObjectExplorerDragTests
     }
 
     [AvaloniaFact]
+    public async Task DraggingUnloadedColumnsFolder_EditBeforeDropPointDuringLookup_InsertsAtTrackedDropPoint()
+    {
+        var language = CreateLocalizer();
+        var settings = CreateSettings();
+        var connection = new StubDragConnection();
+        var model = new ObjectExplorerModel();
+        var root = model.ConnectServer(connection).Node;
+        var table = await ExpandToTableAsync(model, root);
+        await model.ExpandNodeAsync(table);
+        var columnsFolder = table.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Columns);
+
+        var editor = new SqlEditor(language, settings)
+        {
+            Text = "SELECT  FROM t"
+        };
+
+        var window = new Window { Width = 600, Height = 300, Content = editor };
+        window.Show();
+        try
+        {
+            FlushLayout(window);
+
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            connection.ColumnsLoadGate = gate;
+            var data = ObjectExplorerDragDrop.CreateDataTransfer(columnsFolder, settings, out var token);
+            Assert.NotNull(data);
+            Assert.NotNull(token);
+
+            RaiseDragEvent(editor, DragDrop.DropEvent, data!, GetPointForOffset(editor, "SELECT ".Length));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("SELECT  FROM t", editor.Text);
+
+            // Edit before the drop point while the metadata lookup is pending.
+            editor.Document.Insert(0, "-- columns\n");
+
+            gate.SetResult();
+            await Task.Delay(50);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("-- columns\nSELECT [CustomerId], [Full Name] FROM t", editor.Text);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task DraggingIntoReadOnlyEditor_IsRejectedWithoutModifyingText()
     {
         var language = CreateLocalizer();
@@ -390,7 +437,10 @@ public class ObjectExplorerDragTests
         public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Facts);
 
-        public Task LoadChildrenAsync(
+        /// <summary>When set, the next Columns load waits on this gate before emitting its columns.</summary>
+        public TaskCompletionSource? ColumnsLoadGate { get; set; }
+
+        public async Task LoadChildrenAsync(
             ObjectExplorerNode node,
             Action<ObjectExplorerNodeDescriptor> onChild,
             CancellationToken cancellationToken = default)
@@ -414,6 +464,12 @@ public class ObjectExplorerDragTests
                         onChild(folder);
                     break;
                 case ObjectExplorerFolderKind.Columns:
+                    if (ColumnsLoadGate is { } gate)
+                    {
+                        ColumnsLoadGate = null;
+                        await gate.Task.WaitAsync(cancellationToken);
+                    }
+
                     foreach (var col in ObjectExplorerTableChildren.CreateColumns([
                         new ColumnCatalogEntry("CustomerId", 1, "int", null, 4, 10, 0, false, false, true, false, false),
                         new ColumnCatalogEntry("Full Name", 2, "nvarchar", null, 200, 0, 0, false, true, false, false, false)
@@ -421,8 +477,6 @@ public class ObjectExplorerDragTests
                         onChild(col);
                     break;
             }
-
-            return Task.CompletedTask;
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
