@@ -83,10 +83,13 @@ public static class SqlBuiltInSignatures
     public static IEnumerable<string> Names => Functions.Keys;
 
     /// <summary>The overloads of built-in <paramref name="name"/> available on <paramref name="engineMajorVersion"/>
-    /// (all of them when the version is unknown), or an empty list.</summary>
+    /// (all of them when the version is unknown), or an empty list. A function that the versioned
+    /// <see cref="SqlVocabulary"/> introduces after the oldest supported engine is hidden on older engines.</summary>
     public static IReadOnlyList<SqlParameterSignature> Find(string name, int? engineMajorVersion)
     {
         if (!Functions.TryGetValue(name, out var entries))
+            return [];
+        if (engineMajorVersion is { } engine && IntroducedIn(name) is { } introduced && engine < introduced)
             return [];
         var upper = name.ToUpperInvariant();
         return
@@ -95,6 +98,18 @@ public static class SqlBuiltInSignatures
                 .Where(entry => engineMajorVersion is not { } version || entry.MinVersion is not { } min || version >= min)
                 .Select(entry => new SqlParameterSignature(upper, entry.Parameters ?? [], entry.Returns, IsVariadic: entry.Variadic))
         ];
+    }
+
+    /// <summary>The first supported engine version whose vocabulary lists <paramref name="name"/> as a system
+    /// function, or null when the function is not versioned there (present since the oldest supported engine or
+    /// not listed at all).</summary>
+    public static int? IntroducedIn(string name)
+    {
+        var versions = SqlVocabulary.SupportedVersions;
+        if (!SqlVocabulary.ForEngineVersion(versions[^1]).IsSystemFunction(name) ||
+            SqlVocabulary.ForEngineVersion(versions[0]).IsSystemFunction(name))
+            return null;
+        return versions.First(version => SqlVocabulary.ForEngineVersion(version).IsSystemFunction(name));
     }
 
     private static FrozenDictionary<string, IReadOnlyList<Entry>> Load()
@@ -120,8 +135,23 @@ public static partial class SqlCompletionEngine
     /// <summary>Words that precede a parenthesis that is a definition or column list, never a call.</summary>
     private static readonly HashSet<string> DefinitionIntroducers = new(StringComparer.OrdinalIgnoreCase)
     {
-        "FUNCTION", "PROCEDURE", "PROC", "TABLE", "VIEW", "TYPE", "INDEX", "INTO", "REFERENCES", "ON", "INCLUDE",
-        "UPDATE", "MERGE", "KEY", "UNIQUE", "TRIGGER"
+        "FUNCTION", "PROCEDURE", "PROC", "TABLE", "VIEW", "TYPE", "INDEX", "INTO", "INSERT", "REFERENCES", "ON",
+        "INCLUDE", "UPDATE", "MERGE", "KEY", "UNIQUE", "TRIGGER"
+    };
+
+    /// <summary>Words whose <c>ON</c> starts a search condition (a join or MERGE predicate) rather than the table
+    /// and column list of a DDL statement.</summary>
+    private static readonly HashSet<string> PredicateOnIntroducers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "JOIN", "USING"
+    };
+
+    /// <summary>Words whose <c>ON</c> is followed by a column list (<c>CREATE INDEX ix ON t (</c>) or a partition
+    /// scheme (<c>CREATE TABLE t (…) ON ps (</c>), or that end the search for a join predicate.</summary>
+    private static readonly HashSet<string> DefinitionOnIntroducers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CREATE", "ALTER", "INDEX", "STATISTICS", "TABLE", "TRIGGER", "GRANT", "DENY", "REVOKE", "SELECT", "WHERE", "SET",
+        "VALUES"
     };
 
     /// <summary>Words after which a parenthesis is either a table-valued function call or a table hint, never a
@@ -235,7 +265,8 @@ public static partial class SqlCompletionEngine
         var introducer = chainStart > 0 && tokens[chainStart - 1].Kind == LexTokenKind.Word
             ? tokens[chainStart - 1].UnquotedText
             : null;
-        if (introducer != null && DefinitionIntroducers.Contains(introducer))
+        if (introducer != null && DefinitionIntroducers.Contains(introducer) &&
+            !(string.Equals(introducer, "ON", StringComparison.OrdinalIgnoreCase) && IsPredicateOn(tokens, chainStart - 1)))
             return null;
         // After FROM/JOIN/APPLY only a table-valued function is a call; anything else is a table hint list.
         var tableValuedOnly = introducer != null && TableValuedCallIntroducers.Contains(introducer);
@@ -260,6 +291,35 @@ public static partial class SqlCompletionEngine
         if (function == null)
             return null;
         return ([CatalogSignature(db, function, database, isProcedure: false)], tokens[chainStart].Start);
+    }
+
+    /// <summary>True when the <c>ON</c> at <paramref name="on"/> starts a join or MERGE search condition: the nearest
+    /// clause word before it at the same nesting level is <c>JOIN</c> or <c>USING</c> rather than a DDL word.</summary>
+    private static bool IsPredicateOn(List<LexToken> tokens, int on)
+    {
+        var depth = 0;
+        for (var k = on - 1; k >= 0; k--)
+        {
+            var token = tokens[k];
+            if (token.Kind == LexTokenKind.CloseParen)
+                depth++;
+            else if (token.Kind == LexTokenKind.OpenParen)
+            {
+                if (depth == 0)
+                    return false;
+                depth--;
+            }
+            else if (token.Kind == LexTokenKind.Semicolon && depth == 0)
+                return false;
+            else if (depth == 0 && token.Kind == LexTokenKind.Word)
+            {
+                if (PredicateOnIntroducers.Contains(token.UnquotedText))
+                    return true;
+                if (DefinitionOnIntroducers.Contains(token.UnquotedText))
+                    return false;
+            }
+        }
+        return false;
     }
 
     private static SqlParameterInfo? ResolveExecCall(

@@ -95,6 +95,32 @@ public class SqlParameterInfoTests
         Assert.Equal(2, At("SELECT LTRIM(", engineMajorVersion: 16)!.Signatures.Count);
     }
 
+    [Theory]
+    [InlineData("DATETRUNC", "SELECT DATETRUNC(")]
+    [InlineData("DATE_BUCKET", "SELECT DATE_BUCKET(")]
+    [InlineData("GREATEST", "SELECT GREATEST(")]
+    [InlineData("LEAST", "SELECT LEAST(")]
+    public void FunctionsIntroducedInSqlServer2022_AreHiddenOnOlderEngines(string name, string sql)
+    {
+        Assert.Equal(16, SqlBuiltInSignatures.IntroducedIn(name));
+        Assert.Null(At(sql, engineMajorVersion: 14));
+        Assert.Null(At(sql, engineMajorVersion: 15));
+        Assert.Equal(name, At(sql, engineMajorVersion: 16)!.Signatures[0].Name);
+        Assert.Equal(name, At(sql)!.Signatures[0].Name);
+    }
+
+    [Fact]
+    public void ShippedSignatures_IntroducedAfterOldestEngine_AreHiddenBeforeTheirVocabularyVersion()
+    {
+        foreach (var name in SqlBuiltInSignatures.Names)
+        {
+            if (SqlBuiltInSignatures.IntroducedIn(name) is not { } introduced)
+                continue;
+            Assert.Empty(SqlBuiltInSignatures.Find(name, introduced - 1));
+            Assert.NotEmpty(SqlBuiltInSignatures.Find(name, introduced));
+        }
+    }
+
     [Fact]
     public void CatalogFunction_ShowsParametersAndReturnType()
     {
@@ -181,6 +207,34 @@ public class SqlParameterInfoTests
         Assert.Null(At("SELECT * FROM dbo.fnTotal("));
         Assert.Null(At("SELECT * FROM LEN("));
         Assert.Null(At("SELECT * FROM dbo.Customers c CROSS APPLY dbo.Customers("));
+    }
+
+    [Fact]
+    public void JoinAndMergePredicates_ShowScalarCalls()
+    {
+        Assert.Equal(
+            "LEN(**string_expression varchar**) RETURNS int",
+            Bold(At("SELECT * FROM dbo.Customers a JOIN dbo.Customers b ON LEN(")!));
+        Assert.NotNull(At("SELECT * FROM dbo.Customers a JOIN dbo.Customers b ON a.CustomerID = LEN("));
+        Assert.NotNull(At("SELECT * FROM dbo.Customers a LEFT JOIN (SELECT 1 AS x) b ON LEN("));
+        Assert.NotNull(At("MERGE dbo.Customers t USING dbo.Customers s ON LEN("));
+    }
+
+    [Fact]
+    public void ColumnListsAfterOn_ShowNothing()
+    {
+        Assert.Null(At("CREATE INDEX ix ON LEN ("));
+        Assert.Null(At("CREATE TABLE t (a int) ON LEN ("));
+        Assert.Null(At("CREATE STATISTICS s ON LEN ("));
+        Assert.Null(At("GRANT SELECT ON LEN ("));
+    }
+
+    [Fact]
+    public void InsertColumnList_WithOrWithoutInto_ShowsNothing()
+    {
+        Assert.Null(At("INSERT INTO LEN ("));
+        Assert.Null(At("INSERT LEN ("));
+        Assert.Null(At("INSERT dbo.Customers ("));
     }
 
     [Fact]
