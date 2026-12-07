@@ -228,8 +228,9 @@ public sealed class MainWindow : Window
     internal static readonly AttachedProperty<bool> IsShortcutCaptureProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, Control, bool>("IsShortcutCapture");
 
-    /// <summary>Keyring for remembered passwords (DLG-001); replaceable in tests.</summary>
-    internal IConnectionPasswordStore PasswordStore { get; set; } = new SecretServicePasswordStore();
+    /// <summary>Keyring (Linux) or Credential Manager (Windows) for remembered passwords (DLG-001);
+    /// replaceable in tests.</summary>
+    internal IConnectionPasswordStore PasswordStore { get; set; } = ConnectionPasswordStores.CreateDefault();
     private Func<string, IQuerySession?, Task>? _openScriptQuery;
     private string _statusText = string.Empty;
     private bool _suppressNextTextInput;
