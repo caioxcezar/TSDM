@@ -4086,6 +4086,10 @@
     <value>Object Explorer</value>
     <comment>Keyboard binding scope label for Object Explorer shortcuts (DLG-010).</comment>
   </data>
+  <data name="KeyboardScopeObjectExplorerDetails" xml:space="preserve">
+    <value>Object Explorer Details</value>
+    <comment>Keyboard binding scope label for Object Explorer Details shortcuts (OE-008, SH-007).</comment>
+  </data>
   <data name="KeyboardScopeDocument" xml:space="preserve">
     <value>Document</value>
     <comment>Keyboard binding scope label for document-level shortcuts (SH-007).</comment>

@@ -23,6 +23,7 @@ public static class KeyBindingScopes
     public const string TextEditor = "TextEditor";
     public const string ResultsGrid = "ResultsGrid";
     public const string ObjectExplorer = "ObjectExplorer";
+    public const string ObjectExplorerDetails = "ObjectExplorerDetails";
 }
 
 /// <summary>A single keystroke (key plus modifiers) independent of UI toolkit types.</summary>
@@ -864,6 +865,14 @@ public static class DefaultKeyBindings
         Bind("Refresh", "F5", KeyBindingScopes.ObjectExplorer);
         Bind("NodeProperties", "Alt+Enter", KeyBindingScopes.ObjectExplorer);
         Bind("DefaultAction", "Enter", KeyBindingScopes.ObjectExplorer);
+
+        // OE-008 §8 Object Explorer Details
+        Bind("ObjectExplorerDetailsBack", "Alt+Left", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("ObjectExplorerDetailsForward", "Alt+Right", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("ObjectExplorerDetailsUp", "Alt+Up", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("ObjectExplorerDetailsSynchronize", "Alt+Down", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("Refresh", "F5", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("DefaultAction", "Enter", KeyBindingScopes.ObjectExplorerDetails);
 
         return entries;
     }

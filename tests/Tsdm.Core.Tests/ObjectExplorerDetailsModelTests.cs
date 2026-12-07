@@ -167,6 +167,29 @@ public class ObjectExplorerDetailsModelTests
     }
 
     [Fact]
+    public async Task OE008_7_9_RefreshAfterSynchronizeKeepsFolderAndRestoresRowByIdentity()
+    {
+        var (explorer, root) = Connect();
+        using var details = new ObjectExplorerDetailsModel(explorer);
+        var tables = await OpenTablesAsync(explorer, root);
+        var orders = details.Items.Single(item => item.Text == "dbo.Orders");
+        Assert.True(orders.ShowExpander);
+        details.SelectedItem = orders;
+        Assert.True(details.Synchronize());
+        Assert.Same(orders, explorer.SelectedNode);
+        Assert.Same(tables, details.CurrentNode);
+
+        await details.RefreshAsync();
+
+        Assert.Same(tables, details.CurrentNode);
+        var reloaded = details.Items.Single(item => item.Text == "dbo.Orders");
+        Assert.NotSame(orders, reloaded);
+        Assert.Same(reloaded, details.SelectedItem);
+        Assert.Same(reloaded, explorer.SelectedNode);
+        Assert.Equal(tables.Children, details.Items);
+    }
+
+    [Fact]
     public void OE008_DisconnectClearsListAndHistorySkipsRemovedFolders()
     {
         var (explorer, root) = Connect();

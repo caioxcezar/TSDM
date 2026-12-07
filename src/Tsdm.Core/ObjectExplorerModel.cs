@@ -696,6 +696,8 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
     public ObservableCollection<ObjectExplorerNode> Roots { get; } = [];
 
+    internal bool IsRestoringRefreshSelection { get; private set; }
+
     public ObjectExplorerNode? SelectedNode
     {
         get => _selectedNode;
@@ -850,7 +852,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         {
             var restore = CaptureRefreshState(node);
             if (restore.RestoreSelection)
-                SelectedNode = node;
+                SetSelectedNodeForRefresh(node);
             return StartFolderLoadAsync(node, isRefresh: true, restore: restore);
         }
 
@@ -1069,7 +1071,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
         var restore = CaptureRefreshState(node);
         if (restore.RestoreSelection)
-            SelectedNode = node;
+            SetSelectedNodeForRefresh(node);
         node.SetExpandedSilently(true);
         return StartFolderLoadAsync(node, isRefresh: true, restore: restore);
     }
@@ -1291,7 +1293,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         {
             node.SetExpandedSilently(false);
             if (restore?.RestoreSelection == true && ReferenceEquals(SelectedNode, restore.FallbackSelectionNode))
-                SelectedNode = restore.FallbackSelectionNode;
+                SetSelectedNodeForRefresh(restore.FallbackSelectionNode);
             return;
         }
 
@@ -1458,7 +1460,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             {
                 matchedSelectionKey = true;
                 if (restore.SelectedPath!.Count == 1)
-                    SelectedNode = child;
+                    SetSelectedNodeForRefresh(child);
                 else
                     remainingSelectedPath = restore.SelectedPath.Skip(1).ToList();
             }
@@ -1490,7 +1492,21 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         }
 
         if (canRestoreSelection && !matchedSelectionKey && restore.FallbackSelectionNode != null)
-            SelectedNode = restore.FallbackSelectionNode;
+            SetSelectedNodeForRefresh(restore.FallbackSelectionNode);
+    }
+
+    private void SetSelectedNodeForRefresh(ObjectExplorerNode? node)
+    {
+        var previous = IsRestoringRefreshSelection;
+        IsRestoringRefreshSelection = true;
+        try
+        {
+            SelectedNode = node;
+        }
+        finally
+        {
+            IsRestoringRefreshSelection = previous;
+        }
     }
 
     private void RunOnModelThread(Action action)

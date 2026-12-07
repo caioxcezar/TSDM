@@ -222,6 +222,46 @@ public class ObjectExplorerDetailsTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task SH007_DetailsShortcutsUseDetailsScopeOverrideGlobalAndSupportRebinding()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var root = Connect(window);
+            window.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            var tables = await OpenTablesAsync(window, root);
+            var sales = tables.Parent!;
+            var globalTriggered = false;
+            window.Commands.Global.Register("TestGlobalAltLeftConflict", () => globalTriggered = true);
+            window.KeyMap.Add("TestGlobalAltLeftConflict", "Alt+Left", KeyBindingScopes.Global);
+
+            // Focused Details scope takes precedence over a conflicting global binding (SH-007 §7 rule 3).
+            view.List.Focus();
+            Update(window);
+            Press(window, Key.Left, RawInputModifiers.Alt, PhysicalKey.ArrowLeft);
+            Assert.Same(sales, view.Model.CurrentNode);
+            Assert.False(globalTriggered);
+
+            // Rebinding and removing Details shortcuts in KeyMap takes effect (SH-007 §7 rule 7).
+            Assert.True(window.KeyMap.Remove("ObjectExplorerDetailsForward", KeyChord.Parse("Alt+Right"), KeyBindingScopes.ObjectExplorerDetails));
+            window.KeyMap.Add("ObjectExplorerDetailsForward", "Ctrl+Shift+B", KeyBindingScopes.ObjectExplorerDetails);
+
+            Press(window, Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight);
+            Assert.Same(sales, view.Model.CurrentNode);
+
+            Press(window, Key.B, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.B);
+            Assert.Same(tables, view.Model.CurrentNode);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static ObjectExplorerNode Connect(MainWindow window)
     {
         var (root, _) = window.Explorer.ConnectServer(new CatalogConnection(new ServerFacts("srv01", "16.0.4135", "sa")));

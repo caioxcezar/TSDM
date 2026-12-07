@@ -4,7 +4,6 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
-using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.VisualTree;
@@ -107,7 +106,20 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
         };
         Children.Add(List);
 
-        AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        var scope = new CommandScope();
+        scope.Register("ObjectExplorerDetailsBack", () => Model.GoBack(), () => Model.CanGoBack);
+        scope.Register("ObjectExplorerDetailsForward", () => Model.GoForward(), () => Model.CanGoForward);
+        scope.Register("ObjectExplorerDetailsUp", () => Model.GoUp(), () => Model.CanGoUp);
+        scope.Register("ObjectExplorerDetailsSynchronize", () => Synchronize(), () => Model.CanSynchronize);
+        scope.Register("Refresh", () => _ = Model.RefreshAsync(), () => Model.CanRefresh);
+        scope.Register("DefaultAction", () =>
+        {
+            if (Model.SelectedItem is { } item)
+                OpenItem(item);
+        }, () => Model.SelectedItem != null);
+        SetValue(MainWindow.CommandScopeProperty, scope);
+        SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.ObjectExplorerDetails);
+
         Model.PropertyChanged += OnModelPropertyChanged;
         language.PropertyChanged += OnLanguageChanged;
         UpdateState();
@@ -145,31 +157,6 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
         Model.PropertyChanged -= OnModelPropertyChanged;
         _language.PropertyChanged -= OnLanguageChanged;
         Model.Dispose();
-    }
-
-    private void OnKeyDown(object? sender, KeyEventArgs args)
-    {
-        if (args.Source is Visual source && source.FindAncestorOfType<TextBox>(includeSelf: true) != null)
-            return;
-
-        var handled = (args.Key, args.KeyModifiers) switch
-        {
-            (Key.Left, KeyModifiers.Alt) => Model.GoBack(),
-            (Key.Right, KeyModifiers.Alt) => Model.GoForward(),
-            (Key.Up, KeyModifiers.Alt) => Model.GoUp(),
-            (Key.Down, KeyModifiers.Alt) => Synchronize(),
-            (Key.F5, KeyModifiers.None) => Refresh(),
-            (Key.Enter, KeyModifiers.None) => Model.SelectedItem is { } item && OpenItem(item),
-            _ => false
-        };
-        if (handled)
-            args.Handled = true;
-    }
-
-    private bool Refresh()
-    {
-        _ = Model.RefreshAsync();
-        return true;
     }
 
     /// <summary>Drills into a folder, or runs a leaf's default action from the tree (OE-008 §7.2).</summary>
@@ -214,6 +201,7 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
         if (args.PropertyName == nameof(ObjectExplorerDetailsModel.SelectedItem))
             SyncListSelection();
         UpdateState();
+        _commands.Refresh();
     }
 
     private void OnLanguageChanged(object? sender, PropertyChangedEventArgs args)

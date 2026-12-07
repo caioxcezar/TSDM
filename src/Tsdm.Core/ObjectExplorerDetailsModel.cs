@@ -142,8 +142,11 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
 
     private void OnExplorerPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(ObjectExplorerModel.SelectedNode) && !_movingTree && !_disposed)
-            FollowTree();
+        if (args.PropertyName != nameof(ObjectExplorerModel.SelectedNode) || _movingTree || _disposed)
+            return;
+        if (_explorer.IsRestoringRefreshSelection && _currentNode != null && _explorer.Contains(_currentNode))
+            return;
+        FollowTree();
     }
 
     /// <summary>Shows the tree's selected node; a leaf shows its parent with the leaf selected (OE-008 §7.1).</summary>
