@@ -205,6 +205,10 @@ public static class ObjectExplorerContextMenuBuilder
         ArgumentNullException.ThrowIfNull(node);
         options ??= new ObjectExplorerContextMenuOptions();
 
+        // Static System Data Types / System Functions lists (OE-002 §7.6, OE-004 §6.11): Refresh only.
+        if (ObjectExplorerSystemCatalog.IsStaticSystemNode(node))
+            return BuildRefreshOnlyMenu();
+
         var items = node.FolderKind switch
         {
             ObjectExplorerFolderKind.Server => BuildServerMenu(),
@@ -243,6 +247,9 @@ public static class ObjectExplorerContextMenuBuilder
             ObjectExplorerFolderKind.AggregateFunction => BuildAggregateFunctionMenu(node),
             ObjectExplorerFolderKind.SystemFunctions => BuildRefreshOnlyMenu(),
             ObjectExplorerFolderKind.Parameters => BuildRefreshOnlyMenu(),
+            ObjectExplorerFolderKind.DatabaseTriggers
+                or ObjectExplorerFolderKind.Types
+                or ObjectExplorerFolderKind.SystemDataTypes => BuildRefreshOnlyMenu(),
 
             // Server and database security folders (OE-004 §6.10)
             ObjectExplorerFolderKind.Security => BuildServerSecurityFolderMenu(),

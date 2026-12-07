@@ -61,12 +61,12 @@ Columns, Keys, Constraints, Triggers, Indexes, Statistics. Node text formats and
 │     │  │  ├─ 📁 Scalar-valued Functions  └─ ƒ <schema>.<function> ▸ 📁 Parameters
 │     │  │  ├─ 📁 Aggregate Functions                       (list only)
 │     │  │  └─ 📁 System Functions                          (should; static list by category)
-│     │  ├─ 📁 Database Triggers
+│     │  ├─ 📁 Database Triggers   └─ ⚡ <trigger name>
 │     │  ├─ 📁 Types
 │     │  │  ├─ 📁 System Data Types                         (static list by category)
-│     │  │  ├─ 📁 User-Defined Data Types
-│     │  │  └─ 📁 User-Defined Table Types
-│     │  └─ 📁 Sequences
+│     │  │  ├─ 📁 User-Defined Data Types   └─ <schema>.<type>
+│     │  │  └─ 📁 User-Defined Table Types  └─ <schema>.<type>
+│     │  └─ 📁 Sequences           └─ <schema>.<sequence>
 │     ├─ 📁 Query Store                                       (P2-015)
 │     ├─ 📁 Storage                                           (list only)
 │     │  ├─ 📁 Filegroups  ├─ 📁 Partition Schemes  └─ 📁 Partition Functions
@@ -159,8 +159,20 @@ Stop invalidates outstanding loads for the affected node. Refresh supersedes the
    - A schema subfolder's context menu has only Refresh, which reloads the folder it belongs to †.
    - The per-folder child cap (OE-001 §7) counts grouped objects, not schema subfolders.
 6. **Static folders.** System Data Types and System Functions are built from a list shipped with
-   TSDM (grouped: Exact Numerics, Approximate Numerics, Date and Time, Character Strings, Unicode
-   Character Strings, Binary Strings, Other Data Types, Spatial †), filtered by engine version.
+   TSDM (`ObjectExplorerSystemCatalog`), filtered by engine version: an entry newer than the
+   connected engine is omitted (for example `json` and `vector` need 17.x, `GREATEST` and
+   `GENERATE_SERIES` need 16.x), and an unknown version uses the 14.x list. A category with no
+   entries for the engine is omitted.
+   - System Data Types categories, in order: Exact Numerics, Approximate Numerics, Date and Time,
+     Character Strings, Unicode Character Strings, Binary Strings, Other Data Types, Spatial †.
+     Entries are the built-in `sys.types` names (`bigint`, `nvarchar`, `geography`, …).
+   - System Functions categories, in order: Aggregate Functions, Configuration Functions, Cursor
+     Functions, Date and Time Functions, Logical Functions, Mathematical Functions, Metadata
+     Functions, Other Functions, Rowset Functions, Security Functions, String Functions, System
+     Statistical Functions, Text and Image Functions †. Entries are upper-case T-SQL names without
+     parentheses (`ABS`, `@@SPID`) †.
+   - Entries inside a category are sorted with the §5 comparer and have no children. Category
+     folders and entries offer Refresh only (OE-004 §6.11); they cannot be scripted or deleted.
 7. **Stale nodes.** If an action targets an object that no longer exists, show the server error
    and offer to refresh the parent folder.
 

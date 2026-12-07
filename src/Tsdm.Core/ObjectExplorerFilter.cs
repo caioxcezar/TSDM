@@ -110,6 +110,8 @@ public sealed record ObjectExplorerFolderFilter
                 or ObjectExplorerFolderKind.Synonyms
                 or ObjectExplorerFolderKind.Sequences
                 or ObjectExplorerFolderKind.Types
+                or ObjectExplorerFolderKind.UserDefinedDataTypes
+                or ObjectExplorerFolderKind.UserDefinedTableTypes
                 or ObjectExplorerFolderKind.SystemTables
                 or ObjectExplorerFolderKind.SystemViews
                 or ObjectExplorerFolderKind.SystemStoredProcedures => NameAndSchemaProperties,

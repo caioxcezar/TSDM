@@ -438,6 +438,41 @@ public sealed class ObjectExplorerSession : IServerSession
         SELECT OBJECT_DEFINITION(@id);
         """;
 
+    internal const string DatabaseTriggersSql = """
+        SELECT tr.name,
+               tr.object_id,
+               tr.is_disabled
+        FROM sys.triggers AS tr
+        WHERE tr.parent_class = 0;
+        """;
+
+    internal const string UserDefinedDataTypesSql = """
+        SELECT s.name,
+               t.name,
+               t.user_type_id
+        FROM sys.types AS t
+        JOIN sys.schemas AS s ON s.schema_id = t.schema_id
+        WHERE t.is_user_defined = 1
+          AND t.is_table_type = 0;
+        """;
+
+    internal const string UserDefinedTableTypesSql = """
+        SELECT s.name,
+               tt.name,
+               tt.user_type_id
+        FROM sys.table_types AS tt
+        JOIN sys.schemas AS s ON s.schema_id = tt.schema_id;
+        """;
+
+    internal const string SequencesSql = """
+        SELECT s.name,
+               sq.name,
+               sq.object_id,
+               sq.create_date
+        FROM sys.sequences AS sq
+        JOIN sys.schemas AS s ON s.schema_id = sq.schema_id;
+        """;
+
     internal const string SynonymsSql = """
         SELECT s.name,
                sn.name,
@@ -812,6 +847,67 @@ public sealed class ObjectExplorerSession : IServerSession
                 onChild,
                 cancellationToken),
             ObjectExplorerFolderKind.Parameters => LoadParametersAsync(node, onChild, cancellationToken),
+            ObjectExplorerFolderKind.SystemFunctions => EmitDatabaseStaticFoldersAsync(
+                node,
+                databaseName => ObjectExplorerSystemCatalog.CreateFunctionCategoryFolders(databaseName, Facts.EngineMajorVersion),
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.DatabaseTriggers => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                DatabaseTriggersSql,
+                ReadDatabaseTriggerEntry,
+                ObjectExplorerProgrammability.CreateDatabaseTriggerNodes,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.Types => EmitDatabaseStaticFoldersAsync(
+                node,
+                ObjectExplorerProgrammability.CreateTypesChildFolders,
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.SystemDataTypes => EmitDatabaseStaticFoldersAsync(
+                node,
+                databaseName => ObjectExplorerSystemCatalog.CreateDataTypeCategoryFolders(databaseName, Facts.EngineMajorVersion),
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.SystemDataTypeCategory
+                or ObjectExplorerFolderKind.SystemFunctionCategory => EmitStaticDescriptorsAsync(
+                ObjectExplorerSystemCatalog.CreateCategoryEntries(
+                    node.FolderKind,
+                    ObjectExplorerSystemCatalog.GetCategoryId(node) ?? string.Empty,
+                    node.DatabaseName,
+                    Facts.EngineMajorVersion),
+                onChild,
+                cancellationToken),
+            ObjectExplorerFolderKind.UserDefinedDataTypes => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                UserDefinedDataTypesSql,
+                ReadUserDefinedTypeEntry,
+                ObjectExplorerProgrammability.CreateUserDefinedDataTypeNodes,
+                onChild,
+                cancellationToken,
+                filter: node.Filter,
+                nameColumn: "t.name",
+                schemaColumn: "s.name"),
+            ObjectExplorerFolderKind.UserDefinedTableTypes => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                UserDefinedTableTypesSql,
+                ReadUserDefinedTypeEntry,
+                ObjectExplorerProgrammability.CreateUserDefinedTableTypeNodes,
+                onChild,
+                cancellationToken,
+                filter: node.Filter,
+                nameColumn: "tt.name",
+                schemaColumn: "s.name"),
+            ObjectExplorerFolderKind.Sequences => LoadDatabaseScopedGroupAsync(
+                node.DatabaseName,
+                SequencesSql,
+                ReadSequenceEntry,
+                ObjectExplorerProgrammability.CreateSequenceNodes,
+                onChild,
+                cancellationToken,
+                filter: node.Filter,
+                nameColumn: "sq.name",
+                schemaColumn: "s.name"),
             ObjectExplorerFolderKind.Synonyms => LoadDatabaseScopedGroupAsync(
                 node.DatabaseName,
                 SynonymsSql,
@@ -1241,6 +1337,22 @@ public sealed class ObjectExplorerSession : IServerSession
         IsTypedXml: !reader.IsDBNull(7) && Convert.ToBoolean(reader.GetValue(7), CultureInfo.InvariantCulture),
         IsOutput: !reader.IsDBNull(8) && Convert.ToBoolean(reader.GetValue(8), CultureInfo.InvariantCulture),
         HasDefaultValue: !reader.IsDBNull(9) && Convert.ToBoolean(reader.GetValue(9), CultureInfo.InvariantCulture));
+
+    private static DatabaseTriggerCatalogEntry ReadDatabaseTriggerEntry(SqlDataReader reader) => new(
+        reader.GetString(0),
+        reader.GetInt32(1),
+        reader.GetBoolean(2));
+
+    private static UserDefinedTypeCatalogEntry ReadUserDefinedTypeEntry(SqlDataReader reader) => new(
+        reader.GetString(0),
+        reader.GetString(1),
+        reader.GetInt32(2));
+
+    private static SequenceCatalogEntry ReadSequenceEntry(SqlDataReader reader) => new(
+        reader.GetString(0),
+        reader.GetString(1),
+        reader.GetInt32(2),
+        reader.GetDateTime(3));
 
     private static SynonymCatalogEntry ReadSynonymEntry(SqlDataReader reader) => new(
         SchemaName: ReadString(reader, 0),

@@ -161,6 +161,9 @@ public static class ScriptAsMenuBuilder
     {
         ArgumentNullException.ThrowIfNull(node);
 
+        if (ObjectExplorerSystemCatalog.IsStaticSystemNode(node))
+            return null;
+
         if (node.FolderKind == ObjectExplorerFolderKind.Database)
         {
             var dbName = !string.IsNullOrWhiteSpace(node.DatabaseName)
