@@ -250,7 +250,7 @@ internal sealed class QueryDocumentView : Grid
     private int SplitterRow => _statusBarOptions.Location == StatusBarLocationOption.Top ? 2 : 1;
     private int ResultsRow => _statusBarOptions.Location == StatusBarLocationOption.Top ? 3 : 2;
 
-    private void ApplyStatusBarLocation()
+    private void ApplyStatusBarLocation(bool captureCurrentHeights = true)
     {
         var top = _statusBarOptions.Location == StatusBarLocationOption.Top;
         if (_resultsInSeparateTab && _separateTabs != null)
@@ -278,12 +278,15 @@ internal sealed class QueryDocumentView : Grid
             return;
         }
 
-        var currentEditorRow = GetRow(_editorThemeScope);
-        var currentResultsRow = GetRow(ResultsPane);
-        if (ResultsPane.IsVisible && currentEditorRow < RowDefinitions.Count && currentResultsRow < RowDefinitions.Count)
+        if (captureCurrentHeights && ResultsPane.IsVisible)
         {
-            _editorHeight = RowDefinitions[currentEditorRow].Height;
-            _resultsHeight = RowDefinitions[currentResultsRow].Height;
+            var currentEditorRow = GetRow(_editorThemeScope);
+            var currentResultsRow = GetRow(ResultsPane);
+            if (currentEditorRow < RowDefinitions.Count && currentResultsRow < RowDefinitions.Count)
+            {
+                _editorHeight = RowDefinitions[currentEditorRow].Height;
+                _resultsHeight = RowDefinitions[currentResultsRow].Height;
+            }
         }
 
         if (top)
@@ -806,7 +809,7 @@ internal sealed class QueryDocumentView : Grid
             Children.Insert(0, _editorThemeScope);
             Children.Insert(2, ResultsPane);
             Splitter.IsVisible = ResultsPane.IsVisible;
-            ApplyStatusBarLocation();
+            ApplyStatusBarLocation(captureCurrentHeights: false);
         }
     }
 

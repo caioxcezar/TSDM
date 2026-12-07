@@ -1080,8 +1080,99 @@ public partial class QueryDocumentTests
             Update(window);
 
             Assert.False(view.ResultsInSeparateTab);
+            Assert.True(view.ResultsPane.IsVisible);
+            Assert.True(view.Splitter.IsVisible);
+            Assert.True(view.ResultsPane.Bounds.Height > 0);
+            Assert.True(view.RowDefinitions[Grid.GetRow(view.ResultsPane)].Height.IsStar);
             Assert.Equal(string.Empty, pane.ResultsText);
             Assert.Contains("(1 row affected)", pane.MessagesText, StringComparison.Ordinal);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(StatusBarLocationOption.Bottom)]
+    [InlineData(StatusBarLocationOption.Top)]
+    public async Task QE008_TurningOffSeparateResultsTabRestoresResultsPaneHeight(StatusBarLocationOption statusBarLocation)
+    {
+        using var paths = new TemporaryMessageSettings();
+        paths.Store.Set(SettingsStore.EditorStatusBarLocation, statusBarLocation);
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0, [new ResultColumn("Value", "int", false)]));
+                receive(new BatchEvent.Row(0, ["1"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 1));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow(settings: paths.Store)
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var tab = OpenQuery(window, dock);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            view.Editor.Text = "SELECT 1 AS Value;";
+
+            // Run directly in separate-tab mode first (results pane has never been shown in split mode).
+            await State(tab).ApplyQueryOptionsAsync(State(tab).QueryOptions with
+            {
+                Grid = State(tab).QueryOptions.Grid with
+                {
+                    DisplayResultsInSeparateTab = true,
+                    SwitchToResultsTabAfterExecution = true
+                }
+            });
+            await State(tab).ExecuteAsync();
+            Update(window);
+            Assert.True(view.ResultsInSeparateTab);
+            Assert.Same(view.SeparateResultsTab, view.SeparateTabs!.SelectedItem);
+
+            // Turn off separate-tab mode and execute again: results pane must restore non-zero height.
+            await State(tab).ApplyQueryOptionsAsync(State(tab).QueryOptions with
+            {
+                Grid = State(tab).QueryOptions.Grid with
+                {
+                    DisplayResultsInSeparateTab = false,
+                    SwitchToResultsTabAfterExecution = false
+                }
+            });
+            await State(tab).ExecuteAsync();
+            Update(window);
+
+            var expectedEditorRow = statusBarLocation == StatusBarLocationOption.Top ? 1 : 0;
+            var expectedResultsRow = statusBarLocation == StatusBarLocationOption.Top ? 3 : 2;
+            Assert.False(view.ResultsInSeparateTab);
+            Assert.True(view.ResultsPane.IsVisible);
+            Assert.True(view.Splitter.IsVisible);
+            Assert.Equal(expectedEditorRow, Grid.GetRow(view.EditorThemeScope));
+            Assert.Equal(expectedResultsRow, Grid.GetRow(view.ResultsPane));
+            Assert.Equal(new GridLength(45, GridUnitType.Star), view.RowDefinitions[expectedEditorRow].Height);
+            Assert.Equal(new GridLength(55, GridUnitType.Star), view.RowDefinitions[expectedResultsRow].Height);
+            Assert.True(view.ResultsPane.Bounds.Height > 0);
+            Assert.True(view.EditorThemeScope.Bounds.Height > 0);
+
+            // Custom split heights are preserved across a separate-tab round-trip.
+            view.RowDefinitions[expectedEditorRow].Height = new GridLength(30, GridUnitType.Star);
+            view.RowDefinitions[expectedResultsRow].Height = new GridLength(70, GridUnitType.Star);
+            Update(window);
+
+            view.SetResultsPresentation(true);
+            Update(window);
+            Assert.True(view.ResultsInSeparateTab);
+
+            view.SetResultsPresentation(false);
+            Update(window);
+            Assert.False(view.ResultsInSeparateTab);
+            Assert.Equal(new GridLength(30, GridUnitType.Star), view.RowDefinitions[expectedEditorRow].Height);
+            Assert.Equal(new GridLength(70, GridUnitType.Star), view.RowDefinitions[expectedResultsRow].Height);
+            Assert.True(view.ResultsPane.Bounds.Height > 0);
         }
         finally { window.Close(); }
     }
