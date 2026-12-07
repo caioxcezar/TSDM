@@ -128,13 +128,30 @@ public class ObjectExplorerContextMenuTests
                 ["Shrink", "---", "Back Up...", "---", "Generate Scripts..."],
                 masterTasks.Items.Cast<Control>().Select(FormatMenuControl).ToArray());
 
-            // Offline database disables Take Offline and enables Bring Online in the model (command still gates execution until O-21).
+            // Offline database disables Take Offline and enables Bring Online; online database does the inverse.
             var archive = Assert.Single(databasesFolder.Children, c => c.DatabaseName == "Archive");
+            window.Explorer.SelectedNode = archive;
+            Update(window);
             var archiveControls = explorerView.BuildNodeContextMenuItems(archive);
             var archiveTasks = Assert.Single(archiveControls.OfType<MenuItem>(), m => m.Name == "ObjectExplorerTasks")
                 .Items.Cast<Control>().ToArray();
             var takeOffline = Assert.Single(archiveTasks.OfType<MenuItem>(), m => m.Name == "ObjectExplorerTakeOffline");
+            var bringOnline = Assert.Single(archiveTasks.OfType<MenuItem>(), m => m.Name == "ObjectExplorerBringOnline");
             Assert.False(takeOffline.IsEnabled);
+            Assert.True(bringOnline.IsEnabled);
+            Assert.True(bringOnline.Command!.CanExecute(null));
+
+            var sales = Assert.Single(databasesFolder.Children, c => c.DatabaseName == "Sales");
+            window.Explorer.SelectedNode = sales;
+            Update(window);
+            var salesControls = explorerView.BuildNodeContextMenuItems(sales);
+            var salesTasks = Assert.Single(salesControls.OfType<MenuItem>(), m => m.Name == "ObjectExplorerTasks")
+                .Items.Cast<Control>().ToArray();
+            var salesTakeOffline = Assert.Single(salesTasks.OfType<MenuItem>(), m => m.Name == "ObjectExplorerTakeOffline");
+            var salesBringOnline = Assert.Single(salesTasks.OfType<MenuItem>(), m => m.Name == "ObjectExplorerBringOnline");
+            Assert.True(salesTakeOffline.IsEnabled);
+            Assert.True(salesTakeOffline.Command!.CanExecute(null));
+            Assert.False(salesBringOnline.IsEnabled);
         }
         finally
         {
