@@ -876,6 +876,88 @@ public sealed class ResultGridTests : IDisposable
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public void RS001_GridZoom_CombinesWithCustomGridResultsFontAndScalesColumnsAndRowHeader()
+    {
+        var settingsDir = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(settingsDir.FullName, settingsDir.FullName, settingsDir.FullName, settingsDir.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        FontsAndColorsCatalog.SetFontSize(settings, FontsAndColorsCatalog.GridResults, 14);
+        FontsAndColorsCatalog.SetFontFamily(settings, FontsAndColorsCatalog.GridResults, FontsAndColorsCatalog.DefaultMonospaceFontFamily);
+
+        var store = ResultRowStore.Create(Paths, 2);
+        for (int i = 1; i <= 25; i++)
+            store.Append([i.ToString(CultureInfo.InvariantCulture), $"Row value {i}"]);
+        var language = Assert.IsType<DesktopApp>(Application.Current).Language;
+        var metadata = new[]
+        {
+            new ResultColumn("Id", "int", false),
+            new ResultColumn("Description", "nvarchar", true, 50)
+        };
+        var grid = new ResultGrid(language, metadata, store, settings: settings);
+        var window = new Window { Width = 640, Height = 300, Content = grid };
+        window.Closed += (_, _) => grid.Dispose();
+        window.Show();
+        try
+        {
+            grid.Refresh();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Draw(grid);
+
+            var surface = grid.Surface;
+            var baseDip = FontsAndColorsCatalog.PointsToDips(14);
+            Assert.Equal(FontsAndColorsCatalog.DefaultMonospaceFontFamily, surface.FontFamily.Name);
+            Assert.Equal(baseDip, surface.FontSize, precision: 3);
+            var rowHeightAt100 = surface.Layout.RowHeight;
+            Assert.True(rowHeightAt100 > ResultGridLayout.DefaultRowHeight);
+
+            // Manually resize column 0 so we can verify overridden widths scale proportionally on zoom.
+            var start = new Point(surface.Layout.RowHeaderWidth + surface.Layout.ColumnWidths[0], 5);
+            var end = new Point(start.X + 40, 5);
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(end, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            var manualWidthAt100 = surface.Layout.ColumnWidths[0];
+
+            // Ctrl+wheel over the surface zooms instead of scrolling vertically.
+            surface.FirstRow = 5;
+            Dispatcher.UIThread.RunJobs();
+            window.MouseWheel(Center(grid), new Vector(0, 5), RawInputModifiers.Control);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Draw(grid);
+
+            Assert.Equal(150, grid.ZoomPercent);
+            Assert.Equal(5, surface.FirstRow);
+            Assert.Equal(GridZoom.ScaleFontSize(baseDip, 150), surface.FontSize, precision: 3);
+            Assert.True(surface.Layout.RowHeight > rowHeightAt100);
+            Assert.Equal(manualWidthAt100 * 1.5, surface.Layout.ColumnWidths[0], precision: 1);
+            var rowHeaderAt150 = surface.Layout.RowHeaderWidth;
+
+            // Zooming back down to 50 % clamps cleanly and shrinks the row header back down.
+            window.MouseWheel(Center(grid), new Vector(0, -20), RawInputModifiers.Control);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Draw(grid);
+
+            Assert.Equal(GridZoom.MinPercent, grid.ZoomPercent);
+            Assert.Equal(GridZoom.ScaleFontSize(baseDip, 50), surface.FontSize, precision: 3);
+            Assert.True(surface.Layout.RowHeaderWidth < rowHeaderAt150);
+
+            // Ctrl+wheel up past the maximum clamps at 400 %.
+            window.MouseWheel(Center(grid), new Vector(0, 50), RawInputModifiers.Control);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(GridZoom.MaxPercent, grid.ZoomPercent);
+        }
+        finally
+        {
+            window.Close();
+            settingsDir.Delete(recursive: true);
+        }
+    }
+
     private static Point CellPoint(ResultGridSurface surface, int row, int column) =>
         new(surface.Layout.RowHeaderWidth + surface.Layout.ColumnLeft(column) - surface.HorizontalOffset + 5,
             surface.Layout.RowHeight * (row - surface.FirstRow + 1) + 5);

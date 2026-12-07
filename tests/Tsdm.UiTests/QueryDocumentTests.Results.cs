@@ -6,7 +6,9 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
@@ -1110,6 +1112,285 @@ public partial class QueryDocumentTests
         {
             window.Close();
             app.RequestedThemeVariant = previousTheme;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RS001_14_NewEditorGridFollowsGridResultsFontAndColorSettings()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        FontsAndColorsCatalog.SetFontFamily(settings, FontsAndColorsCatalog.GridResults,
+            FontsAndColorsCatalog.DefaultMonospaceFontFamily);
+        FontsAndColorsCatalog.SetFontSize(settings, FontsAndColorsCatalog.GridResults, 14);
+        FontsAndColorsCatalog.SetColorOverride(settings, FontsAndColorsCatalog.GridResultsId, "Light", "PlainText",
+            new SyntaxColorOverride(Foreground: "#112233", Background: "#F8F9FA", Bold: true));
+        FontsAndColorsCatalog.SetColorOverride(settings, FontsAndColorsCatalog.GridResultsId, "Light", "NullCell",
+            new SyntaxColorOverride(Foreground: "#665500", Background: "#FFEEAA", Bold: true));
+        FontsAndColorsCatalog.SetColorOverride(settings, FontsAndColorsCatalog.GridResultsId, "Light", "Hyperlink",
+            new SyntaxColorOverride(Foreground: "#0055AA", Background: "#EEF6FF", Bold: true));
+
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0,
+                [
+                    new ResultColumn("Name", "nvarchar", false, 50),
+                    new ResultColumn("Notes", "nvarchar", true, 50),
+                    new ResultColumn("Profile", "xml", true)
+                ]));
+                receive(new BatchEvent.Row(0, ["Ana Souza", null, "<profile tier=\"gold\" />"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 1));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow(settings: settings)
+        {
+            RequestedThemeVariant = ThemeVariant.Light,
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text = "SELECT Name, Notes, Profile FROM dbo.Customer;";
+            await State(tab).ExecuteAsync();
+            Update(window);
+
+            var grid = Assert.Single(Pane(tab).Grids);
+            ResultGridTests.Draw(grid);
+            var surface = grid.Surface;
+
+            Assert.Equal(FontsAndColorsCatalog.DefaultMonospaceFontFamily, surface.FontFamily.Name);
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(14), surface.FontSize, precision: 3);
+            Assert.True(surface.Layout.RowHeight > ResultGridLayout.DefaultRowHeight);
+            Assert.Equal(FontWeight.Bold, surface.PlainTextFontWeight);
+            Assert.Equal(FontWeight.Bold, surface.NullFontWeight);
+            Assert.Equal(FontWeight.Bold, surface.LinkFontWeight);
+            Assert.Equal(Color.Parse("#112233"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.Foreground).Color);
+            Assert.Equal(Color.Parse("#F8F9FA"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.CellBackground).Color);
+            Assert.Equal(Color.Parse("#665500"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.NullForeground).Color);
+            Assert.Equal(Color.Parse("#FFEEAA"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.NullBackground).Color);
+            Assert.Equal(Color.Parse("#0055AA"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.LinkForeground).Color);
+            Assert.Equal(Color.Parse("#EEF6FF"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.LinkBackground).Color);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RS001_14_ChangingGridResultsFontInOptionsUpdatesOpenAndNewlyOpenedEditors()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var session = new FakeQuerySession { OnExecute = SelectTwoCustomers };
+        var window = new MainWindow(settings: settings)
+        {
+            RequestedThemeVariant = ThemeVariant.Light,
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var firstTab = OpenQuery(window, dock);
+            Assert.IsType<QueryDocumentView>(firstTab.Content).Editor.Text = "SELECT CustomerId, Day FROM Customers;";
+            await State(firstTab).ExecuteAsync();
+            Update(window);
+
+            var firstGrid = Assert.Single(Pane(firstTab).Grids);
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(9), firstGrid.Surface.FontSize, precision: 3);
+            Assert.Equal(ResultGridLayout.DefaultRowHeight, firstGrid.Surface.Layout.RowHeight);
+
+            window.Commands["Options"].Execute(null);
+            Update(window);
+            var optionsView = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(dock.ActiveDockable).Content);
+            optionsView.SelectCategory(OptionsCatalog.EnvironmentFontsAndColorsId);
+            Update(window);
+
+            var fontsView = Assert.Single(optionsView.GetVisualDescendants().OfType<FontsAndColorsView>());
+            var gridResultsIndex = FontsAndColorsCatalog.Categories
+                .Select((category, index) => (category, index))
+                .Single(entry => entry.category.Id == FontsAndColorsCatalog.GridResultsId).index;
+            fontsView.CategoryCombo.SelectedIndex = gridResultsIndex;
+            Update(window);
+
+            Assert.Equal(9, fontsView.SizeCombo.SelectedItem);
+            fontsView.SizeCombo.SelectedItem = 16;
+            var monoItem = fontsView.FontCombo.ItemsSource!.Cast<object>()
+                .First(item => string.Equals(item.ToString(), FontsAndColorsCatalog.DefaultMonospaceFontFamily, StringComparison.OrdinalIgnoreCase)
+                    || item.GetType().GetProperty("FamilyName")?.GetValue(item)?.ToString() == FontsAndColorsCatalog.DefaultMonospaceFontFamily);
+            fontsView.FontCombo.SelectedItem = monoItem;
+            Update(window);
+
+            // Already-open grid updates immediately.
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(16), firstGrid.Surface.FontSize, precision: 3);
+            Assert.Equal(FontsAndColorsCatalog.DefaultMonospaceFontFamily, firstGrid.Surface.FontFamily.Name);
+            Assert.True(firstGrid.Surface.Layout.RowHeight > ResultGridLayout.DefaultRowHeight);
+
+            // An editor opened after the change follows the Grid Results font setting (RS-001 #14).
+            var secondTab = OpenQuery(window, dock);
+            Assert.IsType<QueryDocumentView>(secondTab.Content).Editor.Text = "SELECT CustomerId, Day FROM Customers;";
+            await State(secondTab).ExecuteAsync();
+            Update(window);
+
+            var secondGrid = Assert.Single(Pane(secondTab).Grids);
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(16), secondGrid.Surface.FontSize, precision: 3);
+            Assert.Equal(FontsAndColorsCatalog.DefaultMonospaceFontFamily, secondGrid.Surface.FontFamily.Name);
+
+            // Resetting the category restores defaults immediately on open grids.
+            fontsView.ResetCategoryButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Update(window);
+
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(9), firstGrid.Surface.FontSize, precision: 3);
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(9), secondGrid.Surface.FontSize, precision: 3);
+            Assert.Equal(ResultGridLayout.DefaultRowHeight, secondGrid.Surface.Layout.RowHeight);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RS001_GridZoom_DropDownAndCtrlWheelScalePerEditorAndPersistAcrossRuns(bool dark)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var app = Application.Current!;
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var session = new FakeQuerySession
+        {
+            OnExecute = async receive =>
+            {
+                await SelectTwoCustomers(receive);
+                receive(new BatchEvent.Columns(0, [new ResultColumn("Total", "int", false)]));
+                receive(new BatchEvent.Row(0, ["2"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 1));
+            }
+        };
+        var window = new MainWindow(settings: settings)
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var firstTab = OpenQuery(window, dock);
+            var firstView = Assert.IsType<QueryDocumentView>(firstTab.Content);
+            firstView.Editor.Text = "SELECT CustomerId, Day FROM Customers;\nSELECT COUNT(*) AS Total FROM Customers;";
+            await State(firstTab).ExecuteAsync();
+            Update(window);
+
+            var secondTab = OpenQuery(window, dock);
+            var secondView = Assert.IsType<QueryDocumentView>(secondTab.Content);
+            secondView.Editor.Text = "SELECT CustomerId, Day FROM Customers;";
+            await State(secondTab).ExecuteAsync();
+            Update(window);
+
+            dock.ActiveDockable = firstTab;
+            Update(window);
+
+            var firstPane = firstView.ResultsPane;
+            var secondPane = secondView.ResultsPane;
+
+            Assert.True(firstPane.GridZoomBar.IsVisible);
+            Assert.Equal("100 %", firstPane.GridZoomButton.Content);
+            var presets = Assert.IsType<MenuFlyout>(firstPane.GridZoomButton.Flyout).Items.OfType<MenuItem>().ToList();
+            Assert.Equal(GridZoom.Presets.Select(GridZoom.FormatPercent), presets.Select(item => item.Header));
+
+            // Selecting 150 % from the results-pane zoom drop-down scales every grid in editor 1 only.
+            presets.Single(item => Equals(item.Header, "150 %")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Update(window);
+
+            Assert.Equal(150, firstPane.GridZoomPercent);
+            Assert.Equal("150 %", firstPane.GridZoomButton.Content);
+            Assert.Equal(100, firstView.Editor.ZoomPercent);
+            Assert.Equal(100, secondPane.GridZoomPercent);
+            Assert.All(firstPane.Grids, grid =>
+            {
+                Assert.Equal(150, grid.ZoomPercent);
+                Assert.Equal(GridZoom.ScaleFontSize(GridZoom.DefaultFontSizeDip, 150), grid.Surface.FontSize, precision: 3);
+                Assert.Equal(29.0, grid.Surface.Layout.RowHeight);
+            });
+            Assert.All(secondPane.Grids, grid =>
+            {
+                Assert.Equal(100, grid.ZoomPercent);
+                Assert.Equal(GridZoom.DefaultFontSizeDip, grid.Surface.FontSize, precision: 3);
+                Assert.Equal(ResultGridLayout.DefaultRowHeight, grid.Surface.Layout.RowHeight);
+            });
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_R14_SCREENSHOTS") is { Length: > 0 } captureDir)
+            {
+                Directory.CreateDirectory(captureDir);
+                window.UpdateLayout();
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(Path.Combine(captureDir, $"R-14-{(dark ? "dark" : "light")}.png"),
+                    new PngBitmapEncoderOptions());
+            }
+
+            // Ctrl+wheel over a grid scales all grids in the editor without scrolling.
+            var secondGridSurface = firstPane.Grids[1].Surface;
+            var gridPoint = secondGridSurface.TranslatePoint(new Point(20, 20), window)!.Value;
+            window.MouseWheel(gridPoint, new Vector(0, 1), RawInputModifiers.Control);
+            Update(window);
+            Assert.Equal(160, firstPane.GridZoomPercent);
+            Assert.Equal("160 %", firstPane.GridZoomButton.Content);
+            Assert.All(firstPane.Grids, grid => Assert.Equal(160, grid.ZoomPercent));
+
+            // Ctrl+wheel over the zoom box also changes the grid zoom.
+            var zoomPoint = firstPane.GridZoomButton.TranslatePoint(
+                new Point(firstPane.GridZoomButton.Bounds.Width / 2, firstPane.GridZoomButton.Bounds.Height / 2), window)!.Value;
+            window.MouseWheel(zoomPoint, new Vector(0, -1), RawInputModifiers.Control);
+            Update(window);
+            Assert.Equal(150, firstPane.GridZoomPercent);
+            Assert.Equal("150 %", firstPane.GridZoomButton.Content);
+
+            // Re-executing preserves the editor's grid zoom for the newly created grids.
+            await State(firstTab).ExecuteAsync();
+            Update(window);
+            Assert.Equal(150, firstPane.GridZoomPercent);
+            Assert.All(firstPane.Grids, grid =>
+            {
+                Assert.Equal(150, grid.ZoomPercent);
+                Assert.Equal(GridZoom.ScaleFontSize(GridZoom.DefaultFontSizeDip, 150), grid.Surface.FontSize, precision: 3);
+            });
+
+            // Switching to Messages hides the grid zoom bar; switching back restores it.
+            firstPane.Tabs.SelectedItem = firstPane.MessagesTab;
+            Update(window);
+            Assert.False(firstPane.GridZoomBar.IsVisible);
+
+            firstPane.Tabs.SelectedItem = firstPane.ResultsTab;
+            Update(window);
+            Assert.True(firstPane.GridZoomBar.IsVisible);
+
+            // Results to Text hides the grid zoom bar.
+            State(firstTab).Destination = ResultDestination.Text;
+            await State(firstTab).ExecuteAsync();
+            Update(window);
+            Assert.False(firstPane.GridZoomBar.IsVisible);
+        }
+        finally
+        {
+            window.Close();
+            app.RequestedThemeVariant = previousTheme;
+            directory.Delete(recursive: true);
         }
     }
 }
