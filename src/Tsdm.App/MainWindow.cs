@@ -1741,21 +1741,8 @@ public sealed class MainWindow : Window
         factory.ScriptRequested = ExecuteScriptAsAsync;
         Commands.Global.Register("SelectTopRows", () => _ = SelectTopRowsForSelectedNodeAsync(), CanSelectTopRows);
         Commands.Global.Register("ModifyObject", () => _ = ModifySelectedObjectAsync(), CanModifySelectedObject);
-        RegisterNewObjectTemplateCommand("NewStoredProcedure");
-        RegisterNewObjectTemplateCommand("NewInlineTableValuedFunction");
-        RegisterNewObjectTemplateCommand("NewMultiStatementTableValuedFunction");
-        RegisterNewObjectTemplateCommand("NewScalarValuedFunction");
-        RegisterNewObjectTemplateCommand("NewServerRole");
-        RegisterNewObjectTemplateCommand("NewUser");
-        RegisterNewObjectTemplateCommand("NewDatabaseRole");
-        RegisterNewObjectTemplateCommand("NewSchema");
-        RegisterNewObjectTemplateCommand("NewView");
-        RegisterNewObjectTemplateCommand("NewTrigger");
-        RegisterNewObjectTemplateCommand("NewStatistics");
-        RegisterNewObjectTemplateCommand("NewClusteredIndex");
-        RegisterNewObjectTemplateCommand("NewNonClusteredIndex");
-        RegisterNewObjectTemplateCommand("NewClusteredColumnstoreIndex");
-        RegisterNewObjectTemplateCommand("NewNonClusteredColumnstoreIndex");
+        foreach (var templateCommandName in ObjectExplorerNewObjectTemplates.CommandNames)
+            RegisterNewObjectTemplateCommand(templateCommandName);
 
         // An editor that lost its connection counts too, so Disconnect All can forget it (QE-003 §7).
         bool HasDisconnectableQueryEditor() =>
@@ -3868,12 +3855,12 @@ public sealed class MainWindow : Window
 
         async Task OpenNewObjectTemplateAsync(string commandName)
         {
-            if (Explorer.SelectedNode is not { } node)
+            if (Explorer.SelectedNode is not { } node || documents == null)
                 return;
 
-            var databaseName = ResolveExplorerDatabaseName(node);
-            var sql = ObjectExplorerNewObjectTemplates.TryBuildTemplate(commandName, node);
-            if (string.IsNullOrEmpty(sql) || documents == null)
+            var scriptSettings = ScriptingSettings.FromSettings(optionsSettings);
+            var request = ObjectExplorerNewObjectTemplates.TryCreateOpenRequest(commandName, node, scriptSettings);
+            if (request == null)
                 return;
 
             IQuerySession? session = null;
@@ -3881,8 +3868,8 @@ public sealed class MainWindow : Window
             {
                 try
                 {
-                    session = !string.IsNullOrWhiteSpace(databaseName) && commandName != "NewServerRole"
-                        ? await serverSession.OpenQuerySessionAsync(databaseName, CancellationToken.None)
+                    session = !request.IsServerScoped && !string.IsNullOrWhiteSpace(request.DatabaseName)
+                        ? await serverSession.OpenQuerySessionAsync(request.DatabaseName, CancellationToken.None)
                         : await serverSession.OpenQuerySessionAsync(CancellationToken.None);
                 }
                 catch (Exception error) when (error is DbException or CertificateValidationException
@@ -3904,17 +3891,7 @@ public sealed class MainWindow : Window
                 return;
             }
 
-            OpenQuery(session, initialText: sql);
-        }
-
-        static string? ResolveExplorerDatabaseName(ObjectExplorerNode node)
-        {
-            for (var current = node; current != null; current = current.Parent)
-            {
-                if (!string.IsNullOrWhiteSpace(current.DatabaseName))
-                    return current.DatabaseName;
-            }
-            return null;
+            OpenQuery(session, initialText: request.Sql);
         }
 
         // OE-007 §4, §7, §9: opens a new connected editor on the object's server and database,

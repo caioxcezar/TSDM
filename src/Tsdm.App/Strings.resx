@@ -7334,6 +7334,26 @@
     <value>New Statistics...</value>
     <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
   </data>
+  <data name="ObjectExplorerNewSynonym" xml:space="preserve">
+    <value>New Synonym...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4, §6.11).</comment>
+  </data>
+  <data name="ObjectExplorerNewDatabaseTrigger" xml:space="preserve">
+    <value>New Database Trigger...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4, §6.11).</comment>
+  </data>
+  <data name="ObjectExplorerNewUserDefinedDataType" xml:space="preserve">
+    <value>New User-Defined Data Type...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4, §6.11).</comment>
+  </data>
+  <data name="ObjectExplorerNewUserDefinedTableType" xml:space="preserve">
+    <value>New User-Defined Table Type...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4, §6.11).</comment>
+  </data>
+  <data name="ObjectExplorerNewSequence" xml:space="preserve">
+    <value>New Sequence...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4, §6.11).</comment>
+  </data>
   <data name="LoginNewTitle" xml:space="preserve">
     <value>Login - New</value>
     <comment>Window title of the Login task dialog when creating a login (DLG-007 §4).</comment>
