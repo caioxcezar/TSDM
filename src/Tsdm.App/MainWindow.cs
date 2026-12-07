@@ -235,7 +235,7 @@ public sealed class MainWindow : Window
     private string _statusText = string.Empty;
     private bool _suppressNextTextInput;
     private string? _suppressedTextSymbol;
-    internal IKerberosTicketCache KerberosTicketCache { get; set; } = GssApiKerberosTicketCache.Default;
+    internal IKerberosTicketCache KerberosTicketCache { get; set; } = KerberosTicketCaches.Default;
 
     /// <summary>Opens a new unsaved query editor pre-populated with generated SQL text (DLG-002 §7.4, OE-006 §6).</summary>
     internal Task OpenScriptQueryAsync(string sql, IQuerySession? session = null) =>

@@ -1719,6 +1719,83 @@ public class ConnectDialogTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task C18_WindowsLogonShowsWindowsAuthenticationWithTheAccountAndNoRefresh()
+    {
+        using var config = new TemporaryHistory();
+        var history = config.Open();
+        history.Record(new ConnectionProfile("sql01.contoso.test", "")
+        {
+            Authentication = ConnectionAuthentication.Kerberos
+        });
+
+        var cache = new WindowsLogonCache(new KerberosTicketStatus(true, "CONTOSO\\alice"));
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+            (_, _, _, _) => Task.FromResult(false), history: config.Open(), kerberosTicketCache: cache);
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            var authentication = Find<ComboBox>(dialog, "Authentication");
+            var login = Find<TextBox>(dialog, "Login");
+            var refresh = Find<HyperlinkButton>(dialog, "RefreshKerberosTicket");
+
+            Assert.Equal(0, authentication.SelectedIndex);
+            Assert.Equal("Windows Authentication", ((ComboBoxItem)authentication.Items[0]!).Content);
+            Assert.Equal("CONTOSO\\alice", login.Text);
+            Assert.True(login.IsReadOnly);
+            Assert.False(refresh.IsVisible);
+
+            authentication.SelectedIndex = 1;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            authentication.SelectedIndex = 0;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.Equal("CONTOSO\\alice", login.Text);
+            Assert.False(refresh.IsVisible);
+
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C18_TicketCacheKeepsKerberosAuthenticationLabel()
+    {
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+            (_, _, _, _) => Task.FromResult(false),
+            kerberosTicketCache: new MutableKerberosTicketCache(KerberosTicketStatus.None));
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            var authentication = Find<ComboBox>(dialog, "Authentication");
+
+            Assert.Equal("Kerberos Authentication", ((ComboBoxItem)authentication.Items[0]!).Content);
+
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    private sealed class WindowsLogonCache(KerberosTicketStatus status) : IKerberosTicketCache
+    {
+        public bool UsesWindowsLogon => true;
+
+        public Task<KerberosTicketStatus> ReadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(status);
+    }
+
     private sealed class MutableKerberosTicketCache(KerberosTicketStatus initial) : IKerberosTicketCache
     {
         public KerberosTicketStatus Status { get; set; } = initial;

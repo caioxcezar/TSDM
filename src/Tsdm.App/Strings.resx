@@ -462,6 +462,10 @@
     <value>Kerberos Authentication</value>
     <comment>Authentication method using the Kerberos credential cache.</comment>
   </data>
+  <data name="ConnectionWindowsAuthentication" xml:space="preserve">
+    <value>Windows Authentication</value>
+    <comment>Windows test builds: label of the integrated sign-in method, which uses the signed-in Windows account (DLG-001 §10, C-18).</comment>
+  </data>
   <data name="ConnectionKerberosNoTicketDisplay" xml:space="preserve">
     <value>(no ticket)</value>
     <comment>Displayed in the read-only User name box when Kerberos Authentication is selected and no valid ticket is present (DLG-001).</comment>
