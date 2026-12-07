@@ -232,6 +232,9 @@ None.
   current user. TSDM registers as a handler and leaves the default application to the user.
 - A launcher passes each selected file as its own argument, so a startup argument that names an
   existing file opens that file even if its name contains commas.
+- Windows test builds (not a supported platform) start without a console window. When started
+  from a terminal, TSDM attaches to that terminal's console, so `--help`, startup errors and
+  standard error messages print there. The terminal does not wait for TSDM to exit. (F-28)
 
 ## 11. Acceptance criteria
 - [ ] First launch shows the main window at 1280×800 with the menu bar, Standard toolbar, Object Explorer docked left and the application status bar reading `Ready`.

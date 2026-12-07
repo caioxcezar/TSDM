@@ -5,7 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>false</InvariantGlobalization>
-    <OutputType>Exe</OutputType>
+    <!-- WinExe only changes the Windows PE subsystem: no console window on Windows (F-28). -->
+    <OutputType>WinExe</OutputType>
   </PropertyGroup>
   <ItemGroup Condition="'$(TsdmAppImage)' == 'true'">
     <PackageReference Include="Microsoft.ICU.ICU4C.Runtime" GeneratePathProperty="true" />
