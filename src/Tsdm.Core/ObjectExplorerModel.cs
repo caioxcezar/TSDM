@@ -445,6 +445,8 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
 
     internal bool NeedsLoadOnExpand => HasLazyChildren && !HasCompletedLoad && !HasPartialLoad && !IsLoading;
 
+    internal ObjectExplorerModel.RefreshRestoreState? PendingRestore => _pendingRestore;
+
     internal bool Overflowed
     {
         get => _overflowed;
@@ -1405,14 +1407,41 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
     private RefreshRestoreState CaptureRefreshState(ObjectExplorerNode node)
     {
+        var existing = node.IsLoading ? node.PendingRestore : null;
         var expanded = CaptureExpandedBranches(node);
+        if (expanded.Count == 0 && existing is { Expanded.Count: > 0 })
+            expanded = existing.Expanded;
+
         var selectedPath = CaptureRelativeSelectedPath(node);
+        if (selectedPath is { Count: > 0 })
+        {
+            return new RefreshRestoreState
+            {
+                Expanded = expanded,
+                SelectedPath = selectedPath,
+                FallbackSelectionNode = node,
+                RestoreSelection = true
+            };
+        }
+
+        if (existing is { RestoreSelection: true, SelectedPath.Count: > 0 } &&
+            ReferenceEquals(_selectedNode, existing.FallbackSelectionNode))
+        {
+            return new RefreshRestoreState
+            {
+                Expanded = expanded,
+                SelectedPath = existing.SelectedPath,
+                FallbackSelectionNode = existing.FallbackSelectionNode,
+                RestoreSelection = true
+            };
+        }
+
         return new RefreshRestoreState
         {
             Expanded = expanded,
-            SelectedPath = selectedPath,
+            SelectedPath = null,
             FallbackSelectionNode = node,
-            RestoreSelection = selectedPath is { Count: > 0 }
+            RestoreSelection = false
         };
     }
 

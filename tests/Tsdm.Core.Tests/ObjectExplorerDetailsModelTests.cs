@@ -179,6 +179,9 @@ public class ObjectExplorerDetailsModelTests
         await WaitLoadedAsync(databases);
         var originalSales = details.Items.Single(item => item.Text == "Sales");
         details.SelectedItem = originalSales;
+        Assert.True(details.Synchronize());
+        Assert.Same(originalSales, explorer.SelectedNode);
+        Assert.Same(databases, details.CurrentNode);
 
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.LoadGate = gate.Task;
@@ -201,6 +204,7 @@ public class ObjectExplorerDetailsModelTests
         var reloadedSales = details.Items.Single(item => item.Text == "Sales");
         Assert.NotSame(originalSales, reloadedSales);
         Assert.Same(reloadedSales, details.SelectedItem);
+        Assert.Same(reloadedSales, explorer.SelectedNode);
         Assert.Equal(databases.Children, details.Items);
     }
 
