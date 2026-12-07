@@ -60,10 +60,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private bool _batchHasOutput;
     private bool _showCompletionTime;
     private bool _suppressProviderHeaders;
-    private readonly int _textMaxCharsPerColumn =
-        settings?.Get(SettingsStore.ResultsToTextMaxCharsPerColumn) ?? SettingsStore.ResultsToTextMaxCharsPerColumn.DefaultValue;
-    private readonly bool _scrollTextAsReceived =
-        settings?.Get(SettingsStore.ResultsToTextScrollAsReceived) ?? SettingsStore.ResultsToTextScrollAsReceived.DefaultValue;
+    private QueryGridResultOptions _runGridOptions = QueryGridResultOptions.Default;
+    private QueryTextResultOptions _runTextOptions = QueryTextResultOptions.Default;
+    private string[] _gridColumnTypes = [];
     private readonly string? _queryResultsDirectory = settings?.Get(SettingsStore.QueryResultsDirectory);
     private readonly bool _promptToSaveUnsavedQueries =
         settings?.Get(SettingsStore.PromptToSaveUnsavedQueries) ?? SettingsStore.PromptToSaveUnsavedQueries.DefaultValue;
@@ -391,7 +390,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _pane.SaveTextResultsRequested += OnSaveTextResultsRequested;
         _pane.ExportGrid = SaveGridResultsAsAsync;
         _pane.CanExportGrid = CanSaveGridResults;
-        _pane.RetainLineBreaksOnCopy = _gridExportRetainLineBreaks;
+        _pane.JsonInTextAsLink = _queryOptions.Grid.DisplayJsonAsHyperlink;
+        _pane.RetainLineBreaksOnCopy = _queryOptions.Grid.RetainLineBreaksOnCopyOrSave;
+        _pane.QuoteCsvOnSave = _queryOptions.Grid.QuoteCsvStrings;
+        _pane.ScrollTextAsReceived = _queryOptions.Text.ScrollAsReceived;
         _pane.GridSelectionChanged += (_, _) => _refreshCommands();
         commands.Register("CancelQuery", CancelExecution,
             () => _execution != null && !_userCancellationRequested && !IsClosed);
@@ -409,7 +411,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         {
             var show = !view.ResultsVisible;
             if (!show && (_pane.IsKeyboardFocusWithin || resultsLastFocused))
+            {
+                view.SelectQueryTab();
                 ActiveEditor.TextArea.Focus();
+            }
             view.ResultsVisible = show;
             _refreshCommands();
         }
@@ -418,7 +423,14 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
         void CyclePane(int delta)
         {
-            var panes = new List<Action>(3) { () => editor.TextArea.Focus() };
+            var panes = new List<Action>(3)
+            {
+                () =>
+                {
+                    view.SelectQueryTab();
+                    editor.TextArea.Focus();
+                }
+            };
             var current = -1;
 
             if (editor.IsKeyboardFocusWithin || editor.TextArea.IsFocused)
@@ -428,14 +440,22 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             {
                 if (secondary.IsKeyboardFocusWithin || secondary.TextArea.IsFocused)
                     current = panes.Count;
-                panes.Add(() => secondary.TextArea.Focus());
+                panes.Add(() =>
+                {
+                    view.SelectQueryTab();
+                    secondary.TextArea.Focus();
+                });
             }
 
             if (_hasRun && view.ResultsVisible)
             {
                 if (_pane.IsKeyboardFocusWithin || current < 0 && resultsLastFocused)
                     current = panes.Count;
-                panes.Add(() => _pane.FocusActiveTabContent());
+                panes.Add(() =>
+                {
+                    view.SelectResultsTab();
+                    _pane.FocusActiveTabContent();
+                });
             }
 
             if (panes.Count < 2)
@@ -580,7 +600,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _runDatabaseUnknown = false;
         _showCompletionTime = _queryOptions.ShowCompletionTime;
         _suppressProviderHeaders = _queryOptions.SuppressProviderMessageHeaders;
-        _pane.ScrollTextAsReceived = _scrollTextAsReceived;
+        _runGridOptions = _queryOptions.Grid;
+        _runTextOptions = _queryOptions.Text;
+        _gridColumnTypes = [];
+        _pane.JsonInTextAsLink = _runGridOptions.DisplayJsonAsHyperlink;
+        _pane.RetainLineBreaksOnCopy = _runGridOptions.RetainLineBreaksOnCopyOrSave;
+        _pane.QuoteCsvOnSave = _runGridOptions.QuoteCsvStrings;
+        _pane.ScrollTextAsReceived = _runTextOptions.ScrollAsReceived;
         _afterResultSet = false;
         _rowsSinceRefresh = 0;
         _textTrailingBreaks = 3;
@@ -588,11 +614,22 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _formatter = null;
         _report = report;
         _pane.Clear(destination);
-        _pane.ShowTabs(ResultTabs.For(destination, ResultRunState.Executing, 0));
+        var separateTab = destination == ResultDestination.Grid
+            ? _runGridOptions.DisplayResultsInSeparateTab
+            : destination == ResultDestination.Text && _runTextOptions.DisplayResultsInSeparateTab;
+        view.SetResultsPresentation(separateTab);
+        _pane.ShowTabs(ResultTabs.For(destination, ResultRunState.Executing, 0, TextMessagesSeparated));
         view.ResultsVisible = true;
         if (_reestablishedSession != null && ReferenceEquals(_reestablishedSession, Session))
             Message(language["ConnectionReestablishedMessage"]);
         _reestablishedSession = null;
+        if (!parseOnly && !string.IsNullOrEmpty(sql))
+        {
+            if (destination == ResultDestination.Grid && _runGridOptions.IncludeQuery)
+                _pane.AppendMessage(sql);
+            else if (destination == ResultDestination.Text && _runTextOptions.IncludeQuery)
+                WriteText(sql.ReplaceLineEndings("\n") + "\n");
+        }
         _returnedRows = 0;
         _lastCompletedAt = null;
         _lastStartedAt = DateTimeOffset.Now;
@@ -1513,29 +1550,35 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 _returnedRows++;
                 if (_grid == null)
                     break;
-                _grid.Store.Append(row.Cells);
+                _grid.Store.Append(_runGridOptions.ApplyRowLimits(row.Cells, _gridColumnTypes));
                 if (++_rowsSinceRefresh >= GridRefreshRows)
                     RefreshGrids();
                 break;
             case BatchEvent.Row row:
                 _returnedRows++;
-                WriteText(_formatter?.Row(row.Cells) ?? string.Empty);
+                if (_formatter != null)
+                    WriteText(_formatter.Row(row.Cells));
                 break;
             case BatchEvent.SetEnd:
                 if (_runDestination == ResultDestination.Grid)
-                    RefreshGrids();
-                else
+                {
+                    if (_grid != null)
+                        RefreshGrids();
+                }
+                else if (_formatter != null)
+                {
                     WriteText("\n");
+                }
                 RefreshStatusMetrics();
-                _afterResultSet = true;
+                _afterResultSet = _grid != null || _formatter != null;
                 break;
             case BatchEvent.RowCount { Count: >= 0 } count:
                 _batchHasOutput = true;
                 var rows = language.Format(count.Count == 1 ? "RowAffectedMessage" : "RowsAffectedMessage",
                     count.Count.ToString(CultureInfo.InvariantCulture));
-                if (_runDestination != ResultDestination.Text)
+                if (WritesToMessagesPane)
                     _pane.AppendMessage(rows, surroundWithBlankLines: true);
-                if (_runDestination != ResultDestination.Grid)
+                if (WritesMessagesToTextStream)
                     WriteText(_afterResultSet ? rows + "\n\n" : rows + "\n");
                 _afterResultSet = false;
                 break;
@@ -1638,6 +1681,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
     private void NavigateToEditor(int? lineNumber)
     {
+        view.SelectQueryTab();
         var active = ActiveEditor;
         if (lineNumber is int target)
         {
@@ -1648,12 +1692,25 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         active.TextArea.Focus();
     }
 
+    private bool TextMessagesSeparated =>
+        _runDestination == ResultDestination.Text && _runTextOptions.DisplayStatusMessagesInSeparateTab;
+
+    private bool WritesToMessagesPane => _runDestination != ResultDestination.Text || TextMessagesSeparated;
+
+    private bool WritesMessagesToTextStream =>
+        _runDestination == ResultDestination.File || (_runDestination == ResultDestination.Text && !TextMessagesSeparated);
+
     private void StartResultSet(IReadOnlyList<ResultColumn> columns)
     {
-        _resultSets++;
-        _afterResultSet = false;
         if (_runDestination != ResultDestination.Grid)
         {
+            if (_runDestination == ResultDestination.Text && _runTextOptions.DiscardResultsAfterExecution)
+            {
+                _formatter = null;
+                return;
+            }
+            _resultSets++;
+            _afterResultSet = false;
             _formatter = new TextResultFormatter(
                 [.. columns.Select(column => new TextResultColumn(
                     column.Name,
@@ -1661,10 +1718,19 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                     column.ColumnSize,
                     column.NumericPrecision,
                     column.NumericScale))],
-                Math.Max(1, _textMaxCharsPerColumn));
+                Math.Max(1, _runTextOptions.MaxCharsPerColumn));
             WriteText(_formatter.Header);
             return;
         }
+        if (_runGridOptions.DiscardResultsAfterExecution)
+        {
+            _grid = null;
+            _gridColumnTypes = [];
+            return;
+        }
+        _resultSets++;
+        _afterResultSet = false;
+        _gridColumnTypes = [.. columns.Select(column => column.SqlType)];
         RefreshGrids();
         try
         {
@@ -1678,13 +1744,14 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _pane.ShowTabs(ResultTabs.For(_runDestination, ResultRunState.Executing, _resultSets));
     }
 
-    /// <summary>Messages go to the Messages tab in grid and file mode and into the text
-    /// stream in text and file mode (RS-003 §7 Messages placement).</summary>
+    /// <summary>Messages go to the Messages tab in grid and file mode (and in text mode when
+    /// "Display status messages in a separate tab" is on) and into the text stream in inline text
+    /// and file mode (RS-003 §7 Messages placement, QE-008 §5).</summary>
     private void Message(string line, bool isError = false, int? editorLine = null)
     {
-        if (_runDestination != ResultDestination.Text)
+        if (WritesToMessagesPane)
             _pane.AppendMessage(line, isError, editorLine);
-        if (_runDestination != ResultDestination.Grid)
+        if (WritesMessagesToTextStream)
             WriteText(line + "\n");
     }
 
@@ -1799,9 +1866,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         {
             var completion = language.Format("QueryCompletionTimeMessage",
                 DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture));
-            if (_runDestination != ResultDestination.Text)
+            if (WritesToMessagesPane)
                 _pane.AppendMessage(completion, separate: true);
-            if (_runDestination != ResultDestination.Grid)
+            if (WritesMessagesToTextStream)
                 WriteText(new string('\n', Math.Max(0, 3 - _textTrailingBreaks)) + completion + "\n");
         }
         CloseReport();
@@ -1822,7 +1889,15 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             _clientStatistics.Record(statistics);
             _pane.ShowClientStatistics(_clientStatistics.Trials);
         }
-        _pane.ShowTabs(ResultTabs.For(_runDestination, state, _resultSets));
+        _pane.ShowTabs(ResultTabs.For(_runDestination, state, _resultSets, TextMessagesSeparated));
+        if (view.ResultsInSeparateTab)
+        {
+            var switchToResults = _runDestination == ResultDestination.Grid
+                ? _runGridOptions.SwitchToResultsTabAfterExecution
+                : _runDestination == ResultDestination.Text && _runTextOptions.SwitchToResultsTabAfterExecution;
+            if (switchToResults)
+                view.SelectResultsTab();
+        }
         var completionStatusKey = state switch
         {
             ResultRunState.Canceled => "QueryCanceledStatus",

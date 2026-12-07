@@ -5338,10 +5338,6 @@
     <value>Batch separator cannot contain spaces.</value>
     <comment>Validation message when Batch separator contains whitespace in Query Options (QE-008).</comment>
   </data>
-  <data name="QueryOptionsPageUnavailable" xml:space="preserve">
-    <value>Settings on this page are not yet configurable.</value>
-    <comment>Placeholder caption for Query Options pages scheduled for follow-up issues (QE-008).</comment>
-  </data>
   <data name="QueryOptionsApplyFailed" xml:space="preserve">
     <value>Could not apply the selected query options to the active session.</value>
     <comment>Error dialog heading when sending SET statements for Query Options fails (QE-008).</comment>
@@ -5461,6 +5457,46 @@
   <data name="QueryOptionsSetAnsiNulls" xml:space="preserve">
     <value>SET ANSI_NULLS</value>
     <comment>Check box label in Query Options Execution &gt; ANSI (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsGridCaption" xml:space="preserve">
+    <value>Specify the options for displaying the result set in grid format.</value>
+    <comment>Introductory caption in Query Options Results &gt; Grid (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsGridDisplayJsonAsHyperlink" xml:space="preserve">
+    <value>Display JSON in text columns as Hyperlink</value>
+    <comment>Check box label in Query Options Results &gt; Grid (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsGridQuoteCsv" xml:space="preserve">
+    <value>Quote strings containing list separators when saving .csv results</value>
+    <comment>TSDM CSV quoting check box label in Query Options Results &gt; Grid and Tools &gt; Options (QE-008, RS-002).</comment>
+  </data>
+  <data name="QueryOptionsGridMaxCharsGroup" xml:space="preserve">
+    <value>Maximum Characters Retrieved</value>
+    <comment>Group heading in Query Options Results &gt; Grid (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsGridNonXmlLabel" xml:space="preserve">
+    <value>Non XML data:</value>
+    <comment>Spin box label in Query Options Results &gt; Grid (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsGridXmlLabel" xml:space="preserve">
+    <value>XML data:</value>
+    <comment>Drop-down label in Query Options Results &gt; Grid (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsTextOutputFormatLabel" xml:space="preserve">
+    <value>Output format:</value>
+    <comment>Drop-down label in Query Options Results &gt; Text (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsTextCustomDelimiterLabel" xml:space="preserve">
+    <value>Custom delimiter:</value>
+    <comment>Text box label in Query Options Results &gt; Text (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsTextMaxCharsLabel" xml:space="preserve">
+    <value>Maximum number of characters displayed in each column:</value>
+    <comment>Spin box label in Query Options Results &gt; Text (QE-008).</comment>
+  </data>
+  <data name="SeparateQueryTab" xml:space="preserve">
+    <value>Query</value>
+    <comment>Tab header for the query editor when Display results in a separate tab is enabled (QE-008).</comment>
   </data>
   <data name="NewDatabaseTitle" xml:space="preserve">
     <value>New Database</value>

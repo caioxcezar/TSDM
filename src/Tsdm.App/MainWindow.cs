@@ -1080,7 +1080,6 @@ public sealed class MainWindow : Window
             var number = file == null ? restoredNumber ?? ++queryNumber : 0;
             var view = new QueryDocumentView(language, optionsSettings);
             var editor = view.Editor;
-            view.ResultsPane.JsonInTextAsLink = optionsSettings.Get(SettingsStore.DisplayJsonAsHyperlink);
             view.ResultsPane.LinkActivated += (_, request) => OpenValueViewer(request);
             var query = new Document
             {

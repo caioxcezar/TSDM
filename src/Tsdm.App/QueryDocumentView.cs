@@ -78,6 +78,10 @@ internal sealed class QueryDocumentView : Grid
     private bool _draggingHandle;
     private bool _draggingDivider;
     private bool _syncingPanes;
+    private bool _resultsInSeparateTab;
+    private TabControl? _separateTabs;
+    private TabItem? _separateQueryTab;
+    private TabItem? _separateResultsTab;
 
     public QueryDocumentView(Localizer language, SettingsStore? settings = null)
     {
@@ -249,6 +253,31 @@ internal sealed class QueryDocumentView : Grid
     private void ApplyStatusBarLocation()
     {
         var top = _statusBarOptions.Location == StatusBarLocationOption.Top;
+        if (_resultsInSeparateTab && _separateTabs != null)
+        {
+            if (top)
+            {
+                RowDefinitions[0].Height = GridLength.Auto;
+                RowDefinitions[1].Height = GridLength.Star;
+                RowDefinitions[2].Height = new GridLength(0);
+                RowDefinitions[3].Height = new GridLength(0);
+                SetRow(StatusBar, 0);
+                SetRow(_separateTabs, 1);
+                SetRow(Splitter, 2);
+            }
+            else
+            {
+                RowDefinitions[0].Height = GridLength.Star;
+                RowDefinitions[1].Height = new GridLength(0);
+                RowDefinitions[2].Height = new GridLength(0);
+                RowDefinitions[3].Height = GridLength.Auto;
+                SetRow(_separateTabs, 0);
+                SetRow(Splitter, 1);
+                SetRow(StatusBar, 3);
+            }
+            return;
+        }
+
         var currentEditorRow = GetRow(_editorThemeScope);
         var currentResultsRow = GetRow(ResultsPane);
         if (ResultsPane.IsVisible && currentEditorRow < RowDefinitions.Count && currentResultsRow < RowDefinitions.Count)
@@ -304,6 +333,10 @@ internal sealed class QueryDocumentView : Grid
     public EditorMarginBar MarginBar { get; }
     public GridSplitter Splitter { get; }
     public ResultsPane ResultsPane { get; }
+    public bool ResultsInSeparateTab => _resultsInSeparateTab;
+    public TabControl? SeparateTabs => _separateTabs;
+    public TabItem? SeparateQueryTab => _separateQueryTab;
+    public TabItem? SeparateResultsTab => _separateResultsTab;
     public MessageEditor Output => ResultsPane.Messages;
     public Border StatusBar { get; }
     public TextBlock Status { get; }
@@ -707,6 +740,18 @@ internal sealed class QueryDocumentView : Grid
         {
             if (value == ResultsPane.IsVisible)
                 return;
+            if (_resultsInSeparateTab)
+            {
+                ResultsPane.IsVisible = value;
+                Splitter.IsVisible = false;
+                if (_separateResultsTab != null)
+                {
+                    _separateResultsTab.IsVisible = value;
+                    if (!value && _separateTabs?.SelectedItem == _separateResultsTab)
+                        _separateTabs.SelectedItem = _separateQueryTab;
+                }
+                return;
+            }
             if (value)
             {
                 RowDefinitions[EditorRow].Height = _editorHeight;
@@ -721,6 +766,93 @@ internal sealed class QueryDocumentView : Grid
             }
             ResultsPane.IsVisible = Splitter.IsVisible = value;
         }
+    }
+
+    /// <summary>Switches between split editor/results view and "Display results in a separate tab"
+    /// mode (QE-008 §5).</summary>
+    public void SetResultsPresentation(bool separateTab)
+    {
+        if (separateTab == _resultsInSeparateTab)
+            return;
+
+        if (separateTab)
+        {
+            if (ResultsPane.IsVisible)
+            {
+                _editorHeight = RowDefinitions[EditorRow].Height;
+                _resultsHeight = RowDefinitions[ResultsRow].Height;
+            }
+            Children.Remove(_editorThemeScope);
+            Children.Remove(ResultsPane);
+            EnsureSeparateTabs();
+            _separateQueryTab!.Content = _editorThemeScope;
+            _separateResultsTab!.Content = ResultsPane;
+            _separateResultsTab.IsVisible = ResultsPane.IsVisible;
+            _separateTabs!.SelectedItem = _separateQueryTab;
+            Splitter.IsVisible = false;
+            _resultsInSeparateTab = true;
+            Children.Insert(0, _separateTabs);
+            ApplyStatusBarLocation();
+        }
+        else
+        {
+            _resultsInSeparateTab = false;
+            if (_separateTabs != null)
+                Children.Remove(_separateTabs);
+            if (_separateQueryTab != null)
+                _separateQueryTab.Content = null;
+            if (_separateResultsTab != null)
+                _separateResultsTab.Content = null;
+            Children.Insert(0, _editorThemeScope);
+            Children.Insert(2, ResultsPane);
+            Splitter.IsVisible = ResultsPane.IsVisible;
+            ApplyStatusBarLocation();
+        }
+    }
+
+    public void SelectQueryTab()
+    {
+        if (_resultsInSeparateTab && _separateTabs != null && _separateQueryTab != null)
+            _separateTabs.SelectedItem = _separateQueryTab;
+    }
+
+    public void SelectResultsTab()
+    {
+        if (_resultsInSeparateTab && _separateTabs != null && _separateResultsTab is { IsVisible: true })
+            _separateTabs.SelectedItem = _separateResultsTab;
+    }
+
+    private void EnsureSeparateTabs()
+    {
+        if (_separateTabs != null)
+            return;
+
+        var queryHeader = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        queryHeader.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, "SeparateQueryTab"));
+        _separateQueryTab = new TabItem
+        {
+            Name = "SeparateQueryTab",
+            Header = queryHeader
+        };
+        _separateQueryTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "SeparateQueryTab"));
+
+        var resultsHeader = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        resultsHeader.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, "ResultsTab"));
+        _separateResultsTab = new TabItem
+        {
+            Name = "SeparateResultsTab",
+            Header = resultsHeader,
+            IsVisible = false
+        };
+        _separateResultsTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "ResultsTab"));
+
+        _separateTabs = new TabControl
+        {
+            Name = "QueryResultsSeparateTabs",
+            TabStripPlacement = Avalonia.Controls.Dock.Top,
+            Classes = { "resultTabs" },
+            Items = { _separateQueryTab, _separateResultsTab }
+        };
     }
 
     private static TextBlock CreateStatusLabel(string name, double maxWidth = double.PositiveInfinity) => new()
