@@ -125,7 +125,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     {
         if (_currentNode is not { } node || !_explorer.Contains(node))
             return Task.CompletedTask;
-        _pendingSelectionKey = _selectedItem?.NodeKey;
+        _pendingSelectionKey = _selectedItem?.NodeKey ?? (IsLoading ? _pendingSelectionKey : null);
         return _explorer.RefreshNodeAsync(node);
     }
 
@@ -361,7 +361,11 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     private void OnCurrentNodePropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(ObjectExplorerNode.IsLoading))
+        {
+            if (!IsLoading)
+                _pendingSelectionKey = null;
             OnPropertyChanged(nameof(IsLoading));
+        }
         else if (args.PropertyName is nameof(ObjectExplorerNode.BaseText) or nameof(ObjectExplorerNode.Text))
             OnPropertyChanged(nameof(PathText));
         else if (args.PropertyName == nameof(ObjectExplorerNode.IsFiltered))

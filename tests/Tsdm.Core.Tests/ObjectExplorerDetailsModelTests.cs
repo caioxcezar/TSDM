@@ -167,6 +167,44 @@ public class ObjectExplorerDetailsModelTests
     }
 
     [Fact]
+    public async Task OE008_7_9_OverlappingRefreshWhileLoadingPreservesSelectionByIdentity()
+    {
+        var connection = new CatalogConnection(new ServerFacts("srv01", "16.0.4135", "sa"));
+        var explorer = new ObjectExplorerModel();
+        var (root, _) = explorer.ConnectServer(connection);
+        using var details = new ObjectExplorerDetailsModel(explorer);
+
+        var databases = Child(root, "Databases");
+        explorer.SelectedNode = databases;
+        await WaitLoadedAsync(databases);
+        var originalSales = details.Items.Single(item => item.Text == "Sales");
+        details.SelectedItem = originalSales;
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.LoadGate = gate.Task;
+
+        var firstRefresh = details.RefreshAsync();
+        Assert.True(details.IsLoading);
+        Assert.Empty(details.Items);
+        Assert.Null(details.SelectedItem);
+
+        var secondRefresh = details.RefreshAsync();
+        Assert.True(details.IsLoading);
+        Assert.Empty(details.Items);
+        Assert.Null(details.SelectedItem);
+
+        gate.SetResult();
+        await Task.WhenAll(firstRefresh, secondRefresh);
+
+        Assert.Same(databases, details.CurrentNode);
+        Assert.False(details.IsLoading);
+        var reloadedSales = details.Items.Single(item => item.Text == "Sales");
+        Assert.NotSame(originalSales, reloadedSales);
+        Assert.Same(reloadedSales, details.SelectedItem);
+        Assert.Equal(databases.Children, details.Items);
+    }
+
+    [Fact]
     public async Task OE008_7_9_RefreshAfterSynchronizeKeepsFolderAndRestoresRowByIdentity()
     {
         var (explorer, root) = Connect();
@@ -386,17 +424,22 @@ public class ObjectExplorerDetailsModelTests
                 string.Equals(t.SchemaName, schema, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
 
+        public Task? LoadGate { get; set; }
+
         public ConnectionProfile Profile { get; } = new(facts.Server, facts.Login);
         public ServerFacts Facts { get; } = facts;
 
         public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Facts);
 
-        public Task LoadChildrenAsync(
+        public async Task LoadChildrenAsync(
             ObjectExplorerNode node,
             Action<ObjectExplorerNodeDescriptor> onChild,
             CancellationToken cancellationToken = default)
         {
+            if (LoadGate is { } gate)
+                await gate.WaitAsync(cancellationToken);
+
             var db = node.DatabaseName ?? string.Empty;
             IReadOnlyList<ObjectExplorerNodeDescriptor> children = node.FolderKind switch
             {
@@ -421,8 +464,6 @@ public class ObjectExplorerDetailsModelTests
 
             foreach (var child in children)
                 onChild(child);
-
-            return Task.CompletedTask;
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
