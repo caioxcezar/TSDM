@@ -3,6 +3,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Microsoft.Data.SqlClient;
 using Tsdm.App;
 using Tsdm.Core;
@@ -66,6 +67,11 @@ public partial class QueryDocumentTests
             Assert.DoesNotContain(TransportError, Pane(tab).Messages.Text, StringComparison.Ordinal);
             Assert.Equal("Query executed successfully.", view.Status.Text);
             Assert.Equal("sa (58)", view.LoginStatus.Text);
+
+            // The Available Databases selector follows the reconnected session once the run ends.
+            var selector = Assert.Single(window.GetVisualDescendants().OfType<AvailableDatabasesSelector>());
+            Assert.True(selector.IsEnabled);
+            Assert.Equal("Sales", selector.SelectedItem);
         }
         finally { window.Close(); }
     }
