@@ -111,6 +111,21 @@ public interface IObjectExplorerConnection : IAsyncDisposable
         string newName,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Renaming objects is not supported by this connection.");
+
+    /// <summary>Takes <paramref name="databaseName"/> offline via <c>ALTER DATABASE ... SET OFFLINE</c>
+    /// (OE-004 §6.3.1, §9).</summary>
+    Task TakeDatabaseOfflineAsync(
+        string databaseName,
+        bool dropActiveConnections,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Taking databases offline is not supported by this connection.");
+
+    /// <summary>Brings <paramref name="databaseName"/> online via <c>ALTER DATABASE ... SET ONLINE</c>
+    /// (OE-004 §6.3.1, §9).</summary>
+    Task BringDatabaseOnlineAsync(
+        string databaseName,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Bringing databases online is not supported by this connection.");
 }
 
 public enum ObjectExplorerFolderKind
@@ -1327,6 +1342,78 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             await refreshTask.ConfigureAwait(false);
 
         return true;
+    }
+
+    /// <summary>Takes a user database offline and refreshes its parent <c>Databases</c> folder so
+    /// the tree reflects the resulting <c>(Offline)</c> state (OE-004 §6.3.1, §7.6, §9).</summary>
+    public async Task<bool> TakeDatabaseOfflineAsync(
+        ObjectExplorerNode node,
+        bool dropActiveConnections,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!Contains(node) ||
+            node.ServerRoot.Connection is not { } connection ||
+            !ObjectExplorerDatabaseAvailability.CanTakeOffline(node) ||
+            ObjectExplorerDatabaseAvailability.ResolveDatabaseName(node) is not { } databaseName)
+        {
+            return false;
+        }
+
+        await connection.TakeDatabaseOfflineAsync(databaseName, dropActiveConnections, cancellationToken)
+            .ConfigureAwait(false);
+        await RefreshParentFolderAfterDatabaseStateChangeAsync(node).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Brings an offline user database online and refreshes its parent <c>Databases</c> folder so
+    /// the tree reflects the resulting online state (OE-004 §6.3.1, §7.6, §9).</summary>
+    public async Task<bool> BringDatabaseOnlineAsync(
+        ObjectExplorerNode node,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!Contains(node) ||
+            node.ServerRoot.Connection is not { } connection ||
+            !ObjectExplorerDatabaseAvailability.CanBringOnline(node) ||
+            ObjectExplorerDatabaseAvailability.ResolveDatabaseName(node) is not { } databaseName)
+        {
+            return false;
+        }
+
+        await connection.BringDatabaseOnlineAsync(databaseName, cancellationToken).ConfigureAwait(false);
+        await RefreshParentFolderAfterDatabaseStateChangeAsync(node).ConfigureAwait(false);
+        return true;
+    }
+
+    private async Task RefreshParentFolderAfterDatabaseStateChangeAsync(ObjectExplorerNode node)
+    {
+        var refreshReady = new TaskCompletionSource<Task?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        RunOnModelThread(() =>
+        {
+            try
+            {
+                if (!Contains(node))
+                {
+                    refreshReady.TrySetResult(null);
+                    return;
+                }
+
+                var parent = node.Parent;
+                refreshReady.TrySetResult(
+                    parent is { HasLazyChildren: true } && Contains(parent)
+                        ? RefreshNodeAsync(parent)
+                        : null);
+            }
+            catch (Exception error)
+            {
+                refreshReady.TrySetException(error);
+            }
+        });
+
+        var refreshTask = await refreshReady.Task.ConfigureAwait(false);
+        if (refreshTask != null)
+            await refreshTask.ConfigureAwait(false);
     }
 
     /// <summary>Stops and invalidates the active load for one node (OE-001 §7).</summary>
