@@ -121,6 +121,44 @@ public class DocumentTabPolicyTests
     }
 
     [Fact]
+    public void S37_WindowsLauncher_SelectsTheExistingFileInExplorer()
+    {
+        var commands = ContainingFolderLauncher.BuildWindowsCommands(@"C:\Users\Ana Lúcia\my queries\a, b's #1.sql",
+            fileExists: true);
+
+        var explorer = Assert.Single(commands);
+        Assert.Equal("explorer.exe", explorer.FileName);
+        Assert.Equal(@"/select,""C:\Users\Ana Lúcia\my queries\a, b's #1.sql""", explorer.RawArguments);
+        Assert.True(explorer.IgnoreExitCode);
+        Assert.False(explorer.WaitForExit);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\Ana Lúcia\my queries\gone.sql", @"""C:\Users\Ana Lúcia\my queries""")]
+    [InlineData(@"\\server\share\scripts\gone.sql", @"""\\server\share\scripts""")]
+    [InlineData(@"C:\gone.sql", @"C:\")]
+    public void S37_WindowsLauncher_OpensTheFolderWhenTheFileIsMissing(string path, string expectedArguments)
+    {
+        var explorer = Assert.Single(ContainingFolderLauncher.BuildWindowsCommands(path, fileExists: false));
+
+        Assert.Equal("explorer.exe", explorer.FileName);
+        Assert.Equal(expectedArguments, explorer.RawArguments);
+        Assert.True(explorer.IgnoreExitCode);
+    }
+
+    [Fact]
+    public void S37_PlatformChoosesExplorerOnWindowsAndFileManager1Elsewhere()
+    {
+        Assert.Equal("explorer.exe",
+            Assert.Single(ContainingFolderLauncher.BuildCommands(windows: true, @"C:\q\a.sql", fileExists: true)).FileName);
+
+        var linux = ContainingFolderLauncher.BuildCommands(windows: false, "/tmp/q/a.sql", fileExists: true);
+        Assert.Equal(["gdbus", "dbus-send", "xdg-open"], linux.Select(command => command.FileName));
+        Assert.All(linux, command => Assert.Null(command.RawArguments));
+        Assert.All(linux, command => Assert.False(command.IgnoreExitCode));
+    }
+
+    [Fact]
     public async Task SH003_ContainingFolderLauncher_FallsBackUntilFirstCommandSucceeds()
     {
         var commands = ContainingFolderLauncher.BuildLinuxCommands("/tmp/folder/test.sql", fileExists: true);
