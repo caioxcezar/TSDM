@@ -698,6 +698,8 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
     internal bool IsRestoringRefreshSelection { get; private set; }
 
+    internal event EventHandler<ObjectExplorerNode>? NodeRefreshCompleted;
+
     public ObjectExplorerNode? SelectedNode
     {
         get => _selectedNode;
@@ -865,7 +867,10 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             if (child.IsExpanded || child.IsLoading)
                 tasks.Add(RefreshNodeAsync(child));
             else if (child.HasCompletedLoad || child.HasPartialLoad || child.Children.Count > 0)
+            {
                 child.ResetUnloaded();
+                NodeRefreshCompleted?.Invoke(this, child);
+            }
         }
 
         return tasks.Count == 0 ? Task.CompletedTask : Task.WhenAll(tasks);
@@ -1294,11 +1299,13 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             node.SetExpandedSilently(false);
             if (restore?.RestoreSelection == true && ReferenceEquals(SelectedNode, restore.FallbackSelectionNode))
                 SetSelectedNodeForRefresh(restore.FallbackSelectionNode);
+            NodeRefreshCompleted?.Invoke(this, node);
             return;
         }
 
         if (restore != null)
             ApplyRefreshRestore(node, restore);
+        NodeRefreshCompleted?.Invoke(this, node);
     }
 
     private void CompleteFolderLoadCanceled(ObjectExplorerNode node, long loadId)
@@ -1317,6 +1324,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         ActiveLoadCount--;
         if (!partial)
             node.SetExpandedSilently(false);
+        NodeRefreshCompleted?.Invoke(this, node);
     }
 
     private void CompleteFolderLoadFailed(ObjectExplorerNode node, long loadId, Exception error)
@@ -1330,6 +1338,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         if (!partial)
             node.SetExpandedSilently(false);
         LoadFailed?.Invoke(node, error);
+        NodeRefreshCompleted?.Invoke(this, node);
     }
 
     private ObjectExplorerNode CreateNodeFromDescriptor(ObjectExplorerNode parent, ObjectExplorerNodeDescriptor descriptor)

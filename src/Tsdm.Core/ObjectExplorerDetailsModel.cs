@@ -31,6 +31,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         ArgumentNullException.ThrowIfNull(explorer);
         _explorer = explorer;
         _explorer.PropertyChanged += OnExplorerPropertyChanged;
+        _explorer.NodeRefreshCompleted += OnExplorerNodeRefreshCompleted;
         FollowTree();
     }
 
@@ -134,6 +135,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
             return;
         _disposed = true;
         _explorer.PropertyChanged -= OnExplorerPropertyChanged;
+        _explorer.NodeRefreshCompleted -= OnExplorerNodeRefreshCompleted;
         Detach(_currentNode);
         _currentNode = null;
         _history.Clear();
@@ -147,6 +149,14 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         if (_explorer.IsRestoringRefreshSelection && _currentNode != null && _explorer.Contains(_currentNode))
             return;
         FollowTree();
+    }
+
+    private void OnExplorerNodeRefreshCompleted(object? sender, ObjectExplorerNode node)
+    {
+        if (_disposed || _movingTree)
+            return;
+        if (_currentNode != null && !_explorer.Contains(_currentNode))
+            FollowTree();
     }
 
     /// <summary>Shows the tree's selected node; a leaf shows its parent with the leaf selected (OE-008 §7.1).</summary>

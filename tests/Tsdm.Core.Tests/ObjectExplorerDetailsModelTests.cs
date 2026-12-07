@@ -190,6 +190,37 @@ public class ObjectExplorerDetailsModelTests
     }
 
     [Fact]
+    public async Task OE008_7_1_AncestorRefreshRemovingCurrentFolderUpdatesDetailsToFallbackSelection()
+    {
+        var connection = new CatalogConnection(new ServerFacts("srv01", "16.0.4135", "sa"));
+        var explorer = new ObjectExplorerModel();
+        var (root, _) = explorer.ConnectServer(connection);
+        using var details = new ObjectExplorerDetailsModel(explorer);
+
+        var databases = Child(root, "Databases");
+        explorer.SelectedNode = databases;
+        await WaitLoadedAsync(databases);
+        var sales = Child(databases, "Sales");
+        explorer.SelectedNode = sales;
+        await WaitLoadedAsync(sales);
+
+        Assert.Same(sales, details.CurrentNode);
+        Assert.Equal(@"srv01 (SQL Server 16.0.4135 - sa)\Databases\Sales", details.PathText);
+        Assert.Contains(details.Items, item => item.Text == "Tables");
+
+        // Simulate Delete on Sales: catalog drops Sales, then Databases refreshes.
+        connection.RemoveDatabase("Sales");
+        await explorer.RefreshNodeAsync(databases);
+
+        Assert.Same(databases, explorer.SelectedNode);
+        Assert.Same(databases, details.CurrentNode);
+        Assert.Equal(@"srv01 (SQL Server 16.0.4135 - sa)\Databases", details.PathText);
+        Assert.DoesNotContain(details.Items, item => item.Text == "Sales");
+        Assert.Equal(databases.Children, details.Items);
+        Assert.Null(details.SelectedItem);
+    }
+
+    [Fact]
     public void OE008_DisconnectClearsListAndHistorySkipsRemovedFolders()
     {
         var (explorer, root) = Connect();
@@ -250,7 +281,7 @@ public class ObjectExplorerDetailsModelTests
 
     private sealed class CatalogConnection(ServerFacts facts) : IObjectExplorerConnection
     {
-        private static readonly DatabaseCatalogEntry[] Databases =
+        private readonly List<DatabaseCatalogEntry> _databases =
         [
             new("master", 1, "ONLINE", false, "MULTI_USER"),
             new("Sales", 5, "ONLINE", false, "MULTI_USER")
@@ -261,6 +292,9 @@ public class ObjectExplorerDetailsModelTests
             new("dbo", "Customer", 100, IsMsShipped: false, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false),
             new("dbo", "Orders", 101, IsMsShipped: false, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false)
         ];
+
+        public void RemoveDatabase(string name) =>
+            _databases.RemoveAll(db => string.Equals(db.Name, name, StringComparison.OrdinalIgnoreCase));
 
         public ConnectionProfile Profile { get; } = new(facts.Server, facts.Login);
         public ServerFacts Facts { get; } = facts;
@@ -276,7 +310,7 @@ public class ObjectExplorerDetailsModelTests
             var db = node.DatabaseName ?? string.Empty;
             IReadOnlyList<ObjectExplorerNodeDescriptor> children = node.FolderKind switch
             {
-                ObjectExplorerFolderKind.Databases => ObjectExplorerDatabases.CreateDatabasesFolderChildren(Databases),
+                ObjectExplorerFolderKind.Databases => ObjectExplorerDatabases.CreateDatabasesFolderChildren(_databases),
                 ObjectExplorerFolderKind.Database when !string.IsNullOrEmpty(db) =>
                     ObjectExplorerDatabases.CreateDatabaseChildFolders(db),
                 ObjectExplorerFolderKind.Tables when !string.IsNullOrEmpty(db) =>

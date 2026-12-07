@@ -193,6 +193,65 @@ public class ObjectExplorerDetailsTests
     }
 
     [AvaloniaFact]
+    public async Task OE008_7_2_EnterActivatesRowOnlyWhenListHasFocusAndPreservesToolbarButtonEnter()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var root = Connect(window);
+            window.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            var tables = await OpenTablesAsync(window, root);
+            var sales = tables.Parent!;
+            var orders = view.Model.Items.Single(item => item.Text == "dbo.Orders");
+
+            // With a row selected in the list, Enter on the focused Up toolbar button activates Up instead of opening the row.
+            view.List.SelectedItem = orders;
+            Update(window);
+            view.UpButton.Focus();
+            Update(window);
+            Assert.True(view.UpButton.IsFocused);
+
+            Press(window, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter);
+            Assert.Same(sales, view.Model.CurrentNode);
+            Assert.Same(sales, window.Explorer.SelectedNode);
+
+            // Returning to Tables and pressing Enter with focus in the list opens the selected row.
+            Click(window, view.BackButton);
+            Assert.Same(tables, view.Model.CurrentNode);
+            view.List.SelectedItem = orders;
+            view.List.Focus();
+            Update(window);
+
+            Press(window, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter);
+            Assert.Same(orders, view.Model.CurrentNode);
+            Assert.Same(orders, window.Explorer.SelectedNode);
+
+            // Rebinding DefaultAction in the Details scope still applies when the list has focus.
+            Click(window, view.BackButton);
+            Assert.Same(tables, view.Model.CurrentNode);
+            Assert.True(window.KeyMap.Remove("DefaultAction", KeyChord.Parse("Enter"), KeyBindingScopes.ObjectExplorerDetails));
+            window.KeyMap.Add("DefaultAction", "Ctrl+Shift+O", KeyBindingScopes.ObjectExplorerDetails);
+
+            view.List.SelectedItem = orders;
+            view.List.Focus();
+            Update(window);
+
+            Press(window, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter);
+            Assert.Same(tables, view.Model.CurrentNode);
+
+            Press(window, Key.O, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.O);
+            Assert.Same(orders, view.Model.CurrentNode);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void OE008_12_CtrlWClosesActiveDetailsTabWhenListHasFocus()
     {
         var window = new MainWindow();
@@ -382,6 +441,12 @@ public class ObjectExplorerDetailsTests
                     ObjectExplorerDatabases.CreateDatabaseChildFolders(db),
                 ObjectExplorerFolderKind.Tables when !string.IsNullOrEmpty(db) =>
                     ObjectExplorerTablesAndViews.CreateTablesFolderChildren(db, Tables),
+                ObjectExplorerFolderKind.Table =>
+                [
+                    new ObjectExplorerNodeDescriptor("Folder:Columns", "Columns", ObjectExplorerNodeKind.Folder,
+                        ObjectExplorerFolderKind.Columns, HasLazyChildren: true, DatabaseName: db,
+                        SchemaName: node.SchemaName, ObjectName: node.ObjectName, ObjectId: node.ObjectId)
+                ],
                 _ => []
             };
 

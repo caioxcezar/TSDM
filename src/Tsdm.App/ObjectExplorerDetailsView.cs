@@ -106,18 +106,15 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
         };
         Children.Add(List);
 
-        var scope = new CommandScope();
-        scope.Register("ObjectExplorerDetailsBack", () => Model.GoBack(), () => Model.CanGoBack);
-        scope.Register("ObjectExplorerDetailsForward", () => Model.GoForward(), () => Model.CanGoForward);
-        scope.Register("ObjectExplorerDetailsUp", () => Model.GoUp(), () => Model.CanGoUp);
-        scope.Register("ObjectExplorerDetailsSynchronize", () => Synchronize(), () => Model.CanSynchronize);
-        scope.Register("Refresh", () => _ = Model.RefreshAsync(), () => Model.CanRefresh);
-        scope.Register("DefaultAction", () =>
+        var viewScope = CreateViewCommandScope();
+        var listScope = CreateViewCommandScope();
+        listScope.Register("DefaultAction", () =>
         {
             if (Model.SelectedItem is { } item)
                 OpenItem(item);
         }, () => Model.SelectedItem != null);
-        SetValue(MainWindow.CommandScopeProperty, scope);
+        List.SetValue(MainWindow.CommandScopeProperty, listScope);
+        SetValue(MainWindow.CommandScopeProperty, viewScope);
         SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.ObjectExplorerDetails);
 
         Model.PropertyChanged += OnModelPropertyChanged;
@@ -245,6 +242,17 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
         {
             _syncingSelection = false;
         }
+    }
+
+    private CommandScope CreateViewCommandScope()
+    {
+        var scope = new CommandScope();
+        scope.Register("ObjectExplorerDetailsBack", () => Model.GoBack(), () => Model.CanGoBack);
+        scope.Register("ObjectExplorerDetailsForward", () => Model.GoForward(), () => Model.CanGoForward);
+        scope.Register("ObjectExplorerDetailsUp", () => Model.GoUp(), () => Model.CanGoUp);
+        scope.Register("ObjectExplorerDetailsSynchronize", () => Synchronize(), () => Model.CanSynchronize);
+        scope.Register("Refresh", () => _ = Model.RefreshAsync(), () => Model.CanRefresh);
+        return scope;
     }
 
     private Button CreateTextButton(string name, string key, Action action)
