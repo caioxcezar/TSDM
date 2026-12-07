@@ -126,6 +126,10 @@ internal sealed class ResultsPane : DockPanel
     /// <summary>"Retain CR/LF on copy or save" for grids added from now on (RS-002 §7).</summary>
     public bool RetainLineBreaksOnCopy { get; set; } = SettingsStore.GridExportRetainLineBreaks.DefaultValue;
 
+    /// <summary>"Quote strings containing list separators when saving .csv results" for grids added
+    /// from now on (QE-008 §5, RS-002 §5).</summary>
+    public bool QuoteCsvOnSave { get; set; } = SettingsStore.GridExportQuoteCsv.DefaultValue;
+
     /// <summary>"Scroll as results are received" for Results to Text (RS-003 §5, §7).</summary>
     public bool ScrollTextAsReceived { get; set; } = SettingsStore.ResultsToTextScrollAsReceived.DefaultValue;
 
@@ -187,7 +191,7 @@ internal sealed class ResultsPane : DockPanel
     /// <summary>Adds a grid below the existing ones, with a splitter between neighbors (QE-006 §7).</summary>
     public ResultGrid AddGrid(IReadOnlyList<ResultColumn> columns, ResultRowStore store)
     {
-        var grid = new ResultGrid(_language, columns, store, JsonInTextAsLink, RetainLineBreaksOnCopy);
+        var grid = new ResultGrid(_language, columns, store, JsonInTextAsLink, RetainLineBreaksOnCopy, QuoteCsvOnSave);
         if (ExportGrid is { } export && CanExportGrid is { } canExport)
             grid.RegisterExport(export, canExport);
         grid.LinkActivated += (_, request) => LinkActivated?.Invoke(this, request);

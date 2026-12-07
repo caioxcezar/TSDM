@@ -120,6 +120,10 @@ public sealed record QueryExecutionOptions
     public bool SetAnsiWarnings { get; init; } = DefaultSetAnsiWarnings;
     public bool SetAnsiNulls { get; init; } = DefaultSetAnsiNulls;
 
+    // Results ▸ Grid / Text
+    public QueryGridResultOptions Grid { get; init; } = QueryGridResultOptions.Default;
+    public QueryTextResultOptions Text { get; init; } = QueryTextResultOptions.Default;
+
     public static QueryExecutionOptions Default { get; } = new();
 
     /// <summary>Tri-state value for the <c>SET ANSI_DEFAULTS</c> master check box:
@@ -188,7 +192,9 @@ public sealed record QueryExecutionOptions
             SetCursorCloseOnCommit = settings.Get(SettingsStore.QuerySetCursorCloseOnCommit),
             SetAnsiPadding = settings.Get(SettingsStore.QuerySetAnsiPadding),
             SetAnsiWarnings = settings.Get(SettingsStore.QuerySetAnsiWarnings),
-            SetAnsiNulls = settings.Get(SettingsStore.QuerySetAnsiNulls)
+            SetAnsiNulls = settings.Get(SettingsStore.QuerySetAnsiNulls),
+            Grid = QueryGridResultOptions.FromDefaults(settings),
+            Text = QueryTextResultOptions.FromDefaults(settings)
         });
     }
 
@@ -215,7 +221,9 @@ public sealed record QueryExecutionOptions
             TransactionIsolationLevel = isolation,
             DeadlockPriority = deadlockPriority,
             LockTimeoutMilliseconds = Math.Clamp(options.LockTimeoutMilliseconds, MinimumLockTimeoutMilliseconds, MaximumLockTimeoutMilliseconds),
-            QueryGovernorCostLimit = Math.Clamp(options.QueryGovernorCostLimit, MinimumQueryGovernorCostLimit, MaximumQueryGovernorCostLimit)
+            QueryGovernorCostLimit = Math.Clamp(options.QueryGovernorCostLimit, MinimumQueryGovernorCostLimit, MaximumQueryGovernorCostLimit),
+            Grid = QueryGridResultOptions.Normalize(options.Grid ?? QueryGridResultOptions.Default),
+            Text = QueryTextResultOptions.Normalize(options.Text ?? QueryTextResultOptions.Default)
         };
     }
 
@@ -307,6 +315,24 @@ public sealed record QueryExecutionOptions
             SetAnsiWarnings = normalized.SetAnsiWarnings,
             SetAnsiNulls = normalized.SetAnsiNulls
         };
+    }
+
+    /// <summary>Resets only the Results ▸ Grid page settings to <paramref name="defaults"/>
+    /// (QE-008 §7 rule 3).</summary>
+    public QueryExecutionOptions ResetResultsGridPage(QueryExecutionOptions defaults)
+    {
+        ArgumentNullException.ThrowIfNull(defaults);
+        var normalized = Normalize(defaults);
+        return this with { Grid = normalized.Grid };
+    }
+
+    /// <summary>Resets only the Results ▸ Text page settings to <paramref name="defaults"/>
+    /// (QE-008 §7 rule 3).</summary>
+    public QueryExecutionOptions ResetResultsTextPage(QueryExecutionOptions defaults)
+    {
+        ArgumentNullException.ThrowIfNull(defaults);
+        var normalized = Normalize(defaults);
+        return this with { Text = normalized.Text };
     }
 
     /// <summary>Builds the full session SET batches applied on connect, change connection, or reconnect

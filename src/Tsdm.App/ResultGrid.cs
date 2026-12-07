@@ -47,7 +47,7 @@ internal sealed class ResultGrid : Grid, IDisposable
     private bool _disposed;
 
     public ResultGrid(Localizer language, IReadOnlyList<ResultColumn> columns, ResultRowStore store,
-        bool jsonInTextAsLink = true, bool retainLineBreaksOnCopy = false)
+        bool jsonInTextAsLink = true, bool retainLineBreaksOnCopy = false, bool quoteCsvOnSave = true)
     {
         _language = language;
         Store = store;
@@ -55,6 +55,7 @@ internal sealed class ResultGrid : Grid, IDisposable
         Columns = [.. columns.Select(column => column.Name)];
         _jsonInTextAsLink = jsonInTextAsLink;
         RetainLineBreaksOnCopy = retainLineBreaksOnCopy;
+        QuoteCsvOnSave = quoteCsvOnSave;
         Classes.Add("resultsGrid");
         SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.ResultsGrid);
         _headerWidths = new double[columns.Count];
@@ -243,6 +244,10 @@ internal sealed class ResultGrid : Grid, IDisposable
 
     /// <summary>Whether "Retain CR/LF on copy or save" is enabled for this grid (RS-002 §7).</summary>
     public bool RetainLineBreaksOnCopy { get; set; }
+
+    /// <summary>Whether "Quote strings containing list separators when saving .csv results" is enabled
+    /// for this grid (QE-008 §5, RS-002 §5).</summary>
+    public bool QuoteCsvOnSave { get; set; }
 
     /// <summary>Current cell and rectangular selection ranges for this grid (RS-001 §7).</summary>
     public ResultGridSelection Selection { get; }
