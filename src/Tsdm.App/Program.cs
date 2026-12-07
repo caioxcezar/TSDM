@@ -10,6 +10,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // The Windows build has no console window; write to the terminal that started it, if any.
+        ParentConsole.Attach();
         // Money and float results use the numeric locale's decimal separator (RS-001 §10).
         var culture = RegionalCulture.Apply(CultureInfo.CurrentCulture, Environment.GetEnvironmentVariable);
         CultureInfo.CurrentCulture = culture;
