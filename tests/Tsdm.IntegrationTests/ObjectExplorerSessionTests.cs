@@ -1146,6 +1146,119 @@ public class ObjectExplorerSessionTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task OE002_O08_DatabaseTriggersTypesAndSequencesLoadFromSqlServer(int port)
+    {
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(TestContext.Current.CancellationToken);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var database = $"TsdmO08_{suffix}";
+
+        try
+        {
+            await ExecuteOkAsync(query, $"CREATE DATABASE [{database}];");
+            await ExecuteOkAsync(query, $"""
+                USE [{database}];
+                EXEC(N'CREATE SCHEMA [Sales];');
+                EXEC(N'CREATE TYPE [Sales].[Phone] FROM varchar(20) NOT NULL;');
+                EXEC(N'CREATE TYPE dbo.Email FROM nvarchar(256) NULL;');
+                EXEC(N'CREATE TYPE dbo.OrderLines AS TABLE (LineId int NOT NULL, Qty int NOT NULL);');
+                EXEC(N'CREATE TYPE dbo.IdList AS TABLE (Id int NOT NULL);');
+                EXEC(N'CREATE SEQUENCE [Sales].[OrderNumber] AS int START WITH 1;');
+                EXEC(N'CREATE SEQUENCE dbo.TicketNumber AS bigint START WITH 100;');
+                EXEC(N'CREATE TRIGGER trg_zeta ON DATABASE FOR CREATE_TABLE AS BEGIN SET NOCOUNT ON; END;');
+                EXEC(N'CREATE TRIGGER TRG_Alpha ON DATABASE FOR DROP_TABLE AS BEGIN SET NOCOUNT ON; END;');
+                EXEC(N'DISABLE TRIGGER TRG_Alpha ON DATABASE;');
+                """);
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var databases = root.Children[0];
+            await model.ExpandNodeAsync(databases);
+            var dbNode = Assert.Single(databases.Children, child => child.DatabaseName == database);
+            await model.ExpandNodeAsync(dbNode);
+            var programmability = Assert.Single(dbNode.Children, child => child.FolderKind == ObjectExplorerFolderKind.Programmability);
+            await model.ExpandNodeAsync(programmability);
+
+            // Database Triggers: sys.triggers WHERE parent_class = 0, bare names, disabled badge.
+            var triggers = Assert.Single(programmability.Children, child => child.FolderKind == ObjectExplorerFolderKind.DatabaseTriggers);
+            await model.ExpandNodeAsync(triggers);
+            Assert.Equal(["TRG_Alpha", "trg_zeta"], triggers.Children.Select(child => child.Text));
+            Assert.Equal(
+                [ObjectExplorerNodeKind.DisabledTrigger, ObjectExplorerNodeKind.Trigger],
+                triggers.Children.Select(child => child.Kind));
+
+            // Types: System Data Types, User-Defined Data Types, User-Defined Table Types.
+            var types = Assert.Single(programmability.Children, child => child.FolderKind == ObjectExplorerFolderKind.Types);
+            await model.ExpandNodeAsync(types);
+            Assert.Equal(
+                ["System Data Types", "User-Defined Data Types", "User-Defined Table Types"],
+                types.Children.Select(child => child.Text));
+
+            var dataTypes = types.Children[1];
+            await model.ExpandNodeAsync(dataTypes);
+            Assert.Equal(["dbo.Email", "Sales.Phone"], dataTypes.Children.Select(child => child.Text));
+            Assert.All(dataTypes.Children, child => Assert.Equal(ObjectExplorerNodeKind.DataType, child.Kind));
+
+            var tableTypes = types.Children[2];
+            await model.ExpandNodeAsync(tableTypes);
+            Assert.Equal(["dbo.IdList", "dbo.OrderLines"], tableTypes.Children.Select(child => child.Text));
+            Assert.All(tableTypes.Children, child => Assert.Equal(ObjectExplorerNodeKind.TableType, child.Kind));
+
+            // Filter (OE-005): Name contains "Pho" keeps Sales.Phone only.
+            await model.ApplyFilterAsync(dataTypes, ObjectExplorerFolderFilter.Create(
+                [new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Name, ObjectExplorerFilterOperator.Contains, "Pho")]));
+            Assert.Equal(["Sales.Phone"], dataTypes.Children.Select(child => child.Text));
+
+            // System Data Types: static list; every shipped built-in type exists in sys.types on this engine.
+            var systemTypes = types.Children[0];
+            await model.ExpandNodeAsync(systemTypes);
+            Assert.Equal("Exact Numerics", systemTypes.Children[0].Text);
+            var shipped = new List<string>();
+            foreach (var category in systemTypes.Children)
+            {
+                await model.ExpandNodeAsync(category);
+                shipped.AddRange(category.Children.Select(child => child.Text));
+            }
+            var builtIn = new List<string>();
+            await query.ExecuteAsync(
+                $"SELECT name FROM [{database}].sys.types WHERE is_user_defined = 0;",
+                batchEvent =>
+                {
+                    if (batchEvent is BatchEvent.Row row && row.Cells[0] is { } name)
+                        builtIn.Add(name);
+                },
+                CancellationToken.None);
+            Assert.NotEmpty(builtIn);
+            Assert.All(shipped, name => Assert.Contains(name, builtIn, StringComparer.OrdinalIgnoreCase));
+            Assert.Equal(session.Facts.EngineMajorVersion >= 17, shipped.Contains("json"));
+
+            // Sequences: sys.sequences, schema-qualified, A-Z.
+            var sequences = Assert.Single(programmability.Children, child => child.FolderKind == ObjectExplorerFolderKind.Sequences);
+            await model.ExpandNodeAsync(sequences);
+            Assert.Equal(["dbo.TicketNumber", "Sales.OrderNumber"], sequences.Children.Select(child => child.Text));
+            Assert.All(sequences.Children, child => Assert.Equal(ObjectExplorerNodeKind.Sequence, child.Kind));
+
+            // System Functions: static categories.
+            var functions = Assert.Single(programmability.Children, child => child.FolderKind == ObjectExplorerFolderKind.Functions);
+            await model.ExpandNodeAsync(functions);
+            var systemFunctions = Assert.Single(functions.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemFunctions);
+            await model.ExpandNodeAsync(systemFunctions);
+            var stringFunctions = Assert.Single(systemFunctions.Children, child => child.Text == "String Functions");
+            await model.ExpandNodeAsync(stringFunctions);
+            Assert.Contains(stringFunctions.Children, child => child.Text == "SUBSTRING");
+        }
+        finally
+        {
+            await query.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+            await DropDatabaseQuietlyAsync(query, database);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task OE002_O09_DatabaseSecuritySynonymsAndStorageLoadFromSqlServer(int port)
     {
         await using var session = await Open(port);

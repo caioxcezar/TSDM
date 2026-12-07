@@ -1411,6 +1411,124 @@ public class ObjectExplorerTests
     }
 
     [AvaloniaFact]
+    public async Task OE002_O08_DatabaseTriggersTypesAndSequencesRenderInTree()
+    {
+        DatabaseCatalogEntry[] catalog =
+        [
+            new("Sales", 5, "ONLINE", IsReadOnly: false, "MULTI_USER")
+        ];
+
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                new DatabasesCatalogSession(profile, "16.0.4135", catalog)
+                {
+                    DatabaseTriggers =
+                    [
+                        new("trg_audit_ddl", 400, IsDisabled: false),
+                        new("trg_block_drop", 401, IsDisabled: true)
+                    ],
+                    UserDefinedDataTypes = [new("dbo", "Email", 257), new("Sales", "Phone", 258)],
+                    UserDefinedTableTypes = [new("dbo", "IdList", 259)],
+                    Sequences = [new("Sales", "OrderNumber", 300)]
+                })
+        };
+        window.Show();
+        try
+        {
+            Update(window);
+            var connectButton = FindButton(window, "ObjectExplorerConnect");
+            await ConnectViaButton(window, connectButton, "srv01", "sa", "secret");
+
+            var root = Assert.Single(window.Explorer.Roots);
+            var databases = root.Children[0];
+            await window.Explorer.ExpandNodeAsync(databases);
+            var sales = Assert.Single(databases.Children, child => child.DatabaseName == "Sales");
+            await window.Explorer.ExpandNodeAsync(sales);
+            var programmability = Assert.Single(sales.Children, child => child.FolderKind == ObjectExplorerFolderKind.Programmability);
+            await window.Explorer.ExpandNodeAsync(programmability);
+
+            var triggers = programmability.Children[2];
+            await window.Explorer.ExpandNodeAsync(triggers);
+            var types = programmability.Children[3];
+            await window.Explorer.ExpandNodeAsync(types);
+            var sequences = programmability.Children[4];
+            await window.Explorer.ExpandNodeAsync(sequences);
+            Update(window);
+
+            Assert.Equal(["trg_audit_ddl", "trg_block_drop"], triggers.Children.Select(child => child.Text));
+            Assert.Equal(ObjectExplorerNodeKind.DisabledTrigger, triggers.Children[1].Kind);
+            Assert.Equal(
+                ["System Data Types", "User-Defined Data Types", "User-Defined Table Types"],
+                types.Children.Select(child => child.Text));
+            Assert.Equal(["Sales.OrderNumber"], sequences.Children.Select(child => child.Text));
+
+            var systemTypes = types.Children[0];
+            await window.Explorer.ExpandNodeAsync(systemTypes);
+            var exact = systemTypes.Children[0];
+            await window.Explorer.ExpandNodeAsync(exact);
+            var dataTypes = types.Children[1];
+            await window.Explorer.ExpandNodeAsync(dataTypes);
+            Update(window);
+
+            Assert.Equal("Exact Numerics", exact.Text);
+            Assert.Contains(exact.Children, child => child.Text == "int");
+            Assert.Equal(["dbo.Email", "Sales.Phone"], dataTypes.Children.Select(child => child.Text));
+
+            var tree = FindTree(window);
+            Assert.NotNull(FindTreeItem(tree, triggers.Children[1]));
+            Assert.NotNull(FindTreeItem(tree, exact.Children[0]));
+            Assert.NotNull(FindTreeItem(tree, dataTypes.Children[1]));
+            Assert.NotNull(FindTreeItem(tree, sequences.Children[0]));
+
+            // OE-005: user-defined type and sequence folders filter; the static system list does not.
+            tree.SelectedItem = dataTypes;
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+            tree.SelectedItem = sequences;
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+            tree.SelectedItem = systemTypes;
+            Update(window);
+            Assert.False(window.Explorer.CanFilter);
+            tree.SelectedItem = exact.Children[0];
+            Update(window);
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                Directory.CreateDirectory(captureDir);
+                window.Width = 960;
+                window.Height = 900;
+                var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+                if (host.Factory?.FindDockable(host.Layout!, item => item.Id == "explorer-dock") is ToolDock explorerDock &&
+                    host.Factory.FindDockable(host.Layout!, item => item.Id == "documents") is DocumentDock documents)
+                {
+                    explorerDock.Proportion = 0.45;
+                    documents.Proportion = 0.55;
+                }
+                foreach (var (variant, fileName) in new[]
+                         {
+                             (ThemeVariant.Light, "O-08-light.png"),
+                             (ThemeVariant.Dark, "O-08-dark.png")
+                         })
+                {
+                    window.RequestedThemeVariant = variant;
+                    Update(window);
+                    Update(window);
+                    using var bitmap = new RenderTargetBitmap(new PixelSize(960, 900), new Vector(96, 96));
+                    bitmap.Render(window);
+                    bitmap.Save(Path.Combine(captureDir, fileName), new PngBitmapEncoderOptions());
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task OE002_O09_DatabaseSecuritySynonymsAndStorageRenderInTree()
     {
         DatabaseCatalogEntry[] catalog =
@@ -2339,6 +2457,11 @@ public class ObjectExplorerTests
         private readonly HashSet<string> _inaccessible;
         private int _nextSpid = 81;
 
+        public DatabaseTriggerCatalogEntry[] DatabaseTriggers { get; init; } = [];
+        public UserDefinedTypeCatalogEntry[] UserDefinedDataTypes { get; init; } = [];
+        public UserDefinedTypeCatalogEntry[] UserDefinedTableTypes { get; init; } = [];
+        public SequenceCatalogEntry[] Sequences { get; init; } = [];
+
         public DatabasesCatalogSession(
             ConnectionProfile profile,
             string version,
@@ -2468,6 +2591,23 @@ public class ObjectExplorerTests
                     ObjectExplorerProgrammability.CreateRoutineChildFolders(db, node.SchemaName, node.ObjectName, node.ObjectId),
                 ObjectExplorerFolderKind.Parameters when node.ObjectId is { } id && _parameters.TryGetValue(id, out var paramData) =>
                     ObjectExplorerProgrammability.CreateParameters(paramData.Entries, node.Parent?.FolderKind ?? ObjectExplorerFolderKind.None, paramData.Definition),
+                ObjectExplorerFolderKind.SystemFunctions when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerSystemCatalog.CreateFunctionCategoryFolders(db, Facts.EngineMajorVersion),
+                ObjectExplorerFolderKind.DatabaseTriggers when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateDatabaseTriggerNodes(db, DatabaseTriggers),
+                ObjectExplorerFolderKind.Types when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateTypesChildFolders(db),
+                ObjectExplorerFolderKind.SystemDataTypes when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerSystemCatalog.CreateDataTypeCategoryFolders(db, Facts.EngineMajorVersion),
+                ObjectExplorerFolderKind.SystemDataTypeCategory or ObjectExplorerFolderKind.SystemFunctionCategory =>
+                    ObjectExplorerSystemCatalog.CreateCategoryEntries(
+                        node.FolderKind, ObjectExplorerSystemCatalog.GetCategoryId(node) ?? string.Empty, db, Facts.EngineMajorVersion),
+                ObjectExplorerFolderKind.UserDefinedDataTypes when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateUserDefinedDataTypeNodes(db, UserDefinedDataTypes),
+                ObjectExplorerFolderKind.UserDefinedTableTypes when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateUserDefinedTableTypeNodes(db, UserDefinedTableTypes),
+                ObjectExplorerFolderKind.Sequences when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateSequenceNodes(db, Sequences),
                 ObjectExplorerFolderKind.Synonyms when !string.IsNullOrEmpty(db) =>
                     ObjectExplorerDatabaseSecuritySynonymsStorage.CreateSynonymNodes(db, _synonyms),
                 ObjectExplorerFolderKind.Storage when !string.IsNullOrEmpty(db) =>
