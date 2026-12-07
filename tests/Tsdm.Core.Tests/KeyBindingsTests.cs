@@ -561,4 +561,37 @@ public class KeyBindingsTests
 
         Assert.Equal(["forward", "reverse"], calls);
     }
+
+    [Fact]
+    public void OE008_8_ObjectExplorerDetailsDefaultBindingsResolveInDetailsScopeAndOverrideGlobal()
+    {
+        var registry = new CommandRegistry();
+        var calls = new List<string>();
+        foreach (var commandName in new[]
+                 {
+                     "ObjectExplorerDetailsBack",
+                     "ObjectExplorerDetailsForward",
+                     "ObjectExplorerDetailsUp",
+                     "ObjectExplorerDetailsSynchronize",
+                     "Refresh",
+                     "DefaultAction",
+                     "NewQuery"
+                 })
+        {
+            registry.Global.Register(commandName, () => calls.Add(commandName));
+        }
+
+        var map = DefaultKeyBindings.CreateMap();
+        map.Add("NewQuery", "Alt+Left", KeyBindingScopes.Global);
+        var engine = new KeyBindingEngine(map, registry);
+        string[] detailsScopes = [KeyBindingScopes.ObjectExplorerDetails, KeyBindingScopes.Document, KeyBindingScopes.Global];
+
+        Assert.Equal("ObjectExplorerDetailsBack", engine.HandleKey(KeyStroke.Parse("Alt+Left"), detailsScopes).Command);
+        Assert.Equal("ObjectExplorerDetailsForward", engine.HandleKey(KeyStroke.Parse("Alt+Right"), detailsScopes).Command);
+        Assert.Equal("ObjectExplorerDetailsUp", engine.HandleKey(KeyStroke.Parse("Alt+Up"), detailsScopes).Command);
+        Assert.Equal("ObjectExplorerDetailsSynchronize", engine.HandleKey(KeyStroke.Parse("Alt+Down"), detailsScopes).Command);
+        Assert.Equal("Refresh", engine.HandleKey(KeyStroke.Parse("F5"), detailsScopes).Command);
+        Assert.Equal("DefaultAction", engine.HandleKey(KeyStroke.Parse("Enter"), detailsScopes).Command);
+        Assert.Contains(KeyboardOptions.ScopeChoices, choice => choice.ScopeId == KeyBindingScopes.ObjectExplorerDetails);
+    }
 }

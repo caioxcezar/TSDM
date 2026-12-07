@@ -445,6 +445,8 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
 
     internal bool NeedsLoadOnExpand => HasLazyChildren && !HasCompletedLoad && !HasPartialLoad && !IsLoading;
 
+    internal ObjectExplorerModel.RefreshRestoreState? PendingRestore => _pendingRestore;
+
     internal bool Overflowed
     {
         get => _overflowed;
@@ -696,6 +698,10 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
     public ObservableCollection<ObjectExplorerNode> Roots { get; } = [];
 
+    internal bool IsRestoringRefreshSelection { get; private set; }
+
+    internal event EventHandler<ObjectExplorerNode>? NodeRefreshCompleted;
+
     public ObjectExplorerNode? SelectedNode
     {
         get => _selectedNode;
@@ -850,7 +856,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         {
             var restore = CaptureRefreshState(node);
             if (restore.RestoreSelection)
-                SelectedNode = node;
+                SetSelectedNodeForRefresh(node);
             return StartFolderLoadAsync(node, isRefresh: true, restore: restore);
         }
 
@@ -863,7 +869,10 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             if (child.IsExpanded || child.IsLoading)
                 tasks.Add(RefreshNodeAsync(child));
             else if (child.HasCompletedLoad || child.HasPartialLoad || child.Children.Count > 0)
+            {
                 child.ResetUnloaded();
+                NodeRefreshCompleted?.Invoke(this, child);
+            }
         }
 
         return tasks.Count == 0 ? Task.CompletedTask : Task.WhenAll(tasks);
@@ -1069,7 +1078,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
         var restore = CaptureRefreshState(node);
         if (restore.RestoreSelection)
-            SelectedNode = node;
+            SetSelectedNodeForRefresh(node);
         node.SetExpandedSilently(true);
         return StartFolderLoadAsync(node, isRefresh: true, restore: restore);
     }
@@ -1291,12 +1300,14 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         {
             node.SetExpandedSilently(false);
             if (restore?.RestoreSelection == true && ReferenceEquals(SelectedNode, restore.FallbackSelectionNode))
-                SelectedNode = restore.FallbackSelectionNode;
+                SetSelectedNodeForRefresh(restore.FallbackSelectionNode);
+            NodeRefreshCompleted?.Invoke(this, node);
             return;
         }
 
         if (restore != null)
             ApplyRefreshRestore(node, restore);
+        NodeRefreshCompleted?.Invoke(this, node);
     }
 
     private void CompleteFolderLoadCanceled(ObjectExplorerNode node, long loadId)
@@ -1315,6 +1326,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         ActiveLoadCount--;
         if (!partial)
             node.SetExpandedSilently(false);
+        NodeRefreshCompleted?.Invoke(this, node);
     }
 
     private void CompleteFolderLoadFailed(ObjectExplorerNode node, long loadId, Exception error)
@@ -1328,6 +1340,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         if (!partial)
             node.SetExpandedSilently(false);
         LoadFailed?.Invoke(node, error);
+        NodeRefreshCompleted?.Invoke(this, node);
     }
 
     private ObjectExplorerNode CreateNodeFromDescriptor(ObjectExplorerNode parent, ObjectExplorerNodeDescriptor descriptor)
@@ -1394,14 +1407,41 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
     private RefreshRestoreState CaptureRefreshState(ObjectExplorerNode node)
     {
+        var existing = node.IsLoading ? node.PendingRestore : null;
         var expanded = CaptureExpandedBranches(node);
+        if (expanded.Count == 0 && existing is { Expanded.Count: > 0 })
+            expanded = existing.Expanded;
+
         var selectedPath = CaptureRelativeSelectedPath(node);
+        if (selectedPath is { Count: > 0 })
+        {
+            return new RefreshRestoreState
+            {
+                Expanded = expanded,
+                SelectedPath = selectedPath,
+                FallbackSelectionNode = node,
+                RestoreSelection = true
+            };
+        }
+
+        if (existing is { RestoreSelection: true, SelectedPath.Count: > 0 } &&
+            ReferenceEquals(_selectedNode, existing.FallbackSelectionNode))
+        {
+            return new RefreshRestoreState
+            {
+                Expanded = expanded,
+                SelectedPath = existing.SelectedPath,
+                FallbackSelectionNode = existing.FallbackSelectionNode,
+                RestoreSelection = true
+            };
+        }
+
         return new RefreshRestoreState
         {
             Expanded = expanded,
-            SelectedPath = selectedPath,
+            SelectedPath = null,
             FallbackSelectionNode = node,
-            RestoreSelection = selectedPath is { Count: > 0 }
+            RestoreSelection = false
         };
     }
 
@@ -1458,7 +1498,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             {
                 matchedSelectionKey = true;
                 if (restore.SelectedPath!.Count == 1)
-                    SelectedNode = child;
+                    SetSelectedNodeForRefresh(child);
                 else
                     remainingSelectedPath = restore.SelectedPath.Skip(1).ToList();
             }
@@ -1490,7 +1530,21 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         }
 
         if (canRestoreSelection && !matchedSelectionKey && restore.FallbackSelectionNode != null)
-            SelectedNode = restore.FallbackSelectionNode;
+            SetSelectedNodeForRefresh(restore.FallbackSelectionNode);
+    }
+
+    private void SetSelectedNodeForRefresh(ObjectExplorerNode? node)
+    {
+        var previous = IsRestoringRefreshSelection;
+        IsRestoringRefreshSelection = true;
+        try
+        {
+            SelectedNode = node;
+        }
+        finally
+        {
+            IsRestoringRefreshSelection = previous;
+        }
     }
 
     private void RunOnModelThread(Action action)
@@ -1501,7 +1555,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             action();
     }
 
-    private bool Contains(ObjectExplorerNode node)
+    internal bool Contains(ObjectExplorerNode node)
     {
         var current = node;
         while (current.Parent is { } parent)

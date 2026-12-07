@@ -29,6 +29,7 @@ public static class KeyboardOptions
         new(KeyBindingScopes.TextEditor, "KeyboardScopeTextEditor"),
         new(KeyBindingScopes.ResultsGrid, "KeyboardScopeResultsGrid"),
         new(KeyBindingScopes.ObjectExplorer, "KeyboardScopeObjectExplorer"),
+        new(KeyBindingScopes.ObjectExplorerDetails, "KeyboardScopeObjectExplorerDetails"),
         new(KeyBindingScopes.Document, "KeyboardScopeDocument")
     ];
 

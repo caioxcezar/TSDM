@@ -512,6 +512,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
                 tableDesigner.Close();
             if (document.Content is OptionsDocumentView options)
                 options.Close();
+            if (document.Content is ObjectExplorerDetailsView details)
+                details.Close();
         }
         if (!_normalizingGroups && _main != null)
         {

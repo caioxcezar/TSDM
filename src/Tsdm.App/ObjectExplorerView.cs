@@ -20,7 +20,7 @@ namespace Tsdm.App;
 /// <summary>Object Explorer tool window view: toolbar and single-selection server tree (OE-001).</summary>
 internal sealed class ObjectExplorerView : DockPanel
 {
-    private static readonly FuncValueConverter<string?, IImage> IconConverter =
+    internal static readonly FuncValueConverter<string?, IImage> IconConverter =
         new(ObjectExplorerIconAssets.ImageForKey);
 
     internal static readonly AttachedProperty<bool> HasExpanderProperty =
@@ -593,7 +593,7 @@ internal sealed class ObjectExplorerView : DockPanel
         };
     }
 
-    private static Control CreateStrokeIcon(string geometry)
+    internal static Control CreateStrokeIcon(string geometry)
     {
         var path = new Avalonia.Controls.Shapes.Path
         {
