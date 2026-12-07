@@ -1,0 +1,280 @@
+using Tsdm.Core;
+using Xunit;
+
+namespace Tsdm.Core.Tests;
+
+public class ObjectExplorerDetailsModelTests
+{
+    [Fact]
+    public async Task OE008_1_ShowsChildrenOfSelectedTreeNodeAndServerPath()
+    {
+        var (explorer, root) = Connect();
+        using var details = new ObjectExplorerDetailsModel(explorer);
+
+        Assert.Same(root, details.CurrentNode);
+        Assert.Equal(["Databases", "Security", "Server Objects", "Management"], details.Items.Select(item => item.Text));
+        Assert.Equal("srv01 (SQL Server 16.0.4135 - sa)", details.PathText);
+        Assert.False(details.CanGoUp);
+
+        var databases = Child(root, "Databases");
+        explorer.SelectedNode = databases;
+        await WaitLoadedAsync(databases);
+
+        Assert.Same(databases, details.CurrentNode);
+        Assert.Contains(details.Items, item => item.Text == "Sales");
+        Assert.Equal(@"srv01 (SQL Server 16.0.4135 - sa)\Databases", details.PathText);
+        Assert.True(details.CanGoUp);
+    }
+
+    [Fact]
+    public async Task OE008_2_SelectingAnotherTreeNodeUpdatesListAndPath()
+    {
+        var (explorer, root) = Connect();
+        using var details = new ObjectExplorerDetailsModel(explorer);
+        var tables = await OpenTablesAsync(explorer, root);
+
+        Assert.Same(tables, details.CurrentNode);
+        Assert.Equal(["System Tables", "dbo.Customer", "dbo.Orders"],
+            details.Items.Where(item => item.Text != "FileTables" && item.Text != "External Tables" && item.Text != "Graph Tables")
+                .Select(item => item.Text));
+        Assert.Equal(@"srv01 (SQL Server 16.0.4135 - sa)\Databases\Sales\Tables", details.PathText);
+    }
+
+    [Fact]
+    public async Task OE008_7_1_SelectingLeafShowsParentFolderWithLeafSelected()
+    {
+        var (explorer, root) = Connect();
+        using var details = new ObjectExplorerDetailsModel(explorer);
+        var tables = await OpenTablesAsync(explorer, root);
+        var sales = tables.Parent!;
+        var security = Child(sales, "Security");
+        explorer.SelectedNode = security;
+        await WaitLoadedAsync(security);
+        var leaf = security.Children.First(child => !child.ShowExpander);
+
+        explorer.SelectedNode = leaf;
+
+        Assert.Same(security, details.CurrentNode);
+        Assert.Same(leaf, details.SelectedItem);
+    }
+
+    [Fact]
+    public async Task OE008_8_SynchronizeSelectsRowObjectInTreeWithoutChangingList()
+    {
+        var (explorer, root) = Connect();
+        using var details = new ObjectExplorerDetailsModel(explorer);
+        var tables = await OpenTablesAsync(explorer, root);
+        var orders = details.Items.Single(item => item.Text == "dbo.Orders");
+        Assert.False(details.CanSynchronize);
+
+        details.SelectedItem = orders;
+        Assert.True(details.CanSynchronize);
+        Assert.True(details.Synchronize());
+
+        Assert.Same(orders, explorer.SelectedNode);
+        Assert.Same(tables, details.CurrentNode);
+        Assert.Same(orders, details.SelectedItem);
+        for (var ancestor = orders.Parent; ancestor != null; ancestor = ancestor.Parent)
+            Assert.True(ancestor.IsExpanded);
+    }
+
+    [Fact]
+    public async Task OE008_9_BackForwardAndUpNavigateFolders()
+    {
+        var (explorer, root) = Connect();
+        using var details = new ObjectExplorerDetailsModel(explorer);
+        var databases = Child(root, "Databases");
+        explorer.SelectedNode = databases;
+        await WaitLoadedAsync(databases);
+        var tables = await OpenTablesAsync(explorer, root);
+        var sales = tables.Parent!;
+
+        Assert.True(details.CanGoBack);
+        Assert.False(details.CanGoForward);
+
+        Assert.True(details.GoBack());
+        Assert.Same(sales, details.CurrentNode);
+        Assert.Same(sales, explorer.SelectedNode);
+        Assert.True(details.CanGoForward);
+
+        Assert.True(details.GoForward());
+        Assert.Same(tables, details.CurrentNode);
+        Assert.Same(tables, explorer.SelectedNode);
+        Assert.False(details.CanGoForward);
+
+        Assert.True(details.GoUp());
+        Assert.Same(sales, details.CurrentNode);
+        Assert.Same(tables, details.SelectedItem);
+        Assert.Same(sales, explorer.SelectedNode);
+        Assert.False(details.CanGoForward);
+
+        Assert.True(details.GoBack());
+        Assert.Same(tables, details.CurrentNode);
+    }
+
+    [Fact]
+    public async Task OE008_7_2_OpenDrillsIntoFoldersButNotLeaves()
+    {
+        var (explorer, root) = Connect();
+        using var details = new ObjectExplorerDetailsModel(explorer);
+        var databases = Child(root, "Databases");
+
+        Assert.True(details.Open(databases));
+        await WaitLoadedAsync(databases);
+
+        Assert.Same(databases, details.CurrentNode);
+        Assert.Same(databases, explorer.SelectedNode);
+        Assert.True(details.CanGoBack);
+
+        var tables = await OpenTablesAsync(explorer, root);
+        var orders = details.Items.Single(item => item.Text == "dbo.Orders");
+        Assert.True(details.Open(orders));
+        await WaitLoadedAsync(orders);
+        Assert.Same(orders, details.CurrentNode);
+        Assert.Contains(details.Items, item => item.Text == "Columns");
+
+        var columns = Child(orders, "Columns");
+        Assert.True(details.Open(columns));
+        await WaitLoadedAsync(columns);
+        Assert.True(details.GoBack());
+        Assert.True(details.GoBack());
+        Assert.Same(tables, details.CurrentNode);
+
+        var sales = tables.Parent!;
+        var security = Child(sales, "Security");
+        explorer.SelectedNode = security;
+        await WaitLoadedAsync(security);
+        var leaf = details.Items.First(item => !item.ShowExpander);
+        Assert.False(details.Open(leaf));
+        Assert.Same(security, details.CurrentNode);
+    }
+
+    [Fact]
+    public async Task OE008_7_9_RefreshKeepsSelectionByObjectIdentity()
+    {
+        var (explorer, root) = Connect();
+        using var details = new ObjectExplorerDetailsModel(explorer);
+        var tables = await OpenTablesAsync(explorer, root);
+        var orders = details.Items.Single(item => item.Text == "dbo.Orders");
+        details.SelectedItem = orders;
+
+        await details.RefreshAsync();
+
+        Assert.Same(tables, details.CurrentNode);
+        var reloaded = details.Items.Single(item => item.Text == "dbo.Orders");
+        Assert.Same(reloaded, details.SelectedItem);
+        Assert.Equal(tables.Children, details.Items);
+    }
+
+    [Fact]
+    public void OE008_DisconnectClearsListAndHistorySkipsRemovedFolders()
+    {
+        var (explorer, root) = Connect();
+        using var details = new ObjectExplorerDetailsModel(explorer);
+        explorer.SelectedNode = Child(root, "Security");
+
+        explorer.DisconnectSelected();
+
+        Assert.Null(details.CurrentNode);
+        Assert.Empty(details.Items);
+        Assert.Equal(string.Empty, details.PathText);
+        Assert.False(details.CanGoBack);
+        Assert.False(details.CanGoForward);
+    }
+
+    [Fact]
+    public void OE008_DisposeStopsFollowingTree()
+    {
+        var (explorer, root) = Connect();
+        var details = new ObjectExplorerDetailsModel(explorer);
+        details.Dispose();
+
+        explorer.SelectedNode = Child(root, "Security");
+
+        Assert.Null(details.CurrentNode);
+        Assert.Empty(details.Items);
+    }
+
+    private static (ObjectExplorerModel Explorer, ObjectExplorerNode Root) Connect()
+    {
+        var explorer = new ObjectExplorerModel();
+        var (root, _) = explorer.ConnectServer(new CatalogConnection(new ServerFacts("srv01", "16.0.4135", "sa")));
+        return (explorer, root);
+    }
+
+    private static async Task<ObjectExplorerNode> OpenTablesAsync(ObjectExplorerModel explorer, ObjectExplorerNode root)
+    {
+        var databases = Child(root, "Databases");
+        await explorer.LoadNodeAsync(databases);
+        var sales = Child(databases, "Sales");
+        explorer.SelectedNode = sales;
+        await WaitLoadedAsync(sales);
+        var tables = Child(sales, "Tables");
+        explorer.SelectedNode = tables;
+        await WaitLoadedAsync(tables);
+        return tables;
+    }
+
+    private static ObjectExplorerNode Child(ObjectExplorerNode parent, string text) =>
+        parent.Children.Single(child => child.Text == text);
+
+    private static async Task WaitLoadedAsync(ObjectExplorerNode node)
+    {
+        for (var i = 0; i < 200 && (node.IsLoading || (node.HasLazyChildren && !node.HasCompletedLoad)); i++)
+            await Task.Delay(5);
+        Assert.False(node.IsLoading);
+    }
+
+    private sealed class CatalogConnection(ServerFacts facts) : IObjectExplorerConnection
+    {
+        private static readonly DatabaseCatalogEntry[] Databases =
+        [
+            new("master", 1, "ONLINE", false, "MULTI_USER"),
+            new("Sales", 5, "ONLINE", false, "MULTI_USER")
+        ];
+
+        private static readonly TableCatalogEntry[] Tables =
+        [
+            new("dbo", "Customer", 100, IsMsShipped: false, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false),
+            new("dbo", "Orders", 101, IsMsShipped: false, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false)
+        ];
+
+        public ConnectionProfile Profile { get; } = new(facts.Server, facts.Login);
+        public ServerFacts Facts { get; } = facts;
+
+        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Facts);
+
+        public Task LoadChildrenAsync(
+            ObjectExplorerNode node,
+            Action<ObjectExplorerNodeDescriptor> onChild,
+            CancellationToken cancellationToken = default)
+        {
+            var db = node.DatabaseName ?? string.Empty;
+            IReadOnlyList<ObjectExplorerNodeDescriptor> children = node.FolderKind switch
+            {
+                ObjectExplorerFolderKind.Databases => ObjectExplorerDatabases.CreateDatabasesFolderChildren(Databases),
+                ObjectExplorerFolderKind.Database when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabases.CreateDatabaseChildFolders(db),
+                ObjectExplorerFolderKind.Tables when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerTablesAndViews.CreateTablesFolderChildren(db, Tables),
+                ObjectExplorerFolderKind.Table =>
+                [
+                    new ObjectExplorerNodeDescriptor("Folder:Columns", "Columns", ObjectExplorerNodeKind.Folder,
+                        ObjectExplorerFolderKind.Columns, HasLazyChildren: true, DatabaseName: db,
+                        SchemaName: node.SchemaName, ObjectName: node.ObjectName, ObjectId: node.ObjectId)
+                ],
+                ObjectExplorerFolderKind.DatabaseSecurity when !string.IsNullOrEmpty(db) =>
+                    [new ObjectExplorerNodeDescriptor("User:dbo", "dbo", ObjectExplorerNodeKind.User, DatabaseName: db)],
+                _ => []
+            };
+
+            foreach (var child in children)
+                onChild(child);
+
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}

@@ -1501,7 +1501,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             action();
     }
 
-    private bool Contains(ObjectExplorerNode node)
+    internal bool Contains(ObjectExplorerNode node)
     {
         var current = node;
         while (current.Parent is { } parent)
