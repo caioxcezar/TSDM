@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Microsoft.Data.SqlClient;
 using Tsdm.Core;
 using Tsdm.Data;
@@ -35,6 +36,9 @@ public class ObjectExplorerRenameIntegrationTests
         var suffix = Guid.NewGuid().ToString("N")[..10];
         var dbName = $"tsdm_ren_{suffix}";
         var renamedDbName = $"tsdm_ren_{suffix}_v2";
+        var modelGate = new object();
+        var loadFailures = new List<Exception>();
+        ObjectExplorerModel? model = null;
 
         try
         {
@@ -52,7 +56,16 @@ public class ObjectExplorerRenameIntegrationTests
                     """);
             }
 
-            var model = new ObjectExplorerModel();
+            model = new ObjectExplorerModel
+            {
+                Dispatch = action =>
+                {
+                    lock (modelGate)
+                        action();
+                }
+            };
+            model.LoadFailed += (_, error) => loadFailures.Add(error);
+
             var (root, _) = model.ConnectServer(session);
             var databases = root.Children.Single(c => c.FolderKind == ObjectExplorerFolderKind.Databases);
             await model.ExpandNodeAsync(databases);
@@ -104,13 +117,53 @@ public class ObjectExplorerRenameIntegrationTests
             model.SelectedNode = dbNode;
             Assert.True(await model.RenameNodeAsync(dbNode, renamedDbName, token));
             Assert.Equal(renamedDbName, model.SelectedNode!.DatabaseName);
+            Assert.Equal(renamedDbName, model.SelectedNode.BaseText);
+            // Wait for restored expansion of the renamed database subtree to finish loading.
+            await WaitForActiveLoadsAsync(model, modelGate, token);
             Assert.Equal(renamedDbName, model.SelectedNode.Text);
             Assert.DoesNotContain(databases.Children, c => c.DatabaseName == dbName);
+            Assert.Empty(loadFailures);
         }
         finally
         {
+            if (model != null)
+            {
+                lock (modelGate)
+                    model.StopAll();
+            }
+
             await DropDatabaseQuietlyAsync(admin, dbName);
             await DropDatabaseQuietlyAsync(admin, renamedDbName);
+        }
+    }
+
+    private static async Task WaitForActiveLoadsAsync(
+        ObjectExplorerModel model,
+        object modelGate,
+        CancellationToken cancellationToken)
+    {
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(ObjectExplorerModel.ActiveLoadCount) && model.ActiveLoadCount == 0)
+                idle.TrySetResult();
+        }
+
+        lock (modelGate)
+        {
+            if (model.ActiveLoadCount == 0)
+                return;
+            model.PropertyChanged += OnChanged;
+        }
+
+        try
+        {
+            await idle.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
+        }
+        finally
+        {
+            lock (modelGate)
+                model.PropertyChanged -= OnChanged;
         }
     }
 

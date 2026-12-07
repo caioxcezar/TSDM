@@ -1800,6 +1800,11 @@ public sealed class ObjectExplorerSession : IServerSession
         var executionDatabase = ObjectExplorerRenameSql.ResolveExecutionDatabase(target);
         var statement = ObjectExplorerRenameSql.BuildRenameStatement(target, newName);
 
+        // ALTER DATABASE ... MODIFY NAME requires an exclusive database lock; release idle
+        // pooled metadata connections that earlier tree expansions may have left in that database.
+        if (target.Kind == ObjectExplorerRenameKind.Database)
+            await ClearPooledConnectionsAsync(cancellationToken).ConfigureAwait(false);
+
         await using var connection = await _openQuery(cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(executionDatabase) &&
             !string.Equals(connection.Database, executionDatabase, StringComparison.OrdinalIgnoreCase))
@@ -1876,6 +1881,12 @@ public sealed class ObjectExplorerSession : IServerSession
             SqlConnection.ClearPool(poolKey);
         }
         return ValueTask.CompletedTask;
+    }
+
+    private async Task ClearPooledConnectionsAsync(CancellationToken cancellationToken)
+    {
+        await using var pooled = await _openPooled(cancellationToken).ConfigureAwait(false);
+        SqlConnection.ClearPool(pooled);
     }
 
     private static async Task<(ServerFacts Facts, string ConnectionString)> ReadFactsAsync(

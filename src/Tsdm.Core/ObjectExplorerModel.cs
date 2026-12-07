@@ -1550,19 +1550,24 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             return;
 
         var restore = node.EndLoad(completed: true, partial: false);
-        ActiveLoadCount--;
-
-        if (node.Children.Count == 0)
+        try
         {
-            node.SetExpandedSilently(false);
-            if (restore?.RestoreSelection == true && ReferenceEquals(SelectedNode, restore.FallbackSelectionNode))
-                SetSelectedNodeForRefresh(restore.FallbackSelectionNode);
-            NodeRefreshCompleted?.Invoke(this, node);
-            return;
+            if (node.Children.Count == 0)
+            {
+                node.SetExpandedSilently(false);
+                if (restore?.RestoreSelection == true && ReferenceEquals(SelectedNode, restore.FallbackSelectionNode))
+                    SetSelectedNodeForRefresh(restore.FallbackSelectionNode);
+            }
+            else if (restore != null)
+            {
+                ApplyRefreshRestore(node, restore);
+            }
+        }
+        finally
+        {
+            ActiveLoadCount--;
         }
 
-        if (restore != null)
-            ApplyRefreshRestore(node, restore);
         NodeRefreshCompleted?.Invoke(this, node);
     }
 

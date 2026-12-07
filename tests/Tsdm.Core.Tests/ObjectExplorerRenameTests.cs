@@ -269,8 +269,56 @@ public class ObjectExplorerRenameTests
         Assert.Equal(ObjectExplorerFolderKind.SchemaGroup, model.SelectedNode.Parent?.FolderKind);
     }
 
+    [Fact]
+    public async Task OE004_11_RenamingExpandedDatabaseKeepsActiveLoadCountNonZeroUntilRestoredChildCompletes()
+    {
+        var session = new RenameFakeSession();
+        var model = new ObjectExplorerModel();
+        var (root, _) = model.ConnectServer(session);
+        var databases = root.Children.Single(c => c.FolderKind == ObjectExplorerFolderKind.Databases);
+        await model.ExpandNodeAsync(databases);
+        var sales = databases.Children.Single(c => c.DatabaseName == "Sales");
+        await model.ExpandNodeAsync(sales);
+        model.SelectedNode = sales;
+
+        var pendingRestore = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        session.DelayDatabaseChildrenLoad = pendingRestore.Task;
+
+        var observedCounts = new List<int>();
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ObjectExplorerModel.ActiveLoadCount))
+                observedCounts.Add(model.ActiveLoadCount);
+        };
+
+        Assert.True(await model.RenameNodeAsync(sales, "SalesV2", TestContext.Current.CancellationToken));
+
+        Assert.NotNull(model.SelectedNode);
+        Assert.Equal("SalesV2", model.SelectedNode!.DatabaseName);
+        Assert.Equal("SalesV2", model.SelectedNode.BaseText);
+        Assert.Equal("SalesV2 (expanding...)", model.SelectedNode.Text);
+        Assert.True(model.SelectedNode.IsLoading);
+        Assert.Equal(1, model.ActiveLoadCount);
+        Assert.DoesNotContain(0, observedCounts);
+
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ObjectExplorerModel.ActiveLoadCount) && model.ActiveLoadCount == 0)
+                idle.TrySetResult();
+        };
+
+        pendingRestore.TrySetResult();
+        await idle.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        Assert.False(model.SelectedNode.IsLoading);
+        Assert.Equal("SalesV2", model.SelectedNode.Text);
+        Assert.Equal(0, model.ActiveLoadCount);
+    }
+
     private sealed class RenameFakeSession : IObjectExplorerConnection
     {
+        private readonly List<string> _databases = ["Sales", "Archive"];
         private readonly List<(string Schema, string Name, int ObjectId)> _tables =
         [
             ("dbo", "Customers", 10),
@@ -280,6 +328,7 @@ public class ObjectExplorerRenameTests
         public ConnectionProfile Profile { get; } = new("srv", "sa");
         public ServerFacts Facts { get; } = new("srv", "16.0.1000.6", "sa");
         public Exception? NextError { get; set; }
+        public Task? DelayDatabaseChildrenLoad { get; set; }
         public List<(ObjectExplorerRenameTarget Target, string NewName)> ExecutedRenames { get; } = [];
 
         public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
@@ -294,7 +343,13 @@ public class ObjectExplorerRenameTests
                 throw NextError;
 
             ExecutedRenames.Add((target, newName));
-            if (target.Kind == ObjectExplorerRenameKind.Table)
+            if (target.Kind == ObjectExplorerRenameKind.Database)
+            {
+                var idx = _databases.FindIndex(d => d == target.CurrentName);
+                if (idx >= 0)
+                    _databases[idx] = newName;
+            }
+            else if (target.Kind == ObjectExplorerRenameKind.Table)
             {
                 var idx = _tables.FindIndex(t => t.Schema == target.SchemaName && t.Name == target.CurrentName);
                 if (idx >= 0)
@@ -303,7 +358,7 @@ public class ObjectExplorerRenameTests
             return Task.CompletedTask;
         }
 
-        public Task LoadChildrenAsync(
+        public async Task LoadChildrenAsync(
             ObjectExplorerNode node,
             Action<ObjectExplorerNodeDescriptor> onChild,
             CancellationToken cancellationToken = default)
@@ -312,10 +367,8 @@ public class ObjectExplorerRenameTests
             {
                 case ObjectExplorerFolderKind.Databases:
                     foreach (var child in ObjectExplorerDatabases.CreateDatabasesFolderChildren(
-                    [
-                        new DatabaseCatalogEntry("Sales", 5, "ONLINE", false, "MULTI_USER"),
-                        new DatabaseCatalogEntry("Archive", 6, "ONLINE", true, "MULTI_USER")
-                    ]))
+                        _databases.Select((name, index) => new DatabaseCatalogEntry(
+                            name, 5 + index, "ONLINE", index == 1, "MULTI_USER"))))
                         onChild(child);
                     break;
 
@@ -328,6 +381,8 @@ public class ObjectExplorerRenameTests
                     break;
 
                 case ObjectExplorerFolderKind.Database:
+                    if (DelayDatabaseChildrenLoad is { } delay)
+                        await delay.ConfigureAwait(false);
                     foreach (var folder in ObjectExplorerDatabases.CreateDatabaseChildFolders(node.DatabaseName!))
                         onChild(folder);
                     break;
@@ -409,7 +464,6 @@ public class ObjectExplorerRenameTests
                         onChild(role);
                     break;
             }
-            return Task.CompletedTask;
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
