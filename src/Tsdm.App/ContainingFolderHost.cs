@@ -5,14 +5,14 @@ using Tsdm.Core;
 namespace Tsdm.App;
 
 /// <summary>Executes desktop file-manager launches via freedesktop FileManager1 with
-/// <c>xdg-open</c> fallback (SH-003 §10, SH-006 §6).</summary>
+/// <c>xdg-open</c> fallback, or Explorer on Windows (SH-003 §10, SH-006 §6).</summary>
 internal static class ContainingFolderHost
 {
     public static Task<bool> OpenAsync(string filePath, CancellationToken cancellationToken = default)
     {
         var fullPath = Path.GetFullPath(filePath.Trim());
         var fileExists = File.Exists(fullPath);
-        var commands = ContainingFolderLauncher.BuildLinuxCommands(fullPath, fileExists);
+        var commands = ContainingFolderLauncher.BuildCommands(OperatingSystem.IsWindows(), fullPath, fileExists);
         return ContainingFolderLauncher.LaunchAsync(commands, RunCommandAsync, cancellationToken);
     }
 
@@ -24,8 +24,13 @@ internal static class ContainingFolderHost
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        foreach (var argument in spec.Arguments)
-            start.ArgumentList.Add(argument);
+        if (spec.RawArguments != null)
+            start.Arguments = spec.RawArguments;
+        else
+        {
+            foreach (var argument in spec.Arguments)
+                start.ArgumentList.Add(argument);
+        }
 
         try
         {
@@ -38,7 +43,7 @@ internal static class ContainingFolderHost
             try
             {
                 await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
-                return process.ExitCode == 0;
+                return spec.IgnoreExitCode || process.ExitCode == 0;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {

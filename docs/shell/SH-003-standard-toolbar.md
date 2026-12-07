@@ -68,7 +68,9 @@ None directly.
 
 ## 10. Linux adaptation
 Open Containing Folder uses the desktop's file manager through the freedesktop file-manager
-interface (falls back to `xdg-open <folder>`).
+interface (falls back to `xdg-open <folder>`). Windows test builds (not a supported platform)
+run `explorer.exe /select,"<file>"`, or `explorer.exe "<folder>"` when the file is gone, and
+ignore Explorer's exit code, which is often 1 on success (S-37).
 
 ## 11. Acceptance criteria
 - [ ] The toolbar shows the controls in the order of the table, with separators between the groups shown in the wireframe.

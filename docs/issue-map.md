@@ -299,6 +299,7 @@
 | F-27 | [#504](https://github.com/caioxcezar/TSDM/issues/504) | Stop native-Wayland key repeat when a modal dialog opens and report upstream with a minimal repro | M3 · Phase 1 must |
 | F-28 | [#513](https://github.com/caioxcezar/TSDM/issues/513) | Windows: start without a console window while keeping --help and startup errors in a terminal | M4 · Phase 1 should/could |
 | S-36 | [#305](https://github.com/caioxcezar/TSDM/issues/305) | Additional color themes from the Theme menu | M4 · Phase 1 should/could |
+| S-37 | [#516](https://github.com/caioxcezar/TSDM/issues/516) | Windows: Open Containing Folder reveals the file in Explorer | M4 · Phase 1 should/could |
 | Q-44 | [#328](https://github.com/caioxcezar/TSDM/issues/328) | Render IME preedit inline at the caret once AvaloniaEdit supports it, then rerun the two-backend composition check | M4 · Phase 1 should/could |
 | C-16 | [#335](https://github.com/caioxcezar/TSDM/issues/335) | Explain a Strict (TDS 8.0) refusal by the server in the connection error | M4 · Phase 1 should/could |
 | C-17 | [#514](https://github.com/caioxcezar/TSDM/issues/514) | Windows: remember connection passwords in the Windows Credential Manager | M4 · Phase 1 should/could |
