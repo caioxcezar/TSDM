@@ -66,6 +66,16 @@ internal sealed class ResultGridSurface : Control
         AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(GridLineBrush));
     public static readonly StyledProperty<IBrush?> LinkForegroundProperty =
         AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(LinkForeground));
+    public static readonly StyledProperty<IBrush?> LinkBackgroundProperty =
+        AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(LinkBackground));
+    public static readonly StyledProperty<IBrush?> NullForegroundProperty =
+        AvaloniaProperty.Register<ResultGridSurface, IBrush?>(nameof(NullForeground));
+    public static readonly StyledProperty<FontWeight> PlainTextFontWeightProperty =
+        AvaloniaProperty.Register<ResultGridSurface, FontWeight>(nameof(PlainTextFontWeight), FontWeight.Normal);
+    public static readonly StyledProperty<FontWeight> NullFontWeightProperty =
+        AvaloniaProperty.Register<ResultGridSurface, FontWeight>(nameof(NullFontWeight), FontWeight.Normal);
+    public static readonly StyledProperty<FontWeight> LinkFontWeightProperty =
+        AvaloniaProperty.Register<ResultGridSurface, FontWeight>(nameof(LinkFontWeight), FontWeight.Normal);
 
     private enum DragMode
     {
@@ -74,7 +84,9 @@ internal sealed class ResultGridSurface : Control
         Columns
     }
 
+    private readonly Dictionary<string, FormattedText> _headerTexts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FormattedText> _texts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, FormattedText> _nullTexts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FormattedText> _linkTexts = new(StringComparer.Ordinal);
     private readonly Func<int, IReadOnlyList<string?>> _readRow;
     private readonly Func<int, string?, bool> _isLink;
@@ -85,7 +97,10 @@ internal sealed class ResultGridSurface : Control
     private (IPointer Pointer, DragMode Mode)? _drag;
     private int _hoveredColumn = -1;
     private string[] _headers;
-    private Typeface _typeface;
+    private Typeface _headerTypeface;
+    private Typeface _plainTypeface;
+    private Typeface _nullTypeface;
+    private Typeface _linkTypeface;
     private int _firstRow;
     private double _horizontalOffset;
 
@@ -93,8 +108,10 @@ internal sealed class ResultGridSurface : Control
     {
         FocusableProperty.OverrideDefaultValue<ResultGridSurface>(true);
         AffectsRender<ResultGridSurface>(ForegroundProperty, CellBackgroundProperty, NullBackgroundProperty,
-            SelectionBackgroundProperty, InactiveSelectionBackgroundProperty, HeaderBackgroundProperty,
-            EmptyBackgroundProperty, GridLineBrushProperty, LinkForegroundProperty);
+            NullForegroundProperty, SelectionBackgroundProperty, InactiveSelectionBackgroundProperty,
+            HeaderBackgroundProperty, EmptyBackgroundProperty, GridLineBrushProperty,
+            LinkForegroundProperty, LinkBackgroundProperty,
+            PlainTextFontWeightProperty, NullFontWeightProperty, LinkFontWeightProperty);
     }
 
     /// <param name="isLink">Whether a non-NULL value of a column is drawn as a hyperlink.</param>
@@ -116,7 +133,7 @@ internal sealed class ResultGridSurface : Control
             ToolTip.SetIsOpen(this, true);
         };
         ClipToBounds = true;
-        _typeface = new Typeface(FontFamily);
+        RebuildTypefaces();
     }
 
     /// <summary>Raised when the first row or the horizontal offset changes.</summary>
@@ -132,6 +149,9 @@ internal sealed class ResultGridSurface : Control
     /// <summary>Raised when Ctrl+C or Ctrl+Shift+C is pressed directly on the surface;
     /// the argument is <see langword="true"/> for Copy with Headers.</summary>
     public event EventHandler<bool>? CopyRequested;
+    /// <summary>Raised when Ctrl+wheel is rolled over the surface (RS-001 §6); the argument is
+    /// the vertical wheel delta.</summary>
+    public event EventHandler<double>? ZoomWheelRequested;
 
     public ResultGridLayout Layout { get; }
 
@@ -210,6 +230,41 @@ internal sealed class ResultGridSurface : Control
         set => SetValue(LinkForegroundProperty, value);
     }
 
+    /// <summary>Optional background fill for an unselected hyperlink cell (DLG-010 Fonts and Colors).</summary>
+    public IBrush? LinkBackground
+    {
+        get => GetValue(LinkBackgroundProperty);
+        set => SetValue(LinkBackgroundProperty, value);
+    }
+
+    /// <summary>Optional foreground color override for NULL cells (DLG-010 Fonts and Colors).</summary>
+    public IBrush? NullForeground
+    {
+        get => GetValue(NullForegroundProperty);
+        set => SetValue(NullForegroundProperty, value);
+    }
+
+    /// <summary>Font weight for plain data cells (DLG-010 Fonts and Colors).</summary>
+    public FontWeight PlainTextFontWeight
+    {
+        get => GetValue(PlainTextFontWeightProperty);
+        set => SetValue(PlainTextFontWeightProperty, value);
+    }
+
+    /// <summary>Font weight for NULL cells (DLG-010 Fonts and Colors).</summary>
+    public FontWeight NullFontWeight
+    {
+        get => GetValue(NullFontWeightProperty);
+        set => SetValue(NullFontWeightProperty, value);
+    }
+
+    /// <summary>Font weight for hyperlink cells (DLG-010 Fonts and Colors).</summary>
+    public FontWeight LinkFontWeight
+    {
+        get => GetValue(LinkFontWeightProperty);
+        set => SetValue(LinkFontWeightProperty, value);
+    }
+
     /// <summary>Rows the grid shows.</summary>
     public int RowCount { get; private set; }
 
@@ -254,10 +309,15 @@ internal sealed class ResultGridSurface : Control
 
     public double MaxHorizontalOffset => Layout.MaxHorizontalOffset(Bounds.Width);
 
-    /// <summary>Width of a text in the grid font, for column and row-number fitting.</summary>
-    public double MeasureText(string text) => Text(text).WidthIncludingTrailingWhitespace;
+    /// <summary>Width of a text in the grid header/plain font, for column and row-number fitting.</summary>
+    public double MeasureText(string text) => HeaderText(text).WidthIncludingTrailingWhitespace;
 
-    public double MeasureCell(string? value) => MeasureText(CellText(value ?? ResultGridLayout.NullText));
+    public double MeasureCell(string? value) => value is null
+        ? NullFormattedText(ResultGridLayout.NullText).WidthIncludingTrailingWhitespace
+        : PlainText(CellText(value)).WidthIncludingTrailingWhitespace;
+
+    /// <summary>Height of a single line in the current grid font, used to compute row height without clipping.</summary>
+    public double MeasureLineHeight() => Math.Max(HeaderText("Ag").Height, PlainText("Ag").Height);
 
     public void RefreshColumnLayout()
     {
@@ -359,10 +419,14 @@ internal sealed class ResultGridSurface : Control
     {
         base.OnPropertyChanged(change);
         if (change.Property == FontFamilyProperty || change.Property == FontSizeProperty
-            || change.Property == ForegroundProperty || change.Property == LinkForegroundProperty)
+            || change.Property == ForegroundProperty || change.Property == NullForegroundProperty
+            || change.Property == LinkForegroundProperty || change.Property == PlainTextFontWeightProperty
+            || change.Property == NullFontWeightProperty || change.Property == LinkFontWeightProperty)
         {
-            _typeface = new Typeface(FontFamily);
+            RebuildTypefaces();
+            _headerTexts.Clear();
             _texts.Clear();
+            _nullTexts.Clear();
             _linkTexts.Clear();
             InvalidateVisual();
         }
@@ -370,6 +434,14 @@ internal sealed class ResultGridSurface : Control
         {
             SetOffsets(_firstRow, _horizontalOffset);
         }
+    }
+
+    private void RebuildTypefaces()
+    {
+        _headerTypeface = new Typeface(FontFamily);
+        _plainTypeface = new Typeface(FontFamily, weight: PlainTextFontWeight);
+        _nullTypeface = new Typeface(FontFamily, weight: NullFontWeight);
+        _linkTypeface = new Typeface(FontFamily, weight: LinkFontWeight);
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -474,7 +546,7 @@ internal sealed class ResultGridSurface : Control
         var point = e.GetPosition(this);
         if (_resize is { } resize && e.Pointer == resize.Pointer)
         {
-            double minimum = Math.Min(ResultGridLayout.MinColumnWidth, resize.InitialWidth);
+            double minimum = Math.Min(Layout.EffectiveMinColumnWidth, resize.InitialWidth);
             double width = Math.Max(minimum, resize.InitialWidth + point.X - resize.PressX);
             if (width != Layout.ColumnWidths[resize.Column])
                 ColumnResized?.Invoke(resize.Column, width);
@@ -607,6 +679,12 @@ internal sealed class ResultGridSurface : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Delta.Y != 0)
+        {
+            ZoomWheelRequested?.Invoke(this, e.Delta.Y);
+            e.Handled = true;
+            return;
+        }
         double vertical = e.Delta.Y;
         double horizontal = e.Delta.X;
         if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) && horizontal == 0)
@@ -724,10 +802,11 @@ internal sealed class ResultGridSurface : Control
                     bool selected = Selection.IsSelected(row, column);
                     if (values[column] is { } text)
                     {
-                        var selectedFill = selected ? selectionBrush : null;
-                        if (selectedFill != null)
-                            context.FillRectangle(selectedFill, rect);
-                        DrawCellText(context, text, rect, cell, isNull: false, selectedFill, isLink: _isLink(column, text),
+                        bool isLink = _isLink(column, text);
+                        var cellFill = selected ? selectionBrush : (isLink ? LinkBackground : null);
+                        if (cellFill != null)
+                            context.FillRectangle(cellFill, rect);
+                        DrawCellText(context, text, rect, cell, isNull: false, cellFill, isLink: isLink,
                             isSelected: selected);
                         continue;
                     }
@@ -805,12 +884,34 @@ internal sealed class ResultGridSurface : Control
             return;
         }
 
-        double width = Math.Max(1, cell.Width - ResultGridLayout.CellPadding);
+        double width = Math.Max(1, cell.Width - Layout.EffectiveCellPadding);
+        double textInset = Math.Max(3, Math.Round(TextInset * Layout.Scale, MidpointRounding.AwayFromZero));
         using var clip = context.PushClip(cell.Deflate(new Thickness(0, 0, 1, 1)));
-        var formatted = Text(text);
+        bool isHeaderOrRowNumber = position.Row < 0 || position.Column < 0;
+        var formatted = isHeaderOrRowNumber
+            ? HeaderText(text)
+            : isNull
+                ? NullFormattedText(text)
+                : isLink
+                    ? LinkText(text)
+                    : PlainText(text);
         if (position.Column >= 0 && formatted.WidthIncludingTrailingWhitespace > width)
         {
-            using var trimmed = new TextLayout(text, _typeface, FontSize, isLink ? LinkForeground ?? Foreground : Foreground,
+            var typeface = isHeaderOrRowNumber
+                ? _headerTypeface
+                : isNull
+                    ? _nullTypeface
+                    : isLink
+                        ? _linkTypeface
+                        : _plainTypeface;
+            var brush = isHeaderOrRowNumber
+                ? Foreground
+                : isNull
+                    ? NullForeground ?? Foreground
+                    : isLink
+                        ? LinkForeground ?? Foreground
+                        : Foreground;
+            using var trimmed = new TextLayout(text, typeface, FontSize, brush,
                 textTrimming: ThreeDotTrimming, textDecorations: isLink ? TextDecorations.Underline : null,
                 maxWidth: width, maxLines: 1);
             trimmed.Draw(context, TextOrigin(trimmed.Height));
@@ -820,28 +921,50 @@ internal sealed class ResultGridSurface : Control
         }
         else
         {
-            if (isLink)
-                formatted = LinkText(text);
             context.DrawText(formatted, TextOrigin(formatted.Height));
         }
         _frameTexts.Add(new DrawnText(position, cell, text, isNull, background, isLink, isSelected));
 
-        Point TextOrigin(double height) => new(cell.X + TextInset, cell.Y + Math.Max(0, (cell.Height - height) / 2));
+        Point TextOrigin(double height) => new(cell.X + textInset, cell.Y + Math.Max(0, (cell.Height - height) / 2));
     }
 
     private static string CellText(string text) => text.IndexOfAny(CellControlCharacters) >= 0
         ? text.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ')
         : text;
 
-    private FormattedText Text(string text)
+    private FormattedText HeaderText(string text)
+    {
+        if (_headerTexts.TryGetValue(text, out var formatted))
+            return formatted;
+        if (_headerTexts.Count >= TextCacheSize)
+            _headerTexts.Clear();
+        formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, _headerTypeface,
+            FontSize, Foreground);
+        _headerTexts[text] = formatted;
+        return formatted;
+    }
+
+    private FormattedText PlainText(string text)
     {
         if (_texts.TryGetValue(text, out var formatted))
             return formatted;
         if (_texts.Count >= TextCacheSize)
             _texts.Clear();
-        formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, _typeface,
+        formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, _plainTypeface,
             FontSize, Foreground);
         _texts[text] = formatted;
+        return formatted;
+    }
+
+    private FormattedText NullFormattedText(string text)
+    {
+        if (_nullTexts.TryGetValue(text, out var formatted))
+            return formatted;
+        if (_nullTexts.Count >= TextCacheSize)
+            _nullTexts.Clear();
+        formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, _nullTypeface,
+            FontSize, NullForeground ?? Foreground);
+        _nullTexts[text] = formatted;
         return formatted;
     }
 
@@ -852,7 +975,7 @@ internal sealed class ResultGridSurface : Control
             return formatted;
         if (_linkTexts.Count >= TextCacheSize)
             _linkTexts.Clear();
-        formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, _typeface,
+        formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, _linkTypeface,
             FontSize, LinkForeground ?? Foreground);
         formatted.SetTextDecorations(TextDecorations.Underline);
         _linkTexts[text] = formatted;

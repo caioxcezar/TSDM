@@ -142,7 +142,7 @@ internal sealed class QueryDocumentView : Grid
             HorizontalAlignment = HorizontalAlignment.Stretch,
             IsVisible = false
         };
-        ResultsPane = new ResultsPane(language) { IsVisible = false };
+        ResultsPane = new ResultsPane(language, _settings) { IsVisible = false };
 
         Status = CreateStatusLabel("QueryStatus");
         ServerStatus = CreateStatusLabel("QueryStatusServer", 224);

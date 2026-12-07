@@ -1994,6 +1994,14 @@
     <value>Editor zoom</value>
     <comment>Accessible name of the editor zoom menu.</comment>
   </data>
+  <data name="ResultsGridMarginName" xml:space="preserve">
+    <value>Results grid margin bar</value>
+    <comment>Accessible name of the strip below the results grid (RS-001 §6).</comment>
+  </data>
+  <data name="ResultsGridZoom" xml:space="preserve">
+    <value>Results grid zoom</value>
+    <comment>Accessible name of the results grid zoom menu (RS-001 §6).</comment>
+  </data>
   <data name="EditorMarginIssuesUnavailable" xml:space="preserve">
     <value>Analysis unavailable</value>
     <comment>Query margin status when issue analysis is unavailable.</comment>

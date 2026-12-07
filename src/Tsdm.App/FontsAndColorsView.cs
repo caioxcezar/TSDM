@@ -605,7 +605,13 @@ internal sealed class FontsAndColorsView : UserControl
     {
         var custom = FontsAndColorsCatalog.GetCustomFontFamily(_settings, _selectedCategory);
         if (custom != null)
+        {
+            if (string.Equals(custom, FontsAndColorsCatalog.DefaultMonospaceFontFamily, StringComparison.OrdinalIgnoreCase) &&
+                Application.Current?.TryGetResource("EditorFont", ActualThemeVariant, out var editorFont) == true &&
+                editorFont is FontFamily embeddedMono)
+                return embeddedMono;
             return new FontFamily(custom);
+        }
 
         var resourceKey = string.Equals(_selectedCategory.DefaultFontFamily, FontsAndColorsCatalog.DefaultUiFontFamily, StringComparison.OrdinalIgnoreCase)
             ? "UiFont"
