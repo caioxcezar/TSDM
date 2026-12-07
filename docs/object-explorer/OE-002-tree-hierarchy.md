@@ -145,6 +145,19 @@ Stop invalidates outstanding loads for the affected node. Refresh supersedes the
    Procedures and Functions folders show one subfolder per schema that has objects; object text
    drops the schema prefix. Default off; default configurable in DLG-010 (Object Explorer ▸
    General), as documented in the 22.4 release notes.
+   - Schema subfolders show the bare schema name with the plain folder icon. They come after the
+     fixed folders of their parent (System Tables, FileTables, …), sorted A–Z by the §5 comparer.
+     Objects inside them keep the §5 order †.
+   - The grouped folders are Tables, Views, Synonyms, Stored Procedures, and the Table-valued,
+     Scalar-valued and Aggregate Functions subfolders of Functions. System and special subfolders
+     (System Tables, FileTables, External Tables, Graph Tables, System Views, System Stored
+     Procedures) keep their flat `<schema>.<name>` lists †.
+   - The toggle covers every connected server. Changing it reloads each loaded grouped folder:
+     expanded folders reload in place and collapsed ones reload on the next expand. The toggle is
+     session state. The DLG-010 option sets its value at startup, and saving the option resets
+     the toggle to match it †.
+   - A schema subfolder's context menu has only Refresh, which reloads the folder it belongs to †.
+   - The per-folder child cap (OE-001 §7) counts grouped objects, not schema subfolders.
 6. **Static folders.** System Data Types and System Functions are built from a list shipped with
    TSDM (grouped: Exact Numerics, Approximate Numerics, Date and Time, Character Strings, Unicode
    Character Strings, Binary Strings, Other Data Types, Spatial †), filtered by engine version.
