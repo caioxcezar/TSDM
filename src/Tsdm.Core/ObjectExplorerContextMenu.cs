@@ -221,6 +221,7 @@ public static class ObjectExplorerContextMenuBuilder
             // Tables and views folders and table child folders (OE-004 §6.4, §6.6, §6.11)
             ObjectExplorerFolderKind.Tables => BuildTablesFolderMenu(node),
             ObjectExplorerFolderKind.Views => BuildViewsFolderMenu(node),
+            ObjectExplorerFolderKind.Synonyms => BuildSynonymsFolderMenu(node),
             ObjectExplorerFolderKind.SystemTables
                 or ObjectExplorerFolderKind.SystemViews
                 or ObjectExplorerFolderKind.FileTables
@@ -247,8 +248,11 @@ public static class ObjectExplorerContextMenuBuilder
             ObjectExplorerFolderKind.AggregateFunction => BuildAggregateFunctionMenu(node),
             ObjectExplorerFolderKind.SystemFunctions => BuildRefreshOnlyMenu(),
             ObjectExplorerFolderKind.Parameters => BuildRefreshOnlyMenu(),
-            ObjectExplorerFolderKind.DatabaseTriggers
-                or ObjectExplorerFolderKind.Types
+            ObjectExplorerFolderKind.DatabaseTriggers => BuildDatabaseTriggersFolderMenu(),
+            ObjectExplorerFolderKind.UserDefinedDataTypes => BuildUserDefinedDataTypesFolderMenu(node),
+            ObjectExplorerFolderKind.UserDefinedTableTypes => BuildUserDefinedTableTypesFolderMenu(node),
+            ObjectExplorerFolderKind.Sequences => BuildSequencesFolderMenu(node),
+            ObjectExplorerFolderKind.Types
                 or ObjectExplorerFolderKind.SystemDataTypes => BuildRefreshOnlyMenu(),
 
             // Server and database security folders (OE-004 §6.10)
@@ -597,7 +601,55 @@ public static class ObjectExplorerContextMenuBuilder
     /// <summary>OE-004 §6.4 (C-VIEWS): New View..., ---, Filter ▸, ---, Refresh.</summary>
     private static List<ObjectExplorerContextMenuItem> BuildViewsFolderMenu(ObjectExplorerNode node) =>
     [
-        Item("ObjectExplorerNewView", "New View...", "NewView"),
+        Item("ObjectExplorerNewView", "New View...", ObjectExplorerNewObjectTemplates.NewViewCommandName),
+        ObjectExplorerContextMenuItem.Separator(),
+        BuildFilterSubmenu(node),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem()
+    ];
+
+    /// <summary>OE-004 §6.4: Synonyms folder — New Synonym..., ---, Filter ▸, ---, Refresh.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildSynonymsFolderMenu(ObjectExplorerNode node) =>
+    [
+        Item("ObjectExplorerNewSynonym", "New Synonym...", ObjectExplorerNewObjectTemplates.NewSynonymCommandName),
+        ObjectExplorerContextMenuItem.Separator(),
+        BuildFilterSubmenu(node),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem()
+    ];
+
+    /// <summary>OE-004 §6.4: Database Triggers folder — New Database Trigger..., ---, Refresh.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildDatabaseTriggersFolderMenu() =>
+    [
+        Item("ObjectExplorerNewDatabaseTrigger", "New Database Trigger...", ObjectExplorerNewObjectTemplates.NewDatabaseTriggerCommandName),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem()
+    ];
+
+    /// <summary>OE-004 §6.4: User-Defined Data Types folder — New User-Defined Data Type..., ---, Filter ▸, ---, Refresh.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildUserDefinedDataTypesFolderMenu(ObjectExplorerNode node) =>
+    [
+        Item("ObjectExplorerNewUserDefinedDataType", "New User-Defined Data Type...", ObjectExplorerNewObjectTemplates.NewUserDefinedDataTypeCommandName),
+        ObjectExplorerContextMenuItem.Separator(),
+        BuildFilterSubmenu(node),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem()
+    ];
+
+    /// <summary>OE-004 §6.4: User-Defined Table Types folder — New User-Defined Table Type..., ---, Filter ▸, ---, Refresh.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildUserDefinedTableTypesFolderMenu(ObjectExplorerNode node) =>
+    [
+        Item("ObjectExplorerNewUserDefinedTableType", "New User-Defined Table Type...", ObjectExplorerNewObjectTemplates.NewUserDefinedTableTypeCommandName),
+        ObjectExplorerContextMenuItem.Separator(),
+        BuildFilterSubmenu(node),
+        ObjectExplorerContextMenuItem.Separator(),
+        RefreshItem()
+    ];
+
+    /// <summary>OE-004 §6.4: Sequences folder — New Sequence..., ---, Filter ▸, ---, Refresh.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildSequencesFolderMenu(ObjectExplorerNode node) =>
+    [
+        Item("ObjectExplorerNewSequence", "New Sequence...", ObjectExplorerNewObjectTemplates.NewSequenceCommandName),
         ObjectExplorerContextMenuItem.Separator(),
         BuildFilterSubmenu(node),
         ObjectExplorerContextMenuItem.Separator(),
@@ -1113,6 +1165,24 @@ public static class ObjectExplorerContextMenuBuilder
             or ObjectExplorerNodeKind.DefaultConstraint => BuildKeyOrConstraintMenu(node),
         ObjectExplorerNodeKind.Trigger or ObjectExplorerNodeKind.DisabledTrigger
             when node.Parent?.FolderKind == ObjectExplorerFolderKind.Triggers => BuildTableTriggerMenu(node),
+        ObjectExplorerNodeKind.Trigger or ObjectExplorerNodeKind.DisabledTrigger
+            when node.Parent?.FolderKind == ObjectExplorerFolderKind.DatabaseTriggers => BuildDatabaseTriggerMenu(node),
+        ObjectExplorerNodeKind.Synonym => BuildSynonymMenu(node),
+        ObjectExplorerNodeKind.DataType => BuildUserDefinedTypeOrSequenceMenu(
+            node,
+            "ObjectExplorerNewUserDefinedDataType",
+            "New User-Defined Data Type...",
+            ObjectExplorerNewObjectTemplates.NewUserDefinedDataTypeCommandName),
+        ObjectExplorerNodeKind.TableType => BuildUserDefinedTypeOrSequenceMenu(
+            node,
+            "ObjectExplorerNewUserDefinedTableType",
+            "New User-Defined Table Type...",
+            ObjectExplorerNewObjectTemplates.NewUserDefinedTableTypeCommandName),
+        ObjectExplorerNodeKind.Sequence => BuildUserDefinedTypeOrSequenceMenu(
+            node,
+            "ObjectExplorerNewSequence",
+            "New Sequence...",
+            ObjectExplorerNewObjectTemplates.NewSequenceCommandName),
         ObjectExplorerNodeKind.Index
             or ObjectExplorerNodeKind.ClusteredIndex
             or ObjectExplorerNodeKind.ColumnStoreIndex
@@ -1222,6 +1292,69 @@ public static class ObjectExplorerContextMenuBuilder
         return items;
     }
 
+    /// <summary>OE-004 §6.6, §6.11: Database trigger — New Database Trigger..., Modify (bold), Script Trigger as ▸,
+    /// ---, Delete, ---, Refresh.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildDatabaseTriggerMenu(ObjectExplorerNode node)
+    {
+        var items = new List<ObjectExplorerContextMenuItem>
+        {
+            Item("ObjectExplorerNewDatabaseTrigger", "New Database Trigger...", ObjectExplorerNewObjectTemplates.NewDatabaseTriggerCommandName),
+            Item("ObjectExplorerModify", "Modify", "ModifyObject", isDefault: true)
+        };
+
+        if (ScriptAsMenuBuilder.BuildMenu(node) is { } scriptAsMenu)
+            items.Add(ObjectExplorerContextMenuItem.ScriptAs(scriptAsMenu));
+
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        items.Add(DeleteItem());
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        items.Add(RefreshItem());
+        return items;
+    }
+
+    /// <summary>OE-004 §6.11: Synonym — New Synonym..., Script Synonym as ▸, ---, Delete, ---, Refresh, Properties.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildSynonymMenu(ObjectExplorerNode node)
+    {
+        var items = new List<ObjectExplorerContextMenuItem>
+        {
+            Item("ObjectExplorerNewSynonym", "New Synonym...", ObjectExplorerNewObjectTemplates.NewSynonymCommandName)
+        };
+
+        if (ScriptAsMenuBuilder.BuildMenu(node) is { } scriptAsMenu)
+            items.Add(ObjectExplorerContextMenuItem.ScriptAs(scriptAsMenu));
+
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        items.Add(DeleteItem());
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        items.Add(RefreshItem());
+        items.Add(PropertiesItem());
+        return items;
+    }
+
+    /// <summary>OE-004 §6.11: User-defined type / table type / sequence — New …, Script … as ▸, View Dependencies,
+    /// ---, Delete, ---, Refresh.</summary>
+    private static List<ObjectExplorerContextMenuItem> BuildUserDefinedTypeOrSequenceMenu(
+        ObjectExplorerNode node,
+        string newItemName,
+        string newItemLabel,
+        string newCommandName)
+    {
+        var items = new List<ObjectExplorerContextMenuItem>
+        {
+            Item(newItemName, newItemLabel, newCommandName)
+        };
+
+        if (ScriptAsMenuBuilder.BuildMenu(node) is { } scriptAsMenu)
+            items.Add(ObjectExplorerContextMenuItem.ScriptAs(scriptAsMenu));
+
+        items.Add(ViewDependenciesItem());
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        items.Add(DeleteItem());
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        items.Add(RefreshItem());
+        return items;
+    }
+
     private static List<ObjectExplorerContextMenuItem> BuildGenericMenu(ObjectExplorerNode node)
     {
         var defaultAction = GetDefaultAction(node);
@@ -1325,205 +1458,5 @@ public static class ObjectExplorerContextMenuBuilder
             result.RemoveAt(result.Count - 1);
 
         return result;
-    }
-}
-
-/// <summary>Static CREATE templates for Object Explorer "New &lt;Type&gt;..." commands that open a
-/// connected query editor instead of a dedicated designer or dialog (OE-004 §6.4, §6.8–§6.10, §7.5; OE-006 §9).</summary>
-public static class ObjectExplorerNewObjectTemplates
-{
-    /// <summary>Builds the template for <paramref name="commandName"/> in the context of the selected
-    /// Object Explorer <paramref name="node"/>: its database and, for table-scoped objects (triggers,
-    /// indexes, statistics), the owning table or view.</summary>
-    public static string? TryBuildTemplate(string commandName, ObjectExplorerNode node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        string? databaseName = null;
-        for (var current = node; current != null && databaseName == null; current = current.Parent)
-        {
-            if (!string.IsNullOrWhiteSpace(current.DatabaseName))
-                databaseName = current.DatabaseName;
-        }
-
-        var owner = node.FolderKind is ObjectExplorerFolderKind.Table or ObjectExplorerFolderKind.View
-            ? node
-            : ObjectExplorerContextMenuBuilder.FindParentTableOrView(node);
-        var ownerName = owner == null
-            ? null
-            : !string.IsNullOrWhiteSpace(owner.ObjectName) ? owner.ObjectName : owner.BaseText;
-        return TryBuildTemplate(
-            commandName,
-            databaseName,
-            owner?.SchemaName,
-            ownerName,
-            owner?.FolderKind == ObjectExplorerFolderKind.View);
-    }
-
-    /// <summary>Builds a T-SQL CREATE template for <paramref name="commandName"/>, or returns null when
-    /// the command does not correspond to a template-backed object type. Table-scoped templates use
-    /// <paramref name="tableSchema"/>.<paramref name="tableName"/>, or a placeholder table when unknown.</summary>
-    public static string? TryBuildTemplate(
-        string commandName,
-        string? databaseName = null,
-        string? tableSchema = null,
-        string? tableName = null,
-        bool tableIsView = false)
-    {
-        var schema = ObjectExplorerCommands.EscapeBracketIdentifier(
-            string.IsNullOrWhiteSpace(tableSchema) ? "dbo" : tableSchema);
-        var table = ObjectExplorerCommands.EscapeBracketIdentifier(
-            string.IsNullOrWhiteSpace(tableName) ? "TableName" : tableName);
-        var target = $"{schema}.{table}";
-        var body = commandName switch
-        {
-            "NewView" => """
-                SET ANSI_NULLS ON
-                GO
-                SET QUOTED_IDENTIFIER ON
-                GO
-                CREATE VIEW [dbo].[ViewName]
-                AS
-                SELECT 1 AS [Column1];
-                GO
-                """,
-            "NewTrigger" => $"""
-                SET ANSI_NULLS ON
-                GO
-                SET QUOTED_IDENTIFIER ON
-                GO
-                CREATE TRIGGER {schema}.[TriggerName]
-                    ON {target}
-                    {(tableIsView ? "INSTEAD OF INSERT" : "AFTER INSERT, UPDATE, DELETE")}
-                AS
-                BEGIN
-                    SET NOCOUNT ON;
-                END
-                GO
-                """,
-            "NewStatistics" => $"""
-                CREATE STATISTICS [StatisticsName]
-                    ON {target} ([ColumnName]);
-                GO
-                """,
-            "NewClusteredIndex" => $"""
-                CREATE CLUSTERED INDEX [IndexName]
-                    ON {target} ([ColumnName] ASC);
-                GO
-                """,
-            "NewNonClusteredIndex" => $"""
-                CREATE NONCLUSTERED INDEX [IndexName]
-                    ON {target} ([ColumnName] ASC);
-                GO
-                """,
-            "NewClusteredColumnstoreIndex" => $"""
-                CREATE CLUSTERED COLUMNSTORE INDEX [IndexName]
-                    ON {target};
-                GO
-                """,
-            "NewNonClusteredColumnstoreIndex" => $"""
-                CREATE NONCLUSTERED COLUMNSTORE INDEX [IndexName]
-                    ON {target} ([ColumnName]);
-                GO
-                """,
-            "NewStoredProcedure" => """
-                SET ANSI_NULLS ON
-                GO
-                SET QUOTED_IDENTIFIER ON
-                GO
-                CREATE PROCEDURE [dbo].[ProcedureName]
-                    @Param1 int = 0
-                AS
-                BEGIN
-                    SET NOCOUNT ON;
-
-                    SELECT @Param1 AS [Result];
-                END
-                GO
-                """,
-            "NewInlineTableValuedFunction" => """
-                SET ANSI_NULLS ON
-                GO
-                SET QUOTED_IDENTIFIER ON
-                GO
-                CREATE FUNCTION [dbo].[InlineTableValuedFunctionName]
-                (
-                    @Param1 int
-                )
-                RETURNS TABLE
-                AS
-                RETURN
-                (
-                    SELECT @Param1 AS [Result]
-                );
-                GO
-                """,
-            "NewMultiStatementTableValuedFunction" => """
-                SET ANSI_NULLS ON
-                GO
-                SET QUOTED_IDENTIFIER ON
-                GO
-                CREATE FUNCTION [dbo].[MultiStatementTableValuedFunctionName]
-                (
-                    @Param1 int
-                )
-                RETURNS @Result TABLE
-                (
-                    [Id] int
-                )
-                AS
-                BEGIN
-                    INSERT INTO @Result ([Id])
-                    VALUES (@Param1);
-
-                    RETURN;
-                END
-                GO
-                """,
-            "NewScalarValuedFunction" => """
-                SET ANSI_NULLS ON
-                GO
-                SET QUOTED_IDENTIFIER ON
-                GO
-                CREATE FUNCTION [dbo].[ScalarValuedFunctionName]
-                (
-                    @Param1 int
-                )
-                RETURNS int
-                AS
-                BEGIN
-                    RETURN @Param1;
-                END
-                GO
-                """,
-            "NewServerRole" => """
-                CREATE SERVER ROLE [ServerRoleName];
-                GO
-                """,
-            "NewUser" => """
-                CREATE USER [UserName] FOR LOGIN [LoginName]
-                    WITH DEFAULT_SCHEMA = [dbo];
-                GO
-                """,
-            "NewDatabaseRole" => """
-                CREATE ROLE [DatabaseRoleName];
-                GO
-                """,
-            "NewSchema" => """
-                CREATE SCHEMA [SchemaName];
-                GO
-                """,
-            _ => null
-        };
-
-        if (body == null)
-            return null;
-
-        if (!string.IsNullOrWhiteSpace(databaseName) && commandName != "NewServerRole")
-        {
-            var escapedDb = ObjectExplorerCommands.EscapeBracketIdentifier(databaseName);
-            return $"USE {escapedDb}\nGO\n\n{body.Replace("\r\n", "\n", StringComparison.Ordinal)}\n";
-        }
-
-        return body.Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
     }
 }
