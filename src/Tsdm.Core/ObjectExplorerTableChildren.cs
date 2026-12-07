@@ -52,7 +52,7 @@ public static class ObjectExplorerTableChildren
     public static IEnumerable<ObjectExplorerNodeDescriptor> CreateNamedNodes(
         IEnumerable<(string Name, ObjectExplorerNodeKind Kind)> entries) =>
         entries.OrderBy(entry => entry.Name, ObjectExplorerTablesAndViews.DisplayNameComparer)
-            .Select(entry => new ObjectExplorerNodeDescriptor(entry.Name, entry.Name, entry.Kind));
+            .Select(entry => new ObjectExplorerNodeDescriptor(entry.Name, entry.Name, entry.Kind, ObjectName: entry.Name));
 
     public static IEnumerable<ObjectExplorerNodeDescriptor> CreateTriggers(
         IEnumerable<TriggerCatalogEntry> triggers,
