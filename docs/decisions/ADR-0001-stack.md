@@ -75,6 +75,18 @@ Keep that conversion until a Dock upgrade passes the reproduction and the shell
 regression test. [Standalone reproduction](../../spikes/f18/README.md) ·
 [Dock issue #1209](https://github.com/wieslawsoltes/Dock/issues/1209)
 
+## Key repeat after a modal dialog
+
+F-27 traced a loop on the native Wayland backend: a key whose key-down opens a modal dialog keeps
+repeating. Avalonia 12.1.6 repeats keys with its own timer, and a disabled window drops the key-up
+and keyboard-leave events that would stop it. The repeated key-down reaches the window while the
+dialog is open and after it closes. In the standalone reproduction, one F2 opened 81 dialogs in
+6 seconds. TSDM stops the owner's repeat when a window opens with an owner. The workaround uses
+Avalonia's internal `StopKeyRepeat` by reflection and is installed only with
+`TSDM_NATIVE_WAYLAND=1`. A UI test fails if an upgrade renames those members. Remove the
+workaround once an Avalonia upgrade passes the reproduction without it.
+[Standalone reproduction](../../spikes/f27/README.md) · Avalonia issue: pending
+
 ## IME verification
 
 F-20 verified the product query editor on Hyprland 0.57.2 with Avalonia 12.1.6, AvaloniaEdit
