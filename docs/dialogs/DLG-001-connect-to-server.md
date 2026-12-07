@@ -267,6 +267,10 @@ Connection-level `SET` options are applied by QE-008, not here.
   link button `Refresh` re-reads the cache. The server name must be the host name that matches
   the service principal name `MSSQLSvc/<fqdn>:<port>`; when the SPN lookup fails the error text
   says so. TSDM never runs `kinit` itself.
+- **Windows test builds** (not a supported platform). Method 1 is labeled `Windows Authentication`
+  and signs in through SSPI with the signed-in Windows account; there is no ticket check. The
+  read-only User name box shows the account (`DOMAIN\user`) and `Refresh` is hidden. A failed
+  sign-in shows SqlClient's message, plus the SPN hint when the SPN cannot be used. (C-18)
 - **Default method.** Because most Linux desktops are not domain-joined, the first-run default
   is SQL Server Authentication.
 - **Entra MFA.** TSDM opens the
