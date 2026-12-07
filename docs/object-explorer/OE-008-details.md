@@ -100,6 +100,8 @@ optional columns only when they are visible.
    node's children in OED. Selecting a leaf shows its parent folder with the leaf selected †.
 2. **Navigation.** Double-click (or Enter) on a folder or expandable object navigates into it
    and adds a history entry. On a leaf object it runs that object's default action (OE-004).
+   Back, Forward, Up and navigating into a row also select the shown folder in the Object
+   Explorer tree, expanding its ancestors, so the list keeps following the tree (TSDM behavior).
 3. **Sorting.** Click a header to sort ascending, again for descending; an arrow shows the
    direction. Folders always sort before objects. Sort choice persists per folder type and
    across restarts (documented).
