@@ -20,9 +20,6 @@ namespace Tsdm.App;
 /// <summary>Object Explorer tool window view: toolbar and single-selection server tree (OE-001).</summary>
 internal sealed class ObjectExplorerView : DockPanel
 {
-    internal static readonly FuncValueConverter<string?, IImage> IconConverter =
-        new(ObjectExplorerIconAssets.ImageForKey);
-
     internal static readonly AttachedProperty<bool> HasExpanderProperty =
         AvaloniaProperty.RegisterAttached<ObjectExplorerView, TreeViewItem, bool>("HasExpander");
 
@@ -67,12 +64,7 @@ internal sealed class ObjectExplorerView : DockPanel
         {
             Name = "ConnectDatabaseEngine",
             Command = commands["ConnectObjectExplorer"],
-            Icon = new Image
-            {
-                Width = 16,
-                Height = 16,
-                Source = ObjectExplorerIconAssets.ImageFor(ObjectExplorerNodeKind.Server)
-            }
+            Icon = new ObjectExplorerIconImage { IconKey = ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.Server) }
         };
         connectMenuItem.Bind(MenuItem.HeaderProperty, LocExtension.Bind(language, "ObjectExplorerDatabaseEngine"));
 
@@ -596,8 +588,8 @@ internal sealed class ObjectExplorerView : DockPanel
 
     private static Control CreateNodeVisual(ObjectExplorerNode? node)
     {
-        var icon = new Image { Name = "ObjectExplorerNodeIcon", Width = 16, Height = 16 };
-        icon.Bind(Image.SourceProperty, new Binding(nameof(ObjectExplorerNode.IconKey)) { Converter = IconConverter });
+        var icon = new ObjectExplorerIconImage { Name = "ObjectExplorerNodeIcon" };
+        icon.Bind(ObjectExplorerIconImage.IconKeyProperty, new Binding(nameof(ObjectExplorerNode.IconKey)));
 
         var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         label.Bind(TextBlock.TextProperty, new Binding(nameof(ObjectExplorerNode.Text)));

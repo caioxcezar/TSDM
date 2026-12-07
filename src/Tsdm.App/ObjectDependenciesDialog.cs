@@ -258,12 +258,7 @@ internal sealed class ObjectDependenciesDialog : Window
 
     private static Control BuildTreeRow(ObjectDependencyItem item)
     {
-        var icon = new Image
-        {
-            Width = 16,
-            Height = 16,
-            Source = ObjectExplorerIconAssets.ImageFor(item.NodeKind)
-        };
+        var icon = new ObjectExplorerIconImage { IconKey = ObjectExplorerIcons.KeyFor(item.NodeKind) };
         var text = new TextBlock
         {
             Text = item.DisplayName,
