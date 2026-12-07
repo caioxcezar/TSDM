@@ -1394,6 +1394,46 @@
     <value>Object Explorer Details</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="ObjectExplorerDetailsTabTitle" xml:space="preserve">
+    <value>Object Explorer Details</value>
+    <comment>Document tab title of Object Explorer Details (OE-008 §4).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsBack" xml:space="preserve">
+    <value>Back</value>
+    <comment>Text, tooltip and accessible name of the Back button in Object Explorer Details (OE-008 §5).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsForward" xml:space="preserve">
+    <value>Forward</value>
+    <comment>Text, tooltip and accessible name of the Forward button in Object Explorer Details (OE-008 §5).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsUp" xml:space="preserve">
+    <value>Up (Alt+Up Arrow)</value>
+    <comment>Tooltip and accessible name of the Up button in Object Explorer Details (OE-008 §5).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSynchronize" xml:space="preserve">
+    <value>Synchronize (Alt+Down Arrow)</value>
+    <comment>Tooltip and accessible name of the Synchronize button in Object Explorer Details (OE-008 §5).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsToolbar" xml:space="preserve">
+    <value>Object Explorer Details toolbar</value>
+    <comment>Accessible name of the Object Explorer Details toolbar.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPathName" xml:space="preserve">
+    <value>Object Explorer Details path</value>
+    <comment>Accessible name of the read-only path bar in Object Explorer Details (OE-008 §5).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPathLoading" xml:space="preserve">
+    <value>{0} - Loading items ...</value>
+    <comment>Path bar text while the current folder loads (W-OED). {0} is the folder path.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Header of the Name column in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsListName" xml:space="preserve">
+    <value>Object Explorer Details list</value>
+    <comment>Accessible name of the item list in Object Explorer Details.</comment>
+  </data>
   <data name="RegisteredServers" xml:space="preserve">
     <value>Registered Servers</value>
     <comment>Main menu label.</comment>

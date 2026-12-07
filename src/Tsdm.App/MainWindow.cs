@@ -211,6 +211,8 @@ public sealed class MainWindow : Window
         AvaloniaProperty.RegisterAttached<MainWindow, AvaloniaObject, CommandScope?>("CommandScope");
 
     // Take the snapshot at close so it reflects successful saves and holds no editor or live session.
+    internal const string ObjectExplorerDetailsDocumentId = "object-explorer-details";
+
     private static readonly AttachedProperty<Func<Func<Task<bool>>>?> CaptureTabReopenProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, Document, Func<Func<Task<bool>>>?>("CaptureTabReopen");
 
@@ -636,6 +638,7 @@ public sealed class MainWindow : Window
         if (documents != null)
         {
             Commands.Global.Register("Options", OpenOptions);
+            Commands.Global.Register("ObjectExplorerDetails", OpenObjectExplorerDetails);
             Commands.Global.Register("NewQuery", async () => await OpenNewQueryAsync());
             Commands.Global.Register(
                 ObjectExplorerContextMenuBuilder.NewQueryCommandName,
@@ -1207,6 +1210,31 @@ public sealed class MainWindow : Window
             tab.SetValue(CaptureTabReopenProperty, () => () => ReopenSynchronousTab(OpenOptions));
             factory.BindTitle(tab, "OptionsTabTitle");
             InsertNewDocument(tab);
+        }
+
+        // OE-008 §4, §8: F7 opens or activates the single Object Explorer Details tab and focuses its list.
+        void OpenObjectExplorerDetails()
+        {
+            if (GetTargetDocumentDock() == null)
+                return;
+
+            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc => doc.Id == ObjectExplorerDetailsDocumentId) is { } existing)
+            {
+                ActivateDocumentWindow(existing);
+                (existing.Content as ObjectExplorerDetailsView)?.FocusList();
+                return;
+            }
+
+            var view = new ObjectExplorerDetailsView(language, Commands, new ObjectExplorerDetailsModel(Explorer));
+            var tab = new Document
+            {
+                Id = ObjectExplorerDetailsDocumentId,
+                Content = view
+            };
+            tab.SetValue(CaptureTabReopenProperty, () => () => ReopenSynchronousTab(OpenObjectExplorerDetails));
+            factory.BindTitle(tab, "ObjectExplorerDetailsTabTitle");
+            InsertNewDocument(tab);
+            view.FocusList();
         }
 
         void OpenSettingsJson()
@@ -3060,6 +3088,8 @@ public sealed class MainWindow : Window
                 document.GetValue(TableDesignerDocument.StateProperty)?.Close();
                 if (document.Content is OptionsDocumentView optionsView)
                     optionsView.Close();
+                if (document.Content is ObjectExplorerDetailsView detailsView)
+                    detailsView.Close();
             }
             foreach (var root in Explorer.Roots.ToArray())
             {

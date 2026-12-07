@@ -1,0 +1,356 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Dock.Avalonia.Controls;
+using Dock.Model.Avalonia.Controls;
+using Dock.Model.Controls;
+using Tsdm.App;
+using Tsdm.Core;
+using Xunit;
+
+namespace Tsdm.UiTests;
+
+public class ObjectExplorerDetailsTests
+{
+    private const string ServerPath = "srv01 (SQL Server 16.0.4135 - sa)";
+
+    [AvaloniaFact]
+    public async Task OE008_1_F7OpensObjectExplorerDetailsTabWithChildrenOfSelectedNode()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var root = Connect(window);
+            var databases = Child(root, "Databases");
+            window.Explorer.SelectedNode = databases;
+            await WaitLoadedAsync(window, databases);
+
+            Press(window, Key.F7, RawInputModifiers.None, PhysicalKey.F7);
+
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            Assert.Equal("Object Explorer Details", FindTab(window, view).Title);
+            Assert.Equal(databases.Children.Select(child => child.Text), ListTexts(view));
+            Assert.Contains("Sales", ListTexts(view));
+            Assert.Equal(ServerPath + @"\Databases", view.PathBar.Text);
+            Assert.True(view.List.IsFocused || view.List.IsKeyboardFocusWithin);
+
+            // F7 again activates the existing tab instead of opening a second one.
+            Press(window, Key.F7, RawInputModifiers.None, PhysicalKey.F7);
+            Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE008_2_SelectingAnotherTreeNodeUpdatesListAndPathBar()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var root = Connect(window);
+            window.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            Assert.Equal(["Databases", "Security", "Server Objects", "Management"], ListTexts(view));
+            Assert.Equal(ServerPath, view.PathBar.Text);
+
+            var tables = await OpenTablesAsync(window, root);
+
+            Assert.Contains("dbo.Customer", ListTexts(view));
+            Assert.Contains("dbo.Orders", ListTexts(view));
+            Assert.Equal(ServerPath + @"\Databases\Sales\Tables", view.PathBar.Text);
+            Assert.Same(tables, view.Model.CurrentNode);
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                view.List.SelectedItem = view.Model.Items.Single(item => item.Text == "dbo.Orders");
+                view.Model.Synchronize();
+                Update(window);
+                Capture(window, captureDir, "O-40");
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE008_8_SynchronizeSelectsRowObjectInObjectExplorerTree()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var root = Connect(window);
+            window.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            var tables = await OpenTablesAsync(window, root);
+            var orders = view.Model.Items.Single(item => item.Text == "dbo.Orders");
+            Assert.False(view.SynchronizeButton.IsEnabled);
+
+            view.List.SelectedItem = orders;
+            Update(window);
+            Assert.True(view.SynchronizeButton.IsEnabled);
+            Click(window, view.SynchronizeButton);
+
+            Assert.Same(orders, window.Explorer.SelectedNode);
+            var tree = window.GetVisualDescendants().OfType<TreeView>().Single(t => t.Name == "ObjectExplorerTree");
+            Assert.Same(orders, tree.SelectedItem);
+            Assert.Same(tables, view.Model.CurrentNode);
+            Assert.Contains("dbo.Customer", ListTexts(view));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE008_9_BackForwardAndUpNavigateFolders()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var root = Connect(window);
+            window.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            var tables = await OpenTablesAsync(window, root);
+            var sales = tables.Parent!;
+            Assert.True(view.BackButton.IsEnabled);
+            Assert.False(view.ForwardButton.IsEnabled);
+
+            Click(window, view.BackButton);
+            Assert.Same(sales, view.Model.CurrentNode);
+            Assert.Equal(ServerPath + @"\Databases\Sales", view.PathBar.Text);
+            Assert.Same(sales, window.Explorer.SelectedNode);
+            Assert.True(view.ForwardButton.IsEnabled);
+
+            Click(window, view.ForwardButton);
+            Assert.Same(tables, view.Model.CurrentNode);
+            Assert.Equal(ServerPath + @"\Databases\Sales\Tables", view.PathBar.Text);
+
+            Click(window, view.UpButton);
+            Assert.Same(sales, view.Model.CurrentNode);
+            Assert.Same(tables, view.List.SelectedItem);
+
+            // Keyboard: Alt+Left goes back, Alt+Right forward, Alt+Up to the parent.
+            view.List.Focus();
+            Press(window, Key.Left, RawInputModifiers.Alt, PhysicalKey.ArrowLeft);
+            Assert.Same(tables, view.Model.CurrentNode);
+            Press(window, Key.Up, RawInputModifiers.Alt, PhysicalKey.ArrowUp);
+            Assert.Same(sales, view.Model.CurrentNode);
+            Press(window, Key.Up, RawInputModifiers.Alt, PhysicalKey.ArrowUp);
+            Assert.Same(sales.Parent, view.Model.CurrentNode);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE008_7_2_EnterOnFolderRowNavigatesIntoIt()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var root = Connect(window);
+            window.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            var databases = Child(root, "Databases");
+
+            view.List.SelectedItem = databases;
+            view.List.Focus();
+            Press(window, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter);
+            await WaitLoadedAsync(window, databases);
+
+            Assert.Same(databases, view.Model.CurrentNode);
+            Assert.Contains("Sales", ListTexts(view));
+            Assert.Same(databases, window.Explorer.SelectedNode);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void OE008_12_CtrlWClosesActiveDetailsTabWhenListHasFocus()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            Connect(window);
+            Press(window, Key.F7, RawInputModifiers.None, PhysicalKey.F7);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            view.List.Focus();
+            Update(window);
+            Assert.True(view.List.IsFocused);
+
+            Press(window, Key.W, RawInputModifiers.Control, PhysicalKey.W);
+
+            Assert.Empty(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            var (factory, layout) = GetDock(window);
+            Assert.DoesNotContain(factory.GetOpenDocuments(layout), doc => doc.Id == MainWindow.ObjectExplorerDetailsDocumentId);
+
+            // A closed tab no longer follows the tree.
+            window.Explorer.SelectedNode = window.Explorer.Roots[0].Children[1];
+            Assert.Null(view.Model.CurrentNode);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static ObjectExplorerNode Connect(MainWindow window)
+    {
+        var (root, _) = window.Explorer.ConnectServer(new CatalogConnection(new ServerFacts("srv01", "16.0.4135", "sa")));
+        Update(window);
+        return root;
+    }
+
+    private static async Task<ObjectExplorerNode> OpenTablesAsync(MainWindow window, ObjectExplorerNode root)
+    {
+        var databases = Child(root, "Databases");
+        window.Explorer.SelectedNode = databases;
+        await WaitLoadedAsync(window, databases);
+        var sales = Child(databases, "Sales");
+        window.Explorer.SelectedNode = sales;
+        await WaitLoadedAsync(window, sales);
+        var tables = Child(sales, "Tables");
+        window.Explorer.SelectedNode = tables;
+        await WaitLoadedAsync(window, tables);
+        return tables;
+    }
+
+    private static ObjectExplorerNode Child(ObjectExplorerNode parent, string text) =>
+        parent.Children.Single(child => child.Text == text);
+
+    private static string[] ListTexts(ObjectExplorerDetailsView view) =>
+        view.List.Items.OfType<ObjectExplorerNode>().Select(node => node.Text).ToArray();
+
+    private static async Task WaitLoadedAsync(MainWindow window, ObjectExplorerNode node)
+    {
+        for (var i = 0; i < 400 && (node.IsLoading || (node.HasLazyChildren && !node.HasCompletedLoad)); i++)
+        {
+            Update(window);
+            await Task.Delay(5);
+        }
+        Update(window);
+        Assert.False(node.IsLoading);
+    }
+
+    private static void Click(MainWindow window, Button button)
+    {
+        Assert.True(button.IsEnabled);
+        button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Update(window);
+    }
+
+    private static void Press(MainWindow window, Key key, RawInputModifiers modifiers, PhysicalKey physical)
+    {
+        window.KeyPress(key, modifiers, physical, null);
+        window.KeyRelease(key, modifiers, physical, null);
+        Update(window);
+    }
+
+    private static void Update(MainWindow window)
+    {
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static (ShellDockFactory Factory, IRootDock Layout) GetDock(MainWindow window)
+    {
+        var host = window.GetVisualDescendants().OfType<DockControl>().First();
+        return ((ShellDockFactory)host.Factory!, (IRootDock)host.Layout!);
+    }
+
+    private static Document FindTab(MainWindow window, ObjectExplorerDetailsView view)
+    {
+        var (factory, layout) = GetDock(window);
+        return Assert.IsType<Document>(Assert.Single(factory.GetOpenDocuments(layout), doc => doc.Content == view));
+    }
+
+    private static void Capture(MainWindow window, string captureDir, string prefix)
+    {
+        Directory.CreateDirectory(captureDir);
+        window.Width = 1100;
+        window.Height = 640;
+        foreach (var (variant, suffix) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+        {
+            window.RequestedThemeVariant = variant;
+            Update(window);
+            Update(window);
+            using var bitmap = new RenderTargetBitmap(new PixelSize(1100, 640), new Vector(96, 96));
+            bitmap.Render(window);
+            bitmap.Save(Path.Combine(captureDir, $"{prefix}-{suffix}.png"), new PngBitmapEncoderOptions());
+        }
+    }
+
+    private sealed class CatalogConnection(ServerFacts facts) : IObjectExplorerConnection
+    {
+        private static readonly DatabaseCatalogEntry[] Databases =
+        [
+            new("master", 1, "ONLINE", false, "MULTI_USER"),
+            new("Sales", 5, "ONLINE", false, "MULTI_USER")
+        ];
+
+        private static readonly TableCatalogEntry[] Tables =
+        [
+            new("dbo", "Customer", 100, IsMsShipped: false, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false),
+            new("dbo", "Orders", 101, IsMsShipped: false, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false)
+        ];
+
+        public ConnectionProfile Profile { get; } = new(facts.Server, facts.Login);
+        public ServerFacts Facts { get; } = facts;
+
+        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Facts);
+
+        public Task LoadChildrenAsync(
+            ObjectExplorerNode node,
+            Action<ObjectExplorerNodeDescriptor> onChild,
+            CancellationToken cancellationToken = default)
+        {
+            var db = node.DatabaseName ?? string.Empty;
+            IReadOnlyList<ObjectExplorerNodeDescriptor> children = node.FolderKind switch
+            {
+                ObjectExplorerFolderKind.Databases => ObjectExplorerDatabases.CreateDatabasesFolderChildren(Databases),
+                ObjectExplorerFolderKind.Database when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabases.CreateDatabaseChildFolders(db),
+                ObjectExplorerFolderKind.Tables when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerTablesAndViews.CreateTablesFolderChildren(db, Tables),
+                _ => []
+            };
+
+            foreach (var child in children)
+                onChild(child);
+
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}
