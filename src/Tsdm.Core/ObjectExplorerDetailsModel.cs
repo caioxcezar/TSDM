@@ -18,7 +18,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     public const int MaxHistoryEntries = 64;
 
     private readonly ObjectExplorerModel _explorer;
-    private readonly List<ObjectExplorerNode> _history = [];
+    private readonly List<HistoryEntry> _history = [];
     private int _historyIndex = -1;
     private ObjectExplorerNode? _currentNode;
     private ObjectExplorerNode? _selectedItem;
@@ -104,7 +104,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     public bool Open(ObjectExplorerNode item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (!Items.Contains(item) || !item.ShowExpander)
+        if (!Items.Contains(item) || !IsContainer(item))
             return false;
         Navigate(item, select: null, addHistory: true, moveTree: true);
         return true;
@@ -157,6 +157,11 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
             return;
         if (_currentNode != null && !_explorer.Contains(_currentNode))
             FollowTree();
+        else
+        {
+            OnPropertyChanged(nameof(CanGoBack));
+            OnPropertyChanged(nameof(CanGoForward));
+        }
     }
 
     /// <summary>Shows the tree's selected node; a leaf shows its parent with the leaf selected (OE-008 §7.1).</summary>
@@ -170,7 +175,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
             return;
         }
 
-        if (!node.ShowExpander && node.Parent is { } parent)
+        if (!IsContainer(node) && node.Parent is { } parent)
             Navigate(parent, node, addHistory: true, moveTree: false);
         else
             Navigate(node, select: null, addHistory: true, moveTree: false);
@@ -178,14 +183,21 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
 
     private void Navigate(ObjectExplorerNode? folder, ObjectExplorerNode? select, bool addHistory, bool moveTree)
     {
-        if (addHistory && folder != null && !ReferenceEquals(folder, CurrentHistoryEntry))
+        if (addHistory && folder != null)
         {
-            if (_historyIndex < _history.Count - 1)
-                _history.RemoveRange(_historyIndex + 1, _history.Count - _historyIndex - 1);
-            _history.Add(folder);
-            if (_history.Count > MaxHistoryEntries)
-                _history.RemoveAt(0);
-            _historyIndex = _history.Count - 1;
+            if (CurrentHistoryEntry is { } current && HasSameKeyPath(folder, current.KeyPath))
+            {
+                _history[_historyIndex] = current with { Node = folder };
+            }
+            else
+            {
+                if (_historyIndex < _history.Count - 1)
+                    _history.RemoveRange(_historyIndex + 1, _history.Count - _historyIndex - 1);
+                _history.Add(new HistoryEntry(folder, CaptureKeyPath(folder)));
+                if (_history.Count > MaxHistoryEntries)
+                    _history.RemoveAt(0);
+                _historyIndex = _history.Count - 1;
+            }
         }
 
         if (!ReferenceEquals(folder, _currentNode))
@@ -213,14 +225,14 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(CanRefresh));
     }
 
-    private ObjectExplorerNode? CurrentHistoryEntry =>
+    private HistoryEntry? CurrentHistoryEntry =>
         _historyIndex >= 0 && _historyIndex < _history.Count ? _history[_historyIndex] : null;
 
     private int FindReachable(int direction)
     {
         for (var i = _historyIndex + direction; i >= 0 && i < _history.Count; i += direction)
         {
-            if (_explorer.Contains(_history[i]))
+            if (ResolveHistoryNode(i) is { } resolved && !ReferenceEquals(resolved, _currentNode))
                 return i;
         }
         return -1;
@@ -228,12 +240,88 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
 
     private bool GoToHistory(int index)
     {
-        if (index < 0)
+        if (index < 0 || ResolveHistoryNode(index) is not { } target)
             return false;
         _historyIndex = index;
-        Navigate(_history[index], select: null, addHistory: false, moveTree: true);
+        Navigate(target, select: null, addHistory: false, moveTree: true);
         return true;
     }
+
+    private ObjectExplorerNode? ResolveHistoryNode(int index)
+    {
+        var entry = _history[index];
+        if (_explorer.Contains(entry.Node))
+            return entry.Node;
+
+        var resolved = ResolveKeyPath(entry.KeyPath);
+        if (resolved != null)
+            _history[index] = entry with { Node = resolved };
+        return resolved;
+    }
+
+    private ObjectExplorerNode? ResolveKeyPath(IReadOnlyList<string> keyPath)
+    {
+        if (keyPath.Count == 0)
+            return null;
+
+        ObjectExplorerNode? current = null;
+        foreach (var root in _explorer.Roots)
+        {
+            if (string.Equals(root.NodeKey, keyPath[0], StringComparison.Ordinal))
+            {
+                current = root;
+                break;
+            }
+        }
+
+        if (current == null)
+            return null;
+
+        for (var i = 1; i < keyPath.Count; i++)
+        {
+            ObjectExplorerNode? next = null;
+            foreach (var child in current.Children)
+            {
+                if (string.Equals(child.NodeKey, keyPath[i], StringComparison.Ordinal))
+                {
+                    next = child;
+                    break;
+                }
+            }
+
+            if (next == null)
+                return null;
+            current = next;
+        }
+
+        return current;
+    }
+
+    private static bool IsContainer(ObjectExplorerNode node) =>
+        node.Kind == ObjectExplorerNodeKind.Folder || node.HasLazyChildren || node.Children.Count > 0;
+
+    private static IReadOnlyList<string> CaptureKeyPath(ObjectExplorerNode node)
+    {
+        var path = new List<string>();
+        for (var current = node; current != null; current = current.Parent)
+            path.Add(current.NodeKey);
+        path.Reverse();
+        return path;
+    }
+
+    private static bool HasSameKeyPath(ObjectExplorerNode node, IReadOnlyList<string> keyPath)
+    {
+        var index = keyPath.Count - 1;
+        for (var current = node; current != null; current = current.Parent)
+        {
+            if (index < 0 || !string.Equals(current.NodeKey, keyPath[index], StringComparison.Ordinal))
+                return false;
+            index--;
+        }
+        return index == -1;
+    }
+
+    private sealed record HistoryEntry(ObjectExplorerNode Node, IReadOnlyList<string> KeyPath);
 
     private void SelectInTree(ObjectExplorerNode node)
     {

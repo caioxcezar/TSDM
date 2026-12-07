@@ -221,6 +221,91 @@ public class ObjectExplorerDetailsModelTests
     }
 
     [Fact]
+    public async Task OE008_7_1_LoadedEmptyFolderShowsFolderNotParentWhenSelectedOrOpened()
+    {
+        var (explorer, root) = Connect();
+        var databases = Child(root, "Databases");
+        await explorer.ExpandNodeAsync(databases);
+        var sales = Child(databases, "Sales");
+        await explorer.ExpandNodeAsync(sales);
+        var tables = Child(sales, "Tables");
+        await explorer.ExpandNodeAsync(tables);
+        var orders = Child(tables, "dbo.Orders");
+        await explorer.ExpandNodeAsync(orders);
+        var triggers = Child(orders, "Triggers");
+        await explorer.ExpandNodeAsync(triggers);
+
+        Assert.True(triggers.HasCompletedLoad);
+        Assert.Empty(triggers.Children);
+        Assert.False(triggers.ShowExpander);
+
+        // Opening Details while the loaded empty folder is already selected in the tree.
+        explorer.SelectedNode = triggers;
+        using var details = new ObjectExplorerDetailsModel(explorer);
+        Assert.Same(triggers, details.CurrentNode);
+        Assert.Equal(@"srv01 (SQL Server 16.0.4135 - sa)\Databases\Sales\Tables\dbo.Orders\Triggers", details.PathText);
+        Assert.Empty(details.Items);
+
+        // Selecting the loaded empty folder while Details is open on its parent table.
+        explorer.SelectedNode = orders;
+        Assert.Same(orders, details.CurrentNode);
+        explorer.SelectedNode = triggers;
+        Assert.Same(triggers, details.CurrentNode);
+        Assert.Equal(@"srv01 (SQL Server 16.0.4135 - sa)\Databases\Sales\Tables\dbo.Orders\Triggers", details.PathText);
+        Assert.Empty(details.Items);
+
+        // Activating the loaded empty folder row from its parent table's Details list.
+        explorer.SelectedNode = orders;
+        Assert.Same(orders, details.CurrentNode);
+        Assert.True(details.Open(triggers));
+        Assert.Same(triggers, details.CurrentNode);
+        Assert.Same(triggers, explorer.SelectedNode);
+        Assert.Equal(@"srv01 (SQL Server 16.0.4135 - sa)\Databases\Sales\Tables\dbo.Orders\Triggers", details.PathText);
+        Assert.Empty(details.Items);
+    }
+
+    [Fact]
+    public async Task OE008_9_RefreshPreservesForwardHistoryForSurvivingObjectByIdentity()
+    {
+        var connection = new CatalogConnection(new ServerFacts("srv01", "16.0.4135", "sa"));
+        var explorer = new ObjectExplorerModel();
+        var (root, _) = explorer.ConnectServer(connection);
+        using var details = new ObjectExplorerDetailsModel(explorer);
+
+        var tables = await OpenTablesAsync(explorer, root);
+        var originalOrders = details.Items.Single(item => item.Text == "dbo.Orders");
+        Assert.True(details.Open(originalOrders));
+        await WaitLoadedAsync(originalOrders);
+        Assert.Same(originalOrders, details.CurrentNode);
+
+        Assert.True(details.GoBack());
+        Assert.Same(tables, details.CurrentNode);
+        Assert.True(details.CanGoForward);
+
+        await details.RefreshAsync();
+
+        var reloadedOrders = details.Items.Single(item => item.Text == "dbo.Orders");
+        Assert.NotSame(originalOrders, reloadedOrders);
+        Assert.True(details.CanGoForward);
+
+        Assert.True(details.GoForward());
+        await WaitLoadedAsync(reloadedOrders);
+        Assert.Same(reloadedOrders, details.CurrentNode);
+        Assert.Same(reloadedOrders, explorer.SelectedNode);
+        Assert.Contains(details.Items, item => item.Text == "Columns");
+        Assert.False(details.CanGoForward);
+
+        // If the object is removed before refresh, Forward becomes disabled.
+        Assert.True(details.GoBack());
+        Assert.True(details.CanGoForward);
+        connection.RemoveTable("dbo", "Orders");
+        await details.RefreshAsync();
+
+        Assert.False(details.CanGoForward);
+        Assert.False(details.GoForward());
+    }
+
+    [Fact]
     public void OE008_DisconnectClearsListAndHistorySkipsRemovedFolders()
     {
         var (explorer, root) = Connect();
@@ -287,7 +372,7 @@ public class ObjectExplorerDetailsModelTests
             new("Sales", 5, "ONLINE", false, "MULTI_USER")
         ];
 
-        private static readonly TableCatalogEntry[] Tables =
+        private readonly List<TableCatalogEntry> _tables =
         [
             new("dbo", "Customer", 100, IsMsShipped: false, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false),
             new("dbo", "Orders", 101, IsMsShipped: false, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false)
@@ -295,6 +380,11 @@ public class ObjectExplorerDetailsModelTests
 
         public void RemoveDatabase(string name) =>
             _databases.RemoveAll(db => string.Equals(db.Name, name, StringComparison.OrdinalIgnoreCase));
+
+        public void RemoveTable(string schema, string name) =>
+            _tables.RemoveAll(t =>
+                string.Equals(t.SchemaName, schema, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
 
         public ConnectionProfile Profile { get; } = new(facts.Server, facts.Login);
         public ServerFacts Facts { get; } = facts;
@@ -314,11 +404,14 @@ public class ObjectExplorerDetailsModelTests
                 ObjectExplorerFolderKind.Database when !string.IsNullOrEmpty(db) =>
                     ObjectExplorerDatabases.CreateDatabaseChildFolders(db),
                 ObjectExplorerFolderKind.Tables when !string.IsNullOrEmpty(db) =>
-                    ObjectExplorerTablesAndViews.CreateTablesFolderChildren(db, Tables),
+                    ObjectExplorerTablesAndViews.CreateTablesFolderChildren(db, _tables),
                 ObjectExplorerFolderKind.Table =>
                 [
                     new ObjectExplorerNodeDescriptor("Folder:Columns", "Columns", ObjectExplorerNodeKind.Folder,
                         ObjectExplorerFolderKind.Columns, HasLazyChildren: true, DatabaseName: db,
+                        SchemaName: node.SchemaName, ObjectName: node.ObjectName, ObjectId: node.ObjectId),
+                    new ObjectExplorerNodeDescriptor("Folder:Triggers", "Triggers", ObjectExplorerNodeKind.Folder,
+                        ObjectExplorerFolderKind.Triggers, HasLazyChildren: true, DatabaseName: db,
                         SchemaName: node.SchemaName, ObjectName: node.ObjectName, ObjectId: node.ObjectId)
                 ],
                 ObjectExplorerFolderKind.DatabaseSecurity when !string.IsNullOrEmpty(db) =>
