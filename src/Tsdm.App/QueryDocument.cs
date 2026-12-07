@@ -859,8 +859,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
         finally
         {
-            _preparing = false;
-            _refreshCommands();
+            EndConnectionPreparation();
         }
     }
 
@@ -886,9 +885,19 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         {
             if (!IsClosed && Session == null)
                 view.SetStatus("QueryDisconnectedStatus");
-            _preparing = false;
-            _refreshCommands();
+            EndConnectionPreparation();
         }
+    }
+
+    /// <summary>Ends a Connect, Change Connection or reconnect: the editor is idle again, so commands
+    /// and the Available Databases selector re-evaluate their state. <see cref="AttachSessionAsync"/>
+    /// raised <see cref="ConnectionChanged"/> while the editor was still preparing, which left the
+    /// selector disabled (QE-005 §5, §7).</summary>
+    private void EndConnectionPreparation()
+    {
+        _preparing = false;
+        _refreshCommands();
+        ConnectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Reopens a session with the lost connection's stored parameters and restores its
@@ -955,8 +964,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         {
             if (!IsClosed && Session == null)
                 view.SetStatus("QueryDisconnectedStatus");
-            _preparing = false;
-            _refreshCommands();
+            EndConnectionPreparation();
         }
     }
 
