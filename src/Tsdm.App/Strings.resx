@@ -5626,9 +5626,37 @@
     <value>Take Offline</value>
     <comment>Object Explorer Database -&gt; Tasks menu item that takes a database offline (OE-004, C-DATABASE-TASKS).</comment>
   </data>
+  <data name="ObjectExplorerTakeOfflineConfirmTitle" xml:space="preserve">
+    <value>Take Database Offline</value>
+    <comment>Title of the confirmation dialog shown before taking a database offline (OE-004 §6.3.1).</comment>
+  </data>
+  <data name="ObjectExplorerTakeOfflineConfirmMessage" xml:space="preserve">
+    <value>Are you sure you want to take database '{0}' offline?</value>
+    <comment>Confirmation message shown before taking a database offline. {0} is the database name (OE-004 §6.3.1).</comment>
+  </data>
+  <data name="ObjectExplorerTakeOfflineDropConnections" xml:space="preserve">
+    <value>Drop all active connections</value>
+    <comment>Check box label in the Take Offline confirmation dialog that appends WITH ROLLBACK IMMEDIATE (OE-004 §6.3.1).</comment>
+  </data>
+  <data name="ObjectExplorerTakeOfflineErrorTitle" xml:space="preserve">
+    <value>Take Offline</value>
+    <comment>Title of the error dialog shown when taking a database offline fails (OE-004 §6.3.1).</comment>
+  </data>
+  <data name="ObjectExplorerTakeOfflineErrorHeading" xml:space="preserve">
+    <value>Unable to take database '{0}' offline.</value>
+    <comment>Heading in the error dialog shown when taking a database offline fails. {0} is the database name (OE-004 §6.3.1).</comment>
+  </data>
   <data name="ObjectExplorerBringOnline" xml:space="preserve">
     <value>Bring Online</value>
     <comment>Object Explorer Database -&gt; Tasks menu item that brings an offline database online (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerBringOnlineErrorTitle" xml:space="preserve">
+    <value>Bring Online</value>
+    <comment>Title of the error dialog shown when bringing a database online fails (OE-004 §6.3.1).</comment>
+  </data>
+  <data name="ObjectExplorerBringOnlineErrorHeading" xml:space="preserve">
+    <value>Unable to bring database '{0}' online.</value>
+    <comment>Heading in the error dialog shown when bringing a database online fails. {0} is the database name (OE-004 §6.3.1).</comment>
   </data>
   <data name="ObjectExplorerShrink" xml:space="preserve">
     <value>Shrink</value>

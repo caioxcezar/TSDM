@@ -1817,6 +1817,50 @@ public sealed class ObjectExplorerSession : IServerSession
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task TakeDatabaseOfflineAsync(
+        string databaseName,
+        bool dropActiveConnections,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var statement = ObjectExplorerDatabaseAvailability.BuildTakeOfflineStatement(
+            databaseName,
+            dropActiveConnections);
+
+        // Release idle pooled metadata connections that earlier tree expansions may have left in
+        // the target database so SET OFFLINE neither blocks on our own pool nor poisons it after
+        // WITH ROLLBACK IMMEDIATE.
+        await ClearPooledConnectionsAsync(cancellationToken).ConfigureAwait(false);
+
+        await using var connection = await _openQuery(cancellationToken).ConfigureAwait(false);
+        if (!string.Equals(connection.Database, "master", StringComparison.OrdinalIgnoreCase))
+            await connection.ChangeDatabaseAsync("master", cancellationToken).ConfigureAwait(false);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = statement;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task BringDatabaseOnlineAsync(
+        string databaseName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var statement = ObjectExplorerDatabaseAvailability.BuildBringOnlineStatement(databaseName);
+
+        await using var connection = await _openQuery(cancellationToken).ConfigureAwait(false);
+        if (!string.Equals(connection.Database, "master", StringComparison.OrdinalIgnoreCase))
+            await connection.ChangeDatabaseAsync("master", cancellationToken).ConfigureAwait(false);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = statement;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<TaskDialogSession<IDeleteObjectSession>> OpenDeleteObjectSessionAsync(
         CancellationToken cancellationToken = default)
     {

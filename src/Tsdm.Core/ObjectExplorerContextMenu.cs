@@ -141,6 +141,15 @@ public static class ObjectExplorerContextMenuBuilder
             node.Kind == ObjectExplorerNodeKind.OfflineDatabase;
     }
 
+    /// <summary>Returns true when <paramref name="node"/> represents a database snapshot.</summary>
+    public static bool IsDatabaseSnapshot(ObjectExplorerNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return node.FolderKind == ObjectExplorerFolderKind.Database &&
+            (node.Kind == ObjectExplorerNodeKind.DatabaseSnapshot ||
+             node.Parent?.FolderKind == ObjectExplorerFolderKind.DatabaseSnapshots);
+    }
+
     /// <summary>Returns the OE-004 §5 default (bold) action for <paramref name="node"/>, or null when
     /// the node has no bold default item (for example servers, folders, databases, tables, views,
     /// stored procedures, functions, default constraints, and parameters).</summary>
@@ -429,6 +438,7 @@ public static class ObjectExplorerContextMenuBuilder
         }
 
         var isOffline = IsOfflineDatabase(node);
+        var isSnapshot = IsDatabaseSnapshot(node);
         var restoreSubmenu = ObjectExplorerContextMenuItem.Submenu(
             "ObjectExplorerRestore",
             "ObjectExplorerRestore",
@@ -446,8 +456,8 @@ public static class ObjectExplorerContextMenuBuilder
             "Tasks",
             NormalizeSeparators(
             [
-                ObjectExplorerContextMenuItem.Action("ObjectExplorerTakeOffline", "ObjectExplorerTakeOffline", "Take Offline", "TakeDatabaseOffline", isEnabled: !isOffline),
-                ObjectExplorerContextMenuItem.Action("ObjectExplorerBringOnline", "ObjectExplorerBringOnline", "Bring Online", "BringDatabaseOnline", isEnabled: isOffline),
+                ObjectExplorerContextMenuItem.Action("ObjectExplorerTakeOffline", "ObjectExplorerTakeOffline", "Take Offline", "TakeDatabaseOffline", isEnabled: !isSnapshot && !isOffline),
+                ObjectExplorerContextMenuItem.Action("ObjectExplorerBringOnline", "ObjectExplorerBringOnline", "Bring Online", "BringDatabaseOnline", isEnabled: !isSnapshot && isOffline),
                 ObjectExplorerContextMenuItem.Separator(),
                 shrinkSubmenu,
                 ObjectExplorerContextMenuItem.Separator(),
