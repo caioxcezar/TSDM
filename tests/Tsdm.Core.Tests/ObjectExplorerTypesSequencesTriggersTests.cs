@@ -286,23 +286,20 @@ public class ObjectExplorerTypesSequencesTriggersTests
     }
 
     [Fact]
-    public async Task OE004_6_11_ObjectFoldersOfferFilterAndRefresh()
+    public async Task OE004_6_11_ObjectFoldersOfferNewFilterAndRefresh()
     {
         var (model, programmability) = await ExpandProgrammabilityAsync(new CatalogConnection(Sql2022));
         var types = Folder(programmability, ObjectExplorerFolderKind.Types);
         await model.ExpandNodeAsync(types);
 
-        Assert.Equal(["Refresh"],
+        Assert.Equal(["New Database Trigger...", "---", "Refresh"],
             ObjectExplorerContextMenuBuilder.Build(Folder(programmability, ObjectExplorerFolderKind.DatabaseTriggers)).Select(item => item.DefaultLabel));
-        foreach (var folder in new[]
-                 {
-                     Folder(programmability, ObjectExplorerFolderKind.Sequences),
-                     Folder(types, ObjectExplorerFolderKind.UserDefinedDataTypes),
-                     Folder(types, ObjectExplorerFolderKind.UserDefinedTableTypes)
-                 })
-        {
-            Assert.Equal(["Filter", "---", "Refresh"], ObjectExplorerContextMenuBuilder.Build(folder).Select(item => item.DefaultLabel));
-        }
+        Assert.Equal(["New Sequence...", "---", "Filter", "---", "Refresh"],
+            ObjectExplorerContextMenuBuilder.Build(Folder(programmability, ObjectExplorerFolderKind.Sequences)).Select(item => item.DefaultLabel));
+        Assert.Equal(["New User-Defined Data Type...", "---", "Filter", "---", "Refresh"],
+            ObjectExplorerContextMenuBuilder.Build(Folder(types, ObjectExplorerFolderKind.UserDefinedDataTypes)).Select(item => item.DefaultLabel));
+        Assert.Equal(["New User-Defined Table Type...", "---", "Filter", "---", "Refresh"],
+            ObjectExplorerContextMenuBuilder.Build(Folder(types, ObjectExplorerFolderKind.UserDefinedTableTypes)).Select(item => item.DefaultLabel));
     }
 
     [Theory]

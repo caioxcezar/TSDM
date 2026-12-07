@@ -52,8 +52,7 @@ public sealed record ScriptingSettings
     public bool MatchSourceVersion => true;
 
     /// <summary>The batch separator written between batches when <see cref="DelimitStatements"/>
-    /// is on. Query Execution ▸ Batch separator (QE-008) supplies it; until that setting exists
-    /// TSDM uses <see cref="BatchSplitter.DefaultSeparator"/>.</summary>
+    /// is on, sourced from Query Execution ▸ Batch separator (QE-008, default <c>GO</c>).</summary>
     public string BatchSeparator { get; init; } = BatchSplitter.DefaultSeparator;
 
     /// <summary>The settings.json key prefix for every option above.</summary>
@@ -117,6 +116,11 @@ public sealed record ScriptingSettings
         var preferences = Default;
         for (int i = 0; i < Options.Length; i++)
             preferences = Options[i].With(preferences, settings.Get(Settings[i]));
+
+        var batchSeparator = settings.Get(SettingsStore.QueryExecutionBatchSeparator);
+        if (!string.IsNullOrWhiteSpace(batchSeparator))
+            preferences = preferences with { BatchSeparator = batchSeparator.Trim() };
+
         return preferences;
     }
 
