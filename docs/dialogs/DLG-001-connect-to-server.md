@@ -274,7 +274,8 @@ Connection-level `SET` options are applied by QE-008, not here.
   back to device-code sign-in when no browser can be opened. The dialog shows the sign-in URL
   and code while waiting. Cancel stops the attempt and restores the form. With a user name, TSDM tries silent
   sign-in when exactly one cached account matches. Leaving the user name empty opens the account
-  picker. Tokens are cached in the keyring when available, with a process-local cache otherwise.
+  picker. Tokens are cached in the keyring when available (on Windows test builds, in a
+  DPAPI-encrypted file), with a process-local cache otherwise.
   Help ▸ Clear Entra ID Token Cache deletes them. TSDM uses the F-14 public client by default.
   To use another tenant, set both `TSDM_ENTRA_CLIENT_ID` and `TSDM_ENTRA_TENANT`.
   Register `http://127.0.0.1/callback` as a desktop redirect, enable public-client flows for device code,
@@ -289,6 +290,9 @@ Connection-level `SET` options are applied by QE-008, not here.
 - **Remember password.** Uses the Secret Service API (libsecret). If no keyring service is
   running, the check box is disabled with tooltip "No keyring service available"; passwords are
   never written to disk in plain text.
+  Windows test builds (not a supported platform) keep the password in the Windows Credential
+  Manager instead, as a generic credential named
+  `TSDM/ConnectionPassword/<authentication>/<server>/<login>` with each part URI-escaped. (C-17)
 - **Protocols.** Only TCP. A server name starting with `np:` or `lpc:` is rejected with
   "Named pipes and shared memory are not available on this platform."
 - **Certificates.** Validation uses the system trust store (`/etc/ssl/certs`).

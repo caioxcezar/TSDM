@@ -234,7 +234,8 @@ public sealed class EntraSignIn
 
     private static async Task<MsalCacheHelper?> OpenCacheAsync()
     {
-        if (!OperatingSystem.IsLinux())
+        // Linux keeps the cache in the keyring; on Windows the helper encrypts the file with DPAPI.
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
             return null;
 
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TSDM");
