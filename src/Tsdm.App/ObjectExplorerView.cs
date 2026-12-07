@@ -1,3 +1,5 @@
+using System.Data.Common;
+using System.Windows.Input;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -7,12 +9,15 @@ using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Tsdm.Core;
+using Tsdm.Data;
 using DockSide = Avalonia.Controls.Dock;
 
 namespace Tsdm.App;
@@ -43,8 +48,32 @@ internal sealed class ObjectExplorerView : DockPanel
     private Point? _dragStart;
     private PointerPressedEventArgs? _dragPressedArgs;
     private ObjectExplorerNode? _dragCandidate;
+    private readonly DispatcherTimer _slowClickTimer;
+    private ObjectExplorerNode? _slowClickCandidate;
+    private DateTimeOffset _lastSelectionTime;
+    private ObjectExplorerNode? _editingNode;
+    private ObjectExplorerRenameTarget? _editingTarget;
+    private ObjectExplorerRenameTrigger _editingTrigger;
+    private TextBox? _renameBox;
+    private Panel? _renameNodePanel;
+    private Control? _renameHost;
+    private TextBlock? _renameLabel;
+    private bool _renameFinishing;
+    private bool _isCommittingRename;
 
     internal Func<PointerEventArgs, IDataTransfer, DragDropEffects, Task<DragDropEffects>>? DragDropLauncher { get; set; }
+
+    internal TimeSpan SlowClickDelay { get; set; } = TimeSpan.FromMilliseconds(500);
+
+    internal TimeSpan SlowClickMinSelectionAge { get; set; } = TimeSpan.FromMilliseconds(400);
+
+    internal Func<DateTimeOffset> Clock { get; set; } = static () => DateTimeOffset.UtcNow;
+
+    internal bool IsRenaming => _editingNode != null;
+
+    internal TextBox? ActiveRenameBox => _renameBox;
+
+    internal bool IsCommittingRename => _isCommittingRename;
 
     internal MenuFlyout NodeContextMenu => _nodeContextMenu;
 
@@ -59,6 +88,9 @@ internal sealed class ObjectExplorerView : DockPanel
         _model = model;
         _settings = settings;
         Name = "ObjectExplorerView";
+        _slowClickTimer = new DispatcherTimer { Interval = SlowClickDelay };
+        _slowClickTimer.Tick += OnSlowClickTimerTick;
+        DetachedFromVisualTree += (_, _) => CancelSlowClick();
 
         var connectMenuItem = new MenuItem
         {
@@ -188,6 +220,8 @@ internal sealed class ObjectExplorerView : DockPanel
 
         Tree.SelectionChanged += (_, _) =>
         {
+            CancelSlowClick();
+            _lastSelectionTime = Clock();
             if (_syncingSelection)
                 return;
             _syncingSelection = true;
@@ -203,6 +237,10 @@ internal sealed class ObjectExplorerView : DockPanel
 
         Tree.DoubleTapped += (_, args) =>
         {
+            CancelSlowClick();
+            if (IsRenaming || IsInsideRenameHost(args.Source as Visual))
+                return;
+
             if (args.Source is Visual source &&
                 source.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext is ObjectExplorerNode node)
             {
@@ -218,20 +256,32 @@ internal sealed class ObjectExplorerView : DockPanel
                 source.FindAncestorOfType<TreeViewItem>(includeSelf: true) is not { DataContext: ObjectExplorerNode node } item)
                 return;
 
+            CancelSlowClick();
+            if (IsRenaming)
+                CancelRename(restoreFocus: false);
+
             _model.SelectedNode = node;
             SyncTreeSelection();
             Tree.Focus();
             ShowContextMenuForNode(node, item);
             args.Handled = true;
-        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        }, RoutingStrategies.Tunnel);
 
-        Tree.AddHandler(PointerPressedEvent, OnTreePointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        Tree.AddHandler(PointerMovedEvent, OnTreePointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        Tree.AddHandler(PointerReleasedEvent, (_, _) => ClearDragCandidate(), Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        Tree.AddHandler(PointerCaptureLostEvent, (_, _) => ClearDragCandidate(), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerPressedEvent, OnTreePointerPressed, RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerMovedEvent, OnTreePointerMoved, RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerReleasedEvent, OnTreePointerReleased, RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerCaptureLostEvent, (_, _) =>
+        {
+            ClearDragCandidate();
+            CancelSlowClick();
+        }, RoutingStrategies.Tunnel);
 
         Tree.KeyDown += (_, args) =>
         {
+            CancelSlowClick();
+            if (IsRenaming || IsInsideRenameHost(args.Source as Visual))
+                return;
+
             if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.None)
             {
                 ExecuteDefaultAction();
@@ -262,7 +312,9 @@ internal sealed class ObjectExplorerView : DockPanel
         scope.Register("TreeScrollUp", () => ScrollTreeVertical(-1));
         scope.Register("TreeScrollDown", () => ScrollTreeVertical(1));
         scope.Register("DefaultAction", ExecuteDefaultAction, () => _model.SelectedNode != null);
-        scope.Register("Rename", () => { }, () => _model.SelectedNode != null);
+        scope.Register("Rename",
+            () => BeginRenameSelected(ObjectExplorerRenameTrigger.Keyboard),
+            () => CanRenameNode(_model.SelectedNode));
         scope.Register("Delete",
             () => _commands["DeleteObject"].Execute(null),
             () => _commands["DeleteObject"].CanExecute(null));
@@ -273,6 +325,8 @@ internal sealed class ObjectExplorerView : DockPanel
         {
             if (args.PropertyName == nameof(ObjectExplorerModel.SelectedNode))
             {
+                CancelSlowClick();
+                _lastSelectionTime = Clock();
                 SyncTreeSelection();
                 UpdateFilterState();
             }
@@ -388,6 +442,16 @@ internal sealed class ObjectExplorerView : DockPanel
             else if (!definition.IsEnabled)
             {
                 menuItem.IsEnabled = false;
+            }
+            else if (definition.CommandName == "Rename")
+            {
+                menuItem.Command = new NodeActionCommand(
+                    () =>
+                    {
+                        _nodeContextMenu.Hide();
+                        BeginRename(targetNode, ObjectExplorerRenameTrigger.ContextMenu);
+                    },
+                    CanRenameNode(targetNode));
             }
             else if (definition.CommandName != null)
             {
@@ -591,11 +655,16 @@ internal sealed class ObjectExplorerView : DockPanel
         var icon = new ObjectExplorerIconImage { Name = "ObjectExplorerNodeIcon" };
         icon.Bind(ObjectExplorerIconImage.IconKeyProperty, new Binding(nameof(ObjectExplorerNode.IconKey)));
 
-        var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        var label = new TextBlock
+        {
+            Name = "ObjectExplorerNodeLabel",
+            VerticalAlignment = VerticalAlignment.Center
+        };
         label.Bind(TextBlock.TextProperty, new Binding(nameof(ObjectExplorerNode.Text)));
 
         return new StackPanel
         {
+            Name = "ObjectExplorerNodePanel",
             Orientation = Orientation.Horizontal,
             Spacing = 5,
             VerticalAlignment = VerticalAlignment.Center,
@@ -704,20 +773,320 @@ internal sealed class ObjectExplorerView : DockPanel
         return new Canvas { Width = 16, Height = 16, Children = { triangle, mark } };
     }
 
+    internal bool CanRenameNode(ObjectExplorerNode? node) =>
+        !_isCommittingRename &&
+        node != null &&
+        node.ServerRoot.Connection != null &&
+        ObjectExplorerRenameModel.CanRename(node);
+
+    internal bool BeginRenameSelected(ObjectExplorerRenameTrigger trigger = ObjectExplorerRenameTrigger.Keyboard) =>
+        BeginRename(_model.SelectedNode, trigger);
+
+    internal bool BeginRename(ObjectExplorerNode? node, ObjectExplorerRenameTrigger trigger)
+    {
+        CancelSlowClick();
+        if (!CanRenameNode(node) || node == null || ObjectExplorerRenameModel.TryFromNode(node) is not { } target)
+            return false;
+
+        if (_editingNode != null)
+        {
+            if (ReferenceEquals(_editingNode, node))
+            {
+                _renameBox?.Focus();
+                return true;
+            }
+            CancelRename(restoreFocus: false);
+        }
+
+        _model.SelectedNode = node;
+        SyncTreeSelection();
+
+        var item = FindTreeViewItem(node);
+        if (item == null)
+            return false;
+
+        var panel = item.GetVisualDescendants()
+            .OfType<StackPanel>()
+            .FirstOrDefault(p => p.Name == "ObjectExplorerNodePanel" &&
+                ReferenceEquals(p.FindAncestorOfType<TreeViewItem>(), item));
+        var label = panel?.Children.OfType<TextBlock>()
+            .FirstOrDefault(tb => tb.Name == "ObjectExplorerNodeLabel");
+        if (panel == null || label == null)
+            return false;
+
+        var box = new TextBox
+        {
+            Name = "ObjectExplorerRenameBox",
+            Text = target.CurrentName,
+            MinWidth = 100,
+            MinHeight = 20,
+            Padding = new Thickness(3, 1),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        box.SetValue(MainWindow.IsShortcutCaptureProperty, true);
+        box.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "ObjectExplorerRenameInput"));
+
+        var host = new StackPanel
+        {
+            Name = "ObjectExplorerRenameHost",
+            Orientation = Orientation.Horizontal,
+            Spacing = 0,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        if (target.GetNonEditablePrefix(node) is { Length: > 0 } prefix)
+        {
+            host.Children.Add(new TextBlock
+            {
+                Name = "ObjectExplorerRenamePrefix",
+                Text = prefix,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+        }
+
+        host.Children.Add(box);
+
+        if (target.GetNonEditableSuffix(node) is { Length: > 0 } suffix)
+        {
+            host.Children.Add(new TextBlock
+            {
+                Name = "ObjectExplorerRenameSuffix",
+                Text = suffix,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+        }
+
+        _editingNode = node;
+        _editingTarget = target;
+        _editingTrigger = trigger;
+        _renameBox = box;
+        _renameNodePanel = panel;
+        _renameHost = host;
+        _renameLabel = label;
+
+        var hadFocus = false;
+        box.GotFocus += (_, _) => hadFocus = true;
+        box.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                _ = FinishRenameAsync(commit: true);
+            }
+            else if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                CancelRename(restoreFocus: true);
+            }
+        }, RoutingStrategies.Tunnel);
+        box.LostFocus += (_, _) =>
+        {
+            if (hadFocus && ReferenceEquals(_renameBox, box))
+                _ = FinishRenameAsync(commit: true);
+        };
+        box.DetachedFromVisualTree += (_, _) =>
+        {
+            if (ReferenceEquals(_renameBox, box) && !_renameFinishing)
+                CancelRename(restoreFocus: false);
+        };
+
+        label.IsVisible = false;
+        panel.Children.Add(host);
+
+        if (box.IsAttachedToVisualTree())
+        {
+            box.Focus();
+            box.SelectAll();
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(_renameBox, box))
+            {
+                box.Focus();
+                box.SelectAll();
+            }
+        }, DispatcherPriority.Input);
+
+        return true;
+    }
+
+    internal void CancelRename(bool restoreFocus = true)
+    {
+        if (_editingNode == null || _renameFinishing)
+            return;
+
+        _renameFinishing = true;
+        try
+        {
+            TeardownRenameVisual();
+        }
+        finally
+        {
+            _renameFinishing = false;
+        }
+
+        if (restoreFocus)
+            Tree.Focus();
+    }
+
+    internal async Task FinishRenameAsync(bool commit)
+    {
+        if (_editingNode is not { } node ||
+            _editingTarget is not { } target ||
+            _renameBox is not { } box ||
+            _renameFinishing)
+        {
+            return;
+        }
+
+        _renameFinishing = true;
+        var proposedName = box.Text ?? string.Empty;
+        var trigger = _editingTrigger;
+        try
+        {
+            TeardownRenameVisual();
+        }
+        finally
+        {
+            _renameFinishing = false;
+        }
+
+        if (!commit || !ObjectExplorerRenameModel.IsEffectiveRename(target, proposedName))
+        {
+            Tree.Focus();
+            return;
+        }
+
+        var promptConfirm = _settings?.Get(SettingsStore.ObjectExplorerPromptRenameSchemaObjects)
+            ?? SettingsStore.ObjectExplorerPromptRenameSchemaObjects.DefaultValue;
+        var owner = TopLevel.GetTopLevel(this) as Window;
+        if (ObjectExplorerRenameModel.ShouldPromptForConfirmation(promptConfirm, trigger) && owner != null)
+        {
+            var confirmDialog = new RenameConfirmDialog(
+                _language,
+                target.CurrentDisplayName,
+                target.FormatDisplayName(proposedName))
+            {
+                RequestedThemeVariant = owner.RequestedThemeVariant
+            };
+            var confirmed = await confirmDialog.ShowDialog<bool>(owner);
+            if (!confirmed)
+            {
+                Tree.Focus();
+                return;
+            }
+        }
+
+        _isCommittingRename = true;
+        try
+        {
+            await _model.RenameNodeAsync(node, proposedName);
+        }
+        catch (Exception error) when (error is DbException or InvalidOperationException or NotSupportedException)
+        {
+            if (owner != null)
+            {
+                await new ErrorDialog(
+                    _language["ObjectExplorerRenameErrorTitle"],
+                    _language.Format("ObjectExplorerRenameErrorHeading", target.CurrentDisplayName),
+                    OperationErrors.Capture(error)).ShowDialog(owner);
+            }
+        }
+        finally
+        {
+            _isCommittingRename = false;
+            Tree.Focus();
+        }
+    }
+
+    private void TeardownRenameVisual()
+    {
+        if (_renameNodePanel != null && _renameHost != null)
+            _renameNodePanel.Children.Remove(_renameHost);
+        if (_renameLabel != null)
+            _renameLabel.IsVisible = true;
+        _editingNode = null;
+        _editingTarget = null;
+        _renameBox = null;
+        _renameNodePanel = null;
+        _renameHost = null;
+        _renameLabel = null;
+    }
+
+    private TreeViewItem? FindTreeViewItem(ObjectExplorerNode node) =>
+        Tree.GetVisualDescendants()
+            .OfType<TreeViewItem>()
+            .FirstOrDefault(item => ReferenceEquals(item.DataContext, node));
+
+    private bool IsInsideRenameHost(Visual? source) =>
+        source != null && _renameHost != null &&
+        source.GetSelfAndVisualAncestors().Any(ancestor => ReferenceEquals(ancestor, _renameHost));
+
+    private void OnSlowClickTimerTick(object? sender, EventArgs e)
+    {
+        _slowClickTimer.Stop();
+        if (IsRenaming || _isCommittingRename)
+            return;
+        if (_model.SelectedNode is { } node && CanRenameNode(node))
+            BeginRename(node, ObjectExplorerRenameTrigger.SlowDoubleClick);
+    }
+
+    private void CancelSlowClick()
+    {
+        _slowClickTimer.Stop();
+        _slowClickCandidate = null;
+    }
+
     private void OnTreePointerPressed(object? sender, PointerPressedEventArgs e)
     {
         ClearDragCandidate();
+        CancelSlowClick();
+        if (IsRenaming || IsInsideRenameHost(e.Source as Visual))
+            return;
         if (e.ClickCount != 1 || !e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed)
             return;
         if (e.Source is not Visual source || source.FindAncestorOfType<ToggleButton>(includeSelf: true) != null)
             return;
-        if (source.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext is not ObjectExplorerNode node ||
-            !ObjectExplorerCommands.CanDragNode(node))
+        if (source.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext is not ObjectExplorerNode node)
+            return;
+
+        if (ReferenceEquals(node, _model.SelectedNode) &&
+            CanRenameNode(node) &&
+            Clock() - _lastSelectionTime >= SlowClickMinSelectionAge)
+        {
+            _slowClickCandidate = node;
+        }
+
+        if (!ObjectExplorerCommands.CanDragNode(node))
             return;
 
         _dragStart = e.GetPosition(Tree);
         _dragPressedArgs = e;
         _dragCandidate = node;
+    }
+
+    private void OnTreePointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        ClearDragCandidate();
+        if (_slowClickCandidate is not { } candidate)
+            return;
+
+        _slowClickCandidate = null;
+        if (e.InitialPressMouseButton != MouseButton.Left ||
+            IsRenaming ||
+            !ReferenceEquals(candidate, _model.SelectedNode) ||
+            !CanRenameNode(candidate))
+        {
+            return;
+        }
+
+        if (e.Source is Visual source &&
+            ReferenceEquals(source.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext, candidate))
+        {
+            _slowClickTimer.Interval = SlowClickDelay;
+            _slowClickTimer.Start();
+        }
     }
 
     private async void OnTreePointerMoved(object? sender, PointerEventArgs e)
@@ -735,6 +1104,7 @@ internal sealed class ObjectExplorerView : DockPanel
             return;
 
         ClearDragCandidate();
+        CancelSlowClick();
         var data = ObjectExplorerDragDrop.CreateDataTransfer(node, _settings, out var deferredToken);
         if (data == null)
             return;
@@ -757,5 +1127,18 @@ internal sealed class ObjectExplorerView : DockPanel
         _dragStart = null;
         _dragPressedArgs = null;
         _dragCandidate = null;
+    }
+
+    private sealed class NodeActionCommand(Action execute, bool canExecute) : ICommand
+    {
+        public event EventHandler? CanExecuteChanged { add { } remove { } }
+
+        public bool CanExecute(object? parameter) => canExecute;
+
+        public void Execute(object? parameter)
+        {
+            if (canExecute)
+                execute();
+        }
     }
 }
