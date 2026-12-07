@@ -84,6 +84,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | S-34 | Window menu pane commands: Next Pane, Previous Pane, Show Results Pane, Restore Closed Tab | SH-002, SH-006 | 1 | should | S-05, Q-17 | S |
 | S-35 | Named window layouts: Save, Apply, Manage Window Layouts | SH-002, SH-006 | 1 | could | S-18 | M |
 | S-36 | Additional color themes from the Theme menu | SH-001 | 1 | should | F-24, S-28 | M |
+| S-37 | Windows: Open Containing Folder reveals the file in Explorer | SH-006, SH-003 | 1 | could | S-17 | S |
 
 ## Epic 2: Connection
 
