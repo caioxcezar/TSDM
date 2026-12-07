@@ -297,6 +297,7 @@
 | F-25 | [#308](https://github.com/caioxcezar/TSDM/issues/308) | Localization foundation: resx string resources, runtime UI-language switching, culture-aware formatting and RTL | M1 · App connects |
 | F-26 | [#336](https://github.com/caioxcezar/TSDM/issues/336) | Run the editor latency check in an isolated CI step | M3 · Phase 1 must |
 | F-27 | [#504](https://github.com/caioxcezar/TSDM/issues/504) | Stop native-Wayland key repeat when a modal dialog opens and report upstream with a minimal repro | M3 · Phase 1 must |
+| F-28 | [#513](https://github.com/caioxcezar/TSDM/issues/513) | Windows: start without a console window while keeping --help and startup errors in a terminal | M4 · Phase 1 should/could |
 | S-36 | [#305](https://github.com/caioxcezar/TSDM/issues/305) | Additional color themes from the Theme menu | M4 · Phase 1 should/could |
 | Q-44 | [#328](https://github.com/caioxcezar/TSDM/issues/328) | Render IME preedit inline at the caret once AvaloniaEdit supports it, then rerun the two-backend composition check | M4 · Phase 1 should/could |
 | C-16 | [#335](https://github.com/caioxcezar/TSDM/issues/335) | Explain a Strict (TDS 8.0) refusal by the server in the connection error | M4 · Phase 1 should/could |
