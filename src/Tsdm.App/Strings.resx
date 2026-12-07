@@ -2502,6 +2502,10 @@
     <value>Refresh (F5)</value>
     <comment>Tooltip and accessible name of the Refresh button in Object Explorer (OE-001).</comment>
   </data>
+  <data name="ObjectExplorerGroupBySchema" xml:space="preserve">
+    <value>Group by schema</value>
+    <comment>Tooltip and accessible name of the Group by schema toggle in the Object Explorer toolbar (OE-001 control 7).</comment>
+  </data>
   <data name="ObjectExplorerServerNode" xml:space="preserve">
     <value>{0} (SQL Server {1} - {2})</value>
     <comment>Object Explorer server root node text (OE-001). Arguments: typed server name, product version, login. Preserve SQL Server.</comment>

@@ -306,6 +306,9 @@ public sealed class MainWindow : Window
         Commands.Global.Register("FilterObjectExplorer", OpenFilterSettingsDialog, () => Explorer.CanFilter);
         Commands.Global.Register("RemoveObjectExplorerFilter", RemoveExplorerFilter, () => Explorer.CanRemoveFilter);
         Commands.Global.Register("RefreshObjectExplorer", RefreshExplorerNode, () => Explorer.CanRefresh);
+        Commands.Global.Register("GroupObjectExplorerBySchema",
+            () => Explorer.GroupBySchema = !Explorer.GroupBySchema,
+            () => Explorer.CanGroupBySchema);
         Commands.Global.Register("NewDatabase", OpenNewDatabaseDialog, CanOpenNewDatabase);
         Commands.Global.Register("NewLogin", () => OpenLoginDialog(null), CanOpenNewLogin);
         Commands.Global.Register("GenerateScripts", OpenGenerateScriptsWizard, CanGenerateScripts);
@@ -478,6 +481,9 @@ public sealed class MainWindow : Window
                 Classes.Set("hideUnpinnedTabPinButton", !optionsSettings.Get(SettingsStore.ShowPinButtonOnUnpinnedTabs));
             if (key is null || key == SettingsStore.ObjectExplorerHideSystemObjects.Key)
                 Explorer.HideSystemObjects = optionsSettings.Get(SettingsStore.ObjectExplorerHideSystemObjects);
+            // OE-002 §7.5: the option is the default for the toolbar toggle; saving it resets the toggle.
+            if (key is null || key == SettingsStore.ObjectExplorerGroupBySchema.Key)
+                Explorer.GroupBySchema = optionsSettings.Get(SettingsStore.ObjectExplorerGroupBySchema);
             if ((key == SettingsStore.Theme.Key || key == SettingsStore.SystemLightTheme.Key || key == SettingsStore.SystemDarkTheme.Key ||
                 (key is null && !string.IsNullOrEmpty(optionsSettings.Get(SettingsStore.Theme)))) &&
                 (app == null || !ReferenceEquals(optionsSettings, app.Settings)))
