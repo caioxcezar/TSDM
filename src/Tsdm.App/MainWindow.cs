@@ -474,6 +474,8 @@ public sealed class MainWindow : Window
                 Classes.Set("hideTabCloseButton", !optionsSettings.Get(SettingsStore.ShowCloseButtonOnTabs));
             if (key is null || key == SettingsStore.ShowPinButtonOnUnpinnedTabs.Key)
                 Classes.Set("hideUnpinnedTabPinButton", !optionsSettings.Get(SettingsStore.ShowPinButtonOnUnpinnedTabs));
+            if (key is null || key == SettingsStore.ObjectExplorerHideSystemObjects.Key)
+                Explorer.HideSystemObjects = optionsSettings.Get(SettingsStore.ObjectExplorerHideSystemObjects);
             if ((key == SettingsStore.Theme.Key || key == SettingsStore.SystemLightTheme.Key || key == SettingsStore.SystemDarkTheme.Key ||
                 (key is null && !string.IsNullOrEmpty(optionsSettings.Get(SettingsStore.Theme)))) &&
                 (app == null || !ReferenceEquals(optionsSettings, app.Settings)))

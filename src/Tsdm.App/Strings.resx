@@ -4163,7 +4163,7 @@
     <comment>Options setting under Object Explorer &gt; General (DLG-010).</comment>
   </data>
   <data name="OptionsSettingOeHideSystemObjectsDescription" xml:space="preserve">
-    <value>Hides system databases, system tables, and system views on the next Object Explorer connection.</value>
+    <value>Hides system databases, system tables, system views, and system stored procedures on the next Object Explorer connection or server root refresh.</value>
     <comment>Description for Hide system objects in Object Explorer (DLG-010).</comment>
   </data>
   <data name="OptionsSettingOeDragPrependSchema" xml:space="preserve">

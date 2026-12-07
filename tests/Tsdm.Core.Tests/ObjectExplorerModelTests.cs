@@ -571,6 +571,166 @@ public class ObjectExplorerModelTests
         Assert.False(model.HasUnsupportedEngineVersion);
     }
 
+    [Fact]
+    public async Task OE001_12_HideSystemObjects_OmitsSystemFoldersOnNewlyConnectedServer()
+    {
+        var model = new ObjectExplorerModel { HideSystemObjects = true };
+        var connection = new SystemObjectsCatalogConnection(new ServerFacts("srv01", "16.0.4135.4", "sa"));
+        var (root, added) = model.ConnectServer(connection);
+
+        Assert.True(added);
+        Assert.True(root.HideSystemObjects);
+
+        var databases = root.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+        await model.ExpandNodeAsync(databases);
+        Assert.DoesNotContain(databases.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+        Assert.Contains(databases.Children, child => child.FolderKind == ObjectExplorerFolderKind.DatabaseSnapshots);
+        var sales = Assert.Single(databases.Children, child => child.DatabaseName == "Sales");
+
+        await model.ExpandNodeAsync(sales);
+        var tables = sales.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+        await model.ExpandNodeAsync(tables);
+        Assert.DoesNotContain(tables.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemTables);
+        Assert.Contains(tables.Children, child => child.FolderKind == ObjectExplorerFolderKind.FileTables);
+        Assert.Contains(tables.Children, child => child.Text == "dbo.Orders");
+
+        var views = sales.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Views);
+        await model.ExpandNodeAsync(views);
+        Assert.DoesNotContain(views.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemViews);
+        Assert.Contains(views.Children, child => child.Text == "dbo.ActiveOrders");
+
+        var programmability = sales.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Programmability);
+        await model.ExpandNodeAsync(programmability);
+        var storedProcs = programmability.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.StoredProcedures);
+        await model.ExpandNodeAsync(storedProcs);
+        Assert.DoesNotContain(storedProcs.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemStoredProcedures);
+        Assert.Contains(storedProcs.Children, child => child.Text == "dbo.GetOrders");
+
+        var functions = programmability.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Functions);
+        await model.ExpandNodeAsync(functions);
+        Assert.Contains(functions.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemFunctions);
+    }
+
+    [Fact]
+    public async Task OE001_12_HideSystemObjects_ExistingServerKeepsSettingUntilRootRefresh()
+    {
+        var model = new ObjectExplorerModel();
+        var conn1 = new SystemObjectsCatalogConnection(new ServerFacts("srv01", "16.0.4135.4", "sa"));
+        var (root1, _) = model.ConnectServer(conn1);
+        Assert.False(root1.HideSystemObjects);
+
+        var databases1 = root1.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+        await model.ExpandNodeAsync(databases1);
+        Assert.Contains(databases1.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+
+        var sales1 = Assert.Single(databases1.Children, child => child.DatabaseName == "Sales");
+        await model.ExpandNodeAsync(sales1);
+        var tables1 = sales1.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+        await model.ExpandNodeAsync(tables1);
+        Assert.Contains(tables1.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemTables);
+
+        // Toggle setting: new connections hide system objects, existing root keeps them until root refresh.
+        model.HideSystemObjects = true;
+
+        var conn2 = new SystemObjectsCatalogConnection(new ServerFacts("srv02", "16.0.4135.4", "sa"));
+        var (root2, _) = model.ConnectServer(conn2);
+        Assert.True(root2.HideSystemObjects);
+        var databases2 = root2.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+        await model.ExpandNodeAsync(databases2);
+        Assert.DoesNotContain(databases2.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+
+        Assert.False(root1.HideSystemObjects);
+        Assert.Contains(databases1.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+
+        // Refreshing srv01 root applies the updated setting without collapsing expanded user branches.
+        await model.RefreshNodeAsync(root1);
+        Assert.True(root1.HideSystemObjects);
+        Assert.True(databases1.IsExpanded);
+        Assert.DoesNotContain(databases1.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+        var refreshedSales = Assert.Single(databases1.Children, child => child.DatabaseName == "Sales");
+        Assert.True(refreshedSales.IsExpanded);
+        var refreshedTables = refreshedSales.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+        Assert.True(refreshedTables.IsExpanded);
+        Assert.DoesNotContain(refreshedTables.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemTables);
+        Assert.Contains(refreshedTables.Children, child => child.Text == "dbo.Orders");
+
+        // Turning the setting back off and refreshing root restores system folders.
+        model.HideSystemObjects = false;
+        await model.RefreshNodeAsync(root1);
+        Assert.False(root1.HideSystemObjects);
+        Assert.Contains(databases1.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+        var restoredSales = Assert.Single(databases1.Children, child => child.DatabaseName == "Sales");
+        var restoredTables = restoredSales.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+        Assert.Contains(restoredTables.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemTables);
+    }
+
+    private sealed class SystemObjectsCatalogConnection(ServerFacts facts) : IObjectExplorerConnection
+    {
+        private static readonly DatabaseCatalogEntry[] Databases =
+        [
+            new("master", 1, "ONLINE", false, "MULTI_USER"),
+            new("Sales", 5, "ONLINE", false, "MULTI_USER")
+        ];
+
+        private static readonly TableCatalogEntry[] Tables =
+        [
+            new("dbo", "Orders", 101, IsMsShipped: false, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false),
+            new("dbo", "spt_monitor", 102, IsMsShipped: true, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false)
+        ];
+
+        private static readonly ViewCatalogEntry[] Views =
+        [
+            new("dbo", "ActiveOrders", 201, IsMsShipped: false),
+            new("sys", "tables", 202, IsMsShipped: true)
+        ];
+
+        private static readonly StoredProcedureCatalogEntry[] Procedures =
+        [
+            new("dbo", "GetOrders", 301, IsMsShipped: false),
+            new("sys", "sp_who", 302, IsMsShipped: true)
+        ];
+
+        public ConnectionProfile Profile { get; } = new(facts.Server, facts.Login);
+        public ServerFacts Facts { get; } = facts;
+
+        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Facts);
+
+        public Task LoadChildrenAsync(
+            ObjectExplorerNode node,
+            Action<ObjectExplorerNodeDescriptor> onChild,
+            CancellationToken cancellationToken = default)
+        {
+            var db = node.DatabaseName ?? string.Empty;
+            IReadOnlyList<ObjectExplorerNodeDescriptor> children = node.FolderKind switch
+            {
+                ObjectExplorerFolderKind.Databases => ObjectExplorerDatabases.CreateDatabasesFolderChildren(Databases),
+                ObjectExplorerFolderKind.SystemDatabases => ObjectExplorerDatabases.CreateSystemDatabaseNodes(Databases),
+                ObjectExplorerFolderKind.DatabaseSnapshots => ObjectExplorerDatabases.CreateSnapshotNodes(Databases),
+                ObjectExplorerFolderKind.Database when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabases.CreateDatabaseChildFolders(db),
+                ObjectExplorerFolderKind.Tables when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerTablesAndViews.CreateTablesFolderChildren(db, Tables),
+                ObjectExplorerFolderKind.Views when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerTablesAndViews.CreateViewsFolderChildren(db, Views),
+                ObjectExplorerFolderKind.Programmability when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateProgrammabilityChildFolders(db),
+                ObjectExplorerFolderKind.StoredProcedures when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateStoredProceduresFolderChildren(db, Procedures),
+                ObjectExplorerFolderKind.Functions when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateFunctionsChildFolders(db),
+                _ => []
+            };
+
+            foreach (var child in children)
+                onChild(child);
+
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     private sealed class StubServerConnection(ServerFacts facts) : IObjectExplorerConnection
     {
         public ConnectionProfile Profile { get; } = new(facts.Server, facts.Login);
