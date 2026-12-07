@@ -47,7 +47,12 @@ public class QuerySessionTests
         Assert.True(stats.PacketsReceived > 0);
         Assert.True(stats.BytesSent > 0);
         Assert.True(stats.BytesReceived > 0);
-        Assert.True(stats.ExecutionMilliseconds >= stats.ServerWaitMilliseconds);
+        // SqlClient measures ExecutionTime per batch with 1 ms Environment.TickCount ticks, while
+        // NetworkServerTime accumulates 100 ns DateTime.UtcNow ticks across all batches before
+        // converting to ms, so fast multi-batch runs can report ServerWaitMilliseconds > ExecutionMilliseconds.
+        Assert.True(stats.ExecutionMilliseconds >= 0);
+        Assert.True(stats.ServerWaitMilliseconds >= 0);
+        Assert.True(stats.ClientMilliseconds >= 0);
 
         var unmeasured = await session.ExecuteAsync("SELECT n FROM #ClientStats;", _ => { }, ct);
         Assert.Null(unmeasured.Statistics);
