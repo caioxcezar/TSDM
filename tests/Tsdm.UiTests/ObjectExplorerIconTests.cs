@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Avalonia;
@@ -52,6 +53,43 @@ public class ObjectExplorerIconTests
     {
         Assert.Equal(ObjectExplorerIconAssets.ForKey("object"), ObjectExplorerIconAssets.ForKey("not.a.real.icon"));
         Assert.Same(ObjectExplorerIconAssets.ImageForKey("object"), ObjectExplorerIconAssets.ImageForKey("not.a.real.icon"));
+    }
+
+    [AvaloniaFact]
+    public void OE003_IconImageDoesNotWarnBeforeKeyIsSetAndResolvesDarkThemeOnAttach()
+    {
+        var messages = new List<string>();
+        using var listener = new RecordingTraceListener(messages);
+        Trace.Listeners.Add(listener);
+        try
+        {
+            var icon = new ObjectExplorerIconImage { IconKey = "folder" };
+            Assert.Empty(messages);
+            Assert.Same(ObjectExplorerIconAssets.ImageForKey("folder", ThemeVariant.Light), icon.Source);
+
+            var window = new Window
+            {
+                Width = 100,
+                Height = 100,
+                RequestedThemeVariant = ThemeVariant.Dark,
+                Content = icon
+            };
+            window.Show();
+            try
+            {
+                FlushLayout(window);
+                Assert.Empty(messages);
+                Assert.Same(ObjectExplorerIconAssets.ImageForKey("folder", ThemeVariant.Dark), icon.Source);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+        }
     }
 
     [AvaloniaFact]
@@ -214,6 +252,21 @@ public class ObjectExplorerIconTests
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
+    }
+
+    private sealed class RecordingTraceListener(List<string> messages) : TraceListener
+    {
+        public override void Write(string? message)
+        {
+            if (message is not null)
+                messages.Add(message);
+        }
+
+        public override void WriteLine(string? message)
+        {
+            if (message is not null)
+                messages.Add(message);
+        }
     }
 
     private sealed class IconBadgeCatalogConnection(ServerFacts facts) : IObjectExplorerConnection

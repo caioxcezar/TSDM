@@ -16,8 +16,11 @@ internal sealed class ObjectExplorerIconImage : Image
     {
         Width = 16;
         Height = 16;
-        ActualThemeVariantChanged += (_, _) => UpdateSource();
-        UpdateSource();
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            if (IconKey is not null || Source is not null)
+                UpdateSource();
+        };
     }
 
     public string? IconKey
@@ -27,6 +30,13 @@ internal sealed class ObjectExplorerIconImage : Image
     }
 
     protected override Type StyleKeyOverride => typeof(Image);
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (IconKey is not null || Source is not null)
+            UpdateSource();
+    }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
