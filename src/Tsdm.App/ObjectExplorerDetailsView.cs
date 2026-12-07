@@ -281,9 +281,8 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
 
     private static Control CreateRowVisual()
     {
-        var icon = new Image { Width = 16, Height = 16 };
-        icon.Bind(Image.SourceProperty,
-            new Binding(nameof(ObjectExplorerNode.IconKey)) { Converter = ObjectExplorerView.IconConverter });
+        var icon = new ObjectExplorerIconImage();
+        icon.Bind(ObjectExplorerIconImage.IconKeyProperty, new Binding(nameof(ObjectExplorerNode.IconKey)));
         var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         label.Bind(TextBlock.TextProperty, new Binding(nameof(ObjectExplorerNode.Text)));
         var row = new StackPanel

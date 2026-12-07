@@ -1,7 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <g>
-    <animateTransform attributeName="transform" type="rotate" from="0 8 8" to="360 8 8" dur="1s" repeatCount="indefinite"/>
-  <path d="M8 2A6 6 0 1 1 2 8" stroke="#e6edf2" stroke-width="2.8"/>
-  <path d="M8 2A6 6 0 1 1 2 8" stroke="#33465a" stroke-width="1.45"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+  <rect x="7" y="1" width="2" height="3" fill="#1f5fb4"/>
+  <rect x="11" y="3" width="2" height="2" fill="#1f5fb4"/>
+  <rect x="12" y="7" width="3" height="2" fill="#5f677a"/>
+  <rect x="11" y="11" width="2" height="2" fill="#5f677a"/>
+  <rect x="7" y="12" width="2" height="3" fill="#5f677a"/>
+  <rect x="3" y="11" width="2" height="2" fill="#5f677a"/>
+  <rect x="1" y="7" width="3" height="2" fill="#5f677a"/>
+  <rect x="3" y="3" width="2" height="2" fill="#5f677a"/>
 </svg>

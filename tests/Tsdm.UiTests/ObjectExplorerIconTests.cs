@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Avalonia;
@@ -31,7 +32,7 @@ public class ObjectExplorerIconTests
             using var stream = AssetLoader.Open(uri);
             var svg = XElement.Load(stream);
             Assert.Equal("0 0 16 16", (string?)svg.Attribute("viewBox"));
-            Assert.Contains(svg.Descendants(svg.Name.Namespace + "path"), path => !string.IsNullOrEmpty((string?)path.Attribute("d")));
+            Assert.Contains(svg.Descendants(), shape => shape.Name.LocalName is "path" or "rect" or "circle");
             Assert.NotNull(ObjectExplorerIconAssets.ImageFor(kind));
         }
     }
@@ -52,6 +53,43 @@ public class ObjectExplorerIconTests
     {
         Assert.Equal(ObjectExplorerIconAssets.ForKey("object"), ObjectExplorerIconAssets.ForKey("not.a.real.icon"));
         Assert.Same(ObjectExplorerIconAssets.ImageForKey("object"), ObjectExplorerIconAssets.ImageForKey("not.a.real.icon"));
+    }
+
+    [AvaloniaFact]
+    public void OE003_IconImageDoesNotWarnBeforeKeyIsSetAndResolvesDarkThemeOnAttach()
+    {
+        var messages = new List<string>();
+        using var listener = new RecordingTraceListener(messages);
+        Trace.Listeners.Add(listener);
+        try
+        {
+            var icon = new ObjectExplorerIconImage { IconKey = "folder" };
+            Assert.Empty(messages);
+            Assert.Same(ObjectExplorerIconAssets.ImageForKey("folder", ThemeVariant.Light), icon.Source);
+
+            var window = new Window
+            {
+                Width = 100,
+                Height = 100,
+                RequestedThemeVariant = ThemeVariant.Dark,
+                Content = icon
+            };
+            window.Show();
+            try
+            {
+                FlushLayout(window);
+                Assert.Empty(messages);
+                Assert.Same(ObjectExplorerIconAssets.ImageForKey("folder", ThemeVariant.Dark), icon.Source);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+        }
     }
 
     [AvaloniaFact]
@@ -132,6 +170,8 @@ public class ObjectExplorerIconTests
                     bitmap.Render(window);
                     bitmap.Save(Path.Combine(outputDir, fileName), new PngBitmapEncoderOptions());
                 }
+
+                window.RequestedThemeVariant = ThemeVariant.Light;
             }
 
             tablesFolder.IsFiltered = false;
@@ -145,7 +185,7 @@ public class ObjectExplorerIconTests
     }
 
     [AvaloniaFact]
-    public async Task OE003_6_IconsRenderInLightAndDarkThemesAt100_150_200PercentScaling()
+    public async Task OE003_6_TreeIconsFollowThemeAndRenderAt100_150_200PercentScaling()
     {
         var window = new MainWindow();
         window.Show();
@@ -160,11 +200,26 @@ public class ObjectExplorerIconTests
             databasesFolder.IsFiltered = true;
             await model.ExpandNodeAsync(databasesFolder);
             FlushLayout(window);
+            var tree = Assert.Single(window.GetVisualDescendants().OfType<TreeView>(), t => t.Name == "ObjectExplorerTree");
+            var offlineDb = Assert.Single(databasesFolder.Children, node => node.DatabaseName == "Legacy");
+            Assert.NotSame(
+                ObjectExplorerIconAssets.ImageForKey("database.offline", ThemeVariant.Light),
+                ObjectExplorerIconAssets.ImageForKey("database.offline", ThemeVariant.Dark));
 
-            foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+            // A custom theme built on the dark base uses the dark artwork.
+            var customDark = new ThemeVariant("IconTestNight", ThemeVariant.Dark);
+            foreach (var (variant, artwork) in new[]
+            {
+                (ThemeVariant.Light, ThemeVariant.Light),
+                (ThemeVariant.Dark, ThemeVariant.Dark),
+                (customDark, ThemeVariant.Dark),
+                (ThemeVariant.Light, ThemeVariant.Light)
+            })
             {
                 window.RequestedThemeVariant = variant;
                 FlushLayout(window);
+                Assert.Same(ObjectExplorerIconAssets.ImageForKey("folder.filtered", artwork), FindNodeIcon(tree, databasesFolder).Source);
+                Assert.Same(ObjectExplorerIconAssets.ImageForKey("database.offline", artwork), FindNodeIcon(tree, offlineDb).Source);
 
                 foreach (var dpi in new[] { 96d, 144d, 192d })
                 {
@@ -197,6 +252,21 @@ public class ObjectExplorerIconTests
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
+    }
+
+    private sealed class RecordingTraceListener(List<string> messages) : TraceListener
+    {
+        public override void Write(string? message)
+        {
+            if (message is not null)
+                messages.Add(message);
+        }
+
+        public override void WriteLine(string? message)
+        {
+            if (message is not null)
+                messages.Add(message);
+        }
     }
 
     private sealed class IconBadgeCatalogConnection(ServerFacts facts) : IObjectExplorerConnection

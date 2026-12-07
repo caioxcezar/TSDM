@@ -5,13 +5,14 @@ using System.Xml.Linq;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Platform;
+using Avalonia.Styling;
 using Tsdm.Core;
 
 namespace Tsdm.App;
 
 public static class ObjectExplorerIconAssets
 {
-    private static readonly ConcurrentDictionary<string, IImage> Images = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<(string Key, bool Dark), IImage> Images = new();
 
     public static Uri For(ObjectExplorerNodeKind kind) =>
         ForKey(ObjectExplorerIcons.KeyFor(kind));
@@ -22,11 +23,12 @@ public static class ObjectExplorerIconAssets
         return new Uri($"avares://Tsdm.App/Assets/ObjectExplorer/{normalized}.svg");
     }
 
-    internal static IImage ImageFor(ObjectExplorerNodeKind kind) =>
-        ImageForKey(ObjectExplorerIcons.KeyFor(kind));
+    internal static IImage ImageFor(ObjectExplorerNodeKind kind, ThemeVariant? variant = null) =>
+        ImageForKey(ObjectExplorerIcons.KeyFor(kind), variant);
 
-    internal static IImage ImageForKey(string? iconKey) =>
-        Images.GetOrAdd(NormalizeKey(iconKey), LoadImage);
+    /// <summary>Returns the cached icon for a key in the light or dark variant matching <paramref name="variant"/>.</summary>
+    internal static IImage ImageForKey(string? iconKey, ThemeVariant? variant = null) =>
+        Images.GetOrAdd((NormalizeKey(iconKey), ObjectExplorerIconPalette.IsDark(variant)), LoadImage);
 
     private static string NormalizeKey(string? iconKey)
     {
@@ -37,11 +39,10 @@ public static class ObjectExplorerIconAssets
         return ObjectExplorerIcons.FallbackKey;
     }
 
-    private static IImage LoadImage(string iconKey)
+    private static IImage LoadImage((string Key, bool Dark) icon)
     {
-        using var stream = AssetLoader.Open(new Uri($"avares://Tsdm.App/Assets/ObjectExplorer/{iconKey}.svg"));
+        using var stream = AssetLoader.Open(new Uri($"avares://Tsdm.App/Assets/ObjectExplorer/{icon.Key}.svg"));
         var root = XElement.Load(stream);
-        var ns = root.Name.Namespace;
         var group = new DrawingGroup();
 
         // Keep an explicit 16x16 coordinate frame so every icon aligns uniformly in trees and menus.
@@ -51,59 +52,102 @@ public static class ObjectExplorerIconAssets
             Brush = new SolidColorBrush(default)
         });
 
-        var lineCap = ParseLineCap((string?)root.Attribute("stroke-linecap"));
-        var lineJoin = ParseLineJoin((string?)root.Attribute("stroke-linejoin"));
-
-        foreach (var element in root.Descendants())
-        {
-            var localName = element.Name.LocalName;
-            if (localName == "path")
-            {
-                var data = (string?)element.Attribute("d");
-                if (string.IsNullOrWhiteSpace(data))
-                    continue;
-                group.Children.Add(new GeometryDrawing
-                {
-                    Geometry = Geometry.Parse(data),
-                    Brush = ParseBrush((string?)element.Attribute("fill")),
-                    Pen = ParsePen(element, lineCap, lineJoin)
-                });
-            }
-            else if (localName == "rect")
-            {
-                var x = ParseDouble((string?)element.Attribute("x"));
-                var y = ParseDouble((string?)element.Attribute("y"));
-                var width = ParseDouble((string?)element.Attribute("width"));
-                var height = ParseDouble((string?)element.Attribute("height"));
-                var radius = ParseDouble((string?)element.Attribute("rx"));
-                group.Children.Add(new GeometryDrawing
-                {
-                    Geometry = new RectangleGeometry(new Rect(x, y, width, height), radius, radius),
-                    Brush = ParseBrush((string?)element.Attribute("fill")),
-                    Pen = ParsePen(element, lineCap, lineJoin)
-                });
-            }
-        }
-
+        var clips = root.Descendants(root.Name.Namespace + "clipPath")
+            .Where(clip => clip.Attribute("id") != null)
+            .ToDictionary(clip => (string)clip.Attribute("id")!, ClipGeometry, StringComparer.Ordinal);
+        var style = new SvgStyle(
+            icon.Dark,
+            ParseLineCap((string?)root.Attribute("stroke-linecap")),
+            ParseLineJoin((string?)root.Attribute("stroke-linejoin")));
+        AddChildren(group, root, style, clips);
         return new DrawingImage(group);
     }
 
-    private static IBrush? ParseBrush(string? value) =>
+    private sealed record SvgStyle(bool Dark, PenLineCap LineCap, PenLineJoin LineJoin);
+
+    private static void AddChildren(DrawingGroup target, XElement parent, SvgStyle style, IReadOnlyDictionary<string, Geometry> clips)
+    {
+        foreach (var element in parent.Elements())
+        {
+            switch (element.Name.LocalName)
+            {
+                case "g":
+                    var child = new DrawingGroup();
+                    if (ParseClipReference((string?)element.Attribute("clip-path")) is { } id && clips.TryGetValue(id, out var clip))
+                        child.ClipGeometry = clip;
+                    AddChildren(child, element, style, clips);
+                    target.Children.Add(child);
+                    break;
+                case "path" or "rect" or "circle" when ShapeGeometry(element) is { } geometry:
+                    target.Children.Add(new GeometryDrawing
+                    {
+                        Geometry = geometry,
+                        Brush = ParseBrush((string?)element.Attribute("fill"), style.Dark),
+                        Pen = ParsePen(element, style)
+                    });
+                    break;
+            }
+        }
+    }
+
+    private static Geometry ClipGeometry(XElement clipPath)
+    {
+        var geometries = clipPath.Elements().Select(ShapeGeometry).OfType<Geometry>().ToArray();
+        if (geometries.Length == 1)
+            return geometries[0];
+        var group = new GeometryGroup { FillRule = FillRule.NonZero };
+        foreach (var geometry in geometries)
+            group.Children.Add(geometry);
+        return group;
+    }
+
+    private static string? ParseClipReference(string? value) =>
+        value is { Length: > 6 } && value.StartsWith("url(#", StringComparison.Ordinal) && value.EndsWith(')')
+            ? value[5..^1]
+            : null;
+
+    private static Geometry? ShapeGeometry(XElement element)
+    {
+        switch (element.Name.LocalName)
+        {
+            case "path":
+                var data = (string?)element.Attribute("d");
+                return string.IsNullOrWhiteSpace(data) ? null : Geometry.Parse(data);
+            case "rect":
+                var radius = ParseDouble((string?)element.Attribute("rx"));
+                return new RectangleGeometry(new Rect(
+                    ParseDouble((string?)element.Attribute("x")),
+                    ParseDouble((string?)element.Attribute("y")),
+                    ParseDouble((string?)element.Attribute("width")),
+                    ParseDouble((string?)element.Attribute("height"))), radius, radius);
+            case "circle":
+                var r = ParseDouble((string?)element.Attribute("r"));
+                return new EllipseGeometry(new Rect(
+                    ParseDouble((string?)element.Attribute("cx")) - r,
+                    ParseDouble((string?)element.Attribute("cy")) - r,
+                    2 * r,
+                    2 * r));
+            default:
+                return null;
+        }
+    }
+
+    private static IBrush? ParseBrush(string? value, bool dark) =>
         string.IsNullOrWhiteSpace(value) || string.Equals(value, "none", StringComparison.OrdinalIgnoreCase)
             ? null
-            : new SolidColorBrush(Color.Parse(value));
+            : new SolidColorBrush(ObjectExplorerIconPalette.Resolve(value, dark));
 
-    private static Pen? ParsePen(XElement element, PenLineCap defaultCap, PenLineJoin defaultJoin)
+    private static Pen? ParsePen(XElement element, SvgStyle style)
     {
-        var stroke = ParseBrush((string?)element.Attribute("stroke"));
+        var stroke = ParseBrush((string?)element.Attribute("stroke"), style.Dark);
         if (stroke == null)
             return null;
         var thickness = ParseDouble((string?)element.Attribute("stroke-width"), 1.0);
         return new Pen(
             stroke,
             thickness,
-            lineCap: ParseLineCap((string?)element.Attribute("stroke-linecap"), defaultCap),
-            lineJoin: ParseLineJoin((string?)element.Attribute("stroke-linejoin"), defaultJoin));
+            lineCap: ParseLineCap((string?)element.Attribute("stroke-linecap"), style.LineCap),
+            lineJoin: ParseLineJoin((string?)element.Attribute("stroke-linejoin"), style.LineJoin));
     }
 
     private static double ParseDouble(string? value, double fallback = 0) =>

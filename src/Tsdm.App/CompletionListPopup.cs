@@ -154,11 +154,9 @@ internal sealed class CompletionListPopup
         if (item == null)
             return new TextBlock();
 
-        var icon = new Image
+        var icon = new ObjectExplorerIconImage
         {
-            Source = ObjectExplorerIconAssets.ImageForKey(item.IconKey),
-            Width = 16,
-            Height = 16,
+            IconKey = item.IconKey,
             VerticalAlignment = VerticalAlignment.Center
         };
         var label = new TextBlock
