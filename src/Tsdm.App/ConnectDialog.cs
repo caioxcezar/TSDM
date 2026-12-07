@@ -32,7 +32,7 @@ internal sealed class ConnectDialog : Window
         ConnectionProfile? initialProfile = null,
         Func<ConnectionProfile, string, string, CancellationToken, Task>? changePassword = null)
     {
-        var ticketCache = kerberosTicketCache ?? GssApiKerberosTicketCache.Default;
+        var ticketCache = kerberosTicketCache ?? KerberosTicketCaches.Default;
         changePassword ??= SqlConnections.ChangePasswordAsync;
         Bind(TitleProperty, LocExtension.Bind(language, "ConnectDialogTitle"));
         Width = 520;
@@ -77,7 +77,8 @@ internal sealed class ConnectDialog : Window
         historyButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionServerHistory"));
         server.InnerRightContent = new Panel { Children = { historyButton, serverDropDown } };
         var authentication = new ComboBox { Name = "Authentication" };
-        var kerberosChoice = AddChoice(authentication, "ConnectionKerberos");
+        var kerberosChoice = AddChoice(authentication,
+            ticketCache.UsesWindowsLogon ? "ConnectionWindowsAuthentication" : "ConnectionKerberos");
         kerberosChoice.Tag = ConnectionAuthentication.Kerberos;
         var sqlChoice = AddChoice(authentication, "ConnectionSqlAuthentication");
         sqlChoice.Tag = ConnectionAuthentication.SqlLogin;
@@ -811,7 +812,7 @@ internal sealed class ConnectDialog : Window
             login.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, loginKey));
             login.IsEnabled = mode.HasValue && !isKerberos;
             login.IsReadOnly = isKerberos;
-            refreshTicket.IsVisible = isKerberos;
+            refreshTicket.IsVisible = isKerberos && !ticketCache.UsesWindowsLogon;
             password.IsEnabled = AcceptsPassword(mode);
             updatingIdentity = recalling;
             if (isKerberos)

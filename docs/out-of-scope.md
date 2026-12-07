@@ -69,7 +69,7 @@ section in the named spec.
 
 | Windows behavior | TSDM equivalent | Spec |
 | --- | --- | --- |
-| Windows Authentication (SSPI) | Kerberos via the user's ticket cache (`kinit`) | DLG-001 |
+| Windows Authentication (SSPI) | Kerberos via the user's ticket cache (`kinit`); Windows test builds keep SSPI with the signed-in account (C-18) | DLG-001 |
 | Entra integrated sign-in via OS broker | Entra interactive sign-in in the system browser, or device code | DLG-001 |
 | Password storage in user profile | Secret Service keyring | DLG-001 |
 | Settings in registry / user profile | Files under `$XDG_CONFIG_HOME/tsdm` | DLG-010 |

@@ -50,7 +50,7 @@ public static class SqlConnections
     /// <summary>Opens a session using the configured SqlClient authentication. The caller owns the returned connection.</summary>
     public static Task<SqlConnection> OpenAsync(ConnectionProfile profile, string password,
         CancellationToken cancellationToken = default, bool pooled = false)
-        => OpenAsync(profile, password, GssApiKerberosTicketCache.Default, cancellationToken, pooled);
+        => OpenAsync(profile, password, KerberosTicketCaches.Default, cancellationToken, pooled);
 
     internal static async Task<SqlConnection> OpenAsync(ConnectionProfile profile, string password,
         IKerberosTicketCache ticketCache, CancellationToken cancellationToken = default, bool pooled = false)
@@ -63,7 +63,8 @@ public static class SqlConnections
                 throw new KerberosAuthenticationException(KerberosAuthenticationFailure.NoTicket,
                     Localizer.CoreText("ConnectionKerberosNoTicket"));
         }
-        return await OpenSessionAsync(options, null, profile, cancellationToken).ConfigureAwait(false);
+        return await OpenSessionAsync(options, null, profile, cancellationToken, ticketCache.UsesWindowsLogon)
+            .ConfigureAwait(false);
     }
 
     public static async Task<SqlConnection> OpenEntraAsync(ConnectionProfile profile, EntraSignIn signIn,
@@ -75,7 +76,7 @@ public static class SqlConnections
     }
 
     private static async Task<SqlConnection> OpenSessionAsync(SqlConnectionStringBuilder options,
-        string? token, ConnectionProfile profile, CancellationToken cancellationToken)
+        string? token, ConnectionProfile profile, CancellationToken cancellationToken, bool windowsLogon = false)
     {
         var connection = new SqlConnection(options.ConnectionString);
         try
@@ -97,7 +98,7 @@ public static class SqlConnections
             throw new PasswordChangeRequiredException(error);
         }
         catch (SqlException error) when (profile.Authentication == ConnectionAuthentication.Kerberos
-            && ClassifyKerberosError(error, profile.Server) is { } kerberosError)
+            && ClassifyKerberosError(error, profile.Server, windowsLogon) is { } kerberosError)
         {
             await connection.DisposeAsync().ConfigureAwait(false);
             throw kerberosError;
@@ -209,12 +210,15 @@ public static class SqlConnections
         return pairs;
     }
 
-    internal static KerberosAuthenticationException? ClassifyKerberosError(Exception error, string server)
+    /// <summary>Maps integrated sign-in failures to DLG-001 messages. With the Windows logon there
+    /// is no ticket cache, so a credential failure keeps SqlClient's own SSPI message.</summary>
+    internal static KerberosAuthenticationException? ClassifyKerberosError(Exception error, string server,
+        bool windowsLogon = false)
     {
         var spnFailure = false;
         foreach (var message in CollectMessages(error))
         {
-            if (ContainsAny(message,
+            if (!windowsLogon && ContainsAny(message,
                 "No Kerberos credentials available",
                 "No credentials cache found",
                 "Ticket expired",
