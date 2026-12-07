@@ -155,6 +155,10 @@ public sealed class MainWindow : Window
     private Func<bool>? _handleUserClosing;
     private bool _closingInProgress;
     private bool _closeApproved;
+    private bool _changingDatabaseAvailability;
+
+    /// <summary>True while a Take Offline or Bring Online operation is running from Object Explorer.</summary>
+    internal bool IsChangingDatabaseAvailability => _changingDatabaseAvailability;
 
     /// <summary>Runs the coordinated shell close flow (SH-001 §7 Closing) and closes the window
     /// if the user does not cancel.</summary>
@@ -311,6 +315,8 @@ public sealed class MainWindow : Window
             () => Explorer.CanGroupBySchema);
         Commands.Global.Register("NewDatabase", OpenNewDatabaseDialog, CanOpenNewDatabase);
         Commands.Global.Register("NewLogin", () => OpenLoginDialog(null), CanOpenNewLogin);
+        Commands.Global.Register("TakeDatabaseOffline", () => _ = TakeSelectedDatabaseOfflineAsync(), CanTakeSelectedDatabaseOffline);
+        Commands.Global.Register("BringDatabaseOnline", () => _ = BringSelectedDatabaseOnlineAsync(), CanBringSelectedDatabaseOnline);
         Commands.Global.Register("GenerateScripts", OpenGenerateScriptsWizard, CanGenerateScripts);
         Commands.Global.Register("NodeProperties", OpenNodePropertiesDialog, CanOpenNodeProperties);
         Commands.Global.Register("DeleteObject", OpenDeleteObjectDialogForSelectedNode, CanDeleteSelectedNode);
@@ -3486,6 +3492,86 @@ public sealed class MainWindow : Window
             };
 
             dialog.Show(this);
+        }
+
+        bool CanTakeSelectedDatabaseOffline() =>
+            !_changingDatabaseAvailability &&
+            ObjectExplorerDatabaseAvailability.CanTakeOffline(Explorer.SelectedNode);
+
+        async Task TakeSelectedDatabaseOfflineAsync()
+        {
+            if (_changingDatabaseAvailability ||
+                Explorer.SelectedNode is not { } node ||
+                !ObjectExplorerDatabaseAvailability.CanTakeOffline(node) ||
+                ObjectExplorerDatabaseAvailability.ResolveDatabaseName(node) is not { } databaseName)
+            {
+                return;
+            }
+
+            var confirmDialog = new TakeOfflineConfirmDialog(language, databaseName)
+            {
+                RequestedThemeVariant = RequestedThemeVariant
+            };
+            var confirmation = await confirmDialog.ShowDialog<TakeOfflineConfirmation?>(this);
+            if (confirmation is null)
+                return;
+
+            _changingDatabaseAvailability = true;
+            Commands.Refresh();
+            try
+            {
+                await Explorer.TakeDatabaseOfflineAsync(node, confirmation.DropActiveConnections);
+            }
+            catch (Exception error) when (error is DbException or InvalidOperationException
+                or NotSupportedException or CertificateValidationException
+                or EntraSignInException or KerberosAuthenticationException or IOException)
+            {
+                await new ErrorDialog(
+                    language["ObjectExplorerTakeOfflineErrorTitle"],
+                    language.Format("ObjectExplorerTakeOfflineErrorHeading", databaseName),
+                    OperationErrors.Capture(error)).ShowDialog(this);
+            }
+            finally
+            {
+                _changingDatabaseAvailability = false;
+                Commands.Refresh();
+            }
+        }
+
+        bool CanBringSelectedDatabaseOnline() =>
+            !_changingDatabaseAvailability &&
+            ObjectExplorerDatabaseAvailability.CanBringOnline(Explorer.SelectedNode);
+
+        async Task BringSelectedDatabaseOnlineAsync()
+        {
+            if (_changingDatabaseAvailability ||
+                Explorer.SelectedNode is not { } node ||
+                !ObjectExplorerDatabaseAvailability.CanBringOnline(node) ||
+                ObjectExplorerDatabaseAvailability.ResolveDatabaseName(node) is not { } databaseName)
+            {
+                return;
+            }
+
+            _changingDatabaseAvailability = true;
+            Commands.Refresh();
+            try
+            {
+                await Explorer.BringDatabaseOnlineAsync(node);
+            }
+            catch (Exception error) when (error is DbException or InvalidOperationException
+                or NotSupportedException or CertificateValidationException
+                or EntraSignInException or KerberosAuthenticationException or IOException)
+            {
+                await new ErrorDialog(
+                    language["ObjectExplorerBringOnlineErrorTitle"],
+                    language.Format("ObjectExplorerBringOnlineErrorHeading", databaseName),
+                    OperationErrors.Capture(error)).ShowDialog(this);
+            }
+            finally
+            {
+                _changingDatabaseAvailability = false;
+                Commands.Refresh();
+            }
         }
 
         bool CanGenerateScripts() =>
