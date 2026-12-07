@@ -1,5 +1,47 @@
 namespace Tsdm.Core;
 
+/// <summary>Per-editor results grid zoom model (RS-001 §6): 50 % – 400 % with 100 % default
+/// and Ctrl+wheel stepping.</summary>
+public static class GridZoom
+{
+    public const int DefaultPercent = 100;
+    public const int MinPercent = 50;
+    public const int MaxPercent = 400;
+    public const int WheelStepPercent = 10;
+
+    /// <summary>RS-001 §4 default 9 pt grid font size in Avalonia DIPs (9 * 96 / 72 = 12).</summary>
+    public static double DefaultFontSizeDip =>
+        FontsAndColorsCatalog.PointsToDips(FontsAndColorsCatalog.DefaultGridFontSize);
+
+    /// <summary>RS-001 §6 results-pane zoom drop-down percentages.</summary>
+    public static IReadOnlyList<int> Presets { get; } = [50, 70, 100, 150, 200, 400];
+
+    public static int Clamp(int percent) => Math.Clamp(percent, MinPercent, MaxPercent);
+
+    public static double ScaleFactor(int zoomPercent) => Clamp(zoomPercent) / 100.0;
+
+    public static int StepWheel(int currentPercent, double wheelDeltaY)
+    {
+        var clamped = Clamp(currentPercent);
+        if (double.IsNaN(wheelDeltaY) || double.IsInfinity(wheelDeltaY) || wheelDeltaY == 0)
+            return clamped;
+
+        var steps = (int)Math.Round(wheelDeltaY, MidpointRounding.AwayFromZero);
+        if (steps == 0)
+            steps = Math.Sign(wheelDeltaY);
+        return Clamp(clamped + steps * WheelStepPercent);
+    }
+
+    public static double ScaleFontSize(double baseFontSize, int zoomPercent)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(baseFontSize);
+        return baseFontSize * ScaleFactor(zoomPercent);
+    }
+
+    public static string FormatPercent(int zoomPercent) =>
+        FormattableString.Invariant($"{Clamp(zoomPercent)} %");
+}
+
 /// <summary>A cell position in a results grid. <see cref="Row"/> is -1 for the header row
 /// and <see cref="Column"/> is -1 for the row-number column.</summary>
 public readonly record struct GridCell(int Row, int Column);
@@ -10,6 +52,12 @@ public readonly record struct GridCell(int Row, int Column);
 /// sizes are device-independent pixels; text widths are measured by the caller.</summary>
 public sealed class ResultGridLayout
 {
+    /// <summary>RS-001 §4: default row height at 100 % scaling for the default 9 pt font.</summary>
+    public const double DefaultRowHeight = 19;
+
+    /// <summary>Smallest row height allowed at minimum font size and zoom.</summary>
+    public const double MinRowHeight = 10;
+
     /// <summary>RS-001 §4 Initial column width: the cap of about 260 px.</summary>
     public const double MaxInitialColumnWidth = 260;
 
@@ -49,9 +97,32 @@ public sealed class ResultGridLayout
         UpdateLefts();
     }
 
-    public double RowHeight { get; }
+    public double RowHeight { get; private set; }
 
-    /// <summary>Width of the frozen row-number column, see <see cref="FitRowHeader"/>.</summary>
+    /// <summary>Current grid zoom scale factor (1.0 at 100 % zoom).</summary>
+    public double Scale { get; private set; } = 1.0;
+
+    /// <summary>Zoom-scaled horizontal padding added to cell text widths.</summary>
+    public double EffectiveCellPadding =>
+        Math.Max(6, Math.Round(CellPadding * Scale, MidpointRounding.AwayFromZero));
+
+    /// <summary>Zoom-scaled initial column width cap.</summary>
+    public double EffectiveMaxInitialColumnWidth =>
+        Math.Round(MaxInitialColumnWidth * Scale, MidpointRounding.AwayFromZero);
+
+    /// <summary>Zoom-scaled auto-fit column width cap.</summary>
+    public double EffectiveMaxAutoFitColumnWidth =>
+        Math.Round(MaxAutoFitColumnWidth * Scale, MidpointRounding.AwayFromZero);
+
+    /// <summary>Zoom-scaled minimum width of the row-number column.</summary>
+    public double EffectiveMinRowHeaderWidth =>
+        Math.Round(MinRowHeaderWidth * Scale, MidpointRounding.AwayFromZero);
+
+    /// <summary>Zoom-scaled minimum column width when dragging borders.</summary>
+    public double EffectiveMinColumnWidth =>
+        Math.Max(16, Math.Round(MinColumnWidth * Scale, MidpointRounding.AwayFromZero));
+
+    /// <summary>Width of the frozen row-number column, see <see cref="FitRowHeader(int, double)"/>.</summary>
     public double RowHeaderWidth { get; private set; }
 
     public int ColumnCount => _widths.Length;
@@ -70,16 +141,53 @@ public sealed class ResultGridLayout
     public static double InitialColumnWidth(double headerWidth, double widestValueWidth) =>
         Math.Min(Math.Max(headerWidth, widestValueWidth) + CellPadding, MaxInitialColumnWidth);
 
+    /// <summary>Computes the single-line row height for an effective font size in DIPs
+    /// (RS-001 §4: ≈ 19 px at 9 pt / 100 %, scaling with font size and zoom without clipping
+    /// <paramref name="measuredLineHeight"/>).</summary>
+    public static double RowHeightForFont(double fontSizeDip, double measuredLineHeight = 0)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(fontSizeDip);
+        double scaled = Math.Round(DefaultRowHeight * (fontSizeDip / GridZoom.DefaultFontSizeDip),
+            MidpointRounding.AwayFromZero);
+        double forGlyphs = measuredLineHeight > 0 ? Math.Ceiling(measuredLineHeight) : 0;
+        return Math.Max(MinRowHeight, Math.Max(scaled, forGlyphs));
+    }
+
+    /// <summary>Updates the header and data row height after a font size or zoom change.</summary>
+    public void SetRowHeight(double rowHeight)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rowHeight);
+        RowHeight = rowHeight;
+    }
+
+    /// <summary>Updates the zoom scale factor (0.5–4.0 for 50–400 %).</summary>
+    public void SetScale(double scale)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(scale);
+        Scale = scale;
+    }
+
+    /// <summary>Zoom-scaled initial column width for the current <see cref="Scale"/>.</summary>
+    public double ScaledInitialColumnWidth(double headerWidth, double widestValueWidth) =>
+        Math.Min(Math.Max(headerWidth, widestValueWidth) + EffectiveCellPadding, EffectiveMaxInitialColumnWidth);
+
     /// <summary>Widens the row-number column so the largest row number of
     /// <paramref name="rowCount"/> rows fits (RS-001 §4). It never narrows while rows stream in.</summary>
     /// <param name="digitWidth">Width of one digit in the grid font.</param>
     /// <returns>Whether the width changed.</returns>
-    public bool FitRowHeader(int rowCount, double digitWidth)
+    public bool FitRowHeader(int rowCount, double digitWidth) =>
+        FitRowHeader(rowCount, digitWidth, allowShrink: false);
+
+    /// <summary>Fits the row-number column for <paramref name="rowCount"/> rows, optionally
+    /// allowing it to shrink when the font size or zoom decreases.</summary>
+    public bool FitRowHeader(int rowCount, double digitWidth, bool allowShrink)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(rowCount);
         int digits = Math.Max(1, (int)Math.Floor(Math.Log10(Math.Max(1, rowCount))) + 1);
-        double width = Math.Max(MinRowHeaderWidth, digits * digitWidth + CellPadding);
-        if (width <= RowHeaderWidth)
+        double width = Math.Max(EffectiveMinRowHeaderWidth, digits * digitWidth + EffectiveCellPadding);
+        if (!allowShrink && width <= RowHeaderWidth)
+            return false;
+        if (Math.Abs(width - RowHeaderWidth) < 0.001)
             return false;
         RowHeaderWidth = width;
         return true;
