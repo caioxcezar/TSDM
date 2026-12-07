@@ -111,7 +111,9 @@ public static partial class OptionsCatalog
                     isIndented: true, isEnabled: store => store.Get(SettingsStore.QueryResultsGridSeparateTab)),
                 Boolean(SettingsStore.DisplayJsonAsHyperlink, "OptionsSettingDisplayJsonAsHyperlink",
                     "OptionsSettingDisplayJsonAsHyperlinkDescription"),
-                Integer(SettingsStore.QueryResultsGridMaxNonXmlCharacters, "OptionsQueryGridMaxNonXmlCharacters", 1, 65535),
+                Boolean(SettingsStore.GridExportQuoteCsv, "QueryOptionsGridQuoteCsv"),
+                Integer(SettingsStore.QueryResultsGridMaxNonXmlCharacters, "OptionsQueryGridMaxNonXmlCharacters",
+                    QueryGridResultOptions.MinimumMaxNonXmlCharacters, QueryGridResultOptions.MaximumMaxNonXmlCharacters),
                 Choice(SettingsStore.QueryResultsGridMaxXmlSize, "OptionsQueryGridMaxXmlSize",
                 [
                     new(nameof(GridXmlSize.OneMegabyte), "OptionsQueryGridXmlOneMegabyte"),
