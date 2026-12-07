@@ -41,7 +41,8 @@ public class ObjectExplorerTests
                     "ObjectExplorerDisconnect",
                     "ObjectExplorerStop",
                     "ObjectExplorerFilter",
-                    "ObjectExplorerRefresh"
+                    "ObjectExplorerRefresh",
+                    "ObjectExplorerGroupBySchema"
                 ],
                 buttons.Select(control => control.Name));
 
@@ -78,8 +79,121 @@ public class ObjectExplorerTests
             Assert.Equal("Refresh (F5)", ToolTip.GetTip(refresh));
             Assert.Equal("Refresh (F5)", AutomationProperties.GetName(refresh));
             Assert.False(refresh.IsEffectivelyEnabled);
+
+            var groupBySchema = Assert.IsType<ToggleButton>(buttons[6]);
+            Assert.Equal("Group by schema", ToolTip.GetTip(groupBySchema));
+            Assert.Equal("Group by schema", AutomationProperties.GetName(groupBySchema));
+            Assert.False(groupBySchema.IsEffectivelyEnabled);
+            Assert.False(groupBySchema.IsChecked);
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task OE002_15_GroupBySchemaToggle_TablesShowsSchemaFoldersAndUnprefixedNames()
+    {
+        var tempDirectory = Path.Combine(Path.GetTempPath(), $"tsdm-o45-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDirectory);
+        var paths = new AppPaths(tempDirectory, tempDirectory, tempDirectory, tempDirectory);
+
+        try
+        {
+            var settings = new SettingsStore(paths, _ => { });
+            DatabaseCatalogEntry[] catalog = [new("Sales", 5, "ONLINE", false, "MULTI_USER")];
+            TableCatalogEntry[] tables =
+            [
+                new("dbo", "Orders", 101, IsMsShipped: false),
+                new("HR", "Employee", 102, IsMsShipped: false),
+                new("dbo", "Products", 103, IsMsShipped: false)
+            ];
+
+            var window = new MainWindow(settings: settings)
+            {
+                PasswordStore = new UnavailablePasswordStore(),
+                OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                    new DatabasesCatalogSession(profile, "16.0.4135.4", catalog, tables: tables))
+            };
+            window.Show();
+            try
+            {
+                Update(window);
+                var toggle = Assert.IsType<ToggleButton>(FindButton(window, "ObjectExplorerGroupBySchema"));
+                Assert.False(toggle.IsEffectivelyEnabled);
+
+                await ConnectViaButton(window, FindButton(window, "ObjectExplorerConnect"), "srv01", "sa", "secret");
+                Update(window);
+                Assert.True(toggle.IsEffectivelyEnabled);
+                Assert.False(toggle.IsChecked);
+
+                var root = Assert.Single(window.Explorer.Roots);
+                var databases = root.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+                await window.Explorer.ExpandNodeAsync(databases);
+                var sales = databases.Children.Single(child => child.DatabaseName == "Sales");
+                await window.Explorer.ExpandNodeAsync(sales);
+                var tablesFolder = sales.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+                await window.Explorer.ExpandNodeAsync(tablesFolder);
+                Update(window);
+                Assert.Contains(tablesFolder.Children, child => child.Text == "dbo.Orders");
+
+                PressButton(window, toggle);
+                await FlushAsync(window);
+                Update(window);
+
+                Assert.True(window.Explorer.GroupBySchema);
+                Assert.True(toggle.IsChecked);
+                var schemaFolders = tablesFolder.Children
+                    .Where(child => child.FolderKind == ObjectExplorerFolderKind.SchemaGroup)
+                    .ToArray();
+                Assert.Equal(["dbo", "HR"], schemaFolders.Select(folder => folder.Text));
+                Assert.Equal(["Orders", "Products"], schemaFolders[0].Children.Select(child => child.Text));
+                Assert.Equal(["Employee"], schemaFolders[1].Children.Select(child => child.Text));
+                Assert.DoesNotContain(tablesFolder.Children, child => child.Text.Contains('.', StringComparison.Ordinal));
+
+                // The toggle is session state; the saved default is unchanged.
+                Assert.False(settings.Get(SettingsStore.ObjectExplorerGroupBySchema));
+
+                PressButton(window, toggle);
+                await FlushAsync(window);
+                Update(window);
+                Assert.False(window.Explorer.GroupBySchema);
+                Assert.False(toggle.IsChecked);
+                Assert.Contains(tablesFolder.Children, child => child.Text == "HR.Employee");
+
+                // Saving the Options default (DLG-010 > Object Explorer > General) sets the toggle.
+                settings.Set(SettingsStore.ObjectExplorerGroupBySchema, true);
+                Update(window);
+                await FlushAsync(window);
+                Update(window);
+                Assert.True(toggle.IsChecked);
+                Assert.Contains(tablesFolder.Children, child => child.FolderKind == ObjectExplorerFolderKind.SchemaGroup);
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            // The saved default applies to a new Object Explorer view after restart.
+            var reloadedSettings = new SettingsStore(paths, _ => { });
+            reloadedSettings.Reload();
+            var restartedWindow = new MainWindow(settings: reloadedSettings);
+            restartedWindow.Show();
+            try
+            {
+                Update(restartedWindow);
+                Assert.True(restartedWindow.Explorer.GroupBySchema);
+                var toggle = Assert.IsType<ToggleButton>(FindButton(restartedWindow, "ObjectExplorerGroupBySchema"));
+                Assert.True(toggle.IsChecked);
+            }
+            finally
+            {
+                restartedWindow.Close();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDirectory))
+                Directory.Delete(tempDirectory, recursive: true);
+        }
     }
 
     [AvaloniaFact]
@@ -1761,6 +1875,7 @@ public class ObjectExplorerTests
 
             var window = new MainWindow(settings: settings)
             {
+                PasswordStore = new UnavailablePasswordStore(),
                 OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
                     new DatabasesCatalogSession(profile, "16.0.4135.4", catalog, tables: tables, views: views, procedures: procedures))
             };
@@ -1827,6 +1942,7 @@ public class ObjectExplorerTests
             reloadedSettings.Reload();
             var restartedWindow = new MainWindow(settings: reloadedSettings)
             {
+                PasswordStore = new UnavailablePasswordStore(),
                 OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
                     new DatabasesCatalogSession(profile, "16.0.4135.4", catalog))
             };
@@ -2183,6 +2299,19 @@ public class ObjectExplorerTests
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    /// <summary>Keeps headless tests away from the desktop Secret Service when a real settings store is used.</summary>
+    private sealed class UnavailablePasswordStore : IConnectionPasswordStore
+    {
+        public Task<bool> IsAvailableAsync() => Task.FromResult(false);
+
+        public Task<string?> ReadAsync(ConnectionPasswordKey key, CancellationToken cancellationToken) =>
+            Task.FromResult<string?>(null);
+
+        public Task<bool> SaveAsync(ConnectionPasswordKey key, string? password, string label,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
     }
 
     private sealed class DatabasesCatalogSession : IServerSession
