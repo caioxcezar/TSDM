@@ -1788,6 +1788,35 @@ public sealed class ObjectExplorerSession : IServerSession
             raw.CanAlter);
     }
 
+    public async Task RenameObjectAsync(
+        ObjectExplorerRenameTarget target,
+        string newName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentException.ThrowIfNullOrWhiteSpace(newName);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var executionDatabase = ObjectExplorerRenameSql.ResolveExecutionDatabase(target);
+        var statement = ObjectExplorerRenameSql.BuildRenameStatement(target, newName);
+
+        // ALTER DATABASE ... MODIFY NAME requires an exclusive database lock; release idle
+        // pooled metadata connections that earlier tree expansions may have left in that database.
+        if (target.Kind == ObjectExplorerRenameKind.Database)
+            await ClearPooledConnectionsAsync(cancellationToken).ConfigureAwait(false);
+
+        await using var connection = await _openQuery(cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(executionDatabase) &&
+            !string.Equals(connection.Database, executionDatabase, StringComparison.OrdinalIgnoreCase))
+        {
+            await connection.ChangeDatabaseAsync(executionDatabase, cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = statement;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<TaskDialogSession<IDeleteObjectSession>> OpenDeleteObjectSessionAsync(
         CancellationToken cancellationToken = default)
     {
@@ -1852,6 +1881,12 @@ public sealed class ObjectExplorerSession : IServerSession
             SqlConnection.ClearPool(poolKey);
         }
         return ValueTask.CompletedTask;
+    }
+
+    private async Task ClearPooledConnectionsAsync(CancellationToken cancellationToken)
+    {
+        await using var pooled = await _openPooled(cancellationToken).ConfigureAwait(false);
+        SqlConnection.ClearPool(pooled);
     }
 
     private static async Task<(ServerFacts Facts, string ConnectionString)> ReadFactsAsync(

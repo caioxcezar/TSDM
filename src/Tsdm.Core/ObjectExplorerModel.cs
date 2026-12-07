@@ -104,6 +104,13 @@ public interface IObjectExplorerConnection : IAsyncDisposable
             cancellationToken).ConfigureAwait(false);
         return columns;
     }
+
+    /// <summary>Executes the server-side rename statement for <paramref name="target"/> (OE-004 §7.3, §9).</summary>
+    Task RenameObjectAsync(
+        ObjectExplorerRenameTarget target,
+        string newName,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Renaming objects is not supported by this connection.");
 }
 
 public enum ObjectExplorerFolderKind
@@ -282,11 +289,11 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
 
     public ObjectExplorerFolderKind FolderKind { get; }
 
-    public string NodeKey { get; }
+    public string NodeKey { get; private set; }
 
     public string? LabelKey { get; }
 
-    public string? LabelFormatArgument { get; }
+    public string? LabelFormatArgument { get; private set; }
 
     private string? SecondLabelFormatArgument { get; }
 
@@ -296,11 +303,11 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
 
     public bool SupportsFiltering { get; }
 
-    public string? DatabaseName { get; }
+    public string? DatabaseName { get; private set; }
 
     public string? SchemaName { get; }
 
-    public string? ObjectName { get; }
+    public string? ObjectName { get; private set; }
 
     public int? ObjectId { get; }
 
@@ -485,6 +492,45 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
     }
 
     public void MarkDisconnected() => Kind = ObjectExplorerNodeKind.DisconnectedServer;
+
+    internal void ApplyRename(
+        ObjectExplorerRenameTarget target,
+        string newName,
+        Func<string, string>? localize)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentException.ThrowIfNullOrWhiteSpace(newName);
+
+        NodeKey = ObjectExplorerRenameModel.ComputeRenamedNodeKey(this, target, newName);
+        OnPropertyChanged(nameof(NodeKey));
+
+        ObjectName = newName;
+        OnPropertyChanged(nameof(ObjectName));
+
+        if (target.Kind == ObjectExplorerRenameKind.Database)
+        {
+            DatabaseName = newName;
+            OnPropertyChanged(nameof(DatabaseName));
+        }
+
+        if (LabelKey != null && LabelFormatArgument != null)
+        {
+            LabelFormatArgument = newName;
+            OnPropertyChanged(nameof(LabelFormatArgument));
+            var format = ObjectExplorerModel.ResolveText(localize, LabelKey, DefaultLabelFormat ?? "{0}");
+            BaseText = string.Format(CultureInfo.InvariantCulture, format, LabelFormatArgument, SecondLabelFormatArgument);
+        }
+        else if (target.IsSchemaScoped)
+        {
+            BaseText = Parent?.FolderKind == ObjectExplorerFolderKind.SchemaGroup
+                ? newName
+                : target.FormatDisplayName(newName);
+        }
+        else
+        {
+            BaseText = newName;
+        }
+    }
 
     internal void SetExpandedSilently(bool expanded)
     {
@@ -1232,6 +1278,57 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
     /// <summary>Removes any active filter from <paramref name="node"/> and reloads it unfiltered (OE-005 §7.4).</summary>
     public Task ClearFilterAsync(ObjectExplorerNode node) => ApplyFilterAsync(node, null);
 
+    /// <summary>Renames <paramref name="node"/> on the server and updates its displayed name and parent folder
+    /// once accepted (OE-004 §7.3, §7.6, §9). Empty or unchanged names cancel silently and return false.</summary>
+    public async Task<bool> RenameNodeAsync(
+        ObjectExplorerNode node,
+        string newName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!Contains(node) ||
+            node.ServerRoot.Connection is not { } connection ||
+            ObjectExplorerRenameModel.TryFromNode(node) is not { } target ||
+            !ObjectExplorerRenameModel.IsEffectiveRename(target, newName))
+        {
+            return false;
+        }
+
+        await connection.RenameObjectAsync(target, newName, cancellationToken).ConfigureAwait(false);
+
+        var refreshReady = new TaskCompletionSource<Task?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        RunOnModelThread(() =>
+        {
+            try
+            {
+                if (!Contains(node))
+                {
+                    refreshReady.TrySetResult(null);
+                    return;
+                }
+
+                node.ApplyRename(target, newName, _localize);
+                var parent = node.Parent?.FolderKind == ObjectExplorerFolderKind.SchemaGroup
+                    ? node.Parent.Parent
+                    : node.Parent;
+                refreshReady.TrySetResult(
+                    parent is { HasLazyChildren: true } && Contains(parent)
+                        ? RefreshNodeAsync(parent)
+                        : null);
+            }
+            catch (Exception error)
+            {
+                refreshReady.TrySetException(error);
+            }
+        });
+
+        var refreshTask = await refreshReady.Task.ConfigureAwait(false);
+        if (refreshTask != null)
+            await refreshTask.ConfigureAwait(false);
+
+        return true;
+    }
+
     /// <summary>Stops and invalidates the active load for one node (OE-001 §7).</summary>
     public void Stop(ObjectExplorerNode node)
     {
@@ -1453,19 +1550,24 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             return;
 
         var restore = node.EndLoad(completed: true, partial: false);
-        ActiveLoadCount--;
-
-        if (node.Children.Count == 0)
+        try
         {
-            node.SetExpandedSilently(false);
-            if (restore?.RestoreSelection == true && ReferenceEquals(SelectedNode, restore.FallbackSelectionNode))
-                SetSelectedNodeForRefresh(restore.FallbackSelectionNode);
-            NodeRefreshCompleted?.Invoke(this, node);
-            return;
+            if (node.Children.Count == 0)
+            {
+                node.SetExpandedSilently(false);
+                if (restore?.RestoreSelection == true && ReferenceEquals(SelectedNode, restore.FallbackSelectionNode))
+                    SetSelectedNodeForRefresh(restore.FallbackSelectionNode);
+            }
+            else if (restore != null)
+            {
+                ApplyRefreshRestore(node, restore);
+            }
+        }
+        finally
+        {
+            ActiveLoadCount--;
         }
 
-        if (restore != null)
-            ApplyRefreshRestore(node, restore);
         NodeRefreshCompleted?.Invoke(this, node);
     }
 

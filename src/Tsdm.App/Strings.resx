@@ -3174,6 +3174,26 @@
     <value>Rename</value>
     <comment>Object Explorer context menu item that renames the selected object (OE-004).</comment>
   </data>
+  <data name="ObjectExplorerRenameInput" xml:space="preserve">
+    <value>New object name</value>
+    <comment>Accessible name for the inline rename text box in Object Explorer (OE-004 §7.3).</comment>
+  </data>
+  <data name="ObjectExplorerRenameConfirmTitle" xml:space="preserve">
+    <value>Confirm Rename</value>
+    <comment>Title of the confirmation dialog shown before renaming an Object Explorer object (OE-004 §7.3).</comment>
+  </data>
+  <data name="ObjectExplorerRenameConfirmMessage" xml:space="preserve">
+    <value>Are you sure you want to rename '{0}' to '{1}'?</value>
+    <comment>Confirmation message before renaming an Object Explorer object. {0} is the current name; {1} is the new name (OE-004 §7.3).</comment>
+  </data>
+  <data name="ObjectExplorerRenameErrorTitle" xml:space="preserve">
+    <value>Rename Object</value>
+    <comment>Title of the error dialog shown when an Object Explorer rename fails on the server (OE-004 §7.3).</comment>
+  </data>
+  <data name="ObjectExplorerRenameErrorHeading" xml:space="preserve">
+    <value>Unable to rename '{0}'.</value>
+    <comment>Heading in the error dialog shown when an Object Explorer rename fails. {0} is the object name (OE-004 §7.3).</comment>
+  </data>
   <data name="ObjectExplorerDelete" xml:space="preserve">
     <value>Delete</value>
     <comment>Object Explorer context menu item that deletes the selected object (OE-004).</comment>
