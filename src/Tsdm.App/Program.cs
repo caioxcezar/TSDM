@@ -66,7 +66,10 @@ internal static class Program
                     FontFallbacks = [new FontFallback { FontFamily = FontFamily.Default }]
                 });
             if (Environment.GetEnvironmentVariable("TSDM_NATIVE_WAYLAND") == "1")
+            {
                 builder.UseWayland().With(new WaylandPlatformOptions { AppId = "org.tsdm.TSDM" });
+                _ = NativeWaylandKeyRepeat.Install();
+            }
 
             var result = builder.StartWithClassicDesktopLifetime([]);
             log.WriteLine(language.Format("Exited", DateTimeOffset.Now, result));

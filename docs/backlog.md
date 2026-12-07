@@ -42,6 +42,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | F-24 | <a id="f-24"></a>Visual theme foundation: modern VS-style shell theme (Fluent base, shared light/dark resources, typography, control styles) | SH-001, SH-006, QE-002, RS-001 | 1 | must | F-02 | L |
 | F-25 | <a id="f-25"></a>Localization foundation: resx string resources, runtime UI-language switching, culture-aware formatting and RTL | SH-001, DLG-010, RS-001 | 1 | must | F-02, F-03, F-07 | L |
 | F-26 | <a id="f-26"></a>Run the editor latency check in an isolated CI step | QE-002 | 1 | must | F-12 | S |
+| F-27 | <a id="f-27"></a>Stop native-Wayland key repeat when a modal dialog opens and report upstream with a minimal repro | SH-007 | 1 | must | F-02 | M |
 
 ## Epic 1: Shell
 
