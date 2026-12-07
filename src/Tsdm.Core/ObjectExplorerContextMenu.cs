@@ -256,6 +256,9 @@ public static class ObjectExplorerContextMenuBuilder
             ObjectExplorerFolderKind.ApplicationRoles => BuildSystemFolderMenu(node),
             ObjectExplorerFolderKind.Schemas => BuildSchemasFolderMenu(node),
 
+            // Group by schema subfolder (OE-002 §7.5 †): Refresh reloads the grouped folder.
+            ObjectExplorerFolderKind.SchemaGroup => BuildRefreshOnlyMenu(),
+
             _ => BuildNodeByKindMenu(node)
         };
 

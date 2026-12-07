@@ -167,7 +167,10 @@ public enum ObjectExplorerFolderKind
     ServerTriggers,
     ExtendedEvents,
     EventSessions,
-    ErrorLogs
+    ErrorLogs,
+
+    /// <summary>Per-schema subfolder shown while Group by schema is on (OE-002 §7.5).</summary>
+    SchemaGroup
 }
 
 /// <summary>One node in the Object Explorer tree (OE-001, OE-002).</summary>
@@ -656,6 +659,12 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
     private bool _hasUnsupportedEngineVersion;
     private Func<string, string>? _localize;
     private string? _serverNodeFormat;
+    private bool _groupBySchema;
+
+    public ObjectExplorerModel()
+    {
+        Roots.CollectionChanged += (_, _) => OnPropertyChanged(nameof(CanGroupBySchema));
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -689,6 +698,129 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         or ObjectExplorerFolderKind.SystemTables
         or ObjectExplorerFolderKind.SystemViews
         or ObjectExplorerFolderKind.SystemStoredProcedures;
+
+    /// <summary>OE-001 control 7 / OE-002 §7.5: Group by schema toolbar toggle. Setting it regroups the
+    /// loaded folders of every connected server; the initial value comes from DLG-010 ▸ Object Explorer ▸
+    /// General ▸ Group objects by schema.</summary>
+    public bool GroupBySchema
+    {
+        get => _groupBySchema;
+        set => _ = SetGroupBySchemaAsync(value);
+    }
+
+    /// <summary>OE-001 control 7: the toggle is enabled while a server is connected.</summary>
+    public bool CanGroupBySchema => Roots.Count > 0;
+
+    /// <summary>OE-002 §7.5: folders whose schema-scoped objects move into one subfolder per schema while
+    /// Group by schema is on. System and special subfolders (System Tables, FileTables, System Views, …)
+    /// keep a flat list (†).</summary>
+    public static bool IsSchemaGroupableFolder(ObjectExplorerFolderKind folderKind) => folderKind is
+        ObjectExplorerFolderKind.Tables
+        or ObjectExplorerFolderKind.Views
+        or ObjectExplorerFolderKind.Synonyms
+        or ObjectExplorerFolderKind.StoredProcedures
+        or ObjectExplorerFolderKind.TableValuedFunctions
+        or ObjectExplorerFolderKind.ScalarValuedFunctions
+        or ObjectExplorerFolderKind.AggregateFunctions;
+
+    /// <summary>Turns Group by schema on or off and reloads every loaded groupable folder: expanded folders
+    /// are re-queried in place, collapsed ones load again on next expand (OE-002 §7.5).</summary>
+    public Task SetGroupBySchemaAsync(bool value)
+    {
+        if (_groupBySchema == value)
+            return Task.CompletedTask;
+        _groupBySchema = value;
+        OnPropertyChanged(nameof(GroupBySchema));
+
+        var tasks = new List<Task>();
+        foreach (var root in Roots.ToArray())
+            RegroupLoadedFolders(root, tasks);
+        return tasks.Count == 0 ? Task.CompletedTask : Task.WhenAll(tasks);
+    }
+
+    private void RegroupLoadedFolders(ObjectExplorerNode node, List<Task> tasks)
+    {
+        foreach (var child in node.Children.ToArray())
+        {
+            if (!IsSchemaGroupableFolder(child.FolderKind) || !child.HasLazyChildren)
+            {
+                RegroupLoadedFolders(child, tasks);
+                continue;
+            }
+
+            if (child.IsExpanded || child.IsLoading)
+            {
+                tasks.Add(RefreshNodeAsync(child));
+            }
+            else if (child.HasCompletedLoad || child.HasPartialLoad || child.Children.Count > 0)
+            {
+                var selectionInside = _selectedNode != null && IsDescendantOf(_selectedNode, child);
+                foreach (var grandchild in child.Children.ToArray())
+                    CancelSubtreeLoads(grandchild);
+                child.ResetUnloaded();
+                if (selectionInside)
+                    SelectedNode = child;
+                NodeRefreshCompleted?.Invoke(this, child);
+            }
+        }
+    }
+
+    private static bool IsDescendantOf(ObjectExplorerNode node, ObjectExplorerNode ancestor)
+    {
+        for (var current = node.Parent; current != null; current = current.Parent)
+        {
+            if (ReferenceEquals(current, ancestor))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsSchemaScopedObject(ObjectExplorerNodeDescriptor descriptor) =>
+        descriptor.Kind is not (ObjectExplorerNodeKind.Folder or ObjectExplorerNodeKind.FilteredFolder) &&
+        !string.IsNullOrEmpty(descriptor.SchemaName) &&
+        !string.IsNullOrEmpty(descriptor.ObjectName);
+
+    private static string SchemaGroupKey(string schemaName) => "Schema:" + schemaName;
+
+    private ObjectExplorerNode GetOrAddSchemaGroup(ObjectExplorerNode parent, string schemaName)
+    {
+        var key = SchemaGroupKey(schemaName);
+        var insertAt = parent.Children.Count;
+        for (var i = 0; i < parent.Children.Count; i++)
+        {
+            var child = parent.Children[i];
+            if (child.FolderKind != ObjectExplorerFolderKind.SchemaGroup)
+                continue;
+            if (string.Equals(child.NodeKey, key, StringComparison.Ordinal))
+                return child;
+            if (insertAt == parent.Children.Count &&
+                ObjectExplorerTablesAndViews.DisplayNameComparer.Compare(child.BaseText, schemaName) > 0)
+                insertAt = i;
+        }
+
+        var group = new ObjectExplorerNode(
+            owner: this,
+            parent: parent,
+            connection: null,
+            kind: ObjectExplorerNodeKind.Folder,
+            folderKind: ObjectExplorerFolderKind.SchemaGroup,
+            nodeKey: key,
+            text: schemaName,
+            hasLazyChildren: false,
+            supportsFiltering: false,
+            isExpanded: false,
+            databaseName: parent.DatabaseName);
+        parent.Children.Insert(insertAt, group);
+        return group;
+    }
+
+    private static int CountDisplayedObjects(ObjectExplorerNode parent)
+    {
+        var count = 0;
+        foreach (var child in parent.Children)
+            count += child.FolderKind == ObjectExplorerFolderKind.SchemaGroup ? child.Children.Count : 1;
+        return count;
+    }
 
     internal string ExpandingFormat { get; private set; } = DefaultExpandingFormat;
 
@@ -851,6 +983,10 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
         if (node == node.ServerRoot)
             return RefreshServerRootAsync(node);
+
+        // OE-002 §7.5: a schema subfolder has no query of its own; Refresh reloads the folder it groups.
+        if (node.FolderKind == ObjectExplorerFolderKind.SchemaGroup && node.Parent is { } groupedFolder)
+            return RefreshNodeAsync(groupedFolder);
 
         if (node.HasLazyChildren)
         {
@@ -1265,7 +1401,13 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             if (parent.ServerRoot.HideSystemObjects && IsSystemObjectFolder(descriptor.FolderKind))
                 return;
 
-            if (parent.Children.Count >= MaxChildrenPerFolder)
+            var groupBySchema = _groupBySchema &&
+                IsSchemaGroupableFolder(parent.FolderKind) &&
+                IsSchemaScopedObject(descriptor);
+            var displayedCount = _groupBySchema && IsSchemaGroupableFolder(parent.FolderKind)
+                ? CountDisplayedObjects(parent)
+                : parent.Children.Count;
+            if (displayedCount >= MaxChildrenPerFolder)
             {
                 parent.Overflowed = true;
                 parent.Children.Add(new ObjectExplorerNode(
@@ -1281,6 +1423,13 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
                     supportsFiltering: false,
                     isExpanded: false));
                 parent.CancelActiveToken();
+                return;
+            }
+
+            if (groupBySchema)
+            {
+                var group = GetOrAddSchemaGroup(parent, descriptor.SchemaName!);
+                group.Children.Add(CreateNodeFromDescriptor(group, descriptor, textOverride: descriptor.ObjectName));
                 return;
             }
 
@@ -1343,10 +1492,17 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         NodeRefreshCompleted?.Invoke(this, node);
     }
 
-    private ObjectExplorerNode CreateNodeFromDescriptor(ObjectExplorerNode parent, ObjectExplorerNodeDescriptor descriptor)
+    private ObjectExplorerNode CreateNodeFromDescriptor(
+        ObjectExplorerNode parent,
+        ObjectExplorerNodeDescriptor descriptor,
+        string? textOverride = null)
     {
         string text;
-        if (descriptor.LabelKey != null && descriptor.LabelFormatArgument != null)
+        if (textOverride != null)
+        {
+            text = textOverride;
+        }
+        else if (descriptor.LabelKey != null && descriptor.LabelFormatArgument != null)
         {
             var format = ResolveText(_localize, descriptor.LabelKey, descriptor.DefaultLabelFormat ?? "{0}");
             text = string.Format(CultureInfo.InvariantCulture, format, descriptor.LabelFormatArgument, descriptor.SecondLabelFormatArgument);

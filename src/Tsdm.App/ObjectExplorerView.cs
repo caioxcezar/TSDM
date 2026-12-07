@@ -37,6 +37,7 @@ internal sealed class ObjectExplorerView : DockPanel
     private readonly ObjectExplorerModel _model;
     private readonly SettingsStore? _settings;
     private readonly Button _filterButton;
+    private readonly ToggleButton _groupBySchemaButton;
     private readonly Avalonia.Controls.Shapes.Path _stopIcon;
     private readonly Border _minimumVersionBanner;
     private readonly MenuFlyout _nodeContextMenu;
@@ -127,6 +128,18 @@ internal sealed class ObjectExplorerView : DockPanel
             "RefreshObjectExplorer",
             CreateStrokeIcon("M12.5,6.5 A4.8,4.8 0 1 0 12.2,10.5 M12.5,3 V6.5 H9"));
 
+        // OE-001 control 7: original grouped-items glyph (a parent box branching to two child boxes).
+        _groupBySchemaButton = new ToggleButton
+        {
+            Name = "ObjectExplorerGroupBySchema",
+            Classes = { "explorerToolButton" },
+            Command = _commands["GroupObjectExplorerBySchema"],
+            IsChecked = model.GroupBySchema,
+            Content = CreateStrokeIcon("M2,2 H7 V5 H2 Z M4,5 V12.5 H8 M4,8.5 H8 M8,7 H14 V10 H8 Z M8,11 H14 V14 H8 Z")
+        };
+        _groupBySchemaButton.Bind(ToolTip.TipProperty, LocExtension.Bind(language, "ObjectExplorerGroupBySchema"));
+        _groupBySchemaButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ObjectExplorerGroupBySchema"));
+
         var toolbarItems = new StackPanel
         {
             Name = "ObjectExplorerToolbar",
@@ -139,7 +152,8 @@ internal sealed class ObjectExplorerView : DockPanel
                 disconnectButton,
                 stopButton,
                 _filterButton,
-                refreshButton
+                refreshButton,
+                _groupBySchemaButton
             }
         };
         toolbarItems.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ObjectExplorerToolbar"));
@@ -281,6 +295,10 @@ internal sealed class ObjectExplorerView : DockPanel
             else if (args.PropertyName == nameof(ObjectExplorerModel.HasUnsupportedEngineVersion))
             {
                 _minimumVersionBanner.IsVisible = _model.HasUnsupportedEngineVersion;
+            }
+            else if (args.PropertyName == nameof(ObjectExplorerModel.GroupBySchema))
+            {
+                _groupBySchemaButton.IsChecked = _model.GroupBySchema;
             }
         };
 
