@@ -523,6 +523,94 @@ public class AvailableDatabasesSelectorTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task QE005_ConnectOnDisconnectedEditor_EnablesSelectorWithConnectedDatabase()
+    {
+        var initial = new FakeDatabaseSession(["master"]) { Database = "master" };
+        var connected = new FakeDatabaseSession(["master", "Sales", "tempdb"])
+        {
+            Server = "srv02",
+            Database = "Sales",
+            Spid = 61
+        };
+        var window = new MainWindow
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(initial),
+            OpenQuerySession = (_, _, _, _) => Task.FromResult<IQuerySession>(connected)
+        };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var tab = OpenQuery(window, dock);
+            var queryDoc = State(tab);
+            var selector = FindSelector(window);
+
+            // A script opened from a project or a file starts like a disconnected editor.
+            Assert.True(await queryDoc.DisconnectAsync());
+            Update(window);
+            Assert.False(selector.IsEnabled);
+
+            var connect = queryDoc.ConnectFromMenuAsync();
+            var dialog = await WaitForDialogAsync<ConnectDialog>(window);
+            FindControl<TextBox>(dialog, "ServerName").Text = "srv02";
+            ClickButton(dialog, "Connect");
+            Assert.True(await connect);
+            Update(window);
+
+            Assert.Same(connected, queryDoc.Session);
+            Assert.True(queryDoc.CanSelectDatabase);
+            Assert.True(selector.IsEnabled);
+            Assert.Equal("Sales", selector.SelectedItem);
+
+            selector.IsDropDownOpen = true;
+            await WaitUntilAsync(() => queryDoc.AvailableDatabases.Count == 3);
+            Update(window);
+            Assert.Equal(1, connected.ListCallCount);
+            Assert.Equal(["master", "Sales", "tempdb"], selector.ItemsSource!.Cast<string>());
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE005_ChangeConnection_EnablesSelectorWithReplacementDatabase()
+    {
+        var original = new FakeDatabaseSession(["master", "Sales"]) { Database = "Sales" };
+        var replacement = new FakeDatabaseSession(["master", "Billing"])
+        {
+            Server = "srv02",
+            Database = "Billing",
+            Spid = 91
+        };
+        var window = new MainWindow
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(original),
+            OpenQuerySession = (_, _, _, _) => Task.FromResult<IQuerySession>(replacement)
+        };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var tab = OpenQuery(window, dock);
+            var queryDoc = State(tab);
+            var selector = FindSelector(window);
+            Assert.True(selector.IsEnabled);
+            Assert.Equal("Sales", selector.SelectedItem);
+
+            var change = queryDoc.ChangeConnectionAsync();
+            var dialog = await WaitForDialogAsync<ConnectDialog>(window);
+            FindControl<TextBox>(dialog, "ServerName").Text = "srv02";
+            ClickButton(dialog, "Connect");
+            Assert.True(await change);
+            Update(window);
+
+            Assert.Same(replacement, queryDoc.Session);
+            Assert.True(selector.IsEnabled);
+            Assert.Equal("Billing", selector.SelectedItem);
+        }
+        finally { window.Close(); }
+    }
+
     private static DocumentDock FindDock(MainWindow window)
     {
         var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
@@ -585,6 +673,9 @@ public class AvailableDatabasesSelectorTests
             await Task.Delay(15);
         }
     }
+
+    private static T FindControl<T>(Window window, string name) where T : Control =>
+        Assert.Single(window.GetVisualDescendants().OfType<T>(), control => control.Name == name);
 
     private static void ClickButton(Window window, string name)
     {
