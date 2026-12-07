@@ -170,7 +170,17 @@ public enum ObjectExplorerFolderKind
     ErrorLogs,
 
     /// <summary>Per-schema subfolder shown while Group by schema is on (OE-002 §7.5).</summary>
-    SchemaGroup
+    SchemaGroup,
+
+    SystemDataTypes,
+    UserDefinedDataTypes,
+    UserDefinedTableTypes,
+
+    /// <summary>Category folder of the static System Data Types list (OE-002 §7.6).</summary>
+    SystemDataTypeCategory,
+
+    /// <summary>Category folder of the static System Functions list (OE-002 §7.6).</summary>
+    SystemFunctionCategory
 }
 
 /// <summary>One node in the Object Explorer tree (OE-001, OE-002).</summary>

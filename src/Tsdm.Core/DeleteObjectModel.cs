@@ -643,8 +643,8 @@ public sealed class DeleteObjectModel : INotifyPropertyChanged
                 SourceNode: node);
         }
 
-        // Reject all other container/folder nodes.
-        if (node.FolderKind != ObjectExplorerFolderKind.None)
+        // Reject all other container/folder nodes and the static system lists (OE-002 §7.6).
+        if (node.FolderKind != ObjectExplorerFolderKind.None || ObjectExplorerSystemCatalog.IsStaticSystemNode(node))
             return null;
 
         var objectName = FirstNonEmpty(node.ObjectName, node.BaseText);

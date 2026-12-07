@@ -2794,6 +2794,102 @@
     <value>Sequences</value>
     <comment>Sequences folder under Programmability in Object Explorer (OE-002).</comment>
   </data>
+  <data name="ObjectExplorerSystemDataTypes" xml:space="preserve">
+    <value>System Data Types</value>
+    <comment>System Data Types folder under Programmability ▸ Types in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerUserDefinedDataTypes" xml:space="preserve">
+    <value>User-Defined Data Types</value>
+    <comment>User-Defined Data Types folder under Programmability ▸ Types in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerUserDefinedTableTypes" xml:space="preserve">
+    <value>User-Defined Table Types</value>
+    <comment>User-Defined Table Types folder under Programmability ▸ Types in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerExactNumerics" xml:space="preserve">
+    <value>Exact Numerics</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerApproximateNumerics" xml:space="preserve">
+    <value>Approximate Numerics</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerDateAndTime" xml:space="preserve">
+    <value>Date and Time</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerCharacterStrings" xml:space="preserve">
+    <value>Character Strings</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerUnicodeCharacterStrings" xml:space="preserve">
+    <value>Unicode Character Strings</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerBinaryStrings" xml:space="preserve">
+    <value>Binary Strings</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerOtherDataTypes" xml:space="preserve">
+    <value>Other Data Types</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerSpatialDataTypes" xml:space="preserve">
+    <value>Spatial</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerSystemAggregateFunctions" xml:space="preserve">
+    <value>Aggregate Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerConfigurationFunctions" xml:space="preserve">
+    <value>Configuration Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerCursorFunctions" xml:space="preserve">
+    <value>Cursor Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerDateAndTimeFunctions" xml:space="preserve">
+    <value>Date and Time Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerLogicalFunctions" xml:space="preserve">
+    <value>Logical Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerMathematicalFunctions" xml:space="preserve">
+    <value>Mathematical Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerMetadataFunctions" xml:space="preserve">
+    <value>Metadata Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerOtherFunctions" xml:space="preserve">
+    <value>Other Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerRowsetFunctions" xml:space="preserve">
+    <value>Rowset Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerSecurityFunctions" xml:space="preserve">
+    <value>Security Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerStringFunctions" xml:space="preserve">
+    <value>String Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerSystemStatisticalFunctions" xml:space="preserve">
+    <value>System Statistical Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerTextAndImageFunctions" xml:space="preserve">
+    <value>Text and Image Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
   <data name="ObjectExplorerParameters" xml:space="preserve">
     <value>Parameters</value>
     <comment>Parameters folder under a stored procedure or function in Object Explorer (OE-002).</comment>
