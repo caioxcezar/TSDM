@@ -32,7 +32,9 @@ Take the address from `hyprctl clients`.
 | XWayland | No | 4 | None |
 
 The send_shortcut command also opened 4 dialogs on XWayland, where Avalonia
-does no repeating, so the extra 3 come from the test harness.
+does no repeating, so the extra 3 come from the test harness. With a physical
+key press, native Wayland loops the same way, and with `--workaround` one press
+opens one dialog.
 
 ## Cause
 
@@ -47,4 +49,4 @@ Avalonia's Wayland backend repeats keys itself in
 4. `OnKeyRepeatTick` calls `Parent.Input` directly, so the repeated key-down
    reaches the window while the dialog is open and after it closes.
 
-Upstream report: pending.
+[Upstream report](https://github.com/AvaloniaUI/Avalonia/issues/23134)

@@ -8,7 +8,8 @@ namespace Tsdm.App;
 /// whose key-down opened a modal dialog. The owner is disabled while the dialog is open, so the
 /// backend drops the key-up and keyboard-leave events that would stop the repeat, while its repeat
 /// timer keeps sending the key and opening the dialog again. Stopping the owner's repeat when an
-/// owned window opens breaks the loop. Remove once Avalonia stops the repeat itself (see ADR-0001, F-27).</summary>
+/// owned window opens breaks the loop. Remove once Avalonia stops the repeat itself:
+/// https://github.com/AvaloniaUI/Avalonia/issues/23134 (ADR-0001, F-27).</summary>
 internal static class NativeWaylandKeyRepeat
 {
     private const BindingFlags Members = BindingFlags.Instance | BindingFlags.NonPublic;

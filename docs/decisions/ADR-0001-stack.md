@@ -85,7 +85,7 @@ dialog is open and after it closes. In the standalone reproduction, one F2 opene
 Avalonia's internal `StopKeyRepeat` by reflection and is installed only with
 `TSDM_NATIVE_WAYLAND=1`. A UI test fails if an upgrade renames those members. Remove the
 workaround once an Avalonia upgrade passes the reproduction without it.
-[Standalone reproduction](../../spikes/f27/README.md) · Avalonia issue: pending
+[Standalone reproduction](../../spikes/f27/README.md) · [Avalonia issue #23134](https://github.com/AvaloniaUI/Avalonia/issues/23134)
 
 ## IME verification
 
