@@ -197,7 +197,10 @@ General in TSDM.
 | | Tab colorization method | None |
 | Pinned Tabs | Show Pin button on unpinned tabs | on |
 | | Maintain pin status if document is removed from well | off |
-| Preview Tab | Allow new files to be opened in the preview tab (+ three children) | on (dropped: no Solution Explorer) |
+| Preview Tab | Allow new files to be opened in the preview tab | on |
+| | ↳ Preview selected files in Solution Explorer (Alt+click to avoid previewing) | on (P2-005) |
+| | ↳ Preview selected files in Find Results | on (P2-006) |
+| | ↳ Preview selected files in Navigate To | on (dropped: TSDM has no Navigate To) |
 | Tool Window Tabs | Minimum tab width / Maximum tab width | 60 / 215 |
 
 ### Environment ▸ Windows (SH-006)
