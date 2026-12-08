@@ -69,7 +69,7 @@ public interface IServerSession : IObjectExplorerConnection
         throw new NotSupportedException("Error log reading is not supported by this session.");
 }
 
-public sealed class ObjectExplorerSession : IServerSession
+public sealed partial class ObjectExplorerSession : IServerSession
 {
     internal const string SessionFactsSql = """
         SELECT @@SPID AS spid,
