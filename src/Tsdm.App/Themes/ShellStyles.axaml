@@ -528,6 +528,10 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
+  <Style Selector="TextBlock.optionsCaption">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
   <Style Selector="TextBlock.optionsSettingDescription, TextBlock.optionsMuted">
     <Setter Property="Foreground" Value="{DynamicResource PropertyGridReadOnlyBrush}" />
   </Style>

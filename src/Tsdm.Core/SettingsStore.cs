@@ -41,8 +41,28 @@ public sealed class SettingsStore
     /// <summary>DLG-010 Environment ▸ General "Auto Hide button affects active tool window only" (SH-006 §7, default off).</summary>
     public static readonly Setting<bool> AutoHideAffectsActiveToolOnly = new("environment.general.autoHideAffectsActiveToolOnly", false);
 
-    /// <summary>SH-001 §7 Startup preference ("On startup, open", default Open Object Explorer).</summary>
-    public static readonly Setting<StartupOption> Startup = new("environment.startup", StartupOption.OpenObjectExplorer);
+    /// <summary>The legacy single-choice startup key; <see cref="MigrateLegacyStartup"/> maps it to the
+    /// four "On startup, open" check boxes.</summary>
+    internal const string LegacyStartupKey = "environment.startup";
+
+    /// <summary>DLG-010 Environment ▸ General ▸ Startup "Open most recent solution" (SH-001 §7, default off).</summary>
+    public static readonly Setting<bool> StartupOpenMostRecentSolution = new("environment.startup.openMostRecentSolution", false);
+
+    /// <summary>DLG-010 Environment ▸ General ▸ Startup "Open Query Window" (SH-001 §7, default off).</summary>
+    public static readonly Setting<bool> StartupOpenQueryWindow = new("environment.startup.openQueryWindow", false);
+
+    /// <summary>DLG-010 Environment ▸ General ▸ Startup "Open Object Explorer" (SH-001 §7, default on).</summary>
+    public static readonly Setting<bool> StartupOpenObjectExplorer = new("environment.startup.openObjectExplorer", true);
+
+    /// <summary>DLG-010 Environment ▸ General ▸ Startup "Open Activity Monitor", under Open Object Explorer
+    /// (SH-001 §7, default off).</summary>
+    public static readonly Setting<bool> StartupOpenActivityMonitor = new("environment.startup.openActivityMonitor", false);
+
+    /// <summary>The solution or project file open when TSDM last exited (SH-001 §7, Open most recent solution).</summary>
+    public static readonly Setting<string> LastSessionSolution = new("session.lastSolution", string.Empty);
+
+    /// <summary>The <c>.sql</c> files open when TSDM last exited (SH-001 §7, Open most recent solution).</summary>
+    public static readonly Setting<string[]> LastSessionFiles = new("session.lastFiles", []);
 
     public static readonly Setting<bool> ShowStatusBar = new("environment.showStatusBar", true);
 
@@ -663,7 +683,7 @@ public sealed class SettingsStore
             File.Delete(temporary);
         }
 
-        _values = parsed;
+        _values = MigrateLegacyStartup(parsed);
         Changed?.Invoke(this, null);
     }
 
@@ -762,8 +782,8 @@ public sealed class SettingsStore
         try
         {
             using var input = File.OpenRead(_file);
-            return JsonNode.Parse(input, documentOptions: new() { AllowDuplicateProperties = false }) as JsonObject
-                ?? throw new JsonException(Localizer.CoreText("SettingsObject"));
+            return MigrateLegacyStartup(JsonNode.Parse(input, documentOptions: new() { AllowDuplicateProperties = false }) as JsonObject
+                ?? throw new JsonException(Localizer.CoreText("SettingsObject")));
         }
         catch (FileNotFoundException)
         {
@@ -778,5 +798,39 @@ public sealed class SettingsStore
             _reportRecovery(Localizer.CoreText("SettingsRecovery", backup));
             return new JsonObject();
         }
+    }
+
+    /// <summary>Replaces a legacy <c>environment.startup</c> value with the equivalent check boxes
+    /// (<c>EmptyEnvironment</c> → all unchecked). A check box already present in
+    /// <paramref name="values"/> wins; an unrecognized legacy value is dropped.</summary>
+    private static JsonObject MigrateLegacyStartup(JsonObject values)
+    {
+        if (!values.TryGetPropertyValue(LegacyStartupKey, out var node))
+            return values;
+        values.Remove(LegacyStartupKey);
+        StartupPlan plan;
+        try
+        {
+            if (node is null)
+                return values;
+            plan = StartupPlan.FromLegacy(node.Deserialize<StartupOption>());
+        }
+        catch (JsonException)
+        {
+            return values;
+        }
+
+        foreach (var (setting, value) in new[]
+        {
+            (StartupOpenMostRecentSolution, plan.OpenMostRecentSolution),
+            (StartupOpenQueryWindow, plan.OpenQueryWindow),
+            (StartupOpenObjectExplorer, plan.OpenObjectExplorer),
+            (StartupOpenActivityMonitor, plan.OpenActivityMonitor)
+        })
+        {
+            if (!values.ContainsKey(setting.Key))
+                WriteOverride(values, setting, value);
+        }
+        return values;
     }
 }
