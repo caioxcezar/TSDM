@@ -56,6 +56,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private bool _runErrors;
     private bool _userCancellationRequested;
     private bool _reportFailed;
+    private Exception? _reportError;
+    private string? _reportDisplayPath;
     private bool _afterResultSet;
     private bool _batchHasOutput;
     private bool _showCompletionTime;
@@ -63,14 +65,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private QueryGridResultOptions _runGridOptions = QueryGridResultOptions.Default;
     private QueryTextResultOptions _runTextOptions = QueryTextResultOptions.Default;
     private string[] _gridColumnTypes = [];
-    private readonly string? _queryResultsDirectory = settings?.Get(SettingsStore.QueryResultsDirectory);
     private readonly bool _promptToSaveUnsavedQueries =
         settings?.Get(SettingsStore.PromptToSaveUnsavedQueries) ?? SettingsStore.PromptToSaveUnsavedQueries.DefaultValue;
     private int _rowsSinceRefresh;
     private int _textTrailingBreaks;
     private ResultGrid? _grid;
     private TextResultFormatter? _formatter;
-    private StreamWriter? _report;
+    private ResultsFileWriter? _report;
     private Func<ConnectionProfile?, Task<IQuerySession?>> _connect = _ => Task.FromResult<IQuerySession?>(null);
     private ConnectionProfile? _lastProfile;
     private readonly AvailableDatabaseCache _databaseCache = new();
@@ -559,31 +560,52 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (IsExecuting || _preparing || IsClosed)
             return;
         var destination = parseOnly ? ResultDestination.Grid : Destination;
-        IStorageFile? reportFile = null;
+        ReportTarget? reportTarget = null;
         if (Session == null && !parseOnly && _reconnectSource != null)
         {
             // A pending silent reconnect waits for the Save Results chooser, so canceling it leaves
             // the editor, its status bar and the previous results unchanged (RS-003 §7, QE-003 §7).
-            if (destination == ResultDestination.File && (reportFile = await PickReportFileAsync()) == null)
+            if (destination == ResultDestination.File && (reportTarget = await PickReportTargetAsync()) == null)
                 return;
             if (IsClosed)
+            {
+                reportTarget?.File.Dispose();
                 return;
+            }
             await ReconnectAsync();
         }
         if (IsClosed)
+        {
+            reportTarget?.File.Dispose();
             return;
+        }
         if (Session == null && (parseOnly || !await ConnectAsync()))
+        {
+            reportTarget?.File.Dispose();
             return;
-        StreamWriter? report = null;
+        }
+        ResultsFileWriter? report = null;
+        string? reportDisplayPath = null;
         if (destination == ResultDestination.File)
         {
-            reportFile ??= await PickReportFileAsync();
-            if (reportFile == null || (report = await OpenReportAsync(reportFile)) == null)
+            reportTarget ??= await PickReportTargetAsync();
+            if (reportTarget == null)
+                return;
+            try
+            {
+                reportDisplayPath = reportTarget.File.TryGetLocalPath() ?? reportTarget.File.Name;
+                report = await OpenReportAsync(reportTarget);
+            }
+            finally
+            {
+                reportTarget.File.Dispose();
+            }
+            if (report == null)
                 return;
         }
         if (IsClosed)
         {
-            await (report?.DisposeAsync() ?? ValueTask.CompletedTask);
+            report?.Dispose();
             return;
         }
         var run = _gate.Begin();
@@ -596,6 +618,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _runErrors = false;
         _userCancellationRequested = false;
         _reportFailed = false;
+        _reportError = null;
+        _reportDisplayPath = reportDisplayPath;
         _batchHasOutput = false;
         _runDatabaseUnknown = false;
         _showCompletionTime = _queryOptions.ShowCompletionTime;
@@ -627,7 +651,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         {
             if (destination == ResultDestination.Grid && _runGridOptions.IncludeQuery)
                 _pane.AppendMessage(sql);
-            else if (destination == ResultDestination.Text && _runTextOptions.IncludeQuery)
+            else if (destination != ResultDestination.Grid && _runTextOptions.IncludeQuery)
                 WriteText(sql.ReplaceLineEndings("\n") + "\n");
         }
         _returnedRows = 0;
@@ -1468,27 +1492,27 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private Task RequestExecutionStop(CancellationTokenSource execution) =>
         _cancelRequest ??= execution.CancelAsync();
 
-    /// <summary>Shows the Save Results chooser and opens the chosen file (RS-003 §4, §7).
-    /// Returns null when the user cancels or the file cannot be opened.</summary>
-    private async Task<IStorageFile?> PickReportFileAsync()
+    private sealed record ReportTarget(IStorageFile File, ResultsFileOptions Options);
+
+    /// <summary>Shows the Save Results encoding/line-ending dialog and native chooser (RS-003 §4, §7).
+    /// Returns null when the user cancels either dialog.</summary>
+    private async Task<ReportTarget?> PickReportTargetAsync()
     {
         _preparing = true;
         _refreshCommands();
         try
         {
+            var dialog = new ResultsFileSaveDialog(language, ResultsFileOptions.Default);
+            var options = await dialog.ShowDialog<ResultsFileOptions?>(owner);
+            if (options == null || IsClosed)
+                return null;
+
             using var startFolder = await GetResultsFolderAsync();
-            return await PickFile(new FilePickerSaveOptions
-            {
-                Title = language["SaveResultsTitle"],
-                SuggestedFileName = language.Format("ResultsFileName", _number),
-                SuggestedStartLocation = startFolder,
-                DefaultExtension = "rpt",
-                FileTypeChoices =
-                [
-                    new FilePickerFileType(language["ReportFiles"]) { Patterns = ["*.rpt"] },
-                    new FilePickerFileType(language["AllFiles"]) { Patterns = ["*"] }
-                ]
-            });
+            var file = await PickFile(ResultsFileSaveDialog.PickerOptions(language, _number, startFolder));
+            if (file == null || IsClosed)
+                return null;
+
+            return new ReportTarget(file, options);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1502,17 +1526,22 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
     }
 
-    private async Task<StreamWriter?> OpenReportAsync(IStorageFile file)
+    private async Task<ResultsFileWriter?> OpenReportAsync(ReportTarget target)
     {
         _preparing = true;
         _refreshCommands();
         try
         {
-            var stream = await OpenReportStream(file);
-            if (stream.CanSeek)
-                stream.SetLength(0);
-            // RS-003 §7 Results to File 4 †: UTF-8 with signature, LF line ends.
-            return new StreamWriter(stream, new UTF8Encoding(true));
+            var stream = await OpenReportStream(target.File);
+            try
+            {
+                return new ResultsFileWriter(stream, target.Options);
+            }
+            catch
+            {
+                await stream.DisposeAsync();
+                throw;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1530,11 +1559,15 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         new ErrorDialog(language["ResultsFile"], language["ResultsFileFailed"],
             [new OperationError(error.Message)]).ShowDialog(owner);
 
+    private Task ShowReportWriteErrorAsync(Exception error) =>
+        new ErrorDialog(language["ResultsFile"], language["ResultsFileWriteFailed"],
+            [new OperationError(error.Message)]).ShowDialog(owner);
+
     private async Task<IStorageFolder?> GetResultsFolderAsync(string? lastFolder = null)
     {
-        var configured = string.IsNullOrWhiteSpace(_queryResultsDirectory)
-            ? SettingsStore.QueryResultsDirectory.DefaultValue
-            : _queryResultsDirectory;
+        var configured = settings?.Get(SettingsStore.QueryResultsDirectory);
+        if (string.IsNullOrWhiteSpace(configured))
+            configured = SettingsStore.QueryResultsDirectory.DefaultValue;
         foreach (var folder in new[] { lastFolder, configured })
         {
             if (Path.IsPathFullyQualified(folder ?? string.Empty) && Directory.Exists(folder) &&
@@ -1781,13 +1814,21 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // RS-003 §7 Results to File 5: a write error stops the execution.
-            _reportFailed = true;
-            _pane.AppendMessage(ex.Message);
+            // RS-003 §7 Results to File 5: write errors abort the execution with an error box and cancel the query.
+            RecordReportFailure(ex);
             CloseReport();
             if (_execution is { } execution)
                 RequestExecutionStop(execution);
         }
+    }
+
+    private void RecordReportFailure(Exception ex)
+    {
+        if (_reportFailed)
+            return;
+        _reportFailed = true;
+        _reportError = ex;
+        _pane.AppendMessage(ex.Message, isError: true);
     }
 
     private void RefreshGrids()
@@ -1806,8 +1847,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _reportFailed = true;
-            _pane.AppendMessage(ex.Message);
+            RecordReportFailure(ex);
         }
     }
 
@@ -1870,7 +1910,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             if (result.Outcome == BatchOutcome.Succeeded && !_runErrors)
                 Message(language["CommandsCompletedMessage"]);
         }
-        else if (_showCompletionTime)
+        else if (_showCompletionTime && !_reportFailed)
         {
             var completion = language.Format("QueryCompletionTimeMessage",
                 DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture));
@@ -1880,6 +1920,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 WriteText(new string('\n', Math.Max(0, 3 - _textTrailingBreaks)) + completion + "\n");
         }
         CloseReport();
+        if (_runDestination == ResultDestination.File && !_reportFailed && !string.IsNullOrEmpty(_reportDisplayPath))
+            _pane.AppendMessage(language.Format("ResultsFileSavedMessage", _reportDisplayPath));
+        _reportDisplayPath = null;
+        var reportError = _reportError;
+        _reportError = null;
         _pane.FlushTextOutput();
         // The canceled run keeps the grid's last published row count until its store is disposed.
         if (!_userCancellationRequested)
@@ -1938,6 +1983,20 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         UpdateTitle();
         SyncDatabaseFromSession(Session?.Database, notifyEvenIfUnchanged: true);
         _refreshCommands();
+        if (reportError != null && !IsClosed)
+        {
+            _preparing = true;
+            _refreshCommands();
+            try
+            {
+                await ShowReportWriteErrorAsync(reportError);
+            }
+            finally
+            {
+                _preparing = false;
+                _refreshCommands();
+            }
+        }
     }
 
     /// <summary>Drops pending output, cancels a running batch and closes the editor's
@@ -1975,6 +2034,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _execution = null;
         execution?.Dispose();
         CloseReport();
+        _reportDisplayPath = null;
+        _reportError = null;
         _pane.Close();
         await DisposeMetadataCacheAsync();
         if (Session is { } current)

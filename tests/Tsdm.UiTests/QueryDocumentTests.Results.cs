@@ -587,6 +587,27 @@ public partial class QueryDocumentTests
         finally { window.Close(); }
     }
 
+    private static async Task<ResultsFileSaveDialog> WaitForResultsFileDialogAsync(MainWindow window)
+    {
+        await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ResultsFileSaveDialog>().Any());
+        return Assert.Single(window.OwnedWindows.OfType<ResultsFileSaveDialog>());
+    }
+
+    private static T ResultsFileControl<T>(ResultsFileSaveDialog dialog, string name) where T : Control =>
+        Assert.Single(dialog.GetVisualDescendants().OfType<T>(), control => control.Name == name);
+
+    private static void ChooseResultsFile(ResultsFileSaveDialog dialog) =>
+        ResultsFileControl<Button>(dialog, "ResultsFileChooseFile").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static void CancelResultsFile(ResultsFileSaveDialog dialog) =>
+        ResultsFileControl<Button>(dialog, "ResultsFileCancel").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static string NormalizeCompletionTimestamps(string text) =>
+        System.Text.RegularExpressions.Regex.Replace(
+            text.ReplaceLineEndings("\n"),
+            @"Completion time: [^\n]+",
+            "Completion time: <timestamp>");
+
     [AvaloniaFact]
     public async Task QE006_ResultsToFilePromptsAtExecutionAndWritesTextOutput()
     {
@@ -609,13 +630,25 @@ public partial class QueryDocumentTests
             };
             Press(window, Key.F, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.F, "F");
             Assert.Equal(ResultDestination.File, query.Destination);
-            await query.ExecuteAsync();
+            var execution = query.ExecuteAsync();
+            var dialog = await WaitForResultsFileDialogAsync(window);
+            Assert.Equal("Save Results", dialog.Title);
+            Assert.Equal("Unicode (UTF-8 with signature) - Codepage 65001",
+                ResultsFileControl<ComboBox>(dialog, "ResultsFileEncoding").SelectedItem?.ToString());
+            ChooseResultsFile(dialog);
+            await execution;
             Update(window);
 
             Assert.Equal("Save Results", asked?.Title);
             Assert.Equal("SQLQuery1.rpt", asked?.SuggestedFileName);
+            Assert.Equal("rpt", asked?.DefaultExtension);
+            Assert.True(asked?.ShowOverwritePrompt);
             Assert.Equal("*.rpt", asked?.FileTypeChoices?[0].Patterns?[0]);
+            Assert.Equal("*", asked?.FileTypeChoices?[1].Patterns?[0]);
             Assert.Single(session.Sent);
+            var rawBytes = File.ReadAllBytes(path);
+            Assert.True(rawBytes.AsSpan().StartsWith(Encoding.UTF8.GetPreamble()));
+            var expectedNewLine = ResultsFileOptions.Default.NewLine;
             Assert.StartsWith("""
                 CustomerId  Day
                 ----------- ----------
@@ -625,26 +658,238 @@ public partial class QueryDocumentTests
                 (2 rows affected)
 
 
-                """.ReplaceLineEndings("\n").TrimEnd() + "\n\n\nCompletion time: ", File.ReadAllText(path, Encoding.UTF8), StringComparison.Ordinal);
+                """.ReplaceLineEndings(expectedNewLine).TrimEnd('\r', '\n') + expectedNewLine + expectedNewLine + expectedNewLine + "Completion time: ",
+                File.ReadAllText(path, Encoding.UTF8), StringComparison.Ordinal);
             var pane = Pane(tab);
             Assert.False(pane.ResultsTab.IsVisible);
             Assert.True(pane.MessagesTab.IsVisible);
             Assert.Same(pane.MessagesTab, pane.Tabs.SelectedItem);
             Assert.Empty(pane.Grids);
             Assert.StartsWith("\n(2 rows affected)\n\nCompletion time: ", query.Output, StringComparison.Ordinal);
+            Assert.EndsWith($"Results saved to: {path}\n", query.Output, StringComparison.Ordinal);
 
-            // Canceling the chooser runs nothing and keeps the previous results.
-            query.PickFile = _ => Task.FromResult<IStorageFile?>(null);
-            await query.ExecuteAsync();
+            // Canceling the options dialog runs nothing and keeps the previous results.
+            var canceledOptions = query.ExecuteAsync();
+            CancelResultsFile(await WaitForResultsFileDialogAsync(window));
+            await canceledOptions;
             Update(window);
             Assert.Single(session.Sent);
-            Assert.StartsWith("\n(2 rows affected)\n\nCompletion time: ", query.Output, StringComparison.Ordinal);
+            Assert.EndsWith($"Results saved to: {path}\n", query.Output, StringComparison.Ordinal);
+            Assert.Equal("Query executed successfully.", query.Status);
+
+            // Canceling the native chooser runs nothing and keeps the previous results.
+            query.PickFile = _ => Task.FromResult<IStorageFile?>(null);
+            var canceledPicker = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await canceledPicker;
+            Update(window);
+            Assert.Single(session.Sent);
+            Assert.EndsWith($"Results saved to: {path}\n", query.Output, StringComparison.Ordinal);
             Assert.Equal("Query executed successfully.", query.Status);
         }
         finally
         {
             window.Close();
             directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RS003_8_ResultsToFilePromptsBeforeRunningWritesIdenticalTextAndCancelRunsNothing()
+    {
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "Starting report"));
+                receive(new BatchEvent.Columns(0,
+                [
+                    new ResultColumn("Id", "int", false, ColumnSize: 4),
+                    new ResultColumn("Code", "varchar", true, ColumnSize: 8)
+                ]));
+                receive(new BatchEvent.Row(0, ["7", "ABC"]));
+                receive(new BatchEvent.Row(0, ["8", null]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 2));
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 3, null, "Done"));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            view.Editor.Text = "PRINT 'Starting report';\nSELECT Id, Code FROM Items;\nPRINT 'Done';";
+            var query = State(tab);
+            Assert.True(await query.ApplyQueryOptionsAsync(query.QueryOptions with
+            {
+                Text = query.QueryOptions.Text with { IncludeQuery = true }
+            }));
+
+            // First run in Results to Text to capture the reference output.
+            query.Destination = ResultDestination.Text;
+            await query.ExecuteAsync();
+            Update(window);
+            var textModeOutput = Pane(tab).TextView.Text;
+            Assert.Single(session.Sent);
+
+            // Switch to Results to File; previous text view stays intact until a run starts.
+            Press(window, Key.F, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.F, "F");
+            Assert.Equal(ResultDestination.File, query.Destination);
+            Assert.Equal(textModeOutput, Pane(tab).TextView.Text);
+
+            // Cancel in Save Results options dialog: runs nothing, keeps previous text and status.
+            var cancelOptions = query.ExecuteAsync();
+            CancelResultsFile(await WaitForResultsFileDialogAsync(window));
+            await cancelOptions;
+            Update(window);
+            Assert.Single(session.Sent);
+            Assert.Equal(textModeOutput, Pane(tab).TextView.Text);
+            Assert.Equal("Query executed successfully.", query.Status);
+
+            // Cancel in native file chooser: runs nothing, keeps previous text and status.
+            query.PickFile = _ => Task.FromResult<IStorageFile?>(null);
+            var cancelNative = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await cancelNative;
+            Update(window);
+            Assert.Single(session.Sent);
+            Assert.Equal(textModeOutput, Pane(tab).TextView.Text);
+            Assert.Equal("Query executed successfully.", query.Status);
+
+            // Confirm both dialogs: asks before running and writes identical text to the file.
+            var reportPath = Path.Combine(directory.FullName, "identical.rpt");
+            File.WriteAllText(reportPath, string.Empty);
+            var pickerSawNoSecondExecution = false;
+            query.PickFile = async _ =>
+            {
+                pickerSawNoSecondExecution = session.Sent.Count == 1;
+                return Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(reportPath));
+            };
+            var runToFile = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await runToFile;
+            Update(window);
+
+            Assert.True(pickerSawNoSecondExecution);
+            Assert.Equal(2, session.Sent.Count);
+            var fileText = File.ReadAllText(reportPath, Encoding.UTF8);
+            Assert.Equal(NormalizeCompletionTimestamps(textModeOutput), NormalizeCompletionTimestamps(fileText));
+            Assert.False(Pane(tab).ResultsTab.IsVisible);
+            Assert.True(Pane(tab).MessagesTab.IsVisible);
+            Assert.EndsWith($"Results saved to: {reportPath}\n", query.Output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RS003_ResultsToFileRespectsEncodingLineEndingsAndQueryResultsDirectory(bool dark)
+    {
+        using var paths = new TemporaryMessageSettings();
+        var resultsDir = Directory.CreateTempSubdirectory();
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0, [new ResultColumn("Name", "nvarchar", false, ColumnSize: 16)]));
+                receive(new BatchEvent.Row(0, ["Café"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 1));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow(settings: paths.Store)
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var query = State(tab);
+            // Updating Query results directory after the editor opens takes effect on the next run.
+            paths.Store.Set(SettingsStore.QueryResultsDirectory, resultsDir.FullName);
+
+            var firstPath = Path.Combine(resultsDir.FullName, "utf16-crlf.rpt");
+            File.WriteAllText(firstPath, string.Empty);
+            FilePickerSaveOptions? firstAsked = null;
+            query.PickFile = async options =>
+            {
+                firstAsked = options;
+                return Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(firstPath));
+            };
+            query.Destination = ResultDestination.File;
+
+            var firstRun = query.ExecuteAsync();
+            var dialog = await WaitForResultsFileDialogAsync(window);
+            var encodingBox = ResultsFileControl<ComboBox>(dialog, "ResultsFileEncoding");
+            var lineEndingBox = ResultsFileControl<ComboBox>(dialog, "ResultsFileLineEndings");
+            Assert.Equal("Unicode (UTF-8 with signature) - Codepage 65001", encodingBox.SelectedItem?.ToString());
+            var expectedLineEndingIndex = OperatingSystem.IsWindows() ? 1 : 0;
+            Assert.Equal(expectedLineEndingIndex, lineEndingBox.SelectedIndex);
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_R13_SCREENSHOTS") is { Length: > 0 } captureDir)
+            {
+                Directory.CreateDirectory(captureDir);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                dialog.UpdateLayout();
+                var size = new PixelSize((int)Math.Ceiling(dialog.Bounds.Width), (int)Math.Ceiling(dialog.Bounds.Height));
+                using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+                bitmap.Render(dialog);
+                bitmap.Save(Path.Combine(captureDir, $"R-13-{(dark ? "dark" : "light")}.png"),
+                    new PngBitmapEncoderOptions());
+            }
+
+            // Pick UTF-16 LE and Windows (CR LF).
+            encodingBox.SelectedIndex = 2;
+            lineEndingBox.SelectedIndex = 1;
+            ChooseResultsFile(dialog);
+            await firstRun;
+            Update(window);
+
+            Assert.Equal(resultsDir.FullName, firstAsked?.SuggestedStartLocation?.TryGetLocalPath());
+            var bytes = File.ReadAllBytes(firstPath);
+            Assert.True(bytes.AsSpan().StartsWith(Encoding.Unicode.GetPreamble()));
+            var decoded = Encoding.Unicode.GetString(bytes.AsSpan(Encoding.Unicode.GetPreamble().Length));
+            Assert.Contains("Café\r\n", decoded, StringComparison.Ordinal);
+            Assert.DoesNotContain("\n", decoded.Replace("\r\n", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+            Assert.EndsWith($"Results saved to: {firstPath}\n", query.Output, StringComparison.Ordinal);
+
+            // Second execution asks for a file again (RS-003 §7.3).
+            var secondPath = Path.Combine(resultsDir.FullName, "second.rpt");
+            File.WriteAllText(secondPath, string.Empty);
+            var secondPickerCalled = false;
+            query.PickFile = async _ =>
+            {
+                secondPickerCalled = true;
+                return Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(secondPath));
+            };
+            var secondRun = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await secondRun;
+            Update(window);
+
+            Assert.True(secondPickerCalled);
+            Assert.True(File.ReadAllBytes(secondPath).AsSpan().StartsWith(Encoding.UTF8.GetPreamble()));
+            Assert.EndsWith($"Results saved to: {secondPath}\n", query.Output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+            app.RequestedThemeVariant = previousTheme;
+            resultsDir.Delete(recursive: true);
         }
     }
 
@@ -676,12 +921,65 @@ public partial class QueryDocumentTests
             Press(window, Key.F, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.F, "F");
 
             var execution = query.ExecuteAsync();
-            Update(window);
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ErrorDialog>().Any());
+            var errorDialog = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+            Assert.Contains(errorDialog.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text == "Could not write to the results file.");
+            Assert.Contains(errorDialog.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text == "↳  " + FailingReportStream.WriteError);
+            errorDialog.Close();
             await execution.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Update(window);
+
             Assert.Equal("Query completed with errors.", query.Status);
-            Assert.Contains(FailingReportStream.WriteError, query.Output, StringComparison.Ordinal);
+            var firstIndex = query.Output.IndexOf(FailingReportStream.WriteError, StringComparison.Ordinal);
+            Assert.True(firstIndex >= 0);
+            Assert.Equal(-1, query.Output.IndexOf(FailingReportStream.WriteError, firstIndex + 1, StringComparison.Ordinal));
             Assert.DoesNotContain("Query was canceled by user.", query.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Completion time:", query.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Results saved to:", query.Output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RS003_ReportCloseFlushFailureShowsErrorDialogAndOmitsSavedPath()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var reportPath = Path.Combine(directory.FullName, "out.rpt");
+        File.WriteAllText(reportPath, string.Empty);
+        var session = new FakeQuerySession { OnExecute = SelectTwoCustomers };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var query = State(tab);
+            query.PickFile = async _ => Assert.IsAssignableFrom<IStorageFile>(
+                await window.StorageProvider.TryGetFileFromPathAsync(reportPath));
+            query.OpenReportStream = _ => Task.FromResult<Stream>(new FailingFlushReportStream());
+            query.Destination = ResultDestination.File;
+
+            var execution = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ErrorDialog>().Any());
+            var errorDialog = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+            Assert.Contains(errorDialog.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text == "Could not write to the results file.");
+            Assert.Contains(errorDialog.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text == "↳  " + FailingFlushReportStream.FlushError);
+            errorDialog.Close();
+            await execution.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Update(window);
+
+            Assert.Equal("Query completed with errors.", query.Status);
+            Assert.Contains(FailingFlushReportStream.FlushError, query.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Results saved to:", query.Output, StringComparison.Ordinal);
         }
         finally
         {
@@ -696,6 +994,13 @@ public partial class QueryDocumentTests
 
         public override void Write(byte[] buffer, int offset, int count) => throw new IOException(WriteError);
         public override void Write(ReadOnlySpan<byte> buffer) => throw new IOException(WriteError);
+    }
+
+    private sealed class FailingFlushReportStream : MemoryStream
+    {
+        public const string FlushError = "Disk quota exceeded while flushing report.";
+
+        public override void Flush() => throw new IOException(FlushError);
     }
 
     [AvaloniaFact]

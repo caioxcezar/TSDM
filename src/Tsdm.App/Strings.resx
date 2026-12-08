@@ -2370,6 +2370,14 @@
     <value>Could not open the results file.</value>
     <comment>Heading of the error box when the Results to File target cannot be opened.</comment>
   </data>
+  <data name="ResultsFileWriteFailed" xml:space="preserve">
+    <value>Could not write to the results file.</value>
+    <comment>Heading of the error box when writing or closing the Results to File output fails (RS-003 §7).</comment>
+  </data>
+  <data name="ResultsFileSavedMessage" xml:space="preserve">
+    <value>Results saved to: {0}</value>
+    <comment>Final line added to the Messages tab after Results to File writes the report (RS-003 §7). {0} is the destination path.</comment>
+  </data>
   <data name="SaveResultsAs" xml:space="preserve">
     <value>Save Results As...</value>
     <comment>Results text view context menu item (RS-003 §6).</comment>
