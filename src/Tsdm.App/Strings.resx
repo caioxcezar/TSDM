@@ -6862,13 +6862,301 @@
     <value>Processor affinity and thread settings will be available in a future update.</value>
     <comment>Placeholder shown on the Server Properties Processors page before D-08 lands.</comment>
   </data>
-  <data name="ServerPropertiesSecurityPlaceholder" xml:space="preserve">
-    <value>Security settings will be available in a future update.</value>
-    <comment>Placeholder shown on the Server Properties Security page before D-08 lands.</comment>
+  <data name="ServerPropertiesAuthenticationGroup" xml:space="preserve">
+    <value>Server authentication</value>
+    <comment>Group header and radio group name on the Server Properties Security page (DLG-003 §4).</comment>
   </data>
-  <data name="ServerPropertiesAdvancedPlaceholder" xml:space="preserve">
-    <value>Advanced server settings will be available in a future update.</value>
-    <comment>Placeholder shown on the Server Properties Advanced page before D-08 lands.</comment>
+  <data name="ServerPropertiesAuthenticationWindows" xml:space="preserve">
+    <value>Windows Authentication mode</value>
+    <comment>Radio button on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesAuthenticationMixed" xml:space="preserve">
+    <value>SQL Server and Windows Authentication mode</value>
+    <comment>Radio button on the Server Properties Security page (DLG-003 §4); names the engine's mixed mode.</comment>
+  </data>
+  <data name="ServerPropertiesLoginAuditingGroup" xml:space="preserve">
+    <value>Login auditing</value>
+    <comment>Group header and radio group name on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLoginAuditingNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Login auditing radio button on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLoginAuditingFailed" xml:space="preserve">
+    <value>Failed logins only</value>
+    <comment>Login auditing radio button on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLoginAuditingSuccessful" xml:space="preserve">
+    <value>Successful logins only</value>
+    <comment>Login auditing radio button on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLoginAuditingBoth" xml:space="preserve">
+    <value>Both failed and successful logins</value>
+    <comment>Login auditing radio button on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesProxyGroup" xml:space="preserve">
+    <value>Server proxy account</value>
+    <comment>Group header on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesProxyEnable" xml:space="preserve">
+    <value>Enable server proxy account</value>
+    <comment>Check box on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesProxyAccount" xml:space="preserve">
+    <value>Proxy account:</value>
+    <comment>Label and accessible name of the proxy account box on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesProxyPassword" xml:space="preserve">
+    <value>Password:</value>
+    <comment>Label and accessible name of the proxy password box on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesSecurityOptionsGroup" xml:space="preserve">
+    <value>Options</value>
+    <comment>Group header on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesCommonCriteria" xml:space="preserve">
+    <value>Enable Common Criteria compliance</value>
+    <comment>Check box on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesC2Audit" xml:space="preserve">
+    <value>Enable C2 audit tracing</value>
+    <comment>Check box on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesCrossDbOwnershipChaining" xml:space="preserve">
+    <value>Cross database ownership chaining</value>
+    <comment>Check box on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesProxyAccountRequired" xml:space="preserve">
+    <value>Enter the proxy account name.</value>
+    <comment>Validation message on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesProxyPasswordRequired" xml:space="preserve">
+    <value>Enter the proxy account password.</value>
+    <comment>Validation message on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesRestartNotice" xml:space="preserve">
+    <value>Some of your configuration changes will not take effect until the server is restarted.</value>
+    <comment>Notice after OK in Server Properties when a change needs a restart (DLG-003 §7.4, §7.5).</comment>
+  </data>
+  <data name="ServerPropertiesSecurityNotKept" xml:space="preserve">
+    <value>The server did not keep the new authentication mode or login auditing level. Servers hosted on Linux ignore this setting; change it with the server's configuration utility.</value>
+    <comment>Error after OK in Server Properties when the registry write was not kept (DLG-003 §7.5).</comment>
+  </data>
+  <data name="ServerPropertiesValueNotNumber" xml:space="preserve">
+    <value>'{0}' is not a valid number for {1}.</value>
+    <comment>Validation message on the Server Properties Advanced page (DLG-003 §4). {0} is the typed text, {1} the property name.</comment>
+  </data>
+  <data name="ServerAdvancedCategoryContainment" xml:space="preserve">
+    <value>Containment</value>
+    <comment>Category on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCategoryFilestream" xml:space="preserve">
+    <value>FILESTREAM</value>
+    <comment>Category on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCategoryMiscellaneous" xml:space="preserve">
+    <value>Miscellaneous</value>
+    <comment>Category on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCategoryNetwork" xml:space="preserve">
+    <value>Network</value>
+    <comment>Category on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCategoryParallelism" xml:space="preserve">
+    <value>Parallelism</value>
+    <comment>Category on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFilestreamDisabled" xml:space="preserve">
+    <value>Disabled</value>
+    <comment>FILESTREAM Access Level choice on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFilestreamTransactSql" xml:space="preserve">
+    <value>Transact-SQL access enabled</value>
+    <comment>FILESTREAM Access Level choice on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFilestreamFull" xml:space="preserve">
+    <value>Full access enabled</value>
+    <comment>FILESTREAM Access Level choice on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFullTextImport" xml:space="preserve">
+    <value>Import</value>
+    <comment>Full-Text Upgrade Option choice on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFullTextRebuild" xml:space="preserve">
+    <value>Rebuild</value>
+    <comment>Full-Text Upgrade Option choice on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFullTextReset" xml:space="preserve">
+    <value>Reset</value>
+    <comment>Full-Text Upgrade Option choice on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedEnableContainedDatabases" xml:space="preserve">
+    <value>Enable Contained Databases</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedEnableContainedDatabasesDescription" xml:space="preserve">
+    <value>Allows databases to authenticate their own users without server logins.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFilestreamAccessLevel" xml:space="preserve">
+    <value>FILESTREAM Access Level</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFilestreamAccessLevelDescription" xml:space="preserve">
+    <value>Level of FILESTREAM access the instance allows.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFilestreamShareName" xml:space="preserve">
+    <value>FILESTREAM Share Name</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFilestreamShareNameDescription" xml:space="preserve">
+    <value>Name of the network share used for FILESTREAM file access. Read-only.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedAllowTriggersToFireOthers" xml:space="preserve">
+    <value>Allow Triggers to Fire Others</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedAllowTriggersToFireOthersDescription" xml:space="preserve">
+    <value>Allows a trigger action to fire other triggers (nested triggers).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedBlockedProcessThreshold" xml:space="preserve">
+    <value>Blocked Process Threshold</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedBlockedProcessThresholdDescription" xml:space="preserve">
+    <value>Seconds a process can be blocked before a blocked process report is generated (0 to 86,400; 0 turns reports off).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedBoostPriority" xml:space="preserve">
+    <value>Boost SQL Server Priority</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedBoostPriorityDescription" xml:space="preserve">
+    <value>Runs the engine at a higher scheduling priority on the host.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCursorThreshold" xml:space="preserve">
+    <value>Cursor Threshold</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCursorThresholdDescription" xml:space="preserve">
+    <value>Number of rows above which cursor keysets are generated asynchronously (-1 generates all keysets synchronously).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedDefaultFullTextLanguage" xml:space="preserve">
+    <value>Default Full-Text Language</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedDefaultFullTextLanguageDescription" xml:space="preserve">
+    <value>Default language for full-text indexed columns.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedDefaultLanguage" xml:space="preserve">
+    <value>Default Language</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedDefaultLanguageDescription" xml:space="preserve">
+    <value>Default language for newly created logins.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFullTextUpgradeOption" xml:space="preserve">
+    <value>Full-Text Upgrade Option</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFullTextUpgradeOptionDescription" xml:space="preserve">
+    <value>How full-text indexes are handled when a database is upgraded. Read-only when full-text search is not installed.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedMaxTextReplicationSize" xml:space="preserve">
+    <value>Max Text Replication Size</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedMaxTextReplicationSizeDescription" xml:space="preserve">
+    <value>Maximum size in bytes of large-value data added to a replicated column in one statement (-1 means no limit).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedOptimizeForAdHocWorkloads" xml:space="preserve">
+    <value>Optimize for Ad hoc Workloads</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedOptimizeForAdHocWorkloadsDescription" xml:space="preserve">
+    <value>Caches a small plan stub the first time an ad hoc batch is compiled.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedScanForStartupProcs" xml:space="preserve">
+    <value>Scan for Startup Procs</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedScanForStartupProcsDescription" xml:space="preserve">
+    <value>Runs stored procedures marked for automatic execution when the engine starts.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedTwoDigitYearCutoff" xml:space="preserve">
+    <value>Two Digit Year Cutoff</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedTwoDigitYearCutoffDescription" xml:space="preserve">
+    <value>Latest year that a two-digit year is interpreted as.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedLightweightPooling" xml:space="preserve">
+    <value>Use Windows fibers (lightweight pooling)</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedLightweightPoolingDescription" xml:space="preserve">
+    <value>Uses fiber mode scheduling to reduce context switching.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedNetworkPacketSize" xml:space="preserve">
+    <value>Network Packet Size</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedNetworkPacketSizeDescription" xml:space="preserve">
+    <value>Default packet size in bytes used across the network.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedRemoteLoginTimeout" xml:space="preserve">
+    <value>Remote Login Timeout</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedRemoteLoginTimeoutDescription" xml:space="preserve">
+    <value>Seconds to wait before a remote login attempt fails (0 waits indefinitely).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCostThresholdForParallelism" xml:space="preserve">
+    <value>Cost Threshold for Parallelism</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCostThresholdForParallelismDescription" xml:space="preserve">
+    <value>Estimated cost above which the optimizer considers a parallel plan.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedLocks" xml:space="preserve">
+    <value>Locks</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedLocksDescription" xml:space="preserve">
+    <value>Maximum number of locks (0 lets the engine allocate locks dynamically).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedMaxDegreeOfParallelism" xml:space="preserve">
+    <value>Max Degree of Parallelism</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedMaxDegreeOfParallelismDescription" xml:space="preserve">
+    <value>Maximum number of processors used by one parallel plan (0 uses all available).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedQueryWait" xml:space="preserve">
+    <value>Query Wait</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedQueryWaitDescription" xml:space="preserve">
+    <value>Seconds a query waits for memory before timing out (-1 uses 25 times the estimated cost).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
   </data>
   <data name="ServerPropertiesPermissionsPlaceholder" xml:space="preserve">
     <value>Server permissions will be available in a future update.</value>

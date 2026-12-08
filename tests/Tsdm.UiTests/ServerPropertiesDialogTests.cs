@@ -419,6 +419,216 @@ public class ServerPropertiesDialogTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task DLG003_11_SecurityShowsAuthenticationAuditingProxyAndOptions()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 3);
+
+        var page = Assert.IsType<ServerConfigurationPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+        Assert.Equal("ServerPropertiesSecurityPage", page.Name);
+        var texts = page.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+        Assert.Contains("Server authentication", texts);
+        Assert.Contains("Login auditing", texts);
+        Assert.Contains("Server proxy account", texts);
+        Assert.Contains("Options", texts);
+
+        Assert.Equal("Windows Authentication mode", Find<RadioButton>(dialog, "ServerAuthenticationWindows").Content);
+        Assert.Equal("SQL Server and Windows Authentication mode", Find<RadioButton>(dialog, "ServerAuthenticationMixed").Content);
+        Assert.True(Find<RadioButton>(dialog, "ServerAuthenticationMixed").IsChecked);
+        Assert.Equal(
+            ["None", "Failed logins only", "Successful logins only", "Both failed and successful logins"],
+            Find<StackPanel>(dialog, "ServerLoginAuditing").Children.OfType<RadioButton>().Select(radio => radio.Content).ToArray());
+        Assert.True(Find<RadioButton>(dialog, "ServerLoginAuditingFailed").IsChecked);
+
+        Assert.Equal("Enable server proxy account", Find<CheckBox>(dialog, "ServerProxyEnabled").Content);
+        Assert.False(Find<TextBox>(dialog, "ServerProxyAccount").IsEnabled);
+        Assert.False(Find<TextBox>(dialog, "ServerProxyPassword").IsEnabled);
+        Find<CheckBox>(dialog, "ServerProxyEnabled").IsChecked = true;
+        await IdleAsync();
+        Assert.True(Find<TextBox>(dialog, "ServerProxyAccount").IsEnabled);
+        Assert.True(Find<TextBox>(dialog, "ServerProxyPassword").IsEnabled);
+        Find<CheckBox>(dialog, "ServerProxyEnabled").IsChecked = false;
+
+        Assert.Equal("Enable Common Criteria compliance", Find<CheckBox>(dialog, "ServerCommonCriteria").Content);
+        Assert.Equal("Enable C2 audit tracing", Find<CheckBox>(dialog, "ServerC2Audit").Content);
+        Assert.Equal("Cross database ownership chaining", Find<CheckBox>(dialog, "ServerCrossDbOwnershipChaining").Content);
+        // Security has no Configured / Running values radios (D-SRVPROPS).
+        Assert.False(Find<StackPanel>(dialog, "ServerConfigurationValueMode").IsVisible);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_9_ChangingTheAuthenticationModeShowsTheRestartNotice()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        harness.Session.OnApply = batch =>
+        {
+            if (batch.Contains("N'LoginMode', REG_DWORD, 1;", StringComparison.Ordinal))
+                harness.Session.Configuration = SampleConfiguration(authenticationMode: ServerAuthenticationMode.Windows);
+        };
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 3);
+        Find<RadioButton>(dialog, "ServerAuthenticationWindows").IsChecked = true;
+        await IdleAsync();
+
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+
+        Assert.Contains("N'LoginMode', REG_DWORD, 1;", Assert.Single(harness.Session.AppliedBatches), StringComparison.Ordinal);
+        var notice = Assert.Single(dialog.OwnedWindows);
+        Assert.Equal("ServerRestartNotice", notice.Name);
+        Assert.Equal("Some of your configuration changes will not take effect until the server is restarted.",
+            Find<TextBlock>(notice, "ServerRestartNoticeText").Text);
+        Assert.True(dialog.IsVisible);
+
+        Find<Button>(notice, "ServerRestartNoticeOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.False(notice.IsVisible);
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_11_ProxyValidationRejectsMissingAccountOrPasswordAndStaticOptionShowsRestartNotice()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 3);
+
+        Find<CheckBox>(dialog, "ServerProxyEnabled").IsChecked = true;
+        await IdleAsync();
+
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        var validation = Find<TextBlock>(dialog, "TaskValidation");
+        Assert.True(validation.IsVisible);
+        Assert.Equal("Enter the proxy account name.", validation.Text);
+        Assert.Empty(harness.Session.AppliedBatches);
+
+        Find<TextBox>(dialog, "ServerProxyAccount").Text = "svc_proxy";
+        await IdleAsync();
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.True(validation.IsVisible);
+        Assert.Equal("Enter the proxy account password.", validation.Text);
+        Assert.Empty(harness.Session.AppliedBatches);
+
+        Find<CheckBox>(dialog, "ServerProxyEnabled").IsChecked = false;
+        Find<CheckBox>(dialog, "ServerC2Audit").IsChecked = true;
+        await IdleAsync();
+
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.Contains("EXEC sys.sp_configure N'c2 audit mode', N'1';",
+            Assert.Single(harness.Session.AppliedBatches), StringComparison.Ordinal);
+        var notice = Assert.Single(dialog.OwnedWindows);
+        Assert.Equal("ServerRestartNotice", notice.Name);
+        Find<Button>(notice, "ServerRestartNoticeOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_7_5_ServerThatRejectsTheAuthenticationModeWriteExplainsToUseItsConfigurationUtility()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        // Linux-hosted engines fail the registry write without a message and keep the old value.
+        harness.Session.OnApply = _ => throw new InvalidOperationException("A severe error occurred on the current command.");
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 3);
+        Find<RadioButton>(dialog, "ServerAuthenticationWindows").IsChecked = true;
+        await IdleAsync();
+
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+
+        var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        var texts = error.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? string.Empty)
+            .Concat(error.GetVisualDescendants().OfType<TextBox>().Select(text => text.Text ?? string.Empty));
+        Assert.Contains(texts, text => text.Contains("change it with the server's configuration utility", StringComparison.Ordinal));
+        error.Close();
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_4_AdvancedGridEditsScriptSpConfigureAndRunningValuesAreReadOnly()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        var dialog = Assert.IsType<TaskDialogWindow<IServerPropertiesSession>>(await harness.OpenDialogAsync());
+        string? captured = null;
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            captured = sql;
+            return Task.CompletedTask;
+        };
+        await SelectPageAsync(dialog, 6);
+
+        var page = Assert.IsType<ServerConfigurationPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+        Assert.Equal("ServerPropertiesAdvancedPage", page.Name);
+        Assert.NotNull(Find<PropertyGrid>(dialog, "ServerPropertiesAdvancedGrid"));
+        Assert.Equal(
+            ["Containment", "FILESTREAM", "Miscellaneous", "Network", "Parallelism"],
+            page.AdvancedEntries.Select(entry => entry.Category.Label).Distinct().ToArray());
+        Assert.Equal("Cost Threshold for Parallelism", page.AdvancedEntries.Single(entry => entry.Id == "CostThresholdForParallelism").Label);
+        Assert.Equal("English", page.AdvancedEntries.Single(entry => entry.Id == "DefaultLanguage")
+            .Choices.Single(choice => choice.Value == "0").Label);
+
+        page.AdvancedEntries.Single(entry => entry.Id == "CostThresholdForParallelism").Value = "50";
+        await IdleAsync();
+        Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+        await IdleAsync();
+        Assert.NotNull(captured);
+        Assert.Contains("EXEC sys.sp_configure N'cost threshold for parallelism', N'50';", captured, StringComparison.Ordinal);
+
+        Find<RadioButton>(dialog, "ServerConfigurationRunning").IsChecked = true;
+        await IdleAsync();
+        Assert.All(page.AdvancedEntries, entry => Assert.Equal(PropertyEditorKind.ReadOnly, entry.Editor));
+        Assert.Equal("2", page.AdvancedEntries.Single(entry => entry.Id == "MaxDegreeOfParallelism").Value);
+        Assert.Equal("5", page.AdvancedEntries.Single(entry => entry.Id == "CostThresholdForParallelism").Value);
+
+        Find<RadioButton>(dialog, "ServerConfigurationConfigured").IsChecked = true;
+        await IdleAsync();
+        Assert.Equal("50", page.AdvancedEntries.Single(entry => entry.Id == "CostThresholdForParallelism").Value);
+        dialog.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG003_CapturesSecurityAndAdvancedPagesInLightAndDark(bool dark)
+    {
+        var directory = Environment.GetEnvironmentVariable("TSDM_D08_CAPTURE_DIR");
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        try
+        {
+            using var harness = new MainWindowHarness(canAlter: true);
+            var dialog = await harness.OpenDialogAsync();
+            Directory.CreateDirectory(directory);
+            foreach (var (index, name) in new[] { (3, "security"), (6, "advanced") })
+            {
+                await SelectPageAsync(dialog, index);
+                dialog.UpdateLayout();
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(dialog);
+                bitmap.Save(Path.Combine(directory, $"D-08-{name}-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+            }
+
+            dialog.Close();
+        }
+        finally
+        {
+            app.RequestedThemeVariant = previousTheme;
+        }
+    }
+
     private static async Task SelectPageAsync(Window dialog, int index)
     {
         Find<ListBox>(dialog, "TaskPages").SelectedIndex = index;
@@ -466,7 +676,8 @@ public class ServerPropertiesDialogTests
         public void Dispose() => Window.Close();
     }
 
-    private static ServerConfigurationSnapshot SampleConfiguration(long maxServerMemory = 2147483647) => new(
+    private static ServerConfigurationSnapshot SampleConfiguration(long maxServerMemory = 2147483647,
+        ServerAuthenticationMode authenticationMode = ServerAuthenticationMode.Mixed) => new(
     [
         new("show advanced options", 0, 0, 0, 1, true, false),
         new("min server memory (MB)", 0, 16, 0, 2147483647, true, true),
@@ -483,8 +694,32 @@ public class ServerPropertiesDialogTests
         new("media retention", 0, 0, 0, 365, false, true),
         new("backup compression default", 0, 0, 0, 1, true, false),
         new("backup checksum default", 0, 0, 0, 1, true, false),
-        new("recovery interval (min)", 0, 0, 0, 32767, true, true)
-    ], new ServerDefaultLocations("/var/opt/mssql/data/", "/var/opt/mssql/data/", "/var/opt/mssql/data"));
+        new("recovery interval (min)", 0, 0, 0, 32767, true, true),
+        new("common criteria compliance enabled", 0, 0, 0, 1, false, true),
+        new("c2 audit mode", 0, 0, 0, 1, false, true),
+        new("cross db ownership chaining", 0, 0, 0, 1, true, false),
+        new("contained database authentication", 0, 0, 0, 1, true, false),
+        new("filestream access level", 0, 0, 0, 2, true, false),
+        new("nested triggers", 1, 1, 0, 1, true, false),
+        new("blocked process threshold (s)", 0, 0, 0, 86400, true, true),
+        new("priority boost", 0, 0, 0, 1, false, true),
+        new("cursor threshold", -1, -1, -1, 2147483647, true, true),
+        new("default full-text language", 1033, 1033, 0, 2147483647, true, true),
+        new("default language", 0, 0, 0, 9999, true, false),
+        new("max text repl size (B)", 65536, 65536, -1, 2147483647, true, false),
+        new("optimize for ad hoc workloads", 0, 0, 0, 1, true, true),
+        new("scan for startup procs", 0, 0, 0, 1, false, true),
+        new("two digit year cutoff", 2049, 2049, 1753, 9999, true, true),
+        new("lightweight pooling", 0, 0, 0, 1, false, true),
+        new("network packet size (B)", 4096, 4096, 512, 32767, true, true),
+        new("remote login timeout (s)", 10, 10, 0, 2147483647, true, false),
+        new("cost threshold for parallelism", 5, 5, 0, 32767, true, true),
+        new("locks", 0, 0, 5000, 2147483647, false, true),
+        new("max degree of parallelism", 0, 2, 0, 32767, true, true),
+        new("query wait (s)", -1, -1, -1, 2147483647, true, true)
+    ], new ServerDefaultLocations("/var/opt/mssql/data/", "/var/opt/mssql/data/", "/var/opt/mssql/data"),
+        new ServerSecuritySettings(authenticationMode, ServerLoginAuditing.FailedOnly, null),
+        new ServerAdvancedSettings("MSSQLSERVER", null, [new(0, "English"), new(1, "German"), new(2, "French")], []));
 
     private sealed class FakeServerPropertiesSession(ServerGeneralProperties general) : IServerPropertiesSession
     {
