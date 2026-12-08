@@ -1485,7 +1485,7 @@ public class ObjectExplorerSessionTests
                 .Select(c => c.Text)
                 .ToArray();
 
-            Assert.Equal(["dbo.Discount5_0", "dbo.Discount500", "dbo.Discount50%Off"], ObjectNames().Order(StringComparer.Ordinal));
+            Assert.Equal(["dbo.Discount50%Off", "dbo.Discount500", "dbo.Discount5_0"], ObjectNames().Order(StringComparer.Ordinal));
 
             // OE-005 #7: "50%" is literal, so Discount500 does not match.
             await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
@@ -1508,7 +1508,7 @@ public class ObjectExplorerSessionTests
             await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
                 new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Owner, ObjectExplorerFilterOperator.DoesNotEqual, "filter_owner")
             ]));
-            Assert.Equal(["dbo.Discount5_0", "dbo.Discount50%Off"], ObjectNames().Order(StringComparer.Ordinal));
+            Assert.Equal(["dbo.Discount50%Off", "dbo.Discount5_0"], ObjectNames().Order(StringComparer.Ordinal));
 
             // OE-005 #8: Creation Date Between lists only objects created in the range. The window
             // brackets today on both sides so container and host clock offsets do not matter.
