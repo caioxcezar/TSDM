@@ -138,6 +138,29 @@ public class DatabasePropertiesDialogTests
         Languages: [new PropertyChoice("1033", "us_english")],
         FilestreamEnabled: false);
 
+    private static DatabaseFilegroupsSnapshot CreateSampleFilegroups(
+        string databaseName = "Sales",
+        bool includeSpecial = false)
+    {
+        var list = new List<DatabaseFilegroupSnapshot>
+        {
+            new(1, "PRIMARY", DatabaseFilegroupKind.Rows, 1, false, true, false, true)
+        };
+        if (includeSpecial)
+        {
+            list.Add(new(2, "FS_DATA", DatabaseFilegroupKind.Filestream, 1, false, false, false, false));
+            list.Add(new(3, "IMOLTP_FG", DatabaseFilegroupKind.MemoryOptimized, 1, false, false, false, false));
+        }
+        return new DatabaseFilegroupsSnapshot(databaseName, list);
+    }
+
+    private static DatabaseExtendedPropertiesSnapshot CreateSampleExtendedProperties(
+        string databaseName = "Sales",
+        IReadOnlyList<DatabaseExtendedPropertySnapshot>? properties = null) => new(
+        DatabaseName: databaseName,
+        CollationName: "SQL_Latin1_General_CP1_CI_AS",
+        Properties: properties ?? [new("MS_Description", "Sales OLTP database")]);
+
     [AvaloniaFact]
     public async Task DLG004_1_DatabasePropertiesContextMenuOpensOnGeneralWithReadOnlyRows()
     {
@@ -341,7 +364,17 @@ public class DatabasePropertiesDialogTests
         {
             pageList.SelectedIndex = i;
             await IdleAsync();
-            if (i == 3) // Options
+            if (i == 2) // Filegroups
+            {
+                Assert.Equal(0, harness.Session.LoadFilegroupsCalls);
+                var fgPage = Assert.IsType<DatabasePropertiesFilegroupsPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+                var fgEditor = Find<ScrollViewer>(fgPage, "DatabasePropertiesFilegroupsEditor");
+                var fgOffline = Find<TextBlock>(fgPage, "DatabasePropertiesFilegroupsOfflineMessage");
+                Assert.False(fgEditor.IsVisible);
+                Assert.True(fgOffline.IsVisible);
+                Assert.Equal("Not available while the database is offline.", fgOffline.Text);
+            }
+            else if (i == 3) // Options
             {
                 Assert.Equal(0, harness.Session.LoadOptionsCalls);
                 var optionsPage = Assert.IsType<DatabasePropertiesOptionsPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
@@ -350,6 +383,16 @@ public class DatabasePropertiesDialogTests
                 Assert.False(optionsEditor.IsVisible);
                 Assert.True(optionsOffline.IsVisible);
                 Assert.Equal("Not available while the database is offline.", optionsOffline.Text);
+            }
+            else if (i == 6) // Extended Properties
+            {
+                Assert.Equal(0, harness.Session.LoadExtendedPropertiesCalls);
+                var extPage = Assert.IsType<DatabasePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+                var extEditor = Find<Grid>(extPage, "DatabasePropertiesExtendedPropertiesEditor");
+                var extOffline = Find<TextBlock>(extPage, "DatabasePropertiesExtendedPropertiesOfflineMessage");
+                Assert.False(extEditor.IsVisible);
+                Assert.True(extOffline.IsVisible);
+                Assert.Equal("Not available while the database is offline.", extOffline.Text);
             }
             else
             {
@@ -534,6 +577,23 @@ public class DatabasePropertiesDialogTests
                     optionsBmp.Save(Path.Combine(d10Dir, $"D-10-{(dark ? "dark" : "light")}.png"),
                         new PngBitmapEncoderOptions());
                 }
+
+                var d11Dir = Environment.GetEnvironmentVariable("TSDM_D11_CAPTURE_DIR");
+                if (!string.IsNullOrWhiteSpace(d11Dir))
+                {
+                    Directory.CreateDirectory(d11Dir);
+                    var pageList = Find<ListBox>(dialog, "TaskPages");
+                    foreach (var (index, slug) in new[] { (2, "filegroups"), (6, "extended-properties") })
+                    {
+                        pageList.SelectedIndex = index;
+                        await IdleAsync();
+                        dialog.UpdateLayout();
+                        using var bmp = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                        bmp.Render(dialog);
+                        bmp.Save(Path.Combine(d11Dir, $"D-11-{slug}-{(dark ? "dark" : "light")}.png"),
+                            new PngBitmapEncoderOptions());
+                    }
+                }
             }
             finally
             {
@@ -546,6 +606,170 @@ public class DatabasePropertiesDialogTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task DLG004_4_FilegroupsPageManagesRowsHidesEmptySpecialSectionsAndSyncsFilesDropdown()
+    {
+        using var harness = new MainWindowHarness(SampleOnlineGeneral, CreateSampleFiles(), canAlter: true);
+        var dialog = Assert.IsType<TaskDialogWindow<IDatabasePropertiesSession>>(await harness.OpenDialogAsync());
+        string? capturedScript = null;
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            capturedScript = sql;
+            return Task.CompletedTask;
+        };
+
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+        pageList.SelectedIndex = 2; // Filegroups
+        await IdleAsync();
+
+        var fgPage = Assert.IsType<DatabasePropertiesFilegroupsPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+        Assert.Single(fgPage.Model.RowsFilegroups);
+        Assert.Equal("PRIMARY", fgPage.Model.RowsFilegroups[0].Name);
+        Assert.False(Find<Button>(dialog, "DatabasePropertiesRemoveFilegroup").IsEnabled);
+        Assert.False(Find<StackPanel>(dialog, "DatabasePropertiesFilestreamSection").IsVisible);
+        Assert.False(Find<StackPanel>(dialog, "DatabasePropertiesMemoryOptimizedSection").IsVisible);
+
+        // Add a Rows filegroup and verify it syncs into the Files page dropdown.
+        Find<Button>(dialog, "DatabasePropertiesAddFilegroup").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.Equal(2, fgPage.Model.RowsFilegroups.Count);
+        fgPage.Model.RowsFilegroups[1].Name = "ARCHIVE";
+        fgPage.Model.RowsFilegroups[1].AutogrowAllFiles = true;
+        Assert.True(Find<Button>(dialog, "DatabasePropertiesRemoveFilegroup").IsEnabled);
+
+        pageList.SelectedIndex = 1; // Files
+        await IdleAsync();
+        var filesPage = Assert.IsType<DatabasePropertiesFilesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+        Assert.Contains("ARCHIVE", filesPage.Model.Filegroups);
+        var addedFile = filesPage.Model.AddFile();
+        addedFile.LogicalName = "Sales_arch";
+        addedFile.Filegroup = "ARCHIVE";
+        await IdleAsync();
+
+        Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+        await IdleAsync();
+        Assert.NotNull(capturedScript);
+        var addFgIdx = capturedScript.IndexOf("ALTER DATABASE [Sales] ADD FILEGROUP [ARCHIVE];", StringComparison.Ordinal);
+        var addFileIdx = capturedScript.IndexOf("TO FILEGROUP [ARCHIVE];", StringComparison.Ordinal);
+        var modFgIdx = capturedScript.IndexOf("ALTER DATABASE [Sales] MODIFY FILEGROUP [ARCHIVE] AUTOGROW_ALL_FILES;", StringComparison.Ordinal);
+        Assert.True(addFgIdx >= 0 && addFileIdx > addFgIdx && modFgIdx > addFileIdx, capturedScript);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG004_4_FilegroupsPageShowsReadOnlySpecialSectionsWhenPresent()
+    {
+        using var harness = new MainWindowHarness(
+            SampleOnlineGeneral,
+            CreateSampleFiles(),
+            canAlter: true,
+            filegroups: CreateSampleFilegroups(includeSpecial: true));
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 2; // Filegroups
+        await IdleAsync();
+
+        var fgPage = Assert.IsType<DatabasePropertiesFilegroupsPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+        Assert.True(Find<StackPanel>(dialog, "DatabasePropertiesFilestreamSection").IsVisible);
+        Assert.True(Find<StackPanel>(dialog, "DatabasePropertiesMemoryOptimizedSection").IsVisible);
+        Assert.Single(fgPage.Model.FilestreamFilegroups);
+        Assert.Single(fgPage.Model.MemoryOptimizedFilegroups);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG004_8_AddingAnExtendedPropertyPersistsItAndItAppearsOnReopen()
+    {
+        using var harness = new MainWindowHarness(SampleOnlineGeneral, CreateSampleFiles(), canAlter: true);
+        harness.Session.OnApply = batches =>
+        {
+            if (batches.Any(b => b.Contains("sp_addextendedproperty @name = N'OwnerTeam', @value = N'Core Platform'", StringComparison.Ordinal)))
+            {
+                harness.Session.ExtendedProperties = CreateSampleExtendedProperties(
+                    properties:
+                    [
+                        new("MS_Description", "Sales OLTP database"),
+                        new("OwnerTeam", "Core Platform")
+                    ]);
+            }
+        };
+
+        var dialog = Assert.IsType<TaskDialogWindow<IDatabasePropertiesSession>>(await harness.OpenDialogAsync());
+        string? capturedScript = null;
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            capturedScript = sql;
+            return Task.CompletedTask;
+        };
+
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+        pageList.SelectedIndex = 6; // Extended Properties
+        await IdleAsync();
+
+        var extPage = Assert.IsType<DatabasePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+        Assert.Equal("Sales", Find<TextBlock>(dialog, "DatabaseExtendedPropertiesDatabase").Text);
+        Assert.Equal("SQL_Latin1_General_CP1_CI_AS", Find<TextBlock>(dialog, "DatabaseExtendedPropertiesCollation").Text);
+        Assert.Equal(2, extPage.Model.Properties.Count); // 1 existing + 1 trailing placeholder
+
+        extPage.Model.AddProperty("OwnerTeam", "Core Platform");
+        await IdleAsync();
+        Assert.Equal(3, extPage.Model.Properties.Count);
+
+        Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+        await IdleAsync();
+        Assert.NotNull(capturedScript);
+        Assert.Contains("USE [Sales]; EXEC sys.sp_addextendedproperty @name = N'OwnerTeam', @value = N'Core Platform';",
+            capturedScript, StringComparison.Ordinal);
+
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.False(dialog.IsVisible);
+        Assert.Contains(harness.Session.AppliedBatches,
+            b => b.Contains("sp_addextendedproperty @name = N'OwnerTeam'", StringComparison.Ordinal));
+
+        // Reopen and confirm the added extended property is listed.
+        var reopened = await harness.OpenDialogAsync();
+        Find<ListBox>(reopened, "TaskPages").SelectedIndex = 6;
+        await IdleAsync();
+        var reopenedPage = Assert.IsType<DatabasePropertiesExtendedPropertiesPage>(Find<ContentControl>(reopened, "TaskPageContent").Content);
+        Assert.Contains(reopenedPage.Model.Properties, p => p.Name == "OwnerTeam" && p.Value == "Core Platform");
+        reopened.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG004_8_ExtendedPropertiesValueEditorDialogUpdatesRowValueAndValidationRejectsDuplicates()
+    {
+        using var harness = new MainWindowHarness(SampleOnlineGeneral, CreateSampleFiles(), canAlter: true);
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 6; // Extended Properties
+        await IdleAsync();
+
+        var extPage = Assert.IsType<DatabasePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+        var ellipsis = extPage.GetVisualDescendants().OfType<Button>()
+            .First(button => button.Name == "ExtendedPropertyValueEllipsis");
+        ellipsis.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+
+        var valueDialog = Assert.Single(dialog.OwnedWindows);
+        Assert.Equal("ExtendedPropertyValueDialog", valueDialog.Name);
+        Find<TextBox>(valueDialog, "ExtendedPropertyValueDialogText").Text = "Line 1\nLine 2";
+        Find<Button>(valueDialog, "ExtendedPropertyValueDialogOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.Equal("Line 1\nLine 2", extPage.Model.Properties[0].Value);
+
+        // Duplicate name triggers validation on OK
+        extPage.Model.AddProperty("ms_description", "Duplicate");
+        await IdleAsync();
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        var validation = Find<TextBlock>(dialog, "TaskValidation");
+        Assert.True(validation.IsVisible);
+        Assert.Equal("An extended property named 'ms_description' already exists.", validation.Text);
+        dialog.Close();
+    }
+
     private sealed class MainWindowHarness : IDisposable
     {
         public MainWindowHarness(
@@ -553,9 +777,16 @@ public class DatabasePropertiesDialogTests
             DatabaseFilesSnapshot files,
             bool canAlter,
             string databaseName = "Sales",
-            string login = "sa")
+            string login = "sa",
+            DatabaseFilegroupsSnapshot? filegroups = null,
+            DatabaseExtendedPropertiesSnapshot? extendedProperties = null)
         {
-            Session = new FakeDatabasePropertiesSession(general, files, CreateSampleOptions(databaseName));
+            Session = new FakeDatabasePropertiesSession(
+                general,
+                files,
+                filegroups ?? CreateSampleFilegroups(databaseName),
+                CreateSampleOptions(databaseName),
+                extendedProperties ?? CreateSampleExtendedProperties(databaseName));
             Window = new MainWindow();
             Window.OpenDatabasePropertiesSession = (_, _, _) => Task.FromResult(
                 new TaskDialogSession<IDatabasePropertiesSession>(
@@ -601,11 +832,18 @@ public class DatabasePropertiesDialogTests
     private sealed class FakeDatabasePropertiesSession(
         DatabaseGeneralProperties general,
         DatabaseFilesSnapshot files,
-        DatabaseOptionsSnapshot options) : IDatabasePropertiesSession
+        DatabaseFilegroupsSnapshot filegroups,
+        DatabaseOptionsSnapshot options,
+        DatabaseExtendedPropertiesSnapshot extendedProperties) : IDatabasePropertiesSession
     {
         public int LoadFilesCalls { get; private set; }
+        public int LoadFilegroupsCalls { get; private set; }
         public int LoadOptionsCalls { get; private set; }
+        public int LoadExtendedPropertiesCalls { get; private set; }
+        public DatabaseFilegroupsSnapshot Filegroups { get; set; } = filegroups;
+        public DatabaseExtendedPropertiesSnapshot ExtendedProperties { get; set; } = extendedProperties;
         public List<string> AppliedBatches { get; } = [];
+        public Action<IReadOnlyList<string>>? OnApply { get; set; }
 
         public Task<DatabaseGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(general);
@@ -616,15 +854,28 @@ public class DatabasePropertiesDialogTests
             return Task.FromResult(files);
         }
 
+        public Task<DatabaseFilegroupsSnapshot> LoadFilegroupsAsync(CancellationToken cancellationToken = default)
+        {
+            LoadFilegroupsCalls++;
+            return Task.FromResult(Filegroups);
+        }
+
         public Task<DatabaseOptionsSnapshot> LoadOptionsAsync(CancellationToken cancellationToken = default)
         {
             LoadOptionsCalls++;
             return Task.FromResult(options);
         }
 
+        public Task<DatabaseExtendedPropertiesSnapshot> LoadExtendedPropertiesAsync(CancellationToken cancellationToken = default)
+        {
+            LoadExtendedPropertiesCalls++;
+            return Task.FromResult(ExtendedProperties);
+        }
+
         public Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)
         {
             AppliedBatches.AddRange(batches);
+            OnApply?.Invoke(batches);
             return Task.CompletedTask;
         }
 

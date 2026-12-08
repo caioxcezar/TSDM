@@ -55,7 +55,11 @@ public interface IDatabasePropertiesSession : IAsyncDisposable
 
     Task<DatabaseFilesSnapshot> LoadFilesAsync(CancellationToken cancellationToken = default);
 
+    Task<DatabaseFilegroupsSnapshot> LoadFilegroupsAsync(CancellationToken cancellationToken = default);
+
     Task<DatabaseOptionsSnapshot> LoadOptionsAsync(CancellationToken cancellationToken = default);
+
+    Task<DatabaseExtendedPropertiesSnapshot> LoadExtendedPropertiesAsync(CancellationToken cancellationToken = default);
 
     Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default);
 }
@@ -451,6 +455,27 @@ public sealed class DatabasePropertiesFilesModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(HasChanges));
     }
 
+    /// <summary>Refreshes available Rows filegroups when the Filegroups page adds, renames, or removes one.</summary>
+    public void UpdateFilegroups(IReadOnlyList<string> filegroups)
+    {
+        ArgumentNullException.ThrowIfNull(filegroups);
+        var next = filegroups.Where(fg => !string.IsNullOrWhiteSpace(fg)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        _filegroups = next.Length > 0 ? next : ["PRIMARY"];
+
+        var fallback = _filegroups.FirstOrDefault(fg => string.Equals(fg, "PRIMARY", StringComparison.OrdinalIgnoreCase))
+            ?? _filegroups[0];
+        foreach (var row in Files.Where(file => file.CanEditFilegroup))
+        {
+            if (string.IsNullOrWhiteSpace(row.Filegroup) ||
+                !_filegroups.Contains(row.Filegroup, StringComparer.OrdinalIgnoreCase))
+            {
+                row.Filegroup = fallback;
+            }
+        }
+
+        OnPropertyChanged(nameof(Filegroups));
+    }
+
     /// <summary>Appends a new unsaved Data file row and selects it (DLG-004 §5).</summary>
     public DatabasePropertiesFileRow AddFile()
     {
@@ -543,7 +568,21 @@ public sealed class DatabasePropertiesFilesModel : INotifyPropertyChanged
     }
 
     /// <summary>Builds ordered T-SQL batches for only the changed values (DLG-004 §7.2, §9).</summary>
-    public IReadOnlyList<string> BuildBatches()
+    public IReadOnlyList<string> BuildBatches() =>
+        [.. BuildOwnerBatches(), .. BuildFileAddAndModifyBatches(), .. BuildFileRemoveBatches()];
+
+    /// <summary>Builds owner change batch (DLG-004 §7.2 step 1).</summary>
+    public IReadOnlyList<string> BuildOwnerBatches()
+    {
+        if (!HasChanges || !OwnerChanged || string.IsNullOrWhiteSpace(_databaseName))
+            return [];
+
+        var dbQuoted = QuoteIdentifier(_databaseName);
+        return [$"ALTER AUTHORIZATION ON DATABASE::{dbQuoted} TO {QuoteIdentifier(_owner.Trim())};"];
+    }
+
+    /// <summary>Builds file add and modify batches (DLG-004 §7.2 step 2).</summary>
+    public IReadOnlyList<string> BuildFileAddAndModifyBatches()
     {
         if (!HasChanges || string.IsNullOrWhiteSpace(_databaseName))
             return [];
@@ -551,19 +590,11 @@ public sealed class DatabasePropertiesFilesModel : INotifyPropertyChanged
         var dbQuoted = QuoteIdentifier(_databaseName);
         var batches = new List<string>();
 
-        // 1. Owner change
-        if (OwnerChanged)
-        {
-            batches.Add($"ALTER AUTHORIZATION ON DATABASE::{dbQuoted} TO {QuoteIdentifier(_owner.Trim())};");
-        }
-
-        // 2. File adds
         foreach (var row in Files.Where(file => !file.IsExisting))
         {
             batches.Add(BuildAddFileStatement(dbQuoted, row));
         }
 
-        // 3. File modifications (rename, then size/autogrowth)
         foreach (var row in Files.Where(file => file.IsExisting && file.HasChanges))
         {
             var effectiveName = row.OriginalLogicalName;
@@ -605,7 +636,17 @@ public sealed class DatabasePropertiesFilesModel : INotifyPropertyChanged
             }
         }
 
-        // 4. File removes
+        return batches;
+    }
+
+    /// <summary>Builds file remove batches (DLG-004 §7.2 step 3, before filegroup removes).</summary>
+    public IReadOnlyList<string> BuildFileRemoveBatches()
+    {
+        if (!HasChanges || _removedExistingFiles.Count == 0 || string.IsNullOrWhiteSpace(_databaseName))
+            return [];
+
+        var dbQuoted = QuoteIdentifier(_databaseName);
+        var batches = new List<string>(_removedExistingFiles.Count);
         foreach (var removedName in _removedExistingFiles)
         {
             batches.Add($"ALTER DATABASE {dbQuoted} REMOVE FILE {QuoteIdentifier(removedName)};");
@@ -689,6 +730,37 @@ public static class DatabasePropertiesModel
         "DatabasePropertiesPagePermissions",
         "DatabasePropertiesPageExtendedProperties"
     ];
+
+    /// <summary>
+    /// Combines changed batches across all Database Properties pages in DLG-004 §7.2 order:
+    /// owner → filegroup adds → file adds/modifications → filegroup modifications →
+    /// file removes → filegroup removes → options/collation/scoped configurations → extended properties.
+    /// </summary>
+    public static IReadOnlyList<string> BuildAllBatches(
+        DatabasePropertiesFilesModel? files,
+        DatabasePropertiesFilegroupsModel? filegroups,
+        DatabasePropertiesOptionsModel? options,
+        DatabasePropertiesExtendedPropertiesModel? extendedProperties)
+    {
+        var batches = new List<string>();
+        if (files is not null)
+            batches.AddRange(files.BuildOwnerBatches());
+        if (filegroups is not null)
+            batches.AddRange(filegroups.BuildAddBatches());
+        if (files is not null)
+            batches.AddRange(files.BuildFileAddAndModifyBatches());
+        if (filegroups is not null)
+            batches.AddRange(filegroups.BuildModifyBatches());
+        if (files is not null)
+            batches.AddRange(files.BuildFileRemoveBatches());
+        if (filegroups is not null)
+            batches.AddRange(filegroups.BuildRemoveBatches());
+        if (options is not null)
+            batches.AddRange(options.BuildBatches());
+        if (extendedProperties is not null)
+            batches.AddRange(extendedProperties.BuildBatches());
+        return batches;
+    }
 
     /// <summary>Joins batches into a runnable script separated by <c>GO</c>; null when there is nothing to run (DLG-004 §7.2).</summary>
     public static string? FormatScript(IReadOnlyList<string> batches)

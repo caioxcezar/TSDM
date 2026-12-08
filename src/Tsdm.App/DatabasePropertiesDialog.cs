@@ -52,15 +52,23 @@ internal static class DatabasePropertiesDialog
         var generalPage = new DatabasePropertiesGeneralPage(language, settings);
         var filesModel = new DatabasePropertiesFilesModel();
         var filesPage = new DatabasePropertiesFilesPage(language, filesModel);
+        var filegroupsModel = new DatabasePropertiesFilegroupsModel();
+        var filegroupsPage = new DatabasePropertiesFilegroupsPage(language, filegroupsModel);
         var optionsModel = new DatabasePropertiesOptionsModel(key => language[key]);
         var optionsPage = new DatabasePropertiesOptionsPage(language, optionsModel, settings);
+        var extendedPropertiesModel = new DatabasePropertiesExtendedPropertiesModel();
+        var extendedPropertiesPage = new DatabasePropertiesExtendedPropertiesPage(language, extendedPropertiesModel);
+
+        filegroupsModel.FilegroupNamesChanged += (_, _) =>
+        {
+            if (filesModel.IsLoaded)
+                filesModel.UpdateFilegroups(filegroupsModel.GetRowsFilegroupNames());
+        };
 
         var placeholderPages = new[]
         {
-            CreatePlaceholderPage(language, "DatabasePropertiesFilegroupsPlaceholder"),
             CreatePlaceholderPage(language, "DatabasePropertiesChangeTrackingPlaceholder"),
-            CreatePlaceholderPage(language, "DatabasePropertiesPermissionsPlaceholder"),
-            CreatePlaceholderPage(language, "DatabasePropertiesExtendedPropertiesPlaceholder")
+            CreatePlaceholderPage(language, "DatabasePropertiesPermissionsPlaceholder")
         };
 
         var workflow = new TaskDialogWorkflow<IDatabasePropertiesSession>(
@@ -74,7 +82,11 @@ internal static class DatabasePropertiesDialog
                 await session.ApplyBatchesAsync(batches, cancellationToken);
                 progress.Report(100);
             },
-            hasChanges: () => filesModel.HasChanges || optionsModel.HasChanges,
+            hasChanges: () =>
+                filesModel.HasChanges ||
+                filegroupsModel.HasChanges ||
+                optionsModel.HasChanges ||
+                extendedPropertiesModel.HasChanges,
             refresh: onApplied,
             script: (_, cancellationToken) =>
             {
@@ -82,8 +94,10 @@ internal static class DatabasePropertiesDialog
                 return Task.FromResult(DatabasePropertiesModel.FormatScript(BuildBatches()));
             });
 
-        // DLG-004 §7.2: owner and file changes first, then SET options, collation and scoped configurations.
-        IReadOnlyList<string> BuildBatches() => [.. filesModel.BuildBatches(), .. optionsModel.BuildBatches()];
+        // DLG-004 §7.2: owner → filegroup adds → file adds/modifications → filegroup modifications →
+        // file removes → filegroup removes → options/collation/scoped configurations → extended properties.
+        IReadOnlyList<string> BuildBatches() =>
+            DatabasePropertiesModel.BuildAllBatches(filesModel, filegroupsModel, optionsModel, extendedPropertiesModel);
 
         var pages = new TaskDialogPage<IDatabasePropertiesSession>[]
         {
@@ -96,8 +110,12 @@ internal static class DatabasePropertiesDialog
                     generalPage.SetProperties(general);
                     filesModel.IsOffline = general.IsOffline;
                     filesPage.SetOffline(general.IsOffline);
+                    filegroupsModel.IsOffline = general.IsOffline;
+                    filegroupsPage.SetOffline(general.IsOffline);
                     optionsModel.IsOffline = general.IsOffline;
                     optionsPage.SetOffline(general.IsOffline);
+                    extendedPropertiesModel.IsOffline = general.IsOffline;
+                    extendedPropertiesPage.SetOffline(general.IsOffline);
                     if (general.IsOffline)
                     {
                         foreach (var placeholder in placeholderPages)
@@ -118,6 +136,8 @@ internal static class DatabasePropertiesDialog
 
                     var snapshot = await session.LoadFilesAsync(cancellationToken);
                     filesModel.Load(snapshot);
+                    if (filegroupsModel.IsLoaded)
+                        filesModel.UpdateFilegroups(filegroupsModel.GetRowsFilegroupNames());
                     filesPage.SetOffline(false);
                 },
                 Validate: () => filesPage.Validate(),
@@ -125,7 +145,20 @@ internal static class DatabasePropertiesDialog
                 HelpUri: FilesHelpUri),
             new(
                 Title: language["DatabasePropertiesPageFilegroups"],
-                Content: placeholderPages[0],
+                Content: filegroupsPage,
+                Load: async (session, cancellationToken) =>
+                {
+                    if (filegroupsModel.IsOffline)
+                    {
+                        filegroupsPage.SetOffline(true);
+                        return;
+                    }
+
+                    filegroupsModel.Load(await session.LoadFilegroupsAsync(cancellationToken));
+                    filegroupsPage.SetOffline(false);
+                },
+                Validate: () => filegroupsPage.Validate(),
+                FocusInvalid: () => filegroupsPage.FocusInvalidControl(),
                 HelpUri: FilegroupsHelpUri),
             new(
                 Title: language["DatabasePropertiesPageOptions"],
@@ -145,15 +178,28 @@ internal static class DatabasePropertiesDialog
                 HelpUri: OptionsHelpUri),
             new(
                 Title: language["DatabasePropertiesPageChangeTracking"],
-                Content: placeholderPages[1],
+                Content: placeholderPages[0],
                 HelpUri: ChangeTrackingHelpUri),
             new(
                 Title: language["DatabasePropertiesPagePermissions"],
-                Content: placeholderPages[2],
+                Content: placeholderPages[1],
                 HelpUri: PermissionsHelpUri),
             new(
                 Title: language["DatabasePropertiesPageExtendedProperties"],
-                Content: placeholderPages[3],
+                Content: extendedPropertiesPage,
+                Load: async (session, cancellationToken) =>
+                {
+                    if (extendedPropertiesModel.IsOffline)
+                    {
+                        extendedPropertiesPage.SetOffline(true);
+                        return;
+                    }
+
+                    extendedPropertiesModel.Load(await session.LoadExtendedPropertiesAsync(cancellationToken));
+                    extendedPropertiesPage.SetOffline(false);
+                },
+                Validate: () => extendedPropertiesPage.Validate(),
+                FocusInvalid: () => extendedPropertiesPage.FocusInvalidControl(),
                 HelpUri: ExtendedPropertiesHelpUri)
         };
 
@@ -560,6 +606,13 @@ internal sealed class DatabasePropertiesFilesPage : Grid
             }
         }
         UpdateFilegroupControl();
+        System.ComponentModel.PropertyChangedEventHandler filegroupsChanged = (_, args) =>
+        {
+            if (args.PropertyName == nameof(DatabasePropertiesFilesModel.Filegroups))
+                UpdateFilegroupControl();
+        };
+        _model.PropertyChanged += filegroupsChanged;
+        filegroupCombo.DetachedFromVisualTree += (_, _) => _model.PropertyChanged -= filegroupsChanged;
         filegroupCombo.SelectionChanged += (_, _) =>
         {
             if (row.CanEditFilegroup && filegroupCombo.SelectedItem is string fg)

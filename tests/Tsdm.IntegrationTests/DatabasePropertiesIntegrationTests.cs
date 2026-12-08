@@ -232,4 +232,137 @@ public class DatabasePropertiesIntegrationTests
                 CancellationToken.None);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG004_8_FilegroupsAndExtendedPropertiesPersistAcrossReopen(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenQuerySessionAsync(token);
+        var dbName = $"tsdm_dbfgext_{Guid.NewGuid():N}";
+
+        try
+        {
+            await admin.ExecuteAsync($"CREATE DATABASE [{dbName}];", _ => { }, token);
+
+            // 1. Add a Rows filegroup + a data file in it + mark it default & autogrow-all-files + add extended properties.
+            var firstTask = await explorer.OpenDatabasePropertiesSessionAsync(dbName, token);
+            await using (var session = firstTask.Connection)
+            {
+                var filesModel = new DatabasePropertiesFilesModel();
+                filesModel.Load(await session.LoadFilesAsync(token));
+
+                var fgModel = new DatabasePropertiesFilegroupsModel();
+                fgModel.Load(await session.LoadFilegroupsAsync(token));
+                var primary = Assert.Single(fgModel.RowsFilegroups);
+                Assert.True(primary.IsPrimary);
+                Assert.True(primary.IsDefault);
+                Assert.Equal(1, primary.FileCount);
+
+                var archive = fgModel.AddFilegroup("ARCHIVE");
+                archive.AutogrowAllFiles = true;
+                archive.IsDefault = true;
+
+                filesModel.UpdateFilegroups(fgModel.GetRowsFilegroupNames());
+                var archFile = filesModel.AddFile();
+                archFile.LogicalName = $"{dbName}_arch";
+                archFile.Filegroup = "ARCHIVE";
+                archFile.SizeMb = 8;
+
+                var extModel = new DatabasePropertiesExtendedPropertiesModel();
+                var extSnapshot = await session.LoadExtendedPropertiesAsync(token);
+                Assert.Equal(dbName, extSnapshot.DatabaseName);
+                Assert.False(string.IsNullOrWhiteSpace(extSnapshot.CollationName));
+                extModel.Load(extSnapshot);
+                extModel.AddProperty("MS_Description", "Sales O'Brien\nLine 2");
+                extModel.AddProperty("OwnerTeam", "Platform");
+
+                Assert.Null(filesModel.Validate());
+                Assert.Null(fgModel.Validate());
+                Assert.Null(extModel.Validate());
+
+                var batches = DatabasePropertiesModel.BuildAllBatches(filesModel, fgModel, null, extModel);
+                await session.ApplyBatchesAsync(batches, token);
+            }
+
+            // 2. Reopen in a fresh session and verify persistence; then rename/read-only filegroup and update/rename/delete extended properties.
+            var secondTask = await explorer.OpenDatabasePropertiesSessionAsync(dbName, token);
+            await using (var session = secondTask.Connection)
+            {
+                var fgReloaded = await session.LoadFilegroupsAsync(token);
+                Assert.Equal(2, fgReloaded.Filegroups.Count);
+                var archiveSnap = Assert.Single(fgReloaded.Filegroups, fg => string.Equals(fg.Name, "ARCHIVE", StringComparison.Ordinal));
+                Assert.Equal(1, archiveSnap.FileCount);
+                Assert.True(archiveSnap.IsDefault);
+                Assert.True(archiveSnap.AutogrowAllFiles);
+
+                var extReloaded = await session.LoadExtendedPropertiesAsync(token);
+                Assert.Contains(extReloaded.Properties, p => p.Name == "MS_Description" && p.Value == "Sales O'Brien\nLine 2");
+                Assert.Contains(extReloaded.Properties, p => p.Name == "OwnerTeam" && p.Value == "Platform");
+
+                var fgModel = new DatabasePropertiesFilegroupsModel();
+                fgModel.Load(fgReloaded);
+                fgModel.RowsFilegroups[0].IsDefault = true; // PRIMARY default again
+                var archiveRow = fgModel.RowsFilegroups.Single(r => r.Name == "ARCHIVE");
+                archiveRow.Name = "ARCHIVE_2";
+                archiveRow.IsReadOnly = true;
+
+                var extModel = new DatabasePropertiesExtendedPropertiesModel();
+                extModel.Load(extReloaded);
+                extModel.Properties.Single(p => p.Name == "MS_Description").Value = "Updated description";
+                var ownerProp = extModel.Properties.Single(p => p.Name == "OwnerTeam");
+                extModel.SelectedProperty = ownerProp;
+                Assert.True(extModel.DeleteSelectedProperty());
+
+                var batches = DatabasePropertiesModel.BuildAllBatches(null, fgModel, null, extModel);
+                await session.ApplyBatchesAsync(batches, token);
+            }
+
+            // 3. Reopen to verify rename/read-only and update/delete, then switch back to READ_WRITE and remove file + filegroup together.
+            var thirdTask = await explorer.OpenDatabasePropertiesSessionAsync(dbName, token);
+            await using (var session = thirdTask.Connection)
+            {
+                var fgReloaded = await session.LoadFilegroupsAsync(token);
+                var archive2 = Assert.Single(fgReloaded.Filegroups, fg => string.Equals(fg.Name, "ARCHIVE_2", StringComparison.Ordinal));
+                Assert.True(archive2.IsReadOnly);
+                Assert.False(archive2.IsDefault);
+
+                var extReloaded = await session.LoadExtendedPropertiesAsync(token);
+                var desc = Assert.Single(extReloaded.Properties);
+                Assert.Equal("MS_Description", desc.Name);
+                Assert.Equal("Updated description", desc.Value);
+
+                var fgModel = new DatabasePropertiesFilegroupsModel();
+                fgModel.Load(fgReloaded);
+                fgModel.RowsFilegroups.Single(r => r.Name == "ARCHIVE_2").IsReadOnly = false;
+                await session.ApplyBatchesAsync(fgModel.BuildBatches(), token);
+
+                var filesModel = new DatabasePropertiesFilesModel();
+                filesModel.Load(await session.LoadFilesAsync(token));
+                filesModel.SelectedFile = filesModel.Files.Single(f => f.LogicalName == $"{dbName}_arch");
+                Assert.True(filesModel.RemoveSelectedFile());
+
+                fgModel.Load(await session.LoadFilegroupsAsync(token));
+                fgModel.SelectedRow = fgModel.RowsFilegroups.Single(r => r.Name == "ARCHIVE_2");
+                Assert.True(fgModel.RemoveSelectedFilegroup());
+
+                var removeBatches = DatabasePropertiesModel.BuildAllBatches(filesModel, fgModel, null, null);
+                await session.ApplyBatchesAsync(removeBatches, token);
+
+                var finalFg = await session.LoadFilegroupsAsync(token);
+                Assert.Single(finalFg.Filegroups);
+            }
+        }
+        finally
+        {
+            SqlPools.ClearBeforeRollbackImmediate();
+            await admin.ExecuteAsync(
+                $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END",
+                _ => { },
+                CancellationToken.None);
+        }
+    }
 }

@@ -7306,9 +7306,49 @@
     <value>File size cannot be smaller than the current size ({0} MB). Use Shrink to reduce a file's size.</value>
     <comment>Validation message when shrinking an existing file on the Database Properties Files page (DLG-004 §5, †). {0} is the current size in MB.</comment>
   </data>
-  <data name="DatabasePropertiesFilegroupsPlaceholder" xml:space="preserve">
-    <value>Filegroup settings will be available in a future update.</value>
-    <comment>Placeholder shown on the Database Properties Filegroups page before D-11 lands.</comment>
+  <data name="DatabasePropertiesFilegroupsRowsHeader" xml:space="preserve">
+    <value>Rows</value>
+    <comment>Section header for row-store filegroups on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsFilestreamHeader" xml:space="preserve">
+    <value>FILESTREAM</value>
+    <comment>Read-only section header for FILESTREAM filegroups on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsMemoryOptimizedHeader" xml:space="preserve">
+    <value>MEMORY OPTIMIZED DATA</value>
+    <comment>Read-only section header for memory-optimized filegroups on the Database Properties Filegroups page (DLG-004 §4, D-DBPROPS).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsColName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Column header for filegroup name on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsColFiles" xml:space="preserve">
+    <value>Files</value>
+    <comment>Column header for file count on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsColReadOnly" xml:space="preserve">
+    <value>Read-Only</value>
+    <comment>Column header for the Read-Only check box on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsColDefault" xml:space="preserve">
+    <value>Default</value>
+    <comment>Column header for the Default check box on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsColAutogrowAllFiles" xml:space="preserve">
+    <value>Autogrow All Files</value>
+    <comment>Column header for the Autogrow All Files check box on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsAdd" xml:space="preserve">
+    <value>Add Filegroup</value>
+    <comment>Button that adds a new Rows filegroup row on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesValidationEmptyFilegroupName" xml:space="preserve">
+    <value>Enter a name for each filegroup.</value>
+    <comment>Validation message when a filegroup row has an empty name on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesValidationDuplicateFilegroupName" xml:space="preserve">
+    <value>A filegroup named '{0}' already exists.</value>
+    <comment>Validation message when two filegroups have the same name on the Database Properties Filegroups page (DLG-004 §4). {0} is the duplicate filegroup name.</comment>
   </data>
   <data name="DatabasePropertiesChangeTrackingPlaceholder" xml:space="preserve">
     <value>Change tracking settings will be available in a future update.</value>
@@ -7318,9 +7358,53 @@
     <value>Database permissions will be available in a future update.</value>
     <comment>Placeholder shown on the Database Properties Permissions page before a future update lands.</comment>
   </data>
-  <data name="DatabasePropertiesExtendedPropertiesPlaceholder" xml:space="preserve">
-    <value>Extended properties will be available in a future update.</value>
-    <comment>Placeholder shown on the Database Properties Extended Properties page before D-11 lands.</comment>
+  <data name="DatabasePropertiesExtendedDatabaseLabel" xml:space="preserve">
+    <value>Database:</value>
+    <comment>Read-only database name label on the Database Properties Extended Properties page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedCollationLabel" xml:space="preserve">
+    <value>Collation:</value>
+    <comment>Read-only collation label on the Database Properties Extended Properties page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedPropertiesLabel" xml:space="preserve">
+    <value>Properties:</value>
+    <comment>Grid caption on the Database Properties Extended Properties page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedColName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Column header for extended property name on the Database Properties Extended Properties page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedColValue" xml:space="preserve">
+    <value>Value</value>
+    <comment>Column header for extended property value on the Database Properties Extended Properties page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Button that deletes the selected row on the Database Properties Extended Properties page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedEditValue" xml:space="preserve">
+    <value>Edit extended property value</value>
+    <comment>Accessible name for the ellipsis button next to an extended property value (DLG-004 §4, D-DBPROPS).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedValueDialogTitle" xml:space="preserve">
+    <value>Extended Property Value</value>
+    <comment>Window title of the multi-line value editor dialog opened from the Extended Properties grid (DLG-004 §4, D-DBPROPS).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedValuePrompt" xml:space="preserve">
+    <value>Value:</value>
+    <comment>Prompt label in the Extended Property Value dialog when the property name is blank.</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedValuePromptNamed" xml:space="preserve">
+    <value>Value for '{0}':</value>
+    <comment>Prompt label in the Extended Property Value dialog. {0} is the extended property name.</comment>
+  </data>
+  <data name="DatabasePropertiesValidationEmptyExtendedPropertyName" xml:space="preserve">
+    <value>Enter a name for each extended property.</value>
+    <comment>Validation message when an extended property row has an empty name (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesValidationDuplicateExtendedPropertyName" xml:space="preserve">
+    <value>An extended property named '{0}' already exists.</value>
+    <comment>Validation message when two extended properties have the same name (DLG-004 §4). {0} is the duplicate property name.</comment>
   </data>
   <data name="DeleteObjectTitle" xml:space="preserve">
     <value>Delete Object</value>
