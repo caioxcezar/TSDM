@@ -62,13 +62,22 @@ Rows per folder type:
 
 | Folder | Name | Schema | Owner | Creation Date | Other |
 | --- | --- | --- | --- | --- | --- |
-| Tables, Views, Stored Procedures, Functions, Synonyms, Sequences, Types | ✓ | ✓ | ✓ | ✓ | Tables: `Durability Type`, `Is Memory Optimized` (shown in the screenshot; `could`) |
+| Tables, Views, Stored Procedures, Functions, Synonyms, Sequences, User-Defined Table Types | ✓ | ✓ | ✓ | ✓ | Tables: `Durability Type`, `Is Memory Optimized` (shown in the screenshot; `could`, not yet implemented) |
+| User-Defined Data Types | ✓ | ✓ | ✓ | | `sys.types` has no creation date |
 | Databases | ✓ | | ✓ | ✓ | |
-| Users, Schemas, Roles | ✓ | | ✓ † | ✓ † | |
+| Users, Roles | ✓ | | ✓ † | ✓ | |
+| Schemas | ✓ | | ✓ | | `sys.schemas` has no creation date |
 | Logins | ✓ | | | ✓ | |
 | System Tables / System Views / System Stored Procedures | ✓ | ✓ | | | |
 
 Folders not listed do not support filtering; the Filter toolbar button and menu are disabled.
+
+Creation Date compares whole days in the server's local time: `Equals d` matches any time on `d`,
+`Less than or equal d` and `Greater than d` treat all of `d` as one unit, and `Between a and b`
+includes both days (the two dates may be entered in either order). `Not between` is the
+complement of `Between`. Date values use the `yyyy-MM-dd` format; a date typed in the current
+culture's format is also accepted. Owner `Does not equal` keeps objects whose owner cannot be
+resolved.
 
 ## 6. Menus & context menus
 Folder context menu ▸ **Filter ▸**:
@@ -95,8 +104,9 @@ Filter button with the same dialog (OE-008).
 9. If the folder load had been stopped (OE-001), applying a filter triggers a full reload.
 10. Zero matches: the folder expands to nothing; text still shows `(filtered)` so the user knows
     why it is empty.
-11. Invalid date input is rejected on OK with the cell highlighted and message
-    "Enter a valid date."
+11. Invalid date input, including a `Between` / `Not between` with one date missing, is rejected
+    on OK with the cell highlighted and the message "Enter a valid date." in the description pane;
+    the dialog stays open.
 
 ## 8. Keyboard shortcuts
 Enter = OK, Esc = Cancel, Tab moves across cells, F4/Alt+Down opens an operator list.
@@ -114,8 +124,12 @@ WHERE t.name LIKE N'%' + @name + N'%' ESCAPE N'\'
   AND t.create_date >= @from;
 ```
 
-Owner compares against `USER_NAME(OBJECTPROPERTY(object_id, 'OwnerId'))` for objects and
-`SUSER_SNAME(owner_sid)` for databases.
+Owner compares against `USER_NAME(OBJECTPROPERTY(object_id, 'OwnerId'))` for objects,
+`USER_NAME(COALESCE(principal_id, schema owner))` for user-defined types, `USER_NAME(principal_id)`
+for schemas, `USER_NAME(owning_principal_id)` for database users and roles †, and
+`SUSER_SNAME(owner_sid)` for databases. Creation Date predicates are half-open ranges on
+`create_date` with typed `datetime2` parameters (`>= @from AND < @before`, wrapped in `NOT (…)` for
+`Not between`).
 
 ## 10. Linux adaptation
 None.

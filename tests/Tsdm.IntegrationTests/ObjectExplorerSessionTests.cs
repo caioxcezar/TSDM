@@ -1447,4 +1447,100 @@ public class ObjectExplorerSessionTests
             await DropDatabaseQuietlyAsync(query, database);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE005_7_8_TablesFilterLiteralWildcardOwnerAndCreationDateSqlServer(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(token);
+        var database = $"tsdm_filter_{Guid.NewGuid():N}";
+
+        try
+        {
+            await ExecuteOkAsync(query, $"CREATE DATABASE [{database}];");
+            await ExecuteOkAsync(query, $"""
+                USE [{database}];
+                CREATE USER [filter_owner] WITHOUT LOGIN;
+                CREATE TABLE [dbo].[Discount50%Off] (Id int NOT NULL PRIMARY KEY);
+                CREATE TABLE [dbo].[Discount500] (Id int NOT NULL PRIMARY KEY);
+                CREATE TABLE [dbo].[Discount5_0] (Id int NOT NULL PRIMARY KEY);
+                ALTER AUTHORIZATION ON OBJECT::[dbo].[Discount500] TO [filter_owner];
+                """);
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var databases = root.Children[0];
+            await model.ExpandNodeAsync(databases);
+            var dbNode = Assert.Single(databases.Children, c => c.DatabaseName == database);
+            await model.ExpandNodeAsync(dbNode);
+            var tablesFolder = Assert.Single(dbNode.Children, c => c.FolderKind == ObjectExplorerFolderKind.Tables);
+            await model.ExpandNodeAsync(tablesFolder);
+
+            string[] ObjectNames() => tablesFolder.Children
+                .Where(c => c.FolderKind != ObjectExplorerFolderKind.SystemTables && c.Text.StartsWith("dbo.", StringComparison.Ordinal))
+                .Select(c => c.Text)
+                .ToArray();
+
+            Assert.Equal(["dbo.Discount50%Off", "dbo.Discount500", "dbo.Discount5_0"], ObjectNames().Order(StringComparer.Ordinal));
+
+            // OE-005 #7: "50%" is literal, so Discount500 does not match.
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Name, ObjectExplorerFilterOperator.Contains, "50%")
+            ]));
+            Assert.Equal(["dbo.Discount50%Off"], ObjectNames());
+
+            // "_" is literal too.
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Name, ObjectExplorerFilterOperator.Contains, "5_0")
+            ]));
+            Assert.Equal(["dbo.Discount5_0"], ObjectNames());
+
+            // Owner Equals / Does not equal resolve the object owner (schema owner when unset).
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Owner, ObjectExplorerFilterOperator.Equals, "filter_owner")
+            ]));
+            Assert.Equal(["dbo.Discount500"], ObjectNames());
+
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Owner, ObjectExplorerFilterOperator.DoesNotEqual, "filter_owner")
+            ]));
+            Assert.Equal(["dbo.Discount50%Off", "dbo.Discount5_0"], ObjectNames().Order(StringComparer.Ordinal));
+
+            // OE-005 #8: Creation Date Between lists only objects created in the range. The window
+            // brackets today on both sides so container and host clock offsets do not matter.
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, ObjectExplorerFilterOperator.Between,
+                    ObjectExplorerFolderFilter.FormatDate(today.AddDays(-2)), ObjectExplorerFolderFilter.FormatDate(today.AddDays(2)))
+            ]));
+            Assert.Equal("Tables (filtered)", tablesFolder.Text);
+            Assert.Equal(3, ObjectNames().Length);
+
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, ObjectExplorerFilterOperator.Between, "2000-01-01", "2000-12-31")
+            ]));
+            Assert.Empty(ObjectNames());
+
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, ObjectExplorerFilterOperator.NotBetween, "2000-01-01", "2000-12-31"),
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, ObjectExplorerFilterOperator.GreaterThanOrEqual, "2001-01-01")
+            ]));
+            Assert.Equal(3, ObjectNames().Length);
+
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, ObjectExplorerFilterOperator.LessThan,
+                    ObjectExplorerFolderFilter.FormatDate(today.AddDays(-2)))
+            ]));
+            Assert.Empty(ObjectNames());
+        }
+        finally
+        {
+            await query.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+            await DropDatabaseQuietlyAsync(query, database);
+        }
+    }
 }
