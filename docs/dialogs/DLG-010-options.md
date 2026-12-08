@@ -86,7 +86,9 @@ not visible in the captures and belong to OQ-048.
 
 **Startup** sub-page, caption `On startup, open`, check boxes with descriptions:
 `Open most recent solution` (off; P2-005), `Open Query Window` (off), `Open Object Explorer`
-(on), and indented under it `Open Activity Monitor` (off; P2-002). TSDM keeps the same four.
+(on), and indented under it `Open Activity Monitor` (off; P2-002), available only while Open
+Object Explorer is checked. TSDM keeps the same four, with the reference descriptions
+(`docs/reference-captures/options.md`); SH-001 §7 Startup describes what each one does.
 
 **Visual Experience**: `Color theme` (TSDM: Use system setting plus the 13 named themes of SH-001;
 default Use system setting), `System light theme` (Light) and `System dark theme` (Dark), each

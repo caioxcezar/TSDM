@@ -50,7 +50,9 @@ project structure.
   Solutions; Project menu items of SH-002.
 
 ## 7. Behavior
-1. Creating a project creates a solution if none is open. One solution at a time.
+1. Creating a project creates a solution if none is open. One solution at a time. With
+   Options ▸ Startup **Open most recent solution** checked, startup reloads the solution open at
+   the previous exit and its `.sql` files (SH-001 §7 Startup).
 2. New Item adds a `SQLQuery<n>.sql` under Queries and opens it; it is associated with the
    connection selected in the Add dialog (or prompts).
 3. A query opened from the project connects with its associated connection (directly when the
