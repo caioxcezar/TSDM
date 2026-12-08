@@ -1237,7 +1237,7 @@ public sealed class MainWindow : Window
                 return;
             }
 
-            var view = new ObjectExplorerDetailsView(language, Commands, new ObjectExplorerDetailsModel(Explorer));
+            var view = new ObjectExplorerDetailsView(language, Commands, new ObjectExplorerDetailsModel(Explorer, optionsSettings));
             var tab = new Document
             {
                 Id = ObjectExplorerDetailsDocumentId,

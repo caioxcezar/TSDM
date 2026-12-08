@@ -18,6 +18,7 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
 {
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
+    private readonly ContextMenu _headerMenu;
     private bool _syncingSelection;
 
     public ObjectExplorerDetailsView(Localizer language, CommandRegistry commands, ObjectExplorerDetailsModel model)
@@ -61,16 +62,11 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
         SetDock(PathBar, DockSide.Top);
         Children.Add(PathBar);
 
-        var nameHeader = new TextBlock
-        {
-            Name = "ObjectExplorerDetailsNameHeader",
-            Margin = new Thickness(8, 3),
-            FontWeight = Avalonia.Media.FontWeight.SemiBold
-        };
-        nameHeader.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ObjectExplorerDetailsColumnName"));
-        var header = new Border { Classes = { "toolbar" }, Child = nameHeader };
+        Header = new StackPanel { Name = "ObjectExplorerDetailsHeader", Orientation = Orientation.Horizontal };
+        var header = new Border { Classes = { "toolbar" }, Child = Header };
+        _headerMenu = new ContextMenu();
+        header.ContextMenu = _headerMenu;
         SetDock(header, DockSide.Top);
-        Children.Add(header);
 
         List = new ListBox
         {
@@ -78,8 +74,9 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
             Focusable = true,
             SelectionMode = SelectionMode.Multiple,
             ItemsSource = model.Items,
-            ItemTemplate = new FuncDataTemplate<ObjectExplorerNode>((node, _) => CreateRowVisual(), supportsRecycling: true)
+            ItemTemplate = CreateRowTemplate()
         };
+        ScrollViewer.SetHorizontalScrollBarVisibility(List, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
         List.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ObjectExplorerDetailsListName"));
         List.SelectionChanged += (_, _) =>
         {
@@ -104,7 +101,13 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
                 args.Handled = true;
             }
         };
-        Children.Add(List);
+        var grid = new DockPanel { Children = { header, List } };
+        Children.Add(new ScrollViewer
+        {
+            Content = grid,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
+        });
 
         var viewScope = CreateViewCommandScope();
         var listScope = CreateViewCommandScope();
@@ -118,7 +121,9 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
         SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.ObjectExplorerDetails);
 
         Model.PropertyChanged += OnModelPropertyChanged;
+        Model.ViewChanged += OnModelViewChanged;
         language.PropertyChanged += OnLanguageChanged;
+        RebuildHeader();
         UpdateState();
         SyncListSelection();
     }
@@ -132,6 +137,10 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
     internal Button RefreshButton { get; }
     internal TextBox PathBar { get; }
     internal ListBox List { get; }
+    internal StackPanel Header { get; }
+
+    /// <summary>Header width of a column; Name is wider so object names fit (OE-008 §4).</summary>
+    internal static double ColumnWidth(string columnId) => columnId == ObjectExplorerDetailsColumns.Name ? 280 : 140;
 
     /// <summary>Moves keyboard focus to the list (F7 on an open tab).</summary>
     internal void FocusList()
@@ -152,6 +161,7 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
     internal void Close()
     {
         Model.PropertyChanged -= OnModelPropertyChanged;
+        Model.ViewChanged -= OnModelViewChanged;
         _language.PropertyChanged -= OnLanguageChanged;
         Model.Dispose();
     }
@@ -204,7 +214,10 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
     private void OnLanguageChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == "Item[]")
+        {
             UpdateState();
+            RebuildHeader();
+        }
     }
 
     private void UpdateState()
@@ -279,7 +292,120 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
         return button;
     }
 
-    private static Control CreateRowVisual()
+    private void OnModelViewChanged(object? sender, EventArgs args)
+    {
+        RebuildHeader();
+        // A new template makes the list rebuild its rows with the current columns and values.
+        List.ItemTemplate = CreateRowTemplate();
+        SyncListSelection();
+    }
+
+    /// <summary>One header button per visible column; a click sorts by it and an arrow shows the
+    /// direction (OE-008 §7.3). Each header has the C-OED-HEADER context menu.</summary>
+    private void RebuildHeader()
+    {
+        Header.Children.Clear();
+        foreach (var column in Model.VisibleColumns)
+        {
+            var label = _language[column.LabelKey];
+            var sorted = column.Id == Model.SortColumn;
+            var text = new TextBlock
+            {
+                Text = sorted ? label + (Model.SortDescending ? "  \u25BC" : "  \u25B2") : label,
+                FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis
+            };
+            var button = new Button
+            {
+                Name = "ObjectExplorerDetailsHeader_" + column.Id,
+                Classes = { "explorerToolButton" },
+                Width = ColumnWidth(column.Id),
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Content = text,
+                Tag = column.Id
+            };
+            AutomationProperties.SetName(button, sorted
+                ? _language.Format(Model.SortDescending ? "ObjectExplorerDetailsHeaderSortedDescending" : "ObjectExplorerDetailsHeaderSortedAscending", label)
+                : label);
+            var columnId = column.Id;
+            button.Click += (_, _) => Model.ToggleSort(columnId);
+            var menu = new ContextMenu();
+            FillHeaderMenu(menu, columnId);
+            button.ContextMenu = menu;
+            Header.Children.Add(button);
+        }
+        FillHeaderMenu(_headerMenu, ObjectExplorerDetailsColumns.Name);
+    }
+
+    /// <summary>C-OED-HEADER: Sort Ascending, Sort Descending, the column check list (Name checked and
+    /// disabled), Reset View (OE-008 §6).</summary>
+    internal void FillHeaderMenu(ContextMenu menu, string columnId)
+    {
+        menu.Items.Clear();
+        var ascending = CreateMenuItem("ObjectExplorerDetailsSortAscending", () => Model.Sort(columnId, descending: false));
+        ascending.Name = "ObjectExplorerDetailsSortAscending";
+        var descending = CreateMenuItem("ObjectExplorerDetailsSortDescending", () => Model.Sort(columnId, descending: true));
+        descending.Name = "ObjectExplorerDetailsSortDescending";
+        menu.Items.Add(ascending);
+        menu.Items.Add(descending);
+        menu.Items.Add(new Separator());
+        foreach (var column in Model.AvailableColumns)
+        {
+            var id = column.Id;
+            var visible = Model.IsColumnVisible(id);
+            var item = new MenuItem
+            {
+                Name = "ObjectExplorerDetailsColumnToggle_" + id,
+                Header = _language[column.LabelKey],
+                ToggleType = MenuItemToggleType.CheckBox,
+                IsChecked = visible,
+                IsEnabled = id != ObjectExplorerDetailsColumns.Name
+            };
+            item.Click += (_, _) => Model.SetColumnVisible(id, !visible);
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new Separator());
+        var reset = CreateMenuItem("ObjectExplorerDetailsResetView", Model.ResetView);
+        reset.Name = "ObjectExplorerDetailsResetView";
+        menu.Items.Add(reset);
+    }
+
+    private MenuItem CreateMenuItem(string key, Action action)
+    {
+        var item = new MenuItem { Header = _language[key] };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    private FuncDataTemplate<ObjectExplorerNode> CreateRowTemplate()
+    {
+        var columns = Model.VisibleColumns;
+        return new FuncDataTemplate<ObjectExplorerNode>((node, _) => CreateRowVisual(node, columns), supportsRecycling: false);
+    }
+
+    private Control CreateRowVisual(ObjectExplorerNode? node, IReadOnlyList<ObjectExplorerDetailsColumn> columns)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var name = CreateNameCell();
+        name.Width = ColumnWidth(ObjectExplorerDetailsColumns.Name) - 8;
+        row.Children.Add(name);
+        if (node == null)
+            return row;
+        foreach (var column in columns.Skip(1))
+        {
+            row.Children.Add(new TextBlock
+            {
+                Width = ColumnWidth(column.Id),
+                Padding = new Thickness(8, 0, 4, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+                Text = Model.GetCellText(node, column.Id)
+            });
+        }
+        return row;
+    }
+
+    private static Control CreateNameCell()
     {
         var icon = new ObjectExplorerIconImage();
         icon.Bind(ObjectExplorerIconImage.IconKeyProperty, new Binding(nameof(ObjectExplorerNode.IconKey)));

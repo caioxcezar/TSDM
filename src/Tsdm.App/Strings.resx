@@ -1434,6 +1434,286 @@
     <value>Name</value>
     <comment>Header of the Name column in Object Explorer Details (OE-008 §5 Columns).</comment>
   </data>
+  <data name="ObjectExplorerDetailsColumnAnsiNullDefault" xml:space="preserve">
+    <value>ANSI NULL Default</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAnsiNullEnabled" xml:space="preserve">
+    <value>ANSI NULL Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAnsiPaddingEnabled" xml:space="preserve">
+    <value>ANSI Padding Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAnsiWarningsEnabled" xml:space="preserve">
+    <value>ANSI Warnings Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnArithabortEnabled" xml:space="preserve">
+    <value>Arithabort Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAssemblyName" xml:space="preserve">
+    <value>Assembly Name</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAutoCloseEnabled" xml:space="preserve">
+    <value>Auto Close Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAutoCreateStatisticsEnabled" xml:space="preserve">
+    <value>Auto Create Statistics Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAutoShrinkEnabled" xml:space="preserve">
+    <value>Auto Shrink Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAutoUpdateStatisticsEnabled" xml:space="preserve">
+    <value>Auto Update Statistics Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnBrokerEnabled" xml:space="preserve">
+    <value>Broker Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnCaseSensitive" xml:space="preserve">
+    <value>Case Sensitive</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnClassName" xml:space="preserve">
+    <value>Class Name</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnCollation" xml:space="preserve">
+    <value>Collation</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnCompatibilityLevel" xml:space="preserve">
+    <value>Compatibility Level</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnCompressionDelay" xml:space="preserve">
+    <value>Compression Delay</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnContainmentType" xml:space="preserve">
+    <value>Containment Type</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnCreateDate" xml:space="preserve">
+    <value>Create Date</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDataSpaceUsedKb" xml:space="preserve">
+    <value>Data Space Used (KB)</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDateCreated" xml:space="preserve">
+    <value>Date Created</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDateLastModified" xml:space="preserve">
+    <value>Date Last Modified</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDefaultDatabase" xml:space="preserve">
+    <value>Default Database</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDefaultFileGroup" xml:space="preserve">
+    <value>Default File Group</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDefaultSchema" xml:space="preserve">
+    <value>Default Schema</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDisabled" xml:space="preserve">
+    <value>Disabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDurability" xml:space="preserve">
+    <value>Durability</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnEncrypted" xml:space="preserve">
+    <value>Encrypted</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnFileGroup" xml:space="preserve">
+    <value>File Group</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnFillFactor" xml:space="preserve">
+    <value>Fill Factor</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnFullTextEnabled" xml:space="preserve">
+    <value>Full Text Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnGuid" xml:space="preserve">
+    <value>GUID</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnHasCompressedPartitions" xml:space="preserve">
+    <value>Has Compressed Partitions</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnId" xml:space="preserve">
+    <value>ID</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnIndexSpaceUsedKb" xml:space="preserve">
+    <value>Index Space Used (KB)</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnIndexType" xml:space="preserve">
+    <value>Index Type</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnIsPartitioned" xml:space="preserve">
+    <value>Is Partitioned</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnLastBackupDate" xml:space="preserve">
+    <value>Last Backup Date</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnLastLogBackupDate" xml:space="preserve">
+    <value>Last Log Backup Date</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnLocked" xml:space="preserve">
+    <value>Locked</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnLogin" xml:space="preserve">
+    <value>Login</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnLoginType" xml:space="preserve">
+    <value>Login Type</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnMarkedForReplication" xml:space="preserve">
+    <value>Marked For Replication</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnMemoryOptimized" xml:space="preserve">
+    <value>Memory Optimized</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnNativelyCompiled" xml:space="preserve">
+    <value>Natively Compiled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnOwner" xml:space="preserve">
+    <value>Owner</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnOwnershipChaining" xml:space="preserve">
+    <value>Ownership Chaining</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnPasswordExpired" xml:space="preserve">
+    <value>Password Expired</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnPrimaryFilePath" xml:space="preserve">
+    <value>Primary File Path</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnQuotedIdentifiers" xml:space="preserve">
+    <value>Quoted Identifiers</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnReadOnly" xml:space="preserve">
+    <value>Read Only</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnRecompile" xml:space="preserve">
+    <value>Recompile</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnRecoveryModel" xml:space="preserve">
+    <value>Recovery Model</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnReplicated" xml:space="preserve">
+    <value>Replicated</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnRowCount" xml:space="preserve">
+    <value>Row Count</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSchema" xml:space="preserve">
+    <value>Schema</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSchemaBound" xml:space="preserve">
+    <value>Schema Bound</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSizeMb" xml:space="preserve">
+    <value>Size (MB)</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSpaceAvailableKb" xml:space="preserve">
+    <value>Space Available (KB)</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSpaceUsedKb" xml:space="preserve">
+    <value>Space Used (KB)</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSystemDatabase" xml:space="preserve">
+    <value>System Database</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSystemNamed" xml:space="preserve">
+    <value>System Named</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSystemObject" xml:space="preserve">
+    <value>System Object</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnTrustworthyEnabled" xml:space="preserve">
+    <value>Trustworthy Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnUnique" xml:space="preserve">
+    <value>Unique</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnWindowsLoginAccessType" xml:space="preserve">
+    <value>Windows Login Access Type</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSortAscending" xml:space="preserve">
+    <value>Sort Ascending</value>
+    <comment>Column header context menu item in Object Explorer Details (OE-008 §6).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSortDescending" xml:space="preserve">
+    <value>Sort Descending</value>
+    <comment>Column header context menu item in Object Explorer Details (OE-008 §6).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsResetView" xml:space="preserve">
+    <value>Reset View</value>
+    <comment>Column header context menu item that restores the default columns and sort (OE-008 §6).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsHeaderSortedAscending" xml:space="preserve">
+    <value>{0}, sorted ascending</value>
+    <comment>Accessible name of the sorted column header in Object Explorer Details. {0} is the column name.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsHeaderSortedDescending" xml:space="preserve">
+    <value>{0}, sorted descending</value>
+    <comment>Accessible name of the sorted column header in Object Explorer Details. {0} is the column name.</comment>
+  </data>
   <data name="ObjectExplorerDetailsListName" xml:space="preserve">
     <value>Object Explorer Details list</value>
     <comment>Accessible name of the item list in Object Explorer Details.</comment>
