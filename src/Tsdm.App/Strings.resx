@@ -3474,33 +3474,41 @@
     <value>When enabled, Auto Hide pins or unpins only the active tool window instead of its entire tab group.</value>
     <comment>Environment -&gt; General setting description (DLG-010).</comment>
   </data>
-  <data name="OptionsSettingStartup" xml:space="preserve">
+  <data name="OptionsStartupCaption" xml:space="preserve">
     <value>On startup, open</value>
-    <comment>Environment -&gt; General -&gt; Startup setting label (DLG-010).</comment>
+    <comment>Environment -&gt; General -&gt; Startup caption above the check boxes (DLG-010).</comment>
   </data>
-  <data name="OptionsSettingStartupDescription" xml:space="preserve">
-    <value>Choose what TSDM opens automatically when the application starts.</value>
-    <comment>Environment -&gt; General -&gt; Startup setting description (DLG-010).</comment>
+  <data name="OptionsStartupOpenMostRecentSolution" xml:space="preserve">
+    <value>Open most recent solution</value>
+    <comment>Environment -&gt; General -&gt; Startup check box (DLG-010, SH-001 §7).</comment>
+  </data>
+  <data name="OptionsStartupOpenMostRecentSolutionDescription" xml:space="preserve">
+    <value>On startup, your most recent solution will be loaded in the solution explorer. If you had .sql files open in your previous session, they will be loaded and the connection dialog will open</value>
+    <comment>Environment -&gt; General -&gt; Startup check box description (DLG-010, SH-001 §7).</comment>
+  </data>
+  <data name="OptionsStartupOpenQueryWindow" xml:space="preserve">
+    <value>Open Query Window</value>
+    <comment>Environment -&gt; General -&gt; Startup check box (DLG-010, SH-001 §7).</comment>
+  </data>
+  <data name="OptionsStartupOpenQueryWindowDescription" xml:space="preserve">
+    <value>On startup, a new Query Window and the connection dialog will open</value>
+    <comment>Environment -&gt; General -&gt; Startup check box description (DLG-010, SH-001 §7).</comment>
   </data>
   <data name="OptionsStartupOpenObjectExplorer" xml:space="preserve">
     <value>Open Object Explorer</value>
-    <comment>Startup option choice (DLG-010).</comment>
+    <comment>Environment -&gt; General -&gt; Startup check box (DLG-010, SH-001 §7).</comment>
   </data>
-  <data name="OptionsStartupOpenNewQueryWindow" xml:space="preserve">
-    <value>Open Query Window</value>
-    <comment>Startup option choice (DLG-010).</comment>
+  <data name="OptionsStartupOpenObjectExplorerDescription" xml:space="preserve">
+    <value>On startup, Object Explorer and the connection dialog will open</value>
+    <comment>Environment -&gt; General -&gt; Startup check box description (DLG-010, SH-001 §7).</comment>
   </data>
-  <data name="OptionsStartupOpenObjectExplorerAndQueryWindow" xml:space="preserve">
-    <value>Open Object Explorer and Query Window</value>
-    <comment>Startup option choice (DLG-010).</comment>
+  <data name="OptionsStartupOpenActivityMonitor" xml:space="preserve">
+    <value>Open Activity Monitor</value>
+    <comment>Environment -&gt; General -&gt; Startup check box (DLG-010, SH-001 §7). Indented under Open Object Explorer.</comment>
   </data>
-  <data name="OptionsStartupOpenObjectExplorerAndActivityMonitor" xml:space="preserve">
-    <value>Open Object Explorer and Activity Monitor</value>
-    <comment>Startup option choice (DLG-010).</comment>
-  </data>
-  <data name="OptionsStartupEmptyEnvironment" xml:space="preserve">
-    <value>Open empty environment</value>
-    <comment>Startup option choice (DLG-010).</comment>
+  <data name="OptionsStartupOpenActivityMonitorDescription" xml:space="preserve">
+    <value>On startup, the Activity Monitor and the connection dialog will open</value>
+    <comment>Environment -&gt; General -&gt; Startup check box description (DLG-010, SH-001 §7).</comment>
   </data>
   <data name="OptionsSettingInsertNewTabsToRight" xml:space="preserve">
     <value>Insert new tabs to the right of existing tabs</value>

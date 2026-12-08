@@ -66,8 +66,8 @@ Regions, top to bottom:
 ### Empty state
 With no documents open the document well shows a plain background in the theme's well color (dark
 slate in the default theme, as in the reference screenshots) and no start page. Version 22 offers
-a "Start window" startup choice (settings screenshot); it is a launcher dialog and is out of
-scope for TSDM (see out-of-scope.md).
+a "Start window" startup choice (older documentation screenshot; 22.12 has none); it is a launcher
+dialog and is out of scope for TSDM (see out-of-scope.md).
 
 ## 5. Controls
 
@@ -89,18 +89,33 @@ scope for TSDM (see out-of-scope.md).
 ## 7. Behavior
 
 ### Startup
-1. Read settings (DLG-010, Environment ▸ General ▸ **On startup, open** in version 22; the
-   version 21 page calls it **At startup**). TSDM offers the five documented values below.
-   Version 22 screenshots also show `Start window` and `Empty environment` as labels; TSDM
-   uses `Empty environment` as the label of the last row and omits `Start window`.
+1. Read settings (DLG-010, Environment ▸ General ▸ Startup, caption **On startup, open**; the
+   version 21 page called it **At startup** and offered one choice). Version 22.12 shows four
+   check boxes; the last one is indented under Open Object Explorer and is available only
+   while that box is checked:
 
-   | Value | Result |
-   | --- | --- |
-   | Open Object Explorer (default) | Shows the Connect to Server dialog (DLG-001); on success OE shows the server. |
-   | Open new query window | Connect dialog, then one query editor on that connection. |
-   | Open Object Explorer and query window | Connect dialog, then both. |
-   | Open Object Explorer and Activity Monitor | Connect dialog, then OE and Activity Monitor (falls back to OE only until P2-002 exists). |
-   | Empty environment (v21 label: Open empty environment) | No dialog, no connection, empty document well. |
+   | Check box | Default | Result |
+   | --- | --- | --- |
+   | Open most recent solution | off | Loads the solution that was open when TSDM last exited into Solution Explorer (P2-005), then reopens the `.sql` files that were open then. Each file asks for its connection (DLG-001; a project query with a remembered password connects directly, P2-005 §7.3). If the solution file no longer exists, startup continues without an error dialog †. |
+   | Open Query Window | off | Connect dialog, then one query editor on that connection. |
+   | Open Object Explorer | on | Connect dialog (DLG-001); on success OE shows the server. |
+   | ↳ Open Activity Monitor | off | Connect dialog, then OE and Activity Monitor (falls back to OE only until P2-002 exists). |
+
+   Combinations † (OQ-048): the recent solution loads first. Then one Connect dialog opens when
+   Open Query Window or Open Object Explorer is checked, and its connection serves every checked
+   surface: with both checked, OE shows the server and a query editor opens. The previous
+   session's `.sql` files reopen last. With every box unchecked, startup shows no dialog and
+   leaves an empty environment. When connection arguments are given (see Command line) and no
+   Connect dialog is checked, a query editor opens on that connection.
+
+   At exit TSDM remembers the open solution (or the single project opened on its own) and the
+   open `.sql` files, whatever the check boxes say, so the option works from the next start.
+
+   Settings written by earlier TSDM versions kept one value, `environment.startup`. It maps to
+   the check boxes when settings are read: Open Object Explorer → Open Object Explorer; Open
+   new query window → Open Query Window only; Open Object Explorer and query window → both;
+   Open Object Explorer and Activity Monitor → Open Object Explorer and Open Activity Monitor;
+   Empty environment → all unchecked. The next settings write drops the old key.
 
 2. Restore the saved window layout (SH-006). If the layout file is missing or corrupt, use the
    default layout and continue without an error dialog.
@@ -240,7 +255,9 @@ None.
 - [ ] First launch shows the main window at 1280×800 with the menu bar, Standard toolbar, Object Explorer docked left and the application status bar reading `Ready`.
 - [ ] With the default startup option, the Connect to Server dialog opens on top of the main window at launch.
 - [ ] Canceling the startup Connect dialog leaves an empty main window with title `TSDM`.
-- [ ] With "Open empty environment" selected, no dialog appears at launch.
+- [ ] With every "On startup, open" box unchecked, no dialog appears at launch.
+- [ ] With Open Query Window and Open Object Explorer checked, one Connect dialog opens, then OE shows the server and a query editor opens.
+- [ ] With Open most recent solution checked, the last solution reloads in Solution Explorer and each `.sql` file from the previous session reopens after asking for its connection; a missing solution file causes no error dialog.
 - [ ] Activating a query editor sets the title bar to `<file> - <server>.<database> - TSDM`, with `*` after the database while the editor has unsaved changes; closing all documents resets it to `TSDM`.
 - [ ] `tsdm -S srv01 -U sa -d Sales q.sql` opens `q.sql` connected to srv01/Sales after a password prompt (or keyring).
 - [ ] Tools ▸ Theme ▸ Dark switches the shell and editor to the dark theme without restart.

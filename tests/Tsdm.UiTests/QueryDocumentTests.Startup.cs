@@ -120,6 +120,113 @@ public partial class QueryDocumentTests
         }
     }
 
+    private static SettingsStore StartupSettings(DirectoryInfo directory, bool mostRecentSolution, bool objectExplorer)
+    {
+        var config = directory.CreateSubdirectory("config").FullName;
+        var settings = new SettingsStore(new AppPaths(config, config, config, config), _ => { });
+        settings.Set(SettingsStore.StartupOpenMostRecentSolution, mostRecentSolution);
+        settings.Set(SettingsStore.StartupOpenObjectExplorer, objectExplorer);
+        return settings;
+    }
+
+    [AvaloniaFact]
+    public async Task SH001_OpenMostRecentSolution_ReloadsSolutionAndReopensSqlFilesEachAskingForConnection()
+    {
+        var directory = Directory.CreateTempSubdirectory("tsdm-s26-");
+        var solution = SqlSolutionFiles.CreateProject(new NewProjectRequest("BillingScripts", directory.FullName, "Billing", true));
+        var project = solution.Projects[0];
+        var query = Path.Combine(project.DirectoryPath, "monthly_close.sql");
+        File.WriteAllText(query, "SELECT 1;");
+        project.Queries.Add(new ProjectQuery(query, null));
+        SqlSolutionFiles.SaveProject(project);
+        var outside = Path.Combine(directory.FullName, "outside.sql");
+        File.WriteAllText(outside, "SELECT 2;");
+        var settings = StartupSettings(directory, mostRecentSolution: true, objectExplorer: false);
+        settings.Set(SettingsStore.LastSessionSolution, solution.FilePath!);
+        settings.Set(SettingsStore.LastSessionFiles, [query, Path.Combine(directory.FullName, "deleted.sql"), outside]);
+
+        var window = new MainWindow(settings: settings, runStartup: true) { PasswordStore = new StartupPasswordStore(null) };
+        window.Show();
+        try
+        {
+            var firstDialog = await WaitForStartupConnectAsync(window);
+            Assert.Equal("Billing", window.Solutions!.Workspace.Current?.Name);
+            firstDialog.Close();
+            var dock = FindDock(window);
+            await WaitUntilAsync(window, () => dock.VisibleDockables?.Count == 1);
+            var secondDialog = await WaitForStartupConnectAsync(window);
+            Assert.NotSame(firstDialog, secondDialog);
+            secondDialog.Close();
+            await WaitUntilAsync(window, () => dock.VisibleDockables?.Count == 2);
+            Assert.Equal(["monthly_close.sql", "outside.sql"],
+                dock.VisibleDockables!.OfType<Document>().Select(State).Select(tab => tab.FileName).Order(StringComparer.Ordinal));
+            Assert.Empty(window.OwnedWindows);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task SH001_OpenMostRecentSolution_MissingSolutionContinuesWithoutErrorDialog()
+    {
+        var directory = Directory.CreateTempSubdirectory("tsdm-s26-");
+        var settings = StartupSettings(directory, mostRecentSolution: true, objectExplorer: true);
+        settings.Set(SettingsStore.LastSessionSolution, Path.Combine(directory.FullName, "Gone", "Gone.tsdmsln"));
+
+        var window = new MainWindow(settings: settings, runStartup: true);
+        window.Show();
+        try
+        {
+            var dialog = await WaitForStartupConnectAsync(window);
+            Assert.Single(window.OwnedWindows);
+            Assert.Null(window.Solutions!.Workspace.Current);
+            dialog.Close();
+            await WaitUntilAsync(window, () => window.OwnedWindows.Count == 0);
+            Assert.Empty(FindDock(window).VisibleDockables!);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task SH001_CommandLineFilesReplaceOpenMostRecentSolution()
+    {
+        var directory = Directory.CreateTempSubdirectory("tsdm-s26-");
+        var solution = SqlSolutionFiles.CreateProject(new NewProjectRequest("BillingScripts", directory.FullName, "Billing", true));
+        var path = Path.Combine(directory.FullName, "a.sql");
+        File.WriteAllText(path, "SELECT 1;");
+        var settings = StartupSettings(directory, mostRecentSolution: true, objectExplorer: true);
+        settings.Set(SettingsStore.LastSessionSolution, solution.FilePath!);
+
+        var window = new MainWindow(settings: settings, runStartup: true, startupArguments: StartupArguments.Parse([path]))
+        {
+            PasswordStore = new StartupPasswordStore(null)
+        };
+        window.Show();
+        try
+        {
+            var dialog = await WaitForStartupConnectAsync(window);
+            dialog.Close();
+            var dock = FindDock(window);
+            await WaitUntilAsync(window, () => dock.VisibleDockables?.Count == 1);
+            Assert.Equal("a.sql", State(Assert.IsType<Document>(Assert.Single(dock.VisibleDockables!))).FileName);
+            Assert.Null(window.Solutions!.Workspace.Current);
+            Assert.Empty(window.OwnedWindows);
+            Assert.Empty(window.Explorer.Roots);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
     private static async Task<ConnectDialog> WaitForStartupConnectAsync(MainWindow window)
     {
         await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ConnectDialog>().Any());

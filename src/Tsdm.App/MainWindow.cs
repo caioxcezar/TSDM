@@ -2459,26 +2459,68 @@ public sealed class MainWindow : Window
                 return;
             }
 
-            var startup = (settings ?? app?.Settings)?.Get(SettingsStore.Startup)
-                ?? SettingsStore.Startup.DefaultValue;
-            switch (startup)
+            // SH-001 §7 Startup 1: the recent solution loads first, then one Connect dialog serves
+            // Object Explorer and the Query Window, then the previous session's files reopen (OQ-048 †).
+            var startupSettings = settings ?? app?.Settings;
+            var plan = startupSettings == null ? StartupPlan.Default : StartupPlan.From(startupSettings);
+            if (plan.OpenMostRecentSolution && startupSettings != null && Solutions is { } recent &&
+                startupSettings.Get(SettingsStore.LastSessionSolution) is { Length: > 0 } solutionPath &&
+                File.Exists(solutionPath))
+                await recent.OpenAsync(solutionPath);
+
+            // Open Activity Monitor falls back to Object Explorer only until P2-002 exists.
+            if (plan.OpenObjectExplorer)
             {
-                case StartupOption.OpenObjectExplorer:
-                case StartupOption.OpenObjectExplorerAndActivityMonitor:
-                    await ShowConnectDialog(profile);
-                    break;
-                case StartupOption.OpenNewQueryWindow:
-                    if (documents != null && await ConnectQuery(profile) is { } session)
-                        OpenQuery(session);
-                    break;
-                case StartupOption.OpenObjectExplorerAndQueryWindow:
-                    if (await ShowConnectDialog(profile))
-                        await OpenNewQueryAsync();
-                    break;
-                case StartupOption.EmptyEnvironment:
-                    if (profile != null && documents != null && await ConnectAssociatedAsync(profile) is { } requested)
-                        OpenQuery(requested);
-                    break;
+                if (await ShowConnectDialog(profile) && plan.OpenQueryWindow)
+                    await OpenNewQueryAsync();
+            }
+            else if (plan.OpenQueryWindow)
+            {
+                if (documents != null && await ConnectQuery(profile) is { } session)
+                    OpenQuery(session);
+            }
+            else if (profile != null && documents != null && await ConnectAssociatedAsync(profile) is { } requested)
+            {
+                OpenQuery(requested);
+            }
+
+            if (plan.OpenMostRecentSolution && startupSettings != null)
+            {
+                foreach (var path in startupSettings.Get(SettingsStore.LastSessionFiles))
+                {
+                    if (!File.Exists(path))
+                        continue;
+                    var associated = Solutions?.Workspace.Current?.Projects
+                        .Where(project => project.ItemPaths.Any(item => CanonicalFilePath.Equals(item, path)))
+                        .Select(project => SqlSolutionItems.ProfileFor(project, path))
+                        .FirstOrDefault(found => found != null) ?? profile;
+                    await OpenFilePathAsync(path, OpenConnectionMode.NewConnection,
+                        associated == null ? null : () => ConnectAssociatedAsync(associated));
+                }
+            }
+        }
+
+        // SH-001 §7 Startup: remember the open solution and .sql files for Open most recent solution.
+        void SaveSession()
+        {
+            if ((settings ?? app?.Settings) is not { } sessionSettings)
+                return;
+            var solution = Solutions?.Workspace.Current;
+            var solutionPath = solution?.FilePath ?? (solution?.Projects.Count == 1 ? solution.Projects[0].FilePath : null);
+            var files = factory.GetOpenDocuments(layout)
+                .Select(document => document.GetValue(CanonicalPathProperty))
+                .OfType<string>()
+                .Where(path => path.EndsWith(".sql", StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            try
+            {
+                sessionSettings.Set(SettingsStore.LastSessionSolution, solutionPath ?? string.Empty);
+                sessionSettings.Set(SettingsStore.LastSessionFiles, files);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine(ex.Message);
             }
         }
 
@@ -3116,6 +3158,7 @@ public sealed class MainWindow : Window
                 return;
             }
             SaveLayout();
+            SaveSession();
         };
 
         bool HandleUserClosing()

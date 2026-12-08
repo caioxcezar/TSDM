@@ -219,7 +219,7 @@ public class MainWindowTests
         {
             var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
             var settings = new SettingsStore(paths, _ => { });
-            settings.Set(SettingsStore.Startup, StartupOption.EmptyEnvironment);
+            settings.Set(SettingsStore.StartupOpenObjectExplorer, false);
             var window = new MainWindow(settings: settings, runStartup: true);
             window.Show();
             try
@@ -237,18 +237,25 @@ public class MainWindowTests
     }
 
     [AvaloniaTheory]
-    [InlineData(StartupOption.OpenNewQueryWindow, false, true)]
-    [InlineData(StartupOption.OpenObjectExplorerAndQueryWindow, true, true)]
-    [InlineData(StartupOption.OpenObjectExplorerAndActivityMonitor, true, false)]
-    public async Task SH001_7_StartupOptionsConnectExpectedSurfacesAndStayEmptyWhenCanceled(
-        StartupOption option, bool expectsExplorerRoot, bool expectsQueryDocument)
+    [InlineData(true, false, false, false, true, false)]
+    [InlineData(false, true, false, false, false, true)]
+    [InlineData(false, true, true, false, true, true)]
+    [InlineData(false, false, true, true, true, false)]
+    public async Task SH001_7_StartupCheckBoxesShowOneConnectDialogThenEverythingChecked(
+        bool defaults, bool queryWindow, bool objectExplorer, bool activityMonitor,
+        bool expectsExplorerRoot, bool expectsQueryDocument)
     {
         var directory = Directory.CreateTempSubdirectory();
         try
         {
             var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
             var settings = new SettingsStore(paths, _ => { });
-            settings.Set(SettingsStore.Startup, option);
+            if (!defaults)
+            {
+                settings.Set(SettingsStore.StartupOpenQueryWindow, queryWindow);
+                settings.Set(SettingsStore.StartupOpenObjectExplorer, objectExplorer);
+                settings.Set(SettingsStore.StartupOpenActivityMonitor, activityMonitor);
+            }
 
             var canceledWindow = new MainWindow(settings: settings, runStartup: true);
             canceledWindow.Show();

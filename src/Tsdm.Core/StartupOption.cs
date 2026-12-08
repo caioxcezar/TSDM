@@ -3,7 +3,49 @@ using System.Text.Json.Serialization;
 
 namespace Tsdm.Core;
 
-/// <summary>SH-001 §7 Startup preference ("On startup, open" / "At startup", DLG-010 §5).</summary>
+/// <summary>SH-001 §7 Startup: the four "On startup, open" check boxes (DLG-010 Environment ▸ General
+/// ▸ Startup). <see cref="OpenActivityMonitor"/> applies only while <see cref="OpenObjectExplorer"/>
+/// is checked.</summary>
+public sealed record StartupPlan(
+    bool OpenMostRecentSolution,
+    bool OpenQueryWindow,
+    bool OpenObjectExplorer,
+    bool OpenActivityMonitor)
+{
+    /// <summary>The reference defaults: only Open Object Explorer is checked.</summary>
+    public static StartupPlan Default { get; } = new(
+        SettingsStore.StartupOpenMostRecentSolution.DefaultValue,
+        SettingsStore.StartupOpenQueryWindow.DefaultValue,
+        SettingsStore.StartupOpenObjectExplorer.DefaultValue,
+        SettingsStore.StartupOpenActivityMonitor.DefaultValue);
+
+    /// <summary>True when startup shows the one Connect dialog (OQ-048 †).</summary>
+    public bool ShowsConnectDialog => OpenQueryWindow || OpenObjectExplorer;
+
+    public static StartupPlan From(SettingsStore settings)
+    {
+        var objectExplorer = settings.Get(SettingsStore.StartupOpenObjectExplorer);
+        return new(
+            settings.Get(SettingsStore.StartupOpenMostRecentSolution),
+            settings.Get(SettingsStore.StartupOpenQueryWindow),
+            objectExplorer,
+            objectExplorer && settings.Get(SettingsStore.StartupOpenActivityMonitor));
+    }
+
+    /// <summary>The check boxes equivalent to a legacy <c>environment.startup</c> value.</summary>
+    public static StartupPlan FromLegacy(StartupOption option) => option switch
+    {
+        StartupOption.OpenNewQueryWindow => new(false, true, false, false),
+        StartupOption.OpenObjectExplorerAndQueryWindow => new(false, true, true, false),
+        StartupOption.OpenObjectExplorerAndActivityMonitor => new(false, false, true, true),
+        StartupOption.EmptyEnvironment => new(false, false, false, false),
+        _ => Default
+    };
+}
+
+/// <summary>The legacy single-choice <c>environment.startup</c> value (version 21 "At startup").
+/// <see cref="SettingsStore"/> maps it to the <see cref="StartupPlan"/> check boxes when it reads
+/// settings.</summary>
 [JsonConverter(typeof(StartupOptionJsonConverter))]
 public enum StartupOption
 {

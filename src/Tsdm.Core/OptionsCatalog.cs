@@ -273,7 +273,8 @@ public sealed class OptionsCategory(
     IReadOnlyList<OptionsCategory>? children = null,
     IReadOnlyList<OptionsSettingDescriptor>? settings = null,
     Func<SettingsStore, bool>? hasCustomModifications = null,
-    IReadOnlyList<string>? searchTermKeys = null)
+    IReadOnlyList<string>? searchTermKeys = null,
+    string? captionKey = null)
 {
     public string Id { get; } = id;
     public string TitleKey { get; } = titleKey;
@@ -281,6 +282,9 @@ public sealed class OptionsCategory(
     public IReadOnlyList<OptionsSettingDescriptor> Settings { get; } = settings ?? [];
     public Func<SettingsStore, bool>? HasCustomModifications { get; } = hasCustomModifications;
     public IReadOnlyList<string> SearchTermKeys { get; } = searchTermKeys ?? [];
+
+    /// <summary>A caption shown above the page's settings, such as <c>On startup, open</c>.</summary>
+    public string? CaptionKey { get; } = captionKey;
 }
 
 /// <summary>A filtered view of an <see cref="OptionsCategory"/> tree produced by search or filter mode.</summary>
@@ -363,18 +367,27 @@ public static partial class OptionsCatalog
                                     "OptionsPageStartup",
                                     settings:
                                     [
-                                        OptionsSettingDescriptor.Choice(
-                                            SettingsStore.Startup,
-                                            "OptionsSettingStartup",
-                                            [
-                                                new OptionsChoiceOption(nameof(StartupOption.OpenObjectExplorer), "OptionsStartupOpenObjectExplorer"),
-                                                new OptionsChoiceOption(nameof(StartupOption.OpenNewQueryWindow), "OptionsStartupOpenNewQueryWindow"),
-                                                new OptionsChoiceOption(nameof(StartupOption.OpenObjectExplorerAndQueryWindow), "OptionsStartupOpenObjectExplorerAndQueryWindow"),
-                                                new OptionsChoiceOption(nameof(StartupOption.OpenObjectExplorerAndActivityMonitor), "OptionsStartupOpenObjectExplorerAndActivityMonitor"),
-                                                new OptionsChoiceOption(nameof(StartupOption.EmptyEnvironment), "OptionsStartupEmptyEnvironment")
-                                            ],
-                                            "OptionsSettingStartupDescription")
-                                    ])
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.StartupOpenMostRecentSolution,
+                                            "OptionsStartupOpenMostRecentSolution",
+                                            "OptionsStartupOpenMostRecentSolutionDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.StartupOpenQueryWindow,
+                                            "OptionsStartupOpenQueryWindow",
+                                            "OptionsStartupOpenQueryWindowDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.StartupOpenObjectExplorer,
+                                            "OptionsStartupOpenObjectExplorer",
+                                            "OptionsStartupOpenObjectExplorerDescription"),
+                                        OptionsSettingDescriptor.Boolean(
+                                            SettingsStore.StartupOpenActivityMonitor,
+                                            "OptionsStartupOpenActivityMonitor",
+                                            "OptionsStartupOpenActivityMonitorDescription",
+                                            isIndented: true,
+                                            isEnabled: store => store.Get(SettingsStore.StartupOpenObjectExplorer))
+                                    ],
+                                    searchTermKeys: ["OptionsStartupCaption"],
+                                    captionKey: "OptionsStartupCaption")
                             ],
                             [
                                 OptionsSettingDescriptor.Integer(

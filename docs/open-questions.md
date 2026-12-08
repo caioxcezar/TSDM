@@ -65,7 +65,7 @@ IDs are stable; never reuse one.
 
 | ID | Spec | Question | Best guess | Why still open |
 | --- | --- | --- | --- | --- |
-| OQ-048 | DLG-001, DLG-003, DLG-004, DLG-005, DLG-007, DLG-010, DLG-011, QE-002, QE-004, QE-005, OE-001, OE-004, OE-006, RS-001, RS-003, P2-004 to P2-013, P2-017, P2-018 | Small details marked † in specs that have no specific question: messages not triggered, list values of drop-downs that were not opened, dark-theme colors, behavior for logins with limited permissions. | Inline in each spec. | Each needs a targeted capture (dark theme, a low-privilege login, opening the specific drop-down). |
+| OQ-048 | SH-001, DLG-001, DLG-003, DLG-004, DLG-005, DLG-007, DLG-010, DLG-011, QE-002, QE-004, QE-005, OE-001, OE-004, OE-006, RS-001, RS-003, P2-004 to P2-013, P2-017, P2-018 | Small details marked † in specs that have no specific question: messages not triggered, list values of drop-downs that were not opened, dark-theme colors, behavior for logins with limited permissions. | Inline in each spec. | Each needs a targeted capture (dark theme, a low-privilege login, opening the specific drop-down). |
 
 ## Resolved
 
