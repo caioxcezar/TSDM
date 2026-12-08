@@ -188,7 +188,8 @@ public sealed class SettingsStore
     public static readonly Setting<bool> GridExportQuoteCsv = new("queryResults.grid.quoteCsv", true);
     public static readonly Setting<ResultDestination> QueryResultsDestination = new("queryResults.destination", ResultDestination.Grid);
 
-    /// <summary>Default location for new projects (P2-005 §7.8); empty means <c>~/Documents/TSDM/Projects</c>.</summary>
+    /// <summary>Folder of the last created, opened or saved solution or project (P2-005 §7.8); empty means
+    /// <c>~/Documents/TSDM/Projects</c>. Not shown in Options: the reference has no such setting.</summary>
     public static readonly Setting<string> ProjectsLocation = new("environment.projects.location", string.Empty);
 
     public static readonly Setting<string> QueryResultsDirectory = new("queryResults.directory", GetDefaultQueryResultsDirectory());
