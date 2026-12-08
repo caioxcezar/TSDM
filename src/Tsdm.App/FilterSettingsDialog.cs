@@ -409,7 +409,6 @@ internal sealed class FilterSettingsDialog : Window
         var valueCell = new Border
         {
             BorderThickness = new Thickness(1),
-            BorderBrush = Brushes.Transparent,
             Child = valueContent
         };
 
@@ -596,7 +595,7 @@ internal sealed class FilterSettingsDialog : Window
             if (invalid)
                 valueCell[!Border.BorderBrushProperty] = new DynamicResourceExtension("ErrorIconBrush");
             else
-                valueCell.BorderBrush = Brushes.Transparent;
+                valueCell.ClearValue(Border.BorderBrushProperty);
         }
 
         public void FocusInvalidEditor()
