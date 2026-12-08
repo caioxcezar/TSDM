@@ -5970,6 +5970,62 @@
     <value>Does not contain</value>
     <comment>Does not contain filter operator in Filter Settings (OE-005 §5).</comment>
   </data>
+  <data name="FilterPropertyOwner" xml:space="preserve">
+    <value>Owner</value>
+    <comment>Owner property row in the Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterPropertyOwnerDescription" xml:space="preserve">
+    <value>Include or exclude objects based on the name of their owner.</value>
+    <comment>Description for the Owner row in the Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterPropertyCreationDate" xml:space="preserve">
+    <value>Creation Date</value>
+    <comment>Creation Date property row in the Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterPropertyCreationDateDescription" xml:space="preserve">
+    <value>Include or exclude objects based on the date they were created.</value>
+    <comment>Description for the Creation Date row in the Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorDoesNotEqual" xml:space="preserve">
+    <value>Does not equal</value>
+    <comment>Does not equal filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorLessThan" xml:space="preserve">
+    <value>Less than</value>
+    <comment>Less than date filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorLessThanOrEqual" xml:space="preserve">
+    <value>Less than or equal</value>
+    <comment>Less than or equal date filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorGreaterThan" xml:space="preserve">
+    <value>Greater than</value>
+    <comment>Greater than date filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorGreaterThanOrEqual" xml:space="preserve">
+    <value>Greater than or equal</value>
+    <comment>Greater than or equal date filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorBetween" xml:space="preserve">
+    <value>Between</value>
+    <comment>Between date filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorNotBetween" xml:space="preserve">
+    <value>Not between</value>
+    <comment>Not between date filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterSettingsBetweenAnd" xml:space="preserve">
+    <value>and</value>
+    <comment>Text between the two date editors for Between and Not between in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterSettingsSecondValueFor" xml:space="preserve">
+    <value>Second value for {0}</value>
+    <comment>Accessible name for the second date editor of Between and Not between in Filter Settings (OE-005 §5). {0} is the property name.</comment>
+  </data>
+  <data name="FilterSettingsInvalidDate" xml:space="preserve">
+    <value>Enter a valid date.</value>
+    <comment>Message shown when OK is pressed with an invalid date in Filter Settings (OE-005 §7.11).</comment>
+  </data>
   <data name="ObjectExplorerNew" xml:space="preserve">
     <value>New</value>
     <comment>Object Explorer folder context submenu for creating child objects (OE-004).</comment>

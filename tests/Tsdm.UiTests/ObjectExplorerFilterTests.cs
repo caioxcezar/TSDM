@@ -284,6 +284,181 @@ public class ObjectExplorerFilterTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task OE005_8_11_CreationDateBetweenEditorsAndInvalidDateRejection()
+    {
+        var session = new FilterFakeSession();
+        var window = CreateWindow();
+        window.Show();
+        try
+        {
+            var (_, tables) = await ConnectToTablesFolderAsync(window, session);
+            window.Explorer.SelectedNode = tables;
+            Update(window);
+
+            window.ShowFilterSettingsDialog = dialog =>
+            {
+                dialog.Show(window);
+                Update(dialog);
+
+                // Rows per OE-005 §5 (Durability Type / Is Memory Optimized are out of scope).
+                Assert.Equal("Owner", FindByName<TextBlock>(dialog, "FilterProperty_Owner").Text);
+                Assert.Equal("Creation Date", FindByName<TextBlock>(dialog, "FilterProperty_CreationDate").Text);
+                var ownerOp = FindByName<ComboBox>(dialog, "FilterOperator_Owner");
+                Assert.Equal(["Equals", "Does not equal"], ownerOp.Items.Select(i => i!.ToString()));
+                Assert.Equal("Equals", ownerOp.SelectedItem!.ToString());
+
+                var dateOp = FindByName<ComboBox>(dialog, "FilterOperator_CreationDate");
+                Assert.Equal(
+                    ["Equals", "Less than", "Less than or equal", "Greater than", "Greater than or equal", "Between", "Not between"],
+                    dateOp.Items.Select(i => i!.ToString()));
+                var firstDate = FindByName<CalendarDatePicker>(dialog, "FilterValue_CreationDate");
+                var secondDate = FindByName<CalendarDatePicker>(dialog, "FilterSecondValue_CreationDate");
+                Assert.False(secondDate.IsVisible);
+
+                // Between shows a second date editor.
+                dateOp.SelectedIndex = 5;
+                Update(dialog);
+                Assert.True(secondDate.IsVisible);
+
+                // OE-005 #11: an invalid date is rejected on OK with a message.
+                var clearBtn = FindByName<Button>(dialog, "ClearFilterButton");
+                // Typed into the picker's text box, then focus leaves it, as when the user clicks OK.
+                var firstText = firstDate.GetVisualDescendants().OfType<TextBox>().First();
+                var secondText = secondDate.GetVisualDescendants().OfType<TextBox>().First();
+                firstText.Focus();
+                firstText.Text = "2026-02-30";
+                secondText.Focus();
+                secondText.Text = "2026-03-31";
+                FindByName<Button>(dialog, "OkButton").Focus();
+                Update(dialog);
+                Assert.True(clearBtn.IsEnabled);
+                Assert.False(dialog.TryBuildFilter(out _));
+                Assert.Equal("Enter a valid date.", FindByName<TextBlock>(dialog, "FilterDescriptionText").Text);
+                FindByName<Button>(dialog, "OkButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Update(dialog);
+                Assert.True(dialog.IsVisible);
+
+                firstText.Text = "2026-03-01";
+                Update(dialog);
+                Assert.True(dialog.TryBuildFilter(out var result));
+                var criterion = Assert.Single(result.Criteria);
+                Assert.Equal(
+                    new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, ObjectExplorerFilterOperator.Between, "2026-03-01", "2026-03-31"),
+                    criterion);
+
+                dialog.Close();
+                return Task.FromResult<ObjectExplorerFolderFilter?>(result);
+            };
+
+            window.Commands["FilterObjectExplorer"].Execute(null);
+            await FlushAsync(window);
+
+            // OE-005 #8: only tables created between the two dates (inclusive days) remain.
+            Assert.Equal("Tables (filtered)", tables.Text);
+            Assert.Equal(
+                ["System Tables", "FileTables", "External Tables", "Graph Tables", "Sales.CustomerOrder", "Sales.Invoice"],
+                tables.Children.Select(c => c.Text).ToArray());
+
+            // Reopening pre-fills both dates and the Between operator; Clear Filter empties them.
+            window.ShowFilterSettingsDialog = dialog =>
+            {
+                dialog.Show(window);
+                Update(dialog);
+
+                var dateOp = FindByName<ComboBox>(dialog, "FilterOperator_CreationDate");
+                var firstDate = FindByName<CalendarDatePicker>(dialog, "FilterValue_CreationDate");
+                var secondDate = FindByName<CalendarDatePicker>(dialog, "FilterSecondValue_CreationDate");
+                Assert.Equal("Between", dateOp.SelectedItem!.ToString());
+                Assert.True(secondDate.IsVisible);
+                Assert.Equal(new DateTime(2026, 3, 1), firstDate.SelectedDate);
+                Assert.Equal(new DateTime(2026, 3, 31), secondDate.SelectedDate);
+
+                // OE-005 #11: replacing a pre-filled date with an invalid one is still rejected on OK
+                // (the picker would otherwise revert to the old date when focus leaves).
+                var firstText = firstDate.GetVisualDescendants().OfType<TextBox>().First();
+                firstText.Focus();
+                firstText.Text = "not a date";
+                FindByName<Button>(dialog, "OkButton").Focus();
+                Update(dialog);
+                Assert.Equal("not a date", firstText.Text);
+                Assert.False(dialog.TryBuildFilter(out _));
+
+                dialog.ClearAllCriteria();
+                Update(dialog);
+                Assert.Null(firstDate.SelectedDate);
+                Assert.Equal("Equals", dateOp.SelectedItem!.ToString());
+                Assert.False(secondDate.IsVisible);
+                Assert.False(FindByName<Button>(dialog, "ClearFilterButton").IsEnabled);
+                Assert.True(dialog.BuildFilter().IsEmpty);
+
+                dialog.Close();
+                return Task.FromResult<ObjectExplorerFolderFilter?>(null);
+            };
+
+            window.Commands["FilterObjectExplorer"].Execute(null);
+            await FlushAsync(window);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE005_CaptureCreationDateFilterScreenshotsWhenRequested()
+    {
+        var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_O25_DIR");
+        if (string.IsNullOrWhiteSpace(captureDir))
+            return;
+
+        Directory.CreateDirectory(captureDir);
+
+        var window = CreateWindow();
+        window.Show();
+        try
+        {
+            var (_, tables) = await ConnectToTablesFolderAsync(window, new FilterFakeSession());
+            await window.Explorer.ApplyFilterAsync(tables, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Name, ObjectExplorerFilterOperator.Contains, "50%"),
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Owner, ObjectExplorerFilterOperator.DoesNotEqual, "dbo"),
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, ObjectExplorerFilterOperator.Between, "2026-03-01", "2026-03-31")
+            ]));
+            window.Explorer.SelectedNode = tables;
+            Update(window);
+
+            window.ShowFilterSettingsDialog = dialog =>
+            {
+                dialog.Show(window);
+                Update(dialog);
+                foreach (var (variant, suffix) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+                {
+                    Application.Current!.RequestedThemeVariant = variant;
+                    Update(dialog);
+                    SaveControl(dialog, Path.Combine(captureDir, $"O-25-dialog-{suffix}.png"));
+                }
+
+                FindByName<CalendarDatePicker>(dialog, "FilterValue_CreationDate")
+                    .GetVisualDescendants().OfType<TextBox>().First().Text = "2026-02-30";
+                Update(dialog);
+                dialog.TryBuildFilter(out _);
+                Update(dialog);
+                SaveControl(dialog, Path.Combine(captureDir, "O-25-invalid-date-dark.png"));
+
+                dialog.Close();
+                Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
+                return Task.FromResult<ObjectExplorerFolderFilter?>(null);
+            };
+
+            window.Commands["FilterObjectExplorer"].Execute(null);
+            await FlushAsync(window);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static MainWindow CreateWindow() =>
         new()
         {
@@ -339,10 +514,10 @@ public class ObjectExplorerFilterTests
     {
         private static readonly TableCatalogEntry[] AllTables =
         [
-            new("dbo", "Customer", 1, false),
-            new("Sales", "CustomerOrder", 2, false),
-            new("Sales", "Invoice", 3, false),
-            new("dbo", "AuditLog", 4, false)
+            new("dbo", "Customer", 1, false, new DateTime(2026, 1, 10, 9, 30, 0)),
+            new("Sales", "CustomerOrder", 2, false, new DateTime(2026, 3, 1, 0, 0, 0)),
+            new("Sales", "Invoice", 3, false, new DateTime(2026, 3, 31, 23, 59, 0)),
+            new("dbo", "AuditLog", 4, false, new DateTime(2026, 5, 1, 8, 0, 0))
         ];
 
         public ConnectionProfile Profile { get; } = new("srv01", "sa");
@@ -368,7 +543,7 @@ public class ObjectExplorerFilterTests
                     break;
                 case ObjectExplorerFolderKind.Tables:
                     var filtered = node.Filter is { HasActiveCriteria: true } filter
-                        ? AllTables.Where(t => filter.Matches(t.Name, t.SchemaName))
+                        ? AllTables.Where(t => filter.Matches(t.Name, t.SchemaName, createDate: t.CreateDate))
                         : AllTables;
                     foreach (var d in ObjectExplorerTablesAndViews.CreateTablesFolderChildren(node.DatabaseName!, filtered))
                         onChild(d);
