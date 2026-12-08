@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -437,6 +438,126 @@ public class ObjectExplorerDetailsTests
         {
             window.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public async Task OE008_7_WithSeveralRowsSelectedPropertyPaneShowsOnlyCount()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var root = Connect(window);
+            window.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            await OpenTablesAsync(window, root);
+
+            // No selection: the folder and its item count.
+            Assert.Equal("Tables", view.PaneTitle.Text);
+            Assert.True(view.PaneSummary.IsVisible);
+            Assert.Equal($"{view.Model.Items.Count} Items", view.PaneSummary.Text);
+
+            ClickRow(window, view, "dbo.Customer", RawInputModifiers.None);
+            Assert.Equal("dbo.Customer", view.PaneTitle.Text);
+            Assert.True(view.PropertyList.IsVisible);
+
+            ClickRow(window, view, "dbo.Orders", RawInputModifiers.Control);
+
+            Assert.Equal(2, view.List.SelectedItems!.Count);
+            Assert.Equal(2, view.Model.SelectedItems.Count);
+            Assert.Equal("2 items selected", view.PaneTitle.Text);
+            Assert.False(view.PaneIcon.IsVisible);
+            Assert.False(view.PaneSummary.IsVisible);
+            Assert.False(view.PropertyList.IsVisible);
+            Assert.Empty(view.PropertyList.Items);
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+                Capture(window, captureDir, "O-42-multiple");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE008_11_CtrlCInPropertyPaneCopiesValueAndCtrlShiftCCopiesNameTabValue()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var root = Connect(window);
+            window.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            await OpenTablesAsync(window, root);
+            ClickRow(window, view, "dbo.Customer", RawInputModifiers.None);
+            for (var i = 0; i < 200 && PropertyValue(view, "rowCount") != "500"; i++)
+            {
+                Update(window);
+                await Task.Delay(5, TestContext.Current.CancellationToken);
+            }
+
+            // Row Count is not a visible column, yet the pane shows it (OE-008 §7.5).
+            Assert.Equal(["name", "schema", "createDate"], HeaderIds(view));
+            Assert.Equal("500", PropertyValue(view, "rowCount"));
+            Assert.Contains("Row Count:", view.PropertyList.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text));
+
+            var rows = view.PropertyList.Items.OfType<ObjectExplorerDetailsView.PropertyRow>().ToList();
+            var index = rows.FindIndex(row => row.Id == "rowCount");
+            view.PropertyList.SelectedIndex = index;
+            Update(window);
+            Assert.True(view.PropertyList.ContainerFromIndex(index)!.Focus());
+            Update(window);
+
+            window.KeyPress(Key.C, RawInputModifiers.Control, PhysicalKey.C, "c");
+            window.KeyRelease(Key.C, RawInputModifiers.Control, PhysicalKey.C, "c");
+            Update(window);
+            Assert.Equal("500", await window.Clipboard!.TryGetTextAsync());
+
+            window.KeyPress(Key.C, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.C, null);
+            window.KeyRelease(Key.C, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.C, null);
+            Update(window);
+            Assert.Equal("Row Count\t500", await window.Clipboard!.TryGetTextAsync());
+
+            // Copy All with Names puts one name/value pair per line.
+            Assert.True(await view.CopyPropertiesAsync(all: true, withNames: true));
+            var all = (await window.Clipboard!.TryGetTextAsync())!.Split(Environment.NewLine);
+            Assert.Equal(rows.Count, all.Length);
+            Assert.Contains("Schema\tdbo", all);
+
+            // Typing a letter jumps to the next property starting with it.
+            window.KeyTextInput("s");
+            Update(window);
+            Assert.StartsWith("S", ((ObjectExplorerDetailsView.PropertyRow)view.PropertyList.SelectedItem!).Name,
+                StringComparison.Ordinal);
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+                Capture(window, captureDir, "O-42");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static string? PropertyValue(ObjectExplorerDetailsView view, string id) =>
+        view.PropertyList.Items.OfType<ObjectExplorerDetailsView.PropertyRow>().SingleOrDefault(row => row.Id == id)?.Value;
+
+    private static void ClickRow(MainWindow window, ObjectExplorerDetailsView view, string text, RawInputModifiers modifiers)
+    {
+        var item = view.Model.Items.Single(node => node.Text == text);
+        view.List.ScrollIntoView(item);
+        Update(window);
+        var container = Assert.IsAssignableFrom<Control>(view.List.ContainerFromItem(item));
+        var point = container.TranslatePoint(new Point(20, container.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(point, MouseButton.Left, modifiers);
+        window.MouseUp(point, MouseButton.Left, modifiers);
+        Update(window);
     }
 
     private static ObjectExplorerNode Connect(MainWindow window)
