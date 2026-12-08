@@ -255,7 +255,7 @@ No bold item: double-click expands the procedure to its Parameters folder (OE-00
 | --- | --- | --- |
 | 1 | New Stored Procedure... | CREATE PROCEDURE template in a new editor. |
 | 2 | Modify | New editor with the ALTER script (OE-006, ALTER To ▸ New Query Editor Window). |
-| 3 | Execute Stored Procedure... | Dialog with a grid of parameters (Parameter, Data Type, Output Parameter, Pass Null Value check, Value); OK opens an editor with a generated `EXEC` batch and runs it. `should`. |
+| 3 | Execute Stored Procedure... | Dialog with a grid of parameters (Parameter, Data Type, Output Parameter, Pass Null Value check, Value); OK opens an editor with a generated `EXEC` batch and runs it. `should`. See 6.8.1. |
 | 4 | Script Stored Procedure as ▸ | OE-006. |
 | 5 | View Dependencies | 6.12. |
 | --- | | |
@@ -264,6 +264,41 @@ No bold item: double-click expands the procedure to its Parameters folder (OE-00
 | --- | | |
 | 8 | Refresh | |
 | 9 | Properties | Read-only grid + Permissions page (`could`). |
+
+#### 6.8.1 Execute Stored Procedure dialog
+Title `Execute Procedure - <schema.name>`. The grid lists the parameters in declaration order;
+Output Parameter shows `Yes` or `No`. Checking Pass Null Value disables Value. A table-valued
+parameter has no Value or Pass Null Value: the batch declares an empty table variable of its type †.
+A procedure without parameters shows `This procedure has no parameters.` OK opens a new editor
+connected to the procedure's database, inserts the batch (unsaved, not marked modified) and runs it;
+Cancel does nothing. A parameter read failure shows an error and no dialog.
+
+Generated batch †:
+```
+USE [<db>]
+GO
+
+DECLARE @return_value int,
+        @<output or table-valued parameter> <type>
+
+SELECT @<output> = <value>            -- only for outputs with a value
+
+EXEC @return_value = [<schema>].[<name>]
+        @<input> = <value>,
+        @<output> = @<output> OUTPUT,
+        @<table-valued> = @<table-valued>
+
+SELECT @<output> AS N'@<output>'      -- one per output parameter
+
+SELECT 'Return Value' = @return_value
+
+GO
+```
+Values †: Pass Null Value gives `NULL`; a blank input value omits the argument so the default
+applies (or the server reports the missing parameter); `nchar`, `nvarchar`, `ntext`, `sysname` and
+`xml` values become `N'…'`; `char`, `varchar`, `text`, date and time types, `uniqueidentifier`,
+`sql_variant` and the spatial/hierarchy types become `'…'`; quotes are doubled; any other type is
+inserted as typed. Alias types use their base type.
 
 ### 6.9 Function node (C-TVF, C-SCALAR)
 Table-valued function: New Inline Table-valued Function... · New Multi-statement Table-valued
@@ -369,6 +404,7 @@ Alt+Enter Properties (TSDM addition; the reference's Object Explorer menus show 
 | Dependencies (dependents) | `SELECT … FROM sys.dm_sql_referencing_entities(N'<s.o>', 'OBJECT')` recursively, joined to `sys.objects`; schema-bound flag from `sys.sql_expression_dependencies.is_schema_bound_reference` |
 | Dependencies (dependencies) | `SELECT … FROM sys.sql_expression_dependencies WHERE referencing_id = OBJECT_ID(N'<s.o>')` recursively |
 | Error log text | `EXEC sys.xp_readerrorlog <n>, 1` |
+| Execute Stored Procedure parameters | `SELECT … FROM sys.all_parameters JOIN sys.types … WHERE object_id = @id AND parameter_id > 0` plus `OBJECT_DEFINITION(@id)` for T-SQL defaults; batch in 6.8.1 |
 
 ## 10. Linux adaptation
 "Start PowerShell" and service control items do not exist. No replacement.

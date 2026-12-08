@@ -438,6 +438,28 @@ public sealed partial class ObjectExplorerSession : IServerSession
         SELECT OBJECT_DEFINITION(@id);
         """;
 
+    internal const string ExecuteProcedureParametersSql = """
+        SELECT p.name,
+               p.parameter_id,
+               t.name,
+               CASE WHEN t.is_user_defined = 1
+                    THEN QUOTENAME(SCHEMA_NAME(t.schema_id)) + N'.' + QUOTENAME(t.name) END,
+               p.max_length,
+               p.precision,
+               p.scale,
+               CAST(CASE WHEN p.xml_collection_id > 0 THEN 1 ELSE 0 END AS bit),
+               p.is_output,
+               p.has_default_value,
+               CASE WHEN t.is_user_defined = 1 THEN TYPE_NAME(t.system_type_id) END,
+               t.is_table_type
+        FROM sys.all_parameters AS p
+        JOIN sys.types AS t ON t.user_type_id = p.user_type_id
+        WHERE p.object_id = @id
+          AND p.parameter_id > 0
+        ORDER BY p.parameter_id;
+        SELECT OBJECT_DEFINITION(@id);
+        """;
+
     internal const string DatabaseTriggersSql = """
         SELECT tr.name,
                tr.object_id,
@@ -618,6 +640,51 @@ public sealed partial class ObjectExplorerSession : IServerSession
             reader => reader.GetString(0),
             cancellationToken,
             objectId).ConfigureAwait(false);
+    }
+
+    /// <summary>Loads the parameters of a stored procedure for the Execute Stored Procedure dialog
+    /// (OE-004 §6.8). Defaults come from the catalog and, for T-SQL procedures, the definition.</summary>
+    public async Task<IReadOnlyList<ExecuteProcedureParameter>> LoadProcedureParametersAsync(
+        ObjectExplorerNode procedure,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(procedure);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (string.IsNullOrWhiteSpace(procedure.DatabaseName) || procedure.ObjectId is not { } objectId)
+            return [];
+
+        await using var connection = await _openPooled(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = BuildDatabaseScopedSql(procedure.DatabaseName, connection.Database, ExecuteProcedureParametersSql);
+        command.Parameters.Add("@id", SqlDbType.Int).Value = objectId;
+
+        var rows = new List<(ParameterCatalogEntry Entry, string? BaseType, bool IsTableType)>();
+        string? definition = null;
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                rows.Add((
+                    ReadParameterEntry(reader),
+                    reader.IsDBNull(10) ? null : reader.GetString(10),
+                    !reader.IsDBNull(11) && reader.GetBoolean(11)));
+            }
+
+            if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false) &&
+                await reader.ReadAsync(cancellationToken).ConfigureAwait(false) &&
+                !reader.IsDBNull(0))
+            {
+                definition = reader.GetString(0);
+            }
+        }
+
+        var defaults = ObjectExplorerProgrammability.ParseParametersWithDefaults(definition);
+        return rows
+            .Where(row => !string.IsNullOrWhiteSpace(row.Entry.Name))
+            .Select(row => ExecuteProcedureParameter.FromCatalog(
+                row.Entry, row.BaseType, row.IsTableType, defaults.Contains(row.Entry.Name)))
+            .ToArray();
     }
 
     public Task LoadChildrenAsync(

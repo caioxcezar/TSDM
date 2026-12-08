@@ -1747,6 +1747,7 @@ public sealed class MainWindow : Window
         factory.ScriptRequested = ExecuteScriptAsAsync;
         Commands.Global.Register("SelectTopRows", () => _ = SelectTopRowsForSelectedNodeAsync(), CanSelectTopRows);
         Commands.Global.Register("ModifyObject", () => _ = ModifySelectedObjectAsync(), CanModifySelectedObject);
+        Commands.Global.Register("ExecuteStoredProcedure", () => _ = ExecuteSelectedStoredProcedureAsync(), CanExecuteSelectedStoredProcedure);
         foreach (var templateCommandName in ObjectExplorerNewObjectTemplates.CommandNames)
             RegisterNewObjectTemplateCommand(templateCommandName);
 
@@ -4065,12 +4066,19 @@ public sealed class MainWindow : Window
                 columns,
                 rowLimit);
 
+            await OpenAndExecuteNodeScriptAsync(node, sql);
+        }
+
+        // Opens a new connected editor on the node's server and database with the generated script
+        // (unsaved, not marked modified) and executes it at once (OE-007 §4, OE-004 §6.8).
+        async Task OpenAndExecuteNodeScriptAsync(ObjectExplorerNode node, string sql)
+        {
             IQuerySession? session = null;
             if (!OpenDisconnectedNewQuery)
             {
                 try
                 {
-                    if (connection is IServerSession serverSession)
+                    if (node.ServerRoot.Connection is IServerSession serverSession)
                     {
                         session = !string.IsNullOrEmpty(node.DatabaseName)
                             ? await serverSession.OpenQuerySessionAsync(node.DatabaseName, CancellationToken.None)
@@ -4093,6 +4101,44 @@ public sealed class MainWindow : Window
             var queryDoc = OpenQuery(session, initialText: sql);
             if (session != null)
                 await queryDoc.ExecuteAsync();
+        }
+
+        bool CanExecuteSelectedStoredProcedure() =>
+            documents != null &&
+            Explorer.SelectedNode is { FolderKind: ObjectExplorerFolderKind.StoredProcedure, ObjectName: { Length: > 0 } } node &&
+            node.ServerRoot.Connection is not null;
+
+        // OE-004 §6.8: Execute Stored Procedure... collects parameter values in a dialog, then opens an
+        // editor with the generated EXEC batch and runs it.
+        async Task ExecuteSelectedStoredProcedureAsync()
+        {
+            if (!CanExecuteSelectedStoredProcedure() ||
+                Explorer.SelectedNode is not { ObjectName: { } procedureName, ServerRoot.Connection: { } connection } node)
+                return;
+
+            var displayName = string.IsNullOrWhiteSpace(node.SchemaName) ? procedureName : $"{node.SchemaName}.{procedureName}";
+            IReadOnlyList<ExecuteProcedureParameter> parameters;
+            try
+            {
+                parameters = await connection.LoadProcedureParametersAsync(node, CancellationToken.None);
+            }
+            catch (Exception error) when (error is DbException or CertificateValidationException
+                or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException
+                or NotSupportedException)
+            {
+                await new ErrorDialog(language["ObjectExplorerExecuteStoredProcedure"],
+                    language.Format("ExecuteProcedureLoadError", displayName),
+                    OperationErrors.Capture(error)).ShowDialog(this);
+                return;
+            }
+
+            var dialog = new ExecuteProcedureDialog(language, displayName, parameters);
+            var rows = await dialog.ShowDialog<IReadOnlyList<ExecuteProcedureParameterValue>?>(this);
+            if (rows == null)
+                return;
+
+            var sql = ExecuteProcedureScript.Build(node.DatabaseName, node.SchemaName, procedureName, rows);
+            await OpenAndExecuteNodeScriptAsync(node, sql);
         }
 
         async Task ExecuteScriptAsAsync(

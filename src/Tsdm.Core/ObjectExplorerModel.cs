@@ -105,6 +105,13 @@ public interface IObjectExplorerConnection : IAsyncDisposable
         return columns;
     }
 
+    /// <summary>Loads a stored procedure's parameters in declaration order for the Execute Stored Procedure
+    /// dialog (OE-004 §6.8).</summary>
+    Task<IReadOnlyList<ExecuteProcedureParameter>> LoadProcedureParametersAsync(
+        ObjectExplorerNode procedure,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Reading procedure parameters is not supported by this connection.");
+
     /// <summary>Reads the optional Object Explorer Details values in <paramref name="columnIds"/> for the
     /// children of <paramref name="folder"/> (OE-008 §9). Columns the connection cannot read stay empty.</summary>
     Task<IReadOnlyList<ObjectExplorerDetailsRow>> LoadDetailsAsync(
