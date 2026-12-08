@@ -545,7 +545,7 @@ public class OptionsDocumentTests
             Update(window);
             using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
             bitmap.Render(window);
-            bitmap.Save(Path.Combine(screenshots, $"S-26-startup-{(dark ? "dark" : "light")}.png"));
+            bitmap.Save(Path.Combine(screenshots, $"S-26-startup-{(dark ? "dark" : "light")}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
         }
         finally
         {
