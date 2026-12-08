@@ -349,6 +349,11 @@ public sealed class SettingsStore
 
     public static readonly Setting<bool> PropertyGridCategorized = new("propertyGrid.categorized", true);
 
+    /// <summary>Object Explorer Details columns and sort for one folder type (OE-008 §5 Columns, §7.3).
+    /// Null means the default view.</summary>
+    public static Setting<ObjectExplorerDetailsViewState?> ObjectExplorerDetailsView(ObjectExplorerDetailsFolderType type) =>
+        new("objectExplorer.details." + ObjectExplorerDetailsColumns.SettingsKey(type), null);
+
     public static Setting<string[]> CollapsedPropertyCategories(string scope) =>
         new("propertyGrid." + scope + ".collapsedCategories", []);
 

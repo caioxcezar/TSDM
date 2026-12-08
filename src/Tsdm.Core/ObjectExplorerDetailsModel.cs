@@ -18,6 +18,13 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     public const int MaxHistoryEntries = 64;
 
     private readonly ObjectExplorerModel _explorer;
+    private readonly SettingsStore? _settings;
+    private readonly Dictionary<ObjectExplorerNode, IReadOnlyDictionary<string, object?>> _details =
+        new(ReferenceEqualityComparer.Instance);
+    private ObjectExplorerDetailsFolderType _folderType;
+    private ObjectExplorerDetailsViewState _viewState =
+        ObjectExplorerDetailsColumns.DefaultState(ObjectExplorerDetailsFolderType.Generic);
+    private CancellationTokenSource? _detailsLoad;
     private readonly List<HistoryEntry> _history = [];
     private int _historyIndex = -1;
     private ObjectExplorerNode? _currentNode;
@@ -26,16 +33,79 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     private bool _movingTree;
     private bool _disposed;
 
-    public ObjectExplorerDetailsModel(ObjectExplorerModel explorer)
+    public ObjectExplorerDetailsModel(ObjectExplorerModel explorer, SettingsStore? settings = null)
     {
         ArgumentNullException.ThrowIfNull(explorer);
         _explorer = explorer;
+        _settings = settings;
         _explorer.PropertyChanged += OnExplorerPropertyChanged;
         _explorer.NodeRefreshCompleted += OnExplorerNodeRefreshCompleted;
         FollowTree();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Raised when the visible columns, the sort, or the loaded column values change, so the list
+    /// redraws its header and cells.</summary>
+    public event EventHandler? ViewChanged;
+
+    /// <summary>The folder type whose column and sort choice applies to the current folder (OE-008 §5).</summary>
+    public ObjectExplorerDetailsFolderType FolderType => _folderType;
+
+    /// <summary>Every column the header check list offers for the current folder type (C-OED-HEADER).</summary>
+    public IReadOnlyList<ObjectExplorerDetailsColumn> AvailableColumns => ObjectExplorerDetailsColumns.For(_folderType);
+
+    /// <summary>The shown columns in check-list order; Name is always first (OE-008 §5 Columns).</summary>
+    public IReadOnlyList<ObjectExplorerDetailsColumn> VisibleColumns =>
+        [.. AvailableColumns.Where(column => IsColumnVisible(column.Id))];
+
+    /// <summary>The column the list is sorted by (OE-008 §7.3).</summary>
+    public string SortColumn => _viewState.SortColumn;
+
+    public bool SortDescending => _viewState.SortDescending;
+
+    public bool IsColumnVisible(string columnId) =>
+        columnId == ObjectExplorerDetailsColumns.Name || _viewState.Columns.Contains(columnId, StringComparer.Ordinal);
+
+    /// <summary>Header click: sorts ascending by <paramref name="columnId"/>, or flips the direction when it is
+    /// already the sort column (OE-008 §7.3).</summary>
+    public void ToggleSort(string columnId) =>
+        Sort(columnId, string.Equals(columnId, SortColumn, StringComparison.Ordinal) && !SortDescending);
+
+    /// <summary>Sort Ascending / Sort Descending from the header menu (OE-008 §6).</summary>
+    public void Sort(string columnId, bool descending)
+    {
+        if (!AvailableColumns.Any(column => column.Id == columnId))
+            return;
+        ApplyViewState(_viewState with { SortColumn = columnId, SortDescending = descending });
+    }
+
+    /// <summary>Ticks or unticks a column in the header check list; Name cannot be hidden (OE-008 §5).</summary>
+    public void SetColumnVisible(string columnId, bool visible)
+    {
+        if (columnId == ObjectExplorerDetailsColumns.Name || !AvailableColumns.Any(column => column.Id == columnId) ||
+            IsColumnVisible(columnId) == visible)
+            return;
+        var columns = AvailableColumns
+            .Where(column => column.Id == columnId ? visible : _viewState.Columns.Contains(column.Id, StringComparer.Ordinal))
+            .Select(column => column.Id)
+            .ToArray();
+        var sortColumn = !visible && columnId == SortColumn ? ObjectExplorerDetailsColumns.Name : SortColumn;
+        var descending = sortColumn == SortColumn && SortDescending;
+        ApplyViewState(new ObjectExplorerDetailsViewState(columns, sortColumn, descending));
+    }
+
+    /// <summary>Restores the default columns and sort for the current folder type (OE-008 §6 Reset View).</summary>
+    public void ResetView() => ApplyViewState(ObjectExplorerDetailsColumns.DefaultState(_folderType));
+
+    /// <summary>The displayed text of <paramref name="item"/> in <paramref name="columnId"/>.</summary>
+    public string GetCellText(ObjectExplorerNode item, string columnId)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return columnId == ObjectExplorerDetailsColumns.Name
+            ? item.Text
+            : ObjectExplorerDetailsColumns.Format(GetCellValue(item, columnId));
+    }
 
     /// <summary>The Object Explorer tree this view follows.</summary>
     public ObjectExplorerModel Explorer => _explorer;
@@ -137,6 +207,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         _explorer.PropertyChanged -= OnExplorerPropertyChanged;
         _explorer.NodeRefreshCompleted -= OnExplorerNodeRefreshCompleted;
         Detach(_currentNode);
+        CancelDetailsLoad();
         _currentNode = null;
         _history.Clear();
         Items.Clear();
@@ -206,7 +277,10 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
             _currentNode = folder;
             Attach(folder);
             _pendingSelectionKey = null;
+            _details.Clear();
+            LoadViewState();
             RebuildItems();
+            LoadDetails();
             if (folder != null)
                 _ = _explorer.LoadNodeAsync(folder);
         }
@@ -363,7 +437,10 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         if (args.PropertyName == nameof(ObjectExplorerNode.IsLoading))
         {
             if (!IsLoading)
+            {
                 _pendingSelectionKey = null;
+                LoadDetails();
+            }
             OnPropertyChanged(nameof(IsLoading));
         }
         else if (args.PropertyName is nameof(ObjectExplorerNode.BaseText) or nameof(ObjectExplorerNode.Text))
@@ -379,7 +456,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         {
             foreach (ObjectExplorerNode child in args.NewItems)
             {
-                Items.Add(child);
+                Items.Insert(FindInsertIndex(child), child);
                 RestorePendingSelection(child);
             }
             return;
@@ -415,8 +492,198 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         Items.Clear();
         if (_currentNode == null)
             return;
-        foreach (var child in _currentNode.Children)
+        // Folders keep their tree order ahead of objects (OE-008 §7.3); OrderBy is stable.
+        foreach (var child in _currentNode.Children.OrderBy(child => child, Comparer<ObjectExplorerNode>.Create(CompareItems)))
             Items.Add(child);
+    }
+
+    /// <summary>Re-sorts the list in place and keeps the selected row.</summary>
+    private void ResortItems()
+    {
+        var selected = _selectedItem;
+        var pending = _pendingSelectionKey;
+        RebuildItems();
+        if (selected != null && Items.Contains(selected))
+        {
+            _selectedItem = selected;
+            OnPropertyChanged(nameof(SelectedItem));
+            OnPropertyChanged(nameof(CanSynchronize));
+        }
+        _pendingSelectionKey = pending;
+    }
+
+    /// <summary>Index after every item that sorts before or equal to <paramref name="child"/>.</summary>
+    private int FindInsertIndex(ObjectExplorerNode child)
+    {
+        int low = 0, high = Items.Count;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (CompareItems(child, Items[middle]) < 0)
+                high = middle;
+            else
+                low = middle + 1;
+        }
+        return low;
+    }
+
+    private int CompareItems(ObjectExplorerNode left, ObjectExplorerNode right)
+    {
+        var leftFolder = left.Kind == ObjectExplorerNodeKind.Folder;
+        var rightFolder = right.Kind == ObjectExplorerNodeKind.Folder;
+        if (leftFolder || rightFolder)
+            return leftFolder == rightFolder ? 0 : leftFolder ? -1 : 1;
+
+        var result = SortColumn == ObjectExplorerDetailsColumns.Name
+            ? StringComparer.OrdinalIgnoreCase.Compare(left.Text, right.Text)
+            : ObjectExplorerDetailsColumns.CompareValues(GetCellValue(left, SortColumn), GetCellValue(right, SortColumn));
+        return SortDescending ? -result : result;
+    }
+
+    private object? GetCellValue(ObjectExplorerNode item, string columnId)
+    {
+        if (columnId == ObjectExplorerDetailsColumns.Name)
+            return item.Text;
+        if (columnId == ObjectExplorerDetailsColumns.Schema && item.SchemaName != null &&
+            item.Kind != ObjectExplorerNodeKind.Folder)
+            return item.SchemaName;
+        return _details.TryGetValue(item, out var values) && values.TryGetValue(columnId, out var value) ? value : null;
+    }
+
+    private void LoadViewState()
+    {
+        _folderType = ObjectExplorerDetailsColumns.ResolveFolderType(_currentNode);
+        _viewState = Normalize(_settings?.Get(SettingsStore.ObjectExplorerDetailsView(_folderType)));
+        OnPropertyChanged(nameof(FolderType));
+        OnPropertyChanged(nameof(SortColumn));
+        OnPropertyChanged(nameof(SortDescending));
+        ViewChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Drops unknown column ids from a persisted state so a stale settings file cannot break the view.</summary>
+    private ObjectExplorerDetailsViewState Normalize(ObjectExplorerDetailsViewState? state)
+    {
+        var defaults = ObjectExplorerDetailsColumns.DefaultState(_folderType);
+        if (state?.Columns == null)
+            return defaults;
+        var available = AvailableColumns;
+        var columns = available
+            .Where(column => column.Id != ObjectExplorerDetailsColumns.Name &&
+                state.Columns.Contains(column.Id, StringComparer.Ordinal))
+            .Select(column => column.Id)
+            .Prepend(ObjectExplorerDetailsColumns.Name)
+            .ToArray();
+        var sort = available.Any(column => column.Id == state.SortColumn) && columns.Contains(state.SortColumn)
+            ? state.SortColumn
+            : ObjectExplorerDetailsColumns.Name;
+        return new ObjectExplorerDetailsViewState(columns, sort, sort == state.SortColumn && state.SortDescending);
+    }
+
+    private void ApplyViewState(ObjectExplorerDetailsViewState state)
+    {
+        var normalized = Normalize(state);
+        var columnsChanged = !normalized.Columns.SequenceEqual(_viewState.Columns, StringComparer.Ordinal);
+        _viewState = normalized;
+        if (_settings != null)
+        {
+            var isDefault = normalized.Columns.SequenceEqual(ObjectExplorerDetailsColumns.DefaultState(_folderType).Columns,
+                StringComparer.Ordinal) && normalized.SortColumn == ObjectExplorerDetailsColumns.Name && !normalized.SortDescending;
+            _settings.Set(SettingsStore.ObjectExplorerDetailsView(_folderType), isDefault ? null : normalized);
+        }
+        ResortItems();
+        OnPropertyChanged(nameof(SortColumn));
+        OnPropertyChanged(nameof(SortDescending));
+        ViewChanged?.Invoke(this, EventArgs.Empty);
+        if (columnsChanged)
+            LoadDetails();
+    }
+
+    /// <summary>Reads the visible optional columns for the current folder once its children are loaded
+    /// (OE-008 §5: optional columns are loaded only when visible).</summary>
+    private void LoadDetails()
+    {
+        CancelDetailsLoad();
+        if (_disposed || _currentNode is not { } folder || folder.IsLoading)
+            return;
+        var columns = VisibleColumns
+            .Select(column => column.Id)
+            .Where(id => id != ObjectExplorerDetailsColumns.Name)
+            .ToArray();
+        if (columns.Length == 0 || folder.ServerRoot.Connection is not { } connection)
+            return;
+
+        var cancellation = new CancellationTokenSource();
+        _detailsLoad = cancellation;
+        _ = LoadDetailsAsync(connection, folder, columns, cancellation);
+    }
+
+    private async Task LoadDetailsAsync(
+        IObjectExplorerConnection connection,
+        ObjectExplorerNode folder,
+        string[] columns,
+        CancellationTokenSource cancellation)
+    {
+        IReadOnlyList<ObjectExplorerDetailsRow> rows;
+        try
+        {
+            rows = await connection.LoadDetailsAsync(folder, columns, cancellation.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Optional columns stay empty when the server refuses the query (for example missing permissions).
+            return;
+        }
+
+        void Apply()
+        {
+            if (cancellation.IsCancellationRequested || _disposed || !ReferenceEquals(folder, _currentNode))
+                return;
+            ApplyDetails(rows);
+        }
+
+        if (_explorer.Dispatch is { } dispatch)
+            dispatch(Apply);
+        else
+            Apply();
+    }
+
+    private void ApplyDetails(IReadOnlyList<ObjectExplorerDetailsRow> rows)
+    {
+        var byId = new Dictionary<int, ObjectExplorerDetailsRow>();
+        var byName = new Dictionary<string, ObjectExplorerDetailsRow>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            if (row.ObjectId is { } id)
+                byId[id] = row;
+            else
+                byName[row.Name] = row;
+        }
+
+        _details.Clear();
+        foreach (var item in Items)
+        {
+            if (item.Kind == ObjectExplorerNodeKind.Folder)
+                continue;
+            ObjectExplorerDetailsRow? match = null;
+            if (item.ObjectId is { } id && byId.TryGetValue(id, out var byIdRow))
+                match = byIdRow;
+            else if ((item.FolderKind == ObjectExplorerFolderKind.Database ? item.DatabaseName : item.ObjectName) is { } name &&
+                byName.TryGetValue(name, out var byNameRow))
+                match = byNameRow;
+            if (match != null)
+                _details[item] = match.Values;
+        }
+
+        if (SortColumn != ObjectExplorerDetailsColumns.Name)
+            ResortItems();
+        ViewChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void CancelDetailsLoad()
+    {
+        // Not disposed: the connection may still hold the token while its query unwinds.
+        _detailsLoad?.Cancel();
+        _detailsLoad = null;
     }
 
     private static string BuildPath(ObjectExplorerNode node)

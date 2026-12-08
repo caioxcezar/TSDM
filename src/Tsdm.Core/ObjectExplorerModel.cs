@@ -105,6 +105,14 @@ public interface IObjectExplorerConnection : IAsyncDisposable
         return columns;
     }
 
+    /// <summary>Reads the optional Object Explorer Details values in <paramref name="columnIds"/> for the
+    /// children of <paramref name="folder"/> (OE-008 §9). Columns the connection cannot read stay empty.</summary>
+    Task<IReadOnlyList<ObjectExplorerDetailsRow>> LoadDetailsAsync(
+        ObjectExplorerNode folder,
+        IReadOnlyCollection<string> columnIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ObjectExplorerDetailsRow>>([]);
+
     /// <summary>Executes the server-side rename statement for <paramref name="target"/> (OE-004 §7.3, §9).</summary>
     Task RenameObjectAsync(
         ObjectExplorerRenameTarget target,

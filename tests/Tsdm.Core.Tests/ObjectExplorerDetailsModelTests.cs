@@ -41,6 +41,140 @@ public class ObjectExplorerDetailsModelTests
     }
 
     [Fact]
+    public async Task OE008_3_ClickingNameHeaderTogglesSortAndChoiceSurvivesRestart()
+    {
+        using var temp = new TempSettings();
+        var (explorer, root) = Connect();
+        using (var details = new ObjectExplorerDetailsModel(explorer, temp.Open()))
+        {
+            await OpenTablesAsync(explorer, root);
+            Assert.Equal(ObjectExplorerDetailsColumns.Name, details.SortColumn);
+            Assert.False(details.SortDescending);
+            Assert.Equal(["dbo.Customer", "dbo.Orders"], ObjectTexts(details));
+
+            details.ToggleSort(ObjectExplorerDetailsColumns.Name);
+            Assert.True(details.SortDescending);
+            Assert.Equal(["dbo.Orders", "dbo.Customer"], ObjectTexts(details));
+            // Folders stay ahead of objects whatever the direction (OE-008 §7.3).
+            Assert.Equal("System Tables", details.Items[0].Text);
+
+            details.ToggleSort(ObjectExplorerDetailsColumns.Name);
+            Assert.False(details.SortDescending);
+            details.ToggleSort(ObjectExplorerDetailsColumns.Name);
+        }
+
+        var (restartedExplorer, restartedRoot) = Connect();
+        using var restarted = new ObjectExplorerDetailsModel(restartedExplorer, temp.Open());
+        await OpenTablesAsync(restartedExplorer, restartedRoot);
+        Assert.True(restarted.SortDescending);
+        Assert.Equal(["dbo.Orders", "dbo.Customer"], ObjectTexts(restarted));
+    }
+
+    [Fact]
+    public async Task OE008_4_AddingRowCountColumnToTablesSurvivesRestart()
+    {
+        using var temp = new TempSettings();
+        var (explorer, root) = Connect();
+        using (var details = new ObjectExplorerDetailsModel(explorer, temp.Open()))
+        {
+            await OpenTablesAsync(explorer, root);
+            Assert.Equal(ObjectExplorerDetailsFolderType.Tables, details.FolderType);
+            Assert.Equal(["name", "schema", "createDate"], details.VisibleColumns.Select(column => column.Id));
+            Assert.Contains(details.AvailableColumns, column => column.Id == ObjectExplorerDetailsColumns.RowCount);
+
+            details.SetColumnVisible(ObjectExplorerDetailsColumns.RowCount, true);
+
+            Assert.Equal(["name", "schema", "createDate", "rowCount"], details.VisibleColumns.Select(column => column.Id));
+            var customer = details.Items.Single(item => item.Text == "dbo.Customer");
+            Assert.Equal("500", details.GetCellText(customer, ObjectExplorerDetailsColumns.RowCount));
+            Assert.Equal("dbo", details.GetCellText(customer, ObjectExplorerDetailsColumns.Schema));
+        }
+
+        var connection = new CatalogConnection(new ServerFacts("srv01", "16.0.4135", "sa"));
+        var restartedExplorer = new ObjectExplorerModel();
+        var (restartedRoot, _) = restartedExplorer.ConnectServer(connection);
+        using var restarted = new ObjectExplorerDetailsModel(restartedExplorer, temp.Open());
+        await OpenTablesAsync(restartedExplorer, restartedRoot);
+
+        Assert.True(restarted.IsColumnVisible(ObjectExplorerDetailsColumns.RowCount));
+        Assert.Contains(connection.DetailRequests, request => request.Contains(ObjectExplorerDetailsColumns.RowCount));
+        Assert.Equal("20", restarted.GetCellText(restarted.Items.Single(item => item.Text == "dbo.Orders"),
+            ObjectExplorerDetailsColumns.RowCount));
+    }
+
+    [Fact]
+    public async Task OE008_3_SortingByOptionalColumnUsesValuesAndResetViewRestoresDefaults()
+    {
+        using var temp = new TempSettings();
+        var settings = temp.Open();
+        var (explorer, root) = Connect();
+        using var details = new ObjectExplorerDetailsModel(explorer, settings);
+        await OpenTablesAsync(explorer, root);
+        details.SetColumnVisible(ObjectExplorerDetailsColumns.RowCount, true);
+
+        details.Sort(ObjectExplorerDetailsColumns.RowCount, descending: false);
+        Assert.Equal(["dbo.Orders", "dbo.Customer"], ObjectTexts(details));
+        details.ToggleSort(ObjectExplorerDetailsColumns.RowCount);
+        Assert.Equal(["dbo.Customer", "dbo.Orders"], ObjectTexts(details));
+
+        // Hiding the sort column falls back to Name ascending.
+        details.SetColumnVisible(ObjectExplorerDetailsColumns.RowCount, false);
+        Assert.Equal(ObjectExplorerDetailsColumns.Name, details.SortColumn);
+        Assert.False(details.SortDescending);
+
+        details.SetColumnVisible(ObjectExplorerDetailsColumns.Name, false);
+        Assert.True(details.IsColumnVisible(ObjectExplorerDetailsColumns.Name));
+
+        details.SetColumnVisible("owner", true);
+        details.ToggleSort(ObjectExplorerDetailsColumns.Name);
+        details.ResetView();
+        Assert.Equal(["name", "schema", "createDate"], details.VisibleColumns.Select(column => column.Id));
+        Assert.False(details.SortDescending);
+        Assert.Null(settings.Get(SettingsStore.ObjectExplorerDetailsView(ObjectExplorerDetailsFolderType.Tables)));
+    }
+
+    [Fact]
+    public async Task OE008_5_ColumnChoicePersistsPerFolderTypeAndIgnoresUnknownColumns()
+    {
+        using var temp = new TempSettings();
+        var settings = temp.Open();
+        settings.Set(SettingsStore.ObjectExplorerDetailsView(ObjectExplorerDetailsFolderType.Tables),
+            new ObjectExplorerDetailsViewState(["name", "bogus", "rowCount"], "bogus", true));
+        var (explorer, root) = Connect();
+        using var details = new ObjectExplorerDetailsModel(explorer, settings);
+
+        Assert.Equal(ObjectExplorerDetailsFolderType.Generic, details.FolderType);
+        Assert.Equal(["name"], details.VisibleColumns.Select(column => column.Id));
+
+        await OpenTablesAsync(explorer, root);
+        Assert.Equal(["name", "rowCount"], details.VisibleColumns.Select(column => column.Id));
+        Assert.Equal(ObjectExplorerDetailsColumns.Name, details.SortColumn);
+        Assert.False(details.SortDescending);
+    }
+
+    [Fact]
+    public void OE008_5_CatalogMatchesSpecDefaultsAndFolderTypes()
+    {
+        static string[] Defaults(ObjectExplorerDetailsFolderType type) =>
+            [.. ObjectExplorerDetailsColumns.For(type).Where(column => column.IsDefault).Select(column => column.Id)];
+
+        Assert.Equal(["name", "recoveryModel", "compatibilityLevel", "collation", "owner", "containmentType"],
+            Defaults(ObjectExplorerDetailsFolderType.Databases));
+        Assert.Equal(["name", "schema", "createDate", "owner"], Defaults(ObjectExplorerDetailsFolderType.Views));
+        Assert.Equal(["name", "createDate"], Defaults(ObjectExplorerDetailsFolderType.Logins));
+        Assert.Equal(["name"], Defaults(ObjectExplorerDetailsFolderType.Indexes));
+        Assert.Equal(11, ObjectExplorerDetailsColumns.For(ObjectExplorerDetailsFolderType.Tables).Count(column => !column.IsDefault));
+        Assert.All(Enum.GetValues<ObjectExplorerDetailsFolderType>(), type =>
+            Assert.Equal("name", ObjectExplorerDetailsColumns.For(type)[0].Id));
+        Assert.Equal("ObjectExplorerDetailsColumnRowCount",
+            ObjectExplorerDetailsColumns.For(ObjectExplorerDetailsFolderType.Tables).Single(column => column.Id == "rowCount").LabelKey);
+        Assert.Equal(string.Empty, ObjectExplorerDetailsColumns.Format(null));
+        Assert.Equal("True", ObjectExplorerDetailsColumns.Format(true));
+        Assert.True(ObjectExplorerDetailsColumns.CompareValues(null, 1) < 0);
+        Assert.True(ObjectExplorerDetailsColumns.CompareValues(2, 10L) < 0);
+    }
+
+    [Fact]
     public async Task OE008_7_1_SelectingLeafShowsParentFolderWithLeafSelected()
     {
         var (explorer, root) = Connect();
@@ -396,6 +530,9 @@ public class ObjectExplorerDetailsModelTests
         return tables;
     }
 
+    private static string[] ObjectTexts(ObjectExplorerDetailsModel details) =>
+        [.. details.Items.Where(item => item.Kind != ObjectExplorerNodeKind.Folder).Select(item => item.Text)];
+
     private static ObjectExplorerNode Child(ObjectExplorerNode parent, string text) =>
         parent.Children.Single(child => child.Text == text);
 
@@ -470,6 +607,46 @@ public class ObjectExplorerDetailsModelTests
                 onChild(child);
         }
 
+        public List<string[]> DetailRequests { get; } = [];
+
+        public Task<IReadOnlyList<ObjectExplorerDetailsRow>> LoadDetailsAsync(
+            ObjectExplorerNode folder,
+            IReadOnlyCollection<string> columnIds,
+            CancellationToken cancellationToken = default)
+        {
+            DetailRequests.Add([.. columnIds]);
+            IReadOnlyList<ObjectExplorerDetailsRow> rows = folder.FolderKind == ObjectExplorerFolderKind.Tables
+                ?
+                [
+                    new("Customer", 100, new Dictionary<string, object?>
+                    {
+                        ["createDate"] = new DateTime(2024, 3, 14), ["rowCount"] = 500L
+                    }),
+                    new("Orders", 101, new Dictionary<string, object?>
+                    {
+                        ["createDate"] = new DateTime(2025, 1, 2), ["rowCount"] = 20L
+                    })
+                ]
+                : [];
+            return Task.FromResult(rows);
+        }
+
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class TempSettings : IDisposable
+    {
+        private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("tsdm-oed-");
+
+        /// <summary>A fresh store over the same file, as after a restart.</summary>
+        public SettingsStore Open()
+        {
+            var paths = new AppPaths(_directory.FullName, _directory.FullName, _directory.FullName, _directory.FullName);
+            var store = new SettingsStore(paths, _ => { });
+            store.Reload();
+            return store;
+        }
+
+        public void Dispose() => _directory.Delete(recursive: true);
     }
 }
