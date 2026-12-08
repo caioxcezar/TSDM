@@ -6658,9 +6658,205 @@
     <value>Changes to server properties and settings may affect the performance, security, and availability of this SQL Server instance. Before making any such changes, consult the product documentation.</value>
     <comment>Warning strip at the bottom of the Server Properties General page (DLG-003 §4).</comment>
   </data>
-  <data name="ServerPropertiesMemoryPlaceholder" xml:space="preserve">
-    <value>Memory settings will be available in a future update.</value>
-    <comment>Placeholder shown on the Server Properties Memory page before D-07 lands.</comment>
+  <data name="ServerPropertiesConfiguredValues" xml:space="preserve">
+    <value>Configured values</value>
+    <comment>Radio button at the bottom of the Server Properties configuration pages that shows the configured values (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesRunningValues" xml:space="preserve">
+    <value>Running values</value>
+    <comment>Radio button at the bottom of the Server Properties configuration pages that shows the values in use, read-only (DLG-003 §4, §7).</comment>
+  </data>
+  <data name="ServerPropertiesMemoryServerGroup" xml:space="preserve">
+    <value>Server memory options</value>
+    <comment>Group heading on the Server Properties Memory page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMemoryMinimum" xml:space="preserve">
+    <value>Minimum server memory (in MB):</value>
+    <comment>Spin box label on the Server Properties Memory page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMemoryMaximum" xml:space="preserve">
+    <value>Maximum server memory (in MB):</value>
+    <comment>Spin box label on the Server Properties Memory page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMemoryOtherGroup" xml:space="preserve">
+    <value>Other memory options</value>
+    <comment>Group heading on the Server Properties Memory page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMemoryIndexCreation" xml:space="preserve">
+    <value>Index creation memory (in KB, 0 = dynamic memory):</value>
+    <comment>Spin box label on the Server Properties Memory page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMemoryMinimumPerQuery" xml:space="preserve">
+    <value>Minimum memory per query (in KB):</value>
+    <comment>Spin box label on the Server Properties Memory page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesConnectionsGroup" xml:space="preserve">
+    <value>Connections</value>
+    <comment>Group heading on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMaxConnections" xml:space="preserve">
+    <value>Maximum number of concurrent connections (0 = unlimited):</value>
+    <comment>Spin box label on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesQueryGovernor" xml:space="preserve">
+    <value>Use query governor to prevent long-running queries</value>
+    <comment>Check box on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesQueryGovernorLimit" xml:space="preserve">
+    <value>Query governor cost limit</value>
+    <comment>Accessible name of the query governor spin box on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesDefaultConnectionOptions" xml:space="preserve">
+    <value>Default connection options:</value>
+    <comment>Label of the check list on the Server Properties Connections page (DLG-003 §4, §5).</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionDisableDeferredConstraintChecking" xml:space="preserve">
+    <value>disable deferred constraint checking</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionImplicitTransactions" xml:space="preserve">
+    <value>implicit transactions</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionCursorCloseOnCommit" xml:space="preserve">
+    <value>cursor close on commit</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionAnsiWarnings" xml:space="preserve">
+    <value>ansi warnings</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionAnsiPadding" xml:space="preserve">
+    <value>ansi padding</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionAnsiNulls" xml:space="preserve">
+    <value>ansi nulls</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionArithmeticAbort" xml:space="preserve">
+    <value>arithmetic abort</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionArithmeticIgnore" xml:space="preserve">
+    <value>arithmetic ignore</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionQuotedIdentifier" xml:space="preserve">
+    <value>quoted identifier</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionNoCount" xml:space="preserve">
+    <value>no count</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionAnsiNullDefaultOn" xml:space="preserve">
+    <value>ansi null default on</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionAnsiNullDefaultOff" xml:space="preserve">
+    <value>ansi null default off</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionConcatNullYieldsNull" xml:space="preserve">
+    <value>concat null yields null</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionNumericRoundAbort" xml:space="preserve">
+    <value>numeric round abort</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionXactAbort" xml:space="preserve">
+    <value>xact abort</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesRemoteGroup" xml:space="preserve">
+    <value>Remote server connections</value>
+    <comment>Group heading on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesAllowRemote" xml:space="preserve">
+    <value>Allow remote connections to this server</value>
+    <comment>Check box on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesRemoteQueryTimeout" xml:space="preserve">
+    <value>Remote query timeout (in seconds, 0 = no timeout):</value>
+    <comment>Spin box label on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesRemoteProcTrans" xml:space="preserve">
+    <value>Require distributed transactions for server-to-server communication</value>
+    <comment>Check box on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesFillFactor" xml:space="preserve">
+    <value>Default index fill factor:</value>
+    <comment>Spin box label on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesBackupGroup" xml:space="preserve">
+    <value>Backup and restore</value>
+    <comment>Group heading on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMediaRetention" xml:space="preserve">
+    <value>Default backup media retention (in days):</value>
+    <comment>Spin box label on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesCompressBackup" xml:space="preserve">
+    <value>Compress backup</value>
+    <comment>Check box on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesBackupChecksum" xml:space="preserve">
+    <value>Backup checksum</value>
+    <comment>Check box on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesRecoveryGroup" xml:space="preserve">
+    <value>Recovery</value>
+    <comment>Group heading on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesRecoveryInterval" xml:space="preserve">
+    <value>Recovery interval (minutes):</value>
+    <comment>Spin box label on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLocationsGroup" xml:space="preserve">
+    <value>Database default locations</value>
+    <comment>Group heading on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLocationData" xml:space="preserve">
+    <value>Data:</value>
+    <comment>Label of the default data folder box on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLocationLog" xml:space="preserve">
+    <value>Log:</value>
+    <comment>Label of the default log folder box on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLocationBackup" xml:space="preserve">
+    <value>Backup:</value>
+    <comment>Label of the default backup folder box on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesBrowseData" xml:space="preserve">
+    <value>Browse for the default data folder</value>
+    <comment>Accessible name of the ... button that opens the server folder picker (DLG-003 §5).</comment>
+  </data>
+  <data name="ServerPropertiesBrowseLog" xml:space="preserve">
+    <value>Browse for the default log folder</value>
+    <comment>Accessible name of the ... button that opens the server folder picker (DLG-003 §5).</comment>
+  </data>
+  <data name="ServerPropertiesBrowseBackup" xml:space="preserve">
+    <value>Browse for the default backup folder</value>
+    <comment>Accessible name of the ... button that opens the server folder picker (DLG-003 §5).</comment>
+  </data>
+  <data name="ServerPropertiesValueOutOfRange" xml:space="preserve">
+    <value>The value {0} for '{1}' must be between {2} and {3}.</value>
+    <comment>Validation message for a server configuration value outside its sys.configurations range (DLG-003 §5). {0} value, {1} server option name, {2} minimum, {3} maximum.</comment>
+  </data>
+  <data name="ServerPropertiesMinMemoryGreaterThanMax" xml:space="preserve">
+    <value>Minimum server memory ({0} MB) cannot be greater than maximum server memory ({1} MB).</value>
+    <comment>Validation message on the Server Properties Memory page (DLG-003 §5). {0} minimum, {1} maximum.</comment>
+  </data>
+  <data name="ServerPropertiesAnsiNullDefaultConflict" xml:space="preserve">
+    <value>The ansi null default on and ansi null default off options cannot both be selected.</value>
+    <comment>Validation message on the Server Properties Connections page (DLG-003 §5).</comment>
+  </data>
+  <data name="ServerPropertiesDefaultLocationRequired" xml:space="preserve">
+    <value>Enter a folder for each database default location.</value>
+    <comment>Validation message on the Server Properties Database Settings page (DLG-003 §5).</comment>
   </data>
   <data name="ServerPropertiesProcessorsPlaceholder" xml:space="preserve">
     <value>Processor affinity and thread settings will be available in a future update.</value>
@@ -6669,14 +6865,6 @@
   <data name="ServerPropertiesSecurityPlaceholder" xml:space="preserve">
     <value>Security settings will be available in a future update.</value>
     <comment>Placeholder shown on the Server Properties Security page before D-08 lands.</comment>
-  </data>
-  <data name="ServerPropertiesConnectionsPlaceholder" xml:space="preserve">
-    <value>Connection settings will be available in a future update.</value>
-    <comment>Placeholder shown on the Server Properties Connections page before D-07 lands.</comment>
-  </data>
-  <data name="ServerPropertiesDatabaseSettingsPlaceholder" xml:space="preserve">
-    <value>Database default settings will be available in a future update.</value>
-    <comment>Placeholder shown on the Server Properties Database Settings page before D-07 lands.</comment>
   </data>
   <data name="ServerPropertiesAdvancedPlaceholder" xml:space="preserve">
     <value>Advanced server settings will be available in a future update.</value>
