@@ -111,9 +111,12 @@ optional columns only when they are visible.
    Reset View removes it.
 4. **Selection.** Click, Ctrl+click, Shift+click, Ctrl+A. Ctrl+C copies the displayed text of
    selected rows (visible columns, tab-separated, one row per line).
-5. **Property pane.** One row selected → its details (a fixed set per type, superset of the
-   optional columns). Several rows → only the text `<n> items selected` (documented: only the
-   count). None → the current folder's summary (`<n> Items`).
+5. **Property pane.** One row selected → its details: the row's name as heading, then every
+   column of the folder type except Name, in check-list order, as `Name: value` (dates with the
+   time). Several rows → only the text `<n> items selected` (documented: only the count). None →
+   the current folder's summary (its name and `<n> Items`). Copy copies the selected property's
+   value; Copy with Names copies the name and value separated by a tab; Copy All and Copy All with
+   Names copy every property, one per line.
    Keyboard in the pane: Up/Down move between properties; typing a letter jumps to the next
    property starting with it; Left/Right move between property columns; long values show a
    tooltip.
@@ -160,6 +163,10 @@ optional columns only when they are visible.
   Default File Group) visit each accessible online database and run only when one of them is
   visible. If the details query fails (for example for lack of permission), the cells stay
   empty.
+- Property pane: the first time a single object row is selected in a folder, one details query
+  reads every column of the folder type for all its rows (including the database space columns
+  for Databases); the result is reused until the folder changes or is refreshed. Values the
+  query cannot read stay empty.
 - Search, per database in scope:
 ```sql
 SELECT o.name, SCHEMA_NAME(o.schema_id) AS schema_name, o.type_desc, DB_NAME() AS database_name

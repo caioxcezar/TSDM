@@ -616,4 +616,8 @@
   <Style Selector="Border.queryShortcutRow.selected">
     <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
   </Style>
+  <Style Selector="ListBox.objectExplorerDetailsPropertyList">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
 </Styles>

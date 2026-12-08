@@ -575,6 +575,9 @@ public class KeyBindingsTests
                      "ObjectExplorerDetailsSynchronize",
                      "Refresh",
                      "DefaultAction",
+                     "Copy",
+                     "CopyWithNames",
+                     "NextPane",
                      "NewQuery"
                  })
         {
@@ -592,6 +595,9 @@ public class KeyBindingsTests
         Assert.Equal("ObjectExplorerDetailsSynchronize", engine.HandleKey(KeyStroke.Parse("Alt+Down"), detailsScopes).Command);
         Assert.Equal("Refresh", engine.HandleKey(KeyStroke.Parse("F5"), detailsScopes).Command);
         Assert.Equal("DefaultAction", engine.HandleKey(KeyStroke.Parse("Enter"), detailsScopes).Command);
+        Assert.Equal("Copy", engine.HandleKey(KeyStroke.Parse("Ctrl+C"), detailsScopes).Command);
+        Assert.Equal("CopyWithNames", engine.HandleKey(KeyStroke.Parse("Ctrl+Shift+C"), detailsScopes).Command);
+        Assert.Equal("NextPane", engine.HandleKey(KeyStroke.Parse("F6"), detailsScopes).Command);
         Assert.Contains(KeyboardOptions.ScopeChoices, choice => choice.ScopeId == KeyBindingScopes.ObjectExplorerDetails);
     }
 }

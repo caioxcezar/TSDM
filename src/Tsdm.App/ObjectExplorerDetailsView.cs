@@ -12,9 +12,9 @@ using DockSide = Avalonia.Controls.Dock;
 
 namespace Tsdm.App;
 
-/// <summary>Object Explorer Details document: toolbar, path bar and the list of the current folder's
-/// children (OE-008 §4, §5, §7).</summary>
-internal sealed class ObjectExplorerDetailsView : DockPanel
+/// <summary>Object Explorer Details document: toolbar, path bar, the list of the current folder's
+/// children and the property pane (OE-008 §4, §5, §7).</summary>
+internal sealed partial class ObjectExplorerDetailsView : DockPanel
 {
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
@@ -85,7 +85,7 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
             _syncingSelection = true;
             try
             {
-                Model.SelectedItem = List.SelectedItem as ObjectExplorerNode;
+                Model.SelectItems(List.SelectedItems?.OfType<ObjectExplorerNode>() ?? []);
             }
             finally
             {
@@ -102,11 +102,38 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
             }
         };
         var grid = new DockPanel { Children = { header, List } };
-        Children.Add(new ScrollViewer
+        var listArea = new ScrollViewer
         {
             Content = grid,
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
+        };
+        PaneSplitter = new GridSplitter
+        {
+            Name = "ObjectExplorerDetailsPaneSplitter",
+            Height = 4,
+            Focusable = true,
+            ResizeDirection = GridResizeDirection.Rows,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        PaneSplitter.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ObjectExplorerDetailsPaneSplitterName"));
+        PropertyPane = CreatePropertyPane(out var paneIcon, out var paneTitle, out var paneSummary, out var paneCopy, out var propertyList);
+        PaneIcon = paneIcon;
+        PaneTitle = paneTitle;
+        PaneSummary = paneSummary;
+        PaneCopyButton = paneCopy;
+        PropertyList = propertyList;
+        Grid.SetRow(PaneSplitter, 1);
+        Grid.SetRow(PropertyPane, 2);
+        Children.Add(new Grid
+        {
+            RowDefinitions =
+            {
+                new RowDefinition(GridLength.Star) { MinHeight = 40 },
+                new RowDefinition(GridLength.Auto),
+                new RowDefinition(new GridLength(DefaultPaneHeight)) { MinHeight = 24 }
+            },
+            Children = { listArea, PaneSplitter, PropertyPane }
         });
 
         var viewScope = CreateViewCommandScope();
@@ -122,10 +149,12 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
 
         Model.PropertyChanged += OnModelPropertyChanged;
         Model.ViewChanged += OnModelViewChanged;
+        Model.Items.CollectionChanged += OnItemsChanged;
         language.PropertyChanged += OnLanguageChanged;
         RebuildHeader();
         UpdateState();
         SyncListSelection();
+        UpdatePane();
     }
 
     internal ObjectExplorerDetailsModel Model { get; }
@@ -162,6 +191,7 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
     {
         Model.PropertyChanged -= OnModelPropertyChanged;
         Model.ViewChanged -= OnModelViewChanged;
+        Model.Items.CollectionChanged -= OnItemsChanged;
         _language.PropertyChanged -= OnLanguageChanged;
         Model.Dispose();
     }
@@ -207,6 +237,8 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
     {
         if (args.PropertyName == nameof(ObjectExplorerDetailsModel.SelectedItem))
             SyncListSelection();
+        else if (args.PropertyName == nameof(ObjectExplorerDetailsModel.PropertyPane))
+            UpdatePane();
         UpdateState();
         _commands.Refresh();
     }
@@ -217,6 +249,7 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
         {
             UpdateState();
             RebuildHeader();
+            UpdatePane();
         }
     }
 
@@ -244,6 +277,11 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
             {
                 List.SelectedItems?.Clear();
                 List.SelectedItem = selected;
+                foreach (var item in Model.SelectedItems)
+                {
+                    if (!ReferenceEquals(item, selected))
+                        List.SelectedItems?.Add(item);
+                }
                 List.ScrollIntoView(selected);
             }
             else
@@ -265,6 +303,8 @@ internal sealed class ObjectExplorerDetailsView : DockPanel
         scope.Register("ObjectExplorerDetailsUp", () => Model.GoUp(), () => Model.CanGoUp);
         scope.Register("ObjectExplorerDetailsSynchronize", () => Synchronize(), () => Model.CanSynchronize);
         scope.Register("Refresh", () => _ = Model.RefreshAsync(), () => Model.CanRefresh);
+        scope.Register("NextPane", TogglePaneFocus);
+        scope.Register("PreviousPane", TogglePaneFocus);
         return scope;
     }
 

@@ -1718,6 +1718,50 @@
     <value>Object Explorer Details list</value>
     <comment>Accessible name of the item list in Object Explorer Details.</comment>
   </data>
+  <data name="ObjectExplorerDetailsPropertyPaneName" xml:space="preserve">
+    <value>Properties</value>
+    <comment>Accessible name of the property pane below the list in Object Explorer Details (OE-008 §4).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPropertyListName" xml:space="preserve">
+    <value>Properties of the selected item</value>
+    <comment>Accessible name of the property list in the Object Explorer Details property pane.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPaneSplitterName" xml:space="preserve">
+    <value>Property pane splitter</value>
+    <comment>Accessible name of the splitter between the list and the property pane in Object Explorer Details.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPaneCopyTooltip" xml:space="preserve">
+    <value>Copy</value>
+    <comment>Tooltip and accessible name of the Copy button in the Object Explorer Details property pane (OE-008 §5).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsItemsSelected" xml:space="preserve">
+    <value>{0} items selected</value>
+    <comment>Property pane text when several rows are selected in Object Explorer Details (OE-008 §7.5). {0} is the number of selected rows.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsItemCount" xml:space="preserve">
+    <value>{0} Items</value>
+    <comment>Property pane summary when no row is selected in Object Explorer Details (OE-008 §7.5). {0} is the number of items in the folder.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPropertyLabel" xml:space="preserve">
+    <value>{0}:</value>
+    <comment>Property name in the Object Explorer Details property pane. {0} is the property name.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPropertyCopy" xml:space="preserve">
+    <value>Copy</value>
+    <comment>Property pane context menu: copies the selected property value (OE-008 §6).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPropertyCopyWithNames" xml:space="preserve">
+    <value>Copy with Names</value>
+    <comment>Property pane context menu: copies the selected property name and value separated by a tab (OE-008 §6).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPropertyCopyAll" xml:space="preserve">
+    <value>Copy All</value>
+    <comment>Property pane context menu: copies every property value, one per line (OE-008 §6).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPropertyCopyAllWithNames" xml:space="preserve">
+    <value>Copy All with Names</value>
+    <comment>Property pane context menu: copies every property name and value, one per line (OE-008 §6).</comment>
+  </data>
   <data name="RegisteredServers" xml:space="preserve">
     <value>Registered Servers</value>
     <comment>Main menu label.</comment>
