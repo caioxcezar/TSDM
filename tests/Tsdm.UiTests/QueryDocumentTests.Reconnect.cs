@@ -205,7 +205,9 @@ public partial class QueryDocumentTests
 
             query.Destination = ResultDestination.File;
             query.PickFile = _ => Task.FromResult<IStorageFile?>(null);
-            await query.ExecuteAsync();
+            var canceled = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await canceled;
             Update(window);
 
             // RS-003 §7: the canceled chooser runs nothing and changes neither the status bar nor
@@ -220,7 +222,9 @@ public partial class QueryDocumentTests
             var path = Path.Combine(directory.FullName, "out.rpt");
             query.PickFile = async _ => await window.StorageProvider.TryGetFileFromPathAsync(path);
             File.WriteAllText(path, string.Empty);
-            await query.ExecuteAsync();
+            var reconnectedRun = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await reconnectedRun;
             Update(window);
 
             Assert.Same(sibling, query.Session);
@@ -230,9 +234,12 @@ public partial class QueryDocumentTests
             Assert.StartsWith("Connection was re-established.\n", messages, StringComparison.Ordinal);
             Assert.True(messages.IndexOf("Connection was re-established.", StringComparison.Ordinal) <
                 messages.IndexOf("Completion time: ", StringComparison.Ordinal));
+            Assert.EndsWith($"Results saved to: {path}\n", messages, StringComparison.Ordinal);
 
             // The notice belongs to the first run on the reopened session only.
-            await query.ExecuteAsync();
+            var secondRun = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await secondRun;
             Update(window);
             Assert.DoesNotContain("Connection was re-established.", Pane(tab).Messages.Text, StringComparison.Ordinal);
         }
