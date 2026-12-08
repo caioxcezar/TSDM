@@ -10245,4 +10245,56 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Properties</value>
     <comment>Title of the Properties tool window (SH-008).</comment>
   </data>
+  <data name="ExecuteProcedureTitle" xml:space="preserve">
+    <value>Execute Procedure - {0}</value>
+    <comment>Title of the Execute Stored Procedure dialog. {0} is the schema-qualified procedure name (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureParametersLabel" xml:space="preserve">
+    <value>Parameters</value>
+    <comment>Label above the parameter grid of the Execute Stored Procedure dialog (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureParameterHeader" xml:space="preserve">
+    <value>Parameter</value>
+    <comment>Parameter grid column header: parameter name (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureDataTypeHeader" xml:space="preserve">
+    <value>Data Type</value>
+    <comment>Parameter grid column header: parameter data type (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureOutputHeader" xml:space="preserve">
+    <value>Output Parameter</value>
+    <comment>Parameter grid column header: whether the parameter is an output parameter (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedurePassNullHeader" xml:space="preserve">
+    <value>Pass Null Value</value>
+    <comment>Parameter grid column header: check box that passes NULL (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureValueHeader" xml:space="preserve">
+    <value>Value</value>
+    <comment>Parameter grid column header: value typed for the parameter (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureOutputYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Output Parameter cell for an output parameter (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureOutputNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Output Parameter cell for an input parameter (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureNoParameters" xml:space="preserve">
+    <value>This procedure has no parameters.</value>
+    <comment>Shown in the Execute Stored Procedure dialog when the procedure takes no parameters (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedurePassNullName" xml:space="preserve">
+    <value>Pass null value for {0}</value>
+    <comment>Accessible name of the Pass Null Value check box. {0} is the parameter name (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureValueName" xml:space="preserve">
+    <value>Value for {0}</value>
+    <comment>Accessible name of the Value text box. {0} is the parameter name (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureLoadError" xml:space="preserve">
+    <value>The parameters of '{0}' could not be read.</value>
+    <comment>Error shown when the Execute Stored Procedure dialog cannot read the procedure's parameters. {0} is the procedure name (OE-004 §6.8).</comment>
+  </data>
 </root>
