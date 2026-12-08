@@ -50,11 +50,37 @@ internal static class ServerPropertiesDialog
         ArgumentNullException.ThrowIfNull(openSession);
 
         var generalPage = new ServerPropertiesGeneralPage(language, settings);
+        var configuration = new ServerConfigurationModel();
+        var memoryPage = ServerConfigurationPage.CreateMemory(language, configuration);
+        var connectionsPage = ServerConfigurationPage.CreateConnections(language, configuration);
+        var databaseSettingsPage = ServerConfigurationPage.CreateDatabaseSettings(language, configuration);
+        databaseSettingsPage.Server = server;
 
+        // DLG-003 §7.3: one sp_configure batch for every changed option, then RECONFIGURE.
         var workflow = new TaskDialogWorkflow<IServerPropertiesSession>(
             open: openSession,
-            apply: (_, _, _) => Task.CompletedTask,
-            hasChanges: () => false);
+            apply: async (session, progress, cancellationToken) =>
+            {
+                if (configuration.BuildScript() is not { } batch)
+                    return;
+                progress.Report(10);
+                await session.ApplyAsync(batch, cancellationToken);
+                progress.Report(100);
+            },
+            hasChanges: () => configuration.HasChanges,
+            script: (_, cancellationToken) =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return Task.FromResult(configuration.BuildScript());
+            });
+
+        async Task LoadConfigurationAsync(IServerPropertiesSession session, ServerConfigurationPage page,
+            CancellationToken cancellationToken)
+        {
+            if (!configuration.IsLoaded)
+                configuration.Load(await session.LoadConfigurationAsync(cancellationToken));
+            page.Refresh();
+        }
 
         var pages = new TaskDialogPage<IServerPropertiesSession>[]
         {
@@ -69,7 +95,10 @@ internal static class ServerPropertiesDialog
                 HelpUri: GeneralHelpUri),
             new(
                 Title: language["ServerPropertiesPageMemory"],
-                Content: CreatePlaceholderPage(language, "ServerPropertiesMemoryPlaceholder"),
+                Content: memoryPage,
+                Load: (session, cancellationToken) => LoadConfigurationAsync(session, memoryPage, cancellationToken),
+                Validate: memoryPage.Validate,
+                FocusInvalid: memoryPage.FocusInvalidControl,
                 HelpUri: MemoryHelpUri),
             new(
                 Title: language["ServerPropertiesPageProcessors"],
@@ -81,11 +110,17 @@ internal static class ServerPropertiesDialog
                 HelpUri: SecurityHelpUri),
             new(
                 Title: language["ServerPropertiesPageConnections"],
-                Content: CreatePlaceholderPage(language, "ServerPropertiesConnectionsPlaceholder"),
+                Content: connectionsPage,
+                Load: (session, cancellationToken) => LoadConfigurationAsync(session, connectionsPage, cancellationToken),
+                Validate: connectionsPage.Validate,
+                FocusInvalid: connectionsPage.FocusInvalidControl,
                 HelpUri: ConnectionsHelpUri),
             new(
                 Title: language["ServerPropertiesPageDatabaseSettings"],
-                Content: CreatePlaceholderPage(language, "ServerPropertiesDatabaseSettingsPlaceholder"),
+                Content: databaseSettingsPage,
+                Load: (session, cancellationToken) => LoadConfigurationAsync(session, databaseSettingsPage, cancellationToken),
+                Validate: databaseSettingsPage.Validate,
+                FocusInvalid: databaseSettingsPage.FocusInvalidControl,
                 HelpUri: DatabaseSettingsHelpUri),
             new(
                 Title: language["ServerPropertiesPageAdvanced"],
@@ -97,13 +132,15 @@ internal static class ServerPropertiesDialog
                 HelpUri: PermissionsHelpUri)
         };
 
-        return new TaskDialogWindow<IServerPropertiesSession>(
+        var window = new TaskDialogWindow<IServerPropertiesSession>(
             title: language.Format("ServerPropertiesTitleFormat", server),
             server: server,
             login: login,
             pages: pages,
             workflow: workflow,
             helpUri: ServerPropertiesHelpUri);
+        databaseSettingsPage.RunPageAction = window.RunPageActionAsync;
+        return window;
     }
 
     private static Control CreatePlaceholderPage(Localizer language, string resourceKey)

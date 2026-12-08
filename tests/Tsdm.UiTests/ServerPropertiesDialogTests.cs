@@ -221,6 +221,210 @@ public class ServerPropertiesDialogTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task DLG003_4_ChangingMaximumServerMemoryAndScriptProducesSpConfigureFollowedByReconfigure()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        var dialog = Assert.IsType<TaskDialogWindow<IServerPropertiesSession>>(await harness.OpenDialogAsync());
+        string? captured = null;
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            captured = sql;
+            return Task.CompletedTask;
+        };
+
+        await SelectPageAsync(dialog, 1);
+        var page = Assert.IsType<ServerConfigurationPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+        Assert.Equal("ServerPropertiesMemoryPage", page.Name);
+        var maximum = Find<NumericUpDown>(dialog, "ServerMemoryMaximum");
+        Assert.Equal(2147483647m, maximum.Value);
+        Assert.Equal(1024m, Find<NumericUpDown>(dialog, "ServerMemoryPerQuery").Value);
+
+        maximum.Value = 8192;
+        await IdleAsync();
+        Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+        await IdleAsync();
+
+        Assert.NotNull(captured);
+        var configure = captured.IndexOf("EXEC sys.sp_configure N'max server memory (MB)', N'8192';", StringComparison.Ordinal);
+        Assert.True(configure >= 0, captured);
+        Assert.True(captured.IndexOf("RECONFIGURE", configure, StringComparison.Ordinal) > configure, captured);
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(harness.Session.AppliedBatches);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_5_OkAppliesTheChangeAndReopeningShowsTheNewConfiguredValue()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        harness.Session.OnApply = batch =>
+        {
+            if (batch.Contains("N'max server memory (MB)', N'8192'", StringComparison.Ordinal))
+                harness.Session.Configuration = SampleConfiguration(maxServerMemory: 8192);
+        };
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 1);
+        Find<NumericUpDown>(dialog, "ServerMemoryMaximum").Value = 8192;
+        await IdleAsync();
+
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+
+        Assert.False(dialog.IsVisible);
+        var applied = Assert.Single(harness.Session.AppliedBatches);
+        Assert.Contains("RECONFIGURE WITH OVERRIDE;", applied, StringComparison.Ordinal);
+
+        var reopened = await harness.OpenDialogAsync();
+        Assert.NotSame(dialog, reopened);
+        await SelectPageAsync(reopened, 1);
+        Assert.Equal(8192m, Find<NumericUpDown>(reopened, "ServerMemoryMaximum").Value);
+        reopened.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_6_RunningValuesShowsValuesInUseAndDisablesEditing()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 1);
+
+        var minimum = Find<NumericUpDown>(dialog, "ServerMemoryMinimum");
+        minimum.Value = 512;
+        await IdleAsync();
+
+        Find<RadioButton>(dialog, "ServerConfigurationRunning").IsChecked = true;
+        await IdleAsync();
+        Assert.Equal(16m, minimum.Value);
+        Assert.False(minimum.IsEnabled);
+        Assert.False(Find<NumericUpDown>(dialog, "ServerMemoryMaximum").IsEnabled);
+        Assert.True(Find<RadioButton>(dialog, "ServerConfigurationConfigured").IsEffectivelyEnabled);
+
+        Find<RadioButton>(dialog, "ServerConfigurationConfigured").IsChecked = true;
+        await IdleAsync();
+        Assert.Equal(512m, minimum.Value);
+        Assert.True(minimum.IsEnabled);
+
+        // Running values on the Connections and Database Settings pages are read-only too.
+        await SelectPageAsync(dialog, 4);
+        Find<RadioButton>(dialog, "ServerConfigurationRunning").IsChecked = true;
+        await IdleAsync();
+        Assert.False(Find<CheckBox>(dialog, "ServerAllowRemote").IsEnabled);
+        Assert.False(Find<CheckBox>(dialog, "ServerUserOption2").IsEnabled);
+
+        await SelectPageAsync(dialog, 5);
+        Find<RadioButton>(dialog, "ServerConfigurationRunning").IsChecked = true;
+        await IdleAsync();
+        Assert.False(Find<TextBox>(dialog, "ServerLocationData").IsEnabled);
+        Assert.False(Find<NumericUpDown>(dialog, "ServerFillFactor").IsEnabled);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_7_MinimumMemoryGreaterThanMaximumIsRejectedWithAMessage()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 1);
+        Find<NumericUpDown>(dialog, "ServerMemoryMinimum").Value = 4096;
+        Find<NumericUpDown>(dialog, "ServerMemoryMaximum").Value = 2048;
+        await IdleAsync();
+
+        await SelectPageAsync(dialog, 0);
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(harness.Session.AppliedBatches);
+        Assert.Equal(1, Find<ListBox>(dialog, "TaskPages").SelectedIndex);
+        var validation = Find<TextBlock>(dialog, "TaskValidation");
+        Assert.True(validation.IsVisible);
+        Assert.Equal("Minimum server memory (4096 MB) cannot be greater than maximum server memory (2048 MB).", validation.Text);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_9_ConnectionsAndDatabaseSettingsScriptUserOptionsMaskAndDefaults()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        var dialog = Assert.IsType<TaskDialogWindow<IServerPropertiesSession>>(await harness.OpenDialogAsync());
+        string? captured = null;
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            captured = sql;
+            return Task.CompletedTask;
+        };
+
+        await SelectPageAsync(dialog, 4);
+        var userOptions = Find<StackPanel>(dialog, "ServerDefaultConnectionOptions").Children.OfType<CheckBox>().ToArray();
+        Assert.Equal(15, userOptions.Length);
+        Assert.Equal("disable deferred constraint checking", userOptions[0].Content);
+        Assert.Equal("xact abort", userOptions[14].Content);
+        Assert.True(Find<CheckBox>(dialog, "ServerAllowRemote").IsChecked);
+        Assert.False(Find<NumericUpDown>(dialog, "ServerQueryGovernorLimit").IsEnabled);
+        Find<CheckBox>(dialog, "ServerUserOption2").IsChecked = true;
+        Find<CheckBox>(dialog, "ServerUserOption16384").IsChecked = true;
+        Find<CheckBox>(dialog, "ServerQueryGovernor").IsChecked = true;
+        Assert.True(Find<NumericUpDown>(dialog, "ServerQueryGovernorLimit").IsEnabled);
+        Find<NumericUpDown>(dialog, "ServerQueryGovernorLimit").Value = 300;
+
+        await SelectPageAsync(dialog, 5);
+        Assert.Equal("/var/opt/mssql/data/", Find<TextBox>(dialog, "ServerLocationData").Text);
+        Find<NumericUpDown>(dialog, "ServerFillFactor").Value = 80;
+        Find<CheckBox>(dialog, "ServerCompressBackup").IsChecked = true;
+        await IdleAsync();
+
+        Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+        await IdleAsync();
+
+        Assert.NotNull(captured);
+        Assert.Contains("EXEC sys.sp_configure N'user options', N'16386';", captured, StringComparison.Ordinal);
+        Assert.Contains("EXEC sys.sp_configure N'query governor cost limit', N'300';", captured, StringComparison.Ordinal);
+        Assert.Contains("EXEC sys.sp_configure N'fill factor (%)', N'80';", captured, StringComparison.Ordinal);
+        Assert.Contains("EXEC sys.sp_configure N'backup compression default', N'1';", captured, StringComparison.Ordinal);
+        dialog.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG003_CapturesConfigurationPagesInLightAndDark(bool dark)
+    {
+        var directory = Environment.GetEnvironmentVariable("TSDM_D07_CAPTURE_DIR");
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        try
+        {
+            using var harness = new MainWindowHarness(canAlter: true);
+            var dialog = await harness.OpenDialogAsync();
+            Directory.CreateDirectory(directory);
+            foreach (var (index, name) in new[] { (1, "memory"), (4, "connections"), (5, "database-settings") })
+            {
+                await SelectPageAsync(dialog, index);
+                dialog.UpdateLayout();
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(dialog);
+                bitmap.Save(Path.Combine(directory, $"D-07-{name}-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+            }
+
+            dialog.Close();
+        }
+        finally
+        {
+            app.RequestedThemeVariant = previousTheme;
+        }
+    }
+
+    private static async Task SelectPageAsync(Window dialog, int index)
+    {
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = index;
+        await IdleAsync();
+    }
+
     private sealed class MainWindowHarness : IDisposable
     {
         public MainWindowHarness(bool canAlter, string login = "sa")
@@ -262,10 +466,49 @@ public class ServerPropertiesDialogTests
         public void Dispose() => Window.Close();
     }
 
+    private static ServerConfigurationSnapshot SampleConfiguration(long maxServerMemory = 2147483647) => new(
+    [
+        new("show advanced options", 0, 0, 0, 1, true, false),
+        new("min server memory (MB)", 0, 16, 0, 2147483647, true, true),
+        new("max server memory (MB)", maxServerMemory, 2147483647, 128, 2147483647, true, true),
+        new("index create memory (KB)", 0, 0, 704, 2147483647, true, true),
+        new("min memory per query (KB)", 1024, 1024, 512, 2147483647, true, true),
+        new("user connections", 0, 0, 0, 32767, false, true),
+        new("query governor cost limit", 0, 0, 0, 2147483647, true, true),
+        new("user options", 0, 0, 0, 32767, true, false),
+        new("remote access", 1, 1, 0, 1, false, false),
+        new("remote query timeout (s)", 600, 600, 0, 2147483647, true, false),
+        new("remote proc trans", 0, 0, 0, 1, true, false),
+        new("fill factor (%)", 0, 0, 0, 100, false, true),
+        new("media retention", 0, 0, 0, 365, false, true),
+        new("backup compression default", 0, 0, 0, 1, true, false),
+        new("backup checksum default", 0, 0, 0, 1, true, false),
+        new("recovery interval (min)", 0, 0, 0, 32767, true, true)
+    ], new ServerDefaultLocations("/var/opt/mssql/data/", "/var/opt/mssql/data/", "/var/opt/mssql/data"));
+
     private sealed class FakeServerPropertiesSession(ServerGeneralProperties general) : IServerPropertiesSession
     {
+        public ServerConfigurationSnapshot Configuration { get; set; } = SampleConfiguration();
+
+        public List<string> AppliedBatches { get; } = [];
+
+        public Action<string>? OnApply { get; set; }
+
         public Task<ServerGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(general);
+
+        public Task<ServerConfigurationSnapshot> LoadConfigurationAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Configuration);
+
+        public Task ApplyAsync(string batch, CancellationToken cancellationToken = default)
+        {
+            AppliedBatches.Add(batch);
+            OnApply?.Invoke(batch);
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ServerFileSystemEntry>?>([]);
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

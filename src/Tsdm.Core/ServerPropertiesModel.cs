@@ -21,6 +21,15 @@ public sealed record ServerGeneralProperties(
 public interface IServerPropertiesSession : IAsyncDisposable
 {
     Task<ServerGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Reads <c>sys.configurations</c> and the default locations for the editable pages.</summary>
+    Task<ServerConfigurationSnapshot> LoadConfigurationAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Runs the batch built by <see cref="ServerConfigurationModel.BuildScript"/>.</summary>
+    Task ApplyAsync(string batch, CancellationToken cancellationToken = default);
+
+    /// <summary>Lists a server directory for the server-side folder picker (DLG-005 §7).</summary>
+    Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Formatting and property-grid construction for the Server Properties dialog (DLG-003 §4, §7).</summary>

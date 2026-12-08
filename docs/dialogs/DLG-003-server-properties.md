@@ -106,6 +106,7 @@ changes, consult the product documentation.`
 | Database default locations                                      |
 |   Data:   [/var/opt/mssql/data              ] [...]             |
 |   Log:    [/var/opt/mssql/data              ] [...]             |
+|   Backup: [/var/opt/mssql/data              ] [...]             |
 ```
 (The reference's tape wait options — wait indefinitely, try once, try for minutes — are dropped
 with tape support.)

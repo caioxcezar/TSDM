@@ -88,4 +88,51 @@ public class ServerPropertiesIntegrationTests
                 CancellationToken.None);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG003_5_OkAppliesMaxServerMemoryAndReopeningShowsTheNewConfiguredValue(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+
+        var first = await explorer.OpenServerPropertiesSessionAsync(token);
+        await using var firstSession = first.Connection;
+        var snapshot = await firstSession.LoadConfigurationAsync(token);
+        var model = new ServerConfigurationModel();
+        model.Load(snapshot);
+        Assert.All(ServerConfigurationNames.Editable, name => Assert.NotNull(model.GetOption(name)));
+        Assert.False(string.IsNullOrWhiteSpace(snapshot.Locations.Data));
+        Assert.False(string.IsNullOrWhiteSpace(snapshot.Locations.Log));
+
+        var original = model.GetValue(ServerConfigurationNames.MaxServerMemory);
+        var changed = original == 2147483647 ? 2147483646 : original + 1;
+        model.SetValue(ServerConfigurationNames.MaxServerMemory, changed);
+        Assert.Null(model.Validate(ServerConfigurationNames.MemoryPage, key => key));
+
+        try
+        {
+            await firstSession.ApplyAsync(model.BuildScript()!, token);
+
+            var second = await explorer.OpenServerPropertiesSessionAsync(token);
+            await using var secondSession = second.Connection;
+            var reopened = new ServerConfigurationModel();
+            reopened.Load(await secondSession.LoadConfigurationAsync(token));
+            Assert.Equal(changed, reopened.GetValue(ServerConfigurationNames.MaxServerMemory));
+            Assert.Equal(changed, reopened.GetRunningValue(ServerConfigurationNames.MaxServerMemory));
+            Assert.Equal(
+                model.GetOption(ServerConfigurationNames.ShowAdvancedOptions)!.Value,
+                reopened.GetValue(ServerConfigurationNames.ShowAdvancedOptions));
+        }
+        finally
+        {
+            var restore = new ServerConfigurationModel();
+            restore.Load(await firstSession.LoadConfigurationAsync(CancellationToken.None));
+            restore.SetValue(ServerConfigurationNames.MaxServerMemory, original);
+            if (restore.BuildScript() is { } script)
+                await firstSession.ApplyAsync(script, CancellationToken.None);
+        }
+    }
 }
