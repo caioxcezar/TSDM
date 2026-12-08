@@ -25,6 +25,11 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     private ObjectExplorerDetailsViewState _viewState =
         ObjectExplorerDetailsColumns.DefaultState(ObjectExplorerDetailsFolderType.Generic);
     private CancellationTokenSource? _detailsLoad;
+    private readonly Dictionary<ObjectExplorerNode, IReadOnlyDictionary<string, object?>> _paneDetails =
+        new(ReferenceEqualityComparer.Instance);
+    private CancellationTokenSource? _paneLoad;
+    private bool _paneLoadStarted;
+    private IReadOnlyList<ObjectExplorerNode> _selectedItems = [];
     private readonly List<HistoryEntry> _history = [];
     private int _historyIndex = -1;
     private ObjectExplorerNode? _currentNode;
@@ -116,19 +121,53 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     /// <summary>One entry per child of <see cref="CurrentNode"/> (OE-008 §5 List).</summary>
     public ObservableCollection<ObjectExplorerNode> Items { get; } = [];
 
-    /// <summary>The focused row; Synchronize and the default action use it.</summary>
+    /// <summary>The focused row; Synchronize and the default action use it. Setting it selects only that row.</summary>
     public ObjectExplorerNode? SelectedItem
     {
         get => _selectedItem;
         set
         {
             var normalized = value != null && Items.Contains(value) ? value : null;
-            if (ReferenceEquals(_selectedItem, normalized))
+            if (ReferenceEquals(_selectedItem, normalized) && _selectedItems.Count == (normalized == null ? 0 : 1))
                 return;
-            _selectedItem = normalized;
-            _pendingSelectionKey = null;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(CanSynchronize));
+            SetSelection(normalized == null ? [] : [normalized], normalized);
+        }
+    }
+
+    /// <summary>Every selected row (OE-008 §7.4); <see cref="SelectedItem"/> is the first of them.</summary>
+    public IReadOnlyList<ObjectExplorerNode> SelectedItems => _selectedItems;
+
+    /// <summary>Replaces the row selection with the listed rows that are shown in the list (Ctrl+click,
+    /// Shift+click, Ctrl+A).</summary>
+    public void SelectItems(IEnumerable<ObjectExplorerNode> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var selected = items.Where(Items.Contains).Distinct(ReferenceEqualityComparer.Instance)
+            .Cast<ObjectExplorerNode>().ToArray();
+        if (selected.Length == _selectedItems.Count && selected.SequenceEqual(_selectedItems, ReferenceEqualityComparer.Instance))
+            return;
+        SetSelection(selected, selected.FirstOrDefault());
+    }
+
+    /// <summary>Property pane content for the current selection (OE-008 §7.5): the selected row's properties
+    /// (every column of the folder type except Name), only the count for several rows, or the folder summary.</summary>
+    public ObjectExplorerDetailsPane PropertyPane
+    {
+        get
+        {
+            if (_currentNode is not { } folder)
+                return ObjectExplorerDetailsPane.Empty;
+            if (_selectedItems.Count > 1)
+                return new ObjectExplorerDetailsPane(ObjectExplorerDetailsPaneKind.Multiple, null, _selectedItems.Count, []);
+            if (_selectedItem is not { } item)
+                return new ObjectExplorerDetailsPane(ObjectExplorerDetailsPaneKind.Summary, folder, Items.Count, []);
+            ObjectExplorerDetailsProperty[] properties = item.Kind == ObjectExplorerNodeKind.Folder
+                ? []
+                : [.. AvailableColumns
+                    .Where(column => column.Id != ObjectExplorerDetailsColumns.Name)
+                    .Select(column => new ObjectExplorerDetailsProperty(column.Id, column.LabelKey,
+                        ObjectExplorerDetailsColumns.FormatProperty(GetPropertyValue(item, column.Id))))];
+            return new ObjectExplorerDetailsPane(ObjectExplorerDetailsPaneKind.Single, item, 1, properties);
         }
     }
 
@@ -208,6 +247,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         _explorer.NodeRefreshCompleted -= OnExplorerNodeRefreshCompleted;
         Detach(_currentNode);
         CancelDetailsLoad();
+        CancelPaneLoad();
         _currentNode = null;
         _history.Clear();
         Items.Clear();
@@ -278,6 +318,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
             Attach(folder);
             _pendingSelectionKey = null;
             _details.Clear();
+            ResetPaneDetails();
             LoadViewState();
             RebuildItems();
             LoadDetails();
@@ -297,6 +338,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(CanGoUp));
         OnPropertyChanged(nameof(CanFilter));
         OnPropertyChanged(nameof(CanRefresh));
+        OnPropertyChanged(nameof(PropertyPane));
     }
 
     private HistoryEntry? CurrentHistoryEntry =>
@@ -440,6 +482,8 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
             {
                 _pendingSelectionKey = null;
                 LoadDetails();
+                ResetPaneDetails();
+                LoadPaneDetails();
             }
             OnPropertyChanged(nameof(IsLoading));
         }
@@ -464,17 +508,14 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
 
         var selectedKey = _pendingSelectionKey ?? _selectedItem?.NodeKey;
         var selected = _selectedItem;
+        var selection = _selectedItems;
         RebuildItems();
         if (selected != null && Items.Contains(selected))
-            SelectedItem = selected;
+            SetSelection([.. selection.Where(Items.Contains)], selected);
         else if (selectedKey != null)
         {
-            if (_selectedItem != null)
-            {
-                _selectedItem = null;
-                OnPropertyChanged(nameof(SelectedItem));
-                OnPropertyChanged(nameof(CanSynchronize));
-            }
+            if (_selectedItems.Count > 0)
+                SetSelection([], null);
             _pendingSelectionKey = selectedKey;
             foreach (var item in Items)
                 RestorePendingSelection(item);
@@ -501,12 +542,15 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
     private void ResortItems()
     {
         var selected = _selectedItem;
+        var selection = _selectedItems;
         var pending = _pendingSelectionKey;
         RebuildItems();
         if (selected != null && Items.Contains(selected))
         {
+            _selectedItems = [.. selection.Where(Items.Contains)];
             _selectedItem = selected;
             OnPropertyChanged(nameof(SelectedItem));
+            OnPropertyChanged(nameof(SelectedItems));
             OnPropertyChanged(nameof(CanSynchronize));
         }
         _pendingSelectionKey = pending;
@@ -649,6 +693,18 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
 
     private void ApplyDetails(IReadOnlyList<ObjectExplorerDetailsRow> rows)
     {
+        MatchRows(rows, _details);
+        if (SortColumn != ObjectExplorerDetailsColumns.Name)
+            ResortItems();
+        ViewChanged?.Invoke(this, EventArgs.Empty);
+        OnPropertyChanged(nameof(PropertyPane));
+    }
+
+    /// <summary>Matches detail rows to the listed objects by object ID, else by name (OE-008 §9).</summary>
+    private void MatchRows(
+        IReadOnlyList<ObjectExplorerDetailsRow> rows,
+        Dictionary<ObjectExplorerNode, IReadOnlyDictionary<string, object?>> target)
+    {
         var byId = new Dictionary<int, ObjectExplorerDetailsRow>();
         var byName = new Dictionary<string, ObjectExplorerDetailsRow>(StringComparer.Ordinal);
         foreach (var row in rows)
@@ -659,7 +715,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
                 byName[row.Name] = row;
         }
 
-        _details.Clear();
+        target.Clear();
         foreach (var item in Items)
         {
             if (item.Kind == ObjectExplorerNodeKind.Folder)
@@ -671,12 +727,89 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
                 byName.TryGetValue(name, out var byNameRow))
                 match = byNameRow;
             if (match != null)
-                _details[item] = match.Values;
+                target[item] = match.Values;
+        }
+    }
+
+    private object? GetPropertyValue(ObjectExplorerNode item, string columnId) =>
+        GetCellValue(item, columnId) ??
+        (_paneDetails.TryGetValue(item, out var values) && values.TryGetValue(columnId, out var value) ? value : null);
+
+    private void SetSelection(IReadOnlyList<ObjectExplorerNode> items, ObjectExplorerNode? primary)
+    {
+        _selectedItems = items;
+        _selectedItem = primary;
+        _pendingSelectionKey = null;
+        OnPropertyChanged(nameof(SelectedItem));
+        OnPropertyChanged(nameof(SelectedItems));
+        OnPropertyChanged(nameof(CanSynchronize));
+        OnPropertyChanged(nameof(PropertyPane));
+        LoadPaneDetails();
+    }
+
+    private void ResetPaneDetails()
+    {
+        CancelPaneLoad();
+        _paneDetails.Clear();
+        _paneLoadStarted = false;
+    }
+
+    /// <summary>Reads every optional column of the current folder once, the first time a single object row is
+    /// selected, so the property pane can show the columns that are not visible in the list (OE-008 §7.5, §9).</summary>
+    private void LoadPaneDetails()
+    {
+        if (_paneLoadStarted || _disposed || _selectedItems.Count != 1 ||
+            _selectedItem is not { Kind: not ObjectExplorerNodeKind.Folder } ||
+            _currentNode is not { IsLoading: false } folder || folder.ServerRoot.Connection is not { } connection)
+            return;
+        var columns = AvailableColumns
+            .Select(column => column.Id)
+            .Where(id => id != ObjectExplorerDetailsColumns.Name)
+            .ToArray();
+        if (columns.Length == 0)
+            return;
+
+        _paneLoadStarted = true;
+        var cancellation = new CancellationTokenSource();
+        _paneLoad = cancellation;
+        _ = LoadPaneDetailsAsync(connection, folder, columns, cancellation);
+    }
+
+    private async Task LoadPaneDetailsAsync(
+        IObjectExplorerConnection connection,
+        ObjectExplorerNode folder,
+        string[] columns,
+        CancellationTokenSource cancellation)
+    {
+        IReadOnlyList<ObjectExplorerDetailsRow> rows;
+        try
+        {
+            rows = await connection.LoadDetailsAsync(folder, columns, cancellation.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Properties the server refuses to return stay empty, like the list cells.
+            return;
         }
 
-        if (SortColumn != ObjectExplorerDetailsColumns.Name)
-            ResortItems();
-        ViewChanged?.Invoke(this, EventArgs.Empty);
+        void Apply()
+        {
+            if (cancellation.IsCancellationRequested || _disposed || !ReferenceEquals(folder, _currentNode))
+                return;
+            MatchRows(rows, _paneDetails);
+            OnPropertyChanged(nameof(PropertyPane));
+        }
+
+        if (_explorer.Dispatch is { } dispatch)
+            dispatch(Apply);
+        else
+            Apply();
+    }
+
+    private void CancelPaneLoad()
+    {
+        _paneLoad?.Cancel();
+        _paneLoad = null;
     }
 
     private void CancelDetailsLoad()

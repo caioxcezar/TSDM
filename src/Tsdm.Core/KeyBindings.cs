@@ -873,6 +873,10 @@ public static class DefaultKeyBindings
         Bind("ObjectExplorerDetailsSynchronize", "Alt+Down", KeyBindingScopes.ObjectExplorerDetails);
         Bind("Refresh", "F5", KeyBindingScopes.ObjectExplorerDetails);
         Bind("DefaultAction", "Enter", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("Copy", "Ctrl+C", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("CopyWithNames", "Ctrl+Shift+C", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("NextPane", "F6", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("PreviousPane", "Shift+F6", KeyBindingScopes.ObjectExplorerDetails);
 
         return entries;
     }

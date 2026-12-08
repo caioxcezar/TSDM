@@ -510,6 +510,84 @@ public class ObjectExplorerDetailsModelTests
         Assert.Empty(details.Items);
     }
 
+    [Fact]
+    public async Task OE008_7_WithSeveralRowsSelectedPropertyPaneShowsOnlyCount()
+    {
+        var (explorer, root) = Connect();
+        using var details = new ObjectExplorerDetailsModel(explorer);
+        await OpenTablesAsync(explorer, root);
+        var customer = details.Items.Single(item => item.Text == "dbo.Customer");
+        var orders = details.Items.Single(item => item.Text == "dbo.Orders");
+
+        details.SelectItems([customer, orders]);
+
+        var pane = details.PropertyPane;
+        Assert.Equal(ObjectExplorerDetailsPaneKind.Multiple, pane.Kind);
+        Assert.Equal(2, pane.Count);
+        Assert.Null(pane.Node);
+        Assert.Empty(pane.Properties);
+        Assert.Equal([customer, orders], details.SelectedItems);
+        Assert.Same(customer, details.SelectedItem);
+
+        // Re-sorting keeps the multi-row selection.
+        details.ToggleSort(ObjectExplorerDetailsColumns.Name);
+        Assert.Equal(2, details.SelectedItems.Count);
+        Assert.Equal(ObjectExplorerDetailsPaneKind.Multiple, details.PropertyPane.Kind);
+    }
+
+    [Fact]
+    public async Task OE008_7_5_PropertyPaneShowsSelectedRowPropertiesAndFolderSummary()
+    {
+        var (explorer, root) = Connect();
+        var connection = (CatalogConnection)root.Connection!;
+        using var details = new ObjectExplorerDetailsModel(explorer);
+        var tables = await OpenTablesAsync(explorer, root);
+
+        var summary = details.PropertyPane;
+        Assert.Equal(ObjectExplorerDetailsPaneKind.Summary, summary.Kind);
+        Assert.Same(tables, summary.Node);
+        Assert.Equal(details.Items.Count, summary.Count);
+
+        var customer = details.Items.Single(item => item.Text == "dbo.Customer");
+        details.SelectedItem = customer;
+        for (var i = 0; i < 200 && details.PropertyPane.Properties.Single(p => p.Id == "rowCount").Value.Length == 0; i++)
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+
+        var pane = details.PropertyPane;
+        Assert.Equal(ObjectExplorerDetailsPaneKind.Single, pane.Kind);
+        Assert.Same(customer, pane.Node);
+        // Every Tables column except Name, in check-list order, whether or not it is visible in the list.
+        Assert.Equal(details.AvailableColumns.Skip(1).Select(column => column.Id), pane.Properties.Select(p => p.Id));
+        Assert.Equal("ObjectExplorerDetailsColumnRowCount", pane.Properties.Single(p => p.Id == "rowCount").LabelKey);
+        Assert.Equal("500", pane.Properties.Single(p => p.Id == "rowCount").Value);
+        Assert.Equal("dbo", pane.Properties.Single(p => p.Id == "schema").Value);
+        Assert.Equal(new DateTime(2024, 3, 14).ToString("g", System.Globalization.CultureInfo.CurrentCulture),
+            pane.Properties.Single(p => p.Id == "createDate").Value);
+        Assert.Contains(connection.DetailRequests, request =>
+            request.SequenceEqual(details.AvailableColumns.Skip(1).Select(column => column.Id)));
+
+        // The full property load runs once per folder.
+        var requests = connection.DetailRequests.Count;
+        details.SelectedItem = details.Items.Single(item => item.Text == "dbo.Orders");
+        Assert.Equal(requests, connection.DetailRequests.Count);
+        Assert.Equal("20", details.PropertyPane.Properties.Single(p => p.Id == "rowCount").Value);
+
+        details.SelectItems([]);
+        Assert.Equal(ObjectExplorerDetailsPaneKind.Summary, details.PropertyPane.Kind);
+    }
+
+    [Fact]
+    public void OE008_11_PropertyCopyTextIsValueOrNameTabValueOnePerLine()
+    {
+        (string, string)[] properties = [("Owner", "sa"), ("Row Count", "500")];
+
+        Assert.Equal("sa", ObjectExplorerDetailsPane.FormatForCopy(properties[..1], withNames: false));
+        Assert.Equal("Owner\tsa", ObjectExplorerDetailsPane.FormatForCopy(properties[..1], withNames: true));
+        Assert.Equal("sa" + Environment.NewLine + "500", ObjectExplorerDetailsPane.FormatForCopy(properties, withNames: false));
+        Assert.Equal("Owner\tsa" + Environment.NewLine + "Row Count\t500",
+            ObjectExplorerDetailsPane.FormatForCopy(properties, withNames: true));
+    }
+
     private static (ObjectExplorerModel Explorer, ObjectExplorerNode Root) Connect()
     {
         var explorer = new ObjectExplorerModel();

@@ -27,6 +27,47 @@ public sealed record ObjectExplorerDetailsViewState(string[] Columns, string Sor
 /// list items by <paramref name="ObjectId"/> when it is set, otherwise by <paramref name="Name"/>.</summary>
 public sealed record ObjectExplorerDetailsRow(string Name, int? ObjectId, IReadOnlyDictionary<string, object?> Values);
 
+/// <summary>What the Object Explorer Details property pane shows (OE-008 §7.5).</summary>
+public enum ObjectExplorerDetailsPaneKind
+{
+    /// <summary>No folder is shown.</summary>
+    Empty,
+
+    /// <summary>No row is selected: the current folder and its item count.</summary>
+    Summary,
+
+    /// <summary>One row is selected: its properties.</summary>
+    Single,
+
+    /// <summary>Several rows are selected: only their count.</summary>
+    Multiple
+}
+
+/// <summary>One name/value line of the property pane. <paramref name="LabelKey"/> is the ResX key of the name.</summary>
+public sealed record ObjectExplorerDetailsProperty(string Id, string LabelKey, string Value);
+
+/// <summary>Property pane content (OE-008 §4, §7.5). <paramref name="Node"/> is the selected row for
+/// <see cref="ObjectExplorerDetailsPaneKind.Single"/> and the current folder for
+/// <see cref="ObjectExplorerDetailsPaneKind.Summary"/>; <paramref name="Count"/> is the folder's item count or
+/// the number of selected rows.</summary>
+public sealed record ObjectExplorerDetailsPane(
+    ObjectExplorerDetailsPaneKind Kind,
+    ObjectExplorerNode? Node,
+    int Count,
+    IReadOnlyList<ObjectExplorerDetailsProperty> Properties)
+{
+    public static ObjectExplorerDetailsPane Empty { get; } = new(ObjectExplorerDetailsPaneKind.Empty, null, 0, []);
+
+    /// <summary>Clipboard text for property pane copy commands (OE-008 §6, §8): the value, or the name and the
+    /// value separated by a tab; several properties go on separate lines.</summary>
+    public static string FormatForCopy(IEnumerable<(string Name, string Value)> properties, bool withNames)
+    {
+        ArgumentNullException.ThrowIfNull(properties);
+        return string.Join(Environment.NewLine,
+            properties.Select(property => withNames ? property.Name + "\t" + property.Value : property.Value));
+    }
+}
+
 /// <summary>Default and optional columns per folder type (OE-008 §5 Columns; C-OED-HEADER; OQ-016).</summary>
 public static class ObjectExplorerDetailsColumns
 {
@@ -115,6 +156,15 @@ public static class ObjectExplorerDetailsColumns
         double number => number.ToString("0.00", CultureInfo.CurrentCulture),
         IFormattable formattable => formattable.ToString(null, CultureInfo.CurrentCulture),
         _ => value.ToString() ?? string.Empty
+    };
+
+    /// <summary>Formats a value for the property pane: like <see cref="Format"/>, but dates include the time
+    /// (OE-008 §4 layout).</summary>
+    public static string FormatProperty(object? value) => value switch
+    {
+        DateTime date => date.ToString("g", CultureInfo.CurrentCulture),
+        DateTimeOffset date => date.ToString("g", CultureInfo.CurrentCulture),
+        _ => Format(value)
     };
 
     /// <summary>Orders two column values: missing values first, then by the natural order of the type.</summary>
