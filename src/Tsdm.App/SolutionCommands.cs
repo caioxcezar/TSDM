@@ -240,6 +240,28 @@ internal sealed class SolutionCommands : ISolutionExplorerHost
         return await dialog.ShowDialog<bool>(_owner);
     }
 
+    /// <summary>The remembered projects folder, or <c>~/Documents/TSDM/Projects</c> (P2-005 §7.8).</summary>
+    private string ProjectsLocation => SqlSolutionFiles.ResolveProjectsLocation(_settings?.Get(SettingsStore.ProjectsLocation));
+
+    /// <summary>Remembers the folder of a created, opened or saved solution or project (P2-005 §7.8).</summary>
+    private void RememberProjectsFolder(string filePath) =>
+        _settings?.Set(SettingsStore.ProjectsLocation, SqlSolutionFiles.ProjectsFolderFor(filePath));
+
+    /// <summary>The chooser start folder; the default folder is created so the chooser can open in it.</summary>
+    private async Task<IStorageFolder?> ProjectsStartFolderAsync()
+    {
+        var location = ProjectsLocation;
+        try
+        {
+            Directory.CreateDirectory(location);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+        return await _owner.StorageProvider.TryGetFolderFromPathAsync(location);
+    }
+
     private Task ShowErrorAsync(string titleKey, string message) =>
         new ErrorDialog(_language[titleKey], message, []).ShowDialog(_owner);
 
@@ -254,9 +276,7 @@ internal sealed class SolutionCommands : ISolutionExplorerHost
     {
         if (_owner.OwnedWindows.OfType<NewProjectDialog>().Any())
             return null;
-        var location = _settings?.Get(SettingsStore.ProjectsLocation) is { Length: > 0 } saved
-            ? saved
-            : SqlSolutionFiles.DefaultProjectsLocation();
+        var location = ProjectsLocation;
         var open = Workspace.Current;
         var dialog = new NewProjectDialog(_language, location, open);
         if (await dialog.ShowDialog<NewProjectRequest?>(_owner) is not { } request)
@@ -274,6 +294,7 @@ internal sealed class SolutionCommands : ISolutionExplorerHost
             return null;
         }
 
+        RememberProjectsFolder(solution.FilePath ?? solution.Projects[^1].FilePath);
         if (open == null)
             Workspace.Open(solution);
         else
@@ -290,6 +311,7 @@ internal sealed class SolutionCommands : ISolutionExplorerHost
             {
                 Title = _language["OpenSolutionTitle"],
                 AllowMultiple = false,
+                SuggestedStartLocation = await ProjectsStartFolderAsync(),
                 FileTypeFilter =
                 [
                     new FilePickerFileType(_language["SolutionFileFilter"])
@@ -319,6 +341,7 @@ internal sealed class SolutionCommands : ISolutionExplorerHost
         // One solution at a time (P2-005 §7.1).
         if (!await CloseAsync())
             return null;
+        RememberProjectsFolder(path);
         Workspace.Open(solution);
         _factory.ShowSolutionExplorer(_layout(), focus: false);
         return solution;
@@ -366,13 +389,12 @@ internal sealed class SolutionCommands : ISolutionExplorerHost
         {
             if (_owner.PickSaveFile is not { } pick)
                 return false;
-            var directory = solution.Projects.FirstOrDefault()?.DirectoryPath;
             var file = await pick(new FilePickerSaveOptions
             {
                 Title = _language["SaveSolutionTitle"],
                 SuggestedFileName = solution.Name + SqlSolutionFiles.SolutionExtension,
                 DefaultExtension = SqlSolutionFiles.SolutionExtension.TrimStart('.'),
-                SuggestedStartLocation = directory == null ? null : await _owner.StorageProvider.TryGetFolderFromPathAsync(directory),
+                SuggestedStartLocation = await ProjectsStartFolderAsync(),
                 FileTypeChoices =
                 [
                     new FilePickerFileType(_language["SolutionFileFilter"]) { Patterns = ["*" + SqlSolutionFiles.SolutionExtension] }
@@ -386,6 +408,7 @@ internal sealed class SolutionCommands : ISolutionExplorerHost
         try
         {
             SqlSolutionFiles.SaveSolution(solution, path);
+            RememberProjectsFolder(path);
             Workspace.NotifyChanged();
             return true;
         }

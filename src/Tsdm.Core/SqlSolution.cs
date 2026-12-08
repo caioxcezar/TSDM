@@ -115,6 +115,27 @@ public static class SqlSolutionFiles
         return Path.Combine(documents, "TSDM", "Projects");
     }
 
+    /// <summary>The folder remembered after creating, opening or saving <paramref name="filePath"/>
+    /// (P2-005 §7.8): the folder that holds the solution's or project's own folder
+    /// (<c>Location/Billing/Billing.tsdmsln</c> → <c>Location</c>), or the file's folder when the file
+    /// does not sit in a folder named after it.</summary>
+    public static string ProjectsFolderFor(string filePath)
+    {
+        var full = Path.GetFullPath(filePath);
+        var directory = Path.GetDirectoryName(full)!;
+        return string.Equals(Path.GetFileName(directory), Path.GetFileNameWithoutExtension(full), StringComparison.Ordinal) &&
+            Path.GetDirectoryName(directory) is { Length: > 0 } parent
+            ? parent
+            : directory;
+    }
+
+    /// <summary>Where New Project, Open Project/Solution and Save Solution start (P2-005 §7.8): the
+    /// remembered folder while it exists, otherwise <see cref="DefaultProjectsLocation"/>.</summary>
+    public static string ResolveProjectsLocation(string? remembered) =>
+        remembered is { Length: > 0 } && Path.IsPathFullyQualified(remembered) && Directory.Exists(remembered)
+            ? remembered
+            : DefaultProjectsLocation();
+
     /// <summary>First <c>&lt;prefix&gt;&lt;n&gt;</c> name whose project directory does not exist in
     /// <paramref name="location"/>.</summary>
     public static string NextProjectName(string location, string prefix)
