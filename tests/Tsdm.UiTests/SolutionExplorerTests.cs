@@ -133,6 +133,31 @@ public sealed class SolutionExplorerTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task SH001_Exit_RemembersOpenSolutionAndSqlFilesForTheNextStartup()
+    {
+        var solution = SqlSolutionFiles.CreateProject(new NewProjectRequest("BillingScripts", _root, "Billing", true));
+        var query = Path.Combine(solution.Projects[0].DirectoryPath, "monthly_close.sql");
+        await File.WriteAllTextAsync(query, "SELECT 1;");
+        var notes = Path.Combine(_root, "notes.txt");
+        await File.WriteAllTextAsync(notes, "notes");
+        var config = Directory.CreateDirectory(Path.Combine(_root, "config")).FullName;
+        var settings = new SettingsStore(new AppPaths(config, config, config, config), _ => { });
+
+        var window = new MainWindow(settings: settings);
+        window.Show();
+        try
+        {
+            await window.Solutions!.OpenAsync(solution.FilePath!);
+            await OpenFileAsync(window, query);
+            await OpenFileAsync(window, notes);
+        }
+        finally { window.Close(); }
+
+        Assert.Equal(solution.FilePath, settings.Get(SettingsStore.LastSessionSolution));
+        Assert.Equal([CanonicalFilePath.Resolve(query)], settings.Get(SettingsStore.LastSessionFiles));
+    }
+
+    [AvaloniaFact]
     public async Task P2005_06_CloseSolution_PromptsForModifiedItemsAndClosesThem()
     {
         var solution = SqlSolutionFiles.CreateProject(new NewProjectRequest("BillingScripts", _root, "Billing", true));
@@ -210,31 +235,6 @@ public sealed class SolutionExplorerTests : IDisposable
             Assert.Single(SqlSolutionFiles.Open(target).Projects);
         }
         finally { window.Close(); }
-    }
-
-    [AvaloniaFact]
-    public async Task SH001_Exit_RemembersOpenSolutionAndSqlFilesForTheNextStartup()
-    {
-        var solution = SqlSolutionFiles.CreateProject(new NewProjectRequest("BillingScripts", _root, "Billing", true));
-        var query = Path.Combine(solution.Projects[0].DirectoryPath, "monthly_close.sql");
-        await File.WriteAllTextAsync(query, "SELECT 1;");
-        var notes = Path.Combine(_root, "notes.txt");
-        await File.WriteAllTextAsync(notes, "notes");
-        var config = Directory.CreateDirectory(Path.Combine(_root, "config")).FullName;
-        var settings = new SettingsStore(new AppPaths(config, config, config, config), _ => { });
-
-        var window = new MainWindow(settings: settings);
-        window.Show();
-        try
-        {
-            await window.Solutions!.OpenAsync(solution.FilePath!);
-            await OpenFileAsync(window, query);
-            await OpenFileAsync(window, notes);
-        }
-        finally { window.Close(); }
-
-        Assert.Equal(solution.FilePath, settings.Get(SettingsStore.LastSessionSolution));
-        Assert.Equal([CanonicalFilePath.Resolve(query)], settings.Get(SettingsStore.LastSessionFiles));
     }
 
     [AvaloniaTheory]
