@@ -99,13 +99,12 @@ internal sealed partial class ObjectExplorerDetailsView
         list = new ListBox
         {
             Name = "ObjectExplorerDetailsPropertyList",
+            Classes = { "objectExplorerDetailsPropertyList" },
             SelectionMode = SelectionMode.Single,
             ItemsSource = _properties,
             ItemTemplate = new FuncDataTemplate<PropertyRow>((row, _) => CreatePropertyVisual(), supportsRecycling: true),
             // Properties flow down, then into the next column (OE-008 §4); Left/Right move between columns.
             ItemsPanel = new FuncTemplate<Panel?>(() => new WrapPanel { Orientation = Orientation.Vertical }),
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
             Margin = new Thickness(16, 2, 0, 0)
         };
         ScrollViewer.SetVerticalScrollBarVisibility(list, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
