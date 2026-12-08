@@ -79,6 +79,11 @@ public class ServerPropertiesIntegrationTests
             Assert.False(string.IsNullOrWhiteSpace(general.Version));
             Assert.False(string.IsNullOrWhiteSpace(general.Language));
             Assert.False(string.IsNullOrWhiteSpace(general.ServerCollation));
+
+            var configuration = await session.LoadConfigurationAsync(token);
+            Assert.NotEmpty(configuration.Options);
+            Assert.NotNull(configuration.Security?.AuthenticationMode);
+            Assert.NotEmpty(configuration.Advanced!.Languages);
         }
         finally
         {
@@ -134,5 +139,73 @@ public class ServerPropertiesIntegrationTests
             if (restore.BuildScript() is { } script)
                 await firstSession.ApplyAsync(script, CancellationToken.None);
         }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG003_11_LoadsSecurityAndAdvancedFactsAndAppliesSecurityOptions(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        var taskSession = await explorer.OpenServerPropertiesSessionAsync(token);
+        await using var session = taskSession.Connection;
+
+        var snapshot = await session.LoadConfigurationAsync(token);
+        var model = new ServerConfigurationModel();
+        model.Load(snapshot);
+        Assert.NotNull(snapshot.Security?.AuthenticationMode);
+        Assert.NotNull(snapshot.Security?.LoginAuditing);
+        Assert.Contains(snapshot.Advanced!.Languages, language => language.Id == 0);
+        Assert.All(ServerConfigurationNames.SecurityPage, name => Assert.NotNull(model.GetOption(name)));
+        var advanced = new ServerAdvancedGridModel(model).Build(key => key, running: false);
+        Assert.All(advanced.Where(entry => entry.Id is not "FilestreamShareName" and not "FullTextUpgradeOption"),
+            entry => Assert.NotEqual(PropertyEditorKind.ReadOnly, entry.Editor));
+
+        var chaining = model.GetValue(ServerConfigurationNames.CrossDbOwnershipChaining);
+        var cost = model.GetValue(ServerConfigurationNames.CostThresholdForParallelism);
+        model.SetValue(ServerConfigurationNames.CrossDbOwnershipChaining, chaining == 0 ? 1 : 0);
+        model.SetValue(ServerConfigurationNames.CostThresholdForParallelism, cost + 1);
+        try
+        {
+            await session.ApplyAsync(model.BuildScript(includeSecrets: true)!, token);
+            var reopened = new ServerConfigurationModel();
+            reopened.Load(await session.LoadConfigurationAsync(token));
+            Assert.Equal(chaining == 0 ? 1 : 0, reopened.GetValue(ServerConfigurationNames.CrossDbOwnershipChaining));
+            Assert.Equal(cost + 1, reopened.GetRunningValue(ServerConfigurationNames.CostThresholdForParallelism));
+        }
+        finally
+        {
+            var restore = new ServerConfigurationModel();
+            restore.Load(await session.LoadConfigurationAsync(CancellationToken.None));
+            restore.SetValue(ServerConfigurationNames.CrossDbOwnershipChaining, chaining);
+            restore.SetValue(ServerConfigurationNames.CostThresholdForParallelism, cost);
+            if (restore.BuildScript() is { } script)
+                await session.ApplyAsync(script, CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG003_7_5_LinuxEngineRejectsLoginAuditingWriteAndTheWriteCheckReportsIt(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        var taskSession = await explorer.OpenServerPropertiesSessionAsync(token);
+        await using var session = taskSession.Connection;
+
+        var model = new ServerConfigurationModel();
+        model.Load(await session.LoadConfigurationAsync(token));
+        var original = model.LoginAuditing!.Value;
+        model.LoginAuditing = original == ServerLoginAuditing.Both ? ServerLoginAuditing.FailedOnly : ServerLoginAuditing.Both;
+        Assert.True(model.RequiresRestart);
+        // The extended procedure fails on Linux-hosted engines; the dialog re-reads the value to explain it.
+        await Assert.ThrowsAnyAsync<Exception>(() => session.ApplyAsync(model.BuildScript(includeSecrets: true)!, token));
+        var reloaded = await session.LoadConfigurationAsync(token);
+        Assert.Equal(original, reloaded.Security!.LoginAuditing);
+        Assert.False(model.IsStartupSecurityKept(reloaded.Security));
     }
 }

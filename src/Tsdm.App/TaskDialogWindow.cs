@@ -56,6 +56,10 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
     /// Defaults to closing on completion; Delete Object returns false when any row failed (DLG-011 §7.4).</summary>
     public Func<bool>? ShouldCloseAfterApply { get; set; }
 
+    /// <summary>Optional notice shown after Apply succeeds and before OK closes the dialog (for example,
+    /// the Server Properties restart notice, DLG-003 §7.4).</summary>
+    public Func<Task>? AfterApplyAsync { get; set; }
+
     /// <summary>Optional confirmation after validation and before any changes are applied.</summary>
     public Func<Task<bool>>? ConfirmApplyAsync { get; set; }
 
@@ -331,6 +335,8 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
             });
             await _workflow.ApplyAsync(session, progress, token);
             token.ThrowIfCancellationRequested();
+            if (AfterApplyAsync is { } afterApply)
+                await afterApply();
             if (ShouldCloseAfterApply is null || ShouldCloseAfterApply())
                 Close();
             else

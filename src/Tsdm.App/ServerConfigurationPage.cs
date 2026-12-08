@@ -11,7 +11,8 @@ namespace Tsdm.App;
 
 /// <summary>
 /// Editable Server Properties page backed by <c>sys.configurations</c> (DLG-003 §4, §7): Memory,
-/// Connections or Database Settings, ending with the Configured values / Running values radios.
+/// Security, Connections, Database Settings or Advanced. All but Security end with the
+/// Configured values / Running values radios.
 /// </summary>
 internal sealed class ServerConfigurationPage : Grid
 {
@@ -39,6 +40,8 @@ internal sealed class ServerConfigurationPage : Grid
     private readonly ServerConfigurationModel _model;
     private readonly IReadOnlyList<string> _optionNames;
     private readonly bool _validatesLocations;
+    private readonly ScrollViewer _scroller;
+    private Func<string?>? _validate;
     private readonly StackPanel _body = new() { Spacing = 6 };
     private readonly List<Action> _sync = [];
     private readonly RadioButton _configured;
@@ -47,7 +50,7 @@ internal sealed class ServerConfigurationPage : Grid
     private bool _syncing;
 
     private ServerConfigurationPage(Localizer language, ServerConfigurationModel model, string name,
-        IReadOnlyList<string> optionNames, bool validatesLocations = false)
+        IReadOnlyList<string> optionNames, bool validatesLocations = false, bool showsValueMode = true)
     {
         _language = language;
         _model = model;
@@ -57,12 +60,12 @@ internal sealed class ServerConfigurationPage : Grid
         RowDefinitions = new RowDefinitions("*,Auto");
         RowSpacing = 8;
 
-        var scroller = new ScrollViewer
+        _scroller = new ScrollViewer
         {
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             Content = _body
         };
-        Children.Add(scroller);
+        Children.Add(_scroller);
 
         _configured = Radio("ServerConfigurationConfigured", "ServerPropertiesConfiguredValues");
         _configured.IsChecked = true;
@@ -73,7 +76,8 @@ internal sealed class ServerConfigurationPage : Grid
             Name = "ServerConfigurationValueMode",
             Orientation = Orientation.Horizontal,
             Spacing = 16,
-            Children = { _configured, _running }
+            Children = { _configured, _running },
+            IsVisible = showsValueMode
         };
         SetRow(radios, 1);
         Children.Add(radios);
@@ -159,12 +163,78 @@ internal sealed class ServerConfigurationPage : Grid
         return page;
     }
 
-    public string? Validate() => _model.Validate(_optionNames, key => _language[key], _validatesLocations);
+    public static ServerConfigurationPage CreateSecurity(Localizer language, ServerConfigurationModel model)
+    {
+        // DLG-003 §4 Security: no Configured / Running values radios (D-SRVPROPS).
+        var page = new ServerConfigurationPage(language, model, "ServerPropertiesSecurityPage",
+            ServerConfigurationNames.SecurityPage, showsValueMode: false);
+        page._validate = () => model.ValidateSecurity(key => language[key]) ??
+            model.Validate(ServerConfigurationNames.SecurityPage, key => language[key]);
+
+        var authentication = page.Group("ServerPropertiesAuthenticationGroup");
+        page.AddChoice(authentication, "ServerAuthenticationMode", "ServerPropertiesAuthenticationGroup",
+            [
+                ("ServerAuthenticationWindows", "ServerPropertiesAuthenticationWindows", ServerAuthenticationMode.Windows),
+                ("ServerAuthenticationMixed", "ServerPropertiesAuthenticationMixed", ServerAuthenticationMode.Mixed)
+            ],
+            () => model.AuthenticationMode, value => model.AuthenticationMode = value);
+
+        var auditing = page.Group("ServerPropertiesLoginAuditingGroup");
+        page.AddChoice(auditing, "ServerLoginAuditing", "ServerPropertiesLoginAuditingGroup",
+            [
+                ("ServerLoginAuditingNone", "ServerPropertiesLoginAuditingNone", ServerLoginAuditing.None),
+                ("ServerLoginAuditingFailed", "ServerPropertiesLoginAuditingFailed", ServerLoginAuditing.FailedOnly),
+                ("ServerLoginAuditingSuccessful", "ServerPropertiesLoginAuditingSuccessful", ServerLoginAuditing.SuccessfulOnly),
+                ("ServerLoginAuditingBoth", "ServerPropertiesLoginAuditingBoth", ServerLoginAuditing.Both)
+            ],
+            () => model.LoginAuditing, value => model.LoginAuditing = value);
+
+        var proxy = page.Group("ServerPropertiesProxyGroup");
+        page.AddProxy(proxy);
+
+        var options = page.Group("ServerPropertiesSecurityOptionsGroup");
+        page.AddCheck(options, "ServerCommonCriteria", "ServerPropertiesCommonCriteria", ServerConfigurationNames.CommonCriteriaCompliance);
+        page.AddCheck(options, "ServerC2Audit", "ServerPropertiesC2Audit", ServerConfigurationNames.C2AuditMode);
+        page.AddCheck(options, "ServerCrossDbOwnershipChaining", "ServerPropertiesCrossDbOwnershipChaining",
+            ServerConfigurationNames.CrossDbOwnershipChaining);
+        return page;
+    }
+
+    public static ServerConfigurationPage CreateAdvanced(Localizer language, ServerConfigurationModel model, SettingsStore? settings = null)
+    {
+        var page = new ServerConfigurationPage(language, model, "ServerPropertiesAdvancedPage", ServerConfigurationNames.AdvancedPage);
+        var advanced = new ServerAdvancedGridModel(model);
+        var grid = new PropertyGrid(language, settings, settingsScope: "serverPropertiesAdvanced")
+        {
+            Name = "ServerPropertiesAdvancedGrid",
+            CommitTextOnLostFocus = true
+        };
+        grid.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ServerPropertiesPageAdvanced"));
+        page.Children.Remove(page._scroller);
+        page.Children.Insert(0, grid);
+        page._validate = () => advanced.Validate(key => language[key]);
+        page._firstEditor = grid;
+        page._sync.Add(() =>
+        {
+            page.AdvancedEntries = advanced.Build(key => language[key], page.ShowsRunningValues);
+            grid.SetProperties(page.AdvancedEntries);
+        });
+        return page;
+    }
+
+    /// <summary>Rows currently shown on the Advanced page; empty for other pages.</summary>
+    public IReadOnlyList<PropertyGridEntry> AdvancedEntries { get; private set; } = [];
+
+    public string? Validate() =>
+        _validate?.Invoke() ?? _model.Validate(_optionNames, key => _language[key], _validatesLocations);
 
     public void FocusInvalidControl()
     {
         ShowsRunningValues = false;
-        _firstEditor?.Focus();
+        if (_firstEditor is PropertyGrid grid)
+            grid.FocusRows();
+        else
+            _firstEditor?.Focus();
     }
 
     /// <summary>Shows configured (pending) or running values; running values are read-only (DLG-003 §7.2).</summary>
@@ -370,6 +440,82 @@ internal sealed class ServerConfigurationPage : Grid
             if (await picker.PickAsync(owner, cancellationToken) is { } path)
                 box.Text = path;
         });
+    }
+
+    private void AddChoice<T>(Panel parent, string name, string groupKey,
+        IReadOnlyList<(string Name, string LabelKey, T Value)> choices, Func<T?> get, Action<T> set) where T : struct, Enum
+    {
+        var panel = new StackPanel { Name = name, Spacing = 4 };
+        panel.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, groupKey));
+        parent.Children.Add(panel);
+        foreach (var (controlName, labelKey, value) in choices)
+        {
+            var radio = new RadioButton { Name = controlName, GroupName = Name + name };
+            radio.Bind(ContentControl.ContentProperty, LocExtension.Bind(_language, labelKey));
+            panel.Children.Add(radio);
+            radio.IsCheckedChanged += (_, _) =>
+            {
+                if (!_syncing && radio.IsChecked == true)
+                    set(value);
+            };
+            _sync.Add(() => radio.IsChecked = get() is { } current && EqualityComparer<T>.Default.Equals(current, value));
+            Register(radio, () => get() is not null);
+        }
+    }
+
+    private void AddProxy(Panel parent)
+    {
+        var enable = new CheckBox { Name = "ServerProxyEnabled" };
+        enable.Bind(ContentControl.ContentProperty, LocExtension.Bind(_language, "ServerPropertiesProxyEnable"));
+        parent.Children.Add(enable);
+
+        var account = new TextBox { Name = "ServerProxyAccount", MinWidth = 140 };
+        account.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "ServerPropertiesProxyAccount"));
+        var password = new TextBox { Name = "ServerProxyPassword", PasswordChar = '\u25CF', MinWidth = 120 };
+        password.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "ServerPropertiesProxyPassword"));
+        var accountLabel = Label("ServerPropertiesProxyAccount");
+        var passwordLabel = Label("ServerPropertiesProxyPassword");
+        var row = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,*"),
+            ColumnSpacing = 8,
+            Margin = new Thickness(20, 0, 0, 0)
+        };
+        row.Children.Add(accountLabel);
+        SetColumn(account, 1);
+        row.Children.Add(account);
+        SetColumn(passwordLabel, 2);
+        row.Children.Add(passwordLabel);
+        SetColumn(password, 3);
+        row.Children.Add(password);
+        parent.Children.Add(row);
+
+        enable.IsCheckedChanged += (_, _) =>
+        {
+            if (_syncing)
+                return;
+            _model.ProxyEnabled = enable.IsChecked == true;
+            Refresh();
+        };
+        account.TextChanged += (_, _) =>
+        {
+            if (!_syncing)
+                _model.ProxyAccount = account.Text ?? string.Empty;
+        };
+        password.TextChanged += (_, _) =>
+        {
+            if (!_syncing)
+                _model.ProxyPassword = password.Text ?? string.Empty;
+        };
+        _sync.Add(() =>
+        {
+            enable.IsChecked = _model.ProxyEnabled;
+            account.Text = _model.ProxyAccount;
+            password.Text = _model.ProxyPassword;
+        });
+        Register(enable);
+        Register(account, () => _model.ProxyEnabled);
+        Register(password, () => _model.ProxyEnabled);
     }
 
     private static long ToInt64(decimal value) =>
