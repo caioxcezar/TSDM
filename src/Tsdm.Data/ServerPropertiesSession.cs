@@ -56,6 +56,30 @@ public sealed class SqlServerPropertiesSession(SqlConnection connection) : IServ
         SELECT @sqlPath;
         """;
 
+    internal const string ConfigurationSql = """
+        SELECT name, CONVERT(bigint, value), CONVERT(bigint, value_in_use), CONVERT(bigint, minimum),
+               CONVERT(bigint, maximum), CONVERT(bit, is_dynamic), CONVERT(bit, is_advanced)
+        FROM sys.configurations;
+
+        DECLARE @data nvarchar(512) = NULL, @log nvarchar(512) = NULL, @backup nvarchar(512) = NULL;
+        IF IS_SRVROLEMEMBER('sysadmin') = 1
+        BEGIN
+            BEGIN TRY
+                EXEC master.dbo.xp_instance_regread N'HKEY_LOCAL_MACHINE',
+                    N'Software\Microsoft\MSSQLServer\MSSQLServer', N'DefaultData', @data OUTPUT;
+                EXEC master.dbo.xp_instance_regread N'HKEY_LOCAL_MACHINE',
+                    N'Software\Microsoft\MSSQLServer\MSSQLServer', N'DefaultLog', @log OUTPUT;
+                EXEC master.dbo.xp_instance_regread N'HKEY_LOCAL_MACHINE',
+                    N'Software\Microsoft\MSSQLServer\MSSQLServer', N'BackupDirectory', @backup OUTPUT;
+            END TRY
+            BEGIN CATCH
+            END CATCH
+        END
+        SELECT COALESCE(NULLIF(@data, N''), CONVERT(nvarchar(512), SERVERPROPERTY('InstanceDefaultDataPath'))),
+               COALESCE(NULLIF(@log, N''), CONVERT(nvarchar(512), SERVERPROPERTY('InstanceDefaultLogPath'))),
+               COALESCE(NULLIF(@backup, N''), CONVERT(nvarchar(512), SERVERPROPERTY('InstanceDefaultBackupPath')));
+        """;
+
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
 
     public static async Task<bool> CanAlterServerAsync(SqlConnection connection, CancellationToken cancellationToken = default)
@@ -144,6 +168,50 @@ public sealed class SqlServerPropertiesSession(SqlConnection connection) : IServ
             IsClustered: isClustered,
             IsHadrEnabled: isHadrEnabled);
     }
+
+    public async Task<ServerConfigurationSnapshot> LoadConfigurationAsync(CancellationToken cancellationToken = default)
+    {
+        await using var command = _connection.CreateCommand();
+        command.CommandText = ConfigurationSql;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+        var options = new List<ServerConfigurationOption>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            options.Add(new ServerConfigurationOption(
+                Name: ReadString(reader, 0),
+                Value: ReadNullableInt64(reader, 1) ?? 0,
+                ValueInUse: ReadNullableInt64(reader, 2) ?? 0,
+                Minimum: ReadNullableInt64(reader, 3) ?? 0,
+                Maximum: ReadNullableInt64(reader, 4) ?? 0,
+                IsDynamic: !reader.IsDBNull(5) && reader.GetBoolean(5),
+                IsAdvanced: !reader.IsDBNull(6) && reader.GetBoolean(6)));
+        }
+
+        var locations = new ServerDefaultLocations(null, null, null);
+        if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false) &&
+            await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            locations = new ServerDefaultLocations(
+                ReadNullableString(reader, 0),
+                ReadNullableString(reader, 1),
+                ReadNullableString(reader, 2));
+        }
+
+        return new ServerConfigurationSnapshot(options, locations);
+    }
+
+    public async Task ApplyAsync(string batch, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(batch))
+            return;
+        await using var command = _connection.CreateCommand();
+        command.CommandText = batch;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default) =>
+        SqlServerDirectory.ListAsync(_connection, path, cancellationToken);
 
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
 
