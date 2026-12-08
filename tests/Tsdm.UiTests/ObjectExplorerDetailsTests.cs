@@ -88,6 +88,124 @@ public class ObjectExplorerDetailsTests
     }
 
     [AvaloniaFact]
+    public async Task OE008_3_ClickingNameHeaderTogglesSortAndChoiceSurvivesRestart()
+    {
+        using var temp = new TempSettings();
+        var window = new MainWindow(settings: temp.Open());
+        window.Show();
+        try
+        {
+            var root = Connect(window);
+            window.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            await OpenTablesAsync(window, root);
+            Assert.Equal(["dbo.Customer", "dbo.Orders"], ObjectTexts(view));
+            Assert.EndsWith("\u25B2", HeaderText(view, "name"), StringComparison.Ordinal);
+
+            Click(window, HeaderButton(view, "name"));
+            Assert.Equal(["dbo.Orders", "dbo.Customer"], ObjectTexts(view));
+            Assert.EndsWith("\u25BC", HeaderText(view, "name"), StringComparison.Ordinal);
+            Assert.Equal("Name, sorted descending", Avalonia.Automation.AutomationProperties.GetName(HeaderButton(view, "name")));
+
+            Click(window, HeaderButton(view, "name"));
+            Assert.Equal(["dbo.Customer", "dbo.Orders"], ObjectTexts(view));
+            Click(window, HeaderButton(view, "name"));
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        var restarted = new MainWindow(settings: temp.Open());
+        restarted.Show();
+        try
+        {
+            var root = Connect(restarted);
+            restarted.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(restarted);
+            var view = Assert.Single(restarted.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            await OpenTablesAsync(restarted, root);
+            Assert.Equal(["dbo.Orders", "dbo.Customer"], ObjectTexts(view));
+            Assert.EndsWith("\u25BC", HeaderText(view, "name"), StringComparison.Ordinal);
+        }
+        finally
+        {
+            restarted.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE008_4_RightClickingHeaderAddsRowCountToTablesAndChoiceSurvivesRestart()
+    {
+        using var temp = new TempSettings();
+        var window = new MainWindow(settings: temp.Open());
+        window.Show();
+        try
+        {
+            var root = Connect(window);
+            window.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            await OpenTablesAsync(window, root);
+            Assert.Equal(["name", "schema", "createDate"], HeaderIds(view));
+
+            var menu = HeaderButton(view, "schema").ContextMenu!;
+            menu.Open(HeaderButton(view, "schema"));
+            Update(window);
+            var labels = menu.Items.OfType<MenuItem>().Select(item => item.Header as string).ToArray();
+            Assert.Equal("Sort Ascending", labels[0]);
+            Assert.Equal("Sort Descending", labels[1]);
+            Assert.Equal("Reset View", labels[^1]);
+            var nameToggle = menu.Items.OfType<MenuItem>().Single(item => item.Name == "ObjectExplorerDetailsColumnToggle_name");
+            Assert.True(nameToggle.IsChecked);
+            Assert.False(nameToggle.IsEnabled);
+            var rowCount = menu.Items.OfType<MenuItem>().Single(item => item.Name == "ObjectExplorerDetailsColumnToggle_rowCount");
+            Assert.Equal("Row Count", rowCount.Header);
+            Assert.False(rowCount.IsChecked);
+
+            rowCount.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            menu.Close();
+            Update(window);
+
+            Assert.Equal(["name", "schema", "createDate", "rowCount"], HeaderIds(view));
+            Assert.Contains("500", RowCellTexts(view));
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                Click(window, HeaderButton(view, "rowCount"));
+                Click(window, HeaderButton(view, "rowCount"));
+                Capture(window, captureDir, "O-41");
+                Click(window, HeaderButton(view, "name"));
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        var restarted = new MainWindow(settings: temp.Open());
+        restarted.Show();
+        try
+        {
+            var root = Connect(restarted);
+            restarted.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(restarted);
+            var view = Assert.Single(restarted.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            await OpenTablesAsync(restarted, root);
+            Update(restarted);
+            Assert.Equal(["name", "schema", "createDate", "rowCount"], HeaderIds(view));
+            Assert.Equal("Row Count", HeaderText(view, "rowCount"));
+            Assert.Contains("20", RowCellTexts(view));
+        }
+        finally
+        {
+            restarted.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task OE008_8_SynchronizeSelectsRowObjectInObjectExplorerTree()
     {
         var window = new MainWindow();
@@ -345,6 +463,37 @@ public class ObjectExplorerDetailsTests
     private static ObjectExplorerNode Child(ObjectExplorerNode parent, string text) =>
         parent.Children.Single(child => child.Text == text);
 
+    private static Button HeaderButton(ObjectExplorerDetailsView view, string columnId) =>
+        view.Header.Children.OfType<Button>().Single(button => button.Name == "ObjectExplorerDetailsHeader_" + columnId);
+
+    private static string HeaderText(ObjectExplorerDetailsView view, string columnId) =>
+        ((TextBlock)HeaderButton(view, columnId).Content!).Text!;
+
+    private static string[] HeaderIds(ObjectExplorerDetailsView view) =>
+        view.Header.Children.OfType<Button>().Select(button => (string)button.Tag!).ToArray();
+
+    private static string[] ObjectTexts(ObjectExplorerDetailsView view) =>
+        view.List.Items.OfType<ObjectExplorerNode>().Where(node => node.Kind != ObjectExplorerNodeKind.Folder)
+            .Select(node => node.Text).ToArray();
+
+    private static string[] RowCellTexts(ObjectExplorerDetailsView view) =>
+        view.List.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? string.Empty).ToArray();
+
+    private sealed class TempSettings : IDisposable
+    {
+        private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("tsdm-oed-ui-");
+
+        public SettingsStore Open()
+        {
+            var paths = new AppPaths(_directory.FullName, _directory.FullName, _directory.FullName, _directory.FullName);
+            var store = new SettingsStore(paths, _ => { });
+            store.Reload();
+            return store;
+        }
+
+        public void Dispose() => _directory.Delete(recursive: true);
+    }
+
     private static string[] ListTexts(ObjectExplorerDetailsView view) =>
         view.List.Items.OfType<ObjectExplorerNode>().Select(node => node.Text).ToArray();
 
@@ -454,6 +603,27 @@ public class ObjectExplorerDetailsTests
                 onChild(child);
 
             return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<ObjectExplorerDetailsRow>> LoadDetailsAsync(
+            ObjectExplorerNode folder,
+            IReadOnlyCollection<string> columnIds,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<ObjectExplorerDetailsRow> rows = folder.FolderKind == ObjectExplorerFolderKind.Tables
+                ?
+                [
+                    new("Customer", 100, new Dictionary<string, object?>
+                    {
+                        ["createDate"] = new DateTime(2024, 3, 14), ["rowCount"] = 500L
+                    }),
+                    new("Orders", 101, new Dictionary<string, object?>
+                    {
+                        ["createDate"] = new DateTime(2025, 1, 2), ["rowCount"] = 20L
+                    })
+                ]
+                : [];
+            return Task.FromResult(rows);
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
