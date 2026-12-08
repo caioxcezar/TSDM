@@ -173,6 +173,41 @@ public sealed class SqlDatabasePropertiesSession(SqlConnection connection, strin
         EXEC (@sql);
         """;
 
+    internal const string DatabaseAccessAndCollationSql = """
+        SELECT state_desc,
+               HAS_DBACCESS(name),
+               collation_name
+        FROM sys.databases
+        WHERE name = @dbName;
+        """;
+
+    internal const string FilegroupsDatabaseSql = """
+        DECLARE @sql nvarchar(max) =
+            N'USE ' + QUOTENAME(@dbName) + N';
+              SELECT fg.data_space_id,
+                     fg.name,
+                     fg.type,
+                     COUNT(f.file_id) AS file_count,
+                     fg.is_read_only,
+                     fg.is_default,
+                     fg.is_autogrow_all_files
+              FROM sys.filegroups AS fg
+              LEFT JOIN sys.database_files AS f ON f.data_space_id = fg.data_space_id
+              GROUP BY fg.data_space_id, fg.name, fg.type, fg.is_read_only, fg.is_default, fg.is_autogrow_all_files
+              ORDER BY fg.data_space_id;';
+        EXEC (@sql);
+        """;
+
+    internal const string ExtendedPropertiesDatabaseSql = """
+        DECLARE @sql nvarchar(max) =
+            N'USE ' + QUOTENAME(@dbName) + N';
+              SELECT name, CONVERT(nvarchar(max), value)
+              FROM sys.extended_properties
+              WHERE class = 0
+              ORDER BY name;';
+        EXEC (@sql);
+        """;
+
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
     private readonly string _databaseName = !string.IsNullOrWhiteSpace(databaseName)
         ? databaseName
@@ -423,6 +458,100 @@ public sealed class SqlDatabasePropertiesSession(SqlConnection connection, strin
             DefaultNewLogAutogrowth: defaultLogAutogrowth,
             IsOwnerReadOnly: DatabasePropertiesModel.IsSystemDatabaseWithLockedOwner(_databaseName));
     }
+
+    public async Task<DatabaseFilegroupsSnapshot> LoadFilegroupsAsync(CancellationToken cancellationToken = default)
+    {
+        var (isOffline, _) = await ReadDatabaseAccessAndCollationAsync(cancellationToken).ConfigureAwait(false);
+        var filegroups = new List<DatabaseFilegroupSnapshot>();
+
+        if (!isOffline)
+        {
+            await using var command = _connection.CreateCommand();
+            command.CommandText = FilegroupsDatabaseSql;
+            command.Parameters.Add(new SqlParameter("@dbName", SqlDbType.NVarChar, 128) { Value = _databaseName });
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var dataSpaceId = ReadInt32(reader, 0);
+                var name = ReadString(reader, 1);
+                var type = ReadString(reader, 2);
+                var fileCount = ReadInt32(reader, 3);
+                var isReadOnly = ReadBoolean(reader, 4);
+                var isDefault = ReadBoolean(reader, 5);
+                var autogrowAllFiles = ReadBoolean(reader, 6);
+                var kind = ParseFilegroupKind(type);
+                var isPrimary = kind == DatabaseFilegroupKind.Rows &&
+                    (dataSpaceId == 1 || string.Equals(name, "PRIMARY", StringComparison.OrdinalIgnoreCase));
+
+                filegroups.Add(new DatabaseFilegroupSnapshot(
+                    DataSpaceId: dataSpaceId,
+                    Name: name,
+                    Kind: kind,
+                    FileCount: fileCount,
+                    IsReadOnly: isReadOnly,
+                    IsDefault: isDefault,
+                    AutogrowAllFiles: autogrowAllFiles,
+                    IsPrimary: isPrimary));
+            }
+        }
+
+        return new DatabaseFilegroupsSnapshot(_databaseName, filegroups);
+    }
+
+    public async Task<DatabaseExtendedPropertiesSnapshot> LoadExtendedPropertiesAsync(CancellationToken cancellationToken = default)
+    {
+        var (isOffline, collation) = await ReadDatabaseAccessAndCollationAsync(cancellationToken).ConfigureAwait(false);
+        var properties = new List<DatabaseExtendedPropertySnapshot>();
+
+        if (!isOffline)
+        {
+            await using var command = _connection.CreateCommand();
+            command.CommandText = ExtendedPropertiesDatabaseSql;
+            command.Parameters.Add(new SqlParameter("@dbName", SqlDbType.NVarChar, 128) { Value = _databaseName });
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var name = ReadString(reader, 0);
+                var value = ReadString(reader, 1);
+                if (!string.IsNullOrEmpty(name))
+                    properties.Add(new DatabaseExtendedPropertySnapshot(name, value));
+            }
+        }
+
+        return new DatabaseExtendedPropertiesSnapshot(_databaseName, collation, properties);
+    }
+
+    private async Task<(bool IsOffline, string Collation)> ReadDatabaseAccessAndCollationAsync(CancellationToken cancellationToken)
+    {
+        string stateDesc = "ONLINE";
+        bool hasDbAccess = true;
+        string collation = string.Empty;
+
+        await using var command = _connection.CreateCommand();
+        command.CommandText = DatabaseAccessAndCollationSql;
+        command.Parameters.Add(new SqlParameter("@dbName", SqlDbType.NVarChar, 128) { Value = _databaseName });
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+        if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            stateDesc = ReadString(reader, 0);
+            hasDbAccess = ReadInt32(reader, 1) == 1;
+            collation = ReadString(reader, 2);
+        }
+
+        var isOffline = !string.Equals(stateDesc, "ONLINE", StringComparison.OrdinalIgnoreCase) || !hasDbAccess;
+        return (isOffline, collation);
+    }
+
+    internal static DatabaseFilegroupKind ParseFilegroupKind(string? typeCode) =>
+        (typeCode ?? string.Empty).Trim().ToUpperInvariant() switch
+        {
+            "FD" => DatabaseFilegroupKind.Filestream,
+            "FX" => DatabaseFilegroupKind.MemoryOptimized,
+            _ => DatabaseFilegroupKind.Rows
+        };
 
     public async Task<DatabaseOptionsSnapshot> LoadOptionsAsync(CancellationToken cancellationToken = default)
     {
