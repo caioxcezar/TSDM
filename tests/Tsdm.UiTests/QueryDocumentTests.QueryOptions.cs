@@ -1032,7 +1032,7 @@ public partial class QueryDocumentTests
 
             SelectQueryOptionsNode(dialog, "QueryOptionsResultsTextNode");
             Update(window);
-            Find<ComboBox>(dialog, "TextOutputFormat").SelectedIndex = 1; // Comma delimited (stored for R-12)
+            Find<ComboBox>(dialog, "TextOutputFormat").SelectedIndex = 1; // Comma delimited
             Find<CheckBox>(dialog, "TextIncludeQuery").IsChecked = true;
             Find<CheckBox>(dialog, "TextScrollAsReceived").IsChecked = false;
             Find<CheckBox>(dialog, "TextSeparateMessagesTab").IsChecked = true;
