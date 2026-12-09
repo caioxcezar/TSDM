@@ -109,12 +109,21 @@ syntax error above the caret †, and for encrypted or not-yet-cached objects.
    elsewhere → keywords valid at that point. TSDM adds these contexts from the T-SQL grammar of
    the statements in *Syntax and reference errors* 5 †:
    - after `USE` → databases only;
+   - inside a parenthesized table source (`FROM (`, `JOIN (`, `APPLY (`, `FROM t, (`, nested `((`)
+     → `SELECT` and `VALUES` alongside tables, views, table-valued functions, schemas and
+     databases; after a closed parenthesized table source (`FROM (SELECT …) `, grouped join `) `) →
+     follow-up keywords (`AS`, `WHERE`, `JOIN`, …);
    - after `INSERT` (without `INTO`), `REFERENCES` and `DROP TABLE IF EXISTS` → tables and views;
      after `ALTER`/`DROP PROCEDURE` → user procedures; after `ALTER`/`DROP VIEW` → views;
      after `EXEC @rc =` → procedures;
    - in expressions of `SELECT`, `WHERE`, `ON`, `GROUP BY`, `HAVING`, `ORDER BY`, and of
-     `UPDATE`/`DELETE` → also the `UPDATE`/`DELETE` target's columns; inside a join's `ON`, only
-     the sources to its left;
+     `UPDATE`/`DELETE` (including inside grouping parentheses and function arguments) → columns of
+     the enclosing query's sources and the `UPDATE`/`DELETE` target's columns, plus the visible
+     table aliases and source qualifiers (including derived tables, CTEs and unaliased tables)
+     ranked after columns and variables and ahead of functions, schemas and keywords (exact alias
+     matches rank first so typing `.` keeps the alias); inside a join's `ON`, only sources to its
+     left in the same comma-separated join group; `APPLY` bodies and correlated subqueries also see
+     outer visible aliases, while derived tables do not see sibling outer aliases;
    - in a column list → that table's columns only: `INSERT [INTO] t (`, `REFERENCES t (`,
      `CREATE INDEX … ON t (`, `INCLUDE (`, and `PRIMARY KEY`/`UNIQUE`/`FOREIGN KEY`/`INDEX ix`
      lists of the table being created (columns defined in the script) or altered;
