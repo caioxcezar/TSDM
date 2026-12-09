@@ -59,6 +59,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private Exception? _reportError;
     private string? _reportDisplayPath;
     private bool _afterResultSet;
+    private bool _resultSetHasText;
     private bool _batchHasOutput;
     private bool _showCompletionTime;
     private bool _suppressProviderHeaders;
@@ -636,6 +637,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _pane.QuoteCsvOnSave = _runGridOptions.QuoteCsvStrings;
         _pane.ScrollTextAsReceived = _runTextOptions.ScrollAsReceived;
         _afterResultSet = false;
+        _resultSetHasText = false;
         _rowsSinceRefresh = 0;
         _textTrailingBreaks = 3;
         _grid = null;
@@ -1602,7 +1604,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             case BatchEvent.Row row:
                 _returnedRows++;
                 if (_formatter != null)
+                {
                     WriteText(_formatter.Row(row.Cells));
+                    _resultSetHasText = true;
+                }
                 break;
             case BatchEvent.SetEnd:
                 if (_runDestination == ResultDestination.Grid)
@@ -1610,7 +1615,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                     if (_grid != null)
                         RefreshGrids();
                 }
-                else if (_formatter != null)
+                else if (_formatter != null && _resultSetHasText)
                 {
                     WriteText("\n");
                 }
@@ -1756,6 +1761,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             }
             _resultSets++;
             _afterResultSet = false;
+            _resultSetHasText = false;
             _formatter = new TextResultFormatter(
                 [.. columns.Select(column => new TextResultColumn(
                     column.Name,
@@ -1763,8 +1769,12 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                     column.ColumnSize,
                     column.NumericPrecision,
                     column.NumericScale))],
-                Math.Max(1, _runTextOptions.MaxCharsPerColumn));
-            WriteText(_formatter.Header);
+                _runTextOptions with { MaxCharsPerColumn = Math.Max(1, _runTextOptions.MaxCharsPerColumn) });
+            if (_formatter.Header.Length > 0)
+            {
+                WriteText(_formatter.Header);
+                _resultSetHasText = true;
+            }
             return;
         }
         if (_runGridOptions.DiscardResultsAfterExecution)

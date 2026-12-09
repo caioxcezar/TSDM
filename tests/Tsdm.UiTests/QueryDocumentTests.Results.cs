@@ -1698,4 +1698,316 @@ public partial class QueryDocumentTests
             directory.Delete(recursive: true);
         }
     }
+
+    [AvaloniaFact]
+    public async Task RS003_6_TurningOffIncludeColumnHeadersRemovesHeaderAndUnderlineInActiveEditorOnly()
+    {
+        var emptyMode = false;
+        var firstSession = new FakeQuerySession
+        {
+            Spid = 71,
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0,
+                [
+                    new ResultColumn("CustomerId", "int", false, ColumnSize: 4),
+                    new ResultColumn("Name", "varchar", true, ColumnSize: 8)
+                ]));
+                if (!emptyMode)
+                {
+                    receive(new BatchEvent.Row(0, ["1", "Alice"]));
+                    receive(new BatchEvent.Row(0, ["2", null]));
+                    receive(new BatchEvent.SetEnd(0));
+                    receive(new BatchEvent.RowCount(0, 2));
+                }
+                else
+                {
+                    receive(new BatchEvent.SetEnd(0));
+                    receive(new BatchEvent.RowCount(0, 0));
+                }
+                return Task.CompletedTask;
+            }
+        };
+        var secondSession = new FakeQuerySession
+        {
+            Spid = 72,
+            OnExecute = firstSession.OnExecute
+        };
+        firstSession.Sibling = secondSession;
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(firstSession) };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var editor1 = OpenQuery(window, dock);
+            var editor2 = OpenQuery(window, dock);
+
+            Assert.IsType<QueryDocumentView>(editor1.Content).Editor.Text = "SELECT CustomerId, Name FROM Customers;";
+            Assert.IsType<QueryDocumentView>(editor2.Content).Editor.Text = "SELECT CustomerId, Name FROM Customers;";
+            State(editor1).Destination = ResultDestination.Text;
+            State(editor2).Destination = ResultDestination.Text;
+
+            dock.ActiveDockable = editor1;
+            Update(window);
+
+            // Turn off "Include column headers in the result set" via Query Options for editor1 only.
+            window.Commands["QueryOptions"].Execute(null);
+            await WaitUntilAsync(window, () => window.OwnedWindows.Any(child => child is QueryOptionsDialog));
+            var dialog = Assert.IsType<QueryOptionsDialog>(Assert.Single(window.OwnedWindows, child => child is QueryOptionsDialog));
+            SelectQueryOptionsNode(dialog, "QueryOptionsResultsTextNode");
+            Update(window);
+            Find<CheckBox>(dialog, "TextIncludeHeaders").IsChecked = false;
+            Click(Find<Button>(dialog, "OkButton"));
+            await WaitUntilAsync(window, () => window.OwnedWindows.Count == 0);
+
+            await State(editor1).ExecuteAsync();
+            Update(window);
+            var editor1Text = Pane(editor1).TextView.Text;
+            Assert.StartsWith("""
+                1           Alice
+                2           NULL
+
+                (2 rows affected)
+                """.ReplaceLineEndings("\n"), editor1Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("CustomerId", editor1Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("-----------", editor1Text, StringComparison.Ordinal);
+
+            // Empty result set with headers off produces no leading blank line before the row count.
+            emptyMode = true;
+            await State(editor1).ExecuteAsync();
+            Update(window);
+            Assert.StartsWith("(0 rows affected)\n", Pane(editor1).TextView.Text, StringComparison.Ordinal);
+
+            // editor2 keeps default headers and dashed underline.
+            emptyMode = false;
+            dock.ActiveDockable = editor2;
+            Update(window);
+            await State(editor2).ExecuteAsync();
+            Update(window);
+            Assert.StartsWith("""
+                CustomerId  Name
+                ----------- --------
+                1           Alice
+                2           NULL
+
+                (2 rows affected)
+                """.ReplaceLineEndings("\n"), Pane(editor2).TextView.Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RS003_7_CommaDelimitedAndTextFormattingOptionsRenderPerActiveEditorAndFile(bool dark)
+    {
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0,
+                [
+                    new ResultColumn("a", "int", false, ColumnSize: 4),
+                    new ResultColumn("b", "varchar", true, ColumnSize: 12),
+                    new ResultColumn("c", "decimal", false, NumericPrecision: 6, NumericScale: 2)
+                ]));
+                receive(new BatchEvent.Row(0, ["1", "Alice", "12.50"]));
+                receive(new BatchEvent.Row(0, ["2", null, "0.00"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 2));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var dock = FindDock(window);
+            var tab = OpenQuery(window, dock);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            view.Editor.Text = "SELECT a, b, c FROM Sample;";
+            var query = State(tab);
+            query.Destination = ResultDestination.Text;
+
+            // Choose "Comma delimited" through Query Options ▸ Results ▸ Text.
+            window.Commands["QueryOptions"].Execute(null);
+            await WaitUntilAsync(window, () => window.OwnedWindows.Any(child => child is QueryOptionsDialog));
+            var dialog = Assert.IsType<QueryOptionsDialog>(Assert.Single(window.OwnedWindows, child => child is QueryOptionsDialog));
+            SelectQueryOptionsNode(dialog, "QueryOptionsResultsTextNode");
+            Update(window);
+            Find<ComboBox>(dialog, "TextOutputFormat").SelectedIndex = 1; // Comma delimited
+            Click(Find<Button>(dialog, "OkButton"));
+            await WaitUntilAsync(window, () => window.OwnedWindows.Count == 0);
+
+            await query.ExecuteAsync();
+            Update(window);
+
+            var commaText = Pane(tab).TextView.Text;
+            Assert.StartsWith("""
+                a,b,c
+                1,Alice,12.50
+                2,NULL,0.00
+
+                (2 rows affected)
+                """.ReplaceLineEndings("\n"), commaText, StringComparison.Ordinal);
+            Assert.DoesNotContain("---", commaText, StringComparison.Ordinal);
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_R12_SCREENSHOTS") is { Length: > 0 } captureDir)
+            {
+                Directory.CreateDirectory(captureDir);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                window.UpdateLayout();
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(Path.Combine(captureDir, $"R-12-{(dark ? "dark" : "light")}.png"),
+                    new PngBitmapEncoderOptions());
+            }
+
+            // Tab delimited
+            await query.ApplyQueryOptionsAsync(query.QueryOptions with
+            {
+                Text = query.QueryOptions.Text with { OutputFormat = QueryTextOutputFormat.TabDelimited }
+            });
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.StartsWith("a\tb\tc\n1\tAlice\t12.50\n2\tNULL\t0.00\n\n(2 rows affected)",
+                Pane(tab).TextView.Text, StringComparison.Ordinal);
+
+            // Space delimited
+            await query.ApplyQueryOptionsAsync(query.QueryOptions with
+            {
+                Text = query.QueryOptions.Text with { OutputFormat = QueryTextOutputFormat.SpaceDelimited }
+            });
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.StartsWith("a b c\n1 Alice 12.50\n2 NULL 0.00\n\n(2 rows affected)",
+                Pane(tab).TextView.Text, StringComparison.Ordinal);
+
+            // Custom delimiter without headers
+            await query.ApplyQueryOptionsAsync(query.QueryOptions with
+            {
+                Text = query.QueryOptions.Text with
+                {
+                    OutputFormat = QueryTextOutputFormat.CustomDelimiter,
+                    CustomDelimiter = "|",
+                    IncludeHeaders = false
+                }
+            });
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.StartsWith("1|Alice|12.50\n2|NULL|0.00\n\n(2 rows affected)",
+                Pane(tab).TextView.Text, StringComparison.Ordinal);
+
+            // Results to File uses the same active editor text-result settings.
+            var reportPath = Path.Combine(directory.FullName, "delimited.rpt");
+            File.WriteAllText(reportPath, string.Empty);
+            query.PickFile = async _ =>
+                Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(reportPath));
+            query.Destination = ResultDestination.File;
+            var fileRun = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await fileRun;
+            Update(window);
+            var expectedNewLine = ResultsFileOptions.Default.NewLine;
+            Assert.StartsWith(
+                $"1|Alice|12.50{expectedNewLine}2|NULL|0.00{expectedNewLine}{expectedNewLine}(2 rows affected)",
+                File.ReadAllText(reportPath, Encoding.UTF8), StringComparison.Ordinal);
+
+            // Column aligned with Right align numeric values on
+            query.Destination = ResultDestination.Text;
+            await query.ApplyQueryOptionsAsync(query.QueryOptions with
+            {
+                Text = query.QueryOptions.Text with
+                {
+                    OutputFormat = QueryTextOutputFormat.ColumnAligned,
+                    IncludeHeaders = true,
+                    RightAlignNumeric = true
+                }
+            });
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.StartsWith("""
+                a           b            c
+                ----------- ------------ --------
+                          1 Alice           12.50
+                          2 NULL             0.00
+
+                (2 rows affected)
+                """.ReplaceLineEndings("\n"), Pane(tab).TextView.Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+            app.RequestedThemeVariant = previousTheme;
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RS003_ToolsOptionsTextFormattingDefaultsApplyToNewEditorsOnly()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var firstSession = new FakeQuerySession
+        {
+            Spid = 73,
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0,
+                [
+                    new ResultColumn("a", "int", false, ColumnSize: 4),
+                    new ResultColumn("b", "varchar", true, ColumnSize: 6)
+                ]));
+                receive(new BatchEvent.Row(0, ["1", "ok"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 1));
+                return Task.CompletedTask;
+            }
+        };
+        var secondSession = new FakeQuerySession
+        {
+            Spid = 74,
+            OnExecute = firstSession.OnExecute
+        };
+        firstSession.Sibling = secondSession;
+        var window = new MainWindow(settings: paths.Store)
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(firstSession)
+        };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var openedBefore = OpenQuery(window, dock);
+
+            paths.Store.Set(SettingsStore.QueryResultsTextOutputFormat, QueryTextOutputFormat.CommaDelimited);
+            paths.Store.Set(SettingsStore.QueryResultsTextIncludeHeaders, false);
+
+            var openedAfter = OpenQuery(window, dock);
+
+            Assert.IsType<QueryDocumentView>(openedBefore.Content).Editor.Text = "SELECT 1 AS a, 'ok' AS b;";
+            Assert.IsType<QueryDocumentView>(openedAfter.Content).Editor.Text = "SELECT 1 AS a, 'ok' AS b;";
+            State(openedBefore).Destination = ResultDestination.Text;
+            State(openedAfter).Destination = ResultDestination.Text;
+
+            await State(openedBefore).ExecuteAsync();
+            await State(openedAfter).ExecuteAsync();
+            Update(window);
+
+            Assert.StartsWith("a           b\n----------- ------\n1           ok\n",
+                Pane(openedBefore).TextView.Text, StringComparison.Ordinal);
+            Assert.StartsWith("1,ok\n\n(1 row affected)",
+                Pane(openedAfter).TextView.Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
 }
