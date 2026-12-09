@@ -39,6 +39,17 @@ public sealed class SqlFormatterSettingsTests : IDisposable
     }
 
     [Fact]
+    public void P2018_2_LeadingCommaOnOwnLineDoesNotInsertSpuriousBlankLine()
+    {
+        var options = new SqlFormatterOptions { CommaPlacement = SqlCommaPlacement.Leading };
+
+        Assert.Equal("SELECT a\n     , b\nFROM t", Format("SELECT a\n,\nb FROM t", options));
+        Assert.Equal("SELECT a\n\n     , b\nFROM t", Format("SELECT a,\n\nb FROM t", options));
+        Assert.Equal("SELECT a\n\n     , b\nFROM t", Format("SELECT a\n\n, b FROM t", options));
+        Assert.Equal("SELECT a\n\n     , b\nFROM t", Format("SELECT a,\n\n\nb FROM t", options));
+    }
+
+    [Fact]
     public void P2018_2_LeadingCommasApplyToEveryMultilineList()
     {
         var options = new SqlFormatterOptions { CommaPlacement = SqlCommaPlacement.Leading };
@@ -200,6 +211,36 @@ public sealed class SqlFormatterSettingsTests : IDisposable
             SqlVersion = SqlFormatterVersion.Sql150,
             MultilineSelectElementsList = false
         }, options);
+    }
+
+    [Fact]
+    public void P2018_3_EditorConfigIgnoresUndocumentedAndCommaSeparatedEnumValues()
+    {
+        var options = SqlFormatterSettings.ApplyEditorConfig(SqlFormatterOptions.Default, new Dictionary<string, string>
+        {
+            ["keyword_casing"] = "preserve",
+            ["comma_placement"] = "Trailing, Leading",
+            ["indentation_mode"] = "Spaces, Tabs",
+            ["sql_version"] = "Sql140, Sql150"
+        });
+
+        Assert.Equal(SqlFormatterOptions.Default, options);
+
+        var combinedCasing = SqlFormatterSettings.ApplyEditorConfig(SqlFormatterOptions.Default, new Dictionary<string, string>
+        {
+            ["keyword_casing"] = "Uppercase, Lowercase"
+        });
+        Assert.Equal(SqlKeywordCasing.Uppercase, combinedCasing.KeywordCasing);
+
+        var combinedToPascal = SqlFormatterSettings.ApplyEditorConfig(SqlFormatterOptions.Default, new Dictionary<string, string>
+        {
+            ["keyword_casing"] = "Lowercase, Preserve"
+        });
+        Assert.Equal(SqlKeywordCasing.Uppercase, combinedToPascal.KeywordCasing);
+
+        var store = CreateStore();
+        store.Set(SqlFormatterSettings.KeywordCasing, SqlKeywordCasing.Preserve);
+        Assert.Equal(SqlKeywordCasing.Uppercase, SqlFormatterSettings.FromSettings(store).KeywordCasing);
     }
 
     [Fact]

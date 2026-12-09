@@ -799,7 +799,9 @@ public static class SqlFormatter
                     {
                         var gap = _text.AsSpan(_starts[previous] + _tokens[previous].Text.Length,
                             _starts[raw] - _starts[previous] - _tokens[previous].Text.Length);
-                        var lineBreaks = gap.Count('\n') + (gap.Contains('\n') ? 0 : gap.Count('\r'));
+                        var lineBreaks = leading
+                            ? LeadingCommaLineBreaks(previous, _leadingCommas[raw], raw)
+                            : CountLineBreaks(gap);
                         var startsLine = DecideBreak(raw, previous, lineBreaks, ref carryNewline);
                         if (startsLine && leading)
                         {
@@ -888,6 +890,18 @@ public static class SqlFormatter
             var lastEnd = _starts[previous] + _tokens[previous].Text.Length;
             output.Append(_text, lastEnd, _text.Length - lastEnd);
             return new SqlFormatResult(_text, output.ToString(), null, oldStarts, oldEnds, newStarts, newEnds);
+        }
+
+        private static int CountLineBreaks(ReadOnlySpan<char> gap) =>
+            gap.Count('\n') + (gap.Contains('\n') ? 0 : gap.Count('\r'));
+
+        private int LeadingCommaLineBreaks(int previous, int comma, int raw)
+        {
+            var before = _text.AsSpan(_starts[previous] + _tokens[previous].Text.Length,
+                _starts[comma] - _starts[previous] - _tokens[previous].Text.Length);
+            var after = _text.AsSpan(_starts[comma] + _tokens[comma].Text.Length,
+                _starts[raw] - _starts[comma] - _tokens[comma].Text.Length);
+            return Math.Max(CountLineBreaks(before), CountLineBreaks(after));
         }
 
         private bool DecideBreak(int raw, int previous, int lineBreaks, ref bool carryNewline)
