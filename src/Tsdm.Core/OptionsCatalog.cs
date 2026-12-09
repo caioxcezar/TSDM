@@ -960,18 +960,7 @@ public static partial class OptionsCatalog
                             OutputLogLevelChoices,
                             "OptionsSettingOutputSqlParserDescription")
                     ]),
-                new OptionsCategory(
-                    "sqlFormatter",
-                    "OptionsGroupSqlFormatter",
-                    [
-                        new OptionsCategory("sqlFormatter.alignment", "OptionsPageAlignment"),
-                        new OptionsCategory("sqlFormatter.formatting", "OptionsPageFormatting"),
-                        new OptionsCategory("sqlFormatter.general", "OptionsPageGeneral"),
-                        new OptionsCategory("sqlFormatter.indentation", "OptionsPageIndentation"),
-                        new OptionsCategory("sqlFormatter.multiline", "OptionsPageMultiline"),
-                        new OptionsCategory("sqlFormatter.newLine", "OptionsPageNewLine"),
-                        new OptionsCategory("sqlFormatter.spacing", "OptionsPageSpacing")
-                    ])
+                BuildSqlFormatterCategory()
             ]);
     }
 
