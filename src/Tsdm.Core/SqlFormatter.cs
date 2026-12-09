@@ -91,7 +91,8 @@ public static class SqlFormatter
         }
 
         var (baseIndent, firstColumn) = ResolveIndent(document, start, text, options);
-        var formatter = new Formatter(text, fragment, options, baseIndent, firstColumn);
+        var newline = document.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var formatter = new Formatter(text, fragment, options, baseIndent, firstColumn, newline);
         var result = formatter.Run();
         if (result.Changed && !IsEquivalent(parser, text, result.Text))
             return new SqlFormatResult(text, text, new SqlFormatError(1, 1, "The formatted script did not match the original tokens."));
@@ -230,6 +231,7 @@ public static class SqlFormatter
         private readonly SqlFormatterOptions _options;
         private readonly string _baseIndent;
         private readonly int _firstColumn;
+        private readonly string _newline;
         private readonly IList<TSqlParserToken> _tokens;
         private readonly int[] _starts;
         private readonly Break[] _breaks;
@@ -249,13 +251,14 @@ public static class SqlFormatter
         private readonly HashSet<int> _deferredCommas = [];
         private int _lists;
 
-        public Formatter(string text, TSqlFragment root, SqlFormatterOptions options, string baseIndent, int firstColumn)
+        public Formatter(string text, TSqlFragment root, SqlFormatterOptions options, string baseIndent, int firstColumn, string newline)
         {
             _text = text;
             _root = root;
             _options = options;
             _baseIndent = baseIndent;
             _firstColumn = firstColumn;
+            _newline = newline;
             _tokens = root.ScriptTokenStream ?? [];
             _starts = new int[_tokens.Count];
             var offset = 0;
@@ -461,7 +464,9 @@ public static class SqlFormatter
                         && string.Equals(_tokens[i].Text, "RETURNS", StringComparison.OrdinalIgnoreCase):
                         seenReturns = true;
                         break;
-                    case TSqlTokenType.As when depth == 0 && seenReturns && !Is(PreviousCode(i), TSqlTokenType.Execute):
+                    case TSqlTokenType.As when depth == 0 && seenReturns
+                        && !Is(PreviousCode(i), TSqlTokenType.Execute)
+                        && !Is(PreviousCode(i), TSqlTokenType.Exec):
                         BreakBefore(i, BreakKind.Level);
                         BreakBefore(NextCode(i), BreakKind.Level);
                         return;
@@ -649,6 +654,13 @@ public static class SqlFormatter
                 }
             }
 
+            public override void Visit(UpdateStatement node)
+            {
+                base.Visit(node);
+                if (node.WithCtesAndXmlNamespaces != null && f.Valid(node.UpdateSpecification))
+                    f.BreakBefore(node.UpdateSpecification.FirstTokenIndex, BreakKind.Level);
+            }
+
             public override void Visit(UpdateSpecification node)
             {
                 if (node.SetClauses is { Count: > 0 } clauses && f.Valid(clauses[0]))
@@ -663,10 +675,31 @@ public static class SqlFormatter
                 f.Where(node.WhereClause);
             }
 
+            public override void Visit(DeleteStatement node)
+            {
+                base.Visit(node);
+                if (node.WithCtesAndXmlNamespaces != null && f.Valid(node.DeleteSpecification))
+                    f.BreakBefore(node.DeleteSpecification.FirstTokenIndex, BreakKind.Level);
+            }
+
             public override void Visit(DeleteSpecification node)
             {
                 f.From(node.FromClause);
                 f.Where(node.WhereClause);
+            }
+
+            public override void Visit(InsertStatement node)
+            {
+                base.Visit(node);
+                if (node.WithCtesAndXmlNamespaces != null && f.Valid(node.InsertSpecification))
+                    f.BreakBefore(node.InsertSpecification.FirstTokenIndex, BreakKind.Level);
+            }
+
+            public override void Visit(MergeStatement node)
+            {
+                base.Visit(node);
+                if (node.WithCtesAndXmlNamespaces != null && f.Valid(node.MergeSpecification))
+                    f.BreakBefore(node.MergeSpecification.FirstTokenIndex, BreakKind.Level);
             }
 
             public override void Visit(InsertSpecification node)
@@ -752,7 +785,7 @@ public static class SqlFormatter
 
         private SqlFormatResult Emit(int[] significant)
         {
-            var newline = _text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+            var newline = _newline;
             var output = new StringBuilder(_text.Length + 64);
             var stack = new Stack<Frame>();
             stack.Push(new Frame(0));
