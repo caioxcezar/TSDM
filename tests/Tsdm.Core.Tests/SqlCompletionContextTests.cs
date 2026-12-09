@@ -392,6 +392,250 @@ public class SqlCompletionContextTests
         Assert.DoesNotContain(Complete(markedSql).Items, item => item.Label == "recent");
     }
 
+    // ---- Parenthesized table sources & table aliases in expressions (issue #543) ----
+
+    [Theory]
+    [InlineData("SELECT * FROM (|")]
+    [InlineData("SELECT * FROM dbo.Customers c INNER JOIN (|")]
+    [InlineData("SELECT * FROM dbo.Customers c LEFT JOIN (|")]
+    [InlineData("SELECT * FROM dbo.Customers c CROSS APPLY (|")]
+    [InlineData("SELECT * FROM dbo.Customers c OUTER APPLY (|")]
+    [InlineData("SELECT * FROM dbo.Customers c, (|")]
+    [InlineData("SELECT * FROM ((|")]
+    [InlineData("SELECT * FROM TBpalete_usado palt (NOLOCK) INNER JOIN (\n    |")]
+    public void QE004_543_ParenthesizedTableSource_OffersSelectAndValuesAlongsideTableSources(string markedSql)
+    {
+        var result = Complete(markedSql);
+
+        Assert.Equal(SqlCompletionContextKind.TableSource, result.ContextKind);
+        Assert.Contains(result.Items, item => item is { Label: "SELECT", Kind: SqlCompletionItemKind.Keyword });
+        Assert.Contains(result.Items, item => item is { Label: "VALUES", Kind: SqlCompletionItemKind.Keyword });
+        Assert.Contains(result.Items, item => item is { Label: "Customers", Kind: SqlCompletionItemKind.Table });
+        Assert.Contains(result.Items, item => item is { Label: "dbo", Kind: SqlCompletionItemKind.Schema });
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM (sele|")]
+    [InlineData("SELECT * FROM dbo.Customers c INNER JOIN (sele|")]
+    [InlineData("SELECT * FROM dbo.Customers c LEFT JOIN (sele|")]
+    [InlineData("SELECT * FROM dbo.Customers c CROSS APPLY (sele|")]
+    [InlineData("SELECT * FROM dbo.Customers c OUTER APPLY (sele|")]
+    [InlineData("SELECT * FROM dbo.Customers c, (sele|")]
+    [InlineData("SELECT * FROM ((sele|")]
+    [InlineData("SELECT * FROM TBpalete_usado palt (NOLOCK) INNER JOIN (\n    sele|")]
+    public void QE004_543_ParenthesizedTableSource_TypingSeleSelectsSelect(string markedSql)
+    {
+        var result = Complete(markedSql);
+
+        Assert.Equal(SqlCompletionContextKind.TableSource, result.ContextKind);
+        Assert.NotEmpty(result.Items);
+        Assert.Equal(("SELECT", SqlCompletionItemKind.Keyword), (result.Items[0].Label, result.Items[0].Kind));
+    }
+
+    [Fact]
+    public void QE004_543_GroupedJoinsKeepSchemaAndTableCompletion_AndUnparenthesizedFromOmitsSelect()
+    {
+        var schemaResult = Complete("SELECT * FROM dbo.Customers c JOIN (dbo.|");
+        Assert.Equal(SqlCompletionContextKind.SchemaObjects, schemaResult.ContextKind);
+        Assert.Contains(schemaResult.Items, item => item is { Label: "Orders", Kind: SqlCompletionItemKind.Table });
+        Assert.DoesNotContain(schemaResult.Items, item => item.Label is "SELECT" or "VALUES");
+
+        var tableResult = Complete("SELECT * FROM dbo.Customers c JOIN (Ord|");
+        Assert.Equal(SqlCompletionContextKind.TableSource, tableResult.ContextKind);
+        Assert.Equal(("Orders", SqlCompletionItemKind.Table), (tableResult.Items[0].Label, tableResult.Items[0].Kind));
+
+        foreach (var unparenthesized in new[]
+                 {
+                     "SELECT * FROM sele|",
+                     "SELECT * FROM dbo.Customers c JOIN sele|",
+                     "SELECT * FROM dbo.Customers c CROSS APPLY sele|",
+                     "SELECT * FROM dbo.Customers c, sele|"
+                 })
+        {
+            var result = Complete(unparenthesized);
+            Assert.DoesNotContain(result.Items, item => item.Label is "SELECT" or "VALUES");
+        }
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM (SELECT 1 AS a) as|", "AS")]
+    [InlineData("SELECT * FROM (SELECT 1 AS a) whe|", "WHERE")]
+    [InlineData("SELECT * FROM (SELECT 1 AS a) jo|", "JOIN")]
+    [InlineData("SELECT * FROM (dbo.Customers c JOIN dbo.Orders o ON c.CustomerId = o.CustomerId) whe|", "WHERE")]
+    [InlineData("SELECT * FROM (dbo.Customers c JOIN dbo.Orders o ON c.CustomerId = o.CustomerId) as|", "AS")]
+    [InlineData("SELECT * FROM dbo.Customers c, (SELECT 1 AS a) as|", "AS")]
+    [InlineData("SELECT * FROM dbo.Customers c CROSS APPLY (SELECT 1 AS a) as|", "AS")]
+    public void QE004_543_AfterClosedParenthesizedTableSource_OffersFollowUpKeywords(string markedSql, string expectedKeyword)
+    {
+        var result = Complete(markedSql);
+
+        Assert.Equal(SqlCompletionContextKind.TableSource, result.ContextKind);
+        Assert.Contains(result.Items, item => item.Label == expectedKeyword && item.Kind == SqlCompletionItemKind.Keyword);
+        Assert.Equal(expectedKeyword, result.Items[0].Label);
+    }
+
+    [Theory]
+    [InlineData("SELECT pa|\nFROM TBpalete_usado palt (NOLOCK)", "palt", true)]
+    [InlineData("SELECT *\nFROM TBpalete_usado palt (NOLOCK)\nINNER JOIN (SELECT 1 AS Id) sub ON pa|", "palt", true)]
+    [InlineData("SELECT *\nFROM TBpalete_usado palt (NOLOCK)\nINNER JOIN (SELECT 1 AS Id) sub ON su|", "sub", true)]
+    [InlineData("SELECT * FROM dbo.Customers palt WHERE pa|", "palt", true)]
+    [InlineData("SELECT * FROM dbo.Customers palt JOIN dbo.Orders ord ON pa|", "palt", true)]
+    [InlineData("SELECT * FROM dbo.Customers palt GROUP BY pa|", "palt", true)]
+    [InlineData("SELECT * FROM dbo.Customers palt GROUP BY Name HAVING pa|", "palt", true)]
+    [InlineData("SELECT * FROM dbo.Customers palt ORDER BY pa|", "palt", true)]
+    [InlineData("UPDATE palt SET Name = pa| FROM dbo.Customers palt", "palt", true)]
+    [InlineData("UPDATE dbo.Customers SET Name = Cust|", "Customers", false)]
+    [InlineData("DELETE palt FROM dbo.Customers palt WHERE pa|", "palt", true)]
+    [InlineData("DELETE FROM dbo.Orders WHERE Ord|", "Orders", false)]
+    [InlineData("DELETE dbo.Orders WHERE Ord|", "Orders", false)]
+    [InlineData("SELECT * FROM dbo.Customers palt WHERE (pa|)", "palt", true)]
+    [InlineData("SELECT COUNT(pa|) FROM dbo.Customers palt", "palt", true)]
+    [InlineData("SELECT * FROM dbo.Customers WHERE Cust|", "Customers", false)]
+    [InlineData("SELECT * FROM dbo.fnGetOrders(1) tvf WHERE tv|", "tvf", true)]
+    [InlineData(RecentCte + "SELECT rec| FROM recent", "recent", true)]
+    [InlineData(RecentCte + "SELECT rc| FROM recent rc", "rc", true)]
+    public void QE004_543_ExpressionPositions_OfferVisibleSourceQualifiers(
+        string markedSql,
+        string expectedQualifier,
+        bool expectFirst)
+    {
+        var result = Complete(markedSql);
+
+        Assert.Equal(SqlCompletionContextKind.Expression, result.ContextKind);
+        Assert.Contains(result.Items, item => item.Label == expectedQualifier);
+        if (expectFirst)
+            Assert.Equal(expectedQualifier, result.Items[0].Label);
+        else
+            Assert.Equal(SqlCompletionItemKind.Column, result.Items[0].Kind);
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM dbo.Customers palt WHERE (|)", "Name", "palt")]
+    [InlineData("SELECT COUNT(|) FROM dbo.Customers palt", "Name", "palt")]
+    public void QE004_543_GroupingParensAndFunctionArgs_OfferBothColumnsAndAliases(
+        string markedSql,
+        string expectedColumn,
+        string expectedAlias)
+    {
+        var result = Complete(markedSql);
+
+        Assert.Equal(SqlCompletionContextKind.Expression, result.ContextKind);
+        Assert.Contains(result.Items, item => item.Label == expectedColumn && item.Kind == SqlCompletionItemKind.Column);
+        Assert.Contains(result.Items, item => item.Label == expectedAlias && item.Kind == SqlCompletionItemKind.Table);
+    }
+
+    [Fact]
+    public void QE004_543_ExpressionRanking_PlacesSourceQualifiersAfterColumnsAndVariablesAndBeforeFunctionsSchemasKeywords()
+    {
+        var result = Complete("DECLARE @v int;\nSELECT | FROM dbo.Customers cust");
+
+        var columnIdx = FindIndex(result.Items, item => item.Kind == SqlCompletionItemKind.Column);
+        var variableIdx = FindIndex(result.Items, item => item.Kind == SqlCompletionItemKind.Variable);
+        var aliasIdx = FindIndex(result.Items, item => item is { Label: "cust", Kind: SqlCompletionItemKind.Table });
+        var scalarFnIdx = FindIndex(result.Items, item => item.Kind == SqlCompletionItemKind.ScalarFunction);
+        var sysFnIdx = FindIndex(result.Items, item => item.Kind == SqlCompletionItemKind.SystemFunction);
+        var schemaIdx = FindIndex(result.Items, item => item.Kind == SqlCompletionItemKind.Schema);
+        var keywordIdx = FindIndex(result.Items, item => item.Kind == SqlCompletionItemKind.Keyword);
+
+        Assert.True(columnIdx >= 0 && variableIdx >= 0 && aliasIdx >= 0 && scalarFnIdx >= 0 &&
+                    sysFnIdx >= 0 && schemaIdx >= 0 && keywordIdx >= 0);
+        Assert.True(columnIdx < aliasIdx);
+        Assert.True(variableIdx < aliasIdx);
+        Assert.True(aliasIdx < scalarFnIdx);
+        Assert.True(aliasIdx < sysFnIdx);
+        Assert.True(aliasIdx < schemaIdx);
+        Assert.True(aliasIdx < keywordIdx);
+    }
+
+    [Theory]
+    [InlineData("SELECT c| FROM dbo.Customers c", "c")]
+    [InlineData("SELECT * FROM dbo.Customers c WHERE c|", "c")]
+    [InlineData("SELECT * FROM dbo.Customers c WHERE (c|)", "c")]
+    [InlineData("SELECT * FROM dbo.Orders o WHERE o|", "o")]
+    [InlineData("SELECT * FROM TBpalete_usado palt (NOLOCK) INNER JOIN (SELECT 1 AS Id) sub ON sub|", "sub")]
+    public void QE004_543_ExactAliasMatch_RanksFirstAheadOfPrefixColumnsFunctionsAndKeywords(string markedSql, string alias)
+    {
+        var result = Complete(markedSql);
+
+        Assert.Equal(SqlCompletionContextKind.Expression, result.ContextKind);
+        Assert.NotEmpty(result.Items);
+        Assert.Equal(alias, result.Items[0].Label);
+        Assert.Equal(SqlCompletionItemKind.Table, result.Items[0].Kind);
+    }
+
+    [Fact]
+    public void QE004_543_AliasVisibility_RespectsOnJoinGroupApplyCorrelatedSubqueryDerivedTableAndBoundaries()
+    {
+        // ON sees only sources to its left in the same comma-separated join group.
+        var onComma = Complete("SELECT * FROM dbo.Customers c, dbo.Orders o JOIN dbo.Orders p ON |");
+        Assert.Contains(onComma.Items, item => item.Label == "o" && item.Kind == SqlCompletionItemKind.Table);
+        Assert.Contains(onComma.Items, item => item.Label == "p" && item.Kind == SqlCompletionItemKind.Table);
+        Assert.DoesNotContain(onComma.Items, item => item.Label == "c" && item.Kind == SqlCompletionItemKind.Table);
+
+        var onRight = Complete("SELECT * FROM dbo.Orders o JOIN dbo.Orders p ON | JOIN dbo.Customers c ON c.CustomerId = p.CustomerId");
+        Assert.Contains(onRight.Items, item => item.Label == "o" && item.Kind == SqlCompletionItemKind.Table);
+        Assert.Contains(onRight.Items, item => item.Label == "p" && item.Kind == SqlCompletionItemKind.Table);
+        Assert.DoesNotContain(onRight.Items, item => item.Label == "c" && item.Kind == SqlCompletionItemKind.Table);
+
+        // CROSS APPLY sees outer visible aliases to its left in its join group, not before comma or to its right.
+        var crossApply = Complete("SELECT * FROM dbo.Customers c CROSS APPLY (SELECT |) a");
+        Assert.Contains(crossApply.Items, item => item.Label == "c" && item.Kind == SqlCompletionItemKind.Table);
+
+        var crossApplyComma = Complete("SELECT * FROM dbo.Customers c, dbo.Orders o CROSS APPLY (SELECT |) a");
+        Assert.Contains(crossApplyComma.Items, item => item.Label == "o" && item.Kind == SqlCompletionItemKind.Table);
+        Assert.DoesNotContain(crossApplyComma.Items, item => item.Label == "c" && item.Kind == SqlCompletionItemKind.Table);
+
+        var crossApplyRight = Complete("SELECT * FROM dbo.Orders o CROSS APPLY (SELECT |) a CROSS JOIN dbo.Customers c");
+        Assert.Contains(crossApplyRight.Items, item => item.Label == "o" && item.Kind == SqlCompletionItemKind.Table);
+        Assert.DoesNotContain(crossApplyRight.Items, item => item.Label == "c" && item.Kind == SqlCompletionItemKind.Table);
+
+        // Correlated subqueries see outer visible aliases.
+        var existsSubquery = Complete("SELECT * FROM dbo.Customers c WHERE EXISTS (SELECT |)");
+        Assert.Contains(existsSubquery.Items, item => item.Label == "c" && item.Kind == SqlCompletionItemKind.Table);
+
+        var existsWithOwnFrom = Complete("SELECT * FROM dbo.Customers c WHERE EXISTS (SELECT 1 FROM dbo.Orders o WHERE |)");
+        Assert.Contains(existsWithOwnFrom.Items, item => item.Label == "o" && item.Kind == SqlCompletionItemKind.Table);
+        Assert.Contains(existsWithOwnFrom.Items, item => item.Label == "c" && item.Kind == SqlCompletionItemKind.Table);
+
+        // Derived tables do not see sibling outer aliases.
+        foreach (var derivedSql in new[]
+                 {
+                     "SELECT * FROM dbo.Customers c JOIN (SELECT |) d ON 1 = 1",
+                     "SELECT * FROM dbo.Customers c INNER JOIN (SELECT |",
+                     "SELECT * FROM dbo.Customers c, (SELECT |) d"
+                 })
+        {
+            var derived = Complete(derivedSql);
+            Assert.DoesNotContain(derived.Items, item => item.Label == "c" && item.Kind == SqlCompletionItemKind.Table);
+        }
+
+        // Aliases do not leak across ';', GO, or set operators.
+        foreach (var boundarySql in new[]
+                 {
+                     "SELECT * FROM dbo.Customers c; SELECT |",
+                     "SELECT * FROM dbo.Customers c\nGO\nSELECT |",
+                     "SELECT * FROM dbo.Customers c UNION SELECT |",
+                     "SELECT * FROM dbo.Customers c UNION ALL SELECT |",
+                     "SELECT * FROM dbo.Customers c EXCEPT SELECT |",
+                     "SELECT * FROM dbo.Customers c INTERSECT SELECT |",
+                     "SELECT | UNION SELECT * FROM dbo.Customers c"
+                 })
+        {
+            var boundary = Complete(boundarySql);
+            Assert.DoesNotContain(boundary.Items, item => item.Label == "c" && item.Kind == SqlCompletionItemKind.Table);
+        }
+    }
+
+    private static int FindIndex(IReadOnlyList<SqlCompletionItem> items, Predicate<SqlCompletionItem> match)
+    {
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (match(items[i]))
+                return i;
+        }
+        return -1;
+    }
+
     private static SqlCompletionResult Complete(string markedSql)
     {
         var offset = markedSql.IndexOf('|', StringComparison.Ordinal);
@@ -406,7 +650,9 @@ public class SqlCompletionContextTests
             new(11, 1, "dbo", "Orders", IntelliSenseObjectKind.UserTable),
             new(13, 1, "dbo", "ActiveCustomers", IntelliSenseObjectKind.View),
             new(14, 1, "dbo", "uspGetOrders", IntelliSenseObjectKind.StoredProcedure),
-            new(15, 1, "dbo", "usp_SelectEmpresa", IntelliSenseObjectKind.StoredProcedure)
+            new(15, 1, "dbo", "usp_SelectEmpresa", IntelliSenseObjectKind.StoredProcedure),
+            new(16, 1, "dbo", "fnGetOrders", IntelliSenseObjectKind.InlineTableValuedFunction),
+            new(17, 1, "dbo", "fnCalc", IntelliSenseObjectKind.ScalarFunction)
         };
         var columns = new Dictionary<int, IReadOnlyList<IntelliSenseColumn>>
         {
