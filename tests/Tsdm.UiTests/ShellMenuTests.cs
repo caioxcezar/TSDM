@@ -119,7 +119,7 @@ public class ShellMenuTests
             Activate(window, query);
             // Close Solution stays disabled until a solution is open (P2-005).
             string[] keys = ["CloseSolution", "MergeExtendedEvents",
-                "FindInFiles", "ReplaceInFiles", "FormatSql", "SurroundWith", "InsertSnippet",
+                "FindInFiles", "ReplaceInFiles", "SurroundWith", "InsertSnippet",
                 "RegisteredServers", "TemplateExplorer", "TemplateParameters",
                 "EstimatedPlan", "ActualPlan", "LiveStatistics", "SqlCmdMode", "SnippetsManager"];
             foreach (var key in keys)

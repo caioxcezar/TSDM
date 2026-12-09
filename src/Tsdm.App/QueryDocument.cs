@@ -315,6 +315,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         editor.QuickInfoProvider = ProvideQuickInfo;
         editor.ParameterInfoProvider = ProvideParameterInfo;
         editor.ParameterInfoRefreshProvider = TryRefreshParameterInfo;
+        editor.FormatsSql = true;
         editor.RegisterCommands(new CommandScope(), commands, registry.Refresh);
         _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination, keyMap, IsToggled);
         editor.ContextMenu = _contextMenu;
@@ -489,6 +490,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         secondary.PropertyChanged += OnEditorPropertyChanged;
         if (_documentCommands != null && _commandRegistry != null)
         {
+            secondary.FormatsSql = true;
             secondary.RegisterCommands(new CommandScope(), _documentCommands, _commandRegistry.Refresh,
                 registerDocumentCommands: false);
             _secondaryContextMenu = new QueryEditorContextMenu(

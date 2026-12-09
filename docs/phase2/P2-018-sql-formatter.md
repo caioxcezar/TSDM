@@ -48,6 +48,25 @@ There is no `Paths` page in 22.12. The `.editorconfig` key names stay as documen
 5. **.editorconfig**: keys under `[*.sql]` in an `.editorconfig` found in the file's folder or
    its parents override the TSDM settings (documented precedence).
 6. Formatting is one undo step.
+7. **Layout (TSDM best guess †, OQ-048).** The reference's output was not captured. TSDM keeps every
+   token and comment and rebuilds only the whitespace between them:
+   - Keywords take the Keyword casing setting. Identifiers, including built-in function names, keep
+     their spelling, which matches Built-in function casing `Preserve`.
+   - Each statement starts a line. `FROM`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `OFFSET`,
+     joins, `UNION`/`EXCEPT`/`INTERSECT`, `SET` (UPDATE) and `VALUES` / the `SELECT` of an INSERT
+     start lines at the statement's indentation. `ON` hangs one indent deeper.
+   - SELECT, SET, GROUP BY, ORDER BY and VALUES lists put one item per line with trailing commas.
+     Top-level `AND`/`OR` of WHERE and HAVING start lines. Both align with the first item (Align
+     clause bodies).
+   - A subquery or CTE body opens a new line after `(`, is indented one level from the line
+     holding `(`, and its `)` returns to that line's indentation.
+   - BEGIN … END and TRY/CATCH bodies, and IF/ELSE/WHILE bodies that are not blocks, are indented
+     one level. `ELSE IF` stays on one line. With AS keyword on own line, the `AS` of a procedure,
+     function, view or trigger stands alone.
+   - Other line breaks from the original text are kept and re-indented. Blank lines collapse to one.
+   - A selection keeps the indentation of the line it starts on.
+8. ScriptDom 170 parses the text (ADR-0003). Scripts it rejects are left unchanged under rule 2.
+   These include `GO n` repeat counts and custom batch separators †.
 
 ## 8. Keyboard shortcuts
 Ctrl+K, Ctrl+Q.

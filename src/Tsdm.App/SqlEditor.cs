@@ -461,6 +461,7 @@ internal sealed class SqlEditor : TextEditor
         focus.Register("DecreaseIndent", DecreaseIndent, () => CanEdit);
         focus.Register(FileFormatCommands.Tabs, () => SetIndentation(useSpaces: false), () => CanEdit);
         focus.Register(FileFormatCommands.Spaces, () => SetIndentation(useSpaces: true), () => CanEdit);
+        focus.Register("FormatSql", FormatSql, () => CanEdit && FormatsSql);
         focus.Register("Uppercase", MakeUppercase, () => CanEdit);
         focus.Register("Lowercase", MakeLowercase, () => CanEdit);
         focus.Register("ToggleOutlining", Outlining.Toggle, () => Outlining.CanToggle);
@@ -1206,6 +1207,54 @@ internal sealed class SqlEditor : TextEditor
     }
 
     private bool CanEdit => !IsReadOnly && Document != null;
+
+    /// <summary>True on query editors, where Format SQL applies (P2-018 §6).</summary>
+    internal bool FormatsSql { get; set; }
+
+    /// <summary>Formatter style; P-64 fills it from the SQL Formatter settings.</summary>
+    internal SqlFormatterOptions FormatterOptions { get; set; } = SqlFormatterOptions.Default;
+
+    /// <summary>The application status bar that reports a format refused for syntax errors.</summary>
+    internal ShellStatus? ShellStatus { get; set; }
+
+    /// <summary>P2-018 §7: formats the selection, or the whole document when nothing is selected,
+    /// as one undo step. Text that does not parse is left unchanged and the status bar says why.</summary>
+    internal void FormatSql()
+    {
+        if (!CanEdit || !FormatsSql || Document is not { } document)
+            return;
+
+        var selection = TextArea.Selection;
+        var text = document.Text;
+        int start, length;
+        var reversed = false;
+        if (selection.IsEmpty)
+        {
+            (start, length) = (0, text.Length);
+        }
+        else
+        {
+            var segment = selection.SurroundingSegment;
+            (start, length) = (segment.Offset, segment.Length);
+            reversed = selection.StartPosition.Location > selection.EndPosition.Location;
+        }
+
+        var result = SqlFormatter.FormatRange(text, start, length, FormatterOptions);
+        if (!result.Succeeded)
+        {
+            ShellStatus?.ShowFormatSqlSyntaxErrors();
+            return;
+        }
+
+        if (!result.Changed)
+            return;
+
+        var edits = new[] { new TextEdit(start, length, result.Text) };
+        var transform = selection.IsEmpty
+            ? new TextTransformResult(edits, null, start + result.MapOffset(CaretOffset - start))
+            : new TextTransformResult(edits, new TextSelectionSpan(start, start + result.Text.Length), null);
+        ApplyTransformResult(transform, reversed);
+    }
 
     /// <summary>QE-002 §7: comments every line touched by the selection (or the caret line) as one undo step.</summary>
     internal void CommentSelection() =>
