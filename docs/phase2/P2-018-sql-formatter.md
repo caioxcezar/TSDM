@@ -35,6 +35,21 @@ setting; each setting has a one-line description.
 
 There is no `Paths` page in 22.12. The `.editorconfig` key names stay as documented.
 
+**TSDM pages (P-64).** The Options pages list only the settings the formatter applies, with the
+captured labels, descriptions and defaults. Each one has its documented `.editorconfig` key:
+
+| Page | Setting (`.editorconfig` key) |
+| --- | --- |
+| Alignment | Align clause bodies (`align_clause_bodies`) |
+| Formatting | Format on save (`format_on_save`), AS keyword on own line (`as_keyword_on_own_line`), Keyword casing (`keyword_casing`: `UPPERCASE`, `lowercase`, `PascalCase` †), Comma placement (`comma_placement`: `Trailing`, `Leading`), Leading comma space count (`leading_comma_space_count`, 0–1) |
+| General | SQL version (`sql_version`, `Sql80` … `Sql170`; shown as `SQL Server 2025 (170)` … `SQL Server 2000 (80)` †) |
+| Indentation | Indentation size (`indentation_size`, 1–8), Indentation mode (`indentation_mode`) |
+| Multiline | select elements, set clause items, where predicates, GROUP BY, HAVING, ORDER BY lists (`multiline_*`) |
+| New Line | before from, group by, having, join, ON, offset, order by, where clause (`new_line_before_*`) |
+| Spacing | Space between data type and parameters (`space_between_data_type_and_parameters`), Space between parameters in data type (`space_between_parameters_in_data_type`) |
+
+The other captured or documented settings are not offered yet, and their keys are ignored. These include SQL engine, Clause body alignment, Align column definition fields, Align set clause item, Built-in function casing, Terminate block statements, Preserve comments, Indent set clause, Indent view body, the insert, view, PARTITION BY, IN, procedure parameter, nested call and WITH option multiline lists, and the parenthesis, JOIN keyword, output and window new-line rows.
+
 ## 6. Menus & context menus
 `Format SQL` in the editor context menu and Edit ▸ Advanced.
 
@@ -44,9 +59,14 @@ There is no `Paths` page in 22.12. The `.editorconfig` key names stay as documen
    "Format SQL: the script contains syntax errors" †.
 3. Comments are preserved; batch separators stay on their own lines.
 4. **Format on save** (setting, default false): formatting runs before each save of a named
-   `.sql` file (documented).
+   `.sql` file (documented). TSDM formats the whole document as one undo step after the file is
+   chosen, so the first Save As of a new query is included. If the text does not parse, the file
+   is saved unformatted. `format_on_save` in `.editorconfig` overrides the setting.
 5. **.editorconfig**: keys under `[*.sql]` in an `.editorconfig` found in the file's folder or
-   its parents override the TSDM settings (documented precedence).
+   its parents override the TSDM settings (documented precedence). TSDM follows the EditorConfig
+   rules: the search stops at a file with `root = true`, nearer files and later sections win,
+   and unknown keys or invalid values are ignored. The files are read again at each format, so
+   edits apply without a restart. Unsaved queries use the settings only.
 6. Formatting is one undo step.
 7. **Layout (TSDM best guess †, OQ-048).** The reference's output was not captured. TSDM keeps every
    token and comment and rebuilds only the whitespace between them:
@@ -56,6 +76,9 @@ There is no `Paths` page in 22.12. The `.editorconfig` key names stay as documen
      joins, `UNION`/`EXCEPT`/`INTERSECT`, `SET` (UPDATE) and `VALUES` / the `SELECT` of an INSERT
      start lines at the statement's indentation. `ON` hangs one indent deeper.
    - SELECT, SET, GROUP BY, ORDER BY and VALUES lists put one item per line with trailing commas.
+     With Comma placement `Leading`, the comma starts the item's line, followed by Leading comma
+     space count spaces, and the items stay aligned (the comma sits to their left). If a comment
+     follows a comma directly, that comma stays trailing so comments keep their place.
      Top-level `AND`/`OR` of WHERE and HAVING start lines. Both align with the first item (Align
      clause bodies).
    - A subquery or CTE body opens a new line after `(`, is indented one level from the line
@@ -64,8 +87,11 @@ There is no `Paths` page in 22.12. The `.editorconfig` key names stay as documen
      one level. `ELSE IF` stays on one line. With AS keyword on own line, the `AS` of a procedure,
      function, view or trigger stands alone.
    - Other line breaks from the original text are kept and re-indented. Blank lines collapse to one.
+   - Spacing applies to parameterized data types: `decimal (10, 2)` by default, and
+     `decimal(10,2)` with both Spacing settings off. Data type names are identifiers and keep
+     their spelling.
    - A selection keeps the indentation of the line it starts on.
-8. ScriptDom 170 parses the text (ADR-0003). Scripts it rejects are left unchanged under rule 2.
+8. ScriptDom parses the text (ADR-0003) with the grammar chosen by SQL version (default 170). Scripts it rejects are left unchanged under rule 2.
    These include `GO n` repeat counts and custom batch separators †.
 
 ## 8. Keyboard shortcuts

@@ -309,7 +309,9 @@ and Multiserver behaviors are saved for the features that consume them (R-12, P-
 
 ### SQL Formatter (version 22.7+, P2-018)
 Subcategories as captured in 22.12: Alignment, Formatting, General, Indentation, Multiline,
-New Line, Spacing (no Paths page). Detailed settings in P2-018.
+New Line, Spacing (no Paths page). Detailed settings in P2-018 §5, which lists the settings TSDM
+shows on each page. They apply at the next format. `.editorconfig` files can override them per
+folder (P2-018 §7.5).
 
 ### Object Explorer ▸ Commands (documented)
 Property grid:

@@ -3754,6 +3754,242 @@
     <value>Spacing</value>
     <comment>Options subcategory title (DLG-010).</comment>
   </data>
+  <data name="OptionsFormatterAlignClauseBodies" xml:space="preserve">
+    <value>Align clause bodies</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterAlignClauseBodiesDescription" xml:space="preserve">
+    <value>Align the bodies of clauses.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterFormatOnSave" xml:space="preserve">
+    <value>Format on save</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterFormatOnSaveDescription" xml:space="preserve">
+    <value>Format the document on save.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterAsKeywordOnOwnLine" xml:space="preserve">
+    <value>AS keyword on own line</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterAsKeywordOnOwnLineDescription" xml:space="preserve">
+    <value>Place the AS keyword on its own line.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterKeywordCasing" xml:space="preserve">
+    <value>Keyword casing</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterKeywordCasingDescription" xml:space="preserve">
+    <value>Set the casing for keywords.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterCasingUppercase" xml:space="preserve">
+    <value>UPPERCASE</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterCasingLowercase" xml:space="preserve">
+    <value>lowercase</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterCasingPascalCase" xml:space="preserve">
+    <value>PascalCase</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterCommaPlacement" xml:space="preserve">
+    <value>Comma placement</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterCommaPlacementDescription" xml:space="preserve">
+    <value>Place commas at the end of the line (trailing) or at the start of the next line (leading) in multiline lists. Leading commas use spaces for indentation.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterCommaTrailing" xml:space="preserve">
+    <value>Trailing</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterCommaLeading" xml:space="preserve">
+    <value>Leading</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterLeadingCommaSpaceCount" xml:space="preserve">
+    <value>Leading comma space count</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterLeadingCommaSpaceCountDescription" xml:space="preserve">
+    <value>Set the number of spaces after a leading comma.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSqlVersion" xml:space="preserve">
+    <value>SQL version</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSqlVersionDescription" xml:space="preserve">
+    <value>Determines the version of the T-SQL language to use.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql170" xml:space="preserve">
+    <value>SQL Server 2025 (170)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql160" xml:space="preserve">
+    <value>SQL Server 2022 (160)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql150" xml:space="preserve">
+    <value>SQL Server 2019 (150)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql140" xml:space="preserve">
+    <value>SQL Server 2017 (140)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql130" xml:space="preserve">
+    <value>SQL Server 2016 (130)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql120" xml:space="preserve">
+    <value>SQL Server 2014 (120)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql110" xml:space="preserve">
+    <value>SQL Server 2012 (110)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql100" xml:space="preserve">
+    <value>SQL Server 2008 (100)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql90" xml:space="preserve">
+    <value>SQL Server 2005 (90)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql80" xml:space="preserve">
+    <value>SQL Server 2000 (80)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterIndentationSize" xml:space="preserve">
+    <value>Indentation size</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterIndentationSizeDescription" xml:space="preserve">
+    <value>Set the size of indentation.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterIndentationMode" xml:space="preserve">
+    <value>Indentation mode</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterIndentationModeDescription" xml:space="preserve">
+    <value>Choose spaces or tabs for indentation. Leading commas always use spaces.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterIndentationSpaces" xml:space="preserve">
+    <value>Spaces</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterIndentationTabs" xml:space="preserve">
+    <value>Tabs</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineSelectElements" xml:space="preserve">
+    <value>Multiline select elements list</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineSelectElementsDescription" xml:space="preserve">
+    <value>Format the select elements list as multiline.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineSetClauseItems" xml:space="preserve">
+    <value>Multiline set clause items</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineSetClauseItemsDescription" xml:space="preserve">
+    <value>Format the set clause items list as multiline.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineWherePredicates" xml:space="preserve">
+    <value>Multiline where predicates list</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineWherePredicatesDescription" xml:space="preserve">
+    <value>Format the where predicates list as multiline.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineGroupByElements" xml:space="preserve">
+    <value>Multiline GROUP BY elements list</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineGroupByElementsDescription" xml:space="preserve">
+    <value>Format the GROUP BY elements list as multiline.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineHavingPredicates" xml:space="preserve">
+    <value>Multiline HAVING predicates list</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineHavingPredicatesDescription" xml:space="preserve">
+    <value>Format the HAVING predicates list as multiline.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineOrderByElements" xml:space="preserve">
+    <value>Multiline ORDER BY elements list</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineOrderByElementsDescription" xml:space="preserve">
+    <value>Format the ORDER BY elements list as multiline.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeFrom" xml:space="preserve">
+    <value>New line before from clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeGroupBy" xml:space="preserve">
+    <value>New line before group by clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeHaving" xml:space="preserve">
+    <value>New line before having clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeJoin" xml:space="preserve">
+    <value>New line before join clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeOn" xml:space="preserve">
+    <value>New line before ON clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeOffset" xml:space="preserve">
+    <value>New line before offset clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeOrderBy" xml:space="preserve">
+    <value>New line before order by clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeWhere" xml:space="preserve">
+    <value>New line before where clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSpaceDataTypeParameters" xml:space="preserve">
+    <value>Space between data type and parameters</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSpaceDataTypeParametersDescription" xml:space="preserve">
+    <value>Insert a space between data type and parameters.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSpaceParametersInDataType" xml:space="preserve">
+    <value>Space between parameters in data type</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSpaceParametersInDataTypeDescription" xml:space="preserve">
+    <value>Insert a space between parameters in data type.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
   <data name="OptionsSearchResultsHeading" xml:space="preserve">
     <value>Search results for '{0}'</value>
     <comment>Heading in the Options right pane when searching (DLG-010). {0} is the search query.</comment>

@@ -79,7 +79,7 @@ public static class SqlFormatter
         options ??= SqlFormatterOptions.Default;
 
         var text = document.Substring(start, length);
-        var parser = CreateParser();
+        var parser = CreateParser(options.SqlVersion);
         TSqlFragment fragment;
         IList<ParseError> errors;
         using (var reader = new StringReader(text))
@@ -98,7 +98,9 @@ public static class SqlFormatter
         return result;
     }
 
-    private static TSql170Parser CreateParser() => new(initialQuotedIdentifiers: true);
+    /// <summary>The parser for General ▸ SQL version; its names match ScriptDom's <see cref="SqlVersion"/>.</summary>
+    private static TSqlParser CreateParser(SqlFormatterVersion version) =>
+        TSqlParser.CreateParser(Enum.Parse<SqlVersion>(version.ToString()), initialQuotedIdentifiers: true);
 
     private static (string BaseIndent, int FirstColumn) ResolveIndent(
         string document, int start, string text, SqlFormatterOptions options)
@@ -131,7 +133,7 @@ public static class SqlFormatter
 
     /// <summary>The safety net: the output must parse and hold the same code and comment tokens,
     /// with keywords compared without case.</summary>
-    private static bool IsEquivalent(TSql170Parser parser, string original, string formatted)
+    private static bool IsEquivalent(TSqlParser parser, string original, string formatted)
     {
         IList<ParseError> errors;
         using (var reader = new StringReader(formatted))
@@ -157,7 +159,7 @@ public static class SqlFormatter
         return true;
     }
 
-    private static List<TSqlParserToken> Significant(TSql170Parser parser, string text)
+    private static List<TSqlParserToken> Significant(TSqlParser parser, string text)
     {
         using var reader = new StringReader(text);
         return [.. parser.GetTokenStream(reader, out _).Where(IsSignificant)];
@@ -240,6 +242,11 @@ public static class SqlFormatter
         private readonly Dictionary<int, List<int>> _anchors = [];
         private readonly Dictionary<int, int> _anchorColumns = [];
         private readonly Dictionary<int, int> _closeColumns = [];
+        /// <summary>Spacing settings: whether a token on the same line has a space before it.</summary>
+        private readonly Dictionary<int, bool> _spaceBefore = [];
+        /// <summary>Leading comma placement: list item token → the comma moved in front of it.</summary>
+        private readonly Dictionary<int, int> _leadingCommas = [];
+        private readonly HashSet<int> _deferredCommas = [];
         private int _lists;
 
         public Formatter(string text, TSqlFragment root, SqlFormatterOptions options, string baseIndent, int firstColumn)
@@ -273,6 +280,8 @@ public static class SqlFormatter
 
             _root.Accept(new Planner(this));
             MarkBatchSeparators();
+            if (_options.CommaPlacement == SqlCommaPlacement.Leading)
+                MarkLeadingCommas();
             return Emit(significant);
         }
 
@@ -475,6 +484,28 @@ public static class SqlFormatter
             }
         }
 
+        /// <summary>Comma placement ▸ Leading: the comma before each later item of a multiline list
+        /// moves to the start of the item's line. A comma with a comment right after it stays
+        /// trailing, so tokens and comments keep their order.</summary>
+        private void MarkLeadingCommas()
+        {
+            for (var i = 0; i < _tokens.Count; i++)
+            {
+                if (_breaks[i] is not { Kind: BreakKind.Align, List: >= 0 } || _join[i])
+                    continue;
+                var comma = PreviousCode(i);
+                if (!Is(comma, TSqlTokenType.Comma))
+                    continue;
+                var next = comma + 1;
+                while (next < i && !IsSignificant(_tokens[next]))
+                    next++;
+                if (next != i)
+                    continue;
+                _leadingCommas[i] = comma;
+                _deferredCommas.Add(comma);
+            }
+        }
+
         private sealed class Planner(Formatter f) : TSqlFragmentVisitor
         {
             private SqlFormatterOptions O => f._options;
@@ -652,6 +683,22 @@ public static class SqlFormatter
                 }
             }
 
+            /// <summary>Spacing: <c>VARCHAR (255)</c> and <c>DECIMAL (10, 2)</c>.</summary>
+            public override void Visit(ParameterizedDataTypeReference node)
+            {
+                if (node.Parameters is not { Count: > 0 } parameters || !f.Valid(node.Name) || !parameters.All(f.Valid))
+                    return;
+                var open = f.NextCode(node.Name.LastTokenIndex);
+                if (!f.Is(open, TSqlTokenType.LeftParenthesis) || open > parameters[0].FirstTokenIndex)
+                    return;
+                f._spaceBefore[open] = O.SpaceBetweenDataTypeAndParameters;
+                for (var i = 1; i < parameters.Count; i++)
+                {
+                    if (f.Is(f.PreviousCode(parameters[i].FirstTokenIndex), TSqlTokenType.Comma))
+                        f._spaceBefore[parameters[i].FirstTokenIndex] = O.SpaceBetweenParametersInDataType;
+                }
+            }
+
             public override void Visit(ScalarSubquery node) => f.Subquery(node.QueryExpression);
 
             public override void Visit(QueryDerivedTable node) => f.Subquery(node.QueryExpression);
@@ -721,6 +768,7 @@ public static class SqlFormatter
             var carryNewline = false;
             var position = 0;
             var previous = -1;
+            var deferredComma = -1;
 
             for (var raw = 0; raw < _tokens.Count; raw++)
             {
@@ -734,16 +782,44 @@ public static class SqlFormatter
                     }
                 }
 
-                if (position < significant.Length && significant[position] == raw)
+                if (position < significant.Length && significant[position] == raw && _deferredCommas.Contains(raw))
+                {
+                    // Written in front of the next item; the gap before it still counts from the
+                    // token before the comma.
+                    oldStarts[position] = _starts[raw];
+                    oldEnds[position] = _starts[raw] + _tokens[raw].Text.Length;
+                    deferredComma = position;
+                    position++;
+                }
+                else if (position < significant.Length && significant[position] == raw)
                 {
                     var token = _tokens[raw];
+                    var leading = deferredComma >= 0 && _leadingCommas.ContainsKey(raw);
                     if (previous >= 0)
                     {
                         var gap = _text.AsSpan(_starts[previous] + _tokens[previous].Text.Length,
                             _starts[raw] - _starts[previous] - _tokens[previous].Text.Length);
                         var lineBreaks = gap.Count('\n') + (gap.Contains('\n') ? 0 : gap.Count('\r'));
                         var startsLine = DecideBreak(raw, previous, lineBreaks, ref carryNewline);
-                        if (startsLine)
+                        if (startsLine && leading)
+                        {
+                            // Leading commas use spaces for indentation (Indentation mode description).
+                            var indent = ColumnFor(raw, stack.Peek(), lineBreaks > 0);
+                            var commaColumn = indent - 1 - _options.LeadingCommaSpaceCount;
+                            if (commaColumn < stack.Peek().Base)
+                                commaColumn = indent;
+                            output.Append(newline);
+                            if (lineBreaks >= 2)
+                                output.Append(newline);
+                            output.Append(_baseIndent).Append(' ', commaColumn);
+                            newStarts[deferredComma] = output.Length;
+                            output.Append(',');
+                            newEnds[deferredComma] = output.Length;
+                            output.Append(' ', _options.LeadingCommaSpaceCount);
+                            column = commaColumn + 1 + _options.LeadingCommaSpaceCount;
+                            lineIndent = commaColumn;
+                        }
+                        else if (startsLine)
                         {
                             var indent = ColumnFor(raw, stack.Peek(), lineBreaks > 0);
                             output.Append(newline);
@@ -752,6 +828,14 @@ public static class SqlFormatter
                             output.Append(_baseIndent).Append(IndentText(indent));
                             column = indent;
                             lineIndent = indent;
+                        }
+                        else if (leading)
+                        {
+                            newStarts[deferredComma] = output.Length;
+                            output.Append(',');
+                            newEnds[deferredComma] = output.Length;
+                            output.Append(' ');
+                            column += 2;
                         }
                         else if (NeedsSpace(raw, previous, gap.Length > 0))
                         {
@@ -765,6 +849,9 @@ public static class SqlFormatter
                         foreach (var list in lists)
                             _anchorColumns[list] = column;
                     }
+
+                    if (leading)
+                        deferredComma = -1;
 
                     var text = Cased(raw);
                     oldStarts[position] = _starts[raw];
@@ -829,6 +916,8 @@ public static class SqlFormatter
         {
             var type = _tokens[raw].TokenType;
             var before = _tokens[previous].TokenType;
+            if (_spaceBefore.TryGetValue(raw, out var space))
+                return space;
             if (type is TSqlTokenType.Comma or TSqlTokenType.Semicolon or TSqlTokenType.RightParenthesis or TSqlTokenType.Dot)
                 return false;
             if (before is TSqlTokenType.LeftParenthesis or TSqlTokenType.Dot)
@@ -906,8 +995,22 @@ public static class SqlFormatter
             {
                 SqlKeywordCasing.Uppercase => token.Text.ToUpperInvariant(),
                 SqlKeywordCasing.Lowercase => token.Text.ToLowerInvariant(),
+                SqlKeywordCasing.PascalCase => PascalCase(token.Text),
                 _ => token.Text
             };
+        }
+
+        /// <summary>PascalCase keywords: <c>Select</c>, <c>Current_User</c>.</summary>
+        private static string PascalCase(string text)
+        {
+            var chars = text.ToLowerInvariant().ToCharArray();
+            for (var i = 0; i < chars.Length; i++)
+            {
+                if (i == 0 || chars[i - 1] == '_')
+                    chars[i] = char.ToUpperInvariant(chars[i]);
+            }
+
+            return new string(chars);
         }
     }
 }

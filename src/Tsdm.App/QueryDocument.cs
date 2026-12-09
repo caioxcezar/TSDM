@@ -316,6 +316,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         editor.ParameterInfoProvider = ProvideParameterInfo;
         editor.ParameterInfoRefreshProvider = TryRefreshParameterInfo;
         editor.FormatsSql = true;
+        editor.FormatterOptionsProvider = ResolveFormatterOptions;
         editor.RegisterCommands(new CommandScope(), commands, registry.Refresh);
         _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination, keyMap, IsToggled);
         editor.ContextMenu = _contextMenu;
@@ -491,6 +492,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (_documentCommands != null && _commandRegistry != null)
         {
             secondary.FormatsSql = true;
+            secondary.FormatterOptionsProvider = ResolveFormatterOptions;
             secondary.RegisterCommands(new CommandScope(), _documentCommands, _commandRegistry.Refresh,
                 registerDocumentCommands: false);
             _secondaryContextMenu = new QueryEditorContextMenu(
@@ -2207,6 +2209,21 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
     }
 
+    /// <summary>P2-018 §7.5: SQL Formatter settings with the <c>.editorconfig</c> overrides for this file.</summary>
+    private SqlFormatterOptions ResolveFormatterOptions() => SqlFormatterSettings.Resolve(settings, _filePath);
+
+    /// <summary>P2-018 §7.4: with Format on save on (or <c>format_on_save = true</c>), a <c>.sql</c>
+    /// file is formatted as one undo step before it is written. Text that does not parse is saved
+    /// as it is.</summary>
+    private void FormatBeforeSave(string targetPath)
+    {
+        if (!SqlFormatterSettings.IsFormatOnSaveTarget(targetPath))
+            return;
+        var options = SqlFormatterSettings.Resolve(settings, Path.IsPathRooted(targetPath) ? targetPath : null);
+        if (options.FormatOnSave)
+            editor.FormatDocument(options);
+    }
+
     internal async Task<bool> SaveAsync(bool saveAs = false)
     {
         if (IsSaving)
@@ -2247,6 +2264,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                     return false;
             }
 
+            FormatBeforeSave(file.TryGetLocalPath() ?? file.Name);
             var text = editor.Text;
             var currentFormat = _format;
             if (await DocumentSaveGuard.ResolveFormatAsync(owner, language, DocumentOptions(), currentFormat, text,
