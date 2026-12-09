@@ -1211,8 +1211,9 @@ internal sealed class SqlEditor : TextEditor
     /// <summary>True on query editors, where Format SQL applies (P2-018 §6).</summary>
     internal bool FormatsSql { get; set; }
 
-    /// <summary>Formatter style; P-64 fills it from the SQL Formatter settings.</summary>
-    internal SqlFormatterOptions FormatterOptions { get; set; } = SqlFormatterOptions.Default;
+    /// <summary>Formatter style at the time of a format: the SQL Formatter settings and the
+    /// <c>.editorconfig</c> overrides for the document's file (P2-018 §7.5).</summary>
+    internal Func<SqlFormatterOptions>? FormatterOptionsProvider { get; set; }
 
     /// <summary>The application status bar that reports a format refused for syntax errors.</summary>
     internal ShellStatus? ShellStatus { get; set; }
@@ -1221,14 +1222,30 @@ internal sealed class SqlEditor : TextEditor
     /// as one undo step. Text that does not parse is left unchanged and the status bar says why.</summary>
     internal void FormatSql()
     {
-        if (!CanEdit || !FormatsSql || Document is not { } document)
+        if (!CanEdit || !FormatsSql)
             return;
+        Format(FormatterOptionsProvider?.Invoke() ?? SqlFormatterOptions.Default, wholeDocument: false);
+    }
+
+    /// <summary>P2-018 §7.4: formats the whole document before a save, as one undo step. Returns
+    /// false when the text does not parse; it is then left unchanged and the status bar says why.</summary>
+    internal bool FormatDocument(SqlFormatterOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return !CanEdit || Format(options, wholeDocument: true);
+    }
+
+    private bool Format(SqlFormatterOptions options, bool wholeDocument)
+    {
+        if (Document is not { } document)
+            return false;
 
         var selection = TextArea.Selection;
         var text = document.Text;
+        var formatAll = wholeDocument || selection.IsEmpty;
         int start, length;
         var reversed = false;
-        if (selection.IsEmpty)
+        if (formatAll)
         {
             (start, length) = (0, text.Length);
         }
@@ -1239,21 +1256,22 @@ internal sealed class SqlEditor : TextEditor
             reversed = selection.StartPosition.Location > selection.EndPosition.Location;
         }
 
-        var result = SqlFormatter.FormatRange(text, start, length, FormatterOptions);
+        var result = SqlFormatter.FormatRange(text, start, length, options);
         if (!result.Succeeded)
         {
             ShellStatus?.ShowFormatSqlSyntaxErrors();
-            return;
+            return false;
         }
 
         if (!result.Changed)
-            return;
+            return true;
 
         var edits = new[] { new TextEdit(start, length, result.Text) };
-        var transform = selection.IsEmpty
+        var transform = formatAll
             ? new TextTransformResult(edits, null, start + result.MapOffset(CaretOffset - start))
             : new TextTransformResult(edits, new TextSelectionSpan(start, start + result.Text.Length), null);
         ApplyTransformResult(transform, reversed);
+        return true;
     }
 
     /// <summary>QE-002 §7: comments every line touched by the selection (or the caret line) as one undo step.</summary>

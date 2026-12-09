@@ -3,10 +3,12 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Tsdm.App;
+using Tsdm.Core;
 using Xunit;
 
 namespace Tsdm.UiTests;
@@ -174,6 +176,209 @@ public class FormatSqlTests
             }
         }
         finally { window.Close(); }
+    }
+
+    private const string Leading = "SELECT a\n     , b\nFROM t";
+
+    [AvaloniaFact]
+    public void P2018_2_CommaPlacementLeadingSettingPutsCommasAtLineStarts()
+    {
+        using var home = new TempHome();
+        var window = CreateWindow(home.Settings);
+        try
+        {
+            var editor = OpenQueryEditor(window, "select a, b from t");
+            SendChord(window, Key.K, Key.Q);
+            Assert.Equal("SELECT a,\n       b\nFROM t", editor.Text);
+
+            // DLG-010 §7.2: the change applies at once, to the next format.
+            home.Settings.Set(SqlFormatterSettings.CommaPlacement, SqlCommaPlacement.Leading);
+            editor.Text = "select a, b from t";
+            Flush(window);
+            SendChord(window, Key.K, Key.Q);
+
+            Assert.Equal(Leading, editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task P2018_3_EditorConfigCommaPlacementLeadingOverridesTheSetting()
+    {
+        using var home = new TempHome();
+        home.Settings.Set(SqlFormatterSettings.CommaPlacement, SqlCommaPlacement.Trailing);
+        var project = Directory.CreateDirectory(Path.Combine(home.Path, "project"));
+        File.WriteAllText(Path.Combine(project.FullName, ".editorconfig"), "root = true\n\n[*.sql]\ncomma_placement = leading\n");
+        var path = Path.Combine(project.FullName, "list.sql");
+        File.WriteAllText(path, "select a, b from t");
+        var window = CreateWindow(home.Settings);
+        try
+        {
+            var editor = await OpenFileAsync(window, path);
+            SendChord(window, Key.K, Key.Q);
+            Assert.Equal(Leading, editor.Text);
+
+            // An unsaved query in the same session still uses the setting.
+            var untitled = OpenQueryEditor(window, "select a, b from t");
+            SendChord(window, Key.K, Key.Q);
+            Assert.Equal("SELECT a,\n       b\nFROM t", untitled.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task P2018_4_FormatOnSaveFormatsNamedFileBeforeWritingIt()
+    {
+        using var home = new TempHome();
+        home.Settings.Set(SqlFormatterSettings.FormatOnSave, true);
+        var path = Path.Combine(home.Path, "saved.sql");
+        File.WriteAllText(path, "select 1");
+        var window = CreateWindow(home.Settings);
+        try
+        {
+            var editor = await OpenFileAsync(window, path);
+            editor.Text = Unformatted;
+            editor.Document.UndoStack.ClearAll();
+            Flush(window);
+
+            window.Commands["SaveDocument"].Execute(null);
+            await WaitUntilAsync(window, () => File.ReadAllText(path) != "select 1");
+
+            Assert.Equal(Formatted, editor.Text);
+            Assert.Equal(Formatted, File.ReadAllText(path));
+            Assert.True(editor.Undo());
+            Assert.Equal(Unformatted, editor.Text);
+            Assert.False(editor.Document.UndoStack.CanUndo);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task P2018_4_WithFormatOnSaveOffSavingKeepsTheText()
+    {
+        using var home = new TempHome();
+        var path = Path.Combine(home.Path, "kept.sql");
+        File.WriteAllText(path, "select 1");
+        var window = CreateWindow(home.Settings);
+        try
+        {
+            var editor = await OpenFileAsync(window, path);
+            editor.Text = Unformatted;
+            Flush(window);
+
+            window.Commands["SaveDocument"].Execute(null);
+            await WaitUntilAsync(window, () => File.ReadAllText(path) != "select 1");
+
+            Assert.Equal(Unformatted, File.ReadAllText(path));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task P2018_4_EditorConfigFormatOnSaveAndSyntaxErrorsStillSave()
+    {
+        using var home = new TempHome();
+        File.WriteAllText(Path.Combine(home.Path, ".editorconfig"), "root = true\n[*.sql]\nformat_on_save = true\n");
+        var path = Path.Combine(home.Path, "broken.sql");
+        File.WriteAllText(path, "select 1");
+        var window = CreateWindow(home.Settings);
+        try
+        {
+            var editor = await OpenFileAsync(window, path);
+            const string broken = "select a,, from t where";
+            editor.Text = broken;
+            Flush(window);
+
+            window.Commands["SaveDocument"].Execute(null);
+            await WaitUntilAsync(window, () => File.ReadAllText(path) != "select 1");
+
+            Assert.Equal(broken, File.ReadAllText(path));
+            Assert.Equal(broken, editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CaptureSqlFormatterOptionsScreenshots(bool dark)
+    {
+        var screenshots = Environment.GetEnvironmentVariable("TSDM_CAPTURE_P64_SCREENSHOTS");
+        if (string.IsNullOrWhiteSpace(screenshots))
+            return;
+        using var home = new TempHome();
+        home.Settings.Set(SqlFormatterSettings.CommaPlacement, SqlCommaPlacement.Leading);
+        home.Settings.Set(SqlFormatterSettings.FormatOnSave, true);
+        var window = new MainWindow(settings: home.Settings)
+        {
+            Width = 1280,
+            Height = 800,
+            RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light
+        };
+        window.Show();
+        try
+        {
+            window.Commands["Options"].Execute(null);
+            Flush(window);
+            var view = window.GetVisualDescendants().OfType<OptionsDocumentView>().Single();
+            view.SelectCategory("sqlFormatter.formatting");
+            Flush(window);
+            using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+            bitmap.Render(window);
+            bitmap.Save(Path.Combine(screenshots, $"P-64-options-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+        }
+        finally { window.Close(); }
+    }
+
+    private static async Task<SqlEditor> OpenFileAsync(MainWindow window, string path)
+    {
+        window.PickOpenFiles = async _ =>
+            [Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(path))];
+        var before = window.GetVisualDescendants().OfType<QueryDocumentView>().Count();
+        window.Commands["OpenFileDisconnected"].Execute(null);
+        await WaitUntilAsync(window, () => window.GetVisualDescendants().OfType<QueryDocumentView>().Count() > before);
+        var editor = window.GetVisualDescendants().OfType<QueryDocumentView>()
+            .Single(view => view.Editor.Text == File.ReadAllText(path)).Editor;
+        editor.TextArea.Focus();
+        Flush(window);
+        return editor;
+    }
+
+    private static async Task WaitUntilAsync(MainWindow window, Func<bool> condition)
+    {
+        for (var i = 0; i < 100 && !condition(); i++)
+        {
+            Flush(window);
+            await Task.Delay(20);
+        }
+
+        Flush(window);
+        Assert.True(condition());
+    }
+
+    private sealed class TempHome : IDisposable
+    {
+        private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("tsdm-p64-");
+
+        public TempHome()
+        {
+            var config = System.IO.Path.Combine(_directory.FullName, "config");
+            Settings = new SettingsStore(new AppPaths(config, config, config, config), _ => { });
+        }
+
+        public string Path => _directory.FullName;
+
+        public SettingsStore Settings { get; }
+
+        public void Dispose() => _directory.Delete(recursive: true);
+    }
+
+    private static MainWindow CreateWindow(SettingsStore settings)
+    {
+        var window = new MainWindow(settings: settings) { OpenDisconnectedNewQuery = true };
+        window.Show();
+        Flush(window);
+        return window;
     }
 
     private static MainWindow CreateWindow()
