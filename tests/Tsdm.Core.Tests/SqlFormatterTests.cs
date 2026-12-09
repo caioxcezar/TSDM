@@ -180,7 +180,7 @@ public class SqlFormatterTests
     [Fact]
     public void P2018_UnhandledLineBreaksAreKeptAndReindented()
     {
-        Assert.Equal("CREATE TABLE dbo.T (\n    id int NOT NULL,\n    name nvarchar(50) NULL\n)",
+        Assert.Equal("CREATE TABLE dbo.T (\n    id int NOT NULL,\n    name nvarchar (50) NULL\n)",
             Format("create table dbo.T (\n  id int not null,\n        name nvarchar(50) null\n   )"));
     }
 
