@@ -700,10 +700,14 @@ public sealed class DeleteObjectModel : INotifyPropertyChanged
                 or ObjectExplorerNodeKind.PrimaryKeyColumn
                 or ObjectExplorerNodeKind.ForeignKeyColumn
                 or ObjectExplorerNodeKind.ComputedColumn:
-                return TableChild(DeleteObjectKind.Column, "DeleteObjectTypeColumn", "Column");
+                return FindParentTableOrView(node)?.FolderKind == ObjectExplorerFolderKind.View
+                    ? null
+                    : TableChild(DeleteObjectKind.Column, "DeleteObjectTypeColumn", "Column");
 
             case ObjectExplorerNodeKind.Statistics:
-                return TableChild(DeleteObjectKind.Statistics, "DeleteObjectTypeStatistics", "Statistics");
+                return node.IsIndexStatistic
+                    ? null
+                    : TableChild(DeleteObjectKind.Statistics, "DeleteObjectTypeStatistics", "Statistics");
 
             case ObjectExplorerNodeKind.User or ObjectExplorerNodeKind.DisabledUser:
                 return new DeleteObjectTarget(

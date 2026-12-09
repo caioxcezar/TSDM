@@ -187,6 +187,22 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
 
     public bool CanSynchronize => _selectedItem != null;
 
+    /// <summary>True when at least one row is selected and every selected row is deletable (OE-008 §6, §8).</summary>
+    public bool CanDeleteSelection => ObjectExplorerContextMenuBuilder.CanDeleteAll(_selectedItems);
+
+    /// <summary>Formats the displayed text of the selected rows for clipboard copy (visible columns,
+    /// tab-separated, one row per line; OE-008 §7.4).</summary>
+    public string FormatSelectedRowsForCopy()
+    {
+        if (_selectedItems.Count == 0)
+            return string.Empty;
+
+        var columns = VisibleColumns;
+        return string.Join(
+            Environment.NewLine,
+            _selectedItems.Select(item => string.Join('\t', columns.Select(column => GetCellText(item, column.Id)))));
+    }
+
     /// <summary>Filter is enabled when the current folder supports filtering (OE-008 §5).</summary>
     public bool CanFilter => _currentNode?.SupportsFiltering == true;
 
@@ -552,6 +568,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
             OnPropertyChanged(nameof(SelectedItem));
             OnPropertyChanged(nameof(SelectedItems));
             OnPropertyChanged(nameof(CanSynchronize));
+            OnPropertyChanged(nameof(CanDeleteSelection));
         }
         _pendingSelectionKey = pending;
     }
@@ -743,6 +760,7 @@ public sealed class ObjectExplorerDetailsModel : INotifyPropertyChanged, IDispos
         OnPropertyChanged(nameof(SelectedItem));
         OnPropertyChanged(nameof(SelectedItems));
         OnPropertyChanged(nameof(CanSynchronize));
+        OnPropertyChanged(nameof(CanDeleteSelection));
         OnPropertyChanged(nameof(PropertyPane));
         LoadPaneDetails();
     }

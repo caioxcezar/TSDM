@@ -78,13 +78,19 @@ public sealed record ScriptAsMenuEntry(
     bool IsEnabled,
     bool SeparatorAfter = false);
 
-/// <summary>Complete Script &lt;Type&gt; as submenu definition for one Object Explorer node (OE-006 §4, §5).</summary>
+/// <summary>Complete Script &lt;Type&gt; as submenu definition for one or more Object Explorer nodes (OE-006 §4, §5, §7.3).</summary>
 public sealed record ScriptAsMenu(
     ScriptAsRequest Request,
     string TypeLabelKey,
     string DefaultTypeDisplayName,
     bool IsEnabled,
-    IReadOnlyList<ScriptAsMenuEntry> Entries);
+    IReadOnlyList<ScriptAsMenuEntry> Entries,
+    IReadOnlyList<ScriptAsRequest>? Requests = null)
+{
+    /// <summary>Every target request covered by this menu in selection order.</summary>
+    public IReadOnlyList<ScriptAsRequest> AllRequests =>
+        Requests is { Count: > 0 } ? Requests : [Request];
+}
 
 /// <summary>Builds Script As requests, 10-row action menus, and default filenames (OE-006 §4–§6).</summary>
 public static class ScriptAsMenuBuilder
@@ -239,28 +245,73 @@ public static class ScriptAsMenuBuilder
     public static ScriptAsMenu? BuildMenu(ObjectExplorerNode node) =>
         TryCreateRequest(node) is { } request ? BuildMenu(request) : null;
 
+    /// <summary>Builds a Script &lt;Type&gt; as submenu for one or more selected nodes when every node is
+    /// scriptable, belongs to the same server, and shares one scriptable object type (OE-006 §7.3, OE-008 §6).</summary>
+    public static ScriptAsMenu? BuildMenu(IReadOnlyList<ObjectExplorerNode> nodes)
+    {
+        ArgumentNullException.ThrowIfNull(nodes);
+        if (nodes.Count == 0)
+            return null;
+        if (nodes.Count == 1)
+            return BuildMenu(nodes[0]);
+
+        var serverRoot = nodes[0].ServerRoot;
+        var requests = new List<ScriptAsRequest>(nodes.Count);
+        string? sharedTypeKey = null;
+
+        foreach (var node in nodes)
+        {
+            if (node is null || !ReferenceEquals(node.ServerRoot, serverRoot))
+                return null;
+            if (TryCreateRequest(node) is not { } request)
+                return null;
+
+            var typeKey = GetTypeLabelKey(request.ObjectType);
+            if (sharedTypeKey == null)
+                sharedTypeKey = typeKey;
+            else if (!string.Equals(sharedTypeKey, typeKey, StringComparison.Ordinal))
+                return null;
+
+            requests.Add(request);
+        }
+
+        return BuildMenu(requests);
+    }
+
     public static ScriptAsMenu BuildMenu(ScriptAsRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return BuildMenu([request]);
+    }
 
+    /// <summary>Builds a Script &lt;Type&gt; as submenu covering all <paramref name="requests"/> in selection order.
+    /// An action is enabled only when every request in the set supports it (OE-006 §5, §7.3).</summary>
+    public static ScriptAsMenu BuildMenu(IReadOnlyList<ScriptAsRequest> requests)
+    {
+        ArgumentNullException.ThrowIfNull(requests);
+        if (requests.Count == 0)
+            throw new ArgumentException("At least one Script As request is required.", nameof(requests));
+
+        var first = requests[0];
         var entries = new ScriptAsMenuEntry[OrderedActions.Length];
         var anyEnabled = false;
         for (var i = 0; i < OrderedActions.Length; i++)
         {
             var (action, labelKey, separatorAfter) = OrderedActions[i];
-            var enabled = IsActionSupported(request.ObjectType, action, request.IsSystemObject, request.IsIndexStatistic);
+            var enabled = requests.All(r => IsActionSupported(r.ObjectType, action, r.IsSystemObject, r.IsIndexStatistic));
             if (enabled)
                 anyEnabled = true;
             entries[i] = new ScriptAsMenuEntry(action, labelKey, enabled, separatorAfter);
         }
 
-        var menuEnabled = !(request.ObjectType == ScriptAsObjectType.Statistics && request.IsIndexStatistic) && anyEnabled;
+        var menuEnabled = !requests.Any(r => r.ObjectType == ScriptAsObjectType.Statistics && r.IsIndexStatistic) && anyEnabled;
         return new ScriptAsMenu(
-            request,
-            GetTypeLabelKey(request.ObjectType),
-            GetDefaultTypeDisplayName(request.ObjectType),
+            first,
+            GetTypeLabelKey(first.ObjectType),
+            GetDefaultTypeDisplayName(first.ObjectType),
             menuEnabled,
-            entries);
+            entries,
+            requests.ToArray());
     }
 
     /// <summary>Suggests the default save filename <c>&lt;schema&gt;.&lt;object&gt;.&lt;Type&gt;.sql</c>
@@ -274,6 +325,35 @@ public static class ScriptAsMenuBuilder
             ? $"{request.SchemaName}.{request.ObjectName}.{typeName}"
             : $"{request.ObjectName}.{typeName}";
 
+        return SanitizeFileName(baseName);
+    }
+
+    /// <summary>Suggests a default save filename for one or more Script As requests (OE-006 §6, §7.3).</summary>
+    public static string SuggestFileName(IReadOnlyList<ScriptAsRequest> requests)
+    {
+        ArgumentNullException.ThrowIfNull(requests);
+        if (requests.Count == 0)
+            return "script.sql";
+        if (requests.Count == 1)
+            return SuggestFileName(requests[0]);
+
+        var first = requests[0];
+        var typeName = GetDefaultTypeDisplayName(first.ObjectType);
+        var sharedDatabase = first.ObjectType != ScriptAsObjectType.Database &&
+            !string.IsNullOrWhiteSpace(first.DatabaseName) &&
+            requests.All(r => string.Equals(r.DatabaseName, first.DatabaseName, StringComparison.OrdinalIgnoreCase))
+            ? first.DatabaseName
+            : null;
+
+        var baseName = sharedDatabase != null
+            ? $"{sharedDatabase}.{typeName}"
+            : typeName;
+
+        return SanitizeFileName(baseName);
+    }
+
+    private static string SanitizeFileName(string baseName)
+    {
         var sanitized = new string(baseName.Trim().Select(c =>
             c == '/' || c == '\\' || Array.IndexOf(InvalidFileNameChars, c) >= 0 ? '_' : c).ToArray()).Trim();
 
