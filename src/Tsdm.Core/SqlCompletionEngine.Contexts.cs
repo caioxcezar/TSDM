@@ -664,8 +664,8 @@ public static partial class SqlCompletionEngine
 
     // ---- Expression columns ----
 
-    /// <summary>Adds the columns of the current query's sources (and an UPDATE or DELETE target) for an
-    /// unqualified expression position (QE-004 §7 Completion list 2).</summary>
+    /// <summary>Adds the columns of the enclosing query's sources (and an UPDATE or DELETE target) and all
+    /// visible table aliases / source qualifiers for an unqualified expression position (QE-004 §7 Completion list 2).</summary>
     private static void AddScopeColumns(
         List<LexToken> allTokens,
         int caretIndex,
@@ -675,19 +675,112 @@ public static partial class SqlCompletionEngine
         SqlVocabulary vocabulary,
         List<SqlCompletionItem> candidates)
     {
-        var scope = FindQueryScopes(allTokens, caretIndex).Peek();
-        if (scope.Start < 0)
-            return;
+        var lookupEnd = allTokens.Count;
+        var addedColumns = false;
+        var seenQualifiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // Inside a join's ON clause only the sources to its left are visible.
-        var lookupEnd = scope.InSourceList ? caretIndex : allTokens.Count;
-        foreach (var source in EnumerateSourcesInQuery(allTokens, scope.Start, lookupEnd))
-            AddSourceColumns(source, ctes, snapshot, effectiveDb, vocabulary, candidates);
+        foreach (var scope in FindQueryScopes(allTokens, caretIndex))
+        {
+            if (scope.Start >= 0)
+            {
+                // Inside a join's ON clause only the sources to its left are visible.
+                var scopeLookupEnd = scope.InSourceList ? Math.Min(lookupEnd, caretIndex) : lookupEnd;
+                if (scopeLookupEnd > scope.Start)
+                {
+                    // A lookup inside a source list (ON clause, APPLY body) sees only its own
+                    // comma-separated join group, matching SQL scoping and alias resolution.
+                    var withinSourceList = scope.InSourceList || scopeLookupEnd < allTokens.Count;
+                    var sources = EnumerateQualifiedSourcesInQuery(allTokens, scope.Start, scopeLookupEnd, withinSourceList);
+                    foreach (var (source, qualifier) in sources)
+                    {
+                        if (!addedColumns)
+                            AddSourceColumns(source, ctes, snapshot, effectiveDb, vocabulary, candidates);
+                        if (!string.IsNullOrEmpty(qualifier) && seenQualifiers.Add(qualifier))
+                            AddSourceQualifierItem(source, qualifier, ctes, snapshot, effectiveDb, vocabulary, candidates);
+                    }
 
-        var start = allTokens[scope.Start];
-        if ((IsWord(start, "UPDATE") || IsWord(start, "DELETE")) &&
-            TryReadDmlTarget(allTokens, scope.Start, out var target) && target is { } dmlTarget)
-            AddSourceColumns(dmlTarget, ctes, snapshot, effectiveDb, vocabulary, candidates);
+                    var start = allTokens[scope.Start];
+                    if (!withinSourceList && (IsWord(start, "UPDATE") || IsWord(start, "DELETE")) &&
+                        TryReadDmlTarget(allTokens, scope.Start, out var target) && target is { Name: { } targetName } dmlTarget)
+                    {
+                        var alreadyInSources = sources.Any(s =>
+                            string.Equals(s.Qualifier, targetName, StringComparison.OrdinalIgnoreCase));
+                        if (!alreadyInSources)
+                        {
+                            if (!addedColumns)
+                                AddSourceColumns(dmlTarget, ctes, snapshot, effectiveDb, vocabulary, candidates);
+                            if (seenQualifiers.Add(targetName))
+                                AddSourceQualifierItem(dmlTarget, targetName, ctes, snapshot, effectiveDb, vocabulary, candidates);
+                        }
+                    }
+
+                    addedColumns = true;
+                }
+
+                lookupEnd = allTokens.Count;
+            }
+
+            lookupEnd = Math.Min(lookupEnd, scope.OuterLookupEnd);
+        }
+    }
+
+    private static void AddSourceQualifierItem(
+        TableSource source,
+        string qualifier,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> ctes,
+        IntelliSenseCatalogSnapshot? snapshot,
+        IntelliSenseDatabaseMetadata? effectiveDb,
+        SqlVocabulary vocabulary,
+        List<SqlCompletionItem> candidates)
+    {
+        var kind = SqlCompletionItemKind.Table;
+        var iconKey = ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.Table);
+        string? detail = null;
+
+        if (source.Name is { } name && !TryGetCteColumns(source, ctes, out _))
+        {
+            var db = source.Database == null
+                ? effectiveDb
+                : ResolveDatabaseMetadata(source.Database, snapshot, effectiveDb);
+            var resolved = ResolveTableSourceObject(db, name, source.Schema);
+            if (resolved != null)
+            {
+                (kind, iconKey) = MapObjectKind(resolved.Kind);
+                detail = string.IsNullOrEmpty(resolved.SchemaName)
+                    ? resolved.Name
+                    : $"{resolved.SchemaName}.{resolved.Name}";
+            }
+            else
+            {
+                detail = string.IsNullOrEmpty(source.Schema) ? name : $"{source.Schema}.{name}";
+            }
+        }
+
+        candidates.Add(new SqlCompletionItem(
+            qualifier,
+            SqlIdentifierQuoting.FormatForInsertion(qualifier, isKeyword: false, vocabulary),
+            kind,
+            iconKey,
+            detail));
+    }
+
+    private static IntelliSenseObject? ResolveTableSourceObject(
+        IntelliSenseDatabaseMetadata? db,
+        string name,
+        string? schema)
+    {
+        if (db == null)
+            return null;
+        IntelliSenseObject? fallback = null;
+        foreach (var obj in db.FindObjects(name, schema))
+        {
+            if (!IsTableSourceObject(obj.Kind))
+                continue;
+            if (!string.IsNullOrEmpty(schema) || string.Equals(obj.SchemaName, "dbo", StringComparison.OrdinalIgnoreCase))
+                return obj;
+            fallback ??= obj;
+        }
+        return fallback;
     }
 
     /// <summary>Every named source and derived table in the FROM clause of the query starting at <paramref name="queryStart"/>.</summary>
@@ -760,7 +853,7 @@ public static partial class SqlCompletionEngine
                     i++;
                 }
                 if (ReadTableSource(tokens, i + 1, out var qualifier) is { } source &&
-                    (source.Name != null || source.DerivedOpen >= 0))
+                    (source.Name != null || source.DerivedOpen >= 0 || qualifier != null))
                     sources.Add((source, qualifier));
             }
         }
