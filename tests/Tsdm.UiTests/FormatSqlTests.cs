@@ -1,7 +1,10 @@
+using System.Text;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
@@ -298,6 +301,50 @@ public class FormatSqlTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public async Task P2018_4_FormatOnSaveCancelingEncodingDialogLeavesEditorUnchanged()
+    {
+        using var home = new TempHome();
+        home.Settings.Set(SqlFormatterSettings.FormatOnSave, true);
+        var path = Path.Combine(home.Path, "latin.sql");
+        await File.WriteAllBytesAsync(path, [.. "SELECT '"u8, 0xE9, .. "';"u8]); // é in Windows-1252
+        var window = CreateWindow(home.Settings);
+        try
+        {
+            var editor = await OpenFileAsync(window, path);
+            const string unformattedUnicode = "select a, N'日本' from t";
+            editor.Text = unformattedUnicode;
+            editor.Document.UndoStack.ClearAll();
+            Flush(window);
+
+            window.Commands["SaveDocument"].Execute(null);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<DocumentFilePromptDialog>().Any());
+            var dialog = Assert.Single(window.OwnedWindows.OfType<DocumentFilePromptDialog>());
+            Assert.Equal("UnicodeSaveDialog", dialog.Name);
+            var cancelButton = dialog.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "Cancel");
+            cancelButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitUntilAsync(window, () => !window.OwnedWindows.OfType<DocumentFilePromptDialog>().Any());
+
+            Assert.Equal(unformattedUnicode, editor.Text);
+            Assert.False(editor.Document.UndoStack.CanUndo);
+
+            // Confirming the dialog proceeds to format and write as UTF-8 with BOM.
+            window.Commands["SaveDocument"].Execute(null);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<DocumentFilePromptDialog>().Any());
+            var confirmDialog = Assert.Single(window.OwnedWindows.OfType<DocumentFilePromptDialog>());
+            var yesButton = confirmDialog.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "Yes");
+            yesButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            const string expectedFormatted = "SELECT a,\n       N'日本'\nFROM t";
+            await WaitUntilAsync(window, () => File.ReadAllBytes(path) is [0xEF, 0xBB, 0xBF, ..]);
+
+            Assert.Equal(expectedFormatted, editor.Text);
+            var bytes = await File.ReadAllBytesAsync(path);
+            Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);
+            Assert.Equal(expectedFormatted, Encoding.UTF8.GetString(bytes[3..]));
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -334,11 +381,11 @@ public class FormatSqlTests
     {
         window.PickOpenFiles = async _ =>
             [Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(path))];
-        var before = window.GetVisualDescendants().OfType<QueryDocumentView>().Count();
+        var existing = window.GetVisualDescendants().OfType<QueryDocumentView>().ToHashSet();
         window.Commands["OpenFileDisconnected"].Execute(null);
-        await WaitUntilAsync(window, () => window.GetVisualDescendants().OfType<QueryDocumentView>().Count() > before);
+        await WaitUntilAsync(window, () => window.GetVisualDescendants().OfType<QueryDocumentView>().Any(view => !existing.Contains(view)));
         var editor = window.GetVisualDescendants().OfType<QueryDocumentView>()
-            .Single(view => view.Editor.Text == File.ReadAllText(path)).Editor;
+            .Single(view => !existing.Contains(view)).Editor;
         editor.TextArea.Focus();
         Flush(window);
         return editor;

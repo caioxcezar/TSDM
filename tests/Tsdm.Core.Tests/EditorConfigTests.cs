@@ -20,6 +20,18 @@ public sealed class EditorConfigTests : IDisposable
         Assert.Equal("Leading ; not a comment", property.Value);
     }
 
+    [Fact]
+    public void ParseStripsBomBeforeTrimmingSpaces()
+    {
+        var document = EditorConfig.Parse("\uFEFF  [*.sql]\ncomma_placement = leading");
+
+        var section = Assert.Single(document.Sections);
+        Assert.Equal("*.sql", section.Glob);
+        var property = Assert.Single(section.Properties);
+        Assert.Equal("comma_placement", property.Key);
+        Assert.Equal("leading", property.Value);
+    }
+
     [Theory]
     [InlineData("*.sql", "q.sql", true)]
     [InlineData("*.sql", "deep/dir/q.sql", true)]
@@ -38,6 +50,22 @@ public sealed class EditorConfigTests : IDisposable
     [InlineData("q[!0-9].sql", "q5.sql", false)]
     [InlineData("q{1..3}.sql", "q2.sql", true)]
     [InlineData("q{1..3}.sql", "q4.sql", false)]
+    [InlineData("{a{1..2},b}", "a1", true)]
+    [InlineData("{a{1..2},b}", "a2", true)]
+    [InlineData("{a{1..2},b}", "b", true)]
+    [InlineData("{a{1..2},b}", "a3", false)]
+    [InlineData("{a{1..2},b}.sql", "a2.sql", true)]
+    [InlineData("{a{1..2},b}.sql", "b.sql", true)]
+    [InlineData("{a,{b},c}.sql", "{b}.sql", true)]
+    [InlineData("{a,{b},c}.sql", "c.sql", true)]
+    [InlineData("a[x\\]y].sql", "ax.sql", true)]
+    [InlineData("a[x\\]y].sql", "a].sql", true)]
+    [InlineData("a[x\\]y].sql", "ay.sql", true)]
+    [InlineData("a[x\\]y].sql", "a\\.sql", false)]
+    [InlineData("a[!\\]].sql", "a].sql", false)]
+    [InlineData("a[!\\]].sql", "ax.sql", true)]
+    [InlineData("a[\\\\].sql", "a\\.sql", true)]
+    [InlineData("a[\\\\].sql", "a].sql", false)]
     public void GlobMatchesFollowEditorConfigRules(string glob, string path, bool expected)
     {
         Assert.Equal(expected, EditorConfig.GlobMatches(glob, path));

@@ -2264,12 +2264,14 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                     return false;
             }
 
-            FormatBeforeSave(file.TryGetLocalPath() ?? file.Name);
+            var targetPath = file.TryGetLocalPath() ?? file.Name;
             var text = editor.Text;
             var currentFormat = _format;
             if (await DocumentSaveGuard.ResolveFormatAsync(owner, language, DocumentOptions(), currentFormat, text,
-                    file.TryGetLocalPath() ?? file.Name) is not { } format)
+                    targetPath) is not { } format)
                 return false;
+            FormatBeforeSave(targetPath);
+            text = editor.Text;
             var preserveLineEndings = format.HasMixedLineEndings
                 && string.Equals(text, _savedText, StringComparison.Ordinal);
             _fileWatcher.BeginSelfWrite();

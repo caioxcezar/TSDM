@@ -52,7 +52,8 @@ public static class SqlFormatterSettings
         Flag("align_clause_bodies", AlignClauseBodies, (o, v) => o with { AlignClauseBodies = v }),
         Flag("format_on_save", FormatOnSave, (o, v) => o with { FormatOnSave = v }),
         Flag("as_keyword_on_own_line", AsKeywordOnOwnLine, (o, v) => o with { AsKeywordOnOwnLine = v }),
-        Choice("keyword_casing", KeywordCasing, (o, v) => o with { KeywordCasing = v }),
+        Choice("keyword_casing", KeywordCasing, (o, v) => o with { KeywordCasing = v },
+            SqlKeywordCasing.Uppercase, SqlKeywordCasing.Lowercase, SqlKeywordCasing.PascalCase),
         Choice("comma_placement", CommaPlacement, (o, v) => o with { CommaPlacement = v }),
         Number("leading_comma_space_count", LeadingCommaSpaceCount,
             SqlFormatterOptions.MinimumLeadingCommaSpaceCount, SqlFormatterOptions.MaximumLeadingCommaSpaceCount,
@@ -139,12 +140,17 @@ public static class SqlFormatterSettings
                 ? apply(options, value)
                 : null);
 
-    private static Entry Choice<TEnum>(string key, Setting<TEnum> setting, Func<SqlFormatterOptions, TEnum, SqlFormatterOptions> apply)
-        where TEnum : struct, Enum =>
-        new(key,
-            (store, options) => store.Get(setting) is var value && Enum.IsDefined(value) ? apply(options, value) : options,
-            // Enum.TryParse also accepts numbers; only the documented names count.
-            (options, text) => !int.TryParse(text, out _) && Enum.TryParse<TEnum>(text, ignoreCase: true, out var value) && Enum.IsDefined(value)
-                ? apply(options, value)
-                : null);
+    private static Entry Choice<TEnum>(string key, Setting<TEnum> setting,
+        Func<SqlFormatterOptions, TEnum, SqlFormatterOptions> apply,
+        params TEnum[] allowed)
+        where TEnum : struct, Enum
+    {
+        var values = allowed.Length > 0 ? allowed : Enum.GetValues<TEnum>();
+        var allowedSet = new HashSet<TEnum>(values);
+        var byName = values.ToDictionary(v => Enum.GetName(v)!, StringComparer.OrdinalIgnoreCase);
+        return new(key,
+            (store, options) => store.Get(setting) is var value && allowedSet.Contains(value) ? apply(options, value) : options,
+            // Match documented names explicitly so numbers, flag combinations and engine-only values are ignored.
+            (options, text) => byName.TryGetValue(text, out var value) ? apply(options, value) : null);
+    }
 }

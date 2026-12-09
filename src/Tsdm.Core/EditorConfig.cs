@@ -70,7 +70,7 @@ public static class EditorConfig
 
         foreach (var rawLine in text.Split('\n'))
         {
-            var line = rawLine.Trim().TrimStart('﻿');
+            var line = rawLine.TrimStart('\uFEFF').Trim();
             if (line.Length == 0 || line[0] is '#' or ';')
                 continue;
 
@@ -136,7 +136,7 @@ public static class EditorConfig
     private static string GlobToRegex(string glob)
     {
         var regex = new StringBuilder("^");
-        var braces = 0;
+        var braceGroups = new Stack<bool>();
         for (var i = 0; i < glob.Length; i++)
         {
             var ch = glob[i];
@@ -165,45 +165,37 @@ public static class EditorConfig
                     regex.Append("[^/]");
                     break;
                 case '[':
-                    var close = glob.IndexOf(']', i + 1);
-                    if (close < 0)
+                    if (!TryFindCharacterClassEnd(glob, i, out var close))
                     {
                         regex.Append("\\[");
                         break;
                     }
-                    var set = glob[(i + 1)..close];
-                    regex.Append('[');
-                    if (set.StartsWith('!'))
-                    {
-                        regex.Append('^');
-                        set = set[1..];
-                    }
-                    regex.Append(set.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("[", "\\[", StringComparison.Ordinal));
-                    regex.Append(']');
+                    AppendCharacterClass(regex, glob.AsSpan(i + 1, close - i - 1));
                     i = close;
                     break;
                 case '{':
-                    var end = glob.IndexOf('}', i + 1);
+                    var (end, hasComma) = FindClosingBrace(glob, i);
                     if (end > 0 && TryNumericRange(glob[(i + 1)..end], out var range))
                     {
                         regex.Append(range);
                         i = end;
                     }
-                    else if (end > 0 && glob[(i + 1)..end].Contains(',', StringComparison.Ordinal))
+                    else if (end > 0 && hasComma)
                     {
-                        braces++;
+                        braceGroups.Push(true);
                         regex.Append("(?:");
                     }
                     else
                     {
+                        if (end > 0)
+                            braceGroups.Push(false);
                         regex.Append("\\{");
                     }
                     break;
-                case '}' when braces > 0:
-                    braces--;
-                    regex.Append(')');
+                case '}' when braceGroups.Count > 0:
+                    regex.Append(braceGroups.Pop() ? ")" : "\\}");
                     break;
-                case ',' when braces > 0:
+                case ',' when braceGroups.Count > 0 && braceGroups.Peek():
                     regex.Append('|');
                     break;
                 default:
@@ -213,6 +205,97 @@ public static class EditorConfig
         }
 
         return regex.Append('$').ToString();
+    }
+
+    private static bool TryFindCharacterClassEnd(string glob, int openIndex, out int closeIndex)
+    {
+        for (var j = openIndex + 1; j < glob.Length; j++)
+        {
+            if (glob[j] == '\\' && j + 1 < glob.Length)
+            {
+                j++;
+                continue;
+            }
+            if (glob[j] == ']')
+            {
+                var isEmpty = j == openIndex + 1 || (j == openIndex + 2 && glob[openIndex + 1] == '!');
+                closeIndex = j;
+                return !isEmpty;
+            }
+        }
+
+        closeIndex = -1;
+        return false;
+    }
+
+    private static void AppendCharacterClass(StringBuilder regex, ReadOnlySpan<char> content)
+    {
+        regex.Append('[');
+        var start = 0;
+        if (content.Length > 0 && content[0] == '!')
+        {
+            regex.Append('^');
+            start = 1;
+        }
+
+        for (var j = start; j < content.Length; j++)
+        {
+            var ch = content[j];
+            if (ch == '\\' && j + 1 < content.Length)
+            {
+                var escaped = content[++j];
+                if (escaped is '\\' or ']' or '[' or '-' or '^')
+                    regex.Append('\\');
+                regex.Append(escaped);
+            }
+            else if (ch is '\\' or '[' or '^')
+            {
+                regex.Append('\\').Append(ch);
+            }
+            else
+            {
+                regex.Append(ch);
+            }
+        }
+
+        regex.Append(']');
+    }
+
+    private static (int Close, bool HasComma) FindClosingBrace(string glob, int openIndex)
+    {
+        var depth = 1;
+        var hasComma = false;
+        for (var j = openIndex + 1; j < glob.Length; j++)
+        {
+            var ch = glob[j];
+            if (ch == '\\' && j + 1 < glob.Length)
+            {
+                j++;
+                continue;
+            }
+            if (ch == '[')
+            {
+                if (TryFindCharacterClassEnd(glob, j, out var closeBracket))
+                    j = closeBracket;
+                continue;
+            }
+            if (ch == '{')
+            {
+                depth++;
+            }
+            else if (ch == '}')
+            {
+                depth--;
+                if (depth == 0)
+                    return (j, hasComma);
+            }
+            else if (ch == ',' && depth == 1)
+            {
+                hasComma = true;
+            }
+        }
+
+        return (-1, false);
     }
 
     /// <summary><c>{n1..n2}</c>: any whole number between the two bounds.</summary>
