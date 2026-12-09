@@ -588,6 +588,75 @@ public class ObjectExplorerDetailsModelTests
             ObjectExplorerDetailsPane.FormatForCopy(properties, withNames: true));
     }
 
+    [Fact]
+    public async Task OE008_5_MultiSelectContextMenuOffersScriptAsDeleteAndRefreshOnly()
+    {
+        var (explorer, root) = Connect();
+        using var details = new ObjectExplorerDetailsModel(explorer);
+        await OpenTablesAsync(explorer, root);
+
+        var customer = details.Items.Single(item => item.Text == "dbo.Customer");
+        var orders = details.Items.Single(item => item.Text == "dbo.Orders");
+        var systemFolder = details.Items.First(item => item.Kind == ObjectExplorerNodeKind.Folder);
+
+        // Single row receives the full OE-004 table context menu.
+        var singleMenu = ObjectExplorerContextMenuBuilder.BuildMultiSelect([customer]);
+        Assert.Contains(singleMenu, item => item.Name == "ObjectExplorerNewTable");
+        Assert.Contains(singleMenu, item => item.Name == "ObjectExplorerScriptAs");
+        Assert.Contains(singleMenu, item => item.Name == "ObjectExplorerDelete");
+        Assert.Contains(singleMenu, item => item.Name == "ObjectExplorerProperties");
+
+        // Several tables receive only Script Table as, Delete, separator, Refresh.
+        var multiMenu = ObjectExplorerContextMenuBuilder.BuildMultiSelect([customer, orders]);
+        Assert.Equal(
+            ["ObjectExplorerScriptAs", "ObjectExplorerDelete", "---", "Refresh"],
+            multiMenu.Select(item => item.IsSeparator ? "---" : item.Name).ToArray());
+        Assert.Equal("Script Table as", multiMenu[0].DefaultLabel);
+        Assert.Equal(["Customer", "Orders"], multiMenu[0].ScriptAsMenu!.AllRequests.Select(r => r.ObjectName).ToArray());
+
+        // Mixing a folder and a table leaves only Refresh.
+        var mixedMenu = ObjectExplorerContextMenuBuilder.BuildMultiSelect([systemFolder, customer]);
+        Assert.Equal(["Refresh"], mixedMenu.Select(item => item.Name).ToArray());
+
+        // Selection delete availability tracks whether all selected items are deletable.
+        details.SelectItems([customer, orders]);
+        Assert.True(details.CanDeleteSelection);
+
+        details.SelectItems([systemFolder, customer]);
+        Assert.False(details.CanDeleteSelection);
+    }
+
+    [Fact]
+    public async Task OE008_7_4_FormatSelectedRowsForCopyUsesVisibleColumnsAndTabSeparation()
+    {
+        var (explorer, root) = Connect();
+        using var details = new ObjectExplorerDetailsModel(explorer);
+        await OpenTablesAsync(explorer, root);
+
+        var orders = details.Items.Single(item => item.Text == "dbo.Orders");
+        var customer = details.Items.Single(item => item.Text == "dbo.Customer");
+        for (var i = 0; i < 200 && string.IsNullOrEmpty(details.GetCellText(orders, "createDate")); i++)
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+
+        details.SelectItems([orders, customer]);
+        var copied = details.FormatSelectedRowsForCopy().Split(Environment.NewLine);
+
+        Assert.Equal(2, copied.Length);
+        Assert.StartsWith("dbo.Orders\tdbo\t", copied[0], StringComparison.Ordinal);
+        Assert.StartsWith("dbo.Customer\tdbo\t", copied[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OE008_8_DeleteKeyIsBoundInObjectExplorerDetailsScope()
+    {
+        var map = DefaultKeyBindings.CreateMap();
+        var chord = KeyChord.Parse("Del");
+        Assert.Contains(map.Entries, entry =>
+            entry.Command == "Delete" &&
+            entry.Scope == KeyBindingScopes.ObjectExplorerDetails &&
+            entry.Chord == chord);
+    }
+
     private static (ObjectExplorerModel Explorer, ObjectExplorerNode Root) Connect()
     {
         var explorer = new ObjectExplorerModel();
