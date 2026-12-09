@@ -1134,6 +1134,7 @@ public sealed class MainWindow : Window
             {
                 targetEditor.AttachBookmarks(Bookmarks, () => GetBookmarkDocumentKey(targetTab));
                 targetEditor.IncrementalSearch.Attach(Status, SearchState);
+                targetEditor.ShellStatus = Status;
                 targetEditor.IncrementalSearch.Ended += (_, _) => RecordEditorLocation(targetTab, targetEditor);
                 targetEditor.TextArea.Caret.PositionChanged += (_, _) =>
                 {

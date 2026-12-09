@@ -97,8 +97,10 @@ public class QueryEditorContextMenuTests
                 Assert.Contains("menuIconFrame", frame.Classes);
             });
 
+            // P-63 (#65) implements Format SQL.
+            Assert.True(Find(contextMenu, "FormatSql").Command!.CanExecute(null));
+
             // Phase 2 placeholders remain disabled until implemented.
-            Assert.False(Find(contextMenu, "FormatSql").Command!.CanExecute(null));
             Assert.False(Find(contextMenu, "InsertSnippet").Command!.CanExecute(null));
             Assert.False(Find(contextMenu, "SurroundWith").Command!.CanExecute(null));
             Assert.False(Find(contextMenu, "EstimatedPlan").Command!.CanExecute(null));

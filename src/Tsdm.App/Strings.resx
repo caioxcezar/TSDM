@@ -5190,6 +5190,10 @@
     <value>Script copied to clipboard</value>
     <comment>Status bar message after copying a generated script to the clipboard (OE-006).</comment>
   </data>
+  <data name="FormatSqlSyntaxErrorsStatus" xml:space="preserve">
+    <value>Format SQL: the script contains syntax errors</value>
+    <comment>Status bar message when Format SQL leaves the text unchanged because it does not parse (P2-018 §7.2).</comment>
+  </data>
   <data name="ScriptAsSaveTitle" xml:space="preserve">
     <value>Save Script</value>
     <comment>Save file dialog title for Script As to File (OE-006).</comment>

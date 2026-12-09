@@ -137,6 +137,7 @@ internal sealed class ShellStatusBar : Border
             ShellStatusKind.ScriptingObject => language.Format("ScriptAsStatusScripting", message.SearchText ?? string.Empty),
             ShellStatusKind.ScriptCopied => language["ScriptAsStatusCopied"],
             ShellStatusKind.SavingGridResults => language["GridExportSaving"],
+            ShellStatusKind.FormatSqlSyntaxErrors => language["FormatSqlSyntaxErrorsStatus"],
             _ => language["ReadyStatus"]
         };
     }
