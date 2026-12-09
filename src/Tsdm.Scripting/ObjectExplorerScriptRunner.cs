@@ -76,18 +76,69 @@ public static class ObjectExplorerScriptRunner
         };
     }
 
+    /// <summary>Generates concatenated T-SQL for <paramref name="requests"/> in selection order
+    /// against an existing SMO <paramref name="server"/>, separated by <c>GO</c> (OE-006 §7.3).</summary>
+    public static string Generate(
+        Server server,
+        IReadOnlyList<ScriptAsRequest> requests,
+        ScriptAsAction action,
+        ScriptingSettings settings,
+        Action<ScriptAsRequest>? onScriptingObject = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentNullException.ThrowIfNull(requests);
+        ArgumentNullException.ThrowIfNull(settings);
+        if (requests.Count == 0)
+            throw new ArgumentException("At least one Script As request is required.", nameof(requests));
+
+        if (requests.Count == 1)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            onScriptingObject?.Invoke(requests[0]);
+            return Generate(server, requests[0], action, settings);
+        }
+
+        var scripts = new List<string>(requests.Count);
+        foreach (var request in requests)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            onScriptingObject?.Invoke(request);
+            scripts.Add(Generate(server, request, action, settings));
+        }
+
+        return ScriptAssembler.Concatenate(scripts, settings);
+    }
+
     /// <summary>Opens a dedicated SQL connection and runs SMO scripting on a background thread
     /// (OE-006 §7.1).</summary>
-    public static async Task<string> GenerateAsync(
+    public static Task<string> GenerateAsync(
         Func<CancellationToken, Task<SqlConnection>> openConnection,
         ScriptAsRequest request,
         ScriptAsAction action,
         ScriptingSettings settings,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(openConnection);
         ArgumentNullException.ThrowIfNull(request);
+        return GenerateAsync(openConnection, [request], action, settings, onScriptingObject: null, cancellationToken);
+    }
+
+    /// <summary>Opens a dedicated SQL connection and runs SMO scripting for one or more selected
+    /// objects in selection order on a background thread, concatenating the resulting scripts
+    /// separated by <c>GO</c> (OE-006 §7.1, §7.3).</summary>
+    public static async Task<string> GenerateAsync(
+        Func<CancellationToken, Task<SqlConnection>> openConnection,
+        IReadOnlyList<ScriptAsRequest> requests,
+        ScriptAsAction action,
+        ScriptingSettings settings,
+        Action<ScriptAsRequest>? onScriptingObject = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(openConnection);
+        ArgumentNullException.ThrowIfNull(requests);
         ArgumentNullException.ThrowIfNull(settings);
+        if (requests.Count == 0)
+            throw new ArgumentException("At least one Script As request is required.", nameof(requests));
 
         await using var connection = await openConnection(cancellationToken).ConfigureAwait(false);
         return await Task.Run(() =>
@@ -95,7 +146,7 @@ public static class ObjectExplorerScriptRunner
             cancellationToken.ThrowIfCancellationRequested();
             var serverConnection = new ServerConnection(connection);
             var server = new Server(serverConnection);
-            return Generate(server, request, action, settings);
+            return Generate(server, requests, action, settings, onScriptingObject, cancellationToken);
         }, cancellationToken).ConfigureAwait(false);
     }
 }

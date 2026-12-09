@@ -1,10 +1,13 @@
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -13,6 +16,8 @@ using Dock.Model.Avalonia.Controls;
 using Dock.Model.Controls;
 using Tsdm.App;
 using Tsdm.Core;
+using Tsdm.Data;
+using Tsdm.Scripting;
 using Xunit;
 
 namespace Tsdm.UiTests;
@@ -545,6 +550,365 @@ public class ObjectExplorerDetailsTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task OE008_5_CtrlClickSelectsSeveralTablesAndContextMenuOffersScriptTableAsAndDelete()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var (root, _) = ConnectThreeTables(window);
+            window.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            await OpenTablesAsync(window, root);
+
+            ClickRow(window, view, "dbo.Customer", RawInputModifiers.None);
+            ClickRow(window, view, "dbo.Orders", RawInputModifiers.Control);
+            ClickRow(window, view, "dbo.AuditLog", RawInputModifiers.Control);
+
+            Assert.Equal(["dbo.Customer", "dbo.Orders", "dbo.AuditLog"],
+                view.Model.SelectedItems.Select(item => item.Text).ToArray());
+
+            // Right-clicking an already-selected row preserves the multi-selection and opens the multi-select menu.
+            RightClickRow(window, view, "dbo.Orders");
+
+            Assert.Equal(["dbo.Customer", "dbo.Orders", "dbo.AuditLog"],
+                view.Model.SelectedItems.Select(item => item.Text).ToArray());
+            Assert.True(view.RowContextMenu.IsOpen);
+
+            var controls = view.RowContextMenu.Items.Cast<Control>().ToArray();
+            Assert.Equal(4, controls.Length);
+            Assert.IsType<Separator>(controls[2]);
+            var menuItems = controls.OfType<MenuItem>().ToArray();
+            Assert.Equal(["ObjectExplorerScriptAs", "ObjectExplorerDelete", "Refresh"],
+                menuItems.Select(item => item.Name ?? string.Empty).ToArray());
+            Assert.Equal("Script Table as", menuItems[0].Header);
+            Assert.Equal("Delete", menuItems[1].Header);
+            Assert.True(menuItems[0].IsEnabled);
+            Assert.True(menuItems[1].IsEnabled);
+            Assert.DoesNotContain(menuItems, item => item.Name is "ObjectExplorerRename" or "ObjectExplorerProperties" or "ObjectExplorerDesign");
+
+            var scriptActions = menuItems[0].Items.OfType<MenuItem>().ToArray();
+            Assert.Equal(10, scriptActions.Length);
+            Assert.True(scriptActions.Single(item => item.Name == "ScriptAs_Create").IsEnabled);
+            Assert.False(scriptActions.Single(item => item.Name == "ScriptAs_Alter").IsEnabled);
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+                Capture(window, captureDir, "O-43-multiselect");
+
+            view.RowContextMenu.Hide();
+            Update(window);
+
+            // Shift+F10 opens the same multi-select context menu from the keyboard.
+            view.List.Focus();
+            Update(window);
+            Press(window, Key.F10, RawInputModifiers.Shift, PhysicalKey.F10);
+            Assert.True(view.RowContextMenu.IsOpen);
+            Assert.Equal(["ObjectExplorerScriptAs", "ObjectExplorerDelete", "Refresh"],
+                view.RowContextMenu.Items.OfType<MenuItem>().Select(item => item.Name ?? string.Empty).ToArray());
+            view.RowContextMenu.Hide();
+            Update(window);
+
+            // Right-clicking an unselected row replaces the selection with that single row and shows the full OE-004 menu.
+            ClickRow(window, view, "dbo.Customer", RawInputModifiers.None);
+            RightClickRow(window, view, "dbo.AuditLog");
+            Assert.Equal(["dbo.AuditLog"], view.Model.SelectedItems.Select(item => item.Text).ToArray());
+            var singleNames = view.RowContextMenu.Items.OfType<MenuItem>().Select(item => item.Name).ToArray();
+            Assert.Contains("ObjectExplorerNewTable", singleNames);
+            Assert.Contains("ObjectExplorerScriptAs", singleNames);
+            Assert.Contains("ObjectExplorerDelete", singleNames);
+            Assert.Contains("ObjectExplorerProperties", singleNames);
+            view.RowContextMenu.Hide();
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE008_6_ScriptTableAsCreateToNewQueryEditorWindowWithThreeTablesOpensOneEditorWithThreeCreateScripts()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("tsdm-oed-o43-file-");
+        var targetPath = Path.Combine(tempDir.FullName, "Sales.Table.sql");
+        await File.WriteAllBytesAsync(targetPath, [], TestContext.Current.CancellationToken);
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var (root, session) = ConnectThreeTables(window);
+            var scriptedOrder = new List<string>();
+            window.GenerateObjectScript = (_, request, action, _, _) =>
+            {
+                scriptedOrder.Add($"{action}:{request.DisplayName}");
+                return Task.FromResult(
+                    $"USE [{request.DatabaseName}]\nGO\n\nCREATE TABLE [{request.SchemaName}].[{request.ObjectName}](\n\t[Id] [int] NOT NULL\n) ON [PRIMARY]\nGO\n");
+            };
+
+            window.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            await OpenTablesAsync(window, root);
+
+            // Select three tables in a non-alphabetical order via Ctrl+click.
+            ClickRow(window, view, "dbo.Orders", RawInputModifiers.None);
+            ClickRow(window, view, "dbo.Customer", RawInputModifiers.Control);
+            ClickRow(window, view, "dbo.AuditLog", RawInputModifiers.Control);
+            RightClickRow(window, view, "dbo.Orders");
+
+            var (factory, layout) = GetDock(window);
+            var docsBefore = factory.GetOpenDocuments(layout).Count;
+
+            var createToEditor = FindScriptAsTarget(view.RowContextMenu, ScriptAsAction.Create, ScriptAsTarget.NewQueryEditorWindow);
+            createToEditor.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await IdleAsync(window);
+            view.RowContextMenu.Hide();
+
+            Assert.Equal(["Create:dbo.Orders", "Create:dbo.Customer", "Create:dbo.AuditLog"], scriptedOrder);
+            Assert.Contains("Sales", session.OpenedDatabases);
+
+            var openDocs = factory.GetOpenDocuments(layout);
+            Assert.Equal(docsBefore + 1, openDocs.Count);
+            var queryDoc = Assert.IsType<Document>(Assert.Single(openDocs, doc => doc.Content is QueryDocumentView));
+            Assert.False(queryDoc.IsModified);
+            var editor = Assert.IsType<QueryDocumentView>(queryDoc.Content);
+            var text = editor.Editor.Text;
+
+            var ordersPos = text.IndexOf("CREATE TABLE [dbo].[Orders]", StringComparison.Ordinal);
+            var customerPos = text.IndexOf("CREATE TABLE [dbo].[Customer]", StringComparison.Ordinal);
+            var auditPos = text.IndexOf("CREATE TABLE [dbo].[AuditLog]", StringComparison.Ordinal);
+            Assert.True(ordersPos >= 0, text);
+            Assert.True(customerPos > ordersPos, text);
+            Assert.True(auditPos > customerPos, text);
+            Assert.DoesNotContain("GO\nGO", text, StringComparison.Ordinal);
+            Assert.Equal("Ready", window.StatusText);
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+                Capture(window, captureDir, "O-43-script");
+
+            // Clipboard target copies all three scripts without opening another tab.
+            string? copied = null;
+            window.CopyToClipboard = sql =>
+            {
+                copied = sql;
+                return Task.CompletedTask;
+            };
+            var clipboardTarget = FindScriptAsTarget(view.BuildSelectionContextMenuItems(view.Model.SelectedItems),
+                ScriptAsAction.Create, ScriptAsTarget.Clipboard);
+            clipboardTarget.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await IdleAsync(window);
+
+            Assert.Equal(text, copied);
+            Assert.Equal(docsBefore + 1, factory.GetOpenDocuments(layout).Count);
+            Assert.Equal("Script copied to clipboard", window.StatusText);
+
+            // File target suggests Sales.Table.sql and writes all three concatenated scripts.
+            FilePickerSaveOptions? capturedSave = null;
+            window.PickSaveFile = async options =>
+            {
+                capturedSave = options;
+                return await window.StorageProvider.TryGetFileFromPathAsync(targetPath);
+            };
+            var fileTarget = FindScriptAsTarget(view.BuildSelectionContextMenuItems(view.Model.SelectedItems),
+                ScriptAsAction.Create, ScriptAsTarget.File);
+            fileTarget.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            var expectedUtf8 = text.ReplaceLineEndings("\n");
+            var bytes = await WaitForFileBytesAsync(window, targetPath, 3 + Encoding.UTF8.GetByteCount(expectedUtf8));
+
+            Assert.Equal("Sales.Table.sql", capturedSave?.SuggestedFileName);
+            Assert.Equal(expectedUtf8, Encoding.UTF8.GetString(bytes[3..]));
+
+            // Error on one of the selected tables shows ErrorDialog and opens nothing.
+            window.GenerateObjectScript = (_, request, _, _, _) =>
+                request.ObjectName == "Customer"
+                    ? Task.FromException<string>(SmoScriptingException.Encrypted(SmoObjectFamily.Table, request.DisplayName))
+                    : Task.FromResult($"CREATE TABLE [dbo].[{request.ObjectName}] (Id int)\nGO\n");
+            var failingTarget = FindScriptAsTarget(view.BuildSelectionContextMenuItems(view.Model.SelectedItems),
+                ScriptAsAction.Create, ScriptAsTarget.NewQueryEditorWindow);
+            failingTarget.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await IdleAsync(window);
+
+            var errorDialog = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+            errorDialog.Close();
+            await IdleAsync(window);
+            Assert.Equal(docsBefore + 1, factory.GetOpenDocuments(layout).Count);
+        }
+        finally
+        {
+            window.Close();
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE008_7_7_MultiSelectDeleteOpensDeleteObjectDialogAndDropsAllSelectedTables()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var (root, session) = ConnectThreeTables(window);
+            var dropped = new List<string>();
+            window.OpenDeleteObjectSession = (_, _) => Task.FromResult(
+                new TaskDialogSession<IDeleteObjectSession>(
+                    new FakeDeleteSession((target, _) =>
+                    {
+                        dropped.Add(target.Name);
+                        session.RemoveTable(target.SchemaName ?? "dbo", target.Name);
+                        return Task.CompletedTask;
+                    }),
+                    new TaskDialogConnection("srv01", "sa", "16.0.4135", "Developer", 55, "SQL Server Authentication", "False", "SQL_Latin1_General_CP1_CI_AS"),
+                    CanAlter: true));
+
+            window.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            await OpenTablesAsync(window, root);
+
+            ClickRow(window, view, "dbo.Customer", RawInputModifiers.None);
+            ClickRow(window, view, "dbo.Orders", RawInputModifiers.Control);
+            ClickRow(window, view, "dbo.AuditLog", RawInputModifiers.Control);
+
+            // Context menu Delete opens Delete Object listing all three tables; Cancel drops nothing.
+            RightClickRow(window, view, "dbo.Orders");
+            var deleteItem = Assert.Single(view.RowContextMenu.Items.OfType<MenuItem>(), item => item.Name == "ObjectExplorerDelete");
+            Assert.True(deleteItem.Command!.CanExecute(null));
+            deleteItem.Command.Execute(null);
+            await IdleAsync(window);
+
+            var dialog = Assert.Single(window.OwnedWindows);
+            Assert.Equal("Delete Object", dialog.Title);
+            var rowNames = dialog.GetVisualDescendants().OfType<TextBlock>()
+                .Where(t => t.Name == "DeleteObjectRowName")
+                .Select(t => t.Text ?? string.Empty)
+                .ToArray();
+            Assert.Equal(["Customer", "Orders", "AuditLog"], rowNames);
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+                Capture(window, captureDir, "O-43-delete");
+
+            Click(window, dialog.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "TaskCancel"));
+            await IdleAsync(window);
+            Assert.Empty(window.OwnedWindows);
+            Assert.Empty(dropped);
+
+            // Pressing Del while OED list has focus opens Delete Object for all three selected tables; OK drops all three and refreshes OED.
+            view.List.Focus();
+            Update(window);
+            Press(window, Key.Delete, RawInputModifiers.None, PhysicalKey.Delete);
+            await IdleAsync(window);
+
+            dialog = Assert.Single(window.OwnedWindows);
+            Click(window, dialog.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "TaskOK"));
+            await IdleAsync(window);
+
+            Assert.Empty(window.OwnedWindows);
+            Assert.Equal(["Customer", "Orders", "AuditLog"], dropped);
+            Assert.Empty(ObjectTexts(view));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE008_7_4_CtrlCInListCopiesSelectedRowsTabSeparated()
+    {
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var root = Connect(window);
+            window.Commands["ObjectExplorerDetails"].Execute(null);
+            Update(window);
+            var view = Assert.Single(window.GetVisualDescendants().OfType<ObjectExplorerDetailsView>());
+            await OpenTablesAsync(window, root);
+
+            ClickRow(window, view, "dbo.Customer", RawInputModifiers.None);
+            ClickRow(window, view, "dbo.Orders", RawInputModifiers.Control);
+            view.List.Focus();
+            Update(window);
+
+            window.KeyPress(Key.C, RawInputModifiers.Control, PhysicalKey.C, "c");
+            window.KeyRelease(Key.C, RawInputModifiers.Control, PhysicalKey.C, "c");
+            await IdleAsync(window);
+
+            var clipboard = await window.Clipboard!.TryGetTextAsync();
+            Assert.NotNull(clipboard);
+            var lines = clipboard.Split(Environment.NewLine);
+            Assert.Equal(2, lines.Length);
+            Assert.StartsWith("dbo.Customer\tdbo\t", lines[0], StringComparison.Ordinal);
+            Assert.StartsWith("dbo.Orders\tdbo\t", lines[1], StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void RightClickRow(MainWindow window, ObjectExplorerDetailsView view, string text)
+    {
+        var item = view.Model.Items.Single(node => node.Text == text);
+        view.List.ScrollIntoView(item);
+        Update(window);
+        var container = Assert.IsAssignableFrom<Control>(view.List.ContainerFromItem(item));
+        var point = container.TranslatePoint(new Point(20, container.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(point, MouseButton.Right, RawInputModifiers.None);
+        window.MouseUp(point, MouseButton.Right, RawInputModifiers.None);
+        Update(window);
+    }
+
+    private static MenuItem FindScriptAsTarget(MenuFlyout menu, ScriptAsAction action, ScriptAsTarget target) =>
+        FindScriptAsTarget(menu.Items.Cast<Control>(), action, target);
+
+    private static MenuItem FindScriptAsTarget(IEnumerable<Control> items, ScriptAsAction action, ScriptAsTarget target)
+    {
+        var scriptMenu = Assert.Single(items.OfType<MenuItem>(), item => item.Name == "ObjectExplorerScriptAs");
+        var actionItem = Assert.Single(scriptMenu.Items.OfType<MenuItem>(), item => item.Name == $"ScriptAs_{action}");
+        return Assert.Single(actionItem.Items.OfType<MenuItem>(), item => item.Name == $"ScriptAs_{action}_{target}");
+    }
+
+    private static async Task IdleAsync(MainWindow window)
+    {
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+        Update(window);
+    }
+
+    private static async Task<byte[]> WaitForFileBytesAsync(MainWindow window, string path, int minBytes)
+    {
+        byte[] bytes = [];
+        for (var i = 0; i < 200; i++)
+        {
+            await IdleAsync(window);
+            try
+            {
+                bytes = await File.ReadAllBytesAsync(path);
+                if (bytes.Length >= minBytes)
+                    return bytes;
+            }
+            catch (IOException)
+            {
+                // File stream may still be open for writing.
+            }
+            await Task.Delay(10);
+        }
+        return bytes;
+    }
+
+    private static (ObjectExplorerNode Root, MultiSelectServerSession Session) ConnectThreeTables(MainWindow window)
+    {
+        var session = new MultiSelectServerSession(new ServerFacts("srv01", "16.0.4135", "sa"));
+        var (root, _) = window.Explorer.ConnectServer(session);
+        Update(window);
+        return (root, session);
+    }
+
     private static string? PropertyValue(ObjectExplorerDetailsView view, string id) =>
         view.PropertyList.Items.OfType<ObjectExplorerDetailsView.PropertyRow>().SingleOrDefault(row => row.Id == id)?.Value;
 
@@ -746,6 +1110,119 @@ public class ObjectExplorerDetailsTests
                 : [];
             return Task.FromResult(rows);
         }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class MultiSelectServerSession(ServerFacts facts) : IServerSession
+    {
+        private readonly List<DatabaseCatalogEntry> _databases =
+        [
+            new("master", 1, "ONLINE", false, "MULTI_USER"),
+            new("Sales", 5, "ONLINE", false, "MULTI_USER")
+        ];
+
+        private readonly List<TableCatalogEntry> _tables =
+        [
+            new("dbo", "AuditLog", 102, IsMsShipped: false, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false),
+            new("dbo", "Customer", 100, IsMsShipped: false, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false),
+            new("dbo", "Orders", 101, IsMsShipped: false, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false)
+        ];
+
+        public ConnectionProfile Profile { get; } = new(facts.Server, facts.Login);
+        public ServerFacts Facts { get; } = facts;
+        public List<string> OpenedDatabases { get; } = [];
+
+        public void RemoveTable(string schema, string name) =>
+            _tables.RemoveAll(t =>
+                string.Equals(t.SchemaName, schema, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
+
+        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Facts);
+
+        public Task LoadChildrenAsync(
+            ObjectExplorerNode node,
+            Action<ObjectExplorerNodeDescriptor> onChild,
+            CancellationToken cancellationToken = default)
+        {
+            var db = node.DatabaseName ?? string.Empty;
+            IReadOnlyList<ObjectExplorerNodeDescriptor> children = node.FolderKind switch
+            {
+                ObjectExplorerFolderKind.Databases => ObjectExplorerDatabases.CreateDatabasesFolderChildren(_databases),
+                ObjectExplorerFolderKind.Database when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerDatabases.CreateDatabaseChildFolders(db),
+                ObjectExplorerFolderKind.Tables when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerTablesAndViews.CreateTablesFolderChildren(db, _tables),
+                ObjectExplorerFolderKind.Table =>
+                [
+                    new ObjectExplorerNodeDescriptor("Folder:Columns", "Columns", ObjectExplorerNodeKind.Folder,
+                        ObjectExplorerFolderKind.Columns, HasLazyChildren: true, DatabaseName: db,
+                        SchemaName: node.SchemaName, ObjectName: node.ObjectName, ObjectId: node.ObjectId)
+                ],
+                _ => []
+            };
+
+            foreach (var child in children)
+                onChild(child);
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<ObjectExplorerDetailsRow>> LoadDetailsAsync(
+            ObjectExplorerNode folder,
+            IReadOnlyCollection<string> columnIds,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<ObjectExplorerDetailsRow> rows = folder.FolderKind == ObjectExplorerFolderKind.Tables
+                ?
+                [
+                    new("AuditLog", 102, new Dictionary<string, object?> { ["createDate"] = new DateTime(2025, 2, 10), ["rowCount"] = 12L }),
+                    new("Customer", 100, new Dictionary<string, object?> { ["createDate"] = new DateTime(2024, 3, 14), ["rowCount"] = 500L }),
+                    new("Orders", 101, new Dictionary<string, object?> { ["createDate"] = new DateTime(2025, 1, 2), ["rowCount"] = 20L })
+                ]
+                : [];
+            return Task.FromResult(rows);
+        }
+
+        public Task<IQuerySession> OpenQuerySessionAsync(CancellationToken cancellationToken = default) =>
+            OpenQuerySessionAsync(Profile.Database, cancellationToken);
+
+        public Task<IQuerySession> OpenQuerySessionAsync(string database, CancellationToken cancellationToken = default)
+        {
+            OpenedDatabases.Add(database);
+            return Task.FromResult<IQuerySession>(new FakeQuerySession(Profile.Server, Profile.Login, database));
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class FakeQuerySession(string server, string login, string database) : IQuerySession
+    {
+        public string Server { get; } = server;
+        public string Login { get; } = login;
+        public string Database { get; } = database;
+        public int Spid => 56;
+        public ConnectionProfile? Profile => new(Server, Login) { Database = Database };
+
+        public Task<BatchResult> ExecuteAsync(string sql, Action<BatchEvent> receive, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new BatchResult(BatchOutcome.Succeeded, CanReuseConnection: true));
+
+        public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IQuerySession>(new FakeQuerySession(Server, Login, Database));
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class FakeDeleteSession(Func<DeleteObjectTarget, DeleteObjectOptions, Task> onDrop) : IDeleteObjectSession
+    {
+        public Task DropObjectAsync(DeleteObjectTarget target, DeleteObjectOptions options, CancellationToken cancellationToken = default) =>
+            onDrop(target, options);
+
+        public Task<ObjectDependencyItem> LoadDependenciesAsync(
+            DeleteObjectTarget target,
+            ObjectDependencyDirection direction,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ObjectDependencyItem(target.SchemaName, target.Name, target.DefaultObjectTypeLabel, string.Empty, ObjectExplorerNodeKind.Table));
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

@@ -1,5 +1,6 @@
 using Tsdm.Core;
 using Tsdm.Data;
+using Tsdm.Scripting;
 using Xunit;
 
 namespace Tsdm.IntegrationTests;
@@ -124,6 +125,59 @@ public class ObjectExplorerDetailsIntegrationTests
             Assert.Equal("SqlLogin", sa.Values["loginType"]);
             Assert.Equal("NonNTLogin", sa.Values["windowsLoginAccessType"]);
             Assert.Equal("master", sa.Values["defaultDatabase"]);
+        }
+        finally
+        {
+            await query.ExecuteAsync(
+                $"USE master; IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;",
+                _ => { }, CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE008_6_MultiObjectScriptAsCreateGeneratesThreeTablesInSelectionOrderSeparatedByGo(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(token);
+        var dbName = $"TsdmO43_{Guid.NewGuid():N}"[..20];
+
+        try
+        {
+            await ExecuteOkAsync(query, $"CREATE DATABASE [{dbName}];");
+            await ExecuteOkAsync(query, $"""
+                USE [{dbName}];
+                CREATE TABLE dbo.Alpha (Id int NOT NULL PRIMARY KEY);
+                CREATE TABLE dbo.Beta (Id int NOT NULL PRIMARY KEY, Label nvarchar(40) NULL);
+                CREATE TABLE dbo.Gamma (Id int NOT NULL PRIMARY KEY, CreatedAt datetime2 NOT NULL);
+                """);
+
+            ScriptAsRequest[] requests =
+            [
+                new(ScriptAsObjectType.Table, dbName, "Gamma", "dbo"),
+                new(ScriptAsObjectType.Table, dbName, "Alpha", "dbo"),
+                new(ScriptAsObjectType.Table, dbName, "Beta", "dbo")
+            ];
+
+            var script = await ObjectExplorerScriptRunner.GenerateAsync(
+                session.OpenScriptingConnectionAsync,
+                requests,
+                ScriptAsAction.Create,
+                ScriptingSettings.Default,
+                cancellationToken: token);
+
+            var gammaIndex = script.IndexOf("CREATE TABLE [dbo].[Gamma]", StringComparison.Ordinal);
+            var alphaIndex = script.IndexOf("CREATE TABLE [dbo].[Alpha]", StringComparison.Ordinal);
+            var betaIndex = script.IndexOf("CREATE TABLE [dbo].[Beta]", StringComparison.Ordinal);
+
+            Assert.True(gammaIndex >= 0, script);
+            Assert.True(alphaIndex > gammaIndex, script);
+            Assert.True(betaIndex > alphaIndex, script);
+            Assert.Contains("\nGO\n", script, StringComparison.Ordinal);
+            Assert.DoesNotContain("\nGO\nGO\n", script, StringComparison.Ordinal);
         }
         finally
         {

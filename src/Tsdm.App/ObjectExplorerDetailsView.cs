@@ -4,8 +4,11 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using Tsdm.Core;
 using DockSide = Avalonia.Controls.Dock;
@@ -18,13 +21,20 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
 {
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
+    private readonly SettingsStore? _settings;
     private readonly ContextMenu _headerMenu;
+    private readonly MenuFlyout _rowContextMenu = new() { Placement = PlacementMode.BottomEdgeAlignedLeft };
     private bool _syncingSelection;
 
-    public ObjectExplorerDetailsView(Localizer language, CommandRegistry commands, ObjectExplorerDetailsModel model)
+    public ObjectExplorerDetailsView(
+        Localizer language,
+        CommandRegistry commands,
+        ObjectExplorerDetailsModel model,
+        SettingsStore? settings = null)
     {
         _language = language;
         _commands = commands;
+        _settings = settings;
         Model = model;
         Name = "ObjectExplorerDetailsView";
 
@@ -101,6 +111,32 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
                 args.Handled = true;
             }
         };
+        List.AddHandler(PointerPressedEvent, (_, args) =>
+        {
+            if (!args.GetCurrentPoint(List).Properties.IsRightButtonPressed)
+                return;
+            if (args.Source is not Visual source ||
+                source.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { DataContext: ObjectExplorerNode node })
+                return;
+
+            // Keep an existing multi-selection intact when right-clicking one of the selected rows (OE-008 §6).
+            if (!Model.SelectedItems.Contains(node, ReferenceEqualityComparer.Instance))
+                Model.SelectedItem = node;
+            List.Focus();
+            args.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        List.AddHandler(PointerReleasedEvent, (_, args) =>
+        {
+            if (args.InitialPressMouseButton != MouseButton.Right || args.Source is not Visual source ||
+                source.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { DataContext: ObjectExplorerNode node } item)
+                return;
+
+            if (!Model.SelectedItems.Contains(node, ReferenceEqualityComparer.Instance))
+                Model.SelectedItem = node;
+            List.Focus();
+            ShowContextMenuForSelection(item);
+            args.Handled = true;
+        }, RoutingStrategies.Tunnel);
         var grid = new DockPanel { Children = { header, List } };
         var listArea = new ScrollViewer
         {
@@ -143,6 +179,9 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
             if (Model.SelectedItem is { } item)
                 OpenItem(item);
         }, () => Model.SelectedItem != null);
+        listScope.Register("ContextMenu", () => ShowContextMenuForSelection(), () => Model.SelectedItems.Count > 0);
+        listScope.Register("Delete", () => DeleteSelection(), () => Model.CanDeleteSelection);
+        listScope.Register("Copy", () => _ = CopySelectedRowsAsync(), () => Model.SelectedItems.Count > 0);
         List.SetValue(MainWindow.CommandScopeProperty, listScope);
         SetValue(MainWindow.CommandScopeProperty, viewScope);
         SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.ObjectExplorerDetails);
@@ -167,6 +206,179 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
     internal TextBox PathBar { get; }
     internal ListBox List { get; }
     internal StackPanel Header { get; }
+    internal MenuFlyout RowContextMenu => _rowContextMenu;
+
+    /// <summary>Raised when the user picks a target under <c>Script &lt;Type&gt; as ▸</c> for one or
+    /// more selected rows (OE-006 §7.3, OE-008 §6, §7.7).</summary>
+    internal event Func<IReadOnlyList<ObjectExplorerNode>, IReadOnlyList<ScriptAsRequest>, ScriptAsAction, ScriptAsTarget, Task>? ScriptRequested;
+
+    /// <summary>Raised when the user chooses <c>Delete</c> (context menu or Del) for the selected
+    /// row(s) (OE-008 §6, §7.7, §8; DLG-011 §7.1).</summary>
+    internal event Action<IReadOnlyList<ObjectExplorerNode>>? DeleteRequested;
+
+    /// <summary>Opens the row context menu for the current selection (right-click, Shift+F10, Menu).</summary>
+    internal bool ShowContextMenuForSelection(Control? anchor = null)
+    {
+        var selection = Model.SelectedItems.ToArray();
+        if (selection.Length == 0)
+            return false;
+
+        _rowContextMenu.Items.Clear();
+        foreach (var item in BuildSelectionContextMenuItems(selection))
+            _rowContextMenu.Items.Add(item);
+
+        var targetAnchor = anchor
+            ?? (Model.SelectedItem is { } primary ? List.ContainerFromItem(primary) : null)
+            ?? List;
+        _rowContextMenu.ShowAt(targetAnchor);
+        return true;
+    }
+
+    /// <summary>Builds the row context menu items for <paramref name="nodes"/> (OE-008 §6): single-row
+    /// selections get the OE-004 menu, multi-row selections keep only multi-object commands
+    /// (<c>Script &lt;Type&gt; as ▸</c>, <c>Delete</c>, <c>Refresh</c>).</summary>
+    internal IReadOnlyList<Control> BuildSelectionContextMenuItems(IReadOnlyList<ObjectExplorerNode> nodes)
+    {
+        var selection = nodes.ToArray();
+        var selectLimit = _settings?.Get(SettingsStore.ObjectExplorerSelectTopRows)
+            ?? SettingsStore.ObjectExplorerSelectTopRows.DefaultValue;
+        var editLimit = _settings?.Get(SettingsStore.ObjectExplorerEditTopRows)
+            ?? SettingsStore.ObjectExplorerEditTopRows.DefaultValue;
+
+        var definitions = ObjectExplorerContextMenuBuilder.BuildMultiSelect(
+            selection,
+            new ObjectExplorerContextMenuOptions(selectLimit, editLimit));
+
+        var items = new List<Control>(definitions.Count);
+        foreach (var definition in definitions)
+            items.Add(MaterializeMenuItem(selection, definition, selectLimit, editLimit));
+
+        return items;
+
+        Control MaterializeMenuItem(
+            ObjectExplorerNode[] selectedNodes,
+            ObjectExplorerContextMenuItem definition,
+            int selectTopRows,
+            int editTopRows)
+        {
+            if (definition.IsSeparator)
+                return new Separator();
+
+            if (definition.ScriptAsMenu is { } scriptMenu)
+            {
+                return ObjectExplorerView.CreateScriptAsSubmenu(_language, scriptMenu, (action, target) =>
+                    ScriptRequested?.Invoke(selectedNodes, scriptMenu.AllRequests, action, target) ?? Task.CompletedTask);
+            }
+
+            var menuItem = new MenuItem { Name = definition.Name };
+
+            if (definition.Name == "ObjectExplorerSelectTopRows")
+            {
+                menuItem.Header = ObjectExplorerCommands.FormatSelectTopMenuLabel(
+                    selectTopRows,
+                    key => _language[key],
+                    (key, args) => _language.Format(key, args));
+            }
+            else if (definition.Name == "ObjectExplorerEditTopRows")
+            {
+                menuItem.Header = ObjectExplorerCommands.FormatEditTopMenuLabel(
+                    editTopRows,
+                    key => _language[key],
+                    (key, args) => _language.Format(key, args));
+            }
+            else
+            {
+                menuItem.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, definition.LabelKey));
+            }
+
+            if (definition.IsDefault)
+                menuItem.FontWeight = FontWeight.Bold;
+
+            if (definition.Children is { Count: > 0 } children)
+            {
+                menuItem.IsEnabled = definition.IsEnabled;
+                foreach (var child in children)
+                    menuItem.Items.Add(MaterializeMenuItem(selectedNodes, child, selectTopRows, editTopRows));
+            }
+            else if (!definition.IsEnabled)
+            {
+                menuItem.IsEnabled = false;
+            }
+            else if (definition.CommandName == "Delete")
+            {
+                var canDelete = ObjectExplorerContextMenuBuilder.CanDeleteAll(selectedNodes);
+                menuItem.Command = new ObjectExplorerView.NodeActionCommand(
+                    () =>
+                    {
+                        _rowContextMenu.Hide();
+                        DeleteRequested?.Invoke(selectedNodes);
+                    },
+                    canDelete);
+            }
+            else if (definition.CommandName == "RefreshObjectExplorer")
+            {
+                menuItem.Command = new ObjectExplorerView.NodeActionCommand(
+                    () =>
+                    {
+                        _rowContextMenu.Hide();
+                        _ = Model.RefreshAsync();
+                    },
+                    Model.CanRefresh);
+            }
+            else if (selectedNodes.Length == 1 && definition.CommandName == "Rename")
+            {
+                var targetNode = selectedNodes[0];
+                menuItem.Command = new ObjectExplorerView.NodeActionCommand(
+                    () =>
+                    {
+                        _rowContextMenu.Hide();
+                        Model.SelectedItem = targetNode;
+                        if (Synchronize())
+                        {
+                            var rename = _commands["Rename"];
+                            if (rename.CanExecute(null))
+                                rename.Execute(null);
+                        }
+                    },
+                    targetNode.ServerRoot.Connection != null && ObjectExplorerRenameModel.CanRename(targetNode));
+            }
+            else if (selectedNodes.Length == 1 && definition.CommandName is { } commandName)
+            {
+                var targetNode = selectedNodes[0];
+                var hasHandler = _commands.HasHandler(commandName);
+                menuItem.Command = new ObjectExplorerView.NodeActionCommand(
+                    () =>
+                    {
+                        _rowContextMenu.Hide();
+                        Model.SelectedItem = targetNode;
+                        Model.Synchronize();
+                        var command = _commands[commandName];
+                        if (command.CanExecute(null))
+                            command.Execute(null);
+                    },
+                    hasHandler);
+            }
+
+            return menuItem;
+        }
+    }
+
+    /// <summary>Copies the displayed text of the selected rows to the clipboard (OE-008 §7.4).</summary>
+    internal async Task<bool> CopySelectedRowsAsync()
+    {
+        var text = Model.FormatSelectedRowsForCopy();
+        if (string.IsNullOrEmpty(text) || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+            return false;
+        await clipboard.SetTextAsync(text);
+        return true;
+    }
+
+    private void DeleteSelection()
+    {
+        if (!Model.CanDeleteSelection)
+            return;
+        DeleteRequested?.Invoke(Model.SelectedItems.ToArray());
+    }
 
     /// <summary>Header width of a column; Name is wider so object names fit (OE-008 §4).</summary>
     internal static double ColumnWidth(string columnId) => columnId == ObjectExplorerDetailsColumns.Name ? 280 : 140;
@@ -189,6 +401,7 @@ internal sealed partial class ObjectExplorerDetailsView : DockPanel
     /// <summary>Stops following the Object Explorer tree when the tab closes.</summary>
     internal void Close()
     {
+        _rowContextMenu.Hide();
         Model.PropertyChanged -= OnModelPropertyChanged;
         Model.ViewChanged -= OnModelViewChanged;
         Model.Items.CollectionChanged -= OnItemsChanged;

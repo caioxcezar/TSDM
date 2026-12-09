@@ -423,14 +423,14 @@ public partial class QueryDocumentTests
 
             secondRelease.SetResult();
             await Task.Run(() => second.Executed);
-            Update(window);
+            await WaitUntilAsync(window, () => !State(secondTab).IsExecuting);
             Assert.False(State(secondTab).IsExecuting);
             Assert.True(State(firstTab).IsExecuting);
             Assert.StartsWith("second started\nsecond done\n\nCompletion time: ", State(secondTab).Output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
 
             firstRelease.SetResult();
             await Task.Run(() => first.Executed);
-            Update(window);
+            await WaitUntilAsync(window, () => !State(firstTab).IsExecuting);
             Assert.False(State(firstTab).IsExecuting);
             Assert.StartsWith("first started\nfirst done\n\nCompletion time: ", State(firstTab).Output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         }

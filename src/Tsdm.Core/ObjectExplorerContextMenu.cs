@@ -285,6 +285,49 @@ public static class ObjectExplorerContextMenuBuilder
         return NormalizeSeparators(items);
     }
 
+    /// <summary>Returns true when <paramref name="nodes"/> is non-empty, belongs to one server, and every
+    /// node can be deleted through DLG-011 (OE-008 §6, DLG-011 §7.1, §7.7).</summary>
+    public static bool CanDeleteAll(IReadOnlyList<ObjectExplorerNode> nodes)
+    {
+        ArgumentNullException.ThrowIfNull(nodes);
+        if (nodes.Count == 0)
+            return false;
+
+        var serverRoot = nodes[0].ServerRoot;
+        foreach (var node in nodes)
+        {
+            if (node is null || !ReferenceEquals(node.ServerRoot, serverRoot) || !DeleteObjectModel.CanDelete(node))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>Builds the Object Explorer Details context menu for the selected row(s) (OE-008 §6).
+    /// A single row receives the equivalent Object Explorer menu (OE-004); several rows receive only
+    /// commands supporting multiple objects: <c>Script &lt;Type&gt; as ▸</c>, <c>Delete</c>, and
+    /// <c>Refresh</c>.</summary>
+    public static IReadOnlyList<ObjectExplorerContextMenuItem> BuildMultiSelect(
+        IReadOnlyList<ObjectExplorerNode> nodes,
+        ObjectExplorerContextMenuOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(nodes);
+        if (nodes.Count == 0)
+            return [];
+        if (nodes.Count == 1)
+            return Build(nodes[0], options);
+
+        var items = new List<ObjectExplorerContextMenuItem>(4);
+        if (ScriptAsMenuBuilder.BuildMenu(nodes) is { } scriptAsMenu)
+            items.Add(ObjectExplorerContextMenuItem.ScriptAs(scriptAsMenu));
+
+        if (CanDeleteAll(nodes))
+            items.Add(DeleteItem());
+
+        items.Add(ObjectExplorerContextMenuItem.Separator());
+        items.Add(RefreshItem());
+        return NormalizeSeparators(items);
+    }
+
     /// <summary>Returns true when <paramref name="node"/> is a system stored procedure.</summary>
     public static bool IsSystemStoredProcedure(ObjectExplorerNode node)
     {

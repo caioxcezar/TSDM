@@ -96,4 +96,69 @@ public class ScriptAsModelTests
         status.Reset();
         Assert.Equal(ShellStatusKind.Ready, status.Message.Kind);
     }
+
+    [Fact]
+    public void OE008_6_MultiSelectScriptAsMenuCoversSameTypeNodesInSelectionOrder()
+    {
+        var explorer = new ObjectExplorerModel();
+        var (root, _) = explorer.ConnectServer(new StaticConnection());
+        var sales = new ObjectExplorerNode(
+            explorer, root, null, ObjectExplorerNodeKind.Database, ObjectExplorerFolderKind.Database,
+            "Db:Sales", "Sales", databaseName: "Sales", objectName: "Sales");
+        var tables = new ObjectExplorerNode(
+            explorer, sales, null, ObjectExplorerNodeKind.Folder, ObjectExplorerFolderKind.Tables,
+            "Folder:Tables", "Tables", databaseName: "Sales");
+        var orders = new ObjectExplorerNode(
+            explorer, tables, null, ObjectExplorerNodeKind.Table, ObjectExplorerFolderKind.Table,
+            "Table:dbo.Orders", "dbo.Orders", databaseName: "Sales", schemaName: "dbo", objectName: "Orders");
+        var customer = new ObjectExplorerNode(
+            explorer, tables, null, ObjectExplorerNodeKind.Table, ObjectExplorerFolderKind.Table,
+            "Table:dbo.Customer", "dbo.Customer", databaseName: "Sales", schemaName: "dbo", objectName: "Customer");
+        var audit = new ObjectExplorerNode(
+            explorer, tables, null, ObjectExplorerNodeKind.Table, ObjectExplorerFolderKind.Table,
+            "Table:dbo.AuditLog", "dbo.AuditLog", databaseName: "Sales", schemaName: "dbo", objectName: "AuditLog");
+
+        var menu = ScriptAsMenuBuilder.BuildMenu([orders, customer, audit]);
+        Assert.NotNull(menu);
+        Assert.True(menu.IsEnabled);
+        Assert.Equal("Table", menu.DefaultTypeDisplayName);
+        Assert.Equal(["Orders", "Customer", "AuditLog"], menu.AllRequests.Select(r => r.ObjectName).ToArray());
+        Assert.Equal("Sales.Table.sql", ScriptAsMenuBuilder.SuggestFileName(menu.AllRequests));
+
+        // Mixed folder + table or mixed object types cannot use a single Script <Type> as menu.
+        Assert.Null(ScriptAsMenuBuilder.BuildMenu([tables, orders]));
+
+        var view = new ObjectExplorerNode(
+            explorer, sales, null, ObjectExplorerNodeKind.View, ObjectExplorerFolderKind.View,
+            "View:dbo.vOrders", "dbo.vOrders", databaseName: "Sales", schemaName: "dbo", objectName: "vOrders");
+        Assert.Null(ScriptAsMenuBuilder.BuildMenu([orders, view]));
+
+        // Mixed user + system table intersects supported actions (SELECT To only).
+        var sysTable = new ObjectExplorerNode(
+            explorer, tables, null, ObjectExplorerNodeKind.SystemTable, ObjectExplorerFolderKind.Table,
+            "Table:sys.objects", "sys.objects", databaseName: "Sales", schemaName: "sys", objectName: "objects");
+        var mixedSystemMenu = ScriptAsMenuBuilder.BuildMenu([orders, sysTable]);
+        Assert.NotNull(mixedSystemMenu);
+        Assert.Equal([ScriptAsAction.Select], mixedSystemMenu.Entries.Where(e => e.IsEnabled).Select(e => e.Action).ToArray());
+    }
+
+    [Fact]
+    public void OE006_7_3_SuggestFileNameForMultipleDatabasesUsesDatabaseType()
+    {
+        var requests = new[]
+        {
+            new ScriptAsRequest(ScriptAsObjectType.Database, "Sales", "Sales"),
+            new ScriptAsRequest(ScriptAsObjectType.Database, "Archive", "Archive")
+        };
+        Assert.Equal("Database.sql", ScriptAsMenuBuilder.SuggestFileName(requests));
+    }
+
+    private sealed class StaticConnection : IObjectExplorerConnection
+    {
+        public ConnectionProfile Profile { get; } = new("srv01", "sa");
+        public ServerFacts Facts { get; } = new("srv01", "16.0.4135", "sa");
+        public Task<ServerFacts> RefreshFactsAsync(CancellationToken cancellationToken = default) => Task.FromResult(Facts);
+        public Task LoadChildrenAsync(ObjectExplorerNode node, Action<ObjectExplorerNodeDescriptor> onChild, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 }
