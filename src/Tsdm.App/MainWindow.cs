@@ -1238,7 +1238,9 @@ public sealed class MainWindow : Window
                 return;
             }
 
-            var view = new ObjectExplorerDetailsView(language, Commands, new ObjectExplorerDetailsModel(Explorer, optionsSettings));
+            var view = new ObjectExplorerDetailsView(language, Commands, new ObjectExplorerDetailsModel(Explorer, optionsSettings), optionsSettings);
+            view.ScriptRequested += ExecuteScriptAsMultipleAsync;
+            view.DeleteRequested += nodes => OpenDeleteObjectDialog(nodes);
             var tab = new Document
             {
                 Id = ObjectExplorerDetailsDocumentId,
@@ -4142,31 +4144,63 @@ public sealed class MainWindow : Window
             await OpenAndExecuteNodeScriptAsync(node, sql);
         }
 
-        async Task ExecuteScriptAsAsync(
+        Task ExecuteScriptAsAsync(
             ObjectExplorerNode node,
             ScriptAsRequest request,
             ScriptAsAction action,
+            ScriptAsTarget target) =>
+            ExecuteScriptAsMultipleAsync([node], [request], action, target);
+
+        async Task ExecuteScriptAsMultipleAsync(
+            IReadOnlyList<ObjectExplorerNode> nodes,
+            IReadOnlyList<ScriptAsRequest> requests,
+            ScriptAsAction action,
             ScriptAsTarget target)
         {
-            Status.ShowScriptingObject(request.DisplayName);
+            if (nodes.Count == 0 || requests.Count == 0 || nodes.Count != requests.Count)
+                return;
+
+            var primaryNode = nodes[0];
+            var primaryRequest = requests[0];
+            var currentRequest = primaryRequest;
+            Status.ShowScriptingObject(primaryRequest.DisplayName);
             string sql;
             try
             {
                 var scriptSettings = ScriptingSettings.FromSettings(optionsSettings);
                 if (GenerateObjectScript != null)
                 {
-                    sql = await GenerateObjectScript(node, request, action, scriptSettings, CancellationToken.None);
+                    if (nodes.Count == 1)
+                    {
+                        sql = await GenerateObjectScript(primaryNode, primaryRequest, action, scriptSettings, CancellationToken.None);
+                    }
+                    else
+                    {
+                        var scripts = new List<string>(nodes.Count);
+                        for (var i = 0; i < nodes.Count; i++)
+                        {
+                            currentRequest = requests[i];
+                            Status.ShowScriptingObject(currentRequest.DisplayName);
+                            scripts.Add(await GenerateObjectScript(nodes[i], currentRequest, action, scriptSettings, CancellationToken.None));
+                        }
+                        sql = ScriptAssembler.Concatenate(scripts, scriptSettings);
+                    }
                 }
                 else
                 {
-                    if (node.ServerRoot.Connection is not IServerSession serverSession)
+                    if (primaryNode.ServerRoot.Connection is not IServerSession serverSession)
                         throw new InvalidOperationException(language["NewQueryConnectError"]);
 
                     sql = await ObjectExplorerScriptRunner.GenerateAsync(
                         serverSession.OpenScriptingConnectionAsync,
-                        request,
+                        requests,
                         action,
                         scriptSettings,
+                        onScriptingObject: req =>
+                        {
+                            currentRequest = req;
+                            Dispatcher.UIThread.Post(() => Status.ShowScriptingObject(req.DisplayName));
+                        },
                         CancellationToken.None);
                 }
             }
@@ -4186,8 +4220,8 @@ public sealed class MainWindow : Window
                 Status.Reset();
                 var header = Localizer.CoreText(
                     "ScriptFailedHeader",
-                    language[ScriptAsMenuBuilder.GetTypeLabelKey(request.ObjectType)],
-                    request.DisplayName);
+                    language[ScriptAsMenuBuilder.GetTypeLabelKey(currentRequest.ObjectType)],
+                    currentRequest.DisplayName);
                 await new ErrorDialog(
                     language["ScriptAsErrorTitle"],
                     header,
@@ -4204,12 +4238,12 @@ public sealed class MainWindow : Window
                             return;
 
                         IQuerySession? session = null;
-                        if (node.ServerRoot.Connection is IServerSession serverSession)
+                        if (primaryNode.ServerRoot.Connection is IServerSession serverSession)
                         {
                             try
                             {
-                                session = !string.IsNullOrWhiteSpace(request.DatabaseName)
-                                    ? await serverSession.OpenQuerySessionAsync(request.DatabaseName, CancellationToken.None)
+                                session = !string.IsNullOrWhiteSpace(primaryRequest.DatabaseName)
+                                    ? await serverSession.OpenQuerySessionAsync(primaryRequest.DatabaseName, CancellationToken.None)
                                     : await serverSession.OpenQuerySessionAsync(CancellationToken.None);
                             }
                             catch (Exception error) when (error is DbException or CertificateValidationException
@@ -4242,7 +4276,7 @@ public sealed class MainWindow : Window
                         var file = await picker(new FilePickerSaveOptions
                         {
                             Title = language["ScriptAsSaveTitle"],
-                            SuggestedFileName = ScriptAsMenuBuilder.SuggestFileName(request),
+                            SuggestedFileName = ScriptAsMenuBuilder.SuggestFileName(requests),
                             DefaultExtension = "sql",
                             SuggestedStartLocation = await GetInitialFolderAsync(),
                             FileTypeChoices =

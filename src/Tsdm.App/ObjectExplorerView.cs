@@ -407,7 +407,8 @@ internal sealed class ObjectExplorerView : DockPanel
                 return new Separator();
 
             if (definition.ScriptAsMenu is { } scriptMenu)
-                return CreateScriptAsSubmenu(targetNode, scriptMenu);
+                return CreateScriptAsSubmenu(_language, scriptMenu, (action, target) =>
+                    ScriptRequested?.Invoke(targetNode, scriptMenu.Request, action, target) ?? Task.CompletedTask);
 
             var menuItem = new MenuItem { Name = definition.Name };
 
@@ -460,66 +461,74 @@ internal sealed class ObjectExplorerView : DockPanel
 
             return menuItem;
         }
+    }
 
-        MenuItem CreateScriptAsSubmenu(ObjectExplorerNode targetNode, ScriptAsMenu menu)
+    /// <summary>Builds the OE-006 two-level Script &lt;Type&gt; as submenu shared by Object Explorer and
+    /// Object Explorer Details (OE-006 §4–§6, OE-008 §6).</summary>
+    internal static MenuItem CreateScriptAsSubmenu(
+        Localizer language,
+        ScriptAsMenu menu,
+        Func<ScriptAsAction, ScriptAsTarget, Task> onTargetSelected)
+    {
+        var typeName = language[menu.TypeLabelKey];
+        var scriptMenu = new MenuItem
         {
-            var typeName = _language[menu.TypeLabelKey];
-            var scriptMenu = new MenuItem
+            Name = "ObjectExplorerScriptAs",
+            Header = language.Format("ObjectExplorerScriptAs", typeName),
+            IsEnabled = menu.IsEnabled
+        };
+
+        foreach (var entry in menu.Entries)
+        {
+            var actionItem = new MenuItem
             {
-                Name = "ObjectExplorerScriptAs",
-                Header = _language.Format("ObjectExplorerScriptAs", typeName),
-                IsEnabled = menu.IsEnabled
+                Name = $"ScriptAs_{entry.Action}",
+                Header = language[entry.LabelKey],
+                IsEnabled = entry.IsEnabled
             };
 
-            foreach (var entry in menu.Entries)
+            if (entry.IsEnabled)
             {
-                var actionItem = new MenuItem
-                {
-                    Name = $"ScriptAs_{entry.Action}",
-                    Header = _language[entry.LabelKey],
-                    IsEnabled = entry.IsEnabled
-                };
-
-                if (entry.IsEnabled)
-                {
-                    actionItem.Items.Add(CreateTargetItem(
-                        targetNode, menu.Request, entry.Action, ScriptAsTarget.NewQueryEditorWindow,
-                        "ScriptAsTargetNewQueryEditorWindow",
-                        "M2 4 H14 V12 H2 Z M2 6.5 H14"));
-                    actionItem.Items.Add(new Separator());
-                    actionItem.Items.Add(CreateTargetItem(
-                        targetNode, menu.Request, entry.Action, ScriptAsTarget.File,
-                        "ScriptAsTargetFile",
-                        "M3 2 H11 L13 4 V14 H3 Z M5 2 V6 H10 V2 M5 9 H11 V14 H5 Z"));
-                    actionItem.Items.Add(CreateTargetItem(
-                        targetNode, menu.Request, entry.Action, ScriptAsTarget.Clipboard,
-                        "ScriptAsTargetClipboard",
-                        "M5 2 H11 V4 H13 V14 H3 V4 H5 Z M6 1.5 H10 V3.5 H6 Z"));
-                }
-
-                scriptMenu.Items.Add(actionItem);
-                if (entry.SeparatorAfter)
-                    scriptMenu.Items.Add(new Separator());
+                actionItem.Items.Add(CreateTargetItem(
+                    language, entry.Action, ScriptAsTarget.NewQueryEditorWindow,
+                    "ScriptAsTargetNewQueryEditorWindow",
+                    "M2 4 H14 V12 H2 Z M2 6.5 H14",
+                    onTargetSelected));
+                actionItem.Items.Add(new Separator());
+                actionItem.Items.Add(CreateTargetItem(
+                    language, entry.Action, ScriptAsTarget.File,
+                    "ScriptAsTargetFile",
+                    "M3 2 H11 L13 4 V14 H3 Z M5 2 V6 H10 V2 M5 9 H11 V14 H5 Z",
+                    onTargetSelected));
+                actionItem.Items.Add(CreateTargetItem(
+                    language, entry.Action, ScriptAsTarget.Clipboard,
+                    "ScriptAsTargetClipboard",
+                    "M5 2 H11 V4 H13 V14 H3 V4 H5 Z M6 1.5 H10 V3.5 H6 Z",
+                    onTargetSelected));
             }
 
-            return scriptMenu;
+            scriptMenu.Items.Add(actionItem);
+            if (entry.SeparatorAfter)
+                scriptMenu.Items.Add(new Separator());
         }
 
-        MenuItem CreateTargetItem(
-            ObjectExplorerNode targetNode,
-            ScriptAsRequest request,
+        return scriptMenu;
+
+        static MenuItem CreateTargetItem(
+            Localizer localizer,
             ScriptAsAction action,
             ScriptAsTarget target,
             string labelKey,
-            string iconGeometry)
+            string iconGeometry,
+            Func<ScriptAsAction, ScriptAsTarget, Task> onSelected)
         {
             var targetItem = new MenuItem
             {
                 Name = $"ScriptAs_{action}_{target}",
-                Header = _language[labelKey],
+                Header = localizer[labelKey],
                 Icon = new PathIcon { Width = 14, Height = 14, Data = Geometry.Parse(iconGeometry) }
             };
-            targetItem.Click += (_, _) => _ = ScriptRequested?.Invoke(targetNode, request, action, target);
+            targetItem.Click += (_, _) => _ = onSelected(action, target);
             return targetItem;
         }
     }
@@ -1129,7 +1138,7 @@ internal sealed class ObjectExplorerView : DockPanel
         _dragCandidate = null;
     }
 
-    private sealed class NodeActionCommand(Action execute, bool canExecute) : ICommand
+    internal sealed class NodeActionCommand(Action execute, bool canExecute) : ICommand
     {
         public event EventHandler? CanExecuteChanged { add { } remove { } }
 
