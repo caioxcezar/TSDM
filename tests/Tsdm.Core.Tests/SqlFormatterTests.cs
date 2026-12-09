@@ -164,10 +164,68 @@ public class SqlFormatterTests
     }
 
     [Fact]
+    public void P2018_WithExecAsKeepsExecuteAsTogetherAndPutsModuleAsOnOwnLine()
+    {
+        Assert.Equal(
+            """
+            CREATE PROCEDURE dbo.p @a int WITH EXEC AS owner
+            AS
+            BEGIN
+                SELECT 1
+            END
+            """.ReplaceLineEndings("\n"),
+            Format("create procedure dbo.p @a int with exec as owner as begin select 1 end"));
+
+        Assert.Equal(
+            """
+            CREATE FUNCTION dbo.f (@a int) returns int WITH EXEC AS caller
+            AS
+            BEGIN
+                RETURN @a
+            END
+            """.ReplaceLineEndings("\n"),
+            Format("create function dbo.f (@a int) returns int with exec as caller as begin return @a end"));
+
+        Assert.Equal(
+            """
+            CREATE TRIGGER dbo.tr ON dbo.t WITH EXEC AS caller after INSERT
+            AS
+            BEGIN
+                SELECT 1
+            END
+            """.ReplaceLineEndings("\n"),
+            Format("create trigger dbo.tr on dbo.t with exec as caller after insert as begin select 1 end"));
+    }
+
+    [Fact]
     public void P2018_CommonTableExpressionsAndUnions()
     {
         Assert.Equal("WITH cte AS (\n    SELECT a\n    FROM t\n)\nSELECT a\nFROM cte\nUNION ALL\nSELECT b\nFROM u",
             Format("with cte as (select a from t) select a from cte union all select b from u"));
+    }
+
+    [Fact]
+    public void P2018_CommonTableExpressionsBeforeDmlStartMainStatementOnNewLine()
+    {
+        Assert.Equal(
+            "WITH cte AS (\n    SELECT a\n    FROM t\n)\nUPDATE cte\nSET a = 1",
+            Format("with cte as (select a from t) update cte set a = 1"));
+
+        Assert.Equal(
+            "WITH cte AS (\n    SELECT a\n    FROM t\n)\nDELETE FROM cte\nWHERE a = 1",
+            Format("with cte as (select a from t) delete from cte where a = 1"));
+
+        Assert.Equal(
+            "WITH cte AS (\n    SELECT a\n    FROM t\n)\nINSERT INTO u (a)\nSELECT a\nFROM cte",
+            Format("with cte as (select a from t) insert into u (a) select a from cte"));
+
+        Assert.Equal(
+            "WITH cte AS (\n    SELECT a\n    FROM t\n)\nMERGE u using cte ON u.a = cte.a WHEN matched THEN DELETE;",
+            Format("with cte as (select a from t) merge u using cte on u.a = cte.a when matched then delete;"));
+
+        Assert.Equal(
+            "SELECT 1;\nUPDATE t\nSET a = 1;\nDELETE FROM t;\nINSERT INTO t\nVALUES (1)",
+            Format("select 1; update t set a = 1; delete from t; insert into t values (1)"));
     }
 
     [Fact]
@@ -231,6 +289,19 @@ public class SqlFormatterTests
 
         Assert.True(result.Succeeded);
         Assert.Equal("SELECT a,\n           b\n    FROM t\n    WHERE x=1", result.Text);
+    }
+
+    [Fact]
+    public void P2018_1_SingleLineRangeInsideCrLfDocumentEmitsCrLf()
+    {
+        const string document = "select 1\r\nselect a, b from t\r\nselect 2";
+        const string selection = "select a, b from t";
+        var start = document.IndexOf(selection, StringComparison.Ordinal);
+
+        var result = SqlFormatter.FormatRange(document, start, selection.Length);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal("SELECT a,\r\n       b\r\nFROM t", result.Text);
     }
 
     [Fact]
