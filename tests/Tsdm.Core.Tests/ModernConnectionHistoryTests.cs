@@ -1,0 +1,161 @@
+using Tsdm.Core;
+using Xunit;
+
+namespace Tsdm.Core.Tests;
+
+public class ModernConnectionHistoryTests
+{
+    [Fact]
+    public void P2017_02_FormatEntryTextUsesDocumentedFormatWithAndWithoutCustomName()
+    {
+        var withCustomName = new ConnectionProfile(".", "sa")
+        {
+            CustomName = "ToyStore",
+            Database = "MaksToyStore"
+        };
+        Assert.Equal("ToyStore - ., MaksToyStore (sa)", ModernConnectionListModel.FormatEntryText(withCustomName));
+
+        var withoutCustomName = new ConnectionProfile("DESKTOP-9OIGKR1", "DESKTOP-9OIGKR1\\VMUser")
+        {
+            Database = ""
+        };
+        Assert.Equal("DESKTOP-9OIGKR1, <default> (DESKTOP-9OIGKR1\\VMUser)",
+            ModernConnectionListModel.FormatEntryText(withoutCustomName));
+
+        var kerberos = new ConnectionProfile("sql.corp.example", "")
+        {
+            Authentication = ConnectionAuthentication.Kerberos,
+            Database = "Sales"
+        };
+        Assert.Equal("sql.corp.example, Sales (alice@CORP.EXAMPLE)",
+            ModernConnectionListModel.FormatEntryText(kerberos, kerberosPrincipal: "alice@CORP.EXAMPLE"));
+        Assert.Equal("sql.corp.example, Sales",
+            ModernConnectionListModel.FormatEntryText(kerberos));
+    }
+
+    [Fact]
+    public void P2017_02_PinningMovesEntryFromRecentToFavoritesAndPersistsAcrossReload()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var paths = new AppPaths(dir.FullName, "", "", "");
+            var history = new ConnectionHistory(paths, _ => { });
+            var first = new ConnectionProfile("srv-alpha", "sa") { Database = "Orders" };
+            var second = new ConnectionProfile("srv-beta", "analyst") { Database = "Reporting" };
+
+            history.Record(first);
+            history.Record(second);
+
+            Assert.Empty(history.Favorites);
+            Assert.Equal(["srv-beta", "srv-alpha"], history.RecentConnections.Select(e => e.Server));
+            Assert.Equal(["srv-beta", "srv-alpha"], history.Entries.Select(e => e.Server));
+
+            // Pinning moves srv-alpha from Recent Connections to Favorites while keeping it in shared Entries.
+            history.Pin(first);
+            Assert.Equal(["srv-alpha"], history.Favorites.Select(e => e.Server));
+            Assert.Equal(["srv-beta"], history.RecentConnections.Select(e => e.Server));
+            Assert.True(history.IsFavorite("srv-alpha"));
+            Assert.True(history.Contains("srv-alpha"));
+
+            // Reconnecting a pinned server updates its favorite profile without duplicating it in Recent.
+            var updatedFirst = first with { Database = "OrdersV2" };
+            history.Record(updatedFirst);
+            Assert.Equal("OrdersV2", Assert.Single(history.Favorites).Database);
+            Assert.Equal(["srv-beta"], history.RecentConnections.Select(e => e.Server));
+
+            // Reload from disk preserves both groups.
+            var reloaded = new ConnectionHistory(paths, _ => { });
+            reloaded.Reload();
+            Assert.Equal(["srv-alpha"], reloaded.Favorites.Select(e => e.Server));
+            Assert.Equal("OrdersV2", Assert.Single(reloaded.Favorites).Database);
+            Assert.Equal(["srv-beta"], reloaded.RecentConnections.Select(e => e.Server));
+
+            // Unpinning moves the entry back to Recent Connections.
+            reloaded.Unpin("srv-alpha");
+            Assert.Empty(reloaded.Favorites);
+            Assert.Equal(["srv-alpha", "srv-beta"], reloaded.RecentConnections.Select(e => e.Server));
+
+            // ClearRecent and ClearFavorites operate independently.
+            reloaded.Pin(second);
+            reloaded.ClearRecent();
+            Assert.Empty(reloaded.RecentConnections);
+            Assert.Equal(["srv-beta"], reloaded.Favorites.Select(e => e.Server));
+
+            reloaded.ClearFavorites();
+            Assert.Empty(reloaded.Favorites);
+            Assert.Empty(reloaded.Entries);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void P2017_02_HistoryStoresUpToSixtyEntries()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var paths = new AppPaths(dir.FullName, "", "", "");
+            var history = new ConnectionHistory(paths, _ => { });
+            for (var i = 1; i <= 65; i++)
+                history.Record(new ConnectionProfile($"srv-{i:D2}", "sa"));
+
+            Assert.Equal(ConnectionHistory.MaximumEntries, history.RecentConnections.Count);
+            Assert.Equal("srv-65", history.RecentConnections[0].Server);
+            Assert.Equal("srv-06", history.RecentConnections[^1].Server);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void P2017_03_FilterNarrowsBothFavoritesAndRecentGroupsAndSupportsSortOrder()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var paths = new AppPaths(dir.FullName, "", "", "");
+            var history = new ConnectionHistory(paths, _ => { });
+            var favB = new ConnectionProfile("prod-orders", "sa") { Database = "Sales" };
+            var favA = new ConnectionProfile("alpha-db", "sa") { Database = "Billing" };
+            var recB = new ConnectionProfile("staging-orders", "dev") { Database = "Sales" };
+            var recA = new ConnectionProfile("beta-db", "dev") { Database = "Inventory" };
+
+            history.Record(favA);
+            history.Record(favB);
+            history.Pin(favA);
+            history.Pin(favB);
+            history.Record(recA);
+            history.Record(recB);
+
+            var filtered = ModernConnectionListModel.BuildGroups(history, "ORDERS", ConnectionHistorySortOrder.DateAdded);
+            Assert.Equal(["prod-orders"], filtered.Favorites.Select(i => i.Profile.Server));
+            Assert.Equal(["staging-orders"], filtered.Recent.Select(i => i.Profile.Server));
+
+            var byDate = ModernConnectionListModel.BuildGroups(history, "", ConnectionHistorySortOrder.DateAdded);
+            Assert.Equal(["prod-orders", "alpha-db"], byDate.Favorites.Select(i => i.Profile.Server));
+            Assert.Equal(["staging-orders", "beta-db"], byDate.Recent.Select(i => i.Profile.Server));
+
+            var byName = ModernConnectionListModel.BuildGroups(history, "", ConnectionHistorySortOrder.Name);
+            Assert.Equal(["alpha-db", "prod-orders"], byName.Favorites.Select(i => i.Profile.Server));
+            Assert.Equal(["beta-db", "staging-orders"], byName.Recent.Select(i => i.Profile.Server));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void P2017_BrowseRootsMatchLinuxAdaptation()
+    {
+        Assert.Equal(
+            [ModernConnectionBrowseRoot.Local, ModernConnectionBrowseRoot.Network, ModernConnectionBrowseRoot.RegisteredServers],
+            ModernConnectionListModel.BrowseRoots);
+    }
+}
