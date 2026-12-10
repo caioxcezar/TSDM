@@ -88,11 +88,14 @@ internal sealed class ModernConnectDialog : Window
     private bool _favoritesExpanded = true;
     private bool _recentExpanded = true;
     private bool _isConnecting;
+    private bool _activatingHistoryItem;
     private string? _selectedHistoryServer;
     private ConnectionProfile? _activeProfileBase;
     private KerberosTicketStatus _kerberosStatus = KerberosTicketStatus.None;
     private CancellationTokenSource? _activeAttempt;
     private CancellationTokenSource? _keyringLookup;
+    private Task? _keyringAvailabilityTask;
+    private Task? _keyringLookupTask;
     private CancellationTokenSource? _kerberosLookup;
     private bool _updatingForm;
     private bool _keyringAvailable = true;
@@ -471,7 +474,7 @@ internal sealed class ModernConnectDialog : Window
 
         Opened += (_, _) =>
         {
-            _ = CheckKeyringAvailabilityAsync();
+            _keyringAvailabilityTask = CheckKeyringAvailabilityAsync();
             _ = RefreshKerberosAsync();
             if (!string.IsNullOrWhiteSpace(_serverBox.Text) && RequiresPassword(SelectedAuthentication) && string.IsNullOrEmpty(_passwordBox.Text))
                 _passwordBox.Focus();
@@ -690,11 +693,12 @@ internal sealed class ModernConnectDialog : Window
 
         row.PointerPressed += (_, e) =>
         {
-            if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed)
+            if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed || _isConnecting)
                 return;
-            SelectHistoryItem(item);
             if (e.ClickCount >= 2)
-                _ = StartConnectAsync();
+                _ = ActivateHistoryItemAsync(item);
+            else
+                SelectHistoryItem(item);
         };
 
         return row;
@@ -705,6 +709,44 @@ internal sealed class ModernConnectDialog : Window
         _selectedHistoryServer = item.Profile.Server;
         ApplyProfileToForm(item.Profile);
         RefreshHistoryLists();
+    }
+
+    private async Task ActivateHistoryItemAsync(ModernConnectionListItem item)
+    {
+        if (_isConnecting || _activatingHistoryItem)
+            return;
+        _activatingHistoryItem = true;
+        try
+        {
+            SelectHistoryItem(item);
+            await WaitForPendingKeyringLookupAsync();
+            if (!IsVisible || _isConnecting ||
+                !string.Equals(_selectedHistoryServer, item.Profile.Server, StringComparison.OrdinalIgnoreCase))
+                return;
+            await StartConnectAsync();
+        }
+        finally
+        {
+            _activatingHistoryItem = false;
+        }
+    }
+
+    private async Task WaitForPendingKeyringLookupAsync()
+    {
+        while (true)
+        {
+            if (_keyringAvailabilityTask is { IsCompleted: false } availabilityTask)
+            {
+                await availabilityTask;
+                continue;
+            }
+            if (_keyringLookupTask is { IsCompleted: false } lookupTask)
+            {
+                await lookupTask;
+                continue;
+            }
+            break;
+        }
     }
 
     private void TogglePin(ModernConnectionListItem item)
@@ -860,6 +902,12 @@ internal sealed class ModernConnectDialog : Window
 
     private void ApplyProfileToForm(ConnectionProfile profile)
     {
+        var sameCredentials = string.Equals(_serverBox.Text?.Trim(), profile.Server, StringComparison.OrdinalIgnoreCase) &&
+            SelectedAuthentication == profile.Authentication &&
+            (!RequiresLogin(profile.Authentication) ||
+             string.Equals(_userBox.Text?.Trim(), profile.Login, StringComparison.OrdinalIgnoreCase));
+        var preservePassword = sameCredentials && !string.IsNullOrEmpty(_passwordBox.Text);
+
         _updatingForm = true;
         try
         {
@@ -868,8 +916,11 @@ internal sealed class ModernConnectDialog : Window
             SelectAuthentication(profile.Authentication);
             if (profile.Authentication != ConnectionAuthentication.Kerberos)
                 _userBox.Text = profile.Login;
-            _passwordBox.Text = "";
-            _rememberCheck.IsChecked = false;
+            if (!preservePassword)
+            {
+                _passwordBox.Text = "";
+                _rememberCheck.IsChecked = false;
+            }
             var db = ConnectionProfile.NormalizeDatabase(profile.Database);
             _databaseBox.Text = db.Length == 0 ? _language["ConnectionDefaultValue"] : db;
             SelectEncryption(profile.Encryption);
@@ -886,7 +937,8 @@ internal sealed class ModernConnectDialog : Window
         UpdateAuthenticationFields();
         UpdateSecurityFields();
         UpdateConnectEnabled();
-        ScheduleKeyringLookup();
+        if (!preservePassword && (!sameCredentials || _keyringLookupTask is not { IsCompleted: false }))
+            ScheduleKeyringLookup();
     }
 
     private ConnectionProfile BuildCandidateProfile()
@@ -1254,13 +1306,16 @@ internal sealed class ModernConnectDialog : Window
     {
         if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
         {
-            _filterBox.Focus();
-            _filterBox.SelectAll();
+            if (!_isConnecting)
+            {
+                _filterBox.Focus();
+                _filterBox.SelectAll();
+            }
             e.Handled = true;
             return;
         }
 
-        if (e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None && !_showingBrowse &&
+        if (e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None && !_isConnecting && !_showingBrowse &&
             !string.IsNullOrWhiteSpace(_selectedHistoryServer) &&
             e.Source is not TextBox && FocusManager?.GetFocusedElement() is not TextBox)
         {
@@ -1288,7 +1343,7 @@ internal sealed class ModernConnectDialog : Window
         if (!_keyringAvailable)
             ToolTip.SetTip(_rememberCheck, _language["ConnectionKeyringUnavailable"]);
         UpdateAuthenticationFields();
-        if (_keyringAvailable)
+        if (_keyringAvailable && string.IsNullOrEmpty(_passwordBox.Text))
             ScheduleKeyringLookup();
     }
 
@@ -1297,6 +1352,7 @@ internal sealed class ModernConnectDialog : Window
         _keyringLookup?.Cancel();
         _keyringLookup?.Dispose();
         _keyringLookup = null;
+        _keyringLookupTask = null;
 
         if (!_keyringAvailable || _passwordStore == null || !RequiresPassword(SelectedAuthentication))
             return;
@@ -1307,7 +1363,7 @@ internal sealed class ModernConnectDialog : Window
 
         var key = new ConnectionPasswordKey(server, SelectedAuthentication, login);
         var cts = _keyringLookup = new CancellationTokenSource();
-        _ = LoadSavedPasswordAsync(key, cts.Token);
+        _keyringLookupTask = LoadSavedPasswordAsync(key, cts.Token);
     }
 
     private async Task LoadSavedPasswordAsync(ConnectionPasswordKey key, CancellationToken cancellationToken)
@@ -1319,7 +1375,7 @@ internal sealed class ModernConnectDialog : Window
             var secret = await _passwordStore.ReadAsync(key, cancellationToken);
             if (cancellationToken.IsCancellationRequested || !IsVisible)
                 return;
-            if (!string.IsNullOrEmpty(secret))
+            if (!string.IsNullOrEmpty(secret) && string.IsNullOrEmpty(_passwordBox.Text))
             {
                 _passwordBox.Text = secret;
                 _rememberCheck.IsChecked = true;

@@ -126,20 +126,20 @@ public class ModernConnectionHistoryTests
             var recB = new ConnectionProfile("staging-orders", "dev") { Database = "Sales" };
             var recA = new ConnectionProfile("beta-db", "dev") { Database = "Inventory" };
 
-            history.Record(favB);
             history.Record(favA);
-            history.Pin(favB);
+            history.Record(favB);
             history.Pin(favA);
-            history.Record(recB);
+            history.Pin(favB);
             history.Record(recA);
+            history.Record(recB);
 
             var filtered = ModernConnectionListModel.BuildGroups(history, "ORDERS", ConnectionHistorySortOrder.DateAdded);
             Assert.Equal(["prod-orders"], filtered.Favorites.Select(i => i.Profile.Server));
             Assert.Equal(["staging-orders"], filtered.Recent.Select(i => i.Profile.Server));
 
             var byDate = ModernConnectionListModel.BuildGroups(history, "", ConnectionHistorySortOrder.DateAdded);
-            Assert.Equal(["alpha-db", "prod-orders"], byDate.Favorites.Select(i => i.Profile.Server));
-            Assert.Equal(["beta-db", "staging-orders"], byDate.Recent.Select(i => i.Profile.Server));
+            Assert.Equal(["prod-orders", "alpha-db"], byDate.Favorites.Select(i => i.Profile.Server));
+            Assert.Equal(["staging-orders", "beta-db"], byDate.Recent.Select(i => i.Profile.Server));
 
             var byName = ModernConnectionListModel.BuildGroups(history, "", ConnectionHistorySortOrder.Name);
             Assert.Equal(["alpha-db", "prod-orders"], byName.Favorites.Select(i => i.Profile.Server));

@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Tsdm.App;
 using Tsdm.Core;
+using Tsdm.Data;
 using Xunit;
 
 namespace Tsdm.UiTests;
@@ -191,6 +192,80 @@ public class ModernConnectDialogTests
     }
 
     [AvaloniaFact]
+    public async Task P2017_04_DoubleClickSqlLoginPreservesAndAwaitsRememberedPassword()
+    {
+        using var temp = new TemporaryState();
+        var history = temp.OpenHistory();
+        var first = new ConnectionProfile("first.example,1433", "alice") { Database = "Inventory" };
+        var second = new ConnectionProfile("second.example,1433", "bob") { Database = "Reporting" };
+        history.Record(first);
+        history.Record(second);
+
+        var passwordStore = new AsyncTestPasswordStore();
+        var firstKey = ConnectionPasswordKey.Create(first.Server, first.Authentication, first.Login);
+        var secondKey = ConnectionPasswordKey.Create(second.Server, second.Authentication, second.Login);
+        passwordStore.Seed(firstKey, "alice-secret");
+        passwordStore.Seed(secondKey, "bob-secret");
+
+        var attempts = new List<(ConnectionProfile Profile, string Password)>();
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            // Part 1: double-clicking an unselected entry awaits async keyring lookup before connecting.
+            var firstDialog = new ModernConnectDialog(((DesktopApp)Application.Current!).Language,
+                (profile, password, _, _) =>
+                {
+                    attempts.Add((profile, password));
+                    return Task.FromResult(true);
+                }, history: history, passwordStore: passwordStore, settings: temp.OpenSettings());
+            var dismissed = firstDialog.ShowDialog(owner);
+            await FlushAsync();
+
+            var rows = Find<StackPanel>(firstDialog, "RecentList").Children.OfType<Border>().ToArray();
+            Assert.Equal(2, rows.Length);
+            PressRow(rows[1], clickCount: 2);
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+            var firstAttempt = Assert.Single(attempts);
+            Assert.Equal("first.example,1433", firstAttempt.Profile.Server);
+            Assert.Equal("alice-secret", firstAttempt.Password);
+            Assert.Equal("alice-secret", passwordStore.GetStored(firstKey));
+
+            // Part 2: double-clicking an already-selected entry preserves its loaded password across click 1 + click 2.
+            attempts.Clear();
+            var secondDialog = new ModernConnectDialog(((DesktopApp)Application.Current!).Language,
+                (profile, password, _, _) =>
+                {
+                    attempts.Add((profile, password));
+                    return Task.FromResult(true);
+                }, history: history, passwordStore: passwordStore, settings: temp.OpenSettings());
+            dismissed = secondDialog.ShowDialog(owner);
+            await FlushAsync();
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+            await FlushAsync();
+
+            Assert.Equal("alice-secret", Find<TextBox>(secondDialog, "Password").Text);
+            Assert.True(Find<CheckBox>(secondDialog, "RememberPassword").IsChecked);
+
+            rows = Find<StackPanel>(secondDialog, "RecentList").Children.OfType<Border>().ToArray();
+            PressRow(rows[0], clickCount: 1);
+            rows = Find<StackPanel>(secondDialog, "RecentList").Children.OfType<Border>().ToArray();
+            PressRow(rows[0], clickCount: 2);
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+            var secondAttempt = Assert.Single(attempts);
+            Assert.Equal("first.example,1433", secondAttempt.Profile.Server);
+            Assert.Equal("alice-secret", secondAttempt.Password);
+            Assert.Equal("alice-secret", passwordStore.GetStored(firstKey));
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task P2017_09_LayoutToggleSwitchesHorizontalAndVerticalAndIsRemembered()
     {
         using var temp = new TemporaryState();
@@ -310,6 +385,50 @@ public class ModernConnectDialogTests
     }
 
     [AvaloniaFact]
+    public async Task P2017_DeleteShortcutIsIgnoredWhileConnecting()
+    {
+        using var temp = new TemporaryState();
+        var history = temp.OpenHistory();
+        history.Record(new ConnectionProfile("busy.example", "sa") { Database = "TempDb" });
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dialog = new ModernConnectDialog(((DesktopApp)Application.Current!).Language,
+                async (_, _, _, ct) =>
+                {
+                    started.TrySetResult();
+                    await Task.Delay(Timeout.Infinite, ct);
+                    return false;
+                }, history: history, settings: temp.OpenSettings());
+            var dismissed = dialog.ShowDialog(owner);
+            await FlushAsync();
+
+            Click(Find<Button>(dialog, "Connect"));
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await FlushAsync();
+
+            Find<Button>(dialog, "Cancel").Focus();
+            await FlushAsync();
+            dialog.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
+            await FlushAsync();
+
+            Assert.Single(history.Entries);
+            Assert.Single(RowTexts(Find<StackPanel>(dialog, "RecentList")));
+
+            Click(Find<Button>(dialog, "Cancel"));
+            await FlushAsync();
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task P59_CaptureScreenshotsWhenRequested()
     {
         var outputDir = Environment.GetEnvironmentVariable("TSDM_SCREENSHOT_DIR");
@@ -409,5 +528,43 @@ public class ModernConnectDialogTests
         }
 
         public void Dispose() => _dir.Delete(recursive: true);
+    }
+
+    private sealed class AsyncTestPasswordStore : IConnectionPasswordStore
+    {
+        private readonly Dictionary<ConnectionPasswordKey, string> _secrets = [];
+
+        public void Seed(ConnectionPasswordKey key, string password) =>
+            _secrets[Normalize(key)] = password;
+
+        public string? GetStored(ConnectionPasswordKey key) =>
+            _secrets.TryGetValue(Normalize(key), out var value) ? value : null;
+
+        public async Task<bool> IsAvailableAsync()
+        {
+            await Task.Yield();
+            return true;
+        }
+
+        public async Task<string?> ReadAsync(ConnectionPasswordKey key, CancellationToken cancellationToken)
+        {
+            await Task.Delay(15, cancellationToken);
+            return _secrets.TryGetValue(Normalize(key), out var value) ? value : null;
+        }
+
+        public async Task<bool> SaveAsync(ConnectionPasswordKey key, string? password, string label,
+            CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            var normalized = Normalize(key);
+            if (password is null)
+                _secrets.Remove(normalized);
+            else
+                _secrets[normalized] = password;
+            return true;
+        }
+
+        private static ConnectionPasswordKey Normalize(ConnectionPasswordKey key) =>
+            ConnectionPasswordKey.Create(key.Server, key.Authentication, key.Login);
     }
 }
