@@ -158,4 +158,50 @@ public class ModernConnectionHistoryTests
             [ModernConnectionBrowseRoot.Local, ModernConnectionBrowseRoot.Network, ModernConnectionBrowseRoot.RegisteredServers],
             ModernConnectionListModel.BrowseRoots);
     }
+
+    [Fact]
+    public void P2017_06_ColorCatalogListsCapturedPresetsAndMatchesHexCaseInsensitively()
+    {
+        Assert.Equal(["Default", "Red", "Green", "Blue", "Yellow", "Orange"],
+            ModernConnectionColorCatalog.Presets.Select(p => p.Id));
+        Assert.Equal("Default", ModernConnectionColorCatalog.FindPresetByHex(null)?.Id);
+        Assert.Equal("Red", ModernConnectionColorCatalog.FindPresetByHex("d13438")?.Id);
+        Assert.Null(ModernConnectionColorCatalog.FindPresetByHex("#123456"));
+    }
+
+    [Fact]
+    public void P2017_AdvancedPropertiesRoundTripThroughConnectionProfile()
+    {
+        var original = new ConnectionProfile("srv.example", "sa")
+        {
+            AdditionalParameters = "Column Encryption Setting=Enabled"
+        };
+        var advanced = new ModernConnectionAdvancedProperties
+        {
+            CommandTimeout = 90,
+            ConnectTimeout = 45,
+            MultipleActiveResultSets = true,
+            NetworkProtocol = ConnectionNetworkProtocol.TcpIp,
+            PacketSize = 8192,
+            ConnectRetryCount = 2,
+            ConnectRetryInterval = 15,
+            ApplicationName = "TSDM-Custom",
+            WorkstationId = "WORKSTATION-1",
+            ApplicationIntent = "ReadOnly",
+            CurrentLanguage = "English",
+            Replication = true,
+            IpAddressPreference = "IPv6First",
+            MultiSubnetFailover = true
+        };
+
+        var applied = advanced.ApplyTo(original);
+        Assert.Equal(90, applied.ExecutionTimeoutSeconds);
+        Assert.Equal(45, applied.ConnectionTimeoutSeconds);
+        Assert.Equal(ConnectionNetworkProtocol.TcpIp, applied.NetworkProtocol);
+        Assert.Equal(8192, applied.PacketSize);
+        Assert.Contains("Column Encryption Setting=Enabled", applied.AdditionalParameters, StringComparison.OrdinalIgnoreCase);
+
+        var roundTripped = ModernConnectionAdvancedProperties.FromProfile(applied);
+        Assert.Equal(advanced, roundTripped);
+    }
 }

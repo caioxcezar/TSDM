@@ -5,6 +5,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -425,6 +426,324 @@ public class ModernConnectDialogTests
         finally
         {
             owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2017_05_ConnectionStringTabShowsMaskedPasswordAndAppliesEdits()
+    {
+        using var temp = new TemporaryState();
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dialog = new ModernConnectDialog(((DesktopApp)Application.Current!).Language,
+                (_, _, _, _) => Task.FromResult(false), history: temp.OpenHistory(), settings: temp.OpenSettings());
+            var dismissed = dialog.ShowDialog(owner);
+            await FlushAsync();
+
+            Find<TextBox>(dialog, "ServerName").Text = "prod.example,1433";
+            Find<TextBox>(dialog, "UserName").Text = "sa";
+            Find<TextBox>(dialog, "Password").Text = "SuperSecret!42";
+            Find<TextBox>(dialog, "DatabaseName").Text = "Orders";
+            await FlushAsync();
+
+            Click(Find<Button>(dialog, "ConnectionStringTab"));
+            await FlushAsync();
+
+            var editor = Find<TextBox>(dialog, "ConnectionStringEditor");
+            Assert.True(Find<StackPanel>(dialog, "ConnectionStringPanel").IsVisible);
+            Assert.Contains("prod.example,1433", editor.Text, StringComparison.Ordinal);
+            Assert.Contains("********", editor.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("SuperSecret!42", editor.Text, StringComparison.Ordinal);
+
+            editor.Text = editor.Text!.Replace("Initial Catalog=Orders", "Initial Catalog=Analytics", StringComparison.Ordinal);
+            Click(Find<Button>(dialog, "ApplyConnectionString"));
+            await FlushAsync();
+
+            Assert.Equal("Analytics", Find<TextBox>(dialog, "DatabaseName").Text);
+            Assert.Equal("SuperSecret!42", Find<TextBox>(dialog, "Password").Text);
+
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2017_06_ChoosingColorRedGivesQueryStatusBarRedBackground()
+    {
+        using var temp = new TemporaryState();
+        ConnectionProfile? connected = null;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dialog = new ModernConnectDialog(((DesktopApp)Application.Current!).Language,
+                (profile, _, _, _) =>
+                {
+                    connected = profile;
+                    return Task.FromResult(true);
+                }, history: temp.OpenHistory(), settings: temp.OpenSettings());
+            var dismissed = dialog.ShowDialog(owner);
+            await FlushAsync();
+
+            Find<TextBox>(dialog, "ServerName").Text = "prod.example,1433";
+            Find<TextBox>(dialog, "UserName").Text = "sa";
+            Find<TextBox>(dialog, "Password").Text = "secret";
+            var colorCombo = Find<ComboBox>(dialog, "ColorPreset");
+            colorCombo.SelectedIndex = 1; // Red
+            await FlushAsync();
+
+            var swatch = Find<Border>(dialog, "CustomColorSwatch");
+            var swatchBrush = Assert.IsType<SolidColorBrush>(swatch.Background);
+            Assert.Equal(Color.Parse(ModernConnectionColorCatalog.RedHex), swatchBrush.Color);
+
+            Click(Find<Button>(dialog, "Connect"));
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+            Assert.NotNull(connected);
+            Assert.Equal(ModernConnectionColorCatalog.RedHex, connected!.CustomColor);
+
+            // Verify editors opened from this connection receive a red status bar background.
+            var view = new QueryDocumentView(((DesktopApp)Application.Current!).Language, temp.OpenSettings());
+            view.UpdateConnectionStatus(connected.Server, "16.0.4000.1", "RTM", connected.Login, "master", connected.CustomColor);
+            Assert.Equal(ModernConnectionColorCatalog.RedHex, view.ActiveCustomColor);
+            var statusBar = Assert.Single(view.GetLogicalDescendants().OfType<Border>(), b => b.Name == "QueryStatusBar");
+            var barBrush = Assert.IsType<SolidColorBrush>(statusBar.Background);
+            Assert.Equal(Color.Parse(ModernConnectionColorCatalog.RedHex), barBrush.Color);
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2017_07_ChangingServerAuthUserOrDatabaseClearsCustomName()
+    {
+        using var temp = new TemporaryState();
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dialog = new ModernConnectDialog(((DesktopApp)Application.Current!).Language,
+                (_, _, _, _) => Task.FromResult(false), history: temp.OpenHistory(), settings: temp.OpenSettings());
+            var dismissed = dialog.ShowDialog(owner);
+            await FlushAsync();
+
+            var customName = Find<TextBox>(dialog, "CustomName");
+            Find<TextBox>(dialog, "ServerName").Text = "srv1";
+            await FlushAsync();
+            customName.Text = "ToyStore";
+            await FlushAsync();
+            Assert.Equal("ToyStore", customName.Text);
+
+            Find<TextBox>(dialog, "ServerName").Text = "srv2";
+            await FlushAsync();
+            Assert.Equal("", customName.Text);
+
+            customName.Text = "ToyStore";
+            Find<TextBox>(dialog, "DatabaseName").Text = "Sales";
+            await FlushAsync();
+            Assert.Equal("", customName.Text);
+
+            customName.Text = "ToyStore";
+            Find<TextBox>(dialog, "UserName").Text = "alice";
+            await FlushAsync();
+            Assert.Equal("", customName.Text);
+
+            customName.Text = "ToyStore";
+            Find<ComboBox>(dialog, "Authentication").SelectedIndex = 0;
+            await FlushAsync();
+            Assert.Equal("", customName.Text);
+
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2017_08_ResetClearsTheForm()
+    {
+        using var temp = new TemporaryState();
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dialog = new ModernConnectDialog(((DesktopApp)Application.Current!).Language,
+                (_, _, _, _) => Task.FromResult(false), history: temp.OpenHistory(), settings: temp.OpenSettings());
+            var dismissed = dialog.ShowDialog(owner);
+            await FlushAsync();
+
+            Find<TextBox>(dialog, "ServerName").Text = "prod.example";
+            Find<TextBox>(dialog, "UserName").Text = "sa";
+            Find<TextBox>(dialog, "Password").Text = "secret";
+            Find<TextBox>(dialog, "DatabaseName").Text = "Orders";
+            Find<ComboBox>(dialog, "Encrypt").SelectedIndex = 2; // Strict
+            Find<TextBox>(dialog, "HostNameInCertificate").Text = "cert.example";
+            Find<TextBox>(dialog, "CustomName").Text = "Prod";
+            Find<ComboBox>(dialog, "ColorPreset").SelectedIndex = 1; // Red
+            await FlushAsync();
+
+            Click(Find<Button>(dialog, "ResetButton"));
+            await FlushAsync();
+
+            Assert.Equal("", Find<TextBox>(dialog, "ServerName").Text);
+            Assert.Equal("", Find<TextBox>(dialog, "UserName").Text);
+            Assert.Equal("", Find<TextBox>(dialog, "Password").Text);
+            Assert.Equal("<default>", Find<TextBox>(dialog, "DatabaseName").Text);
+            Assert.Equal(ConnectionEncryption.Mandatory,
+                Assert.IsType<ComboBoxItem>(Find<ComboBox>(dialog, "Encrypt").SelectedItem).Tag);
+            Assert.False(Find<CheckBox>(dialog, "TrustServerCertificate").IsChecked);
+            Assert.Equal("", Find<TextBox>(dialog, "HostNameInCertificate").Text);
+            Assert.Equal("", Find<TextBox>(dialog, "CustomName").Text);
+            Assert.Equal(0, Find<ComboBox>(dialog, "ColorPreset").SelectedIndex);
+            Assert.Null(Find<Border>(dialog, "CustomColorSwatch").Background);
+            Assert.False(Find<Button>(dialog, "Connect").IsEnabled);
+
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2017_AdvancedPropertiesDialogEditsCarryOverToConnection()
+    {
+        using var temp = new TemporaryState();
+        ConnectionProfile? connected = null;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dialog = new ModernConnectDialog(((DesktopApp)Application.Current!).Language,
+                (profile, _, _, _) =>
+                {
+                    connected = profile;
+                    return Task.FromResult(true);
+                }, history: temp.OpenHistory(), settings: temp.OpenSettings());
+            var dismissed = dialog.ShowDialog(owner);
+            await FlushAsync();
+
+            Find<TextBox>(dialog, "ServerName").Text = "prod.example";
+            Find<TextBox>(dialog, "UserName").Text = "sa";
+            Find<TextBox>(dialog, "Password").Text = "secret";
+            await FlushAsync();
+
+            Click(Find<Button>(dialog, "AdvancedButton"));
+            var advanced = await WaitForWindow<ModernAdvancedPropertiesDialog>(dialog);
+            Find<TextBox>(advanced, "ConnectTimeout").Text = "45";
+            Find<TextBox>(advanced, "PacketSize").Text = "8192";
+            Find<ComboBox>(advanced, "ApplicationIntent").SelectedIndex = 1; // ReadOnly
+            await FlushAsync();
+            Click(Find<Button>(advanced, "AdvancedOk"));
+            await FlushAsync();
+
+            Click(Find<Button>(dialog, "Connect"));
+            await dismissed.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+            Assert.NotNull(connected);
+            Assert.Equal(45, connected!.ConnectionTimeoutSeconds);
+            Assert.Equal(8192, connected.PacketSize);
+            Assert.Contains("ApplicationIntent=ReadOnly", connected.AdditionalParameters, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P60_CaptureScreenshotsWhenRequested()
+    {
+        var outputDir = Environment.GetEnvironmentVariable("TSDM_SCREENSHOT_DIR");
+        if (string.IsNullOrWhiteSpace(outputDir))
+            return;
+
+        Directory.CreateDirectory(outputDir);
+        using var temp = new TemporaryState();
+        var history = temp.OpenHistory();
+        var fav = new ConnectionProfile("prod.corp.example,1433", "sa")
+        {
+            CustomName = "ToyStore",
+            Database = "ToyStore",
+            CustomColor = ModernConnectionColorCatalog.RedHex
+        };
+        history.Record(fav);
+        history.Pin(fav);
+
+        var settings = temp.OpenSettings();
+        settings.Set(SettingsStore.ConnectionDialogLayout, ConnectionDialogLayoutOption.Horizontal);
+
+        var app = (DesktopApp)Application.Current!;
+        var originalTheme = app.RequestedThemeVariant;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            foreach (var (variant, themeName) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+            {
+                app.RequestedThemeVariant = variant;
+                var dialog = new ModernConnectDialog(app.Language, (_, _, _, _) => Task.FromResult(false),
+                    history: history, settings: settings);
+                var dismissed = dialog.ShowDialog(owner);
+                await FlushAsync();
+                Find<TextBox>(dialog, "Password").Text = "SuperSecret!42";
+                await FlushAsync();
+                CaptureWindow(dialog, Path.Combine(outputDir, $"P-60-properties-{themeName}.png"));
+
+                Click(Find<Button>(dialog, "ConnectionStringTab"));
+                await FlushAsync();
+                CaptureWindow(dialog, Path.Combine(outputDir, $"P-60-connstr-{themeName}.png"));
+
+                Click(Find<Button>(dialog, "ConnectionPropertiesTab"));
+                await FlushAsync();
+                Click(Find<Button>(dialog, "AdvancedButton"));
+                var advanced = await WaitForWindow<ModernAdvancedPropertiesDialog>(dialog);
+                await FlushAsync();
+                CaptureWindow(advanced, Path.Combine(outputDir, $"P-60-advanced-{themeName}.png"));
+                Click(Find<Button>(advanced, "AdvancedCancel"));
+                await FlushAsync();
+
+                dialog.Close();
+                await dismissed;
+            }
+        }
+        finally
+        {
+            owner.Close();
+            app.RequestedThemeVariant = originalTheme;
+        }
+    }
+
+    private static void CaptureWindow(Window window, string path)
+    {
+        window.UpdateLayout();
+        var size = new PixelSize((int)Math.Ceiling(window.Bounds.Width), (int)Math.Ceiling(window.Bounds.Height));
+        using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+        bitmap.Render(window);
+        bitmap.Save(path, new PngBitmapEncoderOptions());
+    }
+
+    private static async Task<T> WaitForWindow<T>(Window owner) where T : Window
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (true)
+        {
+            if (owner.OwnedWindows.OfType<T>().SingleOrDefault() is { } window)
+                return window;
+            await Task.Delay(10, timeout.Token);
         }
     }
 

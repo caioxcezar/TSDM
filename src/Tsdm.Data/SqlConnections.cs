@@ -39,6 +39,162 @@ public static class SqlConnections
     /// <summary>SQL Server errors raised at login when the password expired or must be changed.</summary>
     public static readonly IReadOnlyList<int> PasswordChangeErrorNumbers = [18487, 18488];
 
+    /// <summary>Placeholder substituted for secrets in the modern dialog's Connection String tab (P2-017 §5, #5).</summary>
+    public const string MaskedPasswordPlaceholder = "********";
+
+    /// <summary>Formats an ADO.NET connection string for display in the modern connection dialog's
+    /// Connection String tab with any password masked (P2-017 §5, #5).</summary>
+    public static string FormatMaskedConnectionString(ConnectionProfile profile, string password)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        var options = BuildOptions(profile, password ?? "");
+        if (!string.IsNullOrEmpty(options.Password))
+            options.Password = MaskedPasswordPlaceholder;
+        return options.ConnectionString;
+    }
+
+    /// <summary>Parses an ADO.NET connection string from the modern connection dialog's Connection String tab
+    /// back into a <see cref="ConnectionProfile"/> and password (P2-017 §5). Preserves <paramref name="currentPassword"/>
+    /// when the password remains <see cref="MaskedPasswordPlaceholder"/>.</summary>
+    public static bool TryParseConnectionString(
+        string? connectionString,
+        ConnectionProfile currentProfile,
+        string currentPassword,
+        out ConnectionProfile updatedProfile,
+        out string updatedPassword,
+        out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(currentProfile);
+        updatedProfile = currentProfile;
+        updatedPassword = currentPassword;
+        error = null;
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            error = Localizer.CoreText("ConnectionAdditionalParametersInvalid", "");
+            return false;
+        }
+
+        SqlConnectionStringBuilder parsed;
+        try
+        {
+            parsed = new SqlConnectionStringBuilder(connectionString.ReplaceLineEndings(";"));
+        }
+        catch (ArgumentException ex)
+        {
+            error = Localizer.CoreText("ConnectionAdditionalParametersInvalid", ex.Message);
+            return false;
+        }
+
+        if (ConnectionProfile.UsesUnsupportedPlatformProtocol(parsed.DataSource))
+        {
+            error = Localizer.CoreText("ConnectionUnsupportedProtocol");
+            return false;
+        }
+
+        var server = parsed.DataSource.Trim();
+        var protocol = ConnectionNetworkProtocol.Default;
+        if (server.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase))
+        {
+            protocol = ConnectionNetworkProtocol.TcpIp;
+            server = server[4..].Trim();
+        }
+
+        var auth = parsed.Authentication switch
+        {
+#pragma warning disable CS0618
+            SqlAuthenticationMethod.ActiveDirectoryPassword => ConnectionAuthentication.EntraPassword,
+#pragma warning restore CS0618
+            SqlAuthenticationMethod.ActiveDirectoryServicePrincipal => ConnectionAuthentication.EntraServicePrincipal,
+            SqlAuthenticationMethod.ActiveDirectoryManagedIdentity => ConnectionAuthentication.EntraManagedIdentity,
+            SqlAuthenticationMethod.ActiveDirectoryDefault => ConnectionAuthentication.EntraDefault,
+            SqlAuthenticationMethod.ActiveDirectoryInteractive => ConnectionAuthentication.EntraMfa,
+            _ => parsed.IntegratedSecurity ? ConnectionAuthentication.Kerberos : ConnectionAuthentication.SqlLogin
+        };
+
+        var encryption = parsed.Encrypt == SqlConnectionEncryptOption.Optional
+            ? ConnectionEncryption.Optional
+            : parsed.Encrypt == SqlConnectionEncryptOption.Strict
+                ? ConnectionEncryption.Strict
+                : ConnectionEncryption.Mandatory;
+
+        var trust = encryption != ConnectionEncryption.Strict && parsed.TrustServerCertificate;
+        var hostInCert = !trust && encryption != ConnectionEncryption.Optional ? parsed.HostNameInCertificate : "";
+        var login = auth == ConnectionAuthentication.Kerberos ? "" : parsed.UserID;
+        var database = ConnectionProfile.NormalizeDatabase(parsed.InitialCatalog);
+
+        if (parsed.ShouldSerialize("Password"))
+        {
+            updatedPassword = string.Equals(parsed.Password, MaskedPasswordPlaceholder, StringComparison.Ordinal)
+                ? currentPassword
+                : parsed.Password;
+        }
+        else
+        {
+            updatedPassword = "";
+        }
+
+        // Preserve any remaining explicitly set non-core keywords in AdditionalParameters (never storing Password).
+        var extra = new DbConnectionStringBuilder();
+        foreach (string key in parsed.Keys)
+        {
+            if (CoreConnectionKeywords.Contains(key) || !parsed.ShouldSerialize(key))
+                continue;
+            var value = parsed[key];
+            if (value == null)
+                continue;
+            if (string.Equals(key, "Application Name", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(value.ToString(), "TSDM", StringComparison.Ordinal))
+                continue;
+            if (string.Equals(key, "Pooling", StringComparison.OrdinalIgnoreCase) && value is false)
+                continue;
+            if (string.Equals(key, "ConnectRetryCount", StringComparison.OrdinalIgnoreCase) && value is 0)
+                continue;
+            extra[key] = value;
+        }
+
+        var identityChanged =
+            !string.Equals(currentProfile.Server, server, StringComparison.OrdinalIgnoreCase) ||
+            currentProfile.Authentication != auth ||
+            !string.Equals(currentProfile.Login, login, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(ConnectionProfile.NormalizeDatabase(currentProfile.Database), database, StringComparison.OrdinalIgnoreCase);
+
+        updatedProfile = currentProfile with
+        {
+            Server = server,
+            Login = login,
+            Authentication = auth,
+            Encryption = encryption,
+            TrustServerCertificate = trust,
+            HostNameInCertificate = hostInCert,
+            Database = database,
+            NetworkProtocol = protocol,
+            PacketSize = ConnectionProfile.NormalizePacketSize(parsed.PacketSize),
+            ConnectionTimeoutSeconds = ConnectionProfile.NormalizeTimeout(parsed.ConnectTimeout),
+            ExecutionTimeoutSeconds = ConnectionProfile.NormalizeTimeout(parsed.CommandTimeout),
+            CustomName = identityChanged ? "" : currentProfile.CustomName,
+            AdditionalParameters = extra.ConnectionString
+        };
+        return true;
+    }
+
+    private static readonly HashSet<string> CoreConnectionKeywords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Data Source", "Server", "Address", "Addr", "Network Address",
+        "Initial Catalog", "Database",
+        "Integrated Security", "Trusted_Connection",
+        "Authentication",
+        "User ID", "UID", "User",
+        "Password", "PWD",
+        "Encrypt",
+        "TrustServerCertificate", "Trust Server Certificate",
+        "HostNameInCertificate", "Host Name In Certificate",
+        "Connect Timeout", "Connection Timeout", "Timeout",
+        "Command Timeout",
+        "Packet Size",
+        "Persist Security Info"
+    };
+
     /// <summary>Sets a new password for the profile's SQL login using its current password (DLG-001 §7 Connecting 7).</summary>
     public static async Task ChangePasswordAsync(ConnectionProfile profile, string oldPassword, string newPassword,
         CancellationToken cancellationToken = default)
