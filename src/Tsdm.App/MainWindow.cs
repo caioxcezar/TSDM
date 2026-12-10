@@ -4346,7 +4346,7 @@ public sealed class MainWindow : Window
                     Opener(candidate, secret, deviceCode, pooled: true),
                     Opener(candidate, secret, deviceCode, pooled: false),
                     token));
-            var connected = await new ConnectDialog(language, async (profile, password, showDeviceCode, token) =>
+            var connected = await CreateConnectDialog(async (profile, password, showDeviceCode, token) =>
             {
                 if (pending is not null)
                 {
@@ -4362,8 +4362,7 @@ public sealed class MainWindow : Window
                 }
                 pending = session;
                 return true;
-            }, history: history, passwordStore: PasswordStore, settings: settings ?? app?.Settings,
-                kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile).ShowDialog<bool>(this);
+            }, initialProfile).ShowDialog<bool>(this);
             if (pending is null)
                 return false;
             if (!connected)
@@ -4459,7 +4458,7 @@ public sealed class MainWindow : Window
         {
             IQuerySession? attached = null;
             var open = CreateQueryOpener();
-            var connected = await new ConnectDialog(language, async (profile, password, showDeviceCode, token) =>
+            var connected = await CreateConnectDialog(async (profile, password, showDeviceCode, token) =>
             {
                 if (attached is not null)
                 {
@@ -4475,14 +4474,26 @@ public sealed class MainWindow : Window
                 }
                 attached = session;
                 return true;
-            }, history: history, passwordStore: PasswordStore, settings: settings ?? app?.Settings,
-                kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile).ShowDialog<bool>(this);
+            }, initialProfile).ShowDialog<bool>(this);
             if (!connected && attached is not null)
             {
                 await DisposeQuietlyAsync(attached);
                 return null;
             }
             return connected ? attached : null;
+        }
+
+        Window CreateConnectDialog(
+            Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>> openConnection,
+            ConnectionProfile? initialProfile)
+        {
+            var dialogSettings = settings ?? app?.Settings;
+            var experience = (dialogSettings ?? optionsSettings).Get(SettingsStore.ConnectionExperience);
+            return experience == ConnectionExperienceOption.Modern
+                ? new ModernConnectDialog(language, openConnection, history: history, passwordStore: PasswordStore,
+                    settings: dialogSettings ?? optionsSettings, kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile)
+                : new ConnectDialog(language, openConnection, history: history, passwordStore: PasswordStore,
+                    settings: dialogSettings, kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile);
         }
     }
 

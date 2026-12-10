@@ -1,5 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
+using System.Text;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -9,6 +11,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Tsdm.Core;
 using Tsdm.Data;
@@ -569,7 +572,7 @@ internal sealed class ModernConnectDialog : Window
             if (_isConnecting)
                 _activeAttempt?.Cancel();
             else
-                Close();
+                Close(false);
         };
 
         var footerButtons = new StackPanel
@@ -658,6 +661,12 @@ internal sealed class ModernConnectDialog : Window
     internal ConnectionDialogLayoutOption CurrentLayout => _layout;
 
     internal ConnectionHistorySortOrder CurrentSortOrder => _sortOrder;
+
+    /// <summary>Optional file picker override for Import... (used by headless UI tests).</summary>
+    internal Func<Task<string?>>? PickImportFilePath { get; set; }
+
+    /// <summary>Optional file picker override for Export... (used by headless UI tests).</summary>
+    internal Func<Task<string?>>? PickExportFilePath { get; set; }
 
     private ConnectionAuthentication SelectedAuthentication =>
         (_authenticationCombo.SelectedItem as ComboBoxItem)?.Tag is ConnectionAuthentication auth
@@ -1034,13 +1043,100 @@ internal sealed class ModernConnectDialog : Window
 
         yield return new Separator();
 
-        var importItem = new MenuItem { Name = "ImportMenuItem", IsEnabled = false };
+        var importItem = new MenuItem { Name = "ImportMenuItem", IsEnabled = _history != null };
         importItem.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "ModernConnectImport"));
+        importItem.Click += async (_, _) => await ImportHistoryAsync();
         yield return importItem;
 
-        var exportItem = new MenuItem { Name = "ExportMenuItem", IsEnabled = false };
+        var exportItem = new MenuItem { Name = "ExportMenuItem", IsEnabled = _history != null };
         exportItem.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "ModernConnectExport"));
+        exportItem.Click += async (_, _) => await ExportHistoryAsync();
         yield return exportItem;
+    }
+
+    private async Task ImportHistoryAsync()
+    {
+        if (_history == null)
+            return;
+        try
+        {
+            string? json = null;
+            if (PickImportFilePath != null)
+            {
+                var path = await PickImportFilePath();
+                if (string.IsNullOrWhiteSpace(path))
+                    return;
+                json = await File.ReadAllTextAsync(path, Encoding.UTF8);
+            }
+            else
+            {
+                var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    Title = _language["ModernConnectImportTitle"],
+                    AllowMultiple = false,
+                    FileTypeFilter =
+                    [
+                        new FilePickerFileType(_language["ModernConnectJsonFileType"]) { Patterns = ["*.json"] }
+                    ]
+                });
+                if (files.Count == 0)
+                    return;
+                await using var stream = await files[0].OpenReadAsync();
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                json = await reader.ReadToEndAsync();
+            }
+
+            _history.ImportJson(json);
+            RefreshHistoryLists();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        {
+            await new ErrorDialog(_language["ModernConnectTitle"],
+                _language["ModernConnectImportFailed"],
+                OperationErrors.Capture(error)).ShowDialog(this);
+        }
+    }
+
+    private async Task ExportHistoryAsync()
+    {
+        if (_history == null)
+            return;
+        try
+        {
+            var json = _history.ExportJson();
+            if (PickExportFilePath != null)
+            {
+                var path = await PickExportFilePath();
+                if (string.IsNullOrWhiteSpace(path))
+                    return;
+                await File.WriteAllTextAsync(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            }
+            else
+            {
+                var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+                {
+                    Title = _language["ModernConnectExportTitle"],
+                    SuggestedFileName = "tsdm-connections.json",
+                    DefaultExtension = "json",
+                    FileTypeChoices =
+                    [
+                        new FilePickerFileType(_language["ModernConnectJsonFileType"]) { Patterns = ["*.json"] }
+                    ]
+                });
+                if (file == null)
+                    return;
+                await using var stream = await file.OpenWriteAsync();
+                stream.SetLength(0);
+                await using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                await writer.WriteAsync(json);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            await new ErrorDialog(_language["ModernConnectTitle"],
+                _language["ModernConnectExportFailed"],
+                OperationErrors.Capture(error)).ShowDialog(this);
+        }
     }
 
     private void RefreshBrowseTree()
@@ -1484,7 +1580,7 @@ internal sealed class ModernConnectDialog : Window
         }
 
         if (connected && IsVisible)
-            Close();
+            Close(true);
     }
 
     private async Task<bool> TryOpenAsync(
