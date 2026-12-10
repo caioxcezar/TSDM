@@ -11437,4 +11437,24 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>True</value>
     <comment>Boolean true choice in Advanced Properties drop-downs (D-CONNECT-ADVANCED).</comment>
   </data>
+  <data name="ModernConnectImportTitle" xml:space="preserve">
+    <value>Import Connection History</value>
+    <comment>File picker title when importing connection history JSON in the modern connection dialog (P2-017 §7.5).</comment>
+  </data>
+  <data name="ModernConnectExportTitle" xml:space="preserve">
+    <value>Export Connection History</value>
+    <comment>File picker title when exporting connection history JSON in the modern connection dialog (P2-017 §7.5).</comment>
+  </data>
+  <data name="ModernConnectJsonFileType" xml:space="preserve">
+    <value>JSON Files (*.json)</value>
+    <comment>File type filter label for connection history import/export dialogs (P2-017 §7.5).</comment>
+  </data>
+  <data name="ModernConnectImportFailed" xml:space="preserve">
+    <value>Cannot import connection history.</value>
+    <comment>Error dialog heading when importing connection history JSON fails (P2-017 §7.5).</comment>
+  </data>
+  <data name="ModernConnectExportFailed" xml:space="preserve">
+    <value>Cannot export connection history.</value>
+    <comment>Error dialog heading when exporting connection history JSON fails (P2-017 §7.5).</comment>
+  </data>
 </root>

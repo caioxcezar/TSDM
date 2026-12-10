@@ -665,6 +665,130 @@ public class ModernConnectDialogTests
     }
 
     [AvaloniaFact]
+    public async Task P2017_01_ModernSettingOpensModernDialogForEveryConnectCommand()
+    {
+        using var temp = new TemporaryState();
+        var settings = temp.OpenSettings();
+        settings.Set(SettingsStore.ConnectionExperience, ConnectionExperienceOption.Modern);
+        var window = new MainWindow(settings: settings, history: temp.OpenHistory())
+        {
+            OpenDisconnectedNewQuery = false
+        };
+        window.Show();
+        try
+        {
+            await FlushAsync();
+
+            // Connect Object Explorer opens ModernConnectDialog.
+            window.Commands["ConnectObjectExplorer"].Execute(null);
+            var oeModern = await WaitForWindow<ModernConnectDialog>(window);
+            oeModern.Close(false);
+            await FlushAsync();
+
+            // New Query without an active connection opens ModernConnectDialog.
+            window.Commands["NewQuery"].Execute(null);
+            var queryModern = await WaitForWindow<ModernConnectDialog>(window);
+            queryModern.Close(false);
+            await FlushAsync();
+
+            // Switching setting back to Classic opens ConnectDialog instead.
+            settings.Set(SettingsStore.ConnectionExperience, ConnectionExperienceOption.Classic);
+            window.Commands["ConnectObjectExplorer"].Execute(null);
+            var classic = await WaitForWindow<ConnectDialog>(window);
+            classic.Close(false);
+            await FlushAsync();
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task P2017_ImportAndExportMenuItemsRoundTripHistoryFiles()
+    {
+        using var sourceState = new TemporaryState();
+        using var targetState = new TemporaryState();
+        var exportFile = Path.Combine(Path.GetTempPath(), $"tsdm-p61-{Guid.NewGuid():N}.json");
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var sourceHistory = sourceState.OpenHistory();
+            var fav = new ConnectionProfile("fav.example,1433", "sa") { CustomName = "ProdFav", Database = "Sales" };
+            var rec = new ConnectionProfile("rec.example,1433", "dev") { Database = "Orders" };
+            sourceHistory.Record(fav);
+            sourceHistory.Pin(fav);
+            sourceHistory.Record(rec);
+
+            var exporter = new ModernConnectDialog(((DesktopApp)Application.Current!).Language,
+                (_, _, _, _) => Task.FromResult(false), history: sourceHistory, settings: sourceState.OpenSettings())
+            {
+                PickExportFilePath = () => Task.FromResult<string?>(exportFile)
+            };
+            var dismissed = exporter.ShowDialog(owner);
+            await FlushAsync();
+
+            var more = Find<Button>(exporter, "MoreOptions");
+            var flyout = Assert.IsType<MenuFlyout>(more.Flyout);
+            flyout.ShowAt(more);
+            await FlushAsync();
+            var exportItem = Assert.Single(flyout.Items.OfType<MenuItem>(), item => item.Name == "ExportMenuItem");
+            Assert.True(exportItem.IsEnabled);
+            exportItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await WaitUntilAsync(() => File.Exists(exportFile));
+            flyout.Hide();
+            exporter.Close(false);
+            await dismissed;
+
+            Assert.True(File.Exists(exportFile));
+
+            var targetHistory = targetState.OpenHistory();
+            var importer = new ModernConnectDialog(((DesktopApp)Application.Current!).Language,
+                (_, _, _, _) => Task.FromResult(false), history: targetHistory, settings: targetState.OpenSettings())
+            {
+                PickImportFilePath = () => Task.FromResult<string?>(exportFile)
+            };
+            dismissed = importer.ShowDialog(owner);
+            await FlushAsync();
+
+            var targetMore = Find<Button>(importer, "MoreOptions");
+            var targetFlyout = Assert.IsType<MenuFlyout>(targetMore.Flyout);
+            targetFlyout.ShowAt(targetMore);
+            await FlushAsync();
+            var importItem = Assert.Single(targetFlyout.Items.OfType<MenuItem>(), item => item.Name == "ImportMenuItem");
+            Assert.True(importItem.IsEnabled);
+            importItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await WaitUntilAsync(() => Find<TextBlock>(importer, "FavoritesHeaderText").Text == "Favorites (1)");
+            targetFlyout.Hide();
+
+            Assert.Equal("Favorites (1)", Find<TextBlock>(importer, "FavoritesHeaderText").Text);
+            Assert.Equal("Recent Connections (1)", Find<TextBlock>(importer, "RecentHeaderText").Text);
+            Assert.Equal(["ProdFav - fav.example,1433, Sales (sa)"], RowTexts(Find<StackPanel>(importer, "FavoritesList")));
+            Assert.Equal(["rec.example,1433, Orders (dev)"], RowTexts(Find<StackPanel>(importer, "RecentList")));
+
+            importer.Close(false);
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+            if (File.Exists(exportFile))
+                File.Delete(exportFile);
+        }
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!condition())
+        {
+            await FlushAsync();
+            await Task.Delay(10, timeout.Token);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task P60_CaptureScreenshotsWhenRequested()
     {
         var outputDir = Environment.GetEnvironmentVariable("TSDM_SCREENSHOT_DIR");
