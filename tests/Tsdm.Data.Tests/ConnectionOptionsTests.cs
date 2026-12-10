@@ -229,4 +229,49 @@ public class ConnectionOptionsTests
     public void C08_InvalidAdditionalParametersReportProviderMessage(string text) =>
         Assert.StartsWith("The additional connection parameters are not valid: ",
             SqlConnections.ValidateAdditionalParameters(text), StringComparison.Ordinal);
+
+    [Fact]
+    public void P2017_05_FormatMaskedConnectionStringMasksPasswordAndUsesTsdmApplicationName()
+    {
+        var profile = new ConnectionProfile("prod.example,1433", "sa")
+        {
+            Database = "Orders",
+            Encryption = ConnectionEncryption.Mandatory,
+            TrustServerCertificate = true
+        };
+
+        var formatted = SqlConnections.FormatMaskedConnectionString(profile, "TopSecret!99");
+        Assert.DoesNotContain("TopSecret!99", formatted, StringComparison.Ordinal);
+        Assert.Contains(SqlConnections.MaskedPasswordPlaceholder, formatted, StringComparison.Ordinal);
+        Assert.Contains("Application Name=TSDM", formatted, StringComparison.Ordinal);
+        Assert.Contains("Data Source=prod.example,1433", formatted, StringComparison.Ordinal);
+        Assert.Contains("Initial Catalog=Orders", formatted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void P2017_05_TryParseConnectionStringAppliesChangesAndPreservesMaskedPassword()
+    {
+        var current = new ConnectionProfile("prod.example,1433", "sa")
+        {
+            Database = "Orders",
+            CustomName = "ProdOrders",
+            CustomColor = "#D13438"
+        };
+        var masked = SqlConnections.FormatMaskedConnectionString(current, "TopSecret!99");
+        var edited = masked.Replace("Initial Catalog=Orders", "Initial Catalog=Reporting;ApplicationIntent=ReadOnly",
+            StringComparison.Ordinal);
+
+        Assert.True(SqlConnections.TryParseConnectionString(edited, current, "TopSecret!99",
+            out var updated, out var updatedPassword, out var error));
+        Assert.Null(error);
+        Assert.Equal("TopSecret!99", updatedPassword);
+        Assert.Equal("Reporting", updated.Database);
+        Assert.Equal("", updated.CustomName);
+        Assert.Equal("#D13438", updated.CustomColor);
+        Assert.Equal(ApplicationIntent.ReadOnly, SqlConnections.BuildOptions(updated, updatedPassword).ApplicationIntent);
+
+        Assert.False(SqlConnections.TryParseConnectionString("Data Source=np:local", current, "TopSecret!99",
+            out _, out _, out var protocolError));
+        Assert.Contains("Named pipes", protocolError, StringComparison.Ordinal);
+    }
 }
