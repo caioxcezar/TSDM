@@ -1,3 +1,5 @@
+using Microsoft.SqlServer.TransactSql.ScriptDom;
+
 namespace Tsdm.Core;
 
 /// <summary>Serializable representation of a single key binding in <see cref="SettingsStore"/>.</summary>
@@ -238,15 +240,81 @@ public static class QueryShortcutCatalog
 
     /// <summary>Builds the single-batch SQL sent by a query shortcut (SH-007 §9):
     /// <c>&lt;configured text&gt; &lt;selected text&gt;</c> when text is selected, or
-    /// <c>&lt;configured text&gt;</c> otherwise.</summary>
+    /// <c>&lt;configured text&gt;</c> otherwise. When the raw concatenation is not valid T-SQL for a
+    /// stored procedure call (for example <c>sp_help dbo.Orders</c>, where SQL Server rejects the
+    /// unquoted dot) or would strip delimiters around a dotted identifier (such as <c>sp_help [a.b]</c>),
+    /// the trimmed selection is wrapped as a Unicode string literal (<c>N'...'</c>).</summary>
     public static string BuildBatch(string configuredText, string? selectedText)
     {
         var command = configuredText?.Trim() ?? string.Empty;
         if (command.Length == 0)
             return string.Empty;
 
-        return string.IsNullOrEmpty(selectedText)
-            ? command
-            : $"{command} {selectedText}";
+        var trimmedSelection = selectedText?.Trim();
+        if (string.IsNullOrEmpty(trimmedSelection))
+            return command;
+
+        var raw = $"{command} {trimmedSelection}";
+        var selectionStartOffset = command.Length + 1;
+        var parser = new TSql170Parser(initialQuotedIdentifiers: true);
+        if (TryParseSingleBatch(parser, raw, out var rawScript) &&
+            !HasDottedDelimitedIdentifierArgument(rawScript, selectionStartOffset, raw.Length))
+            return raw;
+
+        var quoted = $"{command} N'{trimmedSelection.Replace("'", "''", StringComparison.Ordinal)}'";
+        if (TryParseSingleBatch(parser, quoted, out var quotedScript) && EndsWithProcedureCall(quotedScript))
+            return quoted;
+
+        return raw;
+    }
+
+    private static bool TryParseSingleBatch(TSqlParser parser, string sql, out TSqlScript script)
+    {
+        using var reader = new StringReader(sql);
+        var fragment = parser.Parse(reader, out var errors);
+        if (errors.Count == 0 && fragment is TSqlScript parsed && parsed.Batches.Count == 1)
+        {
+            script = parsed;
+            return true;
+        }
+
+        script = null!;
+        return false;
+    }
+
+    private static bool EndsWithProcedureCall(TSqlScript script) =>
+        script.Batches[0].Statements is
+        [
+            ..,
+            ExecuteStatement
+        {
+            ExecuteSpecification.ExecutableEntity: ExecutableProcedureReference
+        }
+        ];
+
+    private static bool HasDottedDelimitedIdentifierArgument(TSqlScript script, int selectionStartOffset, int totalLength)
+    {
+        if (script.Batches[0].Statements is not
+            [
+                ..,
+                ExecuteStatement
+            {
+                ExecuteSpecification.ExecutableEntity: ExecutableProcedureReference
+                {
+                    Parameters: [.., var parameter]
+                }
+            }
+            ])
+            return false;
+
+        return parameter.Variable == null &&
+               parameter.StartOffset == selectionStartOffset &&
+               parameter.StartOffset + parameter.FragmentLength == totalLength &&
+               parameter.ParameterValue is IdentifierLiteral
+               {
+                   QuoteType: QuoteType.SquareBracket or QuoteType.DoubleQuote,
+                   Value: var value
+               } &&
+               value.Contains('.', StringComparison.Ordinal);
     }
 }

@@ -252,9 +252,13 @@ omitted because those features are out of scope.
 This file is the table.
 
 ## 9. SQL it runs
-Query shortcuts send `<configured text> <selected text>` as one batch, e.g. selecting
-`dbo.Orders` and pressing Alt+F1 sends `sp_help dbo.Orders`. Text containing spaces or dots is
-passed as typed; quoting is the user's responsibility (TSDM rule; the reference does not document it).
+Query shortcuts send `<configured text> <selected text>` as one batch when that concatenation is
+valid T-SQL (for example `SELECT TOP 100 * FROM dbo.Orders` or `sp_whoisactive @get_plans = 1`).
+When the shortcut invokes a stored procedure and the unquoted selection would cause a T-SQL syntax
+error or lose delimiters around a dotted identifier (for example selecting `dbo.Orders`,
+`[dbo].[Orders]`, or `dbo.MyProc` and pressing Alt+F1), TSDM wraps the trimmed selection as a
+Unicode string literal: `sp_help N'dbo.Orders'`. Selections that are already quoted (`'dbo.Orders'`)
+or pass named parameters (`@objname = 'dbo.Orders'`) are sent as typed.
 
 ## 10. Linux adaptation
 - **Cancel.** The Break key is the same physical key as Pause; toolkits report `Alt+Pause`.
