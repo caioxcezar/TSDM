@@ -204,4 +204,54 @@ public class ModernConnectionHistoryTests
         var roundTripped = ModernConnectionAdvancedProperties.FromProfile(applied);
         Assert.Equal(advanced, roundTripped);
     }
+
+    [Fact]
+    public void P2017_ImportExportRoundTripsFavoritesAndRecentWithoutPasswords()
+    {
+        var sourceDir = Directory.CreateTempSubdirectory();
+        var targetDir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var source = new ConnectionHistory(new AppPaths(sourceDir.FullName, "", "", ""), _ => { });
+            var fav = new ConnectionProfile("prod.example,1433", "sa")
+            {
+                CustomName = "ToyStore",
+                CustomColor = ModernConnectionColorCatalog.RedHex,
+                Database = "ToyStore",
+                AdditionalParameters = "ApplicationIntent=ReadOnly;Password=ShouldBeStripped"
+            };
+            var recent = new ConnectionProfile("staging.example,1433", "dev")
+            {
+                Database = "Orders",
+                AdditionalParameters = "PWD=AlsoStripped;MultiSubnetFailover=True"
+            };
+            source.Record(fav);
+            source.Pin(fav);
+            source.Record(recent);
+
+            var exported = source.ExportJson();
+            Assert.DoesNotContain("ShouldBeStripped", exported, StringComparison.Ordinal);
+            Assert.DoesNotContain("AlsoStripped", exported, StringComparison.Ordinal);
+            Assert.Contains("prod.example,1433", exported, StringComparison.Ordinal);
+            Assert.Contains("staging.example,1433", exported, StringComparison.Ordinal);
+
+            var target = new ConnectionHistory(new AppPaths(targetDir.FullName, "", "", ""), _ => { });
+            target.Record(new ConnectionProfile("existing.example", "sa"));
+            var importedCount = target.ImportJson(exported);
+
+            Assert.Equal(2, importedCount);
+            Assert.Equal(["prod.example,1433"], target.Favorites.Select(e => e.Server));
+            Assert.Equal("ToyStore", target.Favorites[0].CustomName);
+            Assert.Equal(ModernConnectionColorCatalog.RedHex, target.Favorites[0].CustomColor);
+            Assert.Equal(["staging.example,1433", "existing.example"], target.RecentConnections.Select(e => e.Server));
+
+            Assert.ThrowsAny<System.Text.Json.JsonException>(() => target.ImportJson("{ \"unrelated\": 1 }"));
+            Assert.ThrowsAny<System.Text.Json.JsonException>(() => target.ImportJson("not json"));
+        }
+        finally
+        {
+            sourceDir.Delete(recursive: true);
+            targetDir.Delete(recursive: true);
+        }
+    }
 }
