@@ -1181,11 +1181,13 @@ internal sealed class ConnectDialog : Window
                             _ => "ConnectionEntraSignInError"
                         }]
                         : language.Format("ConnectionFailed", candidate.Server);
-                    var errors = OperationErrors.Capture(error is CertificateValidationException { InnerException: { } provider }
+                    var detail = error is StrictEncryptionRefusedException ? error.Message : null;
+                    var errors = OperationErrors.Capture(error is (CertificateValidationException or StrictEncryptionRefusedException)
+                        && error.InnerException is { } provider
                         ? provider : error);
                     focusAfterAttempt = errors.Any(entry => entry.Server?.Number == 18456) ? password : server;
                     SetBusy(false);
-                    var failure = new ErrorDialog(language["ConnectDialogTitle"], heading, errors);
+                    var failure = new ErrorDialog(language["ConnectDialogTitle"], heading, errors, detail);
                     await failure.ShowDialog(this);
 
                     if (allowTrustPrompt && IsVisible && !cancellation.IsCancellationRequested &&
@@ -1232,8 +1234,10 @@ internal sealed class ConnectDialog : Window
                         SetBusy(false);
                         await new ErrorDialog(language["ConnectDialogTitle"],
                             language.Format("ChangePasswordFailed", candidate.Login),
-                            OperationErrors.Capture(error is CertificateValidationException { InnerException: { } provider }
-                                ? provider : error)).ShowDialog(this);
+                            OperationErrors.Capture(error is (CertificateValidationException or StrictEncryptionRefusedException)
+                                && error.InnerException is { } provider
+                                ? provider : error),
+                            error is StrictEncryptionRefusedException ? error.Message : null).ShowDialog(this);
                         if (!IsVisible || cancellation.IsCancellationRequested)
                             return false;
                         continue;

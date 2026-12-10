@@ -1,4 +1,6 @@
 using System.Data.Common;
+using System.Net.Security;
+using System.Net.Sockets;
 using System.Security.Authentication;
 using Microsoft.Data.SqlClient;
 using Tsdm.Core;
@@ -7,6 +9,16 @@ namespace Tsdm.Data;
 
 public sealed class CertificateValidationException(SqlException providerError)
     : Exception(providerError.Message, providerError);
+
+/// <summary>DLG-001 §7 Connecting: the server closed the connection during the Strict (TDS 8.0) TLS handshake.</summary>
+public sealed class StrictEncryptionRefusedException(string message, Exception? innerException = null)
+    : DbException(message, innerException)
+{
+    public StrictEncryptionRefusedException(SqlException providerError)
+        : this(Localizer.CoreText("ConnectionStrictRefused"), providerError)
+    {
+    }
+}
 
 /// <summary>DLG-001 §7 Connecting 7: the SQL login's password expired (18487) or must be changed (18488).</summary>
 public sealed class PasswordChangeRequiredException(string message, int errorNumber, Exception? innerException = null)
@@ -35,7 +47,8 @@ public static class SqlConnections
         ArgumentNullException.ThrowIfNull(newPassword);
         if (profile.Authentication != ConnectionAuthentication.SqlLogin)
             throw new ArgumentException(Localizer.CoreText("ConnectionChangePasswordSqlOnly"), nameof(profile));
-        var connectionString = BuildOptions(profile, oldPassword).ConnectionString;
+        var options = BuildOptions(profile, oldPassword);
+        var connectionString = options.ConnectionString;
         try
         {
             await Task.Run(() => SqlConnection.ChangePassword(connectionString, newPassword), cancellationToken)
@@ -44,6 +57,11 @@ public static class SqlConnections
         catch (SqlException error) when (IsCertificateValidationFailure(error))
         {
             throw new CertificateValidationException(error);
+        }
+        catch (SqlException error) when (options.Encrypt == SqlConnectionEncryptOption.Strict
+            && IsStrictEncryptionRefusal(error))
+        {
+            throw new StrictEncryptionRefusedException(error);
         }
     }
 
@@ -90,6 +108,12 @@ public static class SqlConnections
         {
             await connection.DisposeAsync().ConfigureAwait(false);
             throw new CertificateValidationException(error);
+        }
+        catch (SqlException error) when (options.Encrypt == SqlConnectionEncryptOption.Strict
+            && IsStrictEncryptionRefusal(error))
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw new StrictEncryptionRefusedException(error);
         }
         catch (SqlException error) when (profile.Authentication == ConnectionAuthentication.SqlLogin
             && PasswordChangeErrorNumbers.Contains(error.Number))
@@ -295,6 +319,31 @@ public static class SqlConnections
                 cause.TargetSite?.Name == "ValidateSslServerCertificate" &&
                 cause.TargetSite.DeclaringType?.Assembly == typeof(SqlConnection).Assembly)
                 return true;
+        }
+        return false;
+    }
+
+    internal static bool IsStrictEncryptionRefusal(SqlException error)
+    {
+        if (error.Number != 0 || IsCertificateValidationFailure(error))
+            return false;
+
+        // Under Strict (TDS 8.0), TLS starts before pre-login. When the server refuses Strict
+        // and closes the connection during the handshake, SqlClient wraps SslStream's IOException
+        // (unexpected EOF or a connection reset while reading the handshake frame) in a
+        // SqlException with Number == 0. Unreachable endpoints and timeouts instead wrap
+        // SocketException or Win32Exception directly from SniTcpHandle.Connect.
+        for (Exception? cause = error.InnerException; cause != null; cause = cause.InnerException)
+        {
+            if (cause is IOException io &&
+                (io.TargetSite?.DeclaringType?.Assembly == typeof(SslStream).Assembly ||
+                 io.InnerException is SocketException
+                 {
+                     SocketErrorCode: SocketError.ConnectionReset or SocketError.ConnectionAborted or SocketError.Shutdown
+                 }))
+            {
+                return true;
+            }
         }
         return false;
     }
