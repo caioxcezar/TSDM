@@ -1,7 +1,9 @@
 using System.Data.Common;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
@@ -19,9 +21,9 @@ namespace Tsdm.App;
 internal sealed class ModernConnectDialog : Window
 {
     private const double HorizontalWidth = 840;
-    private const double HorizontalHeight = 530;
+    private const double HorizontalHeight = 590;
     private const double VerticalWidth = 520;
-    private const double VerticalHeight = 712;
+    private const double VerticalHeight = 760;
 
     private static readonly Geometry DatabaseIconGeometry = Geometry.Parse(
         "M 2,3.5 C 2,2 5,1 7,1 C 9,1 12,2 12,3.5 L 12,10.5 C 12,12 9,13 7,13 C 5,13 2,12 2,10.5 Z M 2,3.5 C 2,5 5,6 7,6 C 9,6 12,5 12,3.5");
@@ -63,6 +65,13 @@ internal sealed class ModernConnectDialog : Window
     private readonly TextBlock _recentHeaderText;
     private readonly StackPanel _recentList;
 
+    private readonly Button _propertiesTab;
+    private readonly Button _connectionStringTab;
+    private readonly Control _propertiesPanel;
+    private readonly Control _connectionStringPanel;
+    private readonly TextBox _connectionStringBox;
+    private readonly TextBlock _connectionStringError;
+
     private readonly TextBox _serverBox;
     private readonly TextBlock _serverError;
     private readonly ComboBox _authenticationCombo;
@@ -76,7 +85,13 @@ internal sealed class ModernConnectDialog : Window
     private readonly ComboBox _encryptCombo;
     private readonly CheckBox _trustCheck;
     private readonly TextBox _hostNameInCertBox;
+    private readonly Button _advancedButton;
+    private readonly TextBox _customNameBox;
+    private readonly ComboBox _colorCombo;
+    private readonly Button _customColorButton;
+    private readonly Border _customColorSwatch;
     private readonly TextBlock _deviceCodeText;
+    private readonly Button _resetButton;
     private readonly StackPanel _progressPanel;
     private readonly Button _connectButton;
     private readonly Button _cancelButton;
@@ -85,12 +100,20 @@ internal sealed class ModernConnectDialog : Window
     private ConnectionDialogLayoutOption _layout;
     private ConnectionHistorySortOrder _sortOrder = ConnectionHistorySortOrder.DateAdded;
     private bool _showingBrowse;
+    private bool _showingConnectionString;
     private bool _favoritesExpanded = true;
     private bool _recentExpanded = true;
     private bool _isConnecting;
     private bool _activatingHistoryItem;
     private string? _selectedHistoryServer;
     private ConnectionProfile? _activeProfileBase;
+    private ModernConnectionAdvancedProperties _advancedProperties = new();
+    private string? _selectedCustomColor;
+    private bool _updatingColorCombo;
+    private string _identityServer = "";
+    private ConnectionAuthentication _identityAuth = ConnectionAuthentication.SqlLogin;
+    private string _identityUser = "";
+    private string _identityDatabase = "";
     private KerberosTicketStatus _kerberosStatus = KerberosTicketStatus.None;
     private CancellationTokenSource? _activeAttempt;
     private CancellationTokenSource? _keyringLookup;
@@ -235,18 +258,22 @@ internal sealed class ModernConnectDialog : Window
         _splitDivider = new Border();
         _splitDivider.Bind(Border.BackgroundProperty, new DynamicResourceExtension("PaneBorderBrush"));
 
-        // Form pane (Connection Properties)
-        var propertiesTab = CreateTabButton("ConnectionPropertiesTab", "ModernConnectTabProperties");
-        propertiesTab.Classes.Add("active");
+        // Form pane (Connection Properties / Connection String + Custom Properties)
+        _propertiesTab = CreateTabButton("ConnectionPropertiesTab", "ModernConnectTabProperties");
+        _connectionStringTab = CreateTabButton("ConnectionStringTab", "ModernConnectTabConnectionString");
+        _propertiesTab.Click += (_, _) => SetFormTab(showConnectionString: false);
+        _connectionStringTab.Click += (_, _) => SetFormTab(showConnectionString: true);
         var formHeader = new StackPanel
         {
             Orientation = Orientation.Horizontal,
+            Spacing = 12,
             Margin = new Thickness(0, 0, 0, 10),
-            Children = { propertiesTab }
+            Children = { _propertiesTab, _connectionStringTab }
         };
 
         _serverError = CreateInlineError("ServerError");
         _userError = CreateInlineError("UserError");
+        _connectionStringError = CreateInlineError("ConnectionStringError");
 
         _serverBox = new TextBox { Name = "ServerName" };
         _serverBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectServerName"));
@@ -255,7 +282,10 @@ internal sealed class ModernConnectDialog : Window
             _serverError.IsVisible = false;
             UpdateConnectEnabled();
             if (!_updatingForm)
+            {
+                OnIdentityChanged();
                 ScheduleKeyringLookup();
+            }
         };
 
         _authenticationCombo = new ComboBox { Name = "Authentication", HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -273,7 +303,10 @@ internal sealed class ModernConnectDialog : Window
             _userError.IsVisible = false;
             UpdateAuthenticationFields();
             if (!_updatingForm)
+            {
+                OnIdentityChanged();
                 ScheduleKeyringLookup();
+            }
         };
 
         _userLabel = CreateFieldLabel("ModernConnectUserName");
@@ -283,7 +316,10 @@ internal sealed class ModernConnectDialog : Window
         {
             _userError.IsVisible = false;
             if (!_updatingForm)
+            {
+                OnIdentityChanged();
                 ScheduleKeyringLookup();
+            }
         };
 
         _refreshKerberosButton = new HyperlinkButton
@@ -306,6 +342,11 @@ internal sealed class ModernConnectDialog : Window
 
         _databaseBox = new TextBox { Name = "DatabaseName", Text = language["ConnectionDefaultValue"] };
         _databaseBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectDatabaseName"));
+        _databaseBox.TextChanged += (_, _) =>
+        {
+            if (!_updatingForm)
+                OnIdentityChanged();
+        };
 
         _encryptCombo = new ComboBox { Name = "Encrypt", HorizontalAlignment = HorizontalAlignment.Stretch };
         _encryptCombo.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectEncrypt"));
@@ -320,6 +361,16 @@ internal sealed class ModernConnectDialog : Window
 
         _hostNameInCertBox = new TextBox { Name = "HostNameInCertificate" };
         _hostNameInCertBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectHostNameInCertificate"));
+
+        _advancedButton = new Button
+        {
+            Name = "AdvancedButton",
+            HorizontalAlignment = HorizontalAlignment.Right,
+            MinWidth = 96,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        _advancedButton.Bind(ContentProperty, LocExtension.Bind(language, "ModernConnectAdvancedButton"));
+        _advancedButton.Click += async (_, _) => await OpenAdvancedPropertiesAsync();
 
         _deviceCodeText = new TextBlock
         {
@@ -352,20 +403,135 @@ internal sealed class ModernConnectDialog : Window
         AddFormRow(formFields, 6, CreateFieldLabel("ModernConnectEncrypt"), _encryptCombo);
         AddFormRow(formFields, 7, null, _trustCheck);
         AddFormRow(formFields, 8, CreateFieldLabel("ModernConnectHostNameInCertificate"), _hostNameInCertBox);
-        Grid.SetRow(_deviceCodeText, 9);
+        AddFormRow(formFields, 9, null, _advancedButton);
+        Grid.SetRow(_deviceCodeText, 10);
         Grid.SetColumnSpan(_deviceCodeText, 2);
         formFields.Children.Add(_deviceCodeText);
+        _propertiesPanel = formFields;
+
+        // Connection String tab (P2-017 §5, D-CONNECT-CONNSTR)
+        var connStrCaption = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
+        connStrCaption.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ModernConnectConnectionStringCaption"));
+
+        _connectionStringBox = new TextBox
+        {
+            Name = "ConnectionStringEditor",
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            MinHeight = 132,
+            MaxHeight = 180
+        };
+        _connectionStringBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectConnectionStringName"));
+        _connectionStringBox.TextChanged += (_, _) => _connectionStringError.IsVisible = false;
+
+        var copyConnStr = CreateActionButton("CopyConnectionString", "ModernConnectCopy");
+        copyConnStr.Click += async (_, _) =>
+        {
+            if (Clipboard is { } clipboard && !string.IsNullOrEmpty(_connectionStringBox.Text))
+                await clipboard.SetTextAsync(_connectionStringBox.Text);
+        };
+        var pasteConnStr = CreateActionButton("PasteConnectionString", "ModernConnectPaste");
+        pasteConnStr.Click += async (_, _) =>
+        {
+            if (Clipboard is { } clipboard)
+            {
+                var pasted = await clipboard.TryGetTextAsync();
+                if (!string.IsNullOrEmpty(pasted))
+                    _connectionStringBox.Text = pasted;
+            }
+        };
+        var applyConnStr = CreateActionButton("ApplyConnectionString", "ModernConnectApply");
+        applyConnStr.Click += (_, _) => ApplyConnectionStringText();
+        var resetConnStr = CreateActionButton("ResetConnectionString", "ModernConnectReset");
+        resetConnStr.Click += (_, _) => RefreshConnectionStringPreview();
+
+        var connStrActions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Margin = new Thickness(0, 8, 0, 0),
+            Children = { copyConnStr, pasteConnStr, applyConnStr, resetConnStr }
+        };
+        _connectionStringPanel = new StackPanel
+        {
+            Name = "ConnectionStringPanel",
+            IsVisible = false,
+            Children = { connStrCaption, _connectionStringBox, _connectionStringError, connStrActions }
+        };
+
+        // Custom Properties section (stays visible under both tabs per D-CONNECT-CONNSTR)
+        var customHeaderLabel = new TextBlock { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        customHeaderLabel.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ModernConnectCustomProperties"));
+        var customRule = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        customRule.Bind(Border.BackgroundProperty, new DynamicResourceExtension("PaneBorderBrush"));
+        var customHeader = new DockPanel { Margin = new Thickness(0, 12, 0, 8) };
+        DockPanel.SetDock(customHeaderLabel, DockSide.Left);
+        customHeader.Children.Add(customHeaderLabel);
+        customHeader.Children.Add(customRule);
+
+        _customNameBox = new TextBox { Name = "CustomName" };
+        _customNameBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectCustomName"));
+
+        _colorCombo = new ComboBox { Name = "ColorPreset", HorizontalAlignment = HorizontalAlignment.Stretch };
+        _colorCombo.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectColor"));
+        foreach (var preset in ModernConnectionColorCatalog.Presets)
+            AddChoice(_colorCombo, preset.ResourceKey, preset);
+        _colorCombo.SelectionChanged += (_, _) =>
+        {
+            if (_updatingColorCombo)
+                return;
+            if (_colorCombo.SelectedItem is ComboBoxItem { Tag: ModernConnectionColorPreset preset })
+                ApplyCustomColor(preset.HexColor, updateCombo: false);
+        };
+
+        _customColorButton = CreateActionButton("CustomColorButton", "ModernConnectColorCustom");
+        _customColorButton.Margin = new Thickness(8, 0, 0, 0);
+        _customColorButton.Click += async (_, _) => await PickCustomColorAsync();
+
+        _customColorSwatch = new Border
+        {
+            Name = "CustomColorSwatch",
+            Classes = { "connectionColorSwatch" },
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var colorRow = new DockPanel();
+        DockPanel.SetDock(_customColorSwatch, DockSide.Right);
+        DockPanel.SetDock(_customColorButton, DockSide.Right);
+        colorRow.Children.Add(_customColorSwatch);
+        colorRow.Children.Add(_customColorButton);
+        colorRow.Children.Add(_colorCombo);
+
+        var customGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("160, *"),
+            RowDefinitions = new RowDefinitions("Auto, Auto"),
+            RowSpacing = 8,
+            ColumnSpacing = 12
+        };
+        AddFormRow(customGrid, 0, CreateFieldLabel("ModernConnectCustomName"), _customNameBox);
+        AddFormRow(customGrid, 1, CreateFieldLabel("ModernConnectColor"), colorRow);
+
+        var formTabHost = new Grid();
+        formTabHost.Children.Add(_propertiesPanel);
+        formTabHost.Children.Add(_connectionStringPanel);
 
         var formScroll = new ScrollViewer
         {
             Content = new StackPanel
             {
-                Children = { formHeader, formFields }
+                Children = { formHeader, formTabHost, customHeader, customGrid }
             }
         };
         _formPane = new Border { Padding = new Thickness(16, 0, 16, 12), Child = formScroll };
 
         // Footer
+        _resetButton = CreateActionButton("ResetButton", "ModernConnectReset");
+        _resetButton.MinWidth = 84;
+        _resetButton.HorizontalContentAlignment = HorizontalAlignment.Center;
+        _resetButton.Click += (_, _) => ResetForm();
+
         var spinner = new ProgressBar { IsIndeterminate = true, Width = 80, Height = 6, VerticalAlignment = VerticalAlignment.Center };
         var connectingLabel = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         connectingLabel.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ConnectionProgress"));
@@ -412,10 +578,11 @@ internal sealed class ModernConnectDialog : Window
             Spacing = 8,
             Children = { _connectButton, _cancelButton }
         };
+        var footerLeft = new Panel { Children = { _resetButton, _progressPanel } };
         var footer = new DockPanel { Margin = new Thickness(16, 10, 16, 14) };
         DockPanel.SetDock(footerButtons, DockSide.Right);
         footer.Children.Add(footerButtons);
-        footer.Children.Add(_progressPanel);
+        footer.Children.Add(footerLeft);
 
         var footerDivider = new Border { Height = 1 };
         footerDivider.Bind(Border.BackgroundProperty, new DynamicResourceExtension("PaneBorderBrush"));
@@ -450,8 +617,10 @@ internal sealed class ModernConnectDialog : Window
         // Initial state
         SelectAuthentication(ConnectionAuthentication.SqlLogin);
         SelectEncryption(ConnectionEncryption.Mandatory);
+        ApplyCustomColor(null, updateCombo: true);
         ApplyLayout(_layout, persist: false);
         SetUpperTab(showBrowse: false);
+        SetFormTab(showConnectionString: false);
         UpdateGroupExpansion();
         RefreshBrowseTree();
         RefreshHistoryLists();
@@ -912,6 +1081,7 @@ internal sealed class ModernConnectDialog : Window
         try
         {
             _activeProfileBase = profile;
+            _advancedProperties = ModernConnectionAdvancedProperties.FromProfile(profile);
             _serverBox.Text = profile.Server;
             SelectAuthentication(profile.Authentication);
             if (profile.Authentication != ConnectionAuthentication.Kerberos)
@@ -922,12 +1092,19 @@ internal sealed class ModernConnectDialog : Window
                 _rememberCheck.IsChecked = false;
             }
             var db = ConnectionProfile.NormalizeDatabase(profile.Database);
+            _identityServer = profile.Server.Trim();
+            _identityAuth = profile.Authentication;
+            _identityUser = profile.Authentication == ConnectionAuthentication.Kerberos ? "" : profile.Login.Trim();
+            _identityDatabase = db;
             _databaseBox.Text = db.Length == 0 ? _language["ConnectionDefaultValue"] : db;
             SelectEncryption(profile.Encryption);
             _trustCheck.IsChecked = profile.Encryption != ConnectionEncryption.Strict && profile.TrustServerCertificate;
             _hostNameInCertBox.Text = profile.HostNameInCertificate;
+            _customNameBox.Text = profile.CustomName;
+            ApplyCustomColor(profile.CustomColor, updateCombo: true);
             _serverError.IsVisible = false;
             _userError.IsVisible = false;
+            _connectionStringError.IsVisible = false;
         }
         finally
         {
@@ -937,6 +1114,8 @@ internal sealed class ModernConnectDialog : Window
         UpdateAuthenticationFields();
         UpdateSecurityFields();
         UpdateConnectEnabled();
+        if (_showingConnectionString)
+            RefreshConnectionStringPreview();
         if (!preservePassword && (!sameCredentials || _keyringLookupTask is not { IsCompleted: false }))
             ScheduleKeyringLookup();
     }
@@ -956,23 +1135,231 @@ internal sealed class ModernConnectDialog : Window
             : "";
         var database = ConnectionProfile.NormalizeDatabase(_databaseBox.Text, _language["ConnectionDefaultValue"]);
 
-        return new ConnectionProfile(server, login)
+        var seed = new ConnectionProfile(server, login)
         {
             Authentication = auth,
             Encryption = encryption,
             TrustServerCertificate = trust,
             HostNameInCertificate = hostNameInCert,
             Database = database,
-            NetworkProtocol = baseProfile?.NetworkProtocol ?? ConnectionNetworkProtocol.Default,
-            PacketSize = baseProfile?.PacketSize ?? ConnectionProfile.DefaultPacketSize,
-            ConnectionTimeoutSeconds = baseProfile?.ConnectionTimeoutSeconds ?? ConnectionProfile.DefaultConnectionTimeoutSeconds,
-            ExecutionTimeoutSeconds = baseProfile?.ExecutionTimeoutSeconds ?? ConnectionProfile.DefaultExecutionTimeoutSeconds,
-            CustomName = baseProfile != null && string.Equals(baseProfile.Server, server, StringComparison.OrdinalIgnoreCase)
-                ? baseProfile.CustomName
-                : "",
-            CustomColor = baseProfile?.CustomColor,
+            CustomName = _customNameBox.Text?.Trim() ?? "",
+            CustomColor = _selectedCustomColor,
             AdditionalParameters = baseProfile?.AdditionalParameters ?? ""
         };
+        return _advancedProperties.ApplyTo(seed);
+    }
+
+    private void SetFormTab(bool showConnectionString)
+    {
+        _showingConnectionString = showConnectionString;
+        _propertiesPanel.IsVisible = !showConnectionString;
+        _connectionStringPanel.IsVisible = showConnectionString;
+        StyleTabButton(_propertiesTab, active: !showConnectionString);
+        StyleTabButton(_connectionStringTab, active: showConnectionString);
+        if (showConnectionString)
+            RefreshConnectionStringPreview();
+    }
+
+    private void RefreshConnectionStringPreview()
+    {
+        _connectionStringError.IsVisible = false;
+        try
+        {
+            var candidate = BuildCandidateProfile();
+            var password = RequiresPassword(candidate.Authentication) ? (_passwordBox.Text ?? "") : "";
+            _connectionStringBox.Text = SqlConnections.FormatMaskedConnectionString(candidate, password);
+        }
+        catch (ArgumentException ex)
+        {
+            _connectionStringError.Text = ex.Message;
+            _connectionStringError.IsVisible = true;
+        }
+    }
+
+    private void ApplyConnectionStringText()
+    {
+        var current = BuildCandidateProfile();
+        var currentPassword = RequiresPassword(current.Authentication) ? (_passwordBox.Text ?? "") : "";
+        if (!SqlConnections.TryParseConnectionString(_connectionStringBox.Text, current, currentPassword,
+                out var updatedProfile, out var updatedPassword, out var error))
+        {
+            _connectionStringError.Text = error ?? "";
+            _connectionStringError.IsVisible = true;
+            return;
+        }
+
+        _connectionStringError.IsVisible = false;
+        ApplyProfileToForm(updatedProfile);
+        if (RequiresPassword(updatedProfile.Authentication))
+            _passwordBox.Text = updatedPassword;
+        RefreshConnectionStringPreview();
+    }
+
+    private async Task OpenAdvancedPropertiesAsync()
+    {
+        var dialog = new ModernAdvancedPropertiesDialog(_language, _advancedProperties);
+        if (await dialog.ShowDialog<ModernConnectionAdvancedProperties?>(this) is { } updated)
+        {
+            _advancedProperties = updated;
+            if (_showingConnectionString)
+                RefreshConnectionStringPreview();
+        }
+    }
+
+    private void OnIdentityChanged()
+    {
+        var server = _serverBox.Text?.Trim() ?? "";
+        var auth = SelectedAuthentication;
+        var user = auth == ConnectionAuthentication.Kerberos ? "" : (_userBox.Text?.Trim() ?? "");
+        var database = ConnectionProfile.NormalizeDatabase(_databaseBox.Text, _language["ConnectionDefaultValue"]);
+
+        var changed =
+            !string.Equals(server, _identityServer, StringComparison.OrdinalIgnoreCase) ||
+            auth != _identityAuth ||
+            !string.Equals(user, _identityUser, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(database, _identityDatabase, StringComparison.OrdinalIgnoreCase);
+
+        if (!changed)
+            return;
+
+        _identityServer = server;
+        _identityAuth = auth;
+        _identityUser = user;
+        _identityDatabase = database;
+        if (!string.IsNullOrEmpty(_customNameBox.Text))
+            _customNameBox.Text = "";
+    }
+
+    private void ApplyCustomColor(string? hex, bool updateCombo)
+    {
+        _selectedCustomColor = ConnectionProfile.NormalizeCustomColor(hex);
+        _customColorSwatch.Background = _selectedCustomColor != null && Color.TryParse(_selectedCustomColor, out var parsed)
+            ? new SolidColorBrush(parsed)
+            : null;
+
+        if (!updateCombo)
+            return;
+
+        _updatingColorCombo = true;
+        try
+        {
+            var preset = ModernConnectionColorCatalog.FindPresetByHex(_selectedCustomColor);
+            if (preset == null)
+            {
+                _colorCombo.SelectedIndex = -1;
+            }
+            else
+            {
+                for (var i = 0; i < _colorCombo.Items.Count; i++)
+                {
+                    if (_colorCombo.Items[i] is ComboBoxItem { Tag: ModernConnectionColorPreset item } &&
+                        string.Equals(item.Id, preset.Id, StringComparison.Ordinal))
+                    {
+                        _colorCombo.SelectedIndex = i;
+                        break;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _updatingColorCombo = false;
+        }
+    }
+
+    private async Task PickCustomColorAsync()
+    {
+        var colorView = new ColorView
+        {
+            Name = "ConnectionColorView",
+            IsAlphaEnabled = false,
+            IsAlphaVisible = false,
+            SelectedIndex = (int)ColorViewTab.Palette
+        };
+        if (_selectedCustomColor is { } hex && Color.TryParse(hex, out var currentColor))
+            colorView.Color = currentColor;
+        else if (Application.Current?.TryGetResource("EditorStatusBarDefaultBrush", ActualThemeVariant, out var resource) == true &&
+            resource is ISolidColorBrush background)
+            colorView.Color = background.Color;
+        colorView.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "ConnectionColorPickerTitle"));
+
+        var apply = CreateActionButton("ApplyConnectionColor", "DialogOk");
+        apply.IsDefault = true;
+        var dismiss = CreateActionButton("CancelConnectionColor", "ConnectionCancel");
+        dismiss.IsCancel = true;
+
+        var picker = new Window
+        {
+            Name = "ConnectionColorPicker",
+            SizeToContent = SizeToContent.WidthAndHeight,
+            CanResize = false,
+            CanMinimize = false,
+            CanMaximize = false,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(12),
+                Spacing = 12,
+                Children =
+                {
+                    colorView,
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Spacing = 8,
+                        Children = { apply, dismiss }
+                    }
+                }
+            }
+        };
+        picker.Bind(TitleProperty, LocExtension.Bind(_language, "ConnectionColorPickerTitle"));
+        apply.Click += (_, _) => picker.Close(colorView.Color);
+        dismiss.Click += (_, _) => picker.Close();
+        if (await picker.ShowDialog<Color?>(this) is { } color)
+            ApplyCustomColor(string.Create(CultureInfo.InvariantCulture, $"#{color.R:X2}{color.G:X2}{color.B:X2}"), updateCombo: true);
+    }
+
+    private void ResetForm()
+    {
+        _keyringLookup?.Cancel();
+        _updatingForm = true;
+        try
+        {
+            _selectedHistoryServer = null;
+            _activeProfileBase = null;
+            _advancedProperties = new ModernConnectionAdvancedProperties();
+            _identityServer = "";
+            _identityAuth = ConnectionAuthentication.SqlLogin;
+            _identityUser = "";
+            _identityDatabase = "";
+            _serverBox.Text = "";
+            SelectAuthentication(ConnectionAuthentication.SqlLogin);
+            _userBox.Text = "";
+            _passwordBox.Text = "";
+            _rememberCheck.IsChecked = false;
+            _databaseBox.Text = _language["ConnectionDefaultValue"];
+            SelectEncryption(ConnectionEncryption.Mandatory);
+            _trustCheck.IsChecked = false;
+            _hostNameInCertBox.Text = "";
+            _customNameBox.Text = "";
+            ApplyCustomColor(null, updateCombo: true);
+            _serverError.IsVisible = false;
+            _userError.IsVisible = false;
+            _connectionStringError.IsVisible = false;
+        }
+        finally
+        {
+            _updatingForm = false;
+        }
+
+        UpdateAuthenticationFields();
+        UpdateSecurityFields();
+        UpdateConnectEnabled();
+        RefreshHistoryLists();
+        if (_showingConnectionString)
+            RefreshConnectionStringPreview();
     }
 
     private void UpdateAuthenticationFields()
@@ -1028,6 +1415,7 @@ internal sealed class ModernConnectDialog : Window
         _isConnecting = busy;
         _listPane.IsEnabled = !busy;
         _formPane.IsEnabled = !busy;
+        _resetButton.IsVisible = !busy;
         _progressPanel.IsVisible = busy;
         if (!busy)
         {
@@ -1165,11 +1553,13 @@ internal sealed class ModernConnectDialog : Window
                 }]
                 : _language.Format("ConnectionFailed", candidate.Server);
 
-            var errors = OperationErrors.Capture(error is CertificateValidationException { InnerException: { } provider }
+            var detail = error is StrictEncryptionRefusedException ? error.Message : null;
+            var errors = OperationErrors.Capture(error is (CertificateValidationException or StrictEncryptionRefusedException)
+                && error.InnerException is { } provider
                 ? provider : error);
             setFocus(errors.Any(entry => entry.Server?.Number == 18456) ? _passwordBox : _serverBox);
             SetBusy(false);
-            await new ErrorDialog(_language["ConnectDialogTitle"], heading, errors).ShowDialog(this);
+            await new ErrorDialog(_language["ConnectDialogTitle"], heading, errors, detail).ShowDialog(this);
 
             if (allowTrustPrompt && IsVisible && !cancellationToken.IsCancellationRequested &&
                 error is CertificateValidationException && candidate.Encryption == ConnectionEncryption.Mandatory &&
@@ -1434,6 +1824,13 @@ internal sealed class ModernConnectDialog : Window
                 return;
             }
         }
+    }
+
+    private Button CreateActionButton(string name, string textKey)
+    {
+        var button = new Button { Name = name };
+        button.Bind(ContentProperty, LocExtension.Bind(_language, textKey));
+        return button;
     }
 
     private Button CreateTabButton(string name, string textKey)

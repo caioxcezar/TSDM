@@ -11249,4 +11249,192 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Host Name In Certificate</value>
     <comment>Label for the Host Name In Certificate field in the modern connection dialog (P2-017 §5).</comment>
   </data>
+  <data name="ModernConnectTabConnectionString" xml:space="preserve">
+    <value>Connection String</value>
+    <comment>Form tab heading for viewing and editing the ADO.NET connection string (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectConnectionStringCaption" xml:space="preserve">
+    <value>Connection string (Note: Only ADO.NET connection strings are supported.)</value>
+    <comment>Caption above the connection string text box in the modern connection dialog (P2-017 §5, D-CONNECT-CONNSTR).</comment>
+  </data>
+  <data name="ModernConnectConnectionStringName" xml:space="preserve">
+    <value>Connection string</value>
+    <comment>Accessible name of the multi-line connection string text box (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectCopy" xml:space="preserve">
+    <value>Copy</value>
+    <comment>Button to copy the connection string to the clipboard (P2-017 §5, D-CONNECT-CONNSTR).</comment>
+  </data>
+  <data name="ModernConnectPaste" xml:space="preserve">
+    <value>Paste</value>
+    <comment>Button to paste a connection string from the clipboard (P2-017 §5, D-CONNECT-CONNSTR).</comment>
+  </data>
+  <data name="ModernConnectApply" xml:space="preserve">
+    <value>Apply</value>
+    <comment>Button to apply an edited connection string to the form properties (P2-017 §5, D-CONNECT-CONNSTR).</comment>
+  </data>
+  <data name="ModernConnectReset" xml:space="preserve">
+    <value>Reset</value>
+    <comment>Button to reset the connection form or connection string (P2-017 §5, D-CONNECT-HISTORY, D-CONNECT-CONNSTR).</comment>
+  </data>
+  <data name="ModernConnectAdvancedButton" xml:space="preserve">
+    <value>Advanced...</value>
+    <comment>Button that opens the Advanced Properties dialog (P2-017 §5, D-CONNECT-HISTORY).</comment>
+  </data>
+  <data name="ModernConnectCustomProperties" xml:space="preserve">
+    <value>Custom Properties</value>
+    <comment>Section header for custom Name and Color in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectCustomName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Label for the custom connection display name field (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectColor" xml:space="preserve">
+    <value>Color</value>
+    <comment>Label for the custom connection color drop-down (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectColorCustom" xml:space="preserve">
+    <value>Custom...</value>
+    <comment>Button that opens the color picker for a custom connection status bar color (P2-017 §5, D-CONNECT-HISTORY).</comment>
+  </data>
+  <data name="ModernConnectColorRed" xml:space="preserve">
+    <value>Red</value>
+    <comment>Preset connection color choice (P2-017 §5, D-CONNECT-COLOR).</comment>
+  </data>
+  <data name="ModernConnectColorGreen" xml:space="preserve">
+    <value>Green</value>
+    <comment>Preset connection color choice (P2-017 §5, D-CONNECT-COLOR).</comment>
+  </data>
+  <data name="ModernConnectColorBlue" xml:space="preserve">
+    <value>Blue</value>
+    <comment>Preset connection color choice (P2-017 §5, D-CONNECT-COLOR).</comment>
+  </data>
+  <data name="ModernConnectColorYellow" xml:space="preserve">
+    <value>Yellow</value>
+    <comment>Preset connection color choice (P2-017 §5, D-CONNECT-COLOR).</comment>
+  </data>
+  <data name="ModernConnectColorOrange" xml:space="preserve">
+    <value>Orange</value>
+    <comment>Preset connection color choice (P2-017 §5, D-CONNECT-COLOR).</comment>
+  </data>
+  <data name="ModernConnectAdvancedTitle" xml:space="preserve">
+    <value>Advanced Properties</value>
+    <comment>Title and heading of the Advanced Properties modal dialog (P2-017 §5, D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupCommon" xml:space="preserve">
+    <value>Common</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupAdvanced" xml:space="preserve">
+    <value>Advanced</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupResiliency" xml:space="preserve">
+    <value>Connection Resiliency</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupContext" xml:space="preserve">
+    <value>Context</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupInitialization" xml:space="preserve">
+    <value>Initialization</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupReplication" xml:space="preserve">
+    <value>Replication</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupSecurity" xml:space="preserve">
+    <value>Security</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupSource" xml:space="preserve">
+    <value>Source</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvCommandTimeout" xml:space="preserve">
+    <value>Command Timeout</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvConnectTimeout" xml:space="preserve">
+    <value>Connect Timeout</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvMars" xml:space="preserve">
+    <value>Multiple Active Result Sets</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvNetworkLibrary" xml:space="preserve">
+    <value>Network Library</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvPacketSize" xml:space="preserve">
+    <value>Packet Size</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvTypeSystemVersion" xml:space="preserve">
+    <value>Type System Version</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvConnectRetryCount" xml:space="preserve">
+    <value>Connect Retry Count</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvConnectRetryInterval" xml:space="preserve">
+    <value>Connect Retry Interval</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvApplicationName" xml:space="preserve">
+    <value>Application Name</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvWorkstationId" xml:space="preserve">
+    <value>Workstation ID</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvApplicationIntent" xml:space="preserve">
+    <value>Application Intent</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvCurrentLanguage" xml:space="preserve">
+    <value>Current Language</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvReplication" xml:space="preserve">
+    <value>Replication</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvIpPreference" xml:space="preserve">
+    <value>IP Address Preference</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvAttachDbFileName" xml:space="preserve">
+    <value>Attach DB File Name</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvFailoverPartner" xml:space="preserve">
+    <value>Failover Partner</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvFailoverPartnerSpn" xml:space="preserve">
+    <value>Failover Partner SPN</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvMultiSubnetFailover" xml:space="preserve">
+    <value>Multi Subnet Failover</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvServerSpn" xml:space="preserve">
+    <value>Server SPN</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectBooleanFalse" xml:space="preserve">
+    <value>False</value>
+    <comment>Boolean false choice in Advanced Properties drop-downs (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectBooleanTrue" xml:space="preserve">
+    <value>True</value>
+    <comment>Boolean true choice in Advanced Properties drop-downs (D-CONNECT-ADVANCED).</comment>
+  </data>
 </root>
