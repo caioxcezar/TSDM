@@ -49,7 +49,7 @@ public partial class QueryDocumentTests
             await Task.Run(() => session.Executed);
             await WaitUntilAsync(window, () => !State(tab).IsExecuting);
 
-            Assert.Equal(["sp_help dbo.Orders"], session.Sent);
+            Assert.Equal(["sp_help N'dbo.Orders'"], session.Sent);
             Assert.Equal(2, Pane(tab).Grids.Count);
             Assert.Equal(["Name", "Owner"], Pane(tab).Grids[0].Columns);
             Assert.Equal(["Orders|dbo"], Rows(Pane(tab).Grids[0]));

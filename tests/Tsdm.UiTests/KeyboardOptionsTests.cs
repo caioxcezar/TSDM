@@ -146,7 +146,7 @@ public class KeyboardOptionsTests
 
             // Alt+F1 in the existing editor runs default sp_help with selection.
             Press(window, Key.F1, RawInputModifiers.Alt, PhysicalKey.F1, null);
-            Assert.Equal(["sp_help dbo.Orders"], session.Sent);
+            Assert.Equal(["sp_help N'dbo.Orders'"], session.Sent);
 
             // Open a NEW editor: Ctrl+3 now runs sp_whoisactive with selection!
             window.Commands["NewQuery"].Execute(null);
@@ -159,7 +159,7 @@ public class KeyboardOptionsTests
             Update(window);
 
             Press(window, Key.D3, RawInputModifiers.Control, PhysicalKey.Digit3, null);
-            Assert.Equal(["sp_help dbo.Orders", "sp_whoisactive dbo.Orders"], session.Sent);
+            Assert.Equal(["sp_help N'dbo.Orders'", "sp_whoisactive N'dbo.Orders'"], session.Sent);
         }
         finally
         {
