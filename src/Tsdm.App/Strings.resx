@@ -11097,4 +11097,156 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>The parameters of '{0}' could not be read.</value>
     <comment>Error shown when the Execute Stored Procedure dialog cannot read the procedure's parameters. {0} is the procedure name (OE-004 §6.8).</comment>
   </data>
+  <data name="ModernConnectTitle" xml:space="preserve">
+    <value>Connect</value>
+    <comment>Window title and heading of the modern connection dialog (P2-017 §4).</comment>
+  </data>
+  <data name="ModernConnectTabHistory" xml:space="preserve">
+    <value>History</value>
+    <comment>Upper tab showing Favorites and Recent Connections in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectTabBrowse" xml:space="preserve">
+    <value>Browse</value>
+    <comment>Upper tab showing Local, Network, and Registered Servers roots in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectTabProperties" xml:space="preserve">
+    <value>Connection Properties</value>
+    <comment>Form tab heading in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectFilterPlaceholder" xml:space="preserve">
+    <value>Type here to filter the list</value>
+    <comment>Placeholder text in the modern connection dialog filter box (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectFilterName" xml:space="preserve">
+    <value>Filter connections</value>
+    <comment>Accessible name of the modern connection dialog filter text box (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectLayoutToggleName" xml:space="preserve">
+    <value>Switch layout</value>
+    <comment>Accessible name of the horizontal/vertical layout toggle button in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectLayoutSwitchToHorizontal" xml:space="preserve">
+    <value>Switch to horizontal layout</value>
+    <comment>Tooltip for the layout toggle button when the modern connection dialog is in vertical layout (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectLayoutSwitchToVertical" xml:space="preserve">
+    <value>Switch to vertical layout</value>
+    <comment>Tooltip for the layout toggle button when the modern connection dialog is in horizontal layout (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectMoreOptionsName" xml:space="preserve">
+    <value>More options</value>
+    <comment>Accessible name of the '...' menu button next to the filter box in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectFavorites" xml:space="preserve">
+    <value>Favorites</value>
+    <comment>Collapsible group header for pinned connections when empty (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectFavoritesWithCount" xml:space="preserve">
+    <value>Favorites ({0})</value>
+    <comment>Collapsible group header for pinned connections with count. {0} is the number of visible favorites (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectNoFavorites" xml:space="preserve">
+    <value>No favorite connections</value>
+    <comment>Empty state text inside the Favorites group in the modern connection dialog (P2-017 §4, §5).</comment>
+  </data>
+  <data name="ModernConnectRecentConnections" xml:space="preserve">
+    <value>Recent Connections</value>
+    <comment>Collapsible group header for recent connections when empty (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectRecentConnectionsWithCount" xml:space="preserve">
+    <value>Recent Connections ({0})</value>
+    <comment>Collapsible group header for recent connections with count. {0} is the number of visible recent entries (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectNoRecentConnections" xml:space="preserve">
+    <value>No recent connections</value>
+    <comment>Empty state text inside the Recent Connections group in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectPin" xml:space="preserve">
+    <value>Pin</value>
+    <comment>Button tooltip, accessible name, and context menu item to pin a recent connection to Favorites (P2-017 §5, §6).</comment>
+  </data>
+  <data name="ModernConnectUnpin" xml:space="preserve">
+    <value>Unpin</value>
+    <comment>Button tooltip, accessible name, and context menu item to unpin a favorite connection back to Recent Connections (P2-017 §5, §6).</comment>
+  </data>
+  <data name="ModernConnectRemoveFromHistory" xml:space="preserve">
+    <value>Remove from History</value>
+    <comment>Context menu item to remove an entry from connection history (P2-017 §6).</comment>
+  </data>
+  <data name="ModernConnectClearFavorites" xml:space="preserve">
+    <value>Clear Favorite Connections</value>
+    <comment>Menu item to remove all pinned favorite connections (P2-017 §5, §6).</comment>
+  </data>
+  <data name="ModernConnectClearRecent" xml:space="preserve">
+    <value>Clear Recent Connections</value>
+    <comment>Menu item to remove all non-favorite recent connections (P2-017 §5, §6).</comment>
+  </data>
+  <data name="ModernConnectSortBy" xml:space="preserve">
+    <value>Sort By</value>
+    <comment>Submenu label for sorting connection history entries (P2-017 §5, §6).</comment>
+  </data>
+  <data name="ModernConnectSortDateAdded" xml:space="preserve">
+    <value>Date Added</value>
+    <comment>Sort order option: most recently added/connected first (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectSortName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Sort order option: alphabetical by entry text (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectImport" xml:space="preserve">
+    <value>Import...</value>
+    <comment>Menu item to import connection history (P2-017 §5, §6).</comment>
+  </data>
+  <data name="ModernConnectExport" xml:space="preserve">
+    <value>Export...</value>
+    <comment>Menu item to export connection history (P2-017 §5, §6).</comment>
+  </data>
+  <data name="ModernConnectBrowseLocal" xml:space="preserve">
+    <value>Local</value>
+    <comment>Browse tab root node for local SQL Server instances (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectBrowseNetwork" xml:space="preserve">
+    <value>Network</value>
+    <comment>Browse tab root node for network-discovered SQL Server instances (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectBrowseRegisteredServers" xml:space="preserve">
+    <value>Registered Servers</value>
+    <comment>Browse tab root node for Registered Servers (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectServerName" xml:space="preserve">
+    <value>Server Name</value>
+    <comment>Label for the Server Name field in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectAuthentication" xml:space="preserve">
+    <value>Authentication</value>
+    <comment>Label for the Authentication field in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectUserName" xml:space="preserve">
+    <value>User Name</value>
+    <comment>Label for the User Name field in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectPassword" xml:space="preserve">
+    <value>Password</value>
+    <comment>Label for the Password field in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectRememberPassword" xml:space="preserve">
+    <value>Remember Password</value>
+    <comment>Label for the Remember Password check box in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectDatabaseName" xml:space="preserve">
+    <value>Database Name</value>
+    <comment>Label for the Database Name field in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectEncrypt" xml:space="preserve">
+    <value>Encrypt</value>
+    <comment>Label for the Encrypt drop-down in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectTrustServerCertificate" xml:space="preserve">
+    <value>Trust Server Certificate</value>
+    <comment>Label for the Trust Server Certificate check box in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectHostNameInCertificate" xml:space="preserve">
+    <value>Host Name In Certificate</value>
+    <comment>Label for the Host Name In Certificate field in the modern connection dialog (P2-017 §5).</comment>
+  </data>
 </root>

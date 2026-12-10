@@ -1,0 +1,1491 @@
+using System.Data.Common;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Tsdm.Core;
+using Tsdm.Data;
+using DockSide = Avalonia.Controls.Dock;
+
+namespace Tsdm.App;
+
+/// <summary>Modern connection dialog with horizontal/vertical layout toggle, History/Browse lists,
+/// favorites, filtering, select-to-fill, and double-click-to-connect (P2-017 §4, §6, §7).</summary>
+internal sealed class ModernConnectDialog : Window
+{
+    private const double HorizontalWidth = 840;
+    private const double HorizontalHeight = 530;
+    private const double VerticalWidth = 520;
+    private const double VerticalHeight = 712;
+
+    private static readonly Geometry DatabaseIconGeometry = Geometry.Parse(
+        "M 2,3.5 C 2,2 5,1 7,1 C 9,1 12,2 12,3.5 L 12,10.5 C 12,12 9,13 7,13 C 5,13 2,12 2,10.5 Z M 2,3.5 C 2,5 5,6 7,6 C 9,6 12,5 12,3.5");
+    private static readonly Geometry PinIconGeometry = Geometry.Parse(
+        "M 5,1 L 11,1 L 10,6 L 12,8 L 12,9 L 8.5,9 L 8.5,14 L 7.5,14 L 7.5,9 L 4,9 L 4,8 L 6,6 Z");
+    private static readonly Geometry LayoutHorizontalIconGeometry = Geometry.Parse(
+        "M 1,2 L 15,2 L 15,14 L 1,14 Z M 7,2 L 7,14 M 2,3 L 6,3 L 6,13 L 2,13 Z");
+    private static readonly Geometry LayoutVerticalIconGeometry = Geometry.Parse(
+        "M 1,2 L 15,2 L 15,14 L 1,14 Z M 1,8 L 15,8 M 2,3 L 14,3 L 14,7 L 2,7 Z");
+    private static readonly Geometry ChevronExpandedGeometry = Geometry.Parse("M 1,3 L 5,7 L 9,3");
+    private static readonly Geometry ChevronCollapsedGeometry = Geometry.Parse("M 3,1 L 7,5 L 3,9");
+
+    private readonly Localizer _language;
+    private readonly Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>> _openConnection;
+    private readonly ConnectionHistory? _history;
+    private readonly IConnectionPasswordStore? _passwordStore;
+    private readonly SettingsStore? _settings;
+    private readonly IKerberosTicketCache _ticketCache;
+    private readonly Func<ConnectionProfile, string, string, CancellationToken, Task> _changePassword;
+
+    private readonly Grid _bodyGrid;
+    private readonly Border _splitDivider;
+    private readonly Control _listPane;
+    private readonly Control _formPane;
+    private readonly Button _historyTab;
+    private readonly Button _browseTab;
+    private readonly Button _layoutToggle;
+    private readonly PathIcon _layoutToggleIcon;
+    private readonly TextBox _filterBox;
+    private readonly Button _moreOptionsButton;
+    private readonly ScrollViewer _historyScroll;
+    private readonly TreeView _browseTree;
+    private readonly Button _favoritesHeader;
+    private readonly PathIcon _favoritesChevron;
+    private readonly TextBlock _favoritesHeaderText;
+    private readonly StackPanel _favoritesList;
+    private readonly Button _recentHeader;
+    private readonly PathIcon _recentChevron;
+    private readonly TextBlock _recentHeaderText;
+    private readonly StackPanel _recentList;
+
+    private readonly TextBox _serverBox;
+    private readonly TextBlock _serverError;
+    private readonly ComboBox _authenticationCombo;
+    private readonly TextBlock _userLabel;
+    private readonly TextBox _userBox;
+    private readonly HyperlinkButton _refreshKerberosButton;
+    private readonly TextBlock _userError;
+    private readonly TextBox _passwordBox;
+    private readonly CheckBox _rememberCheck;
+    private readonly TextBox _databaseBox;
+    private readonly ComboBox _encryptCombo;
+    private readonly CheckBox _trustCheck;
+    private readonly TextBox _hostNameInCertBox;
+    private readonly TextBlock _deviceCodeText;
+    private readonly StackPanel _progressPanel;
+    private readonly Button _connectButton;
+    private readonly Button _cancelButton;
+
+    private readonly HashSet<string> _certificatePrompted = new(StringComparer.OrdinalIgnoreCase);
+    private ConnectionDialogLayoutOption _layout;
+    private ConnectionHistorySortOrder _sortOrder = ConnectionHistorySortOrder.DateAdded;
+    private bool _showingBrowse;
+    private bool _favoritesExpanded = true;
+    private bool _recentExpanded = true;
+    private bool _isConnecting;
+    private string? _selectedHistoryServer;
+    private ConnectionProfile? _activeProfileBase;
+    private KerberosTicketStatus _kerberosStatus = KerberosTicketStatus.None;
+    private CancellationTokenSource? _activeAttempt;
+    private CancellationTokenSource? _keyringLookup;
+    private CancellationTokenSource? _kerberosLookup;
+    private bool _updatingForm;
+    private bool _keyringAvailable = true;
+
+    public ModernConnectDialog(
+        Localizer language,
+        Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>> openConnection,
+        ConnectionHistory? history = null,
+        IConnectionPasswordStore? passwordStore = null,
+        SettingsStore? settings = null,
+        IKerberosTicketCache? kerberosTicketCache = null,
+        ConnectionProfile? initialProfile = null,
+        Func<ConnectionProfile, string, string, CancellationToken, Task>? changePassword = null)
+    {
+        _language = language;
+        _openConnection = openConnection;
+        _history = history;
+        _passwordStore = passwordStore;
+        _settings = settings;
+        _ticketCache = kerberosTicketCache ?? KerberosTicketCaches.Default;
+        _changePassword = changePassword ?? SqlConnections.ChangePasswordAsync;
+
+        Bind(TitleProperty, LocExtension.Bind(language, "ModernConnectTitle"));
+        CanMinimize = false;
+        CanMaximize = true;
+        CanResize = true;
+        ShowInTaskbar = false;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+
+        _layout = settings?.Get(SettingsStore.ConnectionDialogLayout)
+            ?? SettingsStore.ConnectionDialogLayout.DefaultValue;
+
+        var heading = new TextBlock
+        {
+            Name = "ModernConnectHeading",
+            FontWeight = FontWeight.SemiBold,
+            Margin = new Thickness(16, 12, 16, 8)
+        };
+        heading.Bind(TextBlock.FontSizeProperty, new DynamicResourceExtension("WizardTitleFontSize"));
+        heading.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ModernConnectTitle"));
+
+        _historyTab = CreateTabButton("HistoryTab", "ModernConnectTabHistory");
+        _browseTab = CreateTabButton("BrowseTab", "ModernConnectTabBrowse");
+        _historyTab.Click += (_, _) => SetUpperTab(showBrowse: false);
+        _browseTab.Click += (_, _) => SetUpperTab(showBrowse: true);
+
+        _layoutToggleIcon = new PathIcon { Width = 16, Height = 16 };
+        _layoutToggle = new Button
+        {
+            Name = "LayoutToggle",
+            Content = _layoutToggleIcon,
+            Padding = new Thickness(6, 4),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _layoutToggle.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectLayoutToggleName"));
+        _layoutToggle.Click += (_, _) => ToggleLayout();
+
+        var upperTabBar = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        DockPanel.SetDock(_layoutToggle, DockSide.Right);
+        upperTabBar.Children.Add(_layoutToggle);
+        upperTabBar.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12,
+            Children = { _historyTab, _browseTab }
+        });
+
+        _filterBox = new TextBox { Name = "HistoryFilter" };
+        _filterBox.Bind(TextBox.PlaceholderTextProperty, LocExtension.Bind(language, "ModernConnectFilterPlaceholder"));
+        _filterBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectFilterName"));
+        _filterBox.TextChanged += (_, _) =>
+        {
+            RefreshHistoryLists();
+            RefreshBrowseTree();
+        };
+
+        _moreOptionsButton = new Button
+        {
+            Name = "MoreOptions",
+            Content = "...",
+            Padding = new Thickness(8, 4),
+            Margin = new Thickness(6, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        _moreOptionsButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectMoreOptionsName"));
+        _moreOptionsButton.Flyout = BuildMoreMenuFlyout();
+
+        var filterRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        DockPanel.SetDock(_moreOptionsButton, DockSide.Right);
+        filterRow.Children.Add(_moreOptionsButton);
+        filterRow.Children.Add(_filterBox);
+
+        (_favoritesHeader, _favoritesChevron, _favoritesHeaderText) = CreateGroupHeader("FavoritesHeader", "ModernConnectFavorites");
+        _favoritesHeader.Click += (_, _) =>
+        {
+            _favoritesExpanded = !_favoritesExpanded;
+            UpdateGroupExpansion();
+        };
+        _favoritesList = new StackPanel { Name = "FavoritesList", Spacing = 2, Margin = new Thickness(0, 2, 0, 8) };
+
+        (_recentHeader, _recentChevron, _recentHeaderText) = CreateGroupHeader("RecentHeader", "ModernConnectRecentConnections");
+        _recentHeader.Click += (_, _) =>
+        {
+            _recentExpanded = !_recentExpanded;
+            UpdateGroupExpansion();
+        };
+        _recentList = new StackPanel { Name = "RecentList", Spacing = 2, Margin = new Thickness(0, 2, 0, 4) };
+
+        _historyScroll = new ScrollViewer
+        {
+            Name = "HistoryPanel",
+            Content = new StackPanel
+            {
+                Children = { _favoritesHeader, _favoritesList, _recentHeader, _recentList }
+            }
+        };
+
+        _browseTree = new TreeView
+        {
+            Name = "BrowseTree",
+            IsVisible = false
+        };
+        _browseTree.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectTabBrowse"));
+
+        var listContentHost = new Grid();
+        listContentHost.Children.Add(_historyScroll);
+        listContentHost.Children.Add(_browseTree);
+
+        var listPaneLayout = new DockPanel { Margin = new Thickness(16, 0, 16, 12) };
+        DockPanel.SetDock(upperTabBar, DockSide.Top);
+        DockPanel.SetDock(filterRow, DockSide.Top);
+        listPaneLayout.Children.Add(upperTabBar);
+        listPaneLayout.Children.Add(filterRow);
+        listPaneLayout.Children.Add(listContentHost);
+        _listPane = listPaneLayout;
+
+        _splitDivider = new Border();
+        _splitDivider.Bind(Border.BackgroundProperty, new DynamicResourceExtension("PaneBorderBrush"));
+
+        // Form pane (Connection Properties)
+        var propertiesTab = CreateTabButton("ConnectionPropertiesTab", "ModernConnectTabProperties");
+        propertiesTab.Classes.Add("active");
+        var formHeader = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(0, 0, 0, 10),
+            Children = { propertiesTab }
+        };
+
+        _serverError = CreateInlineError("ServerError");
+        _userError = CreateInlineError("UserError");
+
+        _serverBox = new TextBox { Name = "ServerName" };
+        _serverBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectServerName"));
+        _serverBox.TextChanged += (_, _) =>
+        {
+            _serverError.IsVisible = false;
+            UpdateConnectEnabled();
+            if (!_updatingForm)
+                ScheduleKeyringLookup();
+        };
+
+        _authenticationCombo = new ComboBox { Name = "Authentication", HorizontalAlignment = HorizontalAlignment.Stretch };
+        _authenticationCombo.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectAuthentication"));
+        AddChoice(_authenticationCombo, _ticketCache.UsesWindowsLogon ? "ConnectionWindowsAuthentication" : "ConnectionKerberos",
+            ConnectionAuthentication.Kerberos);
+        AddChoice(_authenticationCombo, "ConnectionSqlAuthentication", ConnectionAuthentication.SqlLogin);
+        AddChoice(_authenticationCombo, "ConnectionEntraPassword", ConnectionAuthentication.EntraPassword);
+        AddChoice(_authenticationCombo, "ConnectionEntraMfa", ConnectionAuthentication.EntraMfa);
+        AddChoice(_authenticationCombo, "ConnectionEntraManagedIdentity", ConnectionAuthentication.EntraManagedIdentity);
+        AddChoice(_authenticationCombo, "ConnectionEntraServicePrincipal", ConnectionAuthentication.EntraServicePrincipal);
+        AddChoice(_authenticationCombo, "ConnectionEntraDefault", ConnectionAuthentication.EntraDefault);
+        _authenticationCombo.SelectionChanged += (_, _) =>
+        {
+            _userError.IsVisible = false;
+            UpdateAuthenticationFields();
+            if (!_updatingForm)
+                ScheduleKeyringLookup();
+        };
+
+        _userLabel = CreateFieldLabel("ModernConnectUserName");
+        _userBox = new TextBox { Name = "UserName" };
+        _userBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectUserName"));
+        _userBox.TextChanged += (_, _) =>
+        {
+            _userError.IsVisible = false;
+            if (!_updatingForm)
+                ScheduleKeyringLookup();
+        };
+
+        _refreshKerberosButton = new HyperlinkButton
+        {
+            Name = "RefreshKerberosTicket",
+            IsVisible = false,
+            Padding = new Thickness(4, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _refreshKerberosButton.Bind(ContentProperty, LocExtension.Bind(language, "ConnectionKerberosRefresh"));
+        _refreshKerberosButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionKerberosRefreshName"));
+        _refreshKerberosButton.Click += (_, _) => _ = RefreshKerberosAsync();
+
+        _passwordBox = new TextBox { Name = "Password", PasswordChar = '●' };
+        _passwordBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectPassword"));
+        DisablePasswordCopy(_passwordBox);
+
+        _rememberCheck = new CheckBox { Name = "RememberPassword" };
+        _rememberCheck.Bind(ContentProperty, LocExtension.Bind(language, "ModernConnectRememberPassword"));
+
+        _databaseBox = new TextBox { Name = "DatabaseName", Text = language["ConnectionDefaultValue"] };
+        _databaseBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectDatabaseName"));
+
+        _encryptCombo = new ComboBox { Name = "Encrypt", HorizontalAlignment = HorizontalAlignment.Stretch };
+        _encryptCombo.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectEncrypt"));
+        AddChoice(_encryptCombo, "ConnectionMandatory", ConnectionEncryption.Mandatory);
+        AddChoice(_encryptCombo, "ConnectionOptional", ConnectionEncryption.Optional);
+        AddChoice(_encryptCombo, "ConnectionStrict", ConnectionEncryption.Strict);
+        _encryptCombo.SelectionChanged += (_, _) => UpdateSecurityFields();
+
+        _trustCheck = new CheckBox { Name = "TrustServerCertificate" };
+        _trustCheck.Bind(ContentProperty, LocExtension.Bind(language, "ModernConnectTrustServerCertificate"));
+        _trustCheck.IsCheckedChanged += (_, _) => UpdateSecurityFields();
+
+        _hostNameInCertBox = new TextBox { Name = "HostNameInCertificate" };
+        _hostNameInCertBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ModernConnectHostNameInCertificate"));
+
+        _deviceCodeText = new TextBlock
+        {
+            Name = "EntraDeviceCode",
+            IsVisible = false,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 6, 0, 0)
+        };
+
+        var formFields = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("160, *"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"),
+            RowSpacing = 8,
+            ColumnSpacing = 12
+        };
+
+        AddFormRow(formFields, 0, CreateFieldLabel("ModernConnectServerName"), new StackPanel { Children = { _serverBox, _serverError } });
+        AddFormRow(formFields, 1, CreateFieldLabel("ModernConnectAuthentication"), _authenticationCombo);
+
+        var userRow = new DockPanel();
+        DockPanel.SetDock(_refreshKerberosButton, DockSide.Right);
+        userRow.Children.Add(_refreshKerberosButton);
+        userRow.Children.Add(_userBox);
+        AddFormRow(formFields, 2, _userLabel, new StackPanel { Children = { userRow, _userError } });
+
+        AddFormRow(formFields, 3, CreateFieldLabel("ModernConnectPassword"), _passwordBox);
+        AddFormRow(formFields, 4, null, _rememberCheck);
+        AddFormRow(formFields, 5, CreateFieldLabel("ModernConnectDatabaseName"), _databaseBox);
+        AddFormRow(formFields, 6, CreateFieldLabel("ModernConnectEncrypt"), _encryptCombo);
+        AddFormRow(formFields, 7, null, _trustCheck);
+        AddFormRow(formFields, 8, CreateFieldLabel("ModernConnectHostNameInCertificate"), _hostNameInCertBox);
+        Grid.SetRow(_deviceCodeText, 9);
+        Grid.SetColumnSpan(_deviceCodeText, 2);
+        formFields.Children.Add(_deviceCodeText);
+
+        var formScroll = new ScrollViewer
+        {
+            Content = new StackPanel
+            {
+                Children = { formHeader, formFields }
+            }
+        };
+        _formPane = new Border { Padding = new Thickness(16, 0, 16, 12), Child = formScroll };
+
+        // Footer
+        var spinner = new ProgressBar { IsIndeterminate = true, Width = 80, Height = 6, VerticalAlignment = VerticalAlignment.Center };
+        var connectingLabel = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        connectingLabel.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ConnectionProgress"));
+        _progressPanel = new StackPanel
+        {
+            Name = "ConnectingProgress",
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            IsVisible = false,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { spinner, connectingLabel }
+        };
+
+        _connectButton = new Button
+        {
+            Name = "Connect",
+            IsDefault = true,
+            MinWidth = 84,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        _connectButton.Classes.Add("accent");
+        _connectButton.Bind(ContentProperty, LocExtension.Bind(language, "ConnectionConnect"));
+        _connectButton.Click += async (_, _) => await StartConnectAsync();
+
+        _cancelButton = new Button
+        {
+            Name = "Cancel",
+            IsCancel = true,
+            MinWidth = 84,
+            HorizontalContentAlignment = HorizontalAlignment.Center
+        };
+        _cancelButton.Bind(ContentProperty, LocExtension.Bind(language, "ConnectionCancel"));
+        _cancelButton.Click += (_, _) =>
+        {
+            if (_isConnecting)
+                _activeAttempt?.Cancel();
+            else
+                Close();
+        };
+
+        var footerButtons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Children = { _connectButton, _cancelButton }
+        };
+        var footer = new DockPanel { Margin = new Thickness(16, 10, 16, 14) };
+        DockPanel.SetDock(footerButtons, DockSide.Right);
+        footer.Children.Add(footerButtons);
+        footer.Children.Add(_progressPanel);
+
+        var footerDivider = new Border { Height = 1 };
+        footerDivider.Bind(Border.BackgroundProperty, new DynamicResourceExtension("PaneBorderBrush"));
+
+        _bodyGrid = new Grid();
+        _bodyGrid.Children.Add(_listPane);
+        _bodyGrid.Children.Add(_splitDivider);
+        _bodyGrid.Children.Add(_formPane);
+
+        var root = new DockPanel();
+        DockPanel.SetDock(heading, DockSide.Top);
+        DockPanel.SetDock(footer, DockSide.Bottom);
+        DockPanel.SetDock(footerDivider, DockSide.Bottom);
+        root.Children.Add(heading);
+        root.Children.Add(footer);
+        root.Children.Add(footerDivider);
+        root.Children.Add(_bodyGrid);
+        Content = root;
+
+        AddHandler(KeyDownEvent, OnDialogKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+
+        Closed += (_, _) =>
+        {
+            _activeAttempt?.Cancel();
+            _activeAttempt?.Dispose();
+            _keyringLookup?.Cancel();
+            _keyringLookup?.Dispose();
+            _kerberosLookup?.Cancel();
+            _kerberosLookup?.Dispose();
+        };
+
+        // Initial state
+        SelectAuthentication(ConnectionAuthentication.SqlLogin);
+        SelectEncryption(ConnectionEncryption.Mandatory);
+        ApplyLayout(_layout, persist: false);
+        SetUpperTab(showBrowse: false);
+        UpdateGroupExpansion();
+        RefreshBrowseTree();
+        RefreshHistoryLists();
+
+        var autoSelect = settings?.Get(SettingsStore.AutoSelectMostRecentConnection)
+            ?? SettingsStore.AutoSelectMostRecentConnection.DefaultValue;
+        var seed = initialProfile ?? (autoSelect ? history?.Entries.FirstOrDefault() : null);
+        if (seed != null)
+        {
+            _selectedHistoryServer = seed.Server;
+            ApplyProfileToForm(seed);
+            RefreshHistoryLists();
+        }
+        else
+        {
+            UpdateAuthenticationFields();
+            UpdateSecurityFields();
+            UpdateConnectEnabled();
+        }
+
+        Opened += (_, _) =>
+        {
+            _ = CheckKeyringAvailabilityAsync();
+            _ = RefreshKerberosAsync();
+            if (!string.IsNullOrWhiteSpace(_serverBox.Text) && RequiresPassword(SelectedAuthentication) && string.IsNullOrEmpty(_passwordBox.Text))
+                _passwordBox.Focus();
+            else
+            {
+                _serverBox.Focus();
+                _serverBox.SelectAll();
+            }
+        };
+    }
+
+    internal ConnectionDialogLayoutOption CurrentLayout => _layout;
+
+    internal ConnectionHistorySortOrder CurrentSortOrder => _sortOrder;
+
+    private ConnectionAuthentication SelectedAuthentication =>
+        (_authenticationCombo.SelectedItem as ComboBoxItem)?.Tag is ConnectionAuthentication auth
+            ? auth
+            : ConnectionAuthentication.SqlLogin;
+
+    private ConnectionEncryption SelectedEncryption =>
+        (_encryptCombo.SelectedItem as ComboBoxItem)?.Tag is ConnectionEncryption enc
+            ? enc
+            : ConnectionEncryption.Mandatory;
+
+    private void ToggleLayout()
+    {
+        var next = _layout == ConnectionDialogLayoutOption.Horizontal
+            ? ConnectionDialogLayoutOption.Vertical
+            : ConnectionDialogLayoutOption.Horizontal;
+        ApplyLayout(next, persist: true);
+    }
+
+    private void ApplyLayout(ConnectionDialogLayoutOption layout, bool persist)
+    {
+        _layout = layout;
+        _bodyGrid.ColumnDefinitions.Clear();
+        _bodyGrid.RowDefinitions.Clear();
+
+        if (layout == ConnectionDialogLayoutOption.Horizontal)
+        {
+            _bodyGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MinWidth = 280 });
+            _bodyGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Pixel));
+            _bodyGrid.ColumnDefinitions.Add(new ColumnDefinition(1.15, GridUnitType.Star) { MinWidth = 360 });
+            _bodyGrid.RowDefinitions.Add(new RowDefinition(1, GridUnitType.Star));
+
+            Grid.SetColumn(_listPane, 0);
+            Grid.SetRow(_listPane, 0);
+            Grid.SetColumn(_splitDivider, 1);
+            Grid.SetRow(_splitDivider, 0);
+            _splitDivider.Width = 1;
+            _splitDivider.Height = double.NaN;
+            Grid.SetColumn(_formPane, 2);
+            Grid.SetRow(_formPane, 0);
+
+            MinWidth = 720;
+            MinHeight = 460;
+            Width = HorizontalWidth;
+            Height = HorizontalHeight;
+            _layoutToggleIcon.Data = LayoutVerticalIconGeometry;
+            ToolTip.SetTip(_layoutToggle, _language["ModernConnectLayoutSwitchToVertical"]);
+        }
+        else
+        {
+            _bodyGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+            _bodyGrid.RowDefinitions.Add(new RowDefinition(1, GridUnitType.Star) { MinHeight = 160 });
+            _bodyGrid.RowDefinitions.Add(new RowDefinition(1, GridUnitType.Pixel));
+            _bodyGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+
+            Grid.SetColumn(_listPane, 0);
+            Grid.SetRow(_listPane, 0);
+            Grid.SetColumn(_splitDivider, 0);
+            Grid.SetRow(_splitDivider, 1);
+            _splitDivider.Height = 1;
+            _splitDivider.Width = double.NaN;
+            Grid.SetColumn(_formPane, 0);
+            Grid.SetRow(_formPane, 2);
+
+            MinWidth = 460;
+            MinHeight = 580;
+            Width = VerticalWidth;
+            Height = VerticalHeight;
+            _layoutToggleIcon.Data = LayoutHorizontalIconGeometry;
+            ToolTip.SetTip(_layoutToggle, _language["ModernConnectLayoutSwitchToHorizontal"]);
+        }
+
+        if (persist)
+            _settings?.Set(SettingsStore.ConnectionDialogLayout, layout);
+    }
+
+    private void SetUpperTab(bool showBrowse)
+    {
+        _showingBrowse = showBrowse;
+        _historyScroll.IsVisible = !showBrowse;
+        _browseTree.IsVisible = showBrowse;
+        _moreOptionsButton.IsVisible = !showBrowse;
+        StyleTabButton(_historyTab, active: !showBrowse);
+        StyleTabButton(_browseTab, active: showBrowse);
+    }
+
+    private void UpdateGroupExpansion()
+    {
+        _favoritesList.IsVisible = _favoritesExpanded;
+        _favoritesChevron.Data = _favoritesExpanded ? ChevronExpandedGeometry : ChevronCollapsedGeometry;
+        _recentList.IsVisible = _recentExpanded;
+        _recentChevron.Data = _recentExpanded ? ChevronExpandedGeometry : ChevronCollapsedGeometry;
+    }
+
+    private void RefreshHistoryLists()
+    {
+        var defaultDb = _language["ConnectionDefaultValue"];
+        var groups = ModernConnectionListModel.BuildGroups(
+            _history, _filterBox.Text, _sortOrder, defaultDb, _kerberosStatus.Principal);
+
+        _favoritesHeaderText.Text = groups.Favorites.Count > 0
+            ? _language.Format("ModernConnectFavoritesWithCount", groups.Favorites.Count)
+            : _language["ModernConnectFavorites"];
+        _recentHeaderText.Text = groups.Recent.Count > 0
+            ? _language.Format("ModernConnectRecentConnectionsWithCount", groups.Recent.Count)
+            : _language["ModernConnectRecentConnections"];
+
+        PopulateHistoryGroup(_favoritesList, groups.Favorites, "NoFavoritesText", "ModernConnectNoFavorites");
+        PopulateHistoryGroup(_recentList, groups.Recent, "NoRecentText", "ModernConnectNoRecentConnections");
+    }
+
+    private void PopulateHistoryGroup(StackPanel host, IReadOnlyList<ModernConnectionListItem> items,
+        string emptyName, string emptyKey)
+    {
+        host.Children.Clear();
+        if (items.Count == 0)
+        {
+            var empty = new TextBlock
+            {
+                Name = emptyName,
+                Margin = new Thickness(20, 4, 4, 4),
+                Opacity = 0.7
+            };
+            empty.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, emptyKey));
+            host.Children.Add(empty);
+            return;
+        }
+
+        foreach (var item in items)
+            host.Children.Add(BuildHistoryRow(item));
+    }
+
+    private Border BuildHistoryRow(ModernConnectionListItem item)
+    {
+        var selected = string.Equals(_selectedHistoryServer, item.Profile.Server, StringComparison.OrdinalIgnoreCase);
+
+        var accentBar = new Border
+        {
+            Name = "SelectionAccentBar",
+            Width = 3,
+            Margin = new Thickness(0, 2, 6, 2),
+            CornerRadius = new CornerRadius(1.5),
+            IsVisible = selected
+        };
+        accentBar.Bind(Border.BackgroundProperty, new DynamicResourceExtension("AccentBrush"));
+
+        var dbIcon = new PathIcon
+        {
+            Data = DatabaseIconGeometry,
+            Width = 14,
+            Height = 14,
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var label = new TextBlock
+        {
+            Name = "HistoryEntryText",
+            Text = item.DisplayText,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        ToolTip.SetTip(label, item.DisplayText);
+
+        var pinKey = item.IsFavorite ? "ModernConnectUnpin" : "ModernConnectPin";
+        var pinButton = new Button
+        {
+            Name = "PinButton",
+            Classes = { "modernConnectPinButton" },
+            Content = new PathIcon { Data = PinIconGeometry, Width = 12, Height = 12 },
+            Padding = new Thickness(4, 2),
+            VerticalAlignment = VerticalAlignment.Center,
+            Opacity = item.IsFavorite ? 1.0 : 0.65
+        };
+        pinButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, pinKey));
+        ToolTip.SetTip(pinButton, _language[pinKey]);
+        pinButton.Click += (_, e) =>
+        {
+            e.Handled = true;
+            TogglePin(item);
+        };
+
+        var content = new DockPanel { Margin = new Thickness(4, 4, 4, 4) };
+        DockPanel.SetDock(accentBar, DockSide.Left);
+        DockPanel.SetDock(dbIcon, DockSide.Left);
+        DockPanel.SetDock(pinButton, DockSide.Right);
+        content.Children.Add(accentBar);
+        content.Children.Add(dbIcon);
+        content.Children.Add(pinButton);
+        content.Children.Add(label);
+
+        var row = new Border
+        {
+            Name = item.IsFavorite ? "FavoriteRow" : "RecentRow",
+            Classes = { "modernConnectRow" },
+            Tag = item,
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Child = content,
+            ContextMenu = BuildRowContextMenu(item)
+        };
+        row.Classes.Set("selected", selected);
+
+        row.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed)
+                return;
+            SelectHistoryItem(item);
+            if (e.ClickCount >= 2)
+                _ = StartConnectAsync();
+        };
+
+        return row;
+    }
+
+    private void SelectHistoryItem(ModernConnectionListItem item)
+    {
+        _selectedHistoryServer = item.Profile.Server;
+        ApplyProfileToForm(item.Profile);
+        RefreshHistoryLists();
+    }
+
+    private void TogglePin(ModernConnectionListItem item)
+    {
+        if (_history == null)
+            return;
+        if (item.IsFavorite)
+            _history.Unpin(item.Profile.Server);
+        else
+            _history.Pin(item.Profile);
+        RefreshHistoryLists();
+    }
+
+    private void RemoveHistoryServer(string server)
+    {
+        if (_history == null)
+            return;
+        _history.Remove(server);
+        if (string.Equals(_selectedHistoryServer, server, StringComparison.OrdinalIgnoreCase))
+            _selectedHistoryServer = null;
+        RefreshHistoryLists();
+    }
+
+    private MenuFlyout BuildMoreMenuFlyout()
+    {
+        var flyout = new MenuFlyout();
+        flyout.Opening += (_, _) =>
+        {
+            flyout.Items.Clear();
+            foreach (var item in BuildHistoryMenuItems(rowItem: null))
+                flyout.Items.Add(item);
+        };
+        return flyout;
+    }
+
+    private ContextMenu BuildRowContextMenu(ModernConnectionListItem item)
+    {
+        var menu = new ContextMenu();
+        menu.Opening += (_, _) =>
+        {
+            menu.Items.Clear();
+            foreach (var entry in BuildHistoryMenuItems(item))
+                menu.Items.Add(entry);
+        };
+        return menu;
+    }
+
+    private IEnumerable<object> BuildHistoryMenuItems(ModernConnectionListItem? rowItem)
+    {
+        if (rowItem != null)
+        {
+            var pin = new MenuItem { Name = rowItem.IsFavorite ? "UnpinMenuItem" : "PinMenuItem" };
+            pin.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, rowItem.IsFavorite ? "ModernConnectUnpin" : "ModernConnectPin"));
+            pin.Click += (_, _) => TogglePin(rowItem);
+            yield return pin;
+
+            var remove = new MenuItem { Name = "RemoveFromHistoryMenuItem" };
+            remove.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "ModernConnectRemoveFromHistory"));
+            remove.Click += (_, _) => RemoveHistoryServer(rowItem.Profile.Server);
+            yield return remove;
+
+            yield return new Separator();
+        }
+
+        var clearFavorites = new MenuItem { Name = "ClearFavoritesMenuItem" };
+        clearFavorites.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "ModernConnectClearFavorites"));
+        clearFavorites.Click += (_, _) =>
+        {
+            _history?.ClearFavorites();
+            RefreshHistoryLists();
+        };
+        yield return clearFavorites;
+
+        var clearRecent = new MenuItem { Name = "ClearRecentMenuItem" };
+        clearRecent.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "ModernConnectClearRecent"));
+        clearRecent.Click += (_, _) =>
+        {
+            _history?.ClearRecent();
+            RefreshHistoryLists();
+        };
+        yield return clearRecent;
+
+        yield return new Separator();
+
+        var sortDate = new MenuItem
+        {
+            Name = "SortDateAddedMenuItem",
+            ToggleType = MenuItemToggleType.CheckBox,
+            IsChecked = _sortOrder == ConnectionHistorySortOrder.DateAdded
+        };
+        sortDate.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "ModernConnectSortDateAdded"));
+        sortDate.Click += (_, _) =>
+        {
+            _sortOrder = ConnectionHistorySortOrder.DateAdded;
+            RefreshHistoryLists();
+        };
+
+        var sortName = new MenuItem
+        {
+            Name = "SortNameMenuItem",
+            ToggleType = MenuItemToggleType.CheckBox,
+            IsChecked = _sortOrder == ConnectionHistorySortOrder.Name
+        };
+        sortName.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "ModernConnectSortName"));
+        sortName.Click += (_, _) =>
+        {
+            _sortOrder = ConnectionHistorySortOrder.Name;
+            RefreshHistoryLists();
+        };
+
+        var sortBy = new MenuItem { Name = "SortByMenuItem" };
+        sortBy.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "ModernConnectSortBy"));
+        sortBy.Items.Add(sortDate);
+        sortBy.Items.Add(sortName);
+        yield return sortBy;
+
+        yield return new Separator();
+
+        var importItem = new MenuItem { Name = "ImportMenuItem", IsEnabled = false };
+        importItem.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "ModernConnectImport"));
+        yield return importItem;
+
+        var exportItem = new MenuItem { Name = "ExportMenuItem", IsEnabled = false };
+        exportItem.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "ModernConnectExport"));
+        yield return exportItem;
+    }
+
+    private void RefreshBrowseTree()
+    {
+        var filter = _filterBox.Text?.Trim() ?? "";
+        _browseTree.Items.Clear();
+        foreach (var root in ModernConnectionListModel.BrowseRoots)
+        {
+            var (name, key) = root switch
+            {
+                ModernConnectionBrowseRoot.Local => ("BrowseRootLocal", "ModernConnectBrowseLocal"),
+                ModernConnectionBrowseRoot.Network => ("BrowseRootNetwork", "ModernConnectBrowseNetwork"),
+                ModernConnectionBrowseRoot.RegisteredServers => ("BrowseRootRegisteredServers", "ModernConnectBrowseRegisteredServers"),
+                _ => throw new ArgumentOutOfRangeException(nameof(root))
+            };
+            var text = _language[key];
+            if (filter.Length > 0 && !text.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var node = new TreeViewItem
+            {
+                Name = name,
+                Header = text,
+                IsExpanded = false
+            };
+            _browseTree.Items.Add(node);
+        }
+    }
+
+    private void ApplyProfileToForm(ConnectionProfile profile)
+    {
+        _updatingForm = true;
+        try
+        {
+            _activeProfileBase = profile;
+            _serverBox.Text = profile.Server;
+            SelectAuthentication(profile.Authentication);
+            if (profile.Authentication != ConnectionAuthentication.Kerberos)
+                _userBox.Text = profile.Login;
+            _passwordBox.Text = "";
+            _rememberCheck.IsChecked = false;
+            var db = ConnectionProfile.NormalizeDatabase(profile.Database);
+            _databaseBox.Text = db.Length == 0 ? _language["ConnectionDefaultValue"] : db;
+            SelectEncryption(profile.Encryption);
+            _trustCheck.IsChecked = profile.Encryption != ConnectionEncryption.Strict && profile.TrustServerCertificate;
+            _hostNameInCertBox.Text = profile.HostNameInCertificate;
+            _serverError.IsVisible = false;
+            _userError.IsVisible = false;
+        }
+        finally
+        {
+            _updatingForm = false;
+        }
+
+        UpdateAuthenticationFields();
+        UpdateSecurityFields();
+        UpdateConnectEnabled();
+        ScheduleKeyringLookup();
+    }
+
+    private ConnectionProfile BuildCandidateProfile()
+    {
+        var baseProfile = _activeProfileBase;
+        var server = _serverBox.Text?.Trim() ?? "";
+        var auth = SelectedAuthentication;
+        var login = auth == ConnectionAuthentication.Kerberos
+            ? (_kerberosStatus.Principal ?? "")
+            : (_userBox.Text?.Trim() ?? "");
+        var encryption = SelectedEncryption;
+        var trust = encryption != ConnectionEncryption.Strict && _trustCheck.IsChecked == true;
+        var hostNameInCert = !trust && encryption != ConnectionEncryption.Optional
+            ? (_hostNameInCertBox.Text?.Trim() ?? "")
+            : "";
+        var database = ConnectionProfile.NormalizeDatabase(_databaseBox.Text, _language["ConnectionDefaultValue"]);
+
+        return new ConnectionProfile(server, login)
+        {
+            Authentication = auth,
+            Encryption = encryption,
+            TrustServerCertificate = trust,
+            HostNameInCertificate = hostNameInCert,
+            Database = database,
+            NetworkProtocol = baseProfile?.NetworkProtocol ?? ConnectionNetworkProtocol.Default,
+            PacketSize = baseProfile?.PacketSize ?? ConnectionProfile.DefaultPacketSize,
+            ConnectionTimeoutSeconds = baseProfile?.ConnectionTimeoutSeconds ?? ConnectionProfile.DefaultConnectionTimeoutSeconds,
+            ExecutionTimeoutSeconds = baseProfile?.ExecutionTimeoutSeconds ?? ConnectionProfile.DefaultExecutionTimeoutSeconds,
+            CustomName = baseProfile != null && string.Equals(baseProfile.Server, server, StringComparison.OrdinalIgnoreCase)
+                ? baseProfile.CustomName
+                : "",
+            CustomColor = baseProfile?.CustomColor,
+            AdditionalParameters = baseProfile?.AdditionalParameters ?? ""
+        };
+    }
+
+    private void UpdateAuthenticationFields()
+    {
+        var auth = SelectedAuthentication;
+        var isKerberos = auth == ConnectionAuthentication.Kerberos;
+        var usesPassword = RequiresPassword(auth);
+
+        _userLabel.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, auth switch
+        {
+            ConnectionAuthentication.EntraManagedIdentity => "ConnectionUserAssignedIdentity",
+            _ => "ModernConnectUserName"
+        }));
+
+        _userBox.IsReadOnly = isKerberos;
+        _userBox.IsEnabled = !isKerberos;
+        _refreshKerberosButton.IsVisible = isKerberos && !_ticketCache.UsesWindowsLogon;
+        if (isKerberos)
+            ApplyKerberosDisplay();
+
+        _passwordBox.IsEnabled = usesPassword;
+        if (!usesPassword)
+            _passwordBox.Text = "";
+
+        _rememberCheck.IsEnabled = usesPassword && _keyringAvailable && _passwordStore != null;
+        if (!usesPassword)
+            _rememberCheck.IsChecked = false;
+    }
+
+    private void UpdateSecurityFields()
+    {
+        var encryption = SelectedEncryption;
+        if (encryption == ConnectionEncryption.Strict)
+        {
+            _trustCheck.IsChecked = false;
+            _trustCheck.IsEnabled = false;
+        }
+        else
+        {
+            _trustCheck.IsEnabled = true;
+        }
+
+        _hostNameInCertBox.IsEnabled = encryption != ConnectionEncryption.Optional && _trustCheck.IsChecked != true;
+    }
+
+    private void UpdateConnectEnabled()
+    {
+        _connectButton.IsEnabled = !_isConnecting && !string.IsNullOrWhiteSpace(_serverBox.Text);
+    }
+
+    private void SetBusy(bool busy)
+    {
+        _isConnecting = busy;
+        _listPane.IsEnabled = !busy;
+        _formPane.IsEnabled = !busy;
+        _progressPanel.IsVisible = busy;
+        if (!busy)
+        {
+            _deviceCodeText.IsVisible = false;
+            _deviceCodeText.Text = null;
+        }
+        UpdateConnectEnabled();
+    }
+
+    private async Task StartConnectAsync()
+    {
+        if (_isConnecting)
+            return;
+
+        var candidate = BuildCandidateProfile();
+        if (string.IsNullOrWhiteSpace(candidate.Server))
+        {
+            _serverError.Text = _language["ConnectionServerRequired"];
+            _serverError.IsVisible = true;
+            _serverBox.Focus();
+            return;
+        }
+
+        if (RequiresLogin(candidate.Authentication) && string.IsNullOrWhiteSpace(candidate.Login))
+        {
+            _userError.Text = _language["ConnectionLoginRequired"];
+            _userError.IsVisible = true;
+            _userBox.Focus();
+            return;
+        }
+
+        var submittedPassword = RequiresPassword(candidate.Authentication) ? (_passwordBox.Text ?? "") : "";
+        var rememberPassword = _rememberCheck.IsEnabled && _rememberCheck.IsChecked == true;
+        var passwordKey = RequiresPassword(candidate.Authentication) && !string.IsNullOrWhiteSpace(candidate.Login)
+            ? new ConnectionPasswordKey(candidate.Server, candidate.Authentication, candidate.Login)
+            : (ConnectionPasswordKey?)null;
+
+        _activeAttempt?.Cancel();
+        _activeAttempt?.Dispose();
+        var attempt = _activeAttempt = new CancellationTokenSource();
+        SetBusy(true);
+
+        Control focusAfterAttempt = _serverBox;
+        var connected = false;
+        try
+        {
+            connected = await TryOpenAsync(candidate, submittedPassword, rememberPassword, passwordKey,
+                allowTrustPrompt: true, attempt.Token, target => focusAfterAttempt = target);
+        }
+        catch (OperationCanceledException)
+        {
+            connected = false;
+        }
+        finally
+        {
+            if (ReferenceEquals(_activeAttempt, attempt))
+            {
+                _activeAttempt = null;
+                if (!connected && IsVisible)
+                {
+                    SetBusy(false);
+                    focusAfterAttempt.Focus();
+                }
+            }
+            attempt.Dispose();
+        }
+
+        if (connected && IsVisible)
+            Close();
+    }
+
+    private async Task<bool> TryOpenAsync(
+        ConnectionProfile candidate,
+        string submittedPassword,
+        bool rememberPassword,
+        ConnectionPasswordKey? passwordKey,
+        bool allowTrustPrompt,
+        CancellationToken cancellationToken,
+        Action<Control> setFocus)
+    {
+        try
+        {
+            var opened = await _openConnection(candidate, submittedPassword, ShowDeviceCodeAsync, cancellationToken);
+            if (!opened || cancellationToken.IsCancellationRequested || !IsVisible)
+                return false;
+
+            if (_passwordStore != null && passwordKey is { } key)
+            {
+                _keyringLookup?.Cancel();
+                var saved = await _passwordStore.SaveAsync(key, rememberPassword ? submittedPassword : null,
+                    _language["ConnectionKeyringItem"], cancellationToken).WaitAsync(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!IsVisible)
+                    return false;
+                _history?.Record(candidate);
+                RefreshHistoryLists();
+                if (!saved)
+                {
+                    SetBusy(false);
+                    await new ErrorDialog(_language["ConnectDialogTitle"],
+                        _language["ConnectionKeyringWriteFailed"], []).ShowDialog(this);
+                }
+                return true;
+            }
+
+            _history?.Record(candidate);
+            RefreshHistoryLists();
+            return true;
+        }
+        catch (PasswordChangeRequiredException error) when (candidate.Authentication == ConnectionAuthentication.SqlLogin)
+        {
+            if (cancellationToken.IsCancellationRequested || !IsVisible)
+                return false;
+            return await ChangePasswordAndRetryAsync(candidate, submittedPassword, rememberPassword, passwordKey,
+                error.Message, allowTrustPrompt, cancellationToken, setFocus);
+        }
+        catch (Exception error) when (error is DbException or CertificateValidationException
+            or ArgumentException or EntraSignInException or KerberosAuthenticationException)
+        {
+            if (cancellationToken.IsCancellationRequested || !IsVisible)
+                return false;
+
+            if (error is KerberosAuthenticationException { Failure: KerberosAuthenticationFailure.NoTicket })
+            {
+                _kerberosStatus = KerberosTicketStatus.None;
+                ApplyKerberosDisplay();
+            }
+
+            var heading = error is EntraSignInException entraError
+                ? _language[entraError.Failure switch
+                {
+                    EntraSignInFailure.Configuration => "ConnectionEntraConfiguration",
+                    EntraSignInFailure.AccountMismatch => "ConnectionEntraAccountMismatch",
+                    _ => "ConnectionEntraSignInError"
+                }]
+                : _language.Format("ConnectionFailed", candidate.Server);
+
+            var errors = OperationErrors.Capture(error is CertificateValidationException { InnerException: { } provider }
+                ? provider : error);
+            setFocus(errors.Any(entry => entry.Server?.Number == 18456) ? _passwordBox : _serverBox);
+            SetBusy(false);
+            await new ErrorDialog(_language["ConnectDialogTitle"], heading, errors).ShowDialog(this);
+
+            if (allowTrustPrompt && IsVisible && !cancellationToken.IsCancellationRequested &&
+                error is CertificateValidationException && candidate.Encryption == ConnectionEncryption.Mandatory &&
+                !candidate.TrustServerCertificate && _history?.Contains(candidate.Server) != true &&
+                _certificatePrompted.Add(candidate.Server) &&
+                await ConfirmCertificateTrustAsync(candidate.Server, error.Message))
+            {
+                if (!IsVisible || cancellationToken.IsCancellationRequested)
+                    return false;
+                _trustCheck.IsChecked = true;
+                SetBusy(true);
+                return await TryOpenAsync(candidate with { TrustServerCertificate = true, HostNameInCertificate = "" },
+                    submittedPassword, rememberPassword, passwordKey, allowTrustPrompt: false, cancellationToken, setFocus);
+            }
+            return false;
+        }
+    }
+
+    private async Task<bool> ChangePasswordAndRetryAsync(
+        ConnectionProfile candidate,
+        string currentPassword,
+        bool rememberPassword,
+        ConnectionPasswordKey? passwordKey,
+        string serverMessage,
+        bool allowTrustPrompt,
+        CancellationToken cancellationToken,
+        Action<Control> setFocus)
+    {
+        var activePassword = currentPassword;
+        while (true)
+        {
+            SetBusy(false);
+            setFocus(_passwordBox);
+            var replacement = await new ChangePasswordDialog(_language, candidate.Login, candidate.Server, serverMessage)
+                .ShowDialog<string?>(this);
+            if (replacement is null || !IsVisible || cancellationToken.IsCancellationRequested)
+                return false;
+
+            SetBusy(true);
+            try
+            {
+                await _changePassword(candidate, activePassword, replacement, cancellationToken);
+            }
+            catch (Exception error) when (error is DbException or CertificateValidationException or ArgumentException or InvalidOperationException)
+            {
+                if (cancellationToken.IsCancellationRequested || !IsVisible)
+                    return false;
+                SetBusy(false);
+                await new ErrorDialog(_language["ConnectDialogTitle"],
+                    _language.Format("ChangePasswordFailed", candidate.Login),
+                    OperationErrors.Capture(error is CertificateValidationException { InnerException: { } provider }
+                        ? provider : error)).ShowDialog(this);
+                if (!IsVisible || cancellationToken.IsCancellationRequested)
+                    return false;
+                continue;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!IsVisible)
+                return false;
+            activePassword = replacement;
+            _passwordBox.Text = replacement;
+            return await TryOpenAsync(candidate, activePassword, rememberPassword, passwordKey,
+                allowTrustPrompt, cancellationToken, setFocus);
+        }
+    }
+
+    private async Task ShowDeviceCodeAsync(EntraDeviceCode code) =>
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (_activeAttempt is { IsCancellationRequested: false })
+            {
+                _deviceCodeText.Text = _language.Format("ConnectionEntraDeviceInstructions", code.VerificationUrl, code.Code);
+                _deviceCodeText.IsVisible = true;
+            }
+        });
+
+    private Task<bool> ConfirmCertificateTrustAsync(string serverName, string providerMessage)
+    {
+        var message = _language.Format("ConnectionTrustPrompt", serverName, providerMessage);
+        var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        note.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, "ConnectionTrustNote"));
+        var copy = new Button { Name = "CopyMessage" };
+        copy.Bind(ContentProperty, LocExtension.Bind(_language, "ErrorCopy"));
+        var yes = new Button { Name = "Yes", MinWidth = 72, HorizontalContentAlignment = HorizontalAlignment.Center };
+        yes.Bind(ContentProperty, LocExtension.Bind(_language, "ConnectionTrustYes"));
+        var no = new Button { Name = "No", MinWidth = 72, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = true, IsCancel = true };
+        no.Bind(ContentProperty, LocExtension.Bind(_language, "ConnectionTrustNo"));
+
+        var prompt = new Window
+        {
+            Width = 520,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            CanMinimize = false,
+            CanMaximize = false,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        prompt.Bind(TitleProperty, LocExtension.Bind(_language, "ConnectDialogTitle"));
+        copy.Click += async (_, _) =>
+        {
+            if (prompt.Clipboard is { } clipboard)
+                await clipboard.SetTextAsync(message + Environment.NewLine + Environment.NewLine + _language["ConnectionTrustNote"]);
+        };
+        yes.Click += (_, _) => prompt.Close(true);
+        no.Click += (_, _) => prompt.Close(false);
+
+        var actions = new DockPanel { Margin = new Thickness(16, 0, 16, 12) };
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { yes, no } };
+        DockPanel.SetDock(right, DockSide.Right);
+        actions.Children.Add(right);
+        actions.Children.Add(copy);
+
+        var body = new StackPanel
+        {
+            Margin = new Thickness(16),
+            Spacing = 8,
+            Children =
+            {
+                new SelectableTextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+                note
+            }
+        };
+        var content = new DockPanel();
+        DockPanel.SetDock(actions, DockSide.Bottom);
+        content.Children.Add(actions);
+        content.Children.Add(body);
+        prompt.Content = content;
+        return prompt.ShowDialog<bool>(this);
+    }
+
+    private void OnDialogKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
+        {
+            _filterBox.Focus();
+            _filterBox.SelectAll();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None && !_showingBrowse &&
+            !string.IsNullOrWhiteSpace(_selectedHistoryServer) &&
+            e.Source is not TextBox && FocusManager?.GetFocusedElement() is not TextBox)
+        {
+            RemoveHistoryServer(_selectedHistoryServer);
+            e.Handled = true;
+        }
+    }
+
+    private async Task CheckKeyringAvailabilityAsync()
+    {
+        if (_passwordStore == null)
+        {
+            _keyringAvailable = false;
+            UpdateAuthenticationFields();
+            return;
+        }
+        try
+        {
+            _keyringAvailable = await _passwordStore.IsAvailableAsync();
+        }
+        catch
+        {
+            _keyringAvailable = false;
+        }
+        if (!_keyringAvailable)
+            ToolTip.SetTip(_rememberCheck, _language["ConnectionKeyringUnavailable"]);
+        UpdateAuthenticationFields();
+        if (_keyringAvailable)
+            ScheduleKeyringLookup();
+    }
+
+    private void ScheduleKeyringLookup()
+    {
+        _keyringLookup?.Cancel();
+        _keyringLookup?.Dispose();
+        _keyringLookup = null;
+
+        if (!_keyringAvailable || _passwordStore == null || !RequiresPassword(SelectedAuthentication))
+            return;
+        var server = _serverBox.Text?.Trim() ?? "";
+        var login = _userBox.Text?.Trim() ?? "";
+        if (server.Length == 0 || login.Length == 0)
+            return;
+
+        var key = new ConnectionPasswordKey(server, SelectedAuthentication, login);
+        var cts = _keyringLookup = new CancellationTokenSource();
+        _ = LoadSavedPasswordAsync(key, cts.Token);
+    }
+
+    private async Task LoadSavedPasswordAsync(ConnectionPasswordKey key, CancellationToken cancellationToken)
+    {
+        if (_passwordStore == null)
+            return;
+        try
+        {
+            var secret = await _passwordStore.ReadAsync(key, cancellationToken);
+            if (cancellationToken.IsCancellationRequested || !IsVisible)
+                return;
+            if (!string.IsNullOrEmpty(secret))
+            {
+                _passwordBox.Text = secret;
+                _rememberCheck.IsChecked = true;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task RefreshKerberosAsync()
+    {
+        _kerberosLookup?.Cancel();
+        _kerberosLookup?.Dispose();
+        var cts = _kerberosLookup = new CancellationTokenSource();
+        try
+        {
+            _kerberosStatus = await _ticketCache.ReadAsync(cts.Token);
+            if (cts.IsCancellationRequested || !IsVisible)
+                return;
+            if (SelectedAuthentication == ConnectionAuthentication.Kerberos)
+                ApplyKerberosDisplay();
+            RefreshHistoryLists();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void ApplyKerberosDisplay()
+    {
+        _userBox.Text = _kerberosStatus.HasValidTicket && !string.IsNullOrWhiteSpace(_kerberosStatus.Principal)
+            ? _kerberosStatus.Principal
+            : _language["ConnectionKerberosNoTicketDisplay"];
+    }
+
+    private void SelectAuthentication(ConnectionAuthentication auth)
+    {
+        for (var i = 0; i < _authenticationCombo.Items.Count; i++)
+        {
+            if (_authenticationCombo.Items[i] is ComboBoxItem { Tag: ConnectionAuthentication candidate } && candidate == auth)
+            {
+                _authenticationCombo.SelectedIndex = i;
+                return;
+            }
+        }
+    }
+
+    private void SelectEncryption(ConnectionEncryption encryption)
+    {
+        for (var i = 0; i < _encryptCombo.Items.Count; i++)
+        {
+            if (_encryptCombo.Items[i] is ComboBoxItem { Tag: ConnectionEncryption candidate } && candidate == encryption)
+            {
+                _encryptCombo.SelectedIndex = i;
+                return;
+            }
+        }
+    }
+
+    private Button CreateTabButton(string name, string textKey)
+    {
+        var button = new Button
+        {
+            Name = name,
+            Classes = { "modernConnectTab" },
+            Cursor = new Cursor(StandardCursorType.Hand)
+        };
+        button.Bind(ContentProperty, LocExtension.Bind(_language, textKey));
+        StyleTabButton(button, active: true);
+        return button;
+    }
+
+    private static void StyleTabButton(Button button, bool active) =>
+        button.Classes.Set("active", active);
+
+    private (Button Header, PathIcon Chevron, TextBlock Title) CreateGroupHeader(string name, string textKey)
+    {
+        var chevron = new PathIcon
+        {
+            Data = ChevronExpandedGeometry,
+            Width = 10,
+            Height = 10,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var title = new TextBlock
+        {
+            Name = name + "Text",
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        title.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, textKey));
+        var button = new Button
+        {
+            Name = name,
+            Classes = { "modernConnectGroupHeader" },
+            Padding = new Thickness(2, 4),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                Children = { chevron, title }
+            }
+        };
+        return (button, chevron, title);
+    }
+
+    private TextBlock CreateFieldLabel(string key)
+    {
+        var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        label.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, key));
+        return label;
+    }
+
+    private static TextBlock CreateInlineError(string name)
+    {
+        var text = new TextBlock
+        {
+            Name = name,
+            IsVisible = false,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 2, 0, 0)
+        };
+        text.Bind(TextBlock.ForegroundProperty, new DynamicResourceExtension("ErrorIconBrush"));
+        return text;
+    }
+
+    private static void AddFormRow(Grid grid, int row, Control? label, Control field)
+    {
+        if (label != null)
+        {
+            Grid.SetRow(label, row);
+            Grid.SetColumn(label, 0);
+            grid.Children.Add(label);
+        }
+        Grid.SetRow(field, row);
+        Grid.SetColumn(field, 1);
+        grid.Children.Add(field);
+    }
+
+    private void AddChoice<T>(ComboBox combo, string key, T tag)
+    {
+        var item = new ComboBoxItem { Tag = tag };
+        item.Bind(ContentProperty, LocExtension.Bind(_language, key));
+        combo.Items.Add(item);
+    }
+
+    private static void DisablePasswordCopy(TextBox box)
+    {
+        box.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key is Key.C or Key.X)
+                e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+    }
+
+    private static bool RequiresLogin(ConnectionAuthentication auth) => auth is
+        ConnectionAuthentication.SqlLogin or
+        ConnectionAuthentication.EntraPassword or
+        ConnectionAuthentication.EntraServicePrincipal;
+
+    private static bool RequiresPassword(ConnectionAuthentication auth) => auth is
+        ConnectionAuthentication.SqlLogin or
+        ConnectionAuthentication.EntraPassword or
+        ConnectionAuthentication.EntraServicePrincipal;
+}
