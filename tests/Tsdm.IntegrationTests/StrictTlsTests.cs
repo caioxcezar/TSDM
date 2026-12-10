@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using Microsoft.Data.SqlClient;
 using Tsdm.Core;
 using Tsdm.Data;
@@ -61,9 +63,11 @@ public class StrictTlsTests
         // Known engine limitation (mssql-docker#878): SQL Server 2022 on Linux closes TDS 8
         // connections with error 17821 even with a valid certificate. If this assertion starts
         // failing, a 2022 update added Strict support. Move 2022 to the trusted Strict tests above.
-        var strict = await Assert.ThrowsAsync<SqlException>(() =>
+        var strict = await Assert.ThrowsAsync<StrictEncryptionRefusedException>(() =>
             SqlConnections.OpenAsync(Profile(Sql2022Tls, ConnectionEncryption.Strict), password, cancellation));
-        Assert.Null(FindAuthenticationFailure(strict));
+        var provider = Assert.IsType<SqlException>(strict.InnerException);
+        Assert.Equal(Localizer.CoreText("ConnectionStrictRefused"), strict.Message);
+        Assert.Null(FindAuthenticationFailure(provider));
 
         await using var log = await SqlConnections.OpenAsync(
             Profile(Sql2022Tls, ConnectionEncryption.Mandatory), password, cancellation);
@@ -71,6 +75,29 @@ public class StrictTlsTests
         read.CommandText = "EXEC sys.xp_readerrorlog 0, 1, N'17821';";
         await using var reader = await read.ExecuteReaderAsync(cancellation);
         Assert.True(await reader.ReadAsync(cancellation), "The 2022 error log has no error 17821 for the Strict attempt.");
+    }
+
+    [Fact]
+    public async Task C16_StrictAgainstUnreachableEndpoint_KeepsNetworkOrTimeoutFailure()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var unusedPort = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        var refused = await Assert.ThrowsAsync<SqlException>(() =>
+            SqlConnections.OpenAsync(Profile(unusedPort, ConnectionEncryption.Strict), "unused", cancellation));
+        Assert.IsNotType<StrictEncryptionRefusedException>(refused);
+
+        var timedOutProfile = new ConnectionProfile("192.0.2.1,1433", "sa")
+        {
+            Encryption = ConnectionEncryption.Strict,
+            ConnectionTimeoutSeconds = 1
+        };
+        var timedOut = await Assert.ThrowsAsync<SqlException>(() =>
+            SqlConnections.OpenAsync(timedOutProfile, "unused", cancellation));
+        Assert.IsNotType<StrictEncryptionRefusedException>(timedOut);
     }
 
     private static ConnectionProfile Profile(int port, ConnectionEncryption encryption) =>

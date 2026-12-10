@@ -219,6 +219,18 @@ the Login tab in version 20 and are not duplicated here.)
     words its own messages for TCP and Kerberos (no named pipes on Linux) but keeps the
     `(… Error: <n>)` suffix and the Connection Id line.
 9. Cancel during an attempt aborts it within 1 s and re-enables the form.
+11. **Strict refused by the server.** When Encryption is Strict, the TCP connection was
+    established and the server closed the connection during the TDS 8.0 TLS handshake before
+    certificate validation (for example SQL Server 2022 on Linux, versions before SQL Server 2022,
+    or a server without a TDS 8.0-capable certificate), the DLG-002 error box (Connecting 5) shows
+    a TSDM explanation as the heading detail while keeping the original provider message under
+    **Additional information:** "The server closed the connection when the Strict (TDS 8.0)
+    encrypted session started. The server may not support Strict encryption: SQL Server 2022 on
+    Linux and versions before SQL Server 2022 don't, and the server must have a certificate
+    configured for TDS 8.0. Choose Mandatory encryption, or ask the server administrator to enable
+    Strict connections." † Certificate validation failures, timeouts and unreachable servers keep
+    their existing messages. TSDM never falls back to Mandatory automatically; after OK the dialog
+    keeps Encryption at Strict.
 
 ### Duplicate connections
 Connecting Object Explorer to a server + login pair that is already connected selects the

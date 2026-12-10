@@ -1788,6 +1788,104 @@ public class ConnectDialogTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task C16_StrictRefusalShowsExplanationAndKeepsStrictAfterOk()
+    {
+        const string providerMessage = "The client was unable to establish a connection because of an error during connection initialization process before login. (provider: SSL Provider, error: 31 - Encryption(ssl/tls) handshake failed)";
+        var expectedExplanation = Localizer.CoreText("ConnectionStrictRefused");
+        var dialog = CreateDialog((_, _, _, _) => Task.FromException<bool>(
+            new StrictEncryptionRefusedException(expectedExplanation, new InvalidOperationException(providerMessage))));
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "sql2022.example,1433", "sa", "secret");
+            var encryption = Find<ComboBox>(dialog, "Encryption");
+            encryption.SelectedIndex = 2;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.Equal(ConnectionEncryption.Strict, Assert.IsType<ComboBoxItem>(encryption.SelectedItem).Tag);
+
+            Click(Find<Button>(dialog, "Connect"));
+
+            var error = await WaitForWindow<ErrorDialog>(dialog);
+            var textBlocks = error.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text).ToList();
+            var headingIndex = textBlocks.IndexOf("Cannot connect to sql2022.example,1433.");
+            var detailIndex = textBlocks.IndexOf(expectedExplanation);
+            var additionalIndex = textBlocks.IndexOf("Additional information:");
+            var providerIndex = textBlocks.FindIndex(text => text?.Contains(providerMessage, StringComparison.Ordinal) == true);
+
+            Assert.True(headingIndex >= 0, "Expected standard connection failure heading.");
+            Assert.True(detailIndex > headingIndex, "Expected TSDM Strict explanation below heading.");
+            Assert.True(additionalIndex > detailIndex, "Expected TSDM Strict explanation above Additional information.");
+            Assert.True(providerIndex > additionalIndex, "Expected provider message under Additional information.");
+
+            Click(Find<Button>(error, "ErrorOk"));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            Assert.True(dialog.IsVisible);
+            Assert.True(Find<Button>(dialog, "Connect").IsEnabled);
+            Assert.Equal(ConnectionEncryption.Strict, Assert.IsType<ComboBoxItem>(encryption.SelectedItem).Tag);
+            var trust = Find<CheckBox>(dialog, "TrustServerCertificate");
+            Assert.False(trust.IsChecked);
+            Assert.False(trust.IsEnabled);
+
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C16_CaptureScreenshotsWhenRequested()
+    {
+        var outputDir = Environment.GetEnvironmentVariable("TSDM_SCREENSHOT_DIR");
+        if (string.IsNullOrWhiteSpace(outputDir))
+            return;
+
+        Directory.CreateDirectory(outputDir);
+        var app = (DesktopApp)Application.Current!;
+        var originalTheme = app.RequestedThemeVariant;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            const string providerMessage = "The client was unable to establish a connection because of an error during connection initialization process before login. Possible causes include the following: the client tried to connect to an unsupported version of SQL Server; the server was too busy to accept new connections; or there was a resource limitation (insufficient memory or maximum allowed connections) on the server. (provider: SSL Provider, error: 31 - Encryption(ssl/tls) handshake failed)";
+            var explanation = Localizer.CoreText("ConnectionStrictRefused");
+            foreach (var (variant, suffix) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+            {
+                app.RequestedThemeVariant = variant;
+                var dialog = CreateDialog((_, _, _, _) => Task.FromException<bool>(
+                    new StrictEncryptionRefusedException(explanation, new InvalidOperationException(providerMessage))));
+                var dismissed = dialog.ShowDialog(owner);
+                await FillSqlLogin(dialog, "127.0.0.1,15432", "sa", "secret");
+                Find<ComboBox>(dialog, "Encryption").SelectedIndex = 2;
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                Click(Find<Button>(dialog, "Connect"));
+
+                var error = await WaitForWindow<ErrorDialog>(dialog);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                var size = new PixelSize((int)Math.Ceiling(error.Bounds.Width), (int)Math.Ceiling(error.Bounds.Height));
+                using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+                bitmap.Render(error);
+                bitmap.Save(Path.Combine(outputDir, $"C-16-{suffix}.png"), new PngBitmapEncoderOptions());
+
+                Click(Find<Button>(error, "ErrorOk"));
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                dialog.Close();
+                await dismissed;
+            }
+        }
+        finally
+        {
+            owner.Close();
+            app.RequestedThemeVariant = originalTheme;
+        }
+    }
+
     private sealed class WindowsLogonCache(KerberosTicketStatus status) : IKerberosTicketCache
     {
         public bool UsesWindowsLogon => true;
