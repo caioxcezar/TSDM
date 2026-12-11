@@ -20,6 +20,44 @@ namespace Tsdm.UiTests;
 public class ModernConnectDialogTests
 {
     [AvaloniaFact]
+    public async Task P2017_FirstOpenShowsSavedFavoritesAndRecentConnections()
+    {
+        using var temp = new TemporaryState();
+        var savedHistory = temp.OpenHistory();
+        savedHistory.Pin(new ConnectionProfile("favorite.example", "sa") { Database = "Sales" });
+        savedHistory.Record(new ConnectionProfile("recent.example", "analyst") { Database = "Reporting" });
+
+        var attempts = 0;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dialog = new ModernConnectDialog(((DesktopApp)Application.Current!).Language,
+                (_, _, _, _) =>
+                {
+                    attempts++;
+                    return Task.FromResult(false);
+                }, history: temp.OpenHistory(), settings: temp.OpenSettings());
+            var dismissed = dialog.ShowDialog(owner);
+            await FlushAsync();
+
+            Assert.Equal(["favorite.example, Sales (sa)"], RowTexts(Find<StackPanel>(dialog, "FavoritesList")));
+            Assert.Equal(["recent.example, Reporting (analyst)"], RowTexts(Find<StackPanel>(dialog, "RecentList")));
+            Assert.Equal("recent.example", Find<TextBox>(dialog, "ServerName").Text);
+            Assert.Equal("analyst", Find<TextBox>(dialog, "UserName").Text);
+            Assert.Equal("Reporting", Find<TextBox>(dialog, "DatabaseName").Text);
+            Assert.Equal(0, attempts);
+
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task P2017_02_SuccessfulConnectionAppearsInRecentAndPinningMovesToFavorites()
     {
         using var temp = new TemporaryState();
@@ -910,7 +948,7 @@ public class ModernConnectDialogTests
                 {
                     app.RequestedThemeVariant = variant;
                     var dialog = new ModernConnectDialog(app.Language, (_, _, _, _) => Task.FromResult(false),
-                        history: history, settings: settings);
+                        history: temp.OpenHistory(), settings: settings);
                     var dismissed = dialog.ShowDialog(owner);
                     await FlushAsync();
                     dialog.UpdateLayout();
@@ -956,12 +994,7 @@ public class ModernConnectDialogTests
     {
         private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory();
 
-        public ConnectionHistory OpenHistory()
-        {
-            var history = new ConnectionHistory(new AppPaths(_dir.FullName, "", "", ""), _ => { });
-            history.Reload();
-            return history;
-        }
+        public ConnectionHistory OpenHistory() => new(new AppPaths(_dir.FullName, "", "", ""), _ => { });
 
         public SettingsStore OpenSettings()
         {
