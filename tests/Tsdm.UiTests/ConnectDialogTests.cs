@@ -1052,7 +1052,7 @@ public class ConnectDialogTests
         using var config = new TemporaryHistory();
         var history = config.Open();
         history.Record(new ConnectionProfile("keep", "user"));
-        history.Record(new ConnectionProfile("remove", "user"));
+        history.Record(new ConnectionProfile("keep", "user") { Database = "TempDb" });
 
         var owner = new Window();
         owner.Show();
@@ -1062,7 +1062,8 @@ public class ConnectDialogTests
                 (_, _, _, _) => Task.FromResult(false), history: config.Open());
             var dismissed = dialog.ShowDialog(owner);
             var recent = await OpenRecentServers(dialog);
-            Assert.Equal("remove", Assert.IsType<ListBoxItem>(recent.SelectedItem).Content);
+            Assert.Equal(["keep, TempDb (user)", "keep, <default> (user)"], ServerNames(recent));
+            Assert.Equal("keep, TempDb (user)", Assert.IsType<ListBoxItem>(recent.SelectedItem).Content);
             dialog.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
             Assert.Equal(new[] { "keep" }, ServerNames(recent));
             dialog.Close();
@@ -1070,7 +1071,9 @@ public class ConnectDialogTests
 
             var reopened = config.Open();
             reopened.Reload();
-            Assert.Equal("keep", Assert.Single(reopened.Entries).Server);
+            var remaining = Assert.Single(reopened.Entries);
+            Assert.Equal("keep", remaining.Server);
+            Assert.Empty(remaining.Database);
         }
         finally
         {

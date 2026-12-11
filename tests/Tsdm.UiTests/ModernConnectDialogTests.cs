@@ -391,7 +391,9 @@ public class ModernConnectDialogTests
     {
         using var temp = new TemporaryState();
         var history = temp.OpenHistory();
-        history.Record(new ConnectionProfile("remove-me.example", "sa") { Database = "TempDb" });
+        var favorite = new ConnectionProfile("shared.example", "analyst") { Database = "Sales" };
+        history.Pin(favorite);
+        history.Record(new ConnectionProfile("shared.example", "developer") { Database = "TempDb" });
         var owner = new Window();
         owner.Show();
         try
@@ -400,6 +402,15 @@ public class ModernConnectDialogTests
                 (_, _, _, _) => Task.FromResult(false), history: history, settings: temp.OpenSettings());
             var dismissed = dialog.ShowDialog(owner);
             await FlushAsync();
+
+            var favorites = Find<StackPanel>(dialog, "FavoritesList");
+            var recent = Find<StackPanel>(dialog, "RecentList");
+            Assert.Equal(["shared.example, Sales (analyst)"], RowTexts(favorites));
+            Assert.Equal(["shared.example, TempDb (developer)"], RowTexts(recent));
+            Assert.False(Assert.Single(favorites.GetVisualDescendants().OfType<Border>(),
+                border => border.Name == "SelectionAccentBar").IsVisible);
+            Assert.True(Assert.Single(recent.GetVisualDescendants().OfType<Border>(),
+                border => border.Name == "SelectionAccentBar").IsVisible);
 
             dialog.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
             await FlushAsync();
@@ -411,8 +422,9 @@ public class ModernConnectDialogTests
             dialog.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
             await FlushAsync();
 
-            Assert.Empty(history.Entries);
-            Assert.Empty(RowTexts(Find<StackPanel>(dialog, "RecentList")));
+            Assert.Equal([favorite], history.Entries);
+            Assert.Equal(["shared.example, Sales (analyst)"], RowTexts(favorites));
+            Assert.Empty(RowTexts(recent));
 
             dialog.Close();
             await dismissed;

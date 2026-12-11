@@ -12,30 +12,19 @@ public sealed class ConnectionHistory(AppPaths paths, Action<string> report)
     private static readonly Setting<ConnectionProfile[]> FavoriteServers = new("favorites", []);
     private readonly SettingsStore _store = new(paths, report, "connections.json");
 
-    public IReadOnlyList<ConnectionProfile> Entries
-    {
-        get
-        {
-            var servers = (_store.Get(Servers) ?? []).Where(IsValid).ToList();
-            foreach (var favorite in Favorites)
-            {
-                if (!servers.Any(entry => Matches(entry, favorite.Server)))
-                    servers.Add(favorite);
-            }
-            return servers.Take(MaximumEntries).ToArray();
-        }
-    }
+    public IReadOnlyList<ConnectionProfile> Entries =>
+        DistinctProfiles((_store.Get(Servers) ?? []).Concat(Favorites)).Take(MaximumEntries).ToArray();
 
     public IReadOnlyList<ConnectionProfile> Favorites =>
-        (_store.Get(FavoriteServers) ?? []).Where(IsValid).Take(MaximumEntries).ToArray();
+        DistinctProfiles(_store.Get(FavoriteServers) ?? []).Take(MaximumEntries).ToArray();
 
     public IReadOnlyList<ConnectionProfile> RecentConnections
     {
         get
         {
-            var favorites = Favorites;
-            return (_store.Get(Servers) ?? [])
-                .Where(entry => IsValid(entry) && !favorites.Any(fav => Matches(fav, entry.Server)))
+            var favorites = Favorites.Select(ProfileKey).ToHashSet();
+            return DistinctProfiles(_store.Get(Servers) ?? [])
+                .Where(entry => !favorites.Contains(ProfileKey(entry)))
                 .Take(MaximumEntries)
                 .ToArray();
         }
@@ -49,70 +38,41 @@ public sealed class ConnectionHistory(AppPaths paths, Action<string> report)
 
     public void Reload() => Persist(_store.Reload);
 
-    public bool Contains(string server) => Entries.Any(entry => Matches(entry, server));
+    public bool Contains(string server) => Entries.Any(entry => MatchesServer(entry, server)) ||
+        Favorites.Any(entry => MatchesServer(entry, server));
 
-    public bool IsFavorite(string server) => Favorites.Any(entry => Matches(entry, server));
+    public bool IsFavorite(ConnectionProfile profile) => Favorites.Any(entry => SameConnection(entry, profile));
 
     public void Record(ConnectionProfile profile) =>
-        Persist(() =>
-        {
-            _store.Update(Servers, entries => new[] { profile }
-                .Concat(Without(entries, profile.Server)).Take(MaximumEntries).ToArray());
-            if (IsFavorite(profile.Server))
-            {
-                _store.Update(FavoriteServers, favorites => new[] { profile }
-                    .Concat(Without(favorites, profile.Server)).Take(MaximumEntries).ToArray());
-            }
-        });
+        UpdateHistory((entries, favorites) => (Prepend(entries, profile),
+            favorites.Any(entry => SameConnection(entry, profile)) ? Prepend(favorites, profile) : favorites));
 
     public void Pin(ConnectionProfile profile) =>
-        Persist(() =>
+        UpdateHistory((entries, favorites) => (Prepend(entries, profile), Prepend(favorites, profile)));
+
+    public void Unpin(ConnectionProfile profile) =>
+        UpdateHistory((entries, favorites) =>
         {
-            _store.Update(FavoriteServers, favorites => new[] { profile }
-                .Concat(Without(favorites, profile.Server)).Take(MaximumEntries).ToArray());
-            _store.Update(Servers, entries => new[] { profile }
-                .Concat(Without(entries, profile.Server)).Take(MaximumEntries).ToArray());
+            var existing = favorites.FirstOrDefault(entry => SameConnection(entry, profile));
+            return existing is null ? (entries, favorites) :
+                (Prepend(entries, existing), Without(favorites, profile));
         });
 
-    public void Unpin(string server) =>
-        Persist(() =>
-        {
-            var existing = Favorites.FirstOrDefault(entry => Matches(entry, server));
-            _store.Update(FavoriteServers, favorites => Without(favorites, server).ToArray());
-            if (existing != null)
-            {
-                _store.Update(Servers, entries => new[] { existing }
-                    .Concat(Without(entries, server)).Take(MaximumEntries).ToArray());
-            }
-        });
-
-    public void Remove(string server) =>
-        Persist(() =>
-        {
-            _store.Update(Servers, entries => Without(entries, server).ToArray());
-            _store.Update(FavoriteServers, favorites => Without(favorites, server).ToArray());
-        });
+    public void Remove(ConnectionProfile profile) =>
+        UpdateHistory((entries, favorites) => (Without(entries, profile), Without(favorites, profile)));
 
     public void ClearFavorites() =>
-        Persist(() =>
+        UpdateHistory((entries, favorites) =>
         {
-            var favoriteNames = Favorites.Select(entry => entry.Server).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            _store.Update(FavoriteServers, _ => []);
-            if (favoriteNames.Count > 0)
-            {
-                _store.Update(Servers, entries => (entries ?? [])
-                    .Where(entry => IsValid(entry) && !favoriteNames.Contains(entry.Server))
-                    .ToArray());
-            }
+            var favoriteKeys = favorites.Select(ProfileKey).ToHashSet();
+            return (entries.Where(entry => !favoriteKeys.Contains(ProfileKey(entry))).ToArray(), []);
         });
 
     public void ClearRecent() =>
-        Persist(() =>
+        UpdateHistory((entries, favorites) =>
         {
-            var favoriteNames = Favorites.Select(entry => entry.Server).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            _store.Update(Servers, entries => (entries ?? [])
-                .Where(entry => IsValid(entry) && favoriteNames.Contains(entry.Server))
-                .ToArray());
+            var favoriteKeys = favorites.Select(ProfileKey).ToHashSet();
+            return (entries.Where(entry => favoriteKeys.Contains(ProfileKey(entry))).ToArray(), favorites);
         });
 
     /// <summary>Exports favorites and recent connections as formatted JSON without passwords (P2-017 §7.5).</summary>
@@ -165,28 +125,31 @@ public sealed class ConnectionHistory(AppPaths paths, Action<string> report)
             throw new JsonException("Connection history JSON must be an object or array.");
         }
 
-        var mergedFavorites = DeduplicateByServer(importedFavorites.Concat(Favorites)).Take(MaximumEntries).ToArray();
-        var mergedServers = DeduplicateByServer(importedFavorites.Concat(importedRecent).Concat(Entries))
-            .Take(MaximumEntries).ToArray();
-
-        Persist(() =>
-        {
-            _store.Update(FavoriteServers, _ => mergedFavorites);
-            _store.Update(Servers, _ => mergedServers);
-        });
-
-        return DeduplicateByServer(importedFavorites.Concat(importedRecent)).Count();
+        var imported = DistinctProfiles(importedFavorites.Concat(importedRecent)).ToArray();
+        UpdateHistory((entries, favorites) =>
+            (DistinctProfiles(imported.Concat(entries).Concat(favorites)).Take(MaximumEntries).ToArray(),
+                DistinctProfiles(importedFavorites.Concat(favorites)).Take(MaximumEntries).ToArray()));
+        return imported.Length;
     }
 
-    private static IEnumerable<ConnectionProfile> DeduplicateByServer(IEnumerable<ConnectionProfile> profiles)
-    {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var profile in profiles)
-        {
-            if (IsValid(profile) && seen.Add(profile.Server))
-                yield return profile;
-        }
-    }
+    public static bool SameConnection(ConnectionProfile? first, ConnectionProfile second) =>
+        first is not null && ProfileKey(first) == ProfileKey(second);
+
+    private static (string Server, string Database, string Login, ConnectionAuthentication Authentication)
+        ProfileKey(ConnectionProfile profile) =>
+        (profile.Server.Trim().ToUpperInvariant(), ConnectionProfile.NormalizeDatabase(profile.Database),
+            profile.Login?.Trim() ?? "", profile.Authentication);
+
+    private static IEnumerable<ConnectionProfile> DistinctProfiles(IEnumerable<ConnectionProfile> profiles) =>
+        profiles.Where(IsValid).DistinctBy(ProfileKey);
+
+    private static ConnectionProfile[] Prepend(ConnectionProfile[] entries, ConnectionProfile profile) =>
+        DistinctProfiles(new[] { profile }.Concat(entries)).Take(MaximumEntries).ToArray();
+
+    private void UpdateHistory(
+        Func<ConnectionProfile[], ConnectionProfile[], (ConnectionProfile[], ConnectionProfile[])> update) =>
+        Persist(() => _store.Update(Servers, FavoriteServers, (entries, favorites) =>
+            update(DistinctProfiles(entries ?? []).ToArray(), DistinctProfiles(favorites ?? []).ToArray())));
 
     private static ConnectionProfile StripSecrets(ConnectionProfile profile)
     {
@@ -215,16 +178,16 @@ public sealed class ConnectionHistory(AppPaths paths, Action<string> report)
         }
     }
 
-    private static IEnumerable<ConnectionProfile> Without(ConnectionProfile[]? entries, string server) =>
-        (entries ?? []).Where(entry => IsValid(entry) && !Matches(entry, server));
+    private static ConnectionProfile[] Without(ConnectionProfile[] entries, ConnectionProfile profile) =>
+        entries.Where(entry => !SameConnection(entry, profile)).ToArray();
 
     private static bool IsValid(ConnectionProfile? entry) =>
         entry != null && !string.IsNullOrWhiteSpace(entry.Server) &&
         Enum.IsDefined(entry.Authentication) && Enum.IsDefined(entry.Encryption) &&
         Enum.IsDefined(entry.NetworkProtocol);
 
-    private static bool Matches(ConnectionProfile entry, string server) =>
-        string.Equals(entry.Server, server, StringComparison.OrdinalIgnoreCase);
+    private static bool MatchesServer(ConnectionProfile entry, string server) =>
+        string.Equals(entry.Server.Trim(), server.Trim(), StringComparison.OrdinalIgnoreCase);
 
     private void Persist(Action operation)
     {

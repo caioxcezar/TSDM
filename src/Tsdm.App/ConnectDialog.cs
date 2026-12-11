@@ -891,7 +891,7 @@ internal sealed class ConnectDialog : Window
                 case Key.Delete when (recentServers.Items.OfType<ListBoxItem>().FirstOrDefault(item => item.IsPointerOver)
                     ?? recentServers.SelectedItem) is ListBoxItem { Tag: ConnectionProfile entry }:
                     var index = recentServers.SelectedIndex;
-                    history!.Remove(entry.Server);
+                    history!.Remove(entry);
                     RefreshHistory(index);
                     if (recentServers.Items.Count == 0)
                         CloseServerHistory();
@@ -928,9 +928,16 @@ internal sealed class ConnectDialog : Window
         void RefreshHistory(int index)
         {
             recentServers.Items.Clear();
-            foreach (var profile in history?.Entries ?? [])
+            var profiles = history?.Entries ?? [];
+            var sharedServers = profiles.GroupBy(profile => profile.Server.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Skip(1).Any()).Select(group => group.Key)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var profile in profiles)
             {
-                var item = new ListBoxItem { Content = profile.Server, Tag = profile };
+                var label = sharedServers.Contains(profile.Server.Trim())
+                    ? ModernConnectionListModel.FormatEntryText(profile, language["ConnectionDefaultValue"])
+                    : profile.Server;
+                var item = new ListBoxItem { Content = label, Tag = profile };
                 item.Tapped += (_, _) =>
                 {
                     Recall(profile);
