@@ -626,6 +626,7 @@ internal sealed class ModernConnectDialog : Window
         SetFormTab(showConnectionString: false);
         UpdateGroupExpansion();
         RefreshBrowseTree();
+        _history?.Reload();
         RefreshHistoryLists();
 
         var autoSelect = settings?.Get(SettingsStore.AutoSelectMostRecentConnection)
