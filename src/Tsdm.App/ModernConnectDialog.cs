@@ -108,7 +108,7 @@ internal sealed class ModernConnectDialog : Window
     private bool _recentExpanded = true;
     private bool _isConnecting;
     private bool _activatingHistoryItem;
-    private string? _selectedHistoryServer;
+    private ConnectionProfile? _selectedHistoryProfile;
     private ConnectionProfile? _activeProfileBase;
     private ModernConnectionAdvancedProperties _advancedProperties = new();
     private string? _selectedCustomColor;
@@ -634,7 +634,7 @@ internal sealed class ModernConnectDialog : Window
         var seed = initialProfile ?? (autoSelect ? history?.Entries.FirstOrDefault() : null);
         if (seed != null)
         {
-            _selectedHistoryServer = seed.Server;
+            _selectedHistoryProfile = seed;
             ApplyProfileToForm(seed);
             RefreshHistoryLists();
         }
@@ -802,7 +802,7 @@ internal sealed class ModernConnectDialog : Window
 
     private Border BuildHistoryRow(ModernConnectionListItem item)
     {
-        var selected = string.Equals(_selectedHistoryServer, item.Profile.Server, StringComparison.OrdinalIgnoreCase);
+        var selected = ConnectionHistory.SameConnection(_selectedHistoryProfile, item.Profile);
 
         var accentBar = new Border
         {
@@ -885,7 +885,7 @@ internal sealed class ModernConnectDialog : Window
 
     private void SelectHistoryItem(ModernConnectionListItem item)
     {
-        _selectedHistoryServer = item.Profile.Server;
+        _selectedHistoryProfile = item.Profile;
         ApplyProfileToForm(item.Profile);
         RefreshHistoryLists();
     }
@@ -900,7 +900,7 @@ internal sealed class ModernConnectDialog : Window
             SelectHistoryItem(item);
             await WaitForPendingKeyringLookupAsync();
             if (!IsVisible || _isConnecting ||
-                !string.Equals(_selectedHistoryServer, item.Profile.Server, StringComparison.OrdinalIgnoreCase))
+                !ConnectionHistory.SameConnection(_selectedHistoryProfile, item.Profile))
                 return;
             await StartConnectAsync();
         }
@@ -933,19 +933,19 @@ internal sealed class ModernConnectDialog : Window
         if (_history == null)
             return;
         if (item.IsFavorite)
-            _history.Unpin(item.Profile.Server);
+            _history.Unpin(item.Profile);
         else
             _history.Pin(item.Profile);
         RefreshHistoryLists();
     }
 
-    private void RemoveHistoryServer(string server)
+    private void RemoveHistoryProfile(ConnectionProfile profile)
     {
         if (_history == null)
             return;
-        _history.Remove(server);
-        if (string.Equals(_selectedHistoryServer, server, StringComparison.OrdinalIgnoreCase))
-            _selectedHistoryServer = null;
+        _history.Remove(profile);
+        if (ConnectionHistory.SameConnection(_selectedHistoryProfile, profile))
+            _selectedHistoryProfile = null;
         RefreshHistoryLists();
     }
 
@@ -984,7 +984,7 @@ internal sealed class ModernConnectDialog : Window
 
             var remove = new MenuItem { Name = "RemoveFromHistoryMenuItem" };
             remove.Bind(MenuItem.HeaderProperty, LocExtension.Bind(_language, "ModernConnectRemoveFromHistory"));
-            remove.Click += (_, _) => RemoveHistoryServer(rowItem.Profile.Server);
+            remove.Click += (_, _) => RemoveHistoryProfile(rowItem.Profile);
             yield return remove;
 
             yield return new Separator();
@@ -1424,7 +1424,7 @@ internal sealed class ModernConnectDialog : Window
         _updatingForm = true;
         try
         {
-            _selectedHistoryServer = null;
+            _selectedHistoryProfile = null;
             _activeProfileBase = null;
             _advancedProperties = new ModernConnectionAdvancedProperties();
             _identityServer = "";
@@ -1803,10 +1803,10 @@ internal sealed class ModernConnectDialog : Window
         }
 
         if (e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None && !_isConnecting && !_showingBrowse &&
-            !string.IsNullOrWhiteSpace(_selectedHistoryServer) &&
+            _selectedHistoryProfile is { } selected &&
             e.Source is not TextBox && FocusManager?.GetFocusedElement() is not TextBox)
         {
-            RemoveHistoryServer(_selectedHistoryServer);
+            RemoveHistoryProfile(selected);
             e.Handled = true;
         }
     }

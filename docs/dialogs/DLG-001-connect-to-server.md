@@ -162,8 +162,8 @@ the Login tab in version 20 and are not duplicated here.)
 2. Fields are pre-filled from the most recent successful connection (server, auth, login;
    password only if remembered). Version 22.4 added an option to auto-select the most recent
    connection; TSDM always does.
-3. Selecting an MRU server restores the auth, login, encryption, trust and connection properties
-   last used with it.
+3. Selecting an MRU entry restores its auth, login, encryption, trust and connection properties.
+   When entries share a server, the drop-down includes their database and user.
 4. Focus starts in Server name with its text selected; if a server is pre-filled and the auth
    needs a password that is empty, focus starts in Password.
 

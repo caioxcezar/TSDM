@@ -740,6 +740,14 @@ public sealed class SettingsStore
     internal void Update<T>(Setting<T> setting, Func<T, T> update) =>
         UpdateOverrides(overrides => WriteOverride(overrides, setting, update(Get(overrides, setting))), setting.Key);
 
+    internal void Update<T>(Setting<T> first, Setting<T> second, Func<T, T, (T First, T Second)> update) =>
+        UpdateOverrides(overrides =>
+        {
+            var (firstValue, secondValue) = update(Get(overrides, first), Get(overrides, second));
+            WriteOverride(overrides, first, firstValue);
+            WriteOverride(overrides, second, secondValue);
+        }, changedKey: null);
+
     internal void SetBooleans(IReadOnlyList<Setting<bool>> settings, bool? value) =>
         UpdateOverrides(overrides =>
         {

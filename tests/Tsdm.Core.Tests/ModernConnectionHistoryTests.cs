@@ -55,24 +55,24 @@ public class ModernConnectionHistoryTests
             history.Pin(first);
             Assert.Equal(["srv-alpha"], history.Favorites.Select(e => e.Server));
             Assert.Equal(["srv-beta"], history.RecentConnections.Select(e => e.Server));
-            Assert.True(history.IsFavorite("srv-alpha"));
+            Assert.True(history.IsFavorite(first));
             Assert.True(history.Contains("srv-alpha"));
 
-            // Reconnecting a pinned server updates its favorite profile without duplicating it in Recent.
-            var updatedFirst = first with { Database = "OrdersV2" };
+            // Reconnecting the same profile updates its favorite settings.
+            var updatedFirst = first with { CustomName = "Order management" };
             history.Record(updatedFirst);
-            Assert.Equal("OrdersV2", Assert.Single(history.Favorites).Database);
+            Assert.Equal(updatedFirst, Assert.Single(history.Favorites));
             Assert.Equal(["srv-beta"], history.RecentConnections.Select(e => e.Server));
 
             // Reload from disk preserves both groups.
             var reloaded = new ConnectionHistory(paths, _ => { });
             reloaded.Reload();
             Assert.Equal(["srv-alpha"], reloaded.Favorites.Select(e => e.Server));
-            Assert.Equal("OrdersV2", Assert.Single(reloaded.Favorites).Database);
+            Assert.Equal(updatedFirst, Assert.Single(reloaded.Favorites));
             Assert.Equal(["srv-beta"], reloaded.RecentConnections.Select(e => e.Server));
 
             // Unpinning moves the entry back to Recent Connections.
-            reloaded.Unpin("srv-alpha");
+            reloaded.Unpin(first);
             Assert.Empty(reloaded.Favorites);
             Assert.Equal(["srv-alpha", "srv-beta"], reloaded.RecentConnections.Select(e => e.Server));
 
@@ -85,6 +85,53 @@ public class ModernConnectionHistoryTests
             reloaded.ClearFavorites();
             Assert.Empty(reloaded.Favorites);
             Assert.Empty(reloaded.Entries);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("other.example", "Orders", "analyst", ConnectionAuthentication.SqlLogin)]
+    [InlineData("server.example", "Reporting", "analyst", ConnectionAuthentication.SqlLogin)]
+    [InlineData("server.example", "Orders", "developer", ConnectionAuthentication.SqlLogin)]
+    [InlineData("server.example", "Orders", "analyst", ConnectionAuthentication.EntraPassword)]
+    public void P2017_DifferentConnectionsKeepIndependentHistoryAndFavorites(
+        string server, string database, string login, ConnectionAuthentication authentication)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var paths = new AppPaths(dir.FullName, "", "", "");
+            var history = new ConnectionHistory(paths, _ => { });
+            var favorite = new ConnectionProfile("server.example", "analyst") { Database = "Orders" };
+            var other = new ConnectionProfile(server, login) { Database = database, Authentication = authentication };
+            history.Pin(favorite);
+
+            history.Record(other);
+            Assert.Equal([favorite], history.Favorites);
+            Assert.Equal([other], history.RecentConnections);
+            Assert.Equal([other, favorite], history.Entries);
+
+            history.Pin(other);
+            var reloaded = new ConnectionHistory(paths, _ => { });
+            reloaded.Reload();
+            Assert.Equal([other, favorite], reloaded.Favorites);
+            Assert.Empty(reloaded.RecentConnections);
+
+            reloaded.Unpin(other);
+            Assert.Equal([favorite], reloaded.Favorites);
+            Assert.Equal([other], reloaded.RecentConnections);
+            reloaded.Remove(other);
+            Assert.Equal([favorite], reloaded.Entries);
+
+            reloaded.Record(other);
+            reloaded.ClearRecent();
+            Assert.Equal([favorite], reloaded.Entries);
+            reloaded.Record(other);
+            reloaded.ClearFavorites();
+            Assert.Equal([other], reloaded.Entries);
         }
         finally
         {
@@ -220,7 +267,7 @@ public class ModernConnectionHistoryTests
                 Database = "ToyStore",
                 AdditionalParameters = "ApplicationIntent=ReadOnly;Password=ShouldBeStripped"
             };
-            var recent = new ConnectionProfile("staging.example,1433", "dev")
+            var recent = new ConnectionProfile("prod.example,1433", "dev")
             {
                 Database = "Orders",
                 AdditionalParameters = "PWD=AlsoStripped;MultiSubnetFailover=True"
@@ -233,7 +280,6 @@ public class ModernConnectionHistoryTests
             Assert.DoesNotContain("ShouldBeStripped", exported, StringComparison.Ordinal);
             Assert.DoesNotContain("AlsoStripped", exported, StringComparison.Ordinal);
             Assert.Contains("prod.example,1433", exported, StringComparison.Ordinal);
-            Assert.Contains("staging.example,1433", exported, StringComparison.Ordinal);
 
             var target = new ConnectionHistory(new AppPaths(targetDir.FullName, "", "", ""), _ => { });
             target.Record(new ConnectionProfile("existing.example", "sa"));
@@ -243,7 +289,8 @@ public class ModernConnectionHistoryTests
             Assert.Equal(["prod.example,1433"], target.Favorites.Select(e => e.Server));
             Assert.Equal("ToyStore", target.Favorites[0].CustomName);
             Assert.Equal(ModernConnectionColorCatalog.RedHex, target.Favorites[0].CustomColor);
-            Assert.Equal(["staging.example,1433", "existing.example"], target.RecentConnections.Select(e => e.Server));
+            Assert.Equal(["Orders", ""], target.RecentConnections.Select(e => e.Database));
+            Assert.Equal("dev", target.RecentConnections[0].Login);
 
             Assert.ThrowsAny<System.Text.Json.JsonException>(() => target.ImportJson("{ \"unrelated\": 1 }"));
             Assert.ThrowsAny<System.Text.Json.JsonException>(() => target.ImportJson("not json"));
