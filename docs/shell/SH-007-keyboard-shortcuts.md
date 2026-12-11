@@ -109,6 +109,7 @@ None.
 | Toggle focus between editor and results | F6 |
 | IntelliSense enabled toggle | Ctrl+B, Ctrl+I |
 | Specify values for template parameters | Ctrl+Shift+M |
+| Focus Available Databases | Ctrl+U |
 | Open server in Object Explorer | Alt+F8 |
 | Query shortcut `sp_help` | Alt+F1 |
 | Query shortcuts 1–10 | Ctrl+1 … Ctrl+9, Ctrl+0 |

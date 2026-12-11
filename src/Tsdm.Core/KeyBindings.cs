@@ -706,6 +706,7 @@ public static class DefaultKeyBindings
         Bind("RefreshCache", "Ctrl+Shift+R", KeyBindingScopes.QueryEditor);
         Bind("TemplateParameters", "Ctrl+Shift+M", KeyBindingScopes.QueryEditor);
         Bind("OpenServerInExplorer", "Alt+F8", KeyBindingScopes.QueryEditor);
+        Bind("FocusAvailableDatabases", "Ctrl+U", KeyBindingScopes.QueryEditor);
         Bind("QueryShortcutSpHelp", "Alt+F1", KeyBindingScopes.QueryEditor);
         Bind("QueryShortcut1", "Ctrl+1", KeyBindingScopes.QueryEditor);
         Bind("QueryShortcut2", "Ctrl+2", KeyBindingScopes.QueryEditor);

@@ -4,8 +4,10 @@ using Avalonia.Automation;
 using Avalonia.Styling;
 using Avalonia.Media.Imaging;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Threading;
@@ -343,48 +345,173 @@ public class AvailableDatabasesSelectorTests
     }
 
     [AvaloniaFact]
-    public async Task QE005_TypeAheadEnterAppliesAndEscapeRevertsWithoutChangingSession()
+    public void QE005_InlineCompletionHighlightsSuffixAndBackspaceEditsPrefix()
     {
-        var session = new FakeDatabaseSession(["master", "msdb", "tempdb"])
-        {
-            Server = "srv01",
-            Login = "sa",
-            Database = "master",
-            Spid = 75
-        };
+        var session = new FakeDatabaseSession(["master", "dbdirector", "dbdiagram"]);
         var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
         window.Show();
         try
         {
-            var dock = FindDock(window);
-            var tab = OpenQuery(window, dock);
-            var queryDoc = State(tab);
+            var editor = Assert.IsType<QueryDocumentView>(OpenQuery(window, FindDock(window)).Content).Editor;
             var selector = FindSelector(window);
+            var input = FindInput(selector);
+            editor.TextArea.Focus();
+            Click(window, input, new Point(16, input.Bounds.Height / 2));
+            Assert.True(input.IsFocused);
+            Assert.False(selector.IsDropDownOpen);
+            Assert.Equal("master", input.SelectedText);
+            Assert.Equal(1, session.ListCallCount);
 
-            queryDoc.SetAvailableDatabases(["master", "msdb", "tempdb"]);
+            window.KeyTextInput("DBDI");
             Update(window);
-
-            // Typing "te" highlights tempdb; Escape reverts without changing the session.
-            selector.Focus();
-            selector.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = "te" });
-            Assert.Equal("tempdb", selector.SelectedItem);
-            Assert.Equal("master", session.Database);
-
-            selector.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+            Assert.Equal("DBDIagram", input.Text);
+            Assert.Equal("agram", input.SelectedText);
+            window.KeyTextInput("r");
             Update(window);
-            Assert.Equal("master", selector.SelectedItem);
-            Assert.Equal("master", session.Database);
+            Assert.Equal("DBDIrector", input.Text);
+            Assert.Equal("ector", input.SelectedText);
 
-            // Typing "ms" then Enter switches the session to msdb.
-            selector.Focus();
-            selector.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = "ms" });
-            Assert.Equal("msdb", selector.SelectedItem);
-
-            selector.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
-            await WaitUntilAsync(() => session.Database == "msdb");
+            window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
             Update(window);
-            Assert.Equal("msdb", selector.SelectedItem);
-            Assert.Equal("SQLQuery1.sql - srv01.msdb (sa (75))", tab.Title);
+            Assert.Equal("DBDIagram", input.Text);
+            Assert.Equal("agram", input.SelectedText);
+            window.KeyTextInput("z");
+            Update(window);
+            Assert.Equal("DBDIz", input.Text);
+            Assert.Empty(input.SelectedText);
+            Assert.Empty(session.ChangeRequests);
+
+            window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+            Update(window);
+            Assert.Equal("agram", input.SelectedText);
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Update(window);
+            Assert.Equal(["dbdiagram"], session.ChangeRequests);
+            Assert.Equal("dbdiagram", input.Text);
+            Assert.True(editor.TextArea.IsFocused);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void QE005_EscapeUnmatchedEnterAndFocusLossRestoreSessionDatabase()
+    {
+        var session = new FakeDatabaseSession(["master", "msdb"]);
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var editor = Assert.IsType<QueryDocumentView>(OpenQuery(window, FindDock(window)).Content).Editor;
+            var selector = FindSelector(window);
+            var input = FindInput(selector);
+            selector.FocusInput();
+            window.KeyTextInput("msdb");
+            Update(window);
+            Assert.Equal("msdb", input.Text);
+            Assert.Empty(session.ChangeRequests);
+
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Assert.Equal("master", input.Text);
+            Assert.True(editor.TextArea.IsFocused);
+
+            selector.FocusInput();
+            window.KeyTextInput("unknown");
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Assert.Equal("master", input.Text);
+            Assert.True(editor.TextArea.IsFocused);
+
+            selector.FocusInput();
+            window.KeyTextInput("ms");
+            Update(window);
+            Assert.Equal("db", input.SelectedText);
+            editor.TextArea.Focus();
+            Assert.Equal("master", input.Text);
+            Assert.Empty(session.ChangeRequests);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task QE005_CtrlUFocusesAndRefreshesWithoutLosingAnInProgressPrefix()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new FakeDatabaseSession(["master", "dbdirector"]) { ListGate = gate };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            var editor = Assert.IsType<QueryDocumentView>(tab.Content).Editor;
+            var selector = FindSelector(window);
+            var input = FindInput(selector);
+            editor.TextArea.Focus();
+
+            window.KeyPress(Key.U, RawInputModifiers.Control, PhysicalKey.U, "u");
+            Assert.True(input.IsFocused);
+            Assert.Equal("master", input.SelectedText);
+            Assert.True(selector.LoadingBar.IsVisible);
+            Assert.Equal(1, session.ListCallCount);
+
+            window.KeyTextInput("dbdi");
+            Update(window);
+            Assert.Equal("dbdi", input.Text);
+            gate.SetResult();
+            await WaitUntilAsync(() => !selector.LoadingBar.IsVisible);
+            Assert.Equal("dbdirector", input.Text);
+            Assert.Equal("rector", input.SelectedText);
+            Assert.Empty(session.ChangeRequests);
+
+            editor.TextArea.Focus();
+            window.KeyPress(Key.U, RawInputModifiers.Control, PhysicalKey.U, "u");
+            Assert.Equal(1, session.ListCallCount);
+            editor.TextArea.Focus();
+            State(tab).SetAvailableDatabases(["master"]); // Seed a stale cache.
+            window.KeyPress(Key.U, RawInputModifiers.Control, PhysicalKey.U, "u");
+            Assert.Equal(2, session.ListCallCount);
+            Assert.Equal("master", input.SelectedText);
+        }
+        finally
+        {
+            gate.TrySetResult();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void QE005_DropDownButtonAltDownAndF4OpenSortedListAndSelectionCommits()
+    {
+        var session = new FakeDatabaseSession(["tempdb", "master", "Analytics"]);
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            OpenQuery(window, FindDock(window));
+            var selector = FindSelector(window);
+            Click(window, selector, new Point(selector.Bounds.Width - 10, selector.Bounds.Height / 2));
+            Assert.True(selector.IsDropDownOpen);
+            Assert.Equal(["Analytics", "master", "tempdb"], selector.Items.Cast<string>());
+            Click(window, Assert.IsType<ComboBoxItem>(selector.ContainerFromItem("Analytics")), new Point(12, 8));
+            Assert.Equal(["Analytics"], session.ChangeRequests);
+            Assert.False(selector.IsDropDownOpen);
+
+            selector.FocusInput();
+            window.KeyPress(Key.Down, RawInputModifiers.Alt, PhysicalKey.ArrowDown, null);
+            Update(window);
+            Assert.True(selector.IsDropDownOpen);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Assert.False(selector.IsDropDownOpen);
+            selector.FocusInput();
+            window.KeyPress(Key.F4, RawInputModifiers.None, PhysicalKey.F4, null);
+            Update(window);
+            Assert.True(selector.IsDropDownOpen);
+            var current = Assert.IsType<ComboBoxItem>(selector.ContainerFromItem("Analytics"));
+            Assert.True(current.IsFocused);
+            var popup = Assert.IsAssignableFrom<TopLevel>(TopLevel.GetTopLevel(current));
+            popup.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Assert.True(Assert.IsType<ComboBoxItem>(selector.ContainerFromItem("master")).IsFocused);
+            popup.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Assert.Equal(["Analytics", "master"], session.ChangeRequests);
+            Assert.False(selector.IsDropDownOpen);
         }
         finally { window.Close(); }
     }
@@ -433,8 +560,10 @@ public class AvailableDatabasesSelectorTests
         }
     }
 
-    [AvaloniaFact]
-    public async Task QE005_1_LoadingBarIsHiddenWhenTheDatabaseListRequestFails()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task QE005_1_LoadingBarIsHiddenWhenTheDatabaseListRequestFails(bool refreshOnFocus)
     {
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var session = new FakeDatabaseSession(["master"])
@@ -450,7 +579,10 @@ public class AvailableDatabasesSelectorTests
             var queryDoc = State(OpenQuery(window, FindDock(window)));
             var selector = FindSelector(window);
 
-            selector.IsDropDownOpen = true;
+            if (refreshOnFocus)
+                selector.FocusInput();
+            else
+                selector.IsDropDownOpen = true;
             Update(window);
             Assert.True(selector.LoadingBar.IsVisible);
 
@@ -461,6 +593,8 @@ public class AvailableDatabasesSelectorTests
             Assert.False(selector.LoadingBar.IsVisible);
             ClickButton(dialog, "ErrorOk");
             await WaitUntilAsync(() => !dialog.IsVisible);
+            Update(window);
+            Assert.Equal(1, session.ListCallCount);
         }
         finally
         {
@@ -518,6 +652,41 @@ public class AvailableDatabasesSelectorTests
         finally
         {
             gate.TrySetResult();
+            window.Close();
+            app.RequestedThemeVariant = previousTheme;
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CaptureInlineCompletionScreenshots(bool dark)
+    {
+        var directory = Environment.GetEnvironmentVariable("TSDM_CAPTURE_Q14_INLINE_SCREENSHOTS");
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+
+        var app = Application.Current!;
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var session = new FakeDatabaseSession(["master", "dbdirector", "msdb", "tempdb"]);
+        var window = new MainWindow { Width = 1100, Height = 300, ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            OpenQuery(window, FindDock(window));
+            var selector = FindSelector(window);
+            selector.FocusInput();
+            window.KeyTextInput("dbdi");
+            Update(window);
+            Assert.Equal("rector", FindInput(selector).SelectedText);
+            Directory.CreateDirectory(directory);
+            using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+            bitmap.Render(window);
+            bitmap.Save(Path.Combine(directory, $"Q-14-inline-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+        }
+        finally
+        {
             window.Close();
             app.RequestedThemeVariant = previousTheme;
         }
@@ -634,6 +803,18 @@ public class AvailableDatabasesSelectorTests
 
     private static AvailableDatabasesSelector FindSelector(MainWindow window) =>
         Assert.Single(window.GetVisualDescendants().OfType<AvailableDatabasesSelector>());
+
+    private static TextBox FindInput(AvailableDatabasesSelector selector) =>
+        Assert.Single(selector.GetVisualDescendants().OfType<TextBox>(), input => input.Name == "PART_EditableTextBox");
+
+    private static void Click(MainWindow window, Control control, Point point)
+    {
+        var target = Assert.IsAssignableFrom<TopLevel>(TopLevel.GetTopLevel(control));
+        var position = control.TranslatePoint(point, target)!.Value;
+        target.MouseDown(position, MouseButton.Left);
+        target.MouseUp(position, MouseButton.Left);
+        Update(window);
+    }
 
     private static Border FindToolbarHost(MainWindow window) =>
         Assert.Single(window.GetVisualDescendants().OfType<Border>(), b => b.Name == "SqlEditorToolbarHost");

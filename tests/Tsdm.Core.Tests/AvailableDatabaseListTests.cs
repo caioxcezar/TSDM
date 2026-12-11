@@ -47,11 +47,13 @@ public class AvailableDatabaseListTests
     [Fact]
     public void QE005_TypeAheadFindsFirstCaseInsensitivePrefixMatch()
     {
-        string[] databases = ["Analytics", "master", "model", "msdb", "tempdb"];
+        string[] databases = ["Analytics", "dbdiagram", "dbdirector", "master", "model", "msdb", "tempdb"];
 
-        Assert.Equal(1, AvailableDatabaseList.FindTypeAheadMatch(databases, "m"));
-        Assert.Equal(3, AvailableDatabaseList.FindTypeAheadMatch(databases, "MS"));
-        Assert.Equal(4, AvailableDatabaseList.FindTypeAheadMatch(databases, "temp"));
+        Assert.Equal(1, AvailableDatabaseList.FindTypeAheadMatch(databases, "DBDI"));
+        Assert.Equal(2, AvailableDatabaseList.FindTypeAheadMatch(databases, "DBDIr"));
+        Assert.Equal(3, AvailableDatabaseList.FindTypeAheadMatch(databases, "m"));
+        Assert.Equal(5, AvailableDatabaseList.FindTypeAheadMatch(databases, "MS"));
+        Assert.Equal(6, AvailableDatabaseList.FindTypeAheadMatch(databases, "temp"));
         Assert.Equal(-1, AvailableDatabaseList.FindTypeAheadMatch(databases, "zzz"));
         Assert.Equal(-1, AvailableDatabaseList.FindTypeAheadMatch(databases, ""));
     }

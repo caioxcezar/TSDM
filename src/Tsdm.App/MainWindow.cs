@@ -276,6 +276,7 @@ public sealed class MainWindow : Window
 
         OutputLog = new OutputLogStore(optionsSettings);
         var navigator = new DocumentNavigator(language);
+        var databaseSelector = new AvailableDatabasesSelector(language);
         var shortcutUsesControl = false;
         var factory = new ShellDockFactory(language, Commands, Explorer, Bookmarks, OutputLog, KeyMap, HandleShortcutKeyDown)
         {
@@ -426,7 +427,6 @@ public sealed class MainWindow : Window
         shell.Children.Add(toolbar);
 
         // SH-004: SQL Editor toolbar on the second toolbar row, hosting AvailableDatabasesSelector (control 3).
-        var databaseSelector = new AvailableDatabasesSelector(language);
         databaseSelector.ReturnFocusToEditor = () =>
         {
             if (activeDocument is Document { Content: QueryDocumentView { ActiveEditor: var sqlEditor } })
@@ -1114,6 +1114,8 @@ public sealed class MainWindow : Window
             queryDoc.Initialize(number, commands, Commands, ConnectQuery);
             commands.Register("OpenServerInExplorer", () => _ = OpenServerInExplorerAsync(queryDoc),
                 () => queryDoc.Session != null && !queryDoc.IsClosed);
+            commands.Register("FocusAvailableDatabases", databaseSelector.FocusInput,
+                () => queryDoc.CanSelectDatabase && databaseSelector.IsEffectivelyVisible);
             if (file != null && decoded != null)
             {
                 queryDoc.LoadFile(file, decoded, normalizeLineEndings);
@@ -2612,6 +2614,9 @@ public sealed class MainWindow : Window
             {
                 return true;
             }
+
+            if (!KeyEngine.IsWaitingForChord && databaseSelector.TryToggleDropDown(e))
+                return true;
 
             if (KeyStrokeAdapter.FromKeyEvent(e) is not { } stroke)
                 return false;
