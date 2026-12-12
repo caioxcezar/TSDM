@@ -31,7 +31,7 @@ background.
 | # | Panel | Type | Content | Default | Behavior |
 | --- | --- | --- | --- | --- | --- |
 | 1 | State | icon + label, stretches | see state table | `Connected. (1/1)` | Tooltip repeats the text. |
-| 2 | Server | lock icon + label | `<server name> (<major.minor> <level>)`, e.g. `srv01 (16.0 RTM)` | — | The lock icon appears when the connection is encrypted (shown in every version 22 screenshot of an encrypted connection). Tooltip: full version string. Elided at 30 chars with `...` at the end. |
+| 2 | Server | lock icon + label | `<server name> (<major.minor> <level>)`, e.g. `srv01 (16.0 RTM)` | — | The lock indicates known connection encryption (shown in every version 22 screenshot of an encrypted connection). See the lock rules below. Tooltip: full version string. Elided at 30 chars with `...` at the end. |
 | 3 | Login | label | `<login> (<spid>)` | — | Elided in the middle (screenshot shows `…userconnect...`). |
 | 4 | Database | label | current database | — | Updates on database change. |
 | 5 | Elapsed | label | `hh:mm:ss` | `00:00:00` | Counts up every second while executing; final value after completion. |
@@ -44,6 +44,13 @@ include server name, database name, login name, row count, and selected row and 
 execution time shows `Elapsed` (default) or `End` (wall-clock completion time); status bar
 location `Bottom` (default) or `Top`; default colors `Khaki` for single-server connections and
 `Pink` for group connections.
+
+The lock uses the session's reported transport encryption status when available. If that status
+is unavailable (for example, the login cannot read `sys.dm_exec_connections`), a successful
+connection with Mandatory or Strict encryption still shows the lock because those modes require
+encryption. With Optional encryption or no known client setting, the status remains unknown and
+the lock stays hidden. An Optional connection can be encrypted when the server requires it, so
+an absent lock also covers this unknown state.
 
 ### State panel values
 | State | Icon | Text |
@@ -108,7 +115,7 @@ None.
 - [ ] An editor opened via File ▸ New ▸ Database Engine Query with a different color uses that color only for itself.
 - [ ] A disconnected editor shows `Disconnected.` and empty server/login/database panels.
 - [ ] Two result sets of 3 and 5 rows show `8 rows`.
-- [ ] An encrypted connection shows a lock icon before the server name; an unencrypted one does not.
+- [ ] A connection known to be encrypted shows a lock icon before the server name. The lock is hidden when the connection is reported unencrypted or when encryption remains unknown under the rules in §5.
 - [ ] A connected editor without grid results shows `Row: 0, Col: 0`, clicking a grid cell in row 3, column 2 shows `Row: 3, Col: 2`, and focusing the editor retains the last focused grid position (configurable via Include selected row and column; SHELL-QE-OPEN, G-Q1).
 
 ## 12. Dependencies

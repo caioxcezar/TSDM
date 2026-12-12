@@ -378,9 +378,9 @@ public sealed record EditorStatusBarOptions
             ? (current.Row + 1, current.Column + 1)
             : (0, 0);
 
-    /// <summary>Resolves whether a connected query session is encrypted for the QE-007 §5 lock icon.
-    /// Prefers the server-reported <c>encrypt_option</c> and falls back to Mandatory/Strict client
-    /// encryption when DMV metadata is unavailable.</summary>
+    /// <summary>Determines whether a connected query session should show the QE-007 §5 lock icon.
+    /// Uses the server-reported <c>encrypt_option</c> when available. Without that fact,
+    /// Mandatory and Strict guarantee encryption, while Optional or a missing setting leaves it unknown.</summary>
     public static bool IsConnectionEncrypted(bool? sessionEncrypted, ConnectionEncryption? requestedEncryption) =>
         sessionEncrypted ?? requestedEncryption is ConnectionEncryption.Mandatory or ConnectionEncryption.Strict;
 }

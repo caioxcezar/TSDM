@@ -244,12 +244,19 @@ public class EditorOptionsTests
     [InlineData(false, null, false)]
     [InlineData(null, ConnectionEncryption.Mandatory, true)]
     [InlineData(null, ConnectionEncryption.Strict, true)]
-    [InlineData(null, ConnectionEncryption.Optional, false)]
-    [InlineData(null, null, false)]
     public void QE007_11_IsConnectionEncryptedPrefersSessionFactAndFallsBackToMandatoryOrStrict(
         bool? sessionEncrypted, ConnectionEncryption? requestedEncryption, bool expected)
     {
         Assert.Equal(expected, EditorStatusBarOptions.IsConnectionEncrypted(sessionEncrypted, requestedEncryption));
+    }
+
+    [Theory]
+    [InlineData(ConnectionEncryption.Optional)]
+    [InlineData(null)]
+    public void QE007_11_UnknownTransportEncryptionHidesLockWhenClientModeDoesNotGuaranteeEncryption(
+        ConnectionEncryption? requestedEncryption)
+    {
+        Assert.False(EditorStatusBarOptions.IsConnectionEncrypted(sessionEncrypted: null, requestedEncryption));
     }
 
     [Fact]
