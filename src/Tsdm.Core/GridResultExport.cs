@@ -177,21 +177,42 @@ public static class GridResultExport
 
         void WriteXml(TextWriter writer)
         {
+            const string xmlNameEncoding = "xml-name";
+            var names = columns.Select(EncodeXmlText).ToArray();
             using var xml = XmlWriter.Create(writer, new XmlWriterSettings { NewLineHandling = NewLineHandling.Entitize });
             xml.WriteStartElement("rows");
             foreach (var row in ReadRows())
             {
                 xml.WriteStartElement("row");
-                for (int i = 0; i < columns.Count; i++)
+                for (int i = 0; i < names.Length; i++)
                 {
+                    var (name, encodedName) = names[i];
+                    var (value, encodedValue) = EncodeXmlText(row[i] ?? "NULL");
                     xml.WriteStartElement("col");
-                    xml.WriteAttributeString("name", Normalize(columns[i]));
-                    xml.WriteString(Normalize(row[i] ?? "NULL"));
+                    xml.WriteAttributeString("name", name);
+                    if (encodedName)
+                        xml.WriteAttributeString("nameEncoding", xmlNameEncoding);
+                    if (encodedValue)
+                        xml.WriteAttributeString("valueEncoding", xmlNameEncoding);
+                    xml.WriteString(value);
                     xml.WriteEndElement();
                 }
                 xml.WriteEndElement();
             }
             xml.WriteEndElement();
+
+            (string Text, bool Encoded) EncodeXmlText(string field)
+            {
+                var text = Normalize(field);
+                try
+                {
+                    return (XmlConvert.VerifyXmlChars(text), false);
+                }
+                catch (XmlException)
+                {
+                    return (XmlConvert.EncodeName(text), true);
+                }
+            }
         }
 
         void WriteMarkdown(TextWriter writer)

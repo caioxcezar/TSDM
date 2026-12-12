@@ -57,6 +57,11 @@ TSDM export conventions pending OQ-019 †
 - JSON and XML always use column names, so the header checkbox is disabled. JSON writes
   non-null grid values as strings and skips suffixes already present in the original names.
   XML preserves duplicate names and uses the text `NULL` for null cells.
+- After applying the Retain CR/LF setting, XML encodes a column name or cell value containing
+  characters forbidden by XML 1.0 with .NET's `XmlConvert.EncodeName`. The `<col>` element
+  marks an encoded name with `nameEncoding="xml-name"` and an encoded value with
+  `valueEncoding="xml-name"`. After parsing the XML, apply `XmlConvert.DecodeName` to each
+  marked name attribute or cell value to recover the text.
 - Markdown uses a blank header row when headers are unchecked. It escapes backslashes and
   pipes, writes null cells as `NULL`, and represents retained line breaks with `<br>` so
   each data row stays on one line.

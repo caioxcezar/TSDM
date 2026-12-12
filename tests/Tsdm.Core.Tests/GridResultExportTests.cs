@@ -47,6 +47,55 @@ public sealed class GridResultExportTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false, "  ")]
+    [InlineData(true, "\r\n")]
+    public void R08_XmlPreservesRowsWithCharactersForbiddenByXml10(bool retainLineBreaks, string lineBreak)
+    {
+        var (rows, target) = CreateExport();
+        using var store = rows;
+        store.Append(["before", "_x0001_"]);
+        store.Append(["a\u0001\r\n_x0001_\uFFFE😀", "same row"]);
+        store.Append(["after", null]);
+
+        GridResultExport.Save(target, store, ["Value", "Other"],
+            new(GridResultFileType.Xml, false, GridResultEncoding.Utf8), CultureInfo.InvariantCulture,
+            false, retainLineBreaks, TestContext.Current.CancellationToken);
+
+        var exported = System.Xml.Linq.XElement.Load(target).Elements("row")
+            .Select(row => row.Elements("col").ToArray()).ToArray();
+        Assert.Equal(3, exported.Length);
+        Assert.Equal("before", exported[0][0].Value);
+        Assert.Equal("_x0001_", exported[0][1].Value);
+        Assert.Null(exported[0][1].Attribute("valueEncoding"));
+        Assert.Null(exported[1][0].Attribute("nameEncoding"));
+        Assert.Equal("xml-name", exported[1][0].Attribute("valueEncoding")?.Value);
+        Assert.Equal($"a\u0001{lineBreak}_x0001_\uFFFE😀", System.Xml.XmlConvert.DecodeName(exported[1][0].Value));
+        Assert.Equal("same row", exported[1][1].Value);
+        Assert.Equal("after", exported[2][0].Value);
+        Assert.Equal("NULL", exported[2][1].Value);
+    }
+
+    [Fact]
+    public void R08_XmlPreservesColumnNamesWithCharactersForbiddenByXml10()
+    {
+        var (rows, target) = CreateExport();
+        using var store = rows;
+        const string column = "Invalid\u0000 name";
+        store.Append(["value", "other"]);
+
+        GridResultExport.Save(target, store, [column, "_x0000_"],
+            new(GridResultFileType.Xml, false, GridResultEncoding.Utf8), CultureInfo.InvariantCulture,
+            false, false, TestContext.Current.CancellationToken);
+
+        var cells = Assert.Single(System.Xml.Linq.XElement.Load(target).Elements("row")).Elements("col").ToArray();
+        Assert.Equal("xml-name", cells[0].Attribute("nameEncoding")?.Value);
+        Assert.Equal(column, System.Xml.XmlConvert.DecodeName(cells[0].Attribute("name")?.Value));
+        Assert.Equal("value", cells[0].Value);
+        Assert.Equal("_x0000_", cells[1].Attribute("name")?.Value);
+        Assert.Null(cells[1].Attribute("nameEncoding"));
+    }
+
+    [Theory]
     [InlineData(true, "| A\\|B | C |", "<br>")]
     [InlineData(false, "|  |  |", "  ")]
     public void R08_MarkdownEscapesPipesAndKeepsOneLinePerRow(bool enabled, string header, string separator)
