@@ -66,6 +66,17 @@ TSDM export conventions pending OQ-019 †
   It backslash-escapes pipes, backslashes and inline Markdown delimiters in column names and
   values. It writes literal `&`, `<` and `>` as HTML entities. Retained CRLF, CR and LF use
   `<br>` so each data row stays on one line and literal `<br>` text remains distinguishable.
+- Excel writes one worksheet with a bold header row when headers are checked. The encoding
+  picker is disabled because the workbook format supplies its own encoding. SQL NULL becomes a
+  blank cell. Numeric and bit columns use numeric and Boolean cells, respectively. Dates and
+  timestamps from 1900 onward, as well as times, use formatted numeric cells when millisecond
+  precision suffices. Values that need more than Excel's 15 significant digits to preserve an
+  exact SQL number, dates before 1900, sub-millisecond times and timestamps, and timestamps with
+  offsets are kept as text. SQL text is written literally, including leading zeroes and
+  formula-like values.
+- If the focused result set exceeds Excel's single-sheet limits of 1,048,576 rows (including a
+  header) or 16,384 columns, or a cell exceeds 32,767 characters or 253 line feeds, the export
+  reports an error and leaves the destination intact.
 - XML and Markdown exports in ANSI replace characters the selected locale code page cannot
   encode with `?` to preserve the file structure.
 
@@ -152,3 +163,4 @@ RS-001, QE-006, QE-008, DLG-010.
 - https://learn.microsoft.com/ssms/release-notes-22 (save formats, header check box, last used type)
 - https://learn.microsoft.com/ssms/menu-help/advanced-save-options
 - https://learn.microsoft.com/ssms/quickstarts/work-with-query-results (Save Grid Results, Save as type, formats by version, Query results directory)
+- https://support.microsoft.com/en-us/excel/excel-specifications-and-limits (workbook limits)

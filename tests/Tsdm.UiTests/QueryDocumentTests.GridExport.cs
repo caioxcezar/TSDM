@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
+using System.Xml.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -60,6 +62,18 @@ public partial class QueryDocumentTests
             Assert.False(ExportControl<CheckBox>(dialog, "GridExportHeaders").IsChecked);
             Assert.Equal(0, ExportControl<ComboBox>(dialog, "GridExportEncoding").SelectedIndex);
 
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_R15_SCREENSHOTS") is { Length: > 0 } workbookFolder)
+            {
+                formats.SelectedIndex = (int)GridResultFileType.Excel;
+                ExportControl<CheckBox>(dialog, "GridExportHeaders").IsChecked = true;
+                dialog.UpdateLayout();
+                using var image = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                image.Render(dialog);
+                image.Save(Path.Combine(workbookFolder, $"R-15-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+                ExportControl<CheckBox>(dialog, "GridExportHeaders").IsChecked = false;
+                formats.SelectedIndex = 0;
+            }
+
             if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_R08_SCREENSHOTS") is { Length: > 0 } folder)
             {
                 formats.SelectedIndex = 2;
@@ -101,6 +115,7 @@ public partial class QueryDocumentTests
     [InlineData(GridResultFileType.Csv, "csv")]
     [InlineData(GridResultFileType.Json, "json")]
     [InlineData(GridResultFileType.Xml, "xml")]
+    [InlineData(GridResultFileType.Excel, "xlsx")]
     [InlineData(GridResultFileType.Markdown, "md")]
     public async Task RS002_8_9_10_12_EditSaveExportsEveryRowOfFocusedGridWithQuotedHeaderAndValues(
         GridResultFileType type, string extension)
@@ -143,10 +158,12 @@ public partial class QueryDocumentTests
             Assert.True(save.IsVisible);
             Assert.True(save.Command!.CanExecute(null));
 
-            var target = Path.Combine(directory.FullName, "focused.csv");
+            var target = Path.Combine(directory.FullName, $"focused.{extension}");
             query.PickGridExportPath = options =>
             {
                 Assert.Equal($"Results.{extension}", options.SuggestedFileName);
+                Assert.Equal(extension, options.DefaultExtension);
+                Assert.Equal("*." + extension, Assert.Single(Assert.Single(options.FileTypeChoices!).Patterns!));
                 return Task.FromResult<string?>(target);
             };
             save.Command.Execute(null);
@@ -155,16 +172,31 @@ public partial class QueryDocumentTests
             formats.SelectedIndex = (int)type;
             Assert.True(Assert.IsType<ComboBoxItem>(formats.SelectedItem).IsEnabled);
             var headers = ExportControl<CheckBox>(dialog, "GridExportHeaders");
-            Assert.Equal(type is GridResultFileType.Csv or GridResultFileType.Markdown, headers.IsEnabled);
+            Assert.Equal(type is GridResultFileType.Csv or GridResultFileType.Markdown or GridResultFileType.Excel, headers.IsEnabled);
             if (headers.IsEnabled)
                 headers.IsChecked = true;
-            ExportControl<ComboBox>(dialog, "GridExportEncoding").SelectedIndex = 2;
+            var encoding = ExportControl<ComboBox>(dialog, "GridExportEncoding");
+            Assert.Equal(type != GridResultFileType.Excel, encoding.IsEnabled);
+            if (encoding.IsEnabled)
+                encoding.SelectedIndex = 2;
             ChooseExportFile(dialog);
             await WaitUntilAsync(window, () => File.Exists(target));
-            var bytes = File.ReadAllBytes(target);
-            Assert.True(bytes.AsSpan().StartsWith(Encoding.Unicode.GetPreamble()));
             await WaitUntilAsync(window, () => window.CancelGridExport == null);
             Assert.Equal(type, paths.Store.Get(SettingsStore.GridExportLastLocation).FileType);
+            if (type == GridResultFileType.Excel)
+            {
+                using var workbook = ZipFile.OpenRead(target);
+                using var sheet = workbook.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+                XNamespace spreadsheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+                var rows = XElement.Load(sheet).Descendants(spreadsheet + "row").ToArray();
+                Assert.Equal(rowCount + 1, rows.Length);
+                Assert.Equal("Customer, name", rows[0].Value);
+                Assert.Equal("Souza, \"Ana\"", rows[1].Value);
+                Assert.Equal("648", rows[^2].Value);
+                Assert.Empty(Assert.Single(rows[^1].Elements()).Elements());
+                return;
+            }
+            Assert.True(File.ReadAllBytes(target).AsSpan().StartsWith(Encoding.Unicode.GetPreamble()));
             if (type == GridResultFileType.Json)
             {
                 using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(target));
@@ -201,8 +233,10 @@ public partial class QueryDocumentTests
         }
     }
 
-    [AvaloniaFact]
-    public async Task RS002_11_SuccessfulSaveRemembersTypeAndFolderAcrossQueries()
+    [AvaloniaTheory]
+    [InlineData(GridResultFileType.AllFiles)]
+    [InlineData(GridResultFileType.Excel)]
+    public async Task RS002_11_SuccessfulSaveRemembersTypeAndFolderAcrossQueries(GridResultFileType type)
     {
         using var paths = new TemporaryMessageSettings();
         var session = new FakeQuerySession
@@ -228,11 +262,17 @@ public partial class QueryDocumentTests
 
             var pending = query.SaveGridResultsAsAsync(Assert.Single(Pane(tab).Grids));
             var first = Assert.Single(window.OwnedWindows.OfType<GridResultSaveDialog>());
-            ExportControl<ComboBox>(first, "GridExportFileType").SelectedIndex = 6;
+            ExportControl<ComboBox>(first, "GridExportFileType").SelectedIndex = (int)type;
             ExportControl<CheckBox>(first, "GridExportHeaders").IsChecked = true;
             ChooseExportFile(first);
             Assert.True(await pending);
-            Assert.StartsWith("2", File.ReadAllLines(target)[2], StringComparison.Ordinal);
+            if (type == GridResultFileType.AllFiles)
+                Assert.StartsWith("2", File.ReadAllLines(target)[2], StringComparison.Ordinal);
+            else
+            {
+                using var workbook = ZipFile.OpenRead(target);
+                Assert.NotNull(workbook.GetEntry("xl/workbook.xml"));
+            }
 
             paths.Store.Reload();
             var secondTab = OpenSelect(window);
@@ -248,12 +288,12 @@ public partial class QueryDocumentTests
 
             var secondPending = secondQuery.SaveGridResultsAsAsync(Assert.Single(Pane(secondTab).Grids));
             var second = Assert.Single(window.OwnedWindows.OfType<GridResultSaveDialog>());
-            Assert.Equal(6, ExportControl<ComboBox>(second, "GridExportFileType").SelectedIndex);
+            Assert.Equal((int)type, ExportControl<ComboBox>(second, "GridExportFileType").SelectedIndex);
             Assert.False(ExportControl<CheckBox>(second, "GridExportHeaders").IsChecked);
             ChooseExportFile(second);
             Assert.False(await secondPending);
             Assert.Equal(directory.FullName, pickerOptions?.SuggestedStartLocation?.TryGetLocalPath());
-            Assert.Equal(GridResultFileType.AllFiles, paths.Store.Get(SettingsStore.GridExportLastLocation).FileType);
+            Assert.Equal(type, paths.Store.Get(SettingsStore.GridExportLastLocation).FileType);
         }
         finally
         {

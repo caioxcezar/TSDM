@@ -51,8 +51,9 @@ internal sealed partial class QueryDocument
                 var culture = CultureInfo.CurrentCulture;
                 var quote = grid.QuoteCsvOnSave;
                 var retainLineBreaks = grid.RetainLineBreaksOnCopy;
+                var sqlTypes = options.FileType == GridResultFileType.Excel ? grid.SqlTypes.ToArray() : null;
                 _gridExportWrite = Task.Run(() => GridResultExport.Save(path, grid.Store, grid.Columns,
-                    options, culture, quote, retainLineBreaks, cancellation.Token));
+                    options, culture, quote, retainLineBreaks, cancellation.Token, sqlTypes));
                 await _gridExportWrite;
             }
             finally

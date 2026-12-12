@@ -40,7 +40,7 @@ public static class GridResultExport
 
     public static bool CanWrite(GridResultFileType type) =>
         type is GridResultFileType.Csv or GridResultFileType.Text or GridResultFileType.AllFiles
-            or GridResultFileType.Json or GridResultFileType.Xml or GridResultFileType.Markdown;
+            or GridResultFileType.Json or GridResultFileType.Xml or GridResultFileType.Excel or GridResultFileType.Markdown;
 
     internal static char CsvSeparator(CultureInfo culture)
     {
@@ -53,7 +53,7 @@ public static class GridResultExport
     /// A canceled or failed export leaves any existing destination intact.</summary>
     public static void Save(string path, ResultRowStore rows, IReadOnlyList<string> columns,
         GridResultSaveOptions options, CultureInfo culture, bool quoteCsv, bool retainLineBreaks,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyList<string>? sqlTypes = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!CanWrite(options.FileType))
@@ -61,23 +61,6 @@ public static class GridResultExport
 
         var isText = options.FileType == GridResultFileType.Text;
         var separator = isText ? '\t' : CsvSeparator(culture);
-        var encoding = options.Encoding switch
-        {
-            GridResultEncoding.Utf8Bom => TextFileEncoding.Utf8Bom,
-            GridResultEncoding.Unicode => TextFileEncoding.Utf16Le,
-            GridResultEncoding.Ansi when culture.TextInfo.ANSICodePage > 0 =>
-                new TextFileEncoding(culture.TextInfo.ANSICodePage, HasBom: false),
-            _ => TextFileEncoding.Utf8
-        };
-        var outputEncoding = encoding.CreateEncoding();
-        if (options.Encoding == GridResultEncoding.Ansi &&
-            options.FileType is GridResultFileType.Xml or GridResultFileType.Markdown &&
-            encoding.CodePage != TextFileEncoding.Utf8.CodePage)
-        {
-            // Best-fit mappings can introduce markup after the serializer has escaped the data.
-            outputEncoding = Encoding.GetEncoding(encoding.CodePage,
-                new EncoderReplacementFallback("?"), DecoderFallback.ReplacementFallback);
-        }
 
         var destination = new FileInfo(path);
         if (destination.LinkTarget != null && destination.ResolveLinkTarget(returnFinalTarget: true) is FileInfo target)
@@ -96,13 +79,17 @@ public static class GridResultExport
         if (!OperatingSystem.IsWindows())
             streamOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
+        int rowCount = rows.Count;
         var stream = new FileStream(temporary, streamOptions);
         try
         {
             using (stream)
             {
-                using (var writer = new StreamWriter(stream, outputEncoding, leaveOpen: true))
+                if (options.FileType == GridResultFileType.Excel)
+                    GridResultWorkbook.Write(stream, rowCount, columns, sqlTypes, ReadRows(), options.IncludeHeaders, culture, Normalize);
+                else
                 {
+                    using var writer = new StreamWriter(stream, OutputEncoding(), leaveOpen: true);
                     writer.NewLine = isText ? "\n" : "\r\n";
                     switch (options.FileType)
                     {
@@ -141,10 +128,31 @@ public static class GridResultExport
             File.Delete(temporary);
         }
 
+        Encoding OutputEncoding()
+        {
+            var encoding = options.Encoding switch
+            {
+                GridResultEncoding.Utf8Bom => TextFileEncoding.Utf8Bom,
+                GridResultEncoding.Unicode => TextFileEncoding.Utf16Le,
+                GridResultEncoding.Ansi when culture.TextInfo.ANSICodePage > 0 =>
+                    new TextFileEncoding(culture.TextInfo.ANSICodePage, HasBom: false),
+                _ => TextFileEncoding.Utf8
+            };
+            var outputEncoding = encoding.CreateEncoding();
+            if (options.Encoding == GridResultEncoding.Ansi &&
+                options.FileType is GridResultFileType.Xml or GridResultFileType.Markdown &&
+                encoding.CodePage != TextFileEncoding.Utf8.CodePage)
+            {
+                // Best-fit mappings can introduce markup after the serializer has escaped the data.
+                outputEncoding = Encoding.GetEncoding(encoding.CodePage,
+                    new EncoderReplacementFallback("?"), DecoderFallback.ReplacementFallback);
+            }
+            return outputEncoding;
+        }
+
         IEnumerable<IReadOnlyList<string?>> ReadRows()
         {
-            int count = rows.Count;
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < rowCount; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 yield return rows.Read(i);

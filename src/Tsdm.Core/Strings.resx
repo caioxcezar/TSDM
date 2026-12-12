@@ -42,6 +42,18 @@
     <value>TSDM recovered its default layout. Saved {0}.bad. {1}</value>
     <comment>Layout recovery notice. {0}.bad is the backup path and {1} is the exception message.</comment>
   </data>
+  <data name="GridExportExcelSheetName" xml:space="preserve">
+    <value>Results</value>
+    <comment>Name of the worksheet in a results workbook. Use at most 31 characters and avoid brackets, colon, asterisk, question mark, and slashes.</comment>
+  </data>
+  <data name="GridExportExcelSheetLimit" xml:space="preserve">
+    <value>An Excel worksheet can contain up to {0:N0} rows (including the header) and {1:N0} columns.</value>
+    <comment>Error when the focused result set is too large for a single worksheet. {0} is the row limit, {1} the column limit.</comment>
+  </data>
+  <data name="GridExportExcelCellLimit" xml:space="preserve">
+    <value>An Excel cell can contain up to {0:N0} characters and {1:N0} line feeds.</value>
+    <comment>Error when a value is too large to save as an Excel cell. {0} is the character limit, {1} the line feed limit.</comment>
+  </data>
   <data name="GridExportRegularFileRequired" xml:space="preserve">
     <value>Choose a regular file. '{0}' cannot be used as a results file.</value>
     <comment>Grid export error for an existing special file. {0} is the destination path.</comment>
