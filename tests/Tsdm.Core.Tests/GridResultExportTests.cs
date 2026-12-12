@@ -1,8 +1,10 @@
 using System.Buffers.Binary;
 using System.Collections;
 using System.Globalization;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Xml.Linq;
 using Xunit;
 
 namespace Tsdm.Core.Tests;
@@ -10,6 +12,98 @@ namespace Tsdm.Core.Tests;
 public sealed class GridResultExportTests : IDisposable
 {
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory();
+
+    [Theory]
+    [InlineData(true, true, "_x000D_\n\t")]
+    [InlineData(false, false, "   ")]
+    public void R15_WorkbookHasOneSheetWithTypedCellsAndOptionalBoldHeaders(
+        bool headers, bool retainLineBreaks, string breaks)
+    {
+        string[] types = ["int", "money", "float", "decimal", "bit", "date", "datetime2", "time",
+            "datetimeoffset", "nvarchar", "nvarchar", "nvarchar"];
+        using var rows = ResultRowStore.Create([_directory.FullName], types.Length, 0);
+        rows.Append(["42", "12,34", "1,5E+02", "9999999999999999.01", "1", "1900-01-01", "1900-03-01 12:00:00.000",
+            "06:00:00.0000", "2026-11-16 01:02:03 +01:00", "=A1", $" a\r\n\t_x0001_\u0001\uFFFE😀 ", null]);
+        rows.Append(["1", "-0,01", "0", "0.0000123456789012345", "0", "1899-12-31", "2026-01-01 00:00:00.0000001",
+            "00:00:00.0000001", null, "001", "NULL", ""]);
+        var target = Path.Combine(_directory.FullName, "Results.xlsx");
+
+        GridResultExport.Save(target, rows, types, new(GridResultFileType.Excel, headers, GridResultEncoding.Ansi),
+            CultureInfo.GetCultureInfo("pt-BR"), false, retainLineBreaks, TestContext.Current.CancellationToken, types);
+
+        using var archive = ZipFile.OpenRead(target);
+        XNamespace spreadsheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        Assert.Single(ReadPart("xl/workbook.xml").Descendants(spreadsheet + "sheet"));
+        var exported = ReadPart("xl/worksheets/sheet1.xml").Descendants(spreadsheet + "row").ToArray();
+        Assert.Equal(headers ? 3 : 2, exported.Length);
+        if (headers)
+        {
+            var styles = ReadPart("xl/styles.xml");
+            var formats = styles.Element(spreadsheet + "cellXfs")!.Elements().ToArray();
+            var fonts = styles.Element(spreadsheet + "fonts")!.Elements().ToArray();
+            var headerCells = exported[0].Elements().ToArray();
+            Assert.Equal(types, headerCells.Select(cell => cell.Value));
+            Assert.All(headerCells, cell =>
+            {
+                var format = formats[(int)cell.Attribute("s")!];
+                Assert.NotNull(fonts[(int)format.Attribute("fontId")!].Element(spreadsheet + "b"));
+            });
+        }
+
+        var first = exported[^2].Elements().ToArray();
+        Assert.Equal(["n", "n", "n", "inlineStr", "b", "n", "n", "n", "inlineStr", "inlineStr", "inlineStr", null],
+            first.Select(cell => (string?)cell.Attribute("t")));
+        Assert.Equal(["42", "12.34", "150", "9999999999999999.01", "1", "1", "61.5", "0.25",
+            "2026-11-16 01:02:03 +01:00", "=A1", $" a{breaks}_x005F_x0001__x0001__xFFFE_😀 ", ""],
+            first.Select(cell => cell.Value));
+        Assert.Equal(["2", "3", "4"], first[5..8].Select(cell => (string?)cell.Attribute("s")));
+        Assert.Empty(exported.SelectMany(row => row.Descendants(spreadsheet + "f")));
+
+        var second = exported[^1].Elements().ToArray();
+        Assert.Equal("n", (string?)second[3].Attribute("t"));
+        Assert.Equal("0", second[4].Value);
+        Assert.All(second[5..8], cell => Assert.Equal("inlineStr", (string?)cell.Attribute("t")));
+        Assert.Equal("001", second[9].Value);
+        Assert.Equal("NULL", second[10].Value);
+        Assert.Null(second[8].Attribute("t"));
+        Assert.Equal("inlineStr", (string?)second[11].Attribute("t"));
+
+        XElement ReadPart(string name)
+        {
+            using var part = archive.GetEntry(name)!.Open();
+            return XElement.Load(part, LoadOptions.PreserveWhitespace);
+        }
+    }
+
+    [Theory]
+    [InlineData(1_048_576, 1, true)]
+    [InlineData(1, 16_385, false)]
+    public void R15_OversizeWorksheetFailsBeforeWriting(int rowCount, int columnCount, bool headers)
+    {
+        using var stream = new MemoryStream();
+        var columns = Enumerable.Repeat("Header", columnCount).ToArray();
+
+        Assert.Throws<IOException>(() => GridResultWorkbook.Write(stream, rowCount, columns, null, [],
+            headers, CultureInfo.InvariantCulture, value => value));
+        Assert.Equal(0, stream.Length);
+    }
+
+    [Theory]
+    [InlineData(32768, 'a')]
+    [InlineData(254, '\n')]
+    public void R15_OversizeCellLeavesExistingFileIntact(int length, char character)
+    {
+        var (store, target) = CreateExport();
+        using var rows = store;
+        File.WriteAllText(target, "existing workbook");
+        rows.Append(["fits", new string(character, length)]);
+
+        Assert.Throws<IOException>(() => GridResultExport.Save(target, rows, ["A", "B"],
+            new(GridResultFileType.Excel, false, GridResultEncoding.Utf8), CultureInfo.InvariantCulture,
+            false, true, TestContext.Current.CancellationToken));
+        Assert.Equal("existing workbook", File.ReadAllText(target));
+        Assert.Empty(_directory.GetFiles(".tsdm-*.tmp"));
+    }
 
     [Fact]
     public void R08_JsonPreservesNullAndAvoidsCollisionsWithExistingSuffixes()
@@ -232,9 +326,11 @@ public sealed class GridResultExportTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void RS002_CancelDuringWriteDiscardsStagedFileAndPreservesDestination(bool overwrite)
+    [InlineData(true, GridResultFileType.Csv)]
+    [InlineData(false, GridResultFileType.Csv)]
+    [InlineData(true, GridResultFileType.Excel)]
+    [InlineData(false, GridResultFileType.Excel)]
+    public void RS002_CancelDuringWriteDiscardsStagedFileAndPreservesDestination(bool overwrite, GridResultFileType type)
     {
         var (rows, target) = CreateExport();
         using var store = rows;
@@ -244,7 +340,7 @@ public sealed class GridResultExportTests : IDisposable
 
         using var cancel = new CancellationTokenSource();
         Assert.Throws<OperationCanceledException>(() => GridResultExport.Save(target, store, new CancelOnReadHeaders(cancel),
-            new(GridResultFileType.Csv, true, GridResultEncoding.Utf8), CultureInfo.InvariantCulture,
+            new(type, true, GridResultEncoding.Utf8), CultureInfo.InvariantCulture,
             quoteCsv: true, retainLineBreaks: false, cancel.Token));
 
         Assert.Empty(_directory.GetFiles(".tsdm-*.tmp"));
