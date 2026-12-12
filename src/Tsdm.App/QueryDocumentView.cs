@@ -36,6 +36,7 @@ internal sealed class QueryDocumentView : Grid
     private static readonly Geometry SuccessGlyph = Geometry.Parse("M1 9 L3 7 L7 11 L15 3 L17 5 L7 15 Z");
     private static readonly Geometry ErrorGlyph = Geometry.Parse("F0 M9 1 L18 17 H0 Z M8 6 H10 V11 H8 Z M8 13 H10 V15 H8 Z");
     private static readonly Geometry CanceledGlyph = Geometry.Parse("F0 M9 0 A9 9 0 1 0 9 18 A9 9 0 1 0 9 0 Z M5 4 L9 8 L13 4 L14 5 L10 9 L14 13 L13 14 L9 10 L5 14 L4 13 L8 9 L4 5 Z");
+    private static readonly Geometry EncryptedGlyph = Geometry.Parse("F0 M4.5 7 V5 A3.5 3.5 0 0 1 11.5 5 V7 H13.5 V15 H2.5 V7 Z M6.2 7 V5 A1.8 1.8 0 0 1 9.8 5 V7 Z M7.2 9.5 H8.8 V12.8 H7.2 Z");
 
     private GridLength _editorHeight = new(DefaultEditorShare, GridUnitType.Star);
     private GridLength _resultsHeight = new(DefaultResultsShare, GridUnitType.Star);
@@ -65,10 +66,12 @@ internal sealed class QueryDocumentView : Grid
     private string? _serverFullText;
     private string? _loginFullText;
     private string? _databaseFullText;
+    private bool _isEncrypted;
     private bool _metricsConnected;
     private TimeSpan _lastElapsed;
     private DateTimeOffset? _lastCompletedAt;
     private long _lastReturnedRows;
+    private GridCell? _lastGridCell;
     private IDisposable? _statusBarBackgroundBinding;
     private readonly List<IDisposable> _statusForegroundBindings = [];
     private SqlEditor _activeEditor;
@@ -143,14 +146,28 @@ internal sealed class QueryDocumentView : Grid
             IsVisible = false
         };
         ResultsPane = new ResultsPane(language, _settings) { IsVisible = false };
+        ResultsPane.GridPositionChanged += (_, cell) => UpdateGridPosition(cell);
 
         Status = CreateStatusLabel("QueryStatus");
+        EncryptedIcon = new PathIcon
+        {
+            Name = "QueryStatusEncryptedIcon",
+            Data = EncryptedGlyph,
+            Width = 11,
+            Height = 11,
+            Margin = new Thickness(0, 0, 4, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsVisible = false
+        };
+        EncryptedIcon.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "QueryStatusEncryptedConnectionName"));
+        EncryptedIcon.Bind(ToolTip.TipProperty, LocExtension.Bind(language, "QueryStatusEncryptedConnectionName"));
         ServerStatus = CreateStatusLabel("QueryStatusServer", 224);
         LoginStatus = CreateStatusLabel("QueryStatusLogin", 204);
         DatabaseStatus = CreateStatusLabel("QueryStatusDatabase", 160);
         ElapsedStatus = CreateStatusLabel("QueryStatusElapsed");
+        GridPositionStatus = CreateStatusLabel("QueryStatusGridPosition");
         RowsStatus = CreateStatusLabel("QueryStatusRows");
-        _statusPanels = [Status, ServerStatus, LoginStatus, DatabaseStatus, ElapsedStatus, RowsStatus];
+        _statusPanels = [Status, ServerStatus, LoginStatus, DatabaseStatus, ElapsedStatus, GridPositionStatus, RowsStatus];
 
         var state = new Grid
         {
@@ -160,7 +177,7 @@ internal sealed class QueryDocumentView : Grid
         Status.Margin = new Thickness(5, 0, 0, 0);
         SetColumn(Status, 1);
         state.Bind(ToolTip.TipProperty, new Binding(nameof(TextBlock.Text)) { Source = Status });
-        var statusGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto,Auto,Auto") };
+        var statusGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto,Auto,Auto,Auto") };
         statusGrid.Children.Add(state);
         for (var column = 1; column < _statusPanels.Length; column++)
         {
@@ -174,7 +191,11 @@ internal sealed class QueryDocumentView : Grid
                 VerticalAlignment = VerticalAlignment.Center
             };
             _statusDividers.Add(divider);
-            var panel = new StackPanel { Orientation = Orientation.Horizontal, Children = { divider, label } };
+            var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            panel.Children.Add(divider);
+            if (ReferenceEquals(label, ServerStatus))
+                panel.Children.Add(EncryptedIcon);
+            panel.Children.Add(label);
             panel.Bind(IsVisibleProperty, new Binding(nameof(IsVisible)) { Source = label });
             SetColumn(panel, column);
             statusGrid.Children.Add(panel);
@@ -240,6 +261,7 @@ internal sealed class QueryDocumentView : Grid
         _statusBarOptions = EditorStatusBarOptions.FromSettings(_settings);
         ApplyStatusBarLocation();
         ServerStatus.IsVisible = _statusBarOptions.IncludeServerName && !string.IsNullOrEmpty(_serverFullText);
+        EncryptedIcon.IsVisible = _isEncrypted && ServerStatus.IsVisible;
         LoginStatus.IsVisible = _statusBarOptions.IncludeLoginName && !string.IsNullOrEmpty(_loginFullText);
         DatabaseStatus.IsVisible = _statusBarOptions.IncludeDatabaseName && !string.IsNullOrEmpty(_databaseFullText);
         UpdateStatusMetrics(_metricsConnected, _lastElapsed, _lastReturnedRows, _lastCompletedAt);
@@ -343,10 +365,12 @@ internal sealed class QueryDocumentView : Grid
     public MessageEditor Output => ResultsPane.Messages;
     public Border StatusBar { get; }
     public TextBlock Status { get; }
+    public PathIcon EncryptedIcon { get; }
     public TextBlock ServerStatus { get; }
     public TextBlock LoginStatus { get; }
     public TextBlock DatabaseStatus { get; }
     public TextBlock ElapsedStatus { get; }
+    public TextBlock GridPositionStatus { get; }
     public TextBlock RowsStatus { get; }
     public string? ActiveCustomColor { get; private set; }
 
@@ -922,7 +946,7 @@ internal sealed class QueryDocumentView : Grid
 
     /// <summary>Updates the editor status bar connection panels and custom color (QE-005 §7, QE-007 §7).</summary>
     public void UpdateConnectionStatus(string? server, string? version, string? productLevel,
-        string? loginDisplay, string? database, string? customColor)
+        string? loginDisplay, string? database, string? customColor, bool isEncrypted = false)
     {
         string? fullServer = server;
         if (server != null && Version.TryParse(version, out var engineVersion))
@@ -936,9 +960,11 @@ internal sealed class QueryDocumentView : Grid
         _loginFullText = loginDisplay;
         _databaseFullText = database;
         _connectionCustomColor = customColor;
+        _isEncrypted = isEncrypted;
         UpdateLabel(ServerStatus, fullServer, LimitLength(fullServer, ServerDisplayLimit),
             string.IsNullOrEmpty(productLevel) ? version : _language.Format("QueryStatusVersionFormat", version, productLevel),
             _statusBarOptions.IncludeServerName);
+        EncryptedIcon.IsVisible = _isEncrypted && ServerStatus.IsVisible;
         UpdateLabel(LoginStatus, loginDisplay, LimitLength(loginDisplay, LoginDisplayLimit, middle: true),
             include: _statusBarOptions.IncludeLoginName);
         UpdateLabel(DatabaseStatus, database, database, include: _statusBarOptions.IncludeDatabaseName);
@@ -960,6 +986,31 @@ internal sealed class QueryDocumentView : Grid
             : string.Empty;
         RowsStatus.Text = connected ? _language.Format("QueryStatusRowsFormat",
             returnedRows.ToString("N0", CultureInfo.CurrentCulture)) : string.Empty;
+        RefreshGridPositionStatus();
+    }
+
+    /// <summary>Updates the QE-007 §5 grid position panel (<c>Row: r, Col: c</c>) from the active grid cell.</summary>
+    public void UpdateGridPosition(GridCell? cell)
+    {
+        _lastGridCell = cell;
+        RefreshGridPositionStatus();
+    }
+
+    private void RefreshGridPositionStatus()
+    {
+        var visible = _metricsConnected && _statusBarOptions.IncludeSelectedRowAndColumn;
+        GridPositionStatus.IsVisible = visible;
+        if (!visible)
+        {
+            GridPositionStatus.Text = string.Empty;
+            AutomationProperties.SetName(GridPositionStatus, null);
+            return;
+        }
+
+        var (row, column) = EditorStatusBarOptions.ToOneBasedGridPosition(_lastGridCell);
+        var text = _language.Format("QueryStatusGridPositionFormat", row, column);
+        GridPositionStatus.Text = text;
+        AutomationProperties.SetName(GridPositionStatus, text);
     }
 
     private static string? LimitLength(string? text, int limit, bool middle = false)
@@ -1021,6 +1072,8 @@ internal sealed class QueryDocumentView : Grid
                 new DynamicResourceExtension(foreground)));
         foreach (var divider in _statusDividers)
             _statusForegroundBindings.Add(divider.Bind(Border.BackgroundProperty, new DynamicResourceExtension(foreground)));
+        _statusForegroundBindings.Add(EncryptedIcon.Bind(PathIcon.ForegroundProperty,
+            new DynamicResourceExtension(foreground)));
         _statusForegroundBindings.Add(_spinner.Bind(Shape.StrokeProperty, new DynamicResourceExtension(foreground)));
         SetStateIconForeground();
     }

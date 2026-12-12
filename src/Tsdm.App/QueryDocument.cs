@@ -1280,12 +1280,13 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (Session is { } current)
         {
             var loginDisplay = language.Format("QueryStatusLoginFormat", current.Login, current.Spid);
+            var isEncrypted = EditorStatusBarOptions.IsConnectionEncrypted(current.IsEncrypted, current.Profile?.Encryption);
             view.UpdateConnectionStatus(current.Server, current.EngineVersion, current.EngineProductLevel,
-                loginDisplay, _lastObservedDatabase, current.CustomColor);
+                loginDisplay, _lastObservedDatabase, current.CustomColor, isEncrypted);
         }
         else
         {
-            view.UpdateConnectionStatus(null, null, null, null, null, null);
+            view.UpdateConnectionStatus(null, null, null, null, null, null, isEncrypted: false);
         }
         RefreshStatusMetrics();
     }

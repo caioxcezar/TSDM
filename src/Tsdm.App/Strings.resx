@@ -4210,6 +4210,14 @@
     <value>{0} rows</value>
     <comment>Total result rows returned, including zero and one. {0} is the count formatted with regional digit grouping.</comment>
   </data>
+  <data name="QueryStatusGridPositionFormat" xml:space="preserve">
+    <value>Row: {0}, Col: {1}</value>
+    <comment>Query editor status bar grid position panel (QE-007 §5). {0} is the 1-based row and {1} is the 1-based column, or 0 before any result.</comment>
+  </data>
+  <data name="QueryStatusEncryptedConnectionName" xml:space="preserve">
+    <value>Encrypted connection</value>
+    <comment>Accessible name and tooltip for the query editor status bar encryption lock icon (QE-007 §5).</comment>
+  </data>
   <data name="UncommittedTransactionsPrompt" xml:space="preserve">
     <value>There are uncommitted transactions. Do you wish to commit these transactions before closing the window?</value>
     <comment>Confirmation shown when disconnecting or closing a query connection with @@TRANCOUNT &gt; 0 (QE-001 §7, QE-005 §7, OQ-036).</comment>
