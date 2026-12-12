@@ -227,6 +227,32 @@ public class EditorOptionsTests
     }
 
     [Fact]
+    public void QE007_12_ToOneBasedGridPositionMapsNullAndNegativeToZeroAndValidCellsToOneBased()
+    {
+        Assert.Equal((0, 0), EditorStatusBarOptions.ToOneBasedGridPosition(null));
+        Assert.Equal((0, 0), EditorStatusBarOptions.ToOneBasedGridPosition(new GridCell(-1, 0)));
+        Assert.Equal((0, 0), EditorStatusBarOptions.ToOneBasedGridPosition(new GridCell(0, -1)));
+        Assert.Equal((1, 1), EditorStatusBarOptions.ToOneBasedGridPosition(new GridCell(0, 0)));
+        Assert.Equal((3, 2), EditorStatusBarOptions.ToOneBasedGridPosition(new GridCell(2, 1)));
+    }
+
+    [Theory]
+    [InlineData(true, ConnectionEncryption.Optional, true)]
+    [InlineData(true, null, true)]
+    [InlineData(false, ConnectionEncryption.Mandatory, false)]
+    [InlineData(false, ConnectionEncryption.Optional, false)]
+    [InlineData(false, null, false)]
+    [InlineData(null, ConnectionEncryption.Mandatory, true)]
+    [InlineData(null, ConnectionEncryption.Strict, true)]
+    [InlineData(null, ConnectionEncryption.Optional, false)]
+    [InlineData(null, null, false)]
+    public void QE007_11_IsConnectionEncryptedPrefersSessionFactAndFallsBackToMandatoryOrStrict(
+        bool? sessionEncrypted, ConnectionEncryption? requestedEncryption, bool expected)
+    {
+        Assert.Equal(expected, EditorStatusBarOptions.IsConnectionEncrypted(sessionEncrypted, requestedEncryption));
+    }
+
+    [Fact]
     public void D23_TextFileDefaultsAndAutoDetectUtf8WithoutSignatureControlDecodeAndNewFileFormat()
     {
         var temp = Directory.CreateTempSubdirectory();

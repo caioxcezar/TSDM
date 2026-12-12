@@ -370,6 +370,19 @@ public sealed record EditorStatusBarOptions
 
         return FormattableString.Invariant($"{elapsed.Ticks / TimeSpan.TicksPerHour:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}");
     }
+
+    /// <summary>Converts a 0-based grid cell to 1-based status-bar coordinates (QE-007 §5:
+    /// <c>Row: 0, Col: 0</c> before any result or when no cell is active).</summary>
+    public static (int Row, int Column) ToOneBasedGridPosition(GridCell? cell) =>
+        cell is { Row: >= 0, Column: >= 0 } current
+            ? (current.Row + 1, current.Column + 1)
+            : (0, 0);
+
+    /// <summary>Resolves whether a connected query session is encrypted for the QE-007 §5 lock icon.
+    /// Prefers the server-reported <c>encrypt_option</c> and falls back to Mandatory/Strict client
+    /// encryption when DMV metadata is unavailable.</summary>
+    public static bool IsConnectionEncrypted(bool? sessionEncrypted, ConnectionEncryption? requestedEncryption) =>
+        sessionEncrypted ?? requestedEncryption is ConnectionEncryption.Mandatory or ConnectionEncryption.Strict;
 }
 
 /// <summary>Snapshot of DLG-010 Text Editor ▸ Editor Tab and Status Bar ▸ Tab Text settings.</summary>
