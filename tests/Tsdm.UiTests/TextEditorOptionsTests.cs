@@ -233,6 +233,7 @@ public class TextEditorOptionsTests
             Assert.True(queryView.ServerStatus.IsVisible);
             Assert.True(queryView.LoginStatus.IsVisible);
             Assert.True(queryView.DatabaseStatus.IsVisible);
+            Assert.True(queryView.GridPositionStatus.IsVisible);
             Assert.True(queryView.RowsStatus.IsVisible);
             Assert.Equal(3, Grid.GetRow(queryView.StatusBar));
 
@@ -253,6 +254,7 @@ public class TextEditorOptionsTests
             FindControl<CheckBox>(optionsView, SettingsStore.EditorStatusBarIncludeServerName.Key).IsChecked = false;
             FindControl<CheckBox>(optionsView, SettingsStore.EditorStatusBarIncludeLoginName.Key).IsChecked = false;
             FindControl<CheckBox>(optionsView, SettingsStore.EditorStatusBarIncludeDatabaseName.Key).IsChecked = false;
+            FindControl<CheckBox>(optionsView, SettingsStore.EditorStatusBarIncludeSelectedRowAndColumn.Key).IsChecked = false;
             FindControl<CheckBox>(optionsView, SettingsStore.EditorStatusBarIncludeRowCount.Key).IsChecked = false;
             SelectComboByDisplay(FindControl<ComboBox>(optionsView, SettingsStore.EditorStatusBarLocation.Key), "Top");
             SelectComboByDisplay(FindControl<ComboBox>(optionsView, SettingsStore.EditorStatusBarSingleServerColor.Key), "Light Blue");
@@ -261,6 +263,7 @@ public class TextEditorOptionsTests
             Assert.False(queryView.ServerStatus.IsVisible);
             Assert.False(queryView.LoginStatus.IsVisible);
             Assert.False(queryView.DatabaseStatus.IsVisible);
+            Assert.False(queryView.GridPositionStatus.IsVisible);
             Assert.False(queryView.RowsStatus.IsVisible);
             Assert.Equal(0, Grid.GetRow(queryView.StatusBar));
             Assert.Equal("#ADD8E6", queryView.ActiveCustomColor);
