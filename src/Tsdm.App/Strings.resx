@@ -1782,6 +1782,42 @@
     <value>Error List</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="ErrorListSearch" xml:space="preserve">
+    <value>Search Error List</value>
+    <comment>Accessible name and placeholder of the Error List search field.</comment>
+  </data>
+  <data name="ErrorListDescription" xml:space="preserve">
+    <value>Description</value>
+    <comment>Error List column heading.</comment>
+  </data>
+  <data name="ErrorListFile" xml:space="preserve">
+    <value>File</value>
+    <comment>Error List source file column heading.</comment>
+  </data>
+  <data name="ErrorListLine" xml:space="preserve">
+    <value>Line</value>
+    <comment>Error List source line column heading.</comment>
+  </data>
+  <data name="ErrorListColumn" xml:space="preserve">
+    <value>Col</value>
+    <comment>Error List source column heading.</comment>
+  </data>
+  <data name="ErrorListErrorCount" xml:space="preserve">
+    <value>Errors ({0})</value>
+    <comment>Error List filter and editor issue count. {0} is the number of errors.</comment>
+  </data>
+  <data name="ErrorListWarningCount" xml:space="preserve">
+    <value>Warnings ({0})</value>
+    <comment>Error List filter. {0} is the number of warnings.</comment>
+  </data>
+  <data name="ErrorListEntryName" xml:space="preserve">
+    <value>{0} — {1}, line {2}, column {3}</value>
+    <comment>Accessible diagnostic row. {0} is the message, {1} the file, {2} the line, and {3} the column.</comment>
+  </data>
+  <data name="EditorMarginNoIssues" xml:space="preserve">
+    <value>No issues found</value>
+    <comment>Query editor margin status after analysis finds no errors.</comment>
+  </data>
   <data name="Output" xml:space="preserve">
     <value>Output</value>
     <comment>Main menu label.</comment>

@@ -220,6 +220,12 @@ Built-in functions missing from the shipped table show no Parameter Info.
    syntax, TSDM shows no squiggles rather than false errors.
 6. Squiggles never block execution.
 
+TSDM uses ScriptDom for syntax diagnostics, with the connected engine version, query
+batch separator, and quoted identifier setting. The Error List combines live syntax
+errors from open query editors. Search matches the description or file name. Turning
+off underlines hides the marks and their hover messages while keeping the Error List
+available. Turning off IntelliSense clears that editor's entries.
+
 ### Encrypted and inaccessible objects
 Objects without VIEW DEFINITION appear by name only if visible in the catalog; no column lists.
 

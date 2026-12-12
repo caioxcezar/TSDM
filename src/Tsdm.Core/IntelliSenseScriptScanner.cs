@@ -47,12 +47,12 @@ public static class IntelliSenseScriptScanner
         return collector.BuildOverlay();
     }
 
-    private static TSqlParser CreateParser(int? engineMajorVersion) => engineMajorVersion switch
+    internal static TSqlParser CreateParser(int? engineMajorVersion, bool quotedIdentifiers = true) => engineMajorVersion switch
     {
-        14 => new TSql140Parser(initialQuotedIdentifiers: true),
-        15 => new TSql150Parser(initialQuotedIdentifiers: true),
-        16 => new TSql160Parser(initialQuotedIdentifiers: true),
-        _ => new TSql170Parser(initialQuotedIdentifiers: true)
+        14 => new TSql140Parser(initialQuotedIdentifiers: quotedIdentifiers),
+        15 => new TSql150Parser(initialQuotedIdentifiers: quotedIdentifiers),
+        16 => new TSql160Parser(initialQuotedIdentifiers: quotedIdentifiers),
+        _ => new TSql170Parser(initialQuotedIdentifiers: quotedIdentifiers)
     };
 
     private static void ParseBatchSlice(TSqlParser parser, string sql, ScriptObjectCollector collector)

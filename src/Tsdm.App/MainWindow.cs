@@ -334,6 +334,8 @@ public sealed class MainWindow : Window
         solutionCommands.Workspace.Changed += (_, _) => Commands.Refresh();
         Solutions = solutionCommands;
         Commands.Global.Register("Output", () => factory.ShowOutput(layout));
+        IReadOnlyList<ErrorListEntry> errorEntries = [];
+        Commands.Global.Register("ErrorList", () => factory.ShowErrorList(layout)?.SetEntries(errorEntries));
         Commands.Global.Register("PropertiesWindow", () => factory.ShowProperties(layout, host.Bounds.Width));
         AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -809,6 +811,9 @@ public sealed class MainWindow : Window
             menuBar.OpenWindowDocuments = BuildWindowMenuDocuments;
             menuBar.IsActiveDocumentPinned = () => GetActiveDocument() is { } doc && ShellDockFactory.IsDocumentPinned(doc);
 
+            Commands.Global.Register("NextErrorListEntry", NavigateToNextDiagnostic, () => errorEntries.Count != 0);
+            factory.DiagnosticNavigateRequested += NavigateToDiagnostic;
+
             // QE-002 §7 Bookmarks (Q-24)
             factory.BookmarkNavigateRequested += entry => _ = NavigateToBookmarkAsync(entry);
             factory.BookmarkSelectionChanged += (_, _) => Commands.Refresh();
@@ -1074,6 +1079,45 @@ public sealed class MainWindow : Window
             }, RoutingStrategies.Tunnel);
         }
 
+        void RefreshErrorList()
+        {
+            errorEntries = factory.GetOpenDocuments(layout)
+                .Select(document => document.GetValue(QueryDocument.StateProperty))
+                .OfType<QueryDocument>()
+                .SelectMany(query => query.Diagnostics.Select(diagnostic => new ErrorListEntry(query, diagnostic)))
+                .ToArray();
+            factory.ErrorListView?.SetEntries(errorEntries);
+            Commands.Refresh();
+        }
+
+        void NavigateToDiagnostic(ErrorListEntry entry)
+        {
+            var target = factory.GetOpenDocuments(layout)
+                .FirstOrDefault(document => ReferenceEquals(document.GetValue(QueryDocument.StateProperty), entry.Query));
+            if (target is null || !entry.Query.Diagnostics.Contains(entry.Diagnostic))
+                return;
+            factory.ActivateWindow(target);
+            ActivateDocumentWindow(target);
+            entry.Query.GoToDiagnostic(entry.Diagnostic);
+        }
+
+        void NavigateToNextDiagnostic()
+        {
+            if (errorEntries.Count == 0)
+                return;
+
+            var query = GetActiveDocument()?.GetValue(QueryDocument.StateProperty);
+            var next = query is null ? null : errorEntries.FirstOrDefault(entry => entry.Query == query &&
+                entry.Diagnostic.Offset > query.DiagnosticCaretOffset);
+            if (next is null)
+            {
+                var afterCurrent = errorEntries.SkipWhile(entry => entry.Query != query)
+                    .SkipWhile(entry => entry.Query == query);
+                next = afterCurrent.FirstOrDefault() ?? errorEntries[0];
+            }
+            NavigateToDiagnostic(next);
+        }
+
         QueryDocument OpenQuery(IQuerySession? session, IStorageFile? file = null, DecodedTextFile? decoded = null,
             string? initialText = null, LineEndingStyle? normalizeLineEndings = null, int? restoredNumber = null,
             string? restoredName = null)
@@ -1112,6 +1156,8 @@ public sealed class MainWindow : Window
                 }
             };
             queryDoc.Initialize(number, commands, Commands, ConnectQuery);
+            queryDoc.DiagnosticsChanged += (_, _) => RefreshErrorList();
+            view.MarginBar.ErrorListRequested += (_, _) => Commands["ErrorList"].Execute(null);
             commands.Register("OpenServerInExplorer", () => _ = OpenServerInExplorerAsync(queryDoc),
                 () => queryDoc.Session != null && !queryDoc.IsClosed);
             commands.Register("FocusAvailableDatabases", databaseSelector.FocusInput,

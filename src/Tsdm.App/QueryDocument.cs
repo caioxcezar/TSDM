@@ -310,7 +310,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         language.PropertyChanged += LanguageChanged;
         UpdateTitle();
         UpdateConnectionStatusBar(Session != null ? "QueryConnectedStatus" : "QueryDisconnectedStatus");
-        editor.TextChanged += (_, _) => UpdateModified();
+        editor.TextChanged += (_, _) =>
+        {
+            UpdateModified();
+            ScheduleDiagnostics();
+        };
         editor.PropertyChanged += OnEditorPropertyChanged;
         editor.CompletionProvider = ProvideCompletion;
         editor.QuickInfoProvider = ProvideQuickInfo;
@@ -487,6 +491,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         secondary.BatchSeparator = _queryOptions.BatchSeparator;
         secondary.CompletionProvider = ProvideCompletion;
         secondary.QuickInfoProvider = ProvideQuickInfo;
+        secondary.ShowDiagnostics(ShowSquiggles ? Diagnostics : []);
         secondary.ParameterInfoProvider = ProvideParameterInfo;
         secondary.ParameterInfoRefreshProvider = TryRefreshParameterInfo;
         secondary.PropertyChanged += OnEditorPropertyChanged;
@@ -507,6 +512,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         editor.EngineMajorVersion = version;
         if (view.SecondaryEditor is { } secondary)
             secondary.EngineMajorVersion = version;
+        ScheduleDiagnostics();
     }
 
     private void SetBatchSeparator(string separator)
@@ -1058,6 +1064,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         if (!IsIntelliSenseActive)
             DismissCompletionAll();
+        ScheduleDiagnostics();
         ToggleStateChanged?.Invoke(this, EventArgs.Empty);
         _refreshCommands();
     }
@@ -1191,6 +1198,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
         _queryOptions = normalized;
         SetBatchSeparator(normalized.BatchSeparator);
+        ScheduleDiagnostics();
         return true;
     }
 
@@ -2021,6 +2029,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (IsClosed)
             return;
         _gate.Close();
+        ScheduleDiagnostics();
         ForgetLostConnection();
         _gridExportCancellation?.Cancel();
         if (_gridExportWrite is { } exportWrite)
@@ -2081,7 +2090,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             return;
         var refreshTitle = EditorTabTextOptions.IsTabTextSettingKey(key);
         var refreshIntelliSense = key == null || key == SettingsStore.IntelliSenseBuiltInFunctionCasing.Key;
-        if (!refreshTitle && !refreshIntelliSense)
+        var refreshDiagnostics = key == null || key == SettingsStore.IntelliSenseMaxScriptSize.Key ||
+            key == SettingsStore.IntelliSenseUnderlineErrors.Key || key == SettingsStore.EditorShowErrorSquiggles.Key;
+        if (!refreshTitle && !refreshIntelliSense && !refreshDiagnostics)
             return;
 
         void Apply()
@@ -2092,6 +2103,12 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 UpdateTitle();
             if (refreshIntelliSense)
                 ApplyIntelliSenseOptions();
+            if (refreshDiagnostics)
+            {
+                if (key == null || key == SettingsStore.IntelliSenseMaxScriptSize.Key)
+                    ScheduleDiagnostics();
+                ApplyDiagnosticDecorations();
+            }
         }
 
         if (Dispatcher.UIThread.CheckAccess())
@@ -2121,6 +2138,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 current.Login, current.Spid, tabOptions, language.Format);
         else
             tab.Title = QueryTabTitleFormatter.FormatDisconnected(name, tabOptions, k => language[k], language.Format);
+        if (Diagnostics.Count != 0)
+            DiagnosticsChanged?.Invoke(this, EventArgs.Empty);
         tab.SetValue(MainWindow.QueryTitleProperty, Session is { } connected
             ? new QueryWindowTitle(connected.Server, connected.Database, false, name)
             : null);
