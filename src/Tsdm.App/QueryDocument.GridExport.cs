@@ -83,7 +83,7 @@ internal sealed partial class QueryDocument
         {
             return false;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             if (!IsClosed)
                 await ShowGridExportErrorAsync("SaveResultsFailed", ex.Message);
