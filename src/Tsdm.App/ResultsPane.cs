@@ -41,6 +41,7 @@ internal sealed class ResultsPane : DockPanel
     private readonly TextScrollFollowState _textScrollFollow = new();
     private ScrollViewer? _textScrollViewer;
     private ResultGrid? _lastFocusedGrid;
+    private GridCell? _reportedGridCell;
     private DispatcherOperation? _pendingFlush;
     private int _gridZoomPercent = GridZoom.DefaultPercent;
     private int _nextMessageLine = 1;
@@ -213,6 +214,29 @@ internal sealed class ResultsPane : DockPanel
     /// <summary>Raised when the selection of any results grid changes.</summary>
     public event EventHandler? GridSelectionChanged;
 
+    /// <summary>Current cell of the last focused results grid, or of the first grid with rows
+    /// before any grid has been focused; <see langword="null"/> when no grid cell is active
+    /// (QE-007 §5).</summary>
+    public GridCell? CurrentGridCell
+    {
+        get
+        {
+            if (Destination != ResultDestination.Grid)
+                return null;
+            if (_lastFocusedGrid is { } focused)
+                return focused.Surface.CurrentCell;
+            foreach (var grid in _gridList)
+            {
+                if (grid.Surface.CurrentCell is { } cell)
+                    return cell;
+            }
+            return null;
+        }
+    }
+
+    /// <summary>Raised when <see cref="CurrentGridCell"/> changes (QE-007 §5).</summary>
+    public event EventHandler<GridCell?>? GridPositionChanged;
+
     /// <summary>Raised when the user invokes Save Results As... from the text view context menu (RS-003 §6).</summary>
     public event EventHandler? SaveTextResultsRequested;
 
@@ -268,9 +292,17 @@ internal sealed class ResultsPane : DockPanel
         if (ExportGrid is { } export && CanExportGrid is { } canExport)
             grid.RegisterExport(export, canExport);
         grid.LinkActivated += (_, request) => LinkActivated?.Invoke(this, request);
-        grid.SelectionChanged += (_, _) => GridSelectionChanged?.Invoke(this, EventArgs.Empty);
+        grid.SelectionChanged += (_, _) =>
+        {
+            NotifyGridPositionChanged();
+            GridSelectionChanged?.Invoke(this, EventArgs.Empty);
+        };
         grid.ZoomWheelRequested += (_, deltaY) => GridZoomPercent = GridZoom.StepWheel(GridZoomPercent, deltaY);
-        grid.Surface.GotFocus += (_, _) => _lastFocusedGrid = grid;
+        grid.Surface.GotFocus += (_, _) =>
+        {
+            _lastFocusedGrid = grid;
+            NotifyGridPositionChanged();
+        };
         double weight = 1;
         if (_gridList.Count > 0)
         {
@@ -426,6 +458,16 @@ internal sealed class ResultsPane : DockPanel
         _grids.RowDefinitions.Clear();
         _grids.MinHeight = 0;
         _gridScroll.Offset = default;
+        NotifyGridPositionChanged();
+    }
+
+    private void NotifyGridPositionChanged()
+    {
+        var current = CurrentGridCell;
+        if (current == _reportedGridCell)
+            return;
+        _reportedGridCell = current;
+        GridPositionChanged?.Invoke(this, current);
     }
 
     private void OnZoomBarPointerWheelChanged(object? sender, PointerWheelEventArgs e)
