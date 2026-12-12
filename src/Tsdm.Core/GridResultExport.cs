@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Text;
 using System.Text.Json;
 using System.Xml;
 using Microsoft.Win32.SafeHandles;
@@ -68,6 +69,15 @@ public static class GridResultExport
                 new TextFileEncoding(culture.TextInfo.ANSICodePage, HasBom: false),
             _ => TextFileEncoding.Utf8
         };
+        var outputEncoding = encoding.CreateEncoding();
+        if (options.Encoding == GridResultEncoding.Ansi &&
+            options.FileType is GridResultFileType.Xml or GridResultFileType.Markdown &&
+            encoding.CodePage != TextFileEncoding.Utf8.CodePage)
+        {
+            // Best-fit mappings can introduce markup after the serializer has escaped the data.
+            outputEncoding = Encoding.GetEncoding(encoding.CodePage,
+                new EncoderReplacementFallback("?"), DecoderFallback.ReplacementFallback);
+        }
 
         var destination = new FileInfo(path);
         if (destination.LinkTarget != null && destination.ResolveLinkTarget(returnFinalTarget: true) is FileInfo target)
@@ -91,7 +101,7 @@ public static class GridResultExport
         {
             using (stream)
             {
-                using (var writer = new StreamWriter(stream, encoding.CreateEncoding(), leaveOpen: true))
+                using (var writer = new StreamWriter(stream, outputEncoding, leaveOpen: true))
                 {
                     writer.NewLine = isText ? "\n" : "\r\n";
                     switch (options.FileType)
@@ -228,7 +238,8 @@ public static class GridResultExport
                 foreach (var field in fields)
                 {
                     writer.Write(' ');
-                    foreach (char character in Normalize(field ?? "NULL").ReplaceLineEndings("\n"))
+                    var text = Normalize(field ?? "NULL").Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+                    foreach (char character in text)
                     {
                         switch (character)
                         {

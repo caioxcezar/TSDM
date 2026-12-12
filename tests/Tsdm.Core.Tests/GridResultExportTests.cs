@@ -95,6 +95,37 @@ public sealed class GridResultExportTests : IDisposable
         Assert.Null(cells[1].Attribute("nameEncoding"));
     }
 
+    [Fact]
+    public void R08_AnsiXmlDoesNotBestFitCharactersToMarkup()
+    {
+        var (rows, target) = CreateExport();
+        using var store = rows;
+        store.Append(["A＜B＆C｜D", "café <&>"]);
+
+        GridResultExport.Save(target, store, ["Name＜＆", "Other"],
+            new(GridResultFileType.Xml, false, GridResultEncoding.Ansi), CultureInfo.GetCultureInfo("en-US"),
+            false, false, TestContext.Current.CancellationToken);
+
+        var cells = Assert.Single(System.Xml.Linq.XElement.Load(target).Elements("row")).Elements("col").ToArray();
+        Assert.Equal("Name??", cells[0].Attribute("name")?.Value);
+        Assert.Equal(["A?B?C?D", "café <&>"], cells.Select(cell => cell.Value));
+    }
+
+    [Fact]
+    public void R08_AnsiMarkdownDoesNotBestFitCharactersToDelimiters()
+    {
+        var (rows, target) = CreateExport();
+        using var store = rows;
+        store.Append(["A＜B＆C｜D", "café"]);
+
+        GridResultExport.Save(target, store, ["Name｜", "Other"],
+            new(GridResultFileType.Markdown, true, GridResultEncoding.Ansi), CultureInfo.GetCultureInfo("en-US"),
+            false, false, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["| Name? | Other |", "| --- | --- |", "| A?B?C?D | café |"],
+            File.ReadAllLines(target, TextFileEncoding.Windows1252.CreateEncoding()));
+    }
+
     [Theory]
     [InlineData(true, "| A\\|B | C |", "<br>")]
     [InlineData(false, "|  |  |", "  ")]
@@ -128,6 +159,27 @@ public sealed class GridResultExportTests : IDisposable
             [$@"| \*\*Name\*\* | a&lt;br&gt;b{lineBreak}c |", "| --- | --- |",
              $"| a&lt;br&gt;b | a{lineBreak}b |",
              @"| \*\*total\*\* \_net\_ \~\~old\~\~ | \[link\](url) \`code\` \\\| &amp;lt; \$x\$ |"],
+            File.ReadAllLines(target));
+    }
+
+    [Theory]
+    [InlineData(false, "  ", " ", " ")]
+    [InlineData(true, "<br>", "<br>", "\t")]
+    public void R08_MarkdownOnlyTreatsCrAndLfAsLineBreaks(
+        bool retainLineBreaks, string crlf, string singleBreak, string tab)
+    {
+        var (rows, target) = CreateExport();
+        using var store = rows;
+        const string otherSeparators = "a\u2028b\u000Cc\u0085d\u2029e";
+        store.Append([otherSeparators, "a\r\nb\rc\nd\te"]);
+
+        GridResultExport.Save(target, store, ["Value", otherSeparators],
+            new(GridResultFileType.Markdown, true, GridResultEncoding.Utf8), CultureInfo.InvariantCulture,
+            false, retainLineBreaks, TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [$"| Value | {otherSeparators} |", "| --- | --- |",
+             $"| {otherSeparators} | a{crlf}b{singleBreak}c{singleBreak}d{tab}e |"],
             File.ReadAllLines(target));
     }
 

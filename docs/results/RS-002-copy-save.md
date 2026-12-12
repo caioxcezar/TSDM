@@ -64,8 +64,10 @@ TSDM export conventions pending OQ-019 †
   marked name attribute or cell value to recover the text.
 - Markdown uses a blank header row when headers are unchecked and writes null cells as `NULL`.
   It backslash-escapes pipes, backslashes and inline Markdown delimiters in column names and
-  values. It writes literal `&`, `<` and `>` as HTML entities. Retained line breaks use `<br>`
-  so each data row stays on one line and literal `<br>` text remains distinguishable.
+  values. It writes literal `&`, `<` and `>` as HTML entities. Retained CRLF, CR and LF use
+  `<br>` so each data row stays on one line and literal `<br>` text remains distinguishable.
+- XML and Markdown exports in ANSI replace characters the selected locale code page cannot
+  encode with `?` to preserve the file structure.
 
 ## 6. Menus & context menus
 Grid context menu items 1–4 (RS-001). Edit ▸ Copy mirrors Copy when a grid has focus.
