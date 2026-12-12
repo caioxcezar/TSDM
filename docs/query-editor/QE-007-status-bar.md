@@ -109,7 +109,7 @@ None.
 - [ ] A disconnected editor shows `Disconnected.` and empty server/login/database panels.
 - [ ] Two result sets of 3 and 5 rows show `8 rows`.
 - [ ] An encrypted connection shows a lock icon before the server name; an unencrypted one does not.
-- [ ] Clicking a grid cell in row 3, column 2 shows `Row: 3, Col: 2`; focusing the editor hides it.
+- [ ] A connected editor without grid results shows `Row: 0, Col: 0`, clicking a grid cell in row 3, column 2 shows `Row: 3, Col: 2`, and focusing the editor retains the last focused grid position (configurable via Include selected row and column; SHELL-QE-OPEN, G-Q1).
 
 ## 12. Dependencies
 QE-001, QE-003, QE-005, DLG-001.
