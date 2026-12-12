@@ -12,6 +12,56 @@ public sealed class GridResultExportTests : IDisposable
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory();
 
     [Fact]
+    public void R08_JsonPreservesNullAndAvoidsCollisionsWithExistingSuffixes()
+    {
+        using var store = ResultRowStore.Create([_directory.FullName], 4, ResultRowStore.DefaultCacheBytes);
+        var target = Path.Combine(_directory.FullName, "Results.json");
+        store.Append(["a\r\nb\tc", null, "NULL", "\""]);
+        GridResultExport.Save(target, store, ["id", "id", "id_2", "id"],
+            new(GridResultFileType.Json, false, GridResultEncoding.Utf8), CultureInfo.InvariantCulture,
+            false, false, TestContext.Current.CancellationToken);
+
+        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(target));
+        var row = document.RootElement[0];
+        Assert.Equal("a  b c", row.GetProperty("id").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, row.GetProperty("id_3").ValueKind);
+        Assert.Equal("NULL", row.GetProperty("id_2").GetString());
+        Assert.Equal("\"", row.GetProperty("id_4").GetString());
+    }
+
+    [Fact]
+    public void R08_XmlRoundTripsSpecialCharactersAndRetainedBreaks()
+    {
+        var (rows, target) = CreateExport();
+        using var store = rows;
+        store.Append(["<&>\r\n\t", null]);
+        GridResultExport.Save(target, store, ["A&\"", "A&\""],
+            new(GridResultFileType.Xml, false, GridResultEncoding.Unicode), CultureInfo.InvariantCulture,
+            false, true, TestContext.Current.CancellationToken);
+
+        var root = System.Xml.Linq.XElement.Load(target);
+        Assert.Equal("rows", root.Name.LocalName);
+        var cells = Assert.Single(root.Elements("row")).Elements("col").ToArray();
+        Assert.All(cells, cell => Assert.Equal("A&\"", cell.Attribute("name")?.Value));
+        Assert.Equal(["<&>\r\n\t", "NULL"], cells.Select(cell => cell.Value));
+    }
+
+    [Theory]
+    [InlineData(true, "| A\\|B | C |", "<br>")]
+    [InlineData(false, "|  |  |", "  ")]
+    public void R08_MarkdownEscapesPipesAndKeepsOneLinePerRow(bool enabled, string header, string separator)
+    {
+        var (rows, target) = CreateExport();
+        using var store = rows;
+        store.Append(["a|b\r\nc", null]);
+        GridResultExport.Save(target, store, ["A|B", "C"],
+            new(GridResultFileType.Markdown, enabled, GridResultEncoding.Utf8), CultureInfo.InvariantCulture,
+            false, enabled, TestContext.Current.CancellationToken);
+
+        Assert.Equal([header, "| --- | --- |", $"| a\\|b{separator}c | NULL |"], File.ReadAllLines(target));
+    }
+
+    [Fact]
     public void RS002_10_CsvQuotesSeparatorsQuotesAndRetainedLineBreaks()
     {
         var (rows, target) = CreateExport();

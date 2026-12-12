@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Text.Json;
+using System.Xml;
 using Microsoft.Win32.SafeHandles;
 
 namespace Tsdm.Core;
@@ -28,7 +30,7 @@ public enum GridResultEncoding
 
 public sealed record GridResultSaveOptions(GridResultFileType FileType, bool IncludeHeaders, GridResultEncoding Encoding);
 
-/// <summary>Streams a completed result set to a delimited file (RS-002 §5 and §7).</summary>
+/// <summary>Streams a completed result set to a file (RS-002 §5 and §7).</summary>
 public static class GridResultExport
 {
     private const uint LinuxOwnership = 0x0018; // STATX_UID | STATX_GID
@@ -36,7 +38,8 @@ public static class GridResultExport
     private const int LinuxNotSupported = 95; // EOPNOTSUPP
 
     public static bool CanWrite(GridResultFileType type) =>
-        type is GridResultFileType.Csv or GridResultFileType.Text or GridResultFileType.AllFiles;
+        type is GridResultFileType.Csv or GridResultFileType.Text or GridResultFileType.AllFiles
+            or GridResultFileType.Json or GridResultFileType.Xml or GridResultFileType.Markdown;
 
     internal static char CsvSeparator(CultureInfo culture)
     {
@@ -91,13 +94,23 @@ public static class GridResultExport
                 using (var writer = new StreamWriter(stream, encoding.CreateEncoding(), leaveOpen: true))
                 {
                     writer.NewLine = isText ? "\n" : "\r\n";
-                    if (options.IncludeHeaders)
-                        WriteRow(writer, columns);
-                    int count = rows.Count;
-                    for (int i = 0; i < count; i++)
+                    switch (options.FileType)
                     {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        WriteRow(writer, rows.Read(i));
+                        case GridResultFileType.Json:
+                            WriteJson(writer);
+                            break;
+                        case GridResultFileType.Xml:
+                            WriteXml(writer);
+                            break;
+                        case GridResultFileType.Markdown:
+                            WriteMarkdown(writer);
+                            break;
+                        default:
+                            if (options.IncludeHeaders)
+                                WriteRow(writer, columns);
+                            foreach (var row in ReadRows())
+                                WriteRow(writer, row);
+                            break;
                     }
                 }
 
@@ -118,15 +131,99 @@ public static class GridResultExport
             File.Delete(temporary);
         }
 
+        IEnumerable<IReadOnlyList<string?>> ReadRows()
+        {
+            int count = rows.Count;
+            for (int i = 0; i < count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return rows.Read(i);
+            }
+        }
+
+        string Normalize(string field) =>
+            !retainLineBreaks && field.AsSpan().IndexOfAny('\r', '\n', '\t') >= 0
+                ? field.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ')
+                : field;
+
+        void WriteJson(TextWriter writer)
+        {
+            var names = columns.Select(Normalize).ToArray();
+            var reserved = names.ToHashSet(StringComparer.Ordinal);
+            var suffixes = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (int i = 0; i < names.Length; i++)
+            {
+                var name = names[i];
+                if (suffixes.TryAdd(name, 1))
+                    continue;
+                do
+                {
+                    names[i] = name + "_" + (++suffixes[name]).ToString(CultureInfo.InvariantCulture);
+                } while (!reserved.Add(names[i]));
+            }
+
+            writer.Write('[');
+            var values = new Dictionary<string, string?>(StringComparer.Ordinal);
+            foreach (var row in ReadRows())
+            {
+                if (values.Count > 0)
+                    writer.Write(',');
+                for (int i = 0; i < names.Length; i++)
+                    values[names[i]] = row[i] is string value ? Normalize(value) : null;
+                writer.Write(JsonSerializer.Serialize(values));
+            }
+            writer.Write(']');
+        }
+
+        void WriteXml(TextWriter writer)
+        {
+            using var xml = XmlWriter.Create(writer, new XmlWriterSettings { NewLineHandling = NewLineHandling.Entitize });
+            xml.WriteStartElement("rows");
+            foreach (var row in ReadRows())
+            {
+                xml.WriteStartElement("row");
+                for (int i = 0; i < columns.Count; i++)
+                {
+                    xml.WriteStartElement("col");
+                    xml.WriteAttributeString("name", Normalize(columns[i]));
+                    xml.WriteString(Normalize(row[i] ?? "NULL"));
+                    xml.WriteEndElement();
+                }
+                xml.WriteEndElement();
+            }
+            xml.WriteEndElement();
+        }
+
+        void WriteMarkdown(TextWriter writer)
+        {
+            WriteCells(options.IncludeHeaders ? columns : Enumerable.Repeat("", columns.Count));
+            WriteCells(Enumerable.Repeat("---", columns.Count));
+            foreach (var row in ReadRows())
+                WriteCells(row);
+
+            void WriteCells(IEnumerable<string?> fields)
+            {
+                writer.Write('|');
+                foreach (var field in fields)
+                {
+                    writer.Write(' ');
+                    writer.Write(Normalize(field ?? "NULL")
+                        .Replace(@"\", @"\\", StringComparison.Ordinal)
+                        .Replace("|", @"\|", StringComparison.Ordinal)
+                        .ReplaceLineEndings("<br>"));
+                    writer.Write(" |");
+                }
+                writer.WriteLine();
+            }
+        }
+
         void WriteRow(StreamWriter writer, IReadOnlyList<string?> fields)
         {
             for (int i = 0; i < fields.Count; i++)
             {
                 if (i > 0)
                     writer.Write(separator);
-                string field = fields[i] ?? "NULL";
-                if (!retainLineBreaks && field.AsSpan().IndexOfAny('\r', '\n', '\t') >= 0)
-                    field = field.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
+                string field = Normalize(fields[i] ?? "NULL");
                 if (!isText && quoteCsv &&
                     (field.Contains(separator, StringComparison.Ordinal) || field.AsSpan().IndexOfAny('"', '\r', '\n') >= 0))
                 {
