@@ -316,6 +316,7 @@ internal sealed class ResultGrid : Grid, IDisposable
 
     /// <summary>Column names as returned by the server; empty for an unnamed expression.</summary>
     public IReadOnlyList<string> Columns { get; }
+    internal IEnumerable<string> SqlTypes => _columns.Select(column => column.SqlType);
 
     public ResultGridSurface Surface { get; }
 
