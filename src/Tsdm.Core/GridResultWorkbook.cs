@@ -19,6 +19,7 @@ internal static partial class GridResultWorkbook
     private const string DateStyle = "2";
     private const string DateTimeStyle = "3";
     private const string TimeStyle = "4";
+    private const string EscapedCharacters = @"\x00-\x08\x0B-\x0D\x0E-\x1F\uFFFE\uFFFF";
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
     private static readonly DateTime FirstExcelDate = new(1900, 1, 1);
     private static readonly DateTime March1900 = new(1900, 3, 1);
@@ -133,7 +134,7 @@ internal static partial class GridResultWorkbook
             sheet.WriteStartElement("t", Spreadsheet);
             sheet.WriteAttributeString("xml", "space", null, "preserve");
             sheet.WriteString(EscapePattern().Replace(value, match =>
-                string.Create(Invariant, $"_x{(int)match.Value[0]:X4}_{match.Value.AsSpan(1)}")));
+                string.Create(Invariant, $"_x{(int)match.ValueSpan[0]:X4}_")));
             sheet.WriteEndElement();
             sheet.WriteEndElement();
         }
@@ -190,7 +191,9 @@ internal static partial class GridResultWorkbook
         return null;
     }
 
-    // ST_Xstring represents control characters as _xHHHH_. Protect literal escape sequences too.
-    [GeneratedRegex(@"_[xX][0-9a-fA-F]{4}_|[\x00-\x08\x0B-\x0D\x0E-\x1F\uFFFE\uFFFF]", RegexOptions.CultureInvariant)]
+    // Match only the leading underscore so a trailing underscore can also begin another escape.
+    // A character encoded as _xHHHH_ also supplies a trailing underscore to the preceding text.
+    [GeneratedRegex(@"_(?=[xX][0-9a-fA-F]{4}[_" + EscapedCharacters + "])|[" + EscapedCharacters + "]",
+        RegexOptions.CultureInvariant)]
     private static partial Regex EscapePattern();
 }

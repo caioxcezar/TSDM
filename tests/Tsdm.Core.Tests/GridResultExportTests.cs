@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Xunit;
 
@@ -73,6 +74,28 @@ public sealed class GridResultExportTests : IDisposable
             using var part = archive.GetEntry(name)!.Open();
             return XElement.Load(part, LoadOptions.PreserveWhitespace);
         }
+    }
+
+    [Theory]
+    [InlineData("_x0041_x000D_")]
+    [InlineData("_x0041\r")]
+    [InlineData("_x0041_x000D\u0001")]
+    public void R15_WorkbookRoundTripsLiteralEscapeSequences(string text)
+    {
+        using var rows = ResultRowStore.Create([_directory.FullName], 1, 0);
+        rows.Append([text]);
+        var target = Path.Combine(_directory.FullName, "Results.xlsx");
+
+        GridResultExport.Save(target, rows, [text], new(GridResultFileType.Excel, true, GridResultEncoding.Utf8),
+            CultureInfo.InvariantCulture, false, true, TestContext.Current.CancellationToken, ["nvarchar"]);
+
+        using var archive = ZipFile.OpenRead(target);
+        using var sheet = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        XNamespace spreadsheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        var strings = XElement.Load(sheet, LoadOptions.PreserveWhitespace).Descendants(spreadsheet + "t");
+        // Decode serialized ST_Xstring tokens once, from left to right.
+        Assert.Equal([text, text], strings.Select(cell => Regex.Replace(cell.Value, @"_x([0-9A-Fa-f]{4})_",
+            match => ((char)int.Parse(match.Groups[1].ValueSpan, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToString())));
     }
 
     [Theory]
