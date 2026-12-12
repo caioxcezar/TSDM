@@ -62,9 +62,10 @@ TSDM export conventions pending OQ-019 †
   marks an encoded name with `nameEncoding="xml-name"` and an encoded value with
   `valueEncoding="xml-name"`. After parsing the XML, apply `XmlConvert.DecodeName` to each
   marked name attribute or cell value to recover the text.
-- Markdown uses a blank header row when headers are unchecked. It escapes backslashes and
-  pipes, writes null cells as `NULL`, and represents retained line breaks with `<br>` so
-  each data row stays on one line.
+- Markdown uses a blank header row when headers are unchecked and writes null cells as `NULL`.
+  It backslash-escapes pipes, backslashes and inline Markdown delimiters in column names and
+  values. It writes literal `&`, `<` and `>` as HTML entities. Retained line breaks use `<br>`
+  so each data row stays on one line and literal `<br>` text remains distinguishable.
 
 ## 6. Menus & context menus
 Grid context menu items 1–4 (RS-001). Edit ▸ Copy mirrors Copy when a grid has focus.

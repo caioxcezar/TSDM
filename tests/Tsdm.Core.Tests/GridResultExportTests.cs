@@ -110,6 +110,27 @@ public sealed class GridResultExportTests : IDisposable
         Assert.Equal([header, "| --- | --- |", $"| a\\|b{separator}c | NULL |"], File.ReadAllLines(target));
     }
 
+    [Theory]
+    [InlineData(true, "<br>")]
+    [InlineData(false, " ")]
+    public void R08_MarkdownPreservesLiteralMarkupInHeadersAndValues(bool retainLineBreaks, string lineBreak)
+    {
+        var (rows, target) = CreateExport();
+        using var store = rows;
+        store.Append(["a<br>b", "a\nb"]);
+        store.Append(["**total** _net_ ~~old~~", @"[link](url) `code` \| &lt; $x$"]);
+
+        GridResultExport.Save(target, store, ["**Name**", "a<br>b\nc"],
+            new(GridResultFileType.Markdown, true, GridResultEncoding.Utf8), CultureInfo.InvariantCulture,
+            false, retainLineBreaks, TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [$@"| \*\*Name\*\* | a&lt;br&gt;b{lineBreak}c |", "| --- | --- |",
+             $"| a&lt;br&gt;b | a{lineBreak}b |",
+             @"| \*\*total\*\* \_net\_ \~\~old\~\~ | \[link\](url) \`code\` \\\| &amp;lt; \$x\$ |"],
+            File.ReadAllLines(target));
+    }
+
     [Fact]
     public void RS002_10_CsvQuotesSeparatorsQuotesAndRetainedLineBreaks()
     {

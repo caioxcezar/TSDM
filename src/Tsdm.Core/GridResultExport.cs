@@ -228,10 +228,31 @@ public static class GridResultExport
                 foreach (var field in fields)
                 {
                     writer.Write(' ');
-                    writer.Write(Normalize(field ?? "NULL")
-                        .Replace(@"\", @"\\", StringComparison.Ordinal)
-                        .Replace("|", @"\|", StringComparison.Ordinal)
-                        .ReplaceLineEndings("<br>"));
+                    foreach (char character in Normalize(field ?? "NULL").ReplaceLineEndings("\n"))
+                    {
+                        switch (character)
+                        {
+                            case '\n':
+                                writer.Write("<br>");
+                                break;
+                            case '&':
+                                writer.Write("&amp;");
+                                break;
+                            case '<':
+                                writer.Write("&lt;");
+                                break;
+                            case '>':
+                                writer.Write("&gt;");
+                                break;
+                            case '\\' or '|' or '*' or '_' or '~' or '`' or '[' or ']' or '$':
+                                writer.Write('\\');
+                                writer.Write(character);
+                                break;
+                            default:
+                                writer.Write(character);
+                                break;
+                        }
+                    }
                     writer.Write(" |");
                 }
                 writer.WriteLine();
