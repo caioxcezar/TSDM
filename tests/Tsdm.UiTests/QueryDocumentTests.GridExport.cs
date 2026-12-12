@@ -60,6 +60,16 @@ public partial class QueryDocumentTests
             Assert.False(ExportControl<CheckBox>(dialog, "GridExportHeaders").IsChecked);
             Assert.Equal(0, ExportControl<ComboBox>(dialog, "GridExportEncoding").SelectedIndex);
 
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_R08_SCREENSHOTS") is { Length: > 0 } folder)
+            {
+                formats.SelectedIndex = 2;
+                dialog.UpdateLayout();
+                using var image = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                image.Render(dialog);
+                image.Save(Path.Combine(folder, $"R-08-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+                formats.SelectedIndex = 0;
+            }
+
             if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_R07_SCREENSHOTS") is { Length: > 0 } directory)
             {
                 dialog.UpdateLayout();
@@ -87,8 +97,13 @@ public partial class QueryDocumentTests
         }
     }
 
-    [AvaloniaFact]
-    public async Task RS002_8_9_10_12_EditSaveExportsEveryRowOfFocusedGridWithQuotedHeaderAndValues()
+    [AvaloniaTheory]
+    [InlineData(GridResultFileType.Csv, "csv")]
+    [InlineData(GridResultFileType.Json, "json")]
+    [InlineData(GridResultFileType.Xml, "xml")]
+    [InlineData(GridResultFileType.Markdown, "md")]
+    public async Task RS002_8_9_10_12_EditSaveExportsEveryRowOfFocusedGridWithQuotedHeaderAndValues(
+        GridResultFileType type, string extension)
     {
         const int rowCount = 650;
         var session = new FakeQuerySession
@@ -129,22 +144,54 @@ public partial class QueryDocumentTests
             Assert.True(save.Command!.CanExecute(null));
 
             var target = Path.Combine(directory.FullName, "focused.csv");
-            query.PickGridExportPath = _ => Task.FromResult<string?>(target);
+            query.PickGridExportPath = options =>
+            {
+                Assert.Equal($"Results.{extension}", options.SuggestedFileName);
+                return Task.FromResult<string?>(target);
+            };
             save.Command.Execute(null);
             var dialog = Assert.Single(window.OwnedWindows.OfType<GridResultSaveDialog>());
-            ExportControl<CheckBox>(dialog, "GridExportHeaders").IsChecked = true;
+            var formats = ExportControl<ComboBox>(dialog, "GridExportFileType");
+            formats.SelectedIndex = (int)type;
+            Assert.True(Assert.IsType<ComboBoxItem>(formats.SelectedItem).IsEnabled);
+            var headers = ExportControl<CheckBox>(dialog, "GridExportHeaders");
+            Assert.Equal(type is GridResultFileType.Csv or GridResultFileType.Markdown, headers.IsEnabled);
+            if (headers.IsEnabled)
+                headers.IsChecked = true;
             ExportControl<ComboBox>(dialog, "GridExportEncoding").SelectedIndex = 2;
             ChooseExportFile(dialog);
             await WaitUntilAsync(window, () => File.Exists(target));
             var bytes = File.ReadAllBytes(target);
             Assert.True(bytes.AsSpan().StartsWith(Encoding.Unicode.GetPreamble()));
+            await WaitUntilAsync(window, () => window.CancelGridExport == null);
+            Assert.Equal(type, paths.Store.Get(SettingsStore.GridExportLastLocation).FileType);
+            if (type == GridResultFileType.Json)
+            {
+                using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(target));
+                Assert.Equal(rowCount, document.RootElement.GetArrayLength());
+                Assert.Equal("648", document.RootElement[rowCount - 2].GetProperty("Customer, name").GetString());
+                return;
+            }
+            if (type == GridResultFileType.Xml)
+            {
+                var rows = System.Xml.Linq.XElement.Load(target).Elements("row").ToArray();
+                Assert.Equal(rowCount, rows.Length);
+                Assert.Equal("648", rows[^2].Value);
+                return;
+            }
             var lines = File.ReadAllLines(target, Encoding.Unicode);
+            if (type == GridResultFileType.Markdown)
+            {
+                Assert.Equal(rowCount + 2, lines.Length);
+                Assert.Equal("| Customer, name |", lines[0]);
+                Assert.Equal("| 648 |", lines[^2]);
+                return;
+            }
             Assert.Equal(rowCount + 1, lines.Length);
             Assert.Equal("\"Customer, name\"", lines[0]);
             Assert.Equal("\"Souza, \"\"Ana\"\"\"", lines[1]);
             Assert.Equal("648", lines[^2]);
             Assert.Equal("NULL", lines[^1]);
-            await WaitUntilAsync(window, () => window.CancelGridExport == null);
         }
         finally
         {

@@ -37,7 +37,7 @@ On Linux, the TSDM **Save Grid Results** dialog hosts the file type, header and 
 | Select All | command | `Select All` (Ctrl+A) | — | RS-001. |
 | Save Results As... | command | `Save Results As...` | — | Opens the save dialog for the **focused grid's whole result set** (not just the selection). |
 | Name | text | `Name:` | `Results.<ext>`, preselected (`Results.csv`, G-SAVEAS-DIALOG) | |
-| Save as type | drop-down | `Save as type:` | last used type (version 22.8 behavior); first time CSV | Formats below (documented list). TSDM lists all formats in capture order and enables CSV, Text and All files in R-07. R-08 and R-15 add the other writers. Default folder: the **Query results directory** option (DLG-010 ▸ Query Results ▸ SQL Server ▸ General; documented), when available. |
+| Save as type | drop-down | `Save as type:` | last used type (version 22.8 behavior); first time CSV | Formats below (documented list). TSDM lists all formats in capture order and enables CSV, Text and All files in R-07. R-08 enables JSON, XML and Markdown. R-15 adds Excel. Default folder: the **Query results directory** option (DLG-010 ▸ Query Results ▸ SQL Server ▸ General; documented), when available. |
 | Include column headers | check box | `Include column headers` | value of the option "Include column headers when saving the results grid" (default off, so unchecked) | Added to this dialog in version 22.10; sits under the type list. |
 | Encoding | drop-down | `Encoding:` | `UTF-8` | Values in order: `UTF-8`, `Unicode`, `ANSI`, `Chinese Simplified (GB18030)` (G-SAVEAS-DIALOG). TSDM offers UTF-8, UTF-8 with signature, UTF-16 LE (`Unicode`) and the locale charset (`ANSI`). |
 
@@ -51,6 +51,23 @@ On Linux, the TSDM **Save Grid Results** dialog hosts the file type, header and 
 | JSON | `.json` | should | Added in 22.4.1 (documented). Array of objects keyed by column name; NULL → `null`; duplicate column names get `_2`, `_3` suffixes (TSDM rule). |
 | Markdown | `.md` | should | Added in 22.4.1 (documented). Pipe table; `|` escaped. |
 | XML | `.xml` | should | Added in 22.4.1 (documented). `<rows><row><col name="…">value</col>…</row></rows>` (TSDM layout). |
+
+TSDM export conventions pending OQ-019 †
+
+- JSON and XML always use column names, so the header checkbox is disabled. JSON writes
+  non-null grid values as strings and skips suffixes already present in the original names.
+  XML preserves duplicate names and uses the text `NULL` for null cells.
+- After applying the Retain CR/LF setting, XML encodes a column name or cell value containing
+  characters forbidden by XML 1.0 with .NET's `XmlConvert.EncodeName`. The `<col>` element
+  marks an encoded name with `nameEncoding="xml-name"` and an encoded value with
+  `valueEncoding="xml-name"`. After parsing the XML, apply `XmlConvert.DecodeName` to each
+  marked name attribute or cell value to recover the text.
+- Markdown uses a blank header row when headers are unchecked and writes null cells as `NULL`.
+  It backslash-escapes pipes, backslashes and inline Markdown delimiters in column names and
+  values. It writes literal `&`, `<` and `>` as HTML entities. Retained CRLF, CR and LF use
+  `<br>` so each data row stays on one line and literal `<br>` text remains distinguishable.
+- XML and Markdown exports in ANSI replace characters the selected locale code page cannot
+  encode with `?` to preserve the file structure.
 
 ## 6. Menus & context menus
 Grid context menu items 1–4 (RS-001). Edit ▸ Copy mirrors Copy when a grid has focus.
