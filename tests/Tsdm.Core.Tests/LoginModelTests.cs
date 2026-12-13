@@ -496,7 +496,7 @@ public class LoginModelTests
         model.SetSecurablePermission(permissions[2], LoginPermissionState.Grant);
         var script = model.BuildScript();
         Assert.Contains("sid = 0xCAFE", script, StringComparison.Ordinal);
-        Assert.Contains("REVOKE CONNECT ON ENDPOINT::[pipe]]endpoint] FROM [app]]user] AS [grant]]or];", script, StringComparison.Ordinal);
+        Assert.Contains("REVOKE CONNECT ON ENDPOINT::[pipe]]endpoint] FROM [app]]user] CASCADE AS [grant]]or];", script, StringComparison.Ordinal);
         Assert.Contains("DENY VIEW DEFINITION ON LOGIN::[target]]login] TO [app]]user];", script, StringComparison.Ordinal);
         Assert.Contains("GRANT ALTER ON SERVER ROLE::[report]]role] TO [app]]user];", script, StringComparison.Ordinal);
 

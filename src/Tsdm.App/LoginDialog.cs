@@ -85,7 +85,7 @@ internal static class LoginDialog
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 return Task.FromResult<string?>(model.BuildScript(language["LoginScriptPasswordWarning"],
-                    language["LoginCascadeDenyWarning"]));
+                    language["LoginPermissionCascadeWarning"]));
             });
 
         var pages = new TaskDialogPage<ILoginSession>[]
@@ -134,18 +134,18 @@ internal static class LoginDialog
         window.AfterIncompleteApplyAsync = securablesPage.RefreshAfterApplyAsync;
         window.ConfirmApplyAsync = async () =>
             await ConfirmRemovedMappingsAsync(window, language, model.RemovedMappings) &&
-            await ConfirmCascadeDenyAsync(window, language, model.SecurablePermissions);
+            await ConfirmPermissionCascadeAsync(window, language, model.SecurablePermissions);
         model.PropertyChanged += (_, _) => window.RefreshActionState();
         return window;
     }
 
-    private static Task<bool> ConfirmCascadeDenyAsync(Window owner, Localizer language, IReadOnlyList<LoginPermissionEdit> permissions)
+    private static Task<bool> ConfirmPermissionCascadeAsync(Window owner, Localizer language, IReadOnlyList<LoginPermissionEdit> permissions)
     {
-        if (!permissions.Any(edit => edit.RequiresDenyCascade))
+        if (!permissions.Any(edit => edit.RequiresCascade))
             return Task.FromResult(true);
 
-        var dialog = CreatePicker(language, "LoginCascadeDenyTitle", Label(language, "LoginCascadeDenyWarning"),
-            "ErrorOk", "WizardCancel", "LoginConfirmCascadeDeny", out var accept);
+        var dialog = CreatePicker(language, "LoginPermissionCascadeTitle", Label(language, "LoginPermissionCascadeWarning"),
+            "ErrorOk", "WizardCancel", "LoginConfirmPermissionCascade", out var accept);
         accept.IsDefault = false;
         accept.Click += (_, _) => dialog.Close(true);
         return dialog.ShowDialog<bool>(owner);

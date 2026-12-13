@@ -8846,13 +8846,13 @@
     <value>Guest account enabled for: {0}</value>
     <comment>Read-only checkbox label. {0} is a database name.</comment>
   </data>
-  <data name="LoginCascadeDenyTitle" xml:space="preserve">
-    <value>Confirm cascading permission denial</value>
-    <comment>Title of the confirmation dialog for a DENY statement that uses CASCADE.</comment>
+  <data name="LoginPermissionCascadeTitle" xml:space="preserve">
+    <value>Confirm cascading permission changes</value>
+    <comment>Title of the confirmation dialog for DENY or REVOKE statements that use CASCADE.</comment>
   </data>
-  <data name="LoginCascadeDenyWarning" xml:space="preserve">
-    <value>Denying a permission granted with grant option can remove permissions this login granted to other principals.</value>
-    <comment>Warning shown in the cascading denial confirmation and as a comment in the generated SQL script. Keep on one line.</comment>
+  <data name="LoginPermissionCascadeWarning" xml:space="preserve">
+    <value>Denying or revoking a permission held with grant option can remove grants or denials this login issued to other principals.</value>
+    <comment>Warning shown in the cascade confirmation and as a comment in the generated SQL script. Keep on one line.</comment>
   </data>
   <data name="LoginDropMappedUsersTitle" xml:space="preserve">
     <value>Drop mapped users</value>

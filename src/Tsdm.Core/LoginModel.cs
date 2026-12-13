@@ -620,7 +620,7 @@ public sealed class LoginModel : INotifyPropertyChanged
         var sb = new StringBuilder();
         if (IsNew && IsSqlAuthentication && !string.IsNullOrWhiteSpace(passwordWarning))
             sb.Append("-- ").AppendLine(passwordWarning.Trim());
-        if (_securablePermissions.Any(edit => edit.RequiresDenyCascade) && !string.IsNullOrWhiteSpace(cascadeWarning))
+        if (_securablePermissions.Any(edit => edit.RequiresCascade) && !string.IsNullOrWhiteSpace(cascadeWarning))
             sb.Append("-- ").AppendLine(cascadeWarning.Trim());
         foreach (var statement in statements)
             sb.AppendLine(statement);

@@ -327,10 +327,13 @@ public class LoginIntegrationTests
     }
 
     [Theory]
-    [InlineData(15417)]
-    [InlineData(15422)]
-    [InlineData(15425)]
-    public async Task DLG007_D39_DenyWithGrantOptionRemovesTheDownstreamGrant(int port)
+    [InlineData(15417, LoginPermissionState.Deny)]
+    [InlineData(15422, LoginPermissionState.Deny)]
+    [InlineData(15425, LoginPermissionState.Deny)]
+    [InlineData(15417, LoginPermissionState.None)]
+    [InlineData(15422, LoginPermissionState.None)]
+    [InlineData(15425, LoginPermissionState.None)]
+    public async Task DLG007_D39_DenyingOrRevokingGrantWithOptionRemovesTheDownstreamGrant(int port, LoginPermissionState state)
     {
         const string permission = "VIEW SERVER STATE";
         var token = TestContext.Current.CancellationToken;
@@ -361,11 +364,14 @@ public class LoginIntegrationTests
             Assert.Equal(LoginPermissionState.GrantWithOption, edit.Original.State);
             Assert.Equal(login, (await ReadPermissionAsync(downstream, edit.Securable)).Grantor);
 
-            model.SetSecurablePermission(edit, LoginPermissionState.Deny);
-            Assert.Contains($"DENY {permission} TO [{login}] CASCADE AS ", model.BuildScript(), StringComparison.Ordinal);
+            model.SetSecurablePermission(edit, state);
+            var expectedStatement = state == LoginPermissionState.None
+                ? $"REVOKE {permission} FROM [{login}] CASCADE AS "
+                : $"DENY {permission} TO [{login}] CASCADE AS ";
+            Assert.Contains(expectedStatement, model.BuildScript(), StringComparison.Ordinal);
             await model.ApplyAsync(session, token);
 
-            Assert.Equal(LoginPermissionState.Deny, (await ReadPermissionAsync(login, edit.Securable)).State);
+            Assert.Equal(state, (await ReadPermissionAsync(login, edit.Securable)).State);
             Assert.Equal(LoginPermissionState.None, (await ReadPermissionAsync(downstream, edit.Securable)).State);
         }
         finally

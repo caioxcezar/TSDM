@@ -47,7 +47,8 @@ public sealed class LoginPermissionEdit(LoginSecurable securable, LoginPermissio
 
     public bool HasChanged => State != Original.State;
 
-    public bool RequiresDenyCascade => State == LoginPermissionState.Deny && Original.State == LoginPermissionState.GrantWithOption;
+    public bool RequiresCascade => Original.State == LoginPermissionState.GrantWithOption &&
+        State is LoginPermissionState.None or LoginPermissionState.Deny;
 
     public void Set(LoginPermissionState state)
     {
@@ -76,7 +77,7 @@ public sealed class LoginPermissionEdit(LoginSecurable securable, LoginPermissio
             LoginPermissionState.Deny => ("DENY", "TO"),
             _ => ("REVOKE", "FROM")
         };
-        var cascade = RequiresDenyCascade ? " CASCADE" : string.Empty;
+        var cascade = RequiresCascade ? " CASCADE" : string.Empty;
         return $"{verb} {Original.Name}{target} {clause} {quotedLogin}{cascade}{grantor};";
     }
 }

@@ -751,7 +751,7 @@ public class LoginDialogTests
     [InlineData(true)]
     public async Task DLG007_D39_PartialApplyRefreshesGrantorsAndKeepsFailedGrantPending(bool leaveSecurablesOpen)
     {
-        const string revoked = "REVOKE VIEW ANY DATABASE FROM [appuser] AS [sa];";
+        const string revoked = "REVOKE VIEW ANY DATABASE FROM [appuser] CASCADE AS [sa];";
         const string granted = "GRANT VIEW SERVER STATE TO [appuser];";
         const string failed = "GRANT VIEW ANY DEFINITION TO [appuser];";
         using var harness = new MainWindowHarness();
@@ -798,6 +798,8 @@ public class LoginDialogTests
         }
 
         Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Click(Find<Button>(Assert.Single(dialog.OwnedWindows), "LoginConfirmPermissionCascade"));
         await IdleAsync();
         var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
         Click(Find<Button>(error, "ErrorOk"));
@@ -959,8 +961,11 @@ public class LoginDialogTests
         dialog.Close();
     }
 
-    [AvaloniaFact]
-    public async Task DLG007_D39_DenyWithGrantOptionWarnsInScriptAndRequiresConfirmation()
+    [AvaloniaTheory]
+    [InlineData("LoginSecurableDeny", true, "DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [sa];")]
+    [InlineData("LoginSecurableGrant", false, "REVOKE VIEW ANY DATABASE FROM [appuser] CASCADE AS [sa];")]
+    public async Task DLG007_D39_ChangingGrantWithOptionWarnsInScriptAndRequiresConfirmation(
+        string checkboxName, bool isChecked, string statement)
     {
         using var harness = new MainWindowHarness();
         var dialog = await harness.OpenPropertiesAsync("appuser");
@@ -968,15 +973,14 @@ public class LoginDialogTests
         await IdleAsync();
         var row = Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
             .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "VIEW ANY DATABASE");
-        var deny = Find<CheckBox>(row, "LoginSecurableDeny");
-        deny.IsChecked = true;
-        Click(deny);
+        var checkbox = Find<CheckBox>(row, checkboxName);
+        checkbox.IsChecked = isChecked;
+        Click(checkbox);
 
-        const string statement = "DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [sa];";
         Click(Find<SplitButton>(dialog, "TaskScript"));
         await IdleAsync();
         var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
-        Assert.Contains("-- Denying a permission granted with grant option", query.Editor.Text, StringComparison.Ordinal);
+        Assert.Contains("-- Denying or revoking a permission held with grant option", query.Editor.Text, StringComparison.Ordinal);
         Assert.EndsWith(statement, query.Editor.Text.Trim(), StringComparison.Ordinal);
         var ok = Find<Button>(dialog, "TaskOK");
         Click(ok);
@@ -991,7 +995,7 @@ public class LoginDialogTests
         Click(ok);
         await IdleAsync();
         confirmation = Assert.Single(dialog.OwnedWindows);
-        Click(Find<Button>(confirmation, "LoginConfirmCascadeDeny"));
+        Click(Find<Button>(confirmation, "LoginConfirmPermissionCascade"));
         await IdleAsync();
         Assert.Equal(statement, Assert.Single(harness.Session.Executed));
         Assert.False(dialog.IsVisible);
