@@ -359,6 +359,9 @@ internal sealed class DatabasePropertiesFilegroupsPage : Grid
                         syncingName = false;
                     }
                     break;
+                case nameof(DatabasePropertiesFilegroupRow.FileCount):
+                    filesText.Text = row.FileCount.ToString(CultureInfo.InvariantCulture);
+                    break;
                 case nameof(DatabasePropertiesFilegroupRow.IsReadOnly):
                     if (readOnlyCheck.IsChecked != row.IsReadOnly)
                     {

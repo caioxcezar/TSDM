@@ -11721,4 +11721,64 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Permission “{0}” on “{1}” changed on the server with a different grantor. Review the explicit permissions before applying.</value>
     <comment>Validation message shown when a pending securable edit cannot be reconciled unambiguously after a refresh. {0} is the permission name and {1} is the securable name.</comment>
   </data>
+  <data name="NewDatabaseAutogrowthBrowseName" xml:space="preserve">
+    <value>Change autogrowth</value>
+    <comment>Accessible name of the Autogrowth browse button in the New Database files grid (DLG-005 §5).</comment>
+  </data>
+  <data name="ChangeAutogrowthTitleFormat" xml:space="preserve">
+    <value>Change Autogrowth for {0}</value>
+    <comment>Title of the Change Autogrowth sub-dialog; {0} is the file logical name (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthTitleDefault" xml:space="preserve">
+    <value>Change Autogrowth</value>
+    <comment>Fallback title of the Change Autogrowth sub-dialog when logical name is empty (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthEnable" xml:space="preserve">
+    <value>Enable Autogrowth</value>
+    <comment>Check box label in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthFileGrowth" xml:space="preserve">
+    <value>File Growth</value>
+    <comment>Section header in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthInPercent" xml:space="preserve">
+    <value>In Percent</value>
+    <comment>Radio button label for percentage growth in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthInMegabytes" xml:space="preserve">
+    <value>In Megabytes</value>
+    <comment>Radio button label for megabyte growth in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthMaxFileSize" xml:space="preserve">
+    <value>Maximum File Size</value>
+    <comment>Section header in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthLimitedToMb" xml:space="preserve">
+    <value>Limited to (MB)</value>
+    <comment>Radio button label for bounded maximum file size in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthUnlimited" xml:space="preserve">
+    <value>Unlimited</value>
+    <comment>Radio button label for unlimited maximum file size in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="NewDatabaseNewFilegroupItem" xml:space="preserve">
+    <value>&lt;new filegroup&gt;</value>
+    <comment>Action entry in the Filegroup drop-down that opens the New Filegroup dialog (DLG-005 §5).</comment>
+  </data>
+  <data name="NewFilegroupDialogTitle" xml:space="preserve">
+    <value>New Filegroup</value>
+    <comment>Title of the New Filegroup sub-dialog (DLG-005 §5).</comment>
+  </data>
+  <data name="NewFilegroupNameLabel" xml:space="preserve">
+    <value>Name:</value>
+    <comment>Label for filegroup name in the New Filegroup sub-dialog (DLG-005 §5).</comment>
+  </data>
+  <data name="NewFilegroupReadOnly" xml:space="preserve">
+    <value>Read-only</value>
+    <comment>Check box label in the New Filegroup sub-dialog (DLG-005 §5).</comment>
+  </data>
+  <data name="NewFilegroupDefault" xml:space="preserve">
+    <value>Default</value>
+    <comment>Check box label in the New Filegroup sub-dialog (DLG-005 §5).</comment>
+  </data>
 </root>
