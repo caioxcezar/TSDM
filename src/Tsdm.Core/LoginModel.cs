@@ -137,6 +137,7 @@ public sealed class LoginModel : INotifyPropertyChanged
     private HashSet<string> _inaccessibleDatabases = new(StringComparer.Ordinal);
     private bool _isConnectDenied;
     private LoginPermissionEdit[] _securablePermissions = [];
+    private LoginSecurableConflict[] _securableConflicts = [];
     private bool _isDisabled;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -436,12 +437,16 @@ public sealed class LoginModel : INotifyPropertyChanged
 
     public IReadOnlyList<LoginPermissionEdit> SecurablePermissions => _securablePermissions;
 
+    public IReadOnlyList<LoginSecurableConflict> SecurableConflicts => _securableConflicts;
+
     public void LoadSecurables(IReadOnlyList<LoginSecurablePermissions> catalog)
     {
         var connectChanged = _isConnectDenied != (_original?.IsConnectDenied ?? false);
         _securablePermissions = CreatePermissionEdits(catalog).ToArray();
+        _securableConflicts = [];
         if (connectChanged)
             EditConnectPermissions(_isConnectDenied);
+        OnPropertyChanged(nameof(SecurableConflicts));
     }
 
     public void RefreshSecurables(IReadOnlyList<LoginSecurablePermissions> catalog)
@@ -465,11 +470,41 @@ public sealed class LoginModel : INotifyPropertyChanged
             pending.RemoveAt(index);
         }
 
-        // Drop pending revokes whose original grant/deny is already absent from the refreshed catalog;
-        // keep other unmatched edits when the connection can no longer read their original rows.
-        merged.AddRange(pending.Where(change => change.State != LoginPermissionState.None ||
-            !refreshed.Any(edit => edit.Securable == change.Securable && edit.Original.Name == change.Original.Name)));
+        var conflicts = new List<LoginSecurableConflict>();
+        var retained = new List<LoginPermissionEdit>();
+        foreach (var change in pending)
+        {
+            var matches = merged.Where(edit => edit.Securable == change.Securable &&
+                edit.Original.Name == change.Original.Name).ToArray();
+            if (matches.Length == 0)
+            {
+                // Keep unmatched edits when the connection can no longer read their original rows.
+                retained.Add(change);
+                continue;
+            }
+
+            if (change.State == LoginPermissionState.None)
+            {
+                // Drop pending revokes whose original grant/deny is already absent from the refreshed catalog.
+                continue;
+            }
+
+            var competing = pending.Count(other => other.Securable == change.Securable &&
+                other.Original.Name == change.Original.Name && other.State != LoginPermissionState.None);
+            if (matches.Length == 1 && !matches[0].HasChanged && competing == 1)
+            {
+                matches[0].Set(change.State);
+                continue;
+            }
+
+            var conflict = new LoginSecurableConflict(change.Securable, change.Original.Name, change.State);
+            if (!conflicts.Contains(conflict))
+                conflicts.Add(conflict);
+        }
+
+        merged.AddRange(retained);
         _securablePermissions = merged.ToArray();
+        _securableConflicts = conflicts.ToArray();
         if (_original is { } original && refreshed.Any(edit => edit.IsConnectSql))
         {
             _original = original with
@@ -479,6 +514,7 @@ public sealed class LoginModel : INotifyPropertyChanged
             _isConnectDenied = merged.Any(edit => edit.IsConnectSql && edit.State == LoginPermissionState.Deny);
         }
         OnPropertyChanged(nameof(SecurablePermissions));
+        OnPropertyChanged(nameof(SecurableConflicts));
     }
 
     private static IEnumerable<LoginPermissionEdit> CreatePermissionEdits(IReadOnlyList<LoginSecurablePermissions> catalog) =>
@@ -490,9 +526,24 @@ public sealed class LoginModel : INotifyPropertyChanged
             throw new ArgumentException(null, nameof(permission));
 
         permission.Set(state);
+        ClearSecurableConflict(permission.Securable, permission.Original.Name);
         if (permission.IsConnectSql)
             _isConnectDenied = _securablePermissions.Any(edit => edit.IsConnectSql && edit.State == LoginPermissionState.Deny);
         OnPropertyChanged(nameof(SecurablePermissions));
+    }
+
+    private void ClearSecurableConflict(LoginSecurable securable, string permissionName)
+    {
+        if (_securableConflicts.Length == 0)
+            return;
+
+        var remaining = _securableConflicts.Where(conflict =>
+            conflict.Securable != securable || conflict.PermissionName != permissionName).ToArray();
+        if (remaining.Length == _securableConflicts.Length)
+            return;
+
+        _securableConflicts = remaining;
+        OnPropertyChanged(nameof(SecurableConflicts));
     }
 
     private void EditConnectPermissions(bool deny)
@@ -500,6 +551,7 @@ public sealed class LoginModel : INotifyPropertyChanged
         var connect = _securablePermissions.Where(edit => edit.IsConnectSql).ToArray();
         if (connect.Length == 0)
             return;
+        ClearSecurableConflict(connect[0].Securable, connect[0].Original.Name);
         if (deny)
         {
             var originalDenials = connect.Where(edit => edit.Original.State == LoginPermissionState.Deny).ToArray();
@@ -566,6 +618,7 @@ public sealed class LoginModel : INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(snapshot);
         _original = snapshot;
         _securablePermissions = [];
+        _securableConflicts = [];
         _loginName = snapshot.Name;
         _authentication = snapshot.Authentication;
         var isSql = snapshot.Authentication == LoginAuthentication.SqlServer;
@@ -593,7 +646,7 @@ public sealed class LoginModel : INotifyPropertyChanged
     }
 
     /// <summary>True when OK has something to execute.</summary>
-    public bool HasChanges => IsNew || BuildStatements(revealPasswords: true).Count > 0;
+    public bool HasChanges => IsNew || _securableConflicts.Length > 0 || BuildStatements(revealPasswords: true).Count > 0;
 
     /// <summary>DLG-007 §7.2: name required; passwords match; old password required when specified.</summary>
     public LoginValidationErrorKind? Validate()

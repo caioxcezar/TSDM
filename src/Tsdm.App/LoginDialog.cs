@@ -119,6 +119,8 @@ internal static class LoginDialog
                     await EnsureLoadedAsync(session, token);
                     await securablesPage.EnsureLoadedAsync(session, token);
                 },
+                Validate: () => securablesPage.Validate(),
+                FocusInvalid: () => securablesPage.FocusPermissions(),
                 HelpUri: SecurablesHelpUri),
             new(
                 Title: language["LoginPageStatus"],

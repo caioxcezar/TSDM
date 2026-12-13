@@ -34,6 +34,11 @@ public sealed record LoginPermission(string Name, string? Grantor = null, LoginP
 
 public sealed record LoginSecurablePermissions(LoginSecurable Object, IReadOnlyList<LoginPermission> Permissions);
 
+public sealed record LoginSecurableConflict(
+    LoginSecurable Securable,
+    string PermissionName,
+    LoginPermissionState PendingState);
+
 /// <summary>Pending edits against the explicit permissions read from SQL Server.</summary>
 public sealed class LoginPermissionEdit(LoginSecurable securable, LoginPermission original)
 {

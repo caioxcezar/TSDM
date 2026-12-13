@@ -104,6 +104,20 @@ internal sealed class LoginSecurablesPage : Grid
             await RefreshEffectiveAsync();
     }
 
+    public string? Validate()
+    {
+        if (_model.SecurableConflicts.Count == 0)
+            return null;
+
+        var conflict = _model.SecurableConflicts[0];
+        AddObjects([conflict.Securable]);
+        _tabs.SelectedIndex = 0;
+        ShowExplicit();
+        return _language.Format("LoginSecurableGrantorConflict", conflict.PermissionName, conflict.Securable.Name);
+    }
+
+    public void FocusPermissions() => _explicit.Focus();
+
     private LoginSecurable? Selected => (_objects.SelectedItem as ListBoxItem)?.Tag as LoginSecurable;
 
     private async Task LoadAsync(ILoginSession session, CancellationToken token)

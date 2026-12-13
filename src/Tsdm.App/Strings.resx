@@ -11717,4 +11717,8 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Server Role</value>
     <comment>Type of a SQL Server role securable.</comment>
   </data>
+  <data name="LoginSecurableGrantorConflict" xml:space="preserve">
+    <value>Permission “{0}” on “{1}” changed on the server and now has multiple grantors. Review the explicit permissions before applying.</value>
+    <comment>Validation message shown when a pending securable edit cannot be reconciled unambiguously after a refresh. {0} is the permission name and {1} is the securable name.</comment>
+  </data>
 </root>

@@ -614,6 +614,65 @@ public class LoginModelTests
         Assert.Equal(string.Empty, model.BuildScript());
     }
 
+    [Fact]
+    public void DLG007_D39_RefreshSecurablesReconcilesPendingDenyFromBlankRowWithRefreshedGrantOption()
+    {
+        var server = new LoginSecurable(LoginSecurableKind.Server, "srv01");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.LoadSecurables([new(server, [new("VIEW ANY DATABASE")])]);
+
+        var edit = Assert.Single(model.SecurablePermissions);
+        model.SetSecurablePermission(edit, LoginPermissionState.Deny);
+        Assert.False(edit.RequiresCascade);
+
+        model.RefreshSecurables([new(server, [new("VIEW ANY DATABASE", "sa", LoginPermissionState.GrantWithOption)])]);
+
+        var reconciled = Assert.Single(model.SecurablePermissions);
+        Assert.Empty(model.SecurableConflicts);
+        Assert.Equal("sa", reconciled.Original.Grantor);
+        Assert.Equal(LoginPermissionState.GrantWithOption, reconciled.Original.State);
+        Assert.Equal(LoginPermissionState.Deny, reconciled.State);
+        Assert.True(reconciled.RequiresCascade);
+        Assert.Equal(["DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [sa];"], model.BuildStatements());
+        var script = model.BuildScript(cascadeWarning: "Cascade warning.");
+        Assert.Contains("-- Cascade warning.", script, StringComparison.Ordinal);
+        Assert.EndsWith("DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [sa];", script.Trim(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DLG007_D39_RefreshSecurablesSurfacesConflictWhenPendingDenyGainsMultipleGrantors()
+    {
+        var server = new LoginSecurable(LoginSecurableKind.Server, "srv01");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.LoadSecurables([new(server, [new("VIEW ANY DATABASE")])]);
+
+        var edit = Assert.Single(model.SecurablePermissions);
+        model.SetSecurablePermission(edit, LoginPermissionState.Deny);
+
+        model.RefreshSecurables(
+        [
+            new(server,
+            [
+                new("VIEW ANY DATABASE", "grantor_a", LoginPermissionState.GrantWithOption),
+                new("VIEW ANY DATABASE", "grantor_b", LoginPermissionState.Grant)
+            ])
+        ]);
+
+        Assert.Equal(2, model.SecurablePermissions.Count);
+        Assert.Empty(model.BuildStatements());
+        Assert.True(model.HasChanges);
+        var conflict = Assert.Single(model.SecurableConflicts);
+        Assert.Equal(new LoginSecurableConflict(server, "VIEW ANY DATABASE", LoginPermissionState.Deny), conflict);
+
+        var grantorA = Assert.Single(model.SecurablePermissions, row => row.Original.Grantor == "grantor_a");
+        model.SetSecurablePermission(grantorA, LoginPermissionState.Deny);
+        Assert.Empty(model.SecurableConflicts);
+        Assert.True(grantorA.RequiresCascade);
+        Assert.Equal(["DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [grantor_a];"], model.BuildStatements());
+    }
+
     private sealed class RetrySession(string failingSql = "ALTER ROLE") : ILoginSession
     {
         private bool _fail = true;
