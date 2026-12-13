@@ -45,6 +45,7 @@ public sealed record DatabaseFilegroupsValidationError(
 public sealed class DatabasePropertiesFilegroupRow : INotifyPropertyChanged
 {
     private string _name;
+    private int _fileCount;
     private bool _isReadOnly;
     private bool _isDefault;
     private bool _autogrowAllFiles;
@@ -62,7 +63,7 @@ public sealed class DatabasePropertiesFilegroupRow : INotifyPropertyChanged
         IsExisting = isExisting;
         IsPrimary = isPrimary;
         Kind = kind;
-        FileCount = Math.Max(0, fileCount);
+        _fileCount = Math.Max(0, fileCount);
         OriginalName = name;
         OriginalIsReadOnly = isReadOnly;
         OriginalIsDefault = isDefault;
@@ -81,7 +82,16 @@ public sealed class DatabasePropertiesFilegroupRow : INotifyPropertyChanged
 
     public DatabaseFilegroupKind Kind { get; }
 
-    public int FileCount { get; }
+    public int FileCount => _fileCount;
+
+    public void SetFileCount(int fileCount)
+    {
+        var normalized = Math.Max(0, fileCount);
+        if (_fileCount == normalized)
+            return;
+        _fileCount = normalized;
+        OnPropertyChanged(nameof(FileCount));
+    }
 
     public string OriginalName { get; }
 
@@ -295,8 +305,12 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
         FilegroupNamesChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Appends a new unsaved Rows filegroup and selects it (DLG-004 §4).</summary>
-    public DatabasePropertiesFilegroupRow AddFilegroup(string? name = null)
+    /// <summary>Appends a new unsaved Rows filegroup and selects it (DLG-004 §4, DLG-005 §5).</summary>
+    public DatabasePropertiesFilegroupRow AddFilegroup(
+        string? name = null,
+        bool isReadOnly = false,
+        bool isDefault = false,
+        bool autogrowAllFiles = false)
     {
         var row = new DatabasePropertiesFilegroupRow(
             isExisting: false,
@@ -304,15 +318,28 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
             kind: DatabaseFilegroupKind.Rows,
             name: name ?? string.Empty,
             fileCount: 0,
-            isReadOnly: false,
+            isReadOnly: isReadOnly,
             isDefault: false,
-            autogrowAllFiles: false);
+            autogrowAllFiles: autogrowAllFiles);
         AttachRow(row);
         RowsFilegroups.Add(row);
+        if (isDefault)
+            EnsureSingleDefault(row);
         SelectedRow = row;
         OnPropertyChanged(nameof(HasChanges));
         FilegroupNamesChanged?.Invoke(this, EventArgs.Empty);
         return row;
+    }
+
+    /// <summary>Updates the displayed file count on every Rows filegroup (used by New Database).</summary>
+    public void UpdateFileCounts(Func<string, int> countForFilegroup)
+    {
+        ArgumentNullException.ThrowIfNull(countForFilegroup);
+        foreach (var row in RowsFilegroups)
+        {
+            var name = row.Name.Trim();
+            row.SetFileCount(name.Length > 0 ? countForFilegroup(name) : 0);
+        }
     }
 
     /// <summary>Removes the selected Rows filegroup unless it is PRIMARY (DLG-004 §4).</summary>
@@ -471,6 +498,42 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
         foreach (var removed in _removedExistingFilegroups)
         {
             batches.Add($"ALTER DATABASE {dbQuoted} REMOVE FILEGROUP {QuoteIdentifier(removed)};");
+        }
+
+        return batches;
+    }
+
+    /// <summary>Builds post-<c>CREATE DATABASE</c> filegroup batches for New Database (DLG-005 §4, §9).
+    /// Filegroups already created inline inside <c>CREATE DATABASE</c> are skipped for <c>ADD FILEGROUP</c>.</summary>
+    public IReadOnlyList<string> BuildPostCreateBatches(string databaseName, IReadOnlySet<string> createdInCreateDatabase)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentNullException.ThrowIfNull(createdInCreateDatabase);
+
+        if (!_isLoaded || _isOffline)
+            return [];
+
+        var dbQuoted = QuoteIdentifier(databaseName.Trim());
+        var batches = new List<string>();
+
+        foreach (var row in RowsFilegroups)
+        {
+            var name = row.Name.Trim();
+            if (name.Length == 0)
+                continue;
+
+            var fgQuoted = QuoteIdentifier(name);
+            if (!row.IsPrimary && !createdInCreateDatabase.Contains(name))
+                batches.Add($"ALTER DATABASE {dbQuoted} ADD FILEGROUP {fgQuoted};");
+
+            if (row.AutogrowAllFiles)
+                batches.Add($"ALTER DATABASE {dbQuoted} MODIFY FILEGROUP {fgQuoted} AUTOGROW_ALL_FILES;");
+
+            if (!row.IsPrimary && row.IsDefault)
+                batches.Add($"ALTER DATABASE {dbQuoted} MODIFY FILEGROUP {fgQuoted} DEFAULT;");
+
+            if (!row.IsPrimary && row.IsReadOnly)
+                batches.Add($"ALTER DATABASE {dbQuoted} MODIFY FILEGROUP {fgQuoted} READ_ONLY;");
         }
 
         return batches;

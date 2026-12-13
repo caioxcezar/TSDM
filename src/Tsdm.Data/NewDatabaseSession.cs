@@ -90,6 +90,13 @@ public sealed class SqlNewDatabaseSession(SqlConnection connection) : INewDataba
             ModelCollation: collationName);
     }
 
+    public async Task<DatabaseOptionsSnapshot> LoadOptionsAsync(CancellationToken cancellationToken = default)
+    {
+        var modelSession = new SqlDatabasePropertiesSession(_connection, "model");
+        var modelSnapshot = await modelSession.LoadOptionsAsync(cancellationToken).ConfigureAwait(false);
+        return NewDatabaseModel.CreateInitialOptionsSnapshot(modelSnapshot);
+    }
+
     public async Task CreateDatabaseAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(batches);

@@ -441,14 +441,31 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
     {
         if (!HasChanges || _snapshot is not { } snapshot)
             return [];
+        return BuildBatchesCore(snapshot.DatabaseName, includeContainment: true, includeCollation: true);
+    }
+
+    /// <summary>Builds post-<c>CREATE DATABASE</c> batches for a new database (DLG-005 §7.4, §9).
+    /// Containment and collation are emitted in <c>CREATE DATABASE</c> itself and are excluded here.</summary>
+    public IReadOnlyList<string> BuildPostCreateBatches(string databaseName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        if (!HasChanges || _snapshot is null)
+            return [];
+        return BuildBatchesCore(databaseName.Trim(), includeContainment: false, includeCollation: false);
+    }
+
+    private IReadOnlyList<string> BuildBatchesCore(string databaseName, bool includeContainment, bool includeCollation)
+    {
+        if (_snapshot is not { } snapshot)
+            return [];
         if (Validate() is not null)
             throw new InvalidOperationException("Database options must be validated before scripting.");
 
-        var db = QuoteIdentifier(snapshot.DatabaseName);
+        var db = QuoteIdentifier(databaseName);
         var batches = new List<string>();
 
         // Containment first so that the containment rows that follow are valid.
-        if (ContainmentChanged)
+        if (includeContainment && ContainmentChanged)
             batches.Add($"ALTER DATABASE {db} SET CONTAINMENT = {_containmentType} WITH NO_WAIT;");
         if (!string.Equals(_recoveryModel, snapshot.RecoveryModel, StringComparison.Ordinal))
             batches.Add($"ALTER DATABASE {db} SET RECOVERY {_recoveryModel} WITH NO_WAIT;");
@@ -470,7 +487,7 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
             batches.Add($"ALTER DATABASE {db} SET {clause} {termination};");
         }
 
-        if (CollationChanged)
+        if (includeCollation && CollationChanged)
             batches.Add($"ALTER DATABASE {db} COLLATE {_collation};");
 
         var scoped = Definitions.Where(d => d.Stage == OptionStage.Scoped && IsScripted(d)).ToArray();

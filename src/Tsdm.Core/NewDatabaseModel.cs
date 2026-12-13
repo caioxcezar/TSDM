@@ -95,6 +95,9 @@ public interface INewDatabaseSession : IAsyncDisposable
 {
     Task<NewDatabaseDefaults> LoadDefaultsAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Loads <c>model</c> database options, server collations, compatibility levels and languages for the Options page (DLG-005 §4, §9).</summary>
+    Task<DatabaseOptionsSnapshot> LoadOptionsAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Lists immediate entries on the server, or returns null when browsing is unavailable.</summary>
     Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default);
 
@@ -334,10 +337,12 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
 {
     public const int MaxDatabaseNameLength = 128;
     public const string DefaultOwnerToken = "<default>";
+    public const string DefaultCollationToken = "<default>";
 
     private NewDatabaseDefaults _defaults = NewDatabaseDefaults.Fallback;
     private string _databaseName = string.Empty;
     private string _owner = DefaultOwnerToken;
+    private IReadOnlyList<string> _filegroups = ["PRIMARY"];
     private DatabaseFileRow? _selectedFile;
     private bool _hasEdits;
 
@@ -348,7 +353,12 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    /// <summary>Raised when file rows are added, removed, or reassigned to a different filegroup/type.</summary>
+    public event EventHandler? FileAssignmentsChanged;
+
     public NewDatabaseDefaults Defaults => _defaults;
+
+    public IReadOnlyList<string> Filegroups => _filegroups;
 
     /// <summary>Where the server folder picker starts for a row: its typed path when it is absolute,
     /// otherwise the server's default path for the file type.</summary>
@@ -463,7 +473,87 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         _hasEdits = !string.IsNullOrWhiteSpace(_databaseName) || !IsDefaultOwner;
         OnPropertyChanged(nameof(Defaults));
         OnPropertyChanged(nameof(HasChanges));
+        FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>Refreshes available Rows filegroups when the Filegroups page adds, renames, or removes one.</summary>
+    public void UpdateFilegroups(IReadOnlyList<string> filegroups)
+    {
+        ArgumentNullException.ThrowIfNull(filegroups);
+        var next = filegroups.Where(fg => !string.IsNullOrWhiteSpace(fg)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        _filegroups = next.Length > 0 ? next : ["PRIMARY"];
+
+        var fallback = _filegroups.FirstOrDefault(fg => string.Equals(fg, "PRIMARY", StringComparison.OrdinalIgnoreCase))
+            ?? _filegroups[0];
+        foreach (var row in Files.Where(file => file.CanEditFilegroup))
+        {
+            if (string.IsNullOrWhiteSpace(row.Filegroup) ||
+                !_filegroups.Contains(row.Filegroup, StringComparer.OrdinalIgnoreCase))
+            {
+                row.Filegroup = fallback;
+            }
+        }
+
+        OnPropertyChanged(nameof(Filegroups));
+        FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Counts how many non-log files are currently assigned to the given filegroup.</summary>
+    public int CountFilesInFilegroup(string filegroup)
+    {
+        if (string.IsNullOrWhiteSpace(filegroup))
+            return 0;
+        var target = filegroup.Trim();
+        return Files.Count(row =>
+            row.CanEditFilegroup &&
+            string.Equals((row.Filegroup ?? "PRIMARY").Trim(), target, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Normalizes a <c>model</c> options snapshot to New Database defaults (DLG-005 §4):
+    /// Collation = <c>&lt;default&gt;</c>, Recovery model = model's, Compatibility level = server's highest, Containment = <c>NONE</c>.</summary>
+    public static DatabaseOptionsSnapshot CreateInitialOptionsSnapshot(DatabaseOptionsSnapshot modelSnapshot)
+    {
+        ArgumentNullException.ThrowIfNull(modelSnapshot);
+
+        var collations = new List<string>(modelSnapshot.Collations.Count + 1) { DefaultCollationToken };
+        foreach (var collation in modelSnapshot.Collations)
+        {
+            if (!string.IsNullOrWhiteSpace(collation) &&
+                !string.Equals(collation, DefaultCollationToken, StringComparison.Ordinal))
+            {
+                collations.Add(collation);
+            }
+        }
+
+        var highestCompatibility = modelSnapshot.CompatibilityLevels.Count > 0
+            ? modelSnapshot.CompatibilityLevels.Max()
+            : modelSnapshot.CompatibilityLevel;
+
+        return modelSnapshot with
+        {
+            Collation = DefaultCollationToken,
+            Collations = collations,
+            CompatibilityLevel = highestCompatibility,
+            ContainmentType = DatabasePropertiesOptionsModel.ContainmentNone
+        };
+    }
+
+    /// <summary>Creates the initial Filegroups snapshot containing only PRIMARY (DLG-005 §4).</summary>
+    public DatabaseFilegroupsSnapshot CreateInitialFilegroupsSnapshot() =>
+        new(
+            DatabaseName: _databaseName,
+            Filegroups:
+            [
+                new DatabaseFilegroupSnapshot(
+                    DataSpaceId: 1,
+                    Name: "PRIMARY",
+                    Kind: DatabaseFilegroupKind.Rows,
+                    FileCount: CountFilesInFilegroup("PRIMARY"),
+                    IsReadOnly: false,
+                    IsDefault: true,
+                    AutogrowAllFiles: false,
+                    IsPrimary: true)
+            ]);
 
     /// <summary>Appends a user-added Data file row with server defaults and selects it (DLG-005 §5).</summary>
     public DatabaseFileRow AddFile()
@@ -487,6 +577,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         SelectedFile = row;
         _hasEdits = true;
         OnPropertyChanged(nameof(HasChanges));
+        FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
         return row;
     }
 
@@ -506,6 +597,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             : (Files.Count > 0 ? Files[^1] : null);
         _hasEdits = true;
         OnPropertyChanged(nameof(HasChanges));
+        FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
@@ -541,16 +633,22 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
     }
 
     /// <summary>Builds the ordered T-SQL batches to execute on OK (DLG-005 §7.4, §9).</summary>
-    public IReadOnlyList<string> BuildBatches()
+    public IReadOnlyList<string> BuildBatches(
+        DatabasePropertiesOptionsModel? options = null,
+        DatabasePropertiesFilegroupsModel? filegroups = null)
     {
         var dbName = _databaseName.Trim();
         if (dbName.Length == 0)
             throw new InvalidOperationException("Database name is required.");
 
-        var batches = new List<string>
-        {
-            BuildCreateDatabaseBatch(dbName)
-        };
+        var (createBatch, inlineFilegroups) = BuildCreateDatabaseBatch(dbName, options);
+        var batches = new List<string> { createBatch };
+
+        if (filegroups is { IsLoaded: true })
+            batches.AddRange(filegroups.BuildPostCreateBatches(dbName, inlineFilegroups));
+
+        if (options is { IsLoaded: true })
+            batches.AddRange(options.BuildPostCreateBatches(dbName));
 
         if (!IsDefaultOwner)
         {
@@ -562,9 +660,11 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
     }
 
     /// <summary>Builds the runnable T-SQL script separated by <c>GO</c> (DLG-005 §7.6, §9).</summary>
-    public string BuildScript()
+    public string BuildScript(
+        DatabasePropertiesOptionsModel? options = null,
+        DatabasePropertiesFilegroupsModel? filegroups = null)
     {
-        var batches = BuildBatches();
+        var batches = BuildBatches(options, filegroups);
         var sb = new StringBuilder();
         for (var i = 0; i < batches.Count; i++)
         {
@@ -596,32 +696,42 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         return dir + separator + file;
     }
 
-    private string BuildCreateDatabaseBatch(string dbName)
+    private (string Batch, HashSet<string> InlineFilegroups) BuildCreateDatabaseBatch(
+        string dbName,
+        DatabasePropertiesOptionsModel? options)
     {
+        var containment = options is { IsLoaded: true } && !string.IsNullOrWhiteSpace(options.ContainmentType)
+            ? options.ContainmentType
+            : DatabasePropertiesOptionsModel.ContainmentNone;
+
         var sb = new StringBuilder();
         sb.Append("CREATE DATABASE ");
         sb.AppendLine(QuoteIdentifier(dbName));
-        sb.AppendLine(" CONTAINMENT = NONE");
+        sb.Append(" CONTAINMENT = ");
+        sb.AppendLine(containment);
 
         var dataRows = Files.Where(row => row.FileType != DatabaseFileType.Log).ToList();
         var logRows = Files.Where(row => row.FileType == DatabaseFileType.Log).ToList();
+        var inlineFilegroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var primaryRows = dataRows
             .Where(row => string.Equals(row.Filegroup ?? "PRIMARY", "PRIMARY", StringComparison.OrdinalIgnoreCase))
             .ToList();
         var otherGroups = dataRows
             .Where(row => !string.Equals(row.Filegroup ?? "PRIMARY", "PRIMARY", StringComparison.OrdinalIgnoreCase))
-            .GroupBy(row => row.Filegroup!, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(row => row.Filegroup!.Trim(), StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         if (primaryRows.Count > 0)
         {
+            inlineFilegroups.Add("PRIMARY");
             sb.AppendLine(" ON  PRIMARY");
             AppendFileSpecs(sb, primaryRows);
         }
 
         foreach (var group in otherGroups)
         {
+            inlineFilegroups.Add(group.Key);
             sb.Append(", FILEGROUP ");
             sb.AppendLine(QuoteIdentifier(group.Key));
             AppendFileSpecs(sb, group.ToList());
@@ -633,8 +743,16 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             AppendFileSpecs(sb, logRows);
         }
 
+        if (options is { IsLoaded: true, CollationChanged: true } &&
+            !string.IsNullOrWhiteSpace(options.Collation) &&
+            !string.Equals(options.Collation, DefaultCollationToken, StringComparison.Ordinal))
+        {
+            sb.Append(" COLLATE ");
+            sb.Append(options.Collation);
+        }
+
         sb.Append(';');
-        return sb.ToString();
+        return (sb.ToString(), inlineFilegroups);
     }
 
     private void AppendFileSpecs(StringBuilder sb, IReadOnlyList<DatabaseFileRow> rows)
@@ -705,10 +823,12 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
 
     private void AttachRow(DatabaseFileRow row)
     {
-        row.PropertyChanged += (_, _) =>
+        row.PropertyChanged += (_, args) =>
         {
             _hasEdits = true;
             OnPropertyChanged(nameof(HasChanges));
+            if (args.PropertyName is nameof(DatabaseFileRow.FileType) or nameof(DatabaseFileRow.Filegroup))
+                FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
         };
     }
 
