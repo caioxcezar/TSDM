@@ -746,6 +746,77 @@ public class LoginDialogTests
         dialog.Close();
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG007_D39_PartialApplyRefreshesGrantorsAndKeepsFailedGrantPending(bool leaveSecurablesOpen)
+    {
+        const string revoked = "REVOKE VIEW ANY DATABASE FROM [appuser] AS [sa];";
+        const string granted = "GRANT VIEW SERVER STATE TO [appuser];";
+        const string failed = "GRANT VIEW ANY DEFINITION TO [appuser];";
+        using var harness = new MainWindowHarness();
+        var session = harness.Session;
+        session.GetServerPermissions = () =>
+        [
+            new("CONNECT SQL", "sa", LoginPermissionState.Grant),
+            session.Executed.Contains(revoked) ? new("VIEW ANY DATABASE") :
+                new("VIEW ANY DATABASE", "sa", LoginPermissionState.GrantWithOption),
+            session.Executed.Contains(granted) ? new("VIEW SERVER STATE", "operator", LoginPermissionState.Grant) :
+                new("VIEW SERVER STATE"),
+            new("VIEW ANY DEFINITION")
+        ];
+        session.ApplyFailure = statement => statement == failed
+            ? new InvalidOperationException("The permission could not be granted.") : null;
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        var pages = Find<ListBox>(dialog, "TaskPages");
+        pages.SelectedIndex = 3;
+        await IdleAsync();
+
+        ListBoxItem Row(string permission) =>
+            Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+                .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == permission);
+
+        string? Grantor(string permission) =>
+            Assert.IsType<TextBlock>(Assert.IsType<Grid>(Row(permission).Content).Children[1]).Text;
+
+        Assert.Equal("sa", Grantor("VIEW ANY DATABASE"));
+        Assert.True(string.IsNullOrEmpty(Grantor("VIEW SERVER STATE")));
+        foreach (var (permission, value) in new[]
+        {
+            ("VIEW ANY DATABASE", false), ("VIEW SERVER STATE", true), ("VIEW ANY DEFINITION", true)
+        })
+        {
+            var grant = Find<CheckBox>(Row(permission), "LoginSecurableGrant");
+            grant.IsChecked = value;
+            Click(grant);
+        }
+
+        if (!leaveSecurablesOpen)
+        {
+            pages.SelectedIndex = 4;
+            await IdleAsync();
+        }
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        Click(Find<Button>(error, "ErrorOk"));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Equal([revoked, granted], session.Executed);
+        pages.SelectedIndex = 3;
+        await IdleAsync();
+        Assert.True(string.IsNullOrEmpty(Grantor("VIEW ANY DATABASE")));
+        Assert.Equal("operator", Grantor("VIEW SERVER STATE"));
+        Assert.True(Find<CheckBox>(Row("VIEW ANY DEFINITION"), "LoginSecurableGrant").IsChecked);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Equal(failed, query.Editor.Text.Trim());
+        dialog.Close();
+    }
+
     [AvaloniaFact]
     public async Task DLG007_D39_BrowseAndTypesAddVisibleObjectsWithoutDuplicates()
     {
@@ -945,11 +1016,12 @@ public class LoginDialogTests
         public Func<string, CancellationToken, Task<LoginDatabaseMetadata>?>? LoadMetadata { get; set; }
         public Func<string, Exception?>? ApplyFailure { get; set; }
         public Func<LoginSecurable, IReadOnlyList<string>>? GetEffectivePermissions { get; set; }
+        public Func<IReadOnlyList<LoginPermission>>? GetServerPermissions { get; set; }
 
         public Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<LoginSecurablePermissions>>(
             [
-                new(new(LoginSecurableKind.Server, "srv01"),
+                new(new(LoginSecurableKind.Server, "srv01"), GetServerPermissions?.Invoke() ??
                 [
                     new("CONNECT SQL", "sa", LoginPermissionState.Grant),
                     new("VIEW ANY DATABASE", "sa", LoginPermissionState.GrantWithOption),

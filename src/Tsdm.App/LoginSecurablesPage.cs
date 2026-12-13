@@ -85,11 +85,17 @@ internal sealed class LoginSecurablesPage : Grid
 
     public Func<Func<ILoginSession, CancellationToken, Task>, Task>? RunPageAction { get; set; }
 
-    public Task RefreshAfterApplyAsync()
+    public async Task RefreshAfterApplyAsync()
     {
         // Even an interrupted apply can change effective permissions on multiple securables.
         _effectivePermissions.Clear();
-        return TopLevel.GetTopLevel(this) is null ? Task.CompletedTask : RefreshEffectiveAsync();
+        if (_catalog is not null && _model.Original is not null && RunPageAction is { } run)
+        {
+            await run(LoadAsync);
+            ShowExplicit();
+        }
+        if (TopLevel.GetTopLevel(this) is not null)
+            await RefreshEffectiveAsync();
     }
 
     private LoginSecurable? Selected => (_objects.SelectedItem as ListBoxItem)?.Tag as LoginSecurable;
@@ -98,10 +104,15 @@ internal sealed class LoginSecurablesPage : Grid
     {
         var catalog = await session.LoadSecurablesAsync(_model.Original?.Name, token);
         token.ThrowIfCancellationRequested();
-        _model.LoadSecurables(catalog);
+        var isInitialLoad = _catalog is null;
+        if (isInitialLoad)
+            _model.LoadSecurables(catalog);
+        else
+            _model.RefreshSecurables(catalog);
         _catalog = catalog;
-        AddObjects(catalog.Where(entry => entry.Object.Kind == LoginSecurableKind.Server ||
-            entry.Permissions.Any(permission => permission.State != LoginPermissionState.None)).Select(entry => entry.Object));
+        if (isInitialLoad)
+            AddObjects(catalog.Where(entry => entry.Object.Kind == LoginSecurableKind.Server ||
+                entry.Permissions.Any(permission => permission.State != LoginPermissionState.None)).Select(entry => entry.Object));
         _search.IsEnabled = catalog.Count != 0;
     }
 

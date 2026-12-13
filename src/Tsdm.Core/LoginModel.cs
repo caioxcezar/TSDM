@@ -439,11 +439,47 @@ public sealed class LoginModel : INotifyPropertyChanged
     public void LoadSecurables(IReadOnlyList<LoginSecurablePermissions> catalog)
     {
         var connectChanged = _isConnectDenied != (_original?.IsConnectDenied ?? false);
-        _securablePermissions = catalog.SelectMany(entry => entry.Permissions,
-            (entry, permission) => new LoginPermissionEdit(entry.Object, permission)).ToArray();
+        _securablePermissions = CreatePermissionEdits(catalog).ToArray();
         if (connectChanged)
             EditConnectPermissions(_isConnectDenied);
     }
+
+    public void RefreshSecurables(IReadOnlyList<LoginSecurablePermissions> catalog)
+    {
+        var pending = _securablePermissions.Where(edit => edit.HasChanged).ToList();
+        var refreshed = CreatePermissionEdits(catalog).ToArray();
+        var merged = new List<LoginPermissionEdit>(refreshed.Length);
+        foreach (var edit in refreshed)
+        {
+            // A permission can have separate rows for different grantors.
+            var index = pending.FindIndex(change => change.Securable == edit.Securable &&
+                change.Original.Name == edit.Original.Name && change.Original.Grantor == edit.Original.Grantor);
+            if (index < 0)
+            {
+                merged.Add(edit);
+                continue;
+            }
+
+            merged.Add(pending[index]);
+            pending.RemoveAt(index);
+        }
+
+        // Keep failed edits even if the connection can no longer read their original rows.
+        merged.AddRange(pending);
+        _securablePermissions = merged.ToArray();
+        if (_original is { } original && refreshed.Any(edit => edit.IsConnectSql))
+        {
+            _original = original with
+            {
+                IsConnectDenied = refreshed.Any(edit => edit.IsConnectSql && edit.Original.State == LoginPermissionState.Deny)
+            };
+            _isConnectDenied = merged.Any(edit => edit.IsConnectSql && edit.State == LoginPermissionState.Deny);
+        }
+        OnPropertyChanged(nameof(SecurablePermissions));
+    }
+
+    private static IEnumerable<LoginPermissionEdit> CreatePermissionEdits(IReadOnlyList<LoginSecurablePermissions> catalog) =>
+        catalog.SelectMany(entry => entry.Permissions, (entry, permission) => new LoginPermissionEdit(entry.Object, permission));
 
     public void SetSecurablePermission(LoginPermissionEdit permission, LoginPermissionState state)
     {
