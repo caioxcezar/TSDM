@@ -20,5 +20,8 @@ public class LoginSessionSqlTests
         Assert.Contains("END TRY", sql, StringComparison.Ordinal);
         Assert.Contains("BEGIN CATCH", sql, StringComparison.Ordinal);
         Assert.Contains("END CATCH;", sql, StringComparison.Ordinal);
+        Assert.Contains("CONVERT(nvarchar(172), sid, 2)", sql, StringComparison.Ordinal);
+        Assert.Contains("CONVERT(nvarchar(172), endpoint_id)", sql, StringComparison.Ordinal);
+        Assert.Contains("CONVERT(nvarchar(172), ag.group_id)", sql, StringComparison.Ordinal);
     }
 }

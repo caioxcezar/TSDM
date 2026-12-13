@@ -470,4 +470,8 @@
     <value>The login changed on the server. Reopen Login Properties to refresh its securables.</value>
     <comment>SQL error raised when the login changed since its permissions were loaded.</comment>
   </data>
+  <data name="LoginSecurableTargetChanged" xml:space="preserve">
+    <value>The selected securable changed on the server. Reopen Login Properties to refresh its securables.</value>
+    <comment>SQL error raised when a target securable changed since permissions were loaded.</comment>
+  </data>
 </root>

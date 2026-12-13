@@ -9,7 +9,7 @@ public enum LoginSecurableKind
     ServerRole
 }
 
-public sealed record LoginSecurable(LoginSecurableKind Kind, string Name)
+public sealed record LoginSecurable(LoginSecurableKind Kind, string Name, string? Identity = null)
 {
     public string SqlClass => Kind switch
     {

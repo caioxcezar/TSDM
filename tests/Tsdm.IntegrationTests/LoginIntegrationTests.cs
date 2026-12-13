@@ -297,7 +297,8 @@ public class LoginIntegrationTests
             var viewState = Assert.Single(model.SecurablePermissions, edit =>
                 edit.Securable.Kind == LoginSecurableKind.Server && edit.Original.Name == "VIEW SERVER STATE");
             var viewRole = Assert.Single(model.SecurablePermissions, edit =>
-                edit.Securable == new LoginSecurable(LoginSecurableKind.ServerRole, role) && edit.Original.Name == "VIEW DEFINITION");
+                edit.Securable.Kind == LoginSecurableKind.ServerRole && edit.Securable.Name == role && edit.Original.Name == "VIEW DEFINITION");
+            Assert.False(string.IsNullOrWhiteSpace(viewRole.Securable.Identity));
             Assert.Equal(LoginPermissionState.None, viewState.State);
             Assert.DoesNotContain("VIEW SERVER STATE", await session.LoadEffectivePermissionsAsync(login, viewState.Securable, token));
 
@@ -310,7 +311,7 @@ public class LoginIntegrationTests
             viewState = Assert.Single(model.SecurablePermissions, edit =>
                 edit.Securable.Kind == LoginSecurableKind.Server && edit.Original.Name == "VIEW SERVER STATE");
             viewRole = Assert.Single(model.SecurablePermissions, edit =>
-                edit.Securable == new LoginSecurable(LoginSecurableKind.ServerRole, role) && edit.Original.Name == "VIEW DEFINITION");
+                edit.Securable.Kind == LoginSecurableKind.ServerRole && edit.Securable.Name == role && edit.Original.Name == "VIEW DEFINITION");
             Assert.Equal(LoginPermissionState.Grant, viewState.State);
             Assert.Equal(LoginPermissionState.Grant, viewRole.State);
             Assert.NotNull(viewRole.Original.Grantor);
@@ -391,6 +392,78 @@ public class LoginIntegrationTests
 
     [Theory]
     [InlineData(15417, false)]
+    [InlineData(15417, true)]
+    [InlineData(15422, false)]
+    [InlineData(15422, true)]
+    [InlineData(15425, false)]
+    [InlineData(15425, true)]
+    public async Task DLG007_D39_ReplacedTargetLoginWithSameNameRejectsStaleGrantInOkAndScript(int port, bool runScript)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var otherSession = await explorer.OpenQuerySessionAsync(token);
+        var grantee = $"tsdm_grantee_{Guid.NewGuid():N}";
+        var target = $"tsdm_target_{Guid.NewGuid():N}";
+
+        try
+        {
+            await otherSession.ExecuteAsync(
+                $"""
+                CREATE LOGIN [{grantee}] WITH PASSWORD = N'Tsdm!Login#2026x', CHECK_POLICY = OFF;
+                CREATE LOGIN [{target}] WITH PASSWORD = N'Tsdm!Login#2026x', CHECK_POLICY = OFF;
+                """, _ => { }, token);
+
+            var opened = await explorer.OpenLoginSessionAsync(grantee, token);
+            await using var session = opened.Connection;
+            var model = new LoginModel();
+            model.LoadExisting((await session.LoadLoginAsync(grantee, token))!);
+            model.LoadSecurables(await session.LoadSecurablesAsync(grantee, token));
+
+            var impersonate = Assert.Single(model.SecurablePermissions, edit =>
+                edit.Securable.Kind == LoginSecurableKind.Login && edit.Securable.Name == target && edit.Original.Name == "IMPERSONATE");
+            var originalIdentity = impersonate.Securable.Identity;
+            Assert.False(string.IsNullOrWhiteSpace(originalIdentity));
+            model.SetSecurablePermission(impersonate, LoginPermissionState.Grant);
+
+            // Replace the target login with a new login that reuses the same name but gets a different SID.
+            await otherSession.ExecuteAsync(
+                $"""
+                DROP LOGIN [{target}];
+                CREATE LOGIN [{target}] WITH PASSWORD = N'Tsdm!Login#2026x', CHECK_POLICY = OFF;
+                """, _ => { }, token);
+
+            var error = runScript
+                ? await Record.ExceptionAsync(async () =>
+                {
+                    var openedScript = await explorer.OpenLoginSessionAsync(null, token);
+                    await using var scriptSession = openedScript.Connection;
+                    await scriptSession.ApplyAsync([model.BuildScript()], token);
+                })
+                : await Record.ExceptionAsync(() => model.ApplyAsync(session, token));
+
+            var conflict = runScript ? error : Assert.IsType<LoginStatementException>(error).InnerException;
+            Assert.NotNull(conflict);
+            Assert.Contains("Reopen Login Properties", conflict.Message, StringComparison.Ordinal);
+
+            var refreshed = await session.LoadSecurablesAsync(grantee, token);
+            var replacement = Assert.Single(refreshed, entry =>
+                entry.Object.Kind == LoginSecurableKind.Login && entry.Object.Name == target);
+            Assert.NotEqual(originalIdentity, replacement.Object.Identity);
+            Assert.Contains(replacement.Permissions, permission =>
+                permission.Name == "IMPERSONATE" && permission.State == LoginPermissionState.None);
+        }
+        finally
+        {
+            await otherSession.ExecuteAsync(
+                $"""
+                IF SUSER_ID(N'{grantee}') IS NOT NULL DROP LOGIN [{grantee}];
+                IF SUSER_ID(N'{target}') IS NOT NULL DROP LOGIN [{target}];
+                """, _ => { }, CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417, false)]
     [InlineData(15422, true)]
     [InlineData(15422, false)]
     [InlineData(15425, true)]
@@ -448,7 +521,8 @@ public class LoginIntegrationTests
             var securables = await sqlSession.LoadSecurablesAsync(targetLogin, assumeHadrEnabled: true, token);
             Assert.Contains(securables, entry => entry.Object.Kind == LoginSecurableKind.Server);
             Assert.Contains(securables, entry =>
-                entry.Object == new LoginSecurable(LoginSecurableKind.Login, targetLogin));
+                entry.Object.Kind == LoginSecurableKind.Login && entry.Object.Name == targetLogin &&
+                !string.IsNullOrWhiteSpace(entry.Object.Identity));
             Assert.DoesNotContain(securables, entry => entry.Object.Kind == LoginSecurableKind.AvailabilityGroup);
 
             var model = new LoginModel();

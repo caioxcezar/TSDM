@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 
@@ -491,7 +492,7 @@ public sealed class LoginModel : INotifyPropertyChanged
 
             var competing = pending.Count(other => other.Securable == change.Securable &&
                 other.Original.Name == change.Original.Name && other.State != LoginPermissionState.None);
-            if (matches.Length == 1 && !matches[0].HasChanged && competing == 1)
+            if (change.Original.Grantor is null && matches.Length == 1 && !matches[0].HasChanged && competing == 1)
             {
                 matches[0].Set(change.State);
                 continue;
@@ -803,7 +804,7 @@ public sealed class LoginModel : INotifyPropertyChanged
 
         foreach (var edit in _securablePermissions.Where(edit => edit.HasChanged))
         {
-            changes.Add(new(GuardSecurableChange(edit.BuildStatement(login), name, original?.Sid ?? default), () =>
+            changes.Add(new(GuardSecurableChange(edit.BuildStatement(login), edit.Securable, name, original?.Sid ?? default), () =>
             {
                 edit.MarkApplied();
                 if (edit.IsConnectSql)
@@ -830,18 +831,60 @@ public sealed class LoginModel : INotifyPropertyChanged
         return changes;
     }
 
-    private static string GuardSecurableChange(string statement, string loginName, ReadOnlyMemory<byte> sid)
+    private static string GuardSecurableChange(string statement, LoginSecurable securable, string loginName, ReadOnlyMemory<byte> sid)
     {
-        if (sid.IsEmpty)
+        var guards = new List<string>(2);
+        if (!sid.IsEmpty)
+        {
+            var conflict = Literal(Localizer.CoreText("LoginSecurablesChanged").Replace("%", "%%", StringComparison.Ordinal));
+            guards.Add($"""
+                IF NOT EXISTS (SELECT 1 FROM sys.server_principals
+                    WHERE name = {Literal(loginName)} AND sid = 0x{Convert.ToHexString(sid.Span)})
+                    THROW 50000, {conflict}, 1;
+                """);
+        }
+
+        if (BuildTargetGuard(securable) is { } targetGuard)
+            guards.Add(targetGuard);
+
+        if (guards.Count == 0)
             return statement;
 
-        var conflict = Literal(Localizer.CoreText("LoginSecurablesChanged").Replace("%", "%%", StringComparison.Ordinal));
-        return $"""
-            IF NOT EXISTS (SELECT 1 FROM sys.server_principals
-                WHERE name = {Literal(loginName)} AND sid = 0x{Convert.ToHexString(sid.Span)})
+        guards.Add(statement);
+        return string.Join(Environment.NewLine, guards);
+    }
+
+    private static string? BuildTargetGuard(LoginSecurable securable)
+    {
+        if (string.IsNullOrWhiteSpace(securable.Identity))
+            return null;
+
+        var identity = securable.Identity.Trim();
+        var targetName = Literal(securable.Name);
+        var conflict = Literal(Localizer.CoreText("LoginSecurableTargetChanged").Replace("%", "%%", StringComparison.Ordinal));
+        var predicate = securable.Kind switch
+        {
+            LoginSecurableKind.Server => null,
+            LoginSecurableKind.Login =>
+                $"SELECT 1 FROM sys.server_principals WHERE name = {targetName} AND type IN ('S','U','G','E','X','C','K') AND sid = 0x{NormalizeHex(identity)}",
+            LoginSecurableKind.ServerRole =>
+                $"SELECT 1 FROM sys.server_principals WHERE name = {targetName} AND type = 'R' AND sid = 0x{NormalizeHex(identity)}",
+            LoginSecurableKind.Endpoint =>
+                $"SELECT 1 FROM sys.endpoints WHERE name = {targetName} AND endpoint_id = {int.Parse(identity, CultureInfo.InvariantCulture)}",
+            LoginSecurableKind.AvailabilityGroup =>
+                $"SELECT 1 FROM sys.availability_groups WHERE name = {targetName} AND group_id = '{Guid.Parse(identity):D}'",
+            _ => throw new ArgumentOutOfRangeException(nameof(securable))
+        };
+        return predicate is null ? null : $"""
+            IF NOT EXISTS ({predicate})
                 THROW 50000, {conflict}, 1;
-            {statement}
             """;
+    }
+
+    private static string NormalizeHex(string value)
+    {
+        var hex = value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? value[2..] : value;
+        return Convert.ToHexString(Convert.FromHexString(hex));
     }
 
     private static string GuardMappingChange(string statement, string loginName, string userName, ReadOnlyMemory<byte> originalSid)

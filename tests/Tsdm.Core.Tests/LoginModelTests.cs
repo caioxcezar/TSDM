@@ -673,6 +673,96 @@ public class LoginModelTests
         Assert.Equal(["DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [grantor_a];"], model.BuildStatements());
     }
 
+    [Fact]
+    public void DLG007_D39_RefreshSecurablesSurfacesConflictWhenSelectedGrantorDisappearsAndAnotherHasGrantOption()
+    {
+        var server = new LoginSecurable(LoginSecurableKind.Server, "srv01");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.LoadSecurables(
+        [
+            new(server,
+            [
+                new("VIEW ANY DATABASE", "grantor_a", LoginPermissionState.Grant),
+                new("VIEW ANY DATABASE", "grantor_b", LoginPermissionState.GrantWithOption)
+            ])
+        ]);
+
+        var grantorA = Assert.Single(model.SecurablePermissions, row => row.Original.Grantor == "grantor_a");
+        model.SetSecurablePermission(grantorA, LoginPermissionState.Deny);
+
+        model.RefreshSecurables(
+        [
+            new(server, [new("VIEW ANY DATABASE", "grantor_b", LoginPermissionState.GrantWithOption)])
+        ]);
+
+        var remaining = Assert.Single(model.SecurablePermissions);
+        Assert.Equal("grantor_b", remaining.Original.Grantor);
+        Assert.Equal(LoginPermissionState.GrantWithOption, remaining.State);
+        Assert.False(remaining.HasChanged);
+        Assert.False(remaining.RequiresCascade);
+        Assert.True(model.HasChanges);
+        Assert.Empty(model.BuildStatements());
+        Assert.Equal(string.Empty, model.BuildScript());
+        var conflict = Assert.Single(model.SecurableConflicts);
+        Assert.Equal(new LoginSecurableConflict(server, "VIEW ANY DATABASE", LoginPermissionState.Deny), conflict);
+    }
+
+    [Fact]
+    public void DLG007_D39_SecurableTargetIdentityGuardsBothOkAndScriptAndRejectsReplacementOnRefresh()
+    {
+        var originalTarget = new LoginSecurable(LoginSecurableKind.Login, "target_login", "01020304");
+        var replacementTarget = new LoginSecurable(LoginSecurableKind.Login, "target_login", "05060708");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin() with { Sid = new byte[] { 0x0A, 0x0B } });
+        model.LoadSecurables([new(originalTarget, [new("IMPERSONATE")])]);
+
+        var edit = Assert.Single(model.SecurablePermissions);
+        model.SetSecurablePermission(edit, LoginPermissionState.Grant);
+
+        var statement = Assert.Single(model.BuildStatements());
+        var script = model.BuildScript();
+        foreach (var sql in new[] { statement, script })
+        {
+            Assert.Contains("WHERE name = N'appuser' AND sid = 0x0A0B", sql, StringComparison.Ordinal);
+            Assert.Contains("WHERE name = N'target_login' AND type IN ('S','U','G','E','X','C','K') AND sid = 0x01020304", sql, StringComparison.Ordinal);
+            Assert.Contains("GRANT IMPERSONATE ON LOGIN::[target_login] TO [appuser];", sql, StringComparison.Ordinal);
+        }
+
+        // Refreshing with a replacement login of the same name and a new SID must not rebase the edit.
+        model.RefreshSecurables([new(replacementTarget, [new("IMPERSONATE")])]);
+
+        var refreshedStatement = Assert.Single(model.BuildStatements());
+        Assert.Contains("sid = 0x01020304", refreshedStatement, StringComparison.Ordinal);
+        Assert.DoesNotContain("sid = 0x05060708", refreshedStatement, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DLG007_D39_SecurableTargetIdentityGuardsNonLoginSecurables()
+    {
+        var role = new LoginSecurable(LoginSecurableKind.ServerRole, "reporting", "0xAABB");
+        var endpoint = new LoginSecurable(LoginSecurableKind.Endpoint, "TSQL Default TCP", "4");
+        var groupId = Guid.Parse("11111111-2222-3333-4444-555555555555");
+        var group = new LoginSecurable(LoginSecurableKind.AvailabilityGroup, "ag_primary", groupId.ToString("D"));
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.LoadSecurables(
+        [
+            new(role, [new("VIEW DEFINITION")]),
+            new(endpoint, [new("CONNECT")]),
+            new(group, [new("VIEW DEFINITION")])
+        ]);
+
+        foreach (var edit in model.SecurablePermissions)
+            model.SetSecurablePermission(edit, LoginPermissionState.Grant);
+
+        var statements = model.BuildStatements();
+        Assert.Equal(3, statements.Count);
+        Assert.Contains("WHERE name = N'reporting' AND type = 'R' AND sid = 0xAABB", statements[0], StringComparison.Ordinal);
+        Assert.Contains("WHERE name = N'TSQL Default TCP' AND endpoint_id = 4", statements[1], StringComparison.Ordinal);
+        Assert.Contains($"WHERE name = N'ag_primary' AND group_id = '{groupId:D}'", statements[2], StringComparison.Ordinal);
+    }
+
     private sealed class RetrySession(string failingSql = "ALTER ROLE") : ILoginSession
     {
         private bool _fail = true;

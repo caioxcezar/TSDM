@@ -50,13 +50,20 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
         """;
 
     internal const string SecurablesSql = """
-        DECLARE @objects TABLE (kind tinyint, name sysname, class tinyint, major_id int, class_name sysname);
+        DECLARE @objects TABLE (
+            kind tinyint,
+            name sysname,
+            class tinyint,
+            major_id int,
+            class_name sysname,
+            object_identity nvarchar(172) NULL
+        );
         INSERT @objects
-        SELECT 0, CONVERT(sysname, SERVERPROPERTY('ServerName')), 100, 0, 'SERVER'
-        UNION ALL SELECT 1, name, 105, endpoint_id, 'ENDPOINT' FROM sys.endpoints
-        UNION ALL SELECT 2, name, 101, principal_id, 'LOGIN'
+        SELECT 0, CONVERT(sysname, SERVERPROPERTY('ServerName')), 100, 0, 'SERVER', NULL
+        UNION ALL SELECT 1, name, 105, endpoint_id, 'ENDPOINT', CONVERT(nvarchar(172), endpoint_id) FROM sys.endpoints
+        UNION ALL SELECT 2, name, 101, principal_id, 'LOGIN', CONVERT(nvarchar(172), sid, 2)
             FROM sys.server_principals WHERE type IN ('S','U','G','E','X','C','K')
-        UNION ALL SELECT 4, name, 101, principal_id, 'SERVER ROLE'
+        UNION ALL SELECT 4, name, 101, principal_id, 'SERVER ROLE', CONVERT(nvarchar(172), sid, 2)
             FROM sys.server_principals WHERE type = 'R';
 
         -- Availability group permissions are attached to the local replica's metadata ID.
@@ -70,7 +77,7 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
         BEGIN
             BEGIN TRY
                 INSERT @objects
-                SELECT 3, ag.name, 108, replica.replica_metadata_id, 'AVAILABILITY GROUP'
+                SELECT 3, ag.name, 108, replica.replica_metadata_id, 'AVAILABILITY GROUP', CONVERT(nvarchar(172), ag.group_id)
                 FROM sys.availability_groups AS ag
                 JOIN sys.availability_replicas AS replica ON replica.group_id = ag.group_id
                 JOIN sys.dm_hadr_availability_replica_states AS state
@@ -80,7 +87,7 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
             END CATCH;
         END;
 
-        SELECT o.kind, o.name, builtin.permission_name, grantor.name, p.state
+        SELECT o.kind, o.name, builtin.permission_name, grantor.name, p.state, o.object_identity
         FROM @objects AS o
         -- The built-in permission catalog can use a different collation from the other metadata.
         JOIN sys.fn_builtin_permissions(DEFAULT) AS builtin ON builtin.class_desc COLLATE DATABASE_DEFAULT = o.class_name
@@ -88,7 +95,7 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
             AND p.type = builtin.type COLLATE DATABASE_DEFAULT AND p.grantee_principal_id = SUSER_ID(@name)
             AND @name IS NOT NULL
         LEFT JOIN sys.server_principals AS grantor ON grantor.principal_id = p.grantor_principal_id
-        ORDER BY o.kind, o.name, builtin.permission_name, grantor.name;
+        ORDER BY o.kind, o.name, o.object_identity, builtin.permission_name, grantor.name;
         """;
 
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
@@ -240,7 +247,8 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
         var objects = new Dictionary<LoginSecurable, List<LoginPermission>>();
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            var securable = new LoginSecurable((LoginSecurableKind)reader.GetByte(0), reader.GetString(1));
+            var identity = reader.IsDBNull(5) ? null : reader.GetString(5);
+            var securable = new LoginSecurable((LoginSecurableKind)reader.GetByte(0), reader.GetString(1), identity);
             if (!objects.TryGetValue(securable, out var permissions))
                 objects.Add(securable, permissions = []);
             var state = reader.IsDBNull(4) ? LoginPermissionState.None : reader.GetString(4) switch
