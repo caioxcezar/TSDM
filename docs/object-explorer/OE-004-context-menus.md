@@ -235,8 +235,11 @@ index (an unloaded folder counts as none †). Each opens a CREATE INDEX templat
 a new editor; the reference's New Index dialog is `could`. An index statistic is a `sys.stats` row
 whose `stats_id` matches an `index_id` of the same object.
 
-Rebuild / Reorganize / Disable show a confirmation listing the index and run
-`ALTER INDEX … REBUILD | REORGANIZE | DISABLE` with progress in a small task dialog.
+Rebuild / Reorganize / Disable show a confirmation identifying the index or the owning table
+for an All action, then run `ALTER INDEX` with progress and a Cancel button in the task dialog.
+All actions cover the table's indexes regardless of the folder filter. SQL Server reports
+operations it cannot perform, such as reorganizing a disabled index. TSDM refreshes the
+affected folder after execution so the displayed state reflects the server.
 
 ### 6.7 View node (C-VIEW)
 New View... (template in editor) · Design (present in the reference; hidden in TSDM because the
@@ -398,7 +401,7 @@ Alt+Enter Properties (TSDM addition; the reference's Object Explorer menus show 
 | Rename database | `ALTER DATABASE [<old>] MODIFY NAME = [<new>]` |
 | Rename login | `ALTER LOGIN [<old>] WITH NAME = [<new>]` |
 | Take offline / online | `ALTER DATABASE [<db>] SET OFFLINE [WITH ROLLBACK IMMEDIATE]` / `SET ONLINE` |
-| Index maintenance | `ALTER INDEX [<ix>] ON [<s>].[<t>] REBUILD | REORGANIZE | DISABLE` |
+| Index maintenance | `ALTER INDEX { [<ix>] or ALL } ON [<s>].[<t>] { REBUILD, REORGANIZE, or DISABLE }` |
 | Trigger state | `ENABLE | DISABLE TRIGGER [<s>].[<tr>] ON [<s>].[<t>]` |
 | XEvent session | `ALTER EVENT SESSION [<n>] ON SERVER STATE = START | STOP` |
 | Dependencies (dependents) | `SELECT … FROM sys.dm_sql_referencing_entities(N'<s.o>', 'OBJECT')` recursively, joined to `sys.objects`; schema-bound flag from `sys.sql_expression_dependencies.is_schema_bound_reference` |

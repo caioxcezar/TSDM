@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
@@ -481,6 +482,99 @@ public class ObjectExplorerContextMenuTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OE004_5_RightClickIndexesRunsMaintenanceAfterConfirmationAndRefreshes(bool dark)
+    {
+        var session = new ContextMenuFakeSession();
+        var window = CreateWindow(session);
+        window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        window.Show();
+        try
+        {
+            var (view, _, databases) = await ConnectAndExpandDatabasesAsync(window, session);
+            var (_, customer) = await ExpandToCustomerAsync(window, databases);
+            await window.Explorer.ExpandNodeAsync(customer);
+            var indexes = Assert.Single(customer.Children, child => child.FolderKind == ObjectExplorerFolderKind.Indexes);
+            await window.Explorer.ExpandNodeAsync(indexes);
+
+            var confirmation = await OpenConfirmationAsync("ObjectExplorerDisableAll");
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_O20_DIR");
+            if (!string.IsNullOrEmpty(captureDir))
+            {
+                Directory.CreateDirectory(captureDir);
+                var bounds = confirmation.Bounds;
+                var size = new PixelSize((int)Math.Ceiling(bounds.Width), (int)Math.Ceiling(bounds.Height));
+                using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+                bitmap.Render(confirmation);
+                bitmap.Save(Path.Combine(captureDir, dark ? "O-20-dark.png" : "O-20-light.png"),
+                    new PngBitmapEncoderOptions());
+            }
+
+            ClickButton(confirmation, "Cancel");
+            await WaitUntilAsync(window, () => window.OwnedWindows.Count == 0);
+            Assert.Empty(session.MaintenanceOperations);
+            Assert.Equal(ObjectExplorerNodeKind.ClusteredIndex, Assert.Single(indexes.Children).Kind);
+
+            confirmation = await OpenConfirmationAsync("ObjectExplorerDisableAll");
+            session.MaintenanceCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            ClickButton(confirmation, "Ok");
+            await WaitUntilAsync(window, () => session.MaintenanceOperations.Count == 1);
+            Assert.True(Assert.Single(confirmation.GetVisualDescendants().OfType<ProgressBar>()).IsVisible);
+            Assert.Equal(new ObjectExplorerMaintenanceTarget(
+                ObjectExplorerMaintenanceAction.DisableIndex, "Sales", "dbo", "Customer", null, null),
+                Assert.Single(session.MaintenanceOperations));
+            session.MaintenanceCompletion.SetResult();
+            await WaitUntilAsync(window, () => window.OwnedWindows.Count == 0);
+            Assert.Equal(ObjectExplorerNodeKind.DisabledIndex, Assert.Single(indexes.Children).Kind);
+
+            var triggers = Assert.Single(customer.Children, child => child.FolderKind == ObjectExplorerFolderKind.Triggers);
+            await window.Explorer.ExpandNodeAsync(triggers);
+            var trigger = Assert.Single(triggers.Children);
+            window.Explorer.SelectedNode = trigger;
+            var triggerItems = view.BuildNodeContextMenuItems(trigger).OfType<MenuItem>().ToArray();
+            Assert.False(Assert.Single(triggerItems, item => item.Name == "ObjectExplorerEnable").IsEnabled);
+            Assert.Single(triggerItems, item => item.Name == "ObjectExplorerDisable").Command!.Execute(null);
+            await WaitUntilAsync(window, () => triggers.Children.Count == 1 &&
+                triggers.Children[0].Kind == ObjectExplorerNodeKind.DisabledTrigger && window.OwnedWindows.Count == 0);
+            Assert.Equal(ObjectExplorerMaintenanceAction.DisableTrigger, session.MaintenanceOperations[1].Action);
+
+            async Task<ObjectExplorerMaintenanceDialog> OpenConfirmationAsync(string command)
+            {
+                Update(window);
+                var item = FindTreeItem(view.Tree, indexes);
+                var position = item.TranslatePoint(new Point(20, 8), window)!.Value;
+                window.MouseDown(position, MouseButton.Right, RawInputModifiers.None);
+                window.MouseUp(position, MouseButton.Right, RawInputModifiers.None);
+                Update(window);
+
+                Assert.Same(indexes, window.Explorer.SelectedNode);
+                Assert.True(view.NodeContextMenu.IsOpen);
+                var controls = view.NodeContextMenu.Items.Cast<Control>().ToArray();
+                Assert.Equal(["New Index", "Rebuild All", "Reorganize All", "Disable All", "---", "Filter", "---", "Refresh"],
+                    controls.Select(FormatMenuControl));
+                var actions = controls.OfType<MenuItem>().ToArray();
+                Assert.All(actions.Skip(1).Take(3), action => Assert.True(action.IsEnabled));
+                Assert.Single(actions, action => action.Name == command).Command!.Execute(null);
+                view.NodeContextMenu.Hide();
+                await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ObjectExplorerMaintenanceDialog>().Any());
+                var dialog = Assert.Single(window.OwnedWindows.OfType<ObjectExplorerMaintenanceDialog>());
+                Update(dialog);
+                return dialog;
+            }
+        }
+        finally
+        {
+            session.MaintenanceCompletion?.TrySetResult();
+            window.Close();
+        }
+
+        static void ClickButton(Window dialog, string name) =>
+            Assert.Single(dialog.GetVisualDescendants().OfType<Button>(), button => button.Name == name)
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
     [AvaloniaFact]
     public async Task O15_CaptureTableContextMenuScreenshotsWhenRequested()
     {
@@ -712,6 +806,22 @@ public class ObjectExplorerContextMenuTests
             new("Archive", 6, "OFFLINE", false, "MULTI_USER")
         ];
 
+        private bool _indexDisabled;
+        private bool _triggerDisabled;
+        public List<ObjectExplorerMaintenanceTarget> MaintenanceOperations { get; } = [];
+        public TaskCompletionSource? MaintenanceCompletion { get; set; }
+
+        public async Task MaintainObjectAsync(ObjectExplorerMaintenanceTarget target, CancellationToken cancellationToken = default)
+        {
+            MaintenanceOperations.Add(target);
+            if (MaintenanceCompletion is { } completion)
+                await completion.Task.WaitAsync(cancellationToken);
+            if (target.Action == ObjectExplorerMaintenanceAction.DisableIndex)
+                _indexDisabled = true;
+            if (target.Action == ObjectExplorerMaintenanceAction.DisableTrigger)
+                _triggerDisabled = true;
+        }
+
         public List<string> OpenedQueryDatabases { get; } = [];
 
         public ConnectionProfile Profile { get; } = new("srv01", "sa");
@@ -766,10 +876,18 @@ public class ObjectExplorerContextMenuTests
                     onChild(child);
                 }
             }
+            else if (node.FolderKind == ObjectExplorerFolderKind.Triggers && node.DatabaseName == "Sales")
+            {
+                foreach (var child in ObjectExplorerTableChildren.CreateTriggers(
+                    [new TriggerCatalogEntry("TR_Customer", 202, _triggerDisabled)], "Sales", node.SchemaName))
+                {
+                    onChild(child);
+                }
+            }
             else if (node.FolderKind == ObjectExplorerFolderKind.Indexes && node.DatabaseName == "Sales")
             {
                 foreach (var child in ObjectExplorerTableChildren.CreateIndexes(
-                    [new IndexCatalogEntry("PK_Customer", 1, 1, "CLUSTERED", IsUnique: true, IsPrimaryKey: true, IsUniqueConstraint: false, IsDisabled: false)],
+                    [new IndexCatalogEntry("PK_Customer", 1, 1, "CLUSTERED", IsUnique: true, IsPrimaryKey: true, IsUniqueConstraint: false, IsDisabled: _indexDisabled)],
                     "Sales",
                     node.SchemaName))
                 {

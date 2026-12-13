@@ -8630,6 +8630,22 @@
     <value>Non-Clustered Columnstore Index...</value>
     <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
   </data>
+  <data name="ObjectExplorerMaintenanceItem" xml:space="preserve">
+    <value>{0} on {1}.{2}.{3}</value>
+    <comment>Maintenance task target. {0} is the index or trigger name. {1}, {2}, and {3} are the database, schema, and table.</comment>
+  </data>
+  <data name="ObjectExplorerMaintenanceAll" xml:space="preserve">
+    <value>All indexes on {0}.{1}.{2}</value>
+    <comment>Maintenance task target. {0}, {1}, and {2} are the database, schema, and table.</comment>
+  </data>
+  <data name="ObjectExplorerMaintenanceProgress" xml:space="preserve">
+    <value>Object maintenance in progress</value>
+    <comment>Accessible name for the maintenance dialog’s indeterminate progress bar.</comment>
+  </data>
+  <data name="ObjectExplorerMaintenanceError" xml:space="preserve">
+    <value>The maintenance operation failed.</value>
+    <comment>Heading shown with the database engine’s error details.</comment>
+  </data>
   <data name="ObjectExplorerRebuildAll" xml:space="preserve">
     <value>Rebuild All</value>
     <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>

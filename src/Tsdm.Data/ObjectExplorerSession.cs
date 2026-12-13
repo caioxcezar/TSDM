@@ -275,12 +275,13 @@ public sealed partial class ObjectExplorerSession : IServerSession
         """;
 
     internal const string TableTriggersSql = """
-        SELECT name,
-               object_id,
-               is_disabled
-        FROM sys.triggers
-        WHERE parent_class = 1
-          AND parent_id = @id;
+        SELECT t.name,
+               t.object_id,
+               t.is_disabled,
+               OBJECT_SCHEMA_NAME(t.object_id)
+        FROM sys.triggers AS t
+        WHERE t.parent_class = 1
+          AND t.parent_id = @id;
         """;
 
     internal const string TableIndexesSql = """
@@ -1287,7 +1288,8 @@ public sealed partial class ObjectExplorerSession : IServerSession
     private static TriggerCatalogEntry ReadTriggerEntry(SqlDataReader reader) => new(
         reader.GetString(0),
         reader.GetInt32(1),
-        reader.GetBoolean(2));
+        reader.GetBoolean(2),
+        SchemaName: reader.IsDBNull(3) ? null : reader.GetString(3));
 
     private static IndexCatalogEntry ReadIndexEntry(SqlDataReader reader) => new(
         reader.GetString(0),
@@ -1893,6 +1895,49 @@ public sealed partial class ObjectExplorerSession : IServerSession
         await using var command = connection.CreateCommand();
         command.CommandText = statement;
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task MaintainObjectAsync(
+        ObjectExplorerMaintenanceTarget target,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        await using var connection = await _openQuery(cancellationToken).ConfigureAwait(false);
+        await connection.ChangeDatabaseAsync(target.Database, cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = BuildMaintenanceStatement(target);
+        command.CommandTimeout = 0; // Long-running maintenance can be canceled from the task dialog.
+        try
+        {
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (SqlException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+    }
+
+    internal static string BuildMaintenanceStatement(ObjectExplorerMaintenanceTarget target)
+    {
+        var table = $"{QuoteIdentifier(target.Schema)}.{QuoteIdentifier(target.Table)}";
+        if (target.Action is ObjectExplorerMaintenanceAction.EnableTrigger or ObjectExplorerMaintenanceAction.DisableTrigger)
+        {
+            var action = target.Action == ObjectExplorerMaintenanceAction.EnableTrigger ? "ENABLE" : "DISABLE";
+            var trigger = $"{QuoteIdentifier(target.TriggerSchema!)}.{QuoteIdentifier(target.Name!)}";
+            return $"{action} TRIGGER {trigger} ON {table};";
+        }
+
+        var operation = target.Action switch
+        {
+            ObjectExplorerMaintenanceAction.RebuildIndex => "REBUILD",
+            ObjectExplorerMaintenanceAction.ReorganizeIndex => "REORGANIZE",
+            ObjectExplorerMaintenanceAction.DisableIndex => "DISABLE",
+            _ => throw new ArgumentOutOfRangeException(nameof(target))
+        };
+        var index = target.Name is null ? "ALL" : QuoteIdentifier(target.Name);
+        return $"ALTER INDEX {index} ON {table} {operation};";
     }
 
     public async Task TakeDatabaseOfflineAsync(

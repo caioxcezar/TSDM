@@ -665,6 +665,73 @@ public class ObjectExplorerSessionTests
         }
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task O20_IndexAndTriggerMaintenanceExecutesInTargetDatabaseAndRefreshesNodes(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(token);
+        var database = $"TsdmO20_{Guid.NewGuid():N}";
+
+        try
+        {
+            await ExecuteOkAsync(query, $"CREATE DATABASE [{database}];");
+            await ExecuteOkAsync(query, $"""
+                USE [{database}];
+                EXEC(N'CREATE SCHEMA [sales]]ops];');
+                CREATE TABLE [sales]]ops].[Order]]History] (Id int NOT NULL, Total int NOT NULL);
+                CREATE INDEX [ALL] ON [sales]]ops].[Order]]History] (Id);
+                CREATE INDEX [IX_Total] ON [sales]]ops].[Order]]History] (Total);
+                EXEC(N'CREATE TRIGGER [sales]]ops].[TR]]Orders] ON [sales]]ops].[Order]]History]
+                    AFTER INSERT AS BEGIN SET NOCOUNT ON; END;');
+                """);
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var databases = root.Children[0];
+            await model.ExpandNodeAsync(databases);
+            var db = Assert.Single(databases.Children, node => node.DatabaseName == database);
+            await model.ExpandNodeAsync(db);
+            var tables = Assert.Single(db.Children, node => node.FolderKind == ObjectExplorerFolderKind.Tables);
+            await model.ExpandNodeAsync(tables);
+            var table = Assert.Single(tables.Children, node => node.ObjectName == "Order]History");
+            await model.ExpandNodeAsync(table);
+            var indexes = Assert.Single(table.Children, node => node.FolderKind == ObjectExplorerFolderKind.Indexes);
+            var triggers = Assert.Single(table.Children, node => node.FolderKind == ObjectExplorerFolderKind.Triggers);
+            await model.ExpandNodeAsync(indexes);
+            await model.ExpandNodeAsync(triggers);
+
+            ObjectExplorerNode FirstIndex() => Assert.Single(indexes.Children, node => node.ObjectName == "ALL");
+            await model.MaintainObjectAsync(FirstIndex(), ObjectExplorerMaintenanceAction.ReorganizeIndex, cancellationToken: token);
+            await model.MaintainObjectAsync(FirstIndex(), ObjectExplorerMaintenanceAction.DisableIndex, cancellationToken: token);
+            Assert.Equal(ObjectExplorerNodeKind.DisabledIndex, FirstIndex().Kind);
+            Assert.Equal(ObjectExplorerNodeKind.Index, Assert.Single(indexes.Children, node => node.ObjectName == "IX_Total").Kind);
+            await model.MaintainObjectAsync(FirstIndex(), ObjectExplorerMaintenanceAction.RebuildIndex, cancellationToken: token);
+            Assert.Equal(ObjectExplorerNodeKind.Index, FirstIndex().Kind);
+
+            await model.MaintainObjectAsync(indexes, ObjectExplorerMaintenanceAction.ReorganizeIndex, allIndexes: true, cancellationToken: token);
+            await model.MaintainObjectAsync(indexes, ObjectExplorerMaintenanceAction.DisableIndex, allIndexes: true, cancellationToken: token);
+            Assert.Equal(2, indexes.Children.Count);
+            Assert.All(indexes.Children, node => Assert.Equal(ObjectExplorerNodeKind.DisabledIndex, node.Kind));
+            await model.MaintainObjectAsync(indexes, ObjectExplorerMaintenanceAction.RebuildIndex, allIndexes: true, cancellationToken: token);
+            Assert.Equal(2, indexes.Children.Count);
+            Assert.All(indexes.Children, node => Assert.Equal(ObjectExplorerNodeKind.Index, node.Kind));
+
+            await model.MaintainObjectAsync(Assert.Single(triggers.Children), ObjectExplorerMaintenanceAction.DisableTrigger, cancellationToken: token);
+            Assert.Equal(ObjectExplorerNodeKind.DisabledTrigger, Assert.Single(triggers.Children).Kind);
+            await model.MaintainObjectAsync(Assert.Single(triggers.Children), ObjectExplorerMaintenanceAction.EnableTrigger, cancellationToken: token);
+            Assert.Equal(ObjectExplorerNodeKind.Trigger, Assert.Single(triggers.Children).Kind);
+        }
+        finally
+        {
+            await query.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+            await DropDatabaseQuietlyAsync(query, database);
+        }
+    }
+
     private static async Task ExecuteOkAsync(IQuerySession session, string sql)
     {
         var result = await session.ExecuteAsync(sql, _ => { }, TestContext.Current.CancellationToken);

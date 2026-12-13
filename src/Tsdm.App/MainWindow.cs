@@ -323,6 +323,15 @@ public sealed class MainWindow : Window
         Commands.Global.Register("NodeProperties", OpenNodePropertiesDialog, CanOpenNodeProperties);
         Commands.Global.Register("DeleteObject", OpenDeleteObjectDialogForSelectedNode, CanDeleteSelectedNode);
         Commands.Global.Register("ViewDependencies", OpenViewDependenciesForSelectedNode, CanViewDependenciesForSelectedNode);
+        var maintenanceDialogOpen = false;
+        RegisterMaintenance("RebuildAllIndexes", "ObjectExplorerRebuildAll", ObjectExplorerMaintenanceAction.RebuildIndex, allIndexes: true);
+        RegisterMaintenance("ReorganizeAllIndexes", "ObjectExplorerReorganizeAll", ObjectExplorerMaintenanceAction.ReorganizeIndex, allIndexes: true);
+        RegisterMaintenance("DisableAllIndexes", "ObjectExplorerDisableAll", ObjectExplorerMaintenanceAction.DisableIndex, allIndexes: true);
+        RegisterMaintenance("RebuildIndex", "ObjectExplorerRebuild", ObjectExplorerMaintenanceAction.RebuildIndex);
+        RegisterMaintenance("ReorganizeIndex", "ObjectExplorerReorganize", ObjectExplorerMaintenanceAction.ReorganizeIndex);
+        RegisterMaintenance("DisableIndex", "ObjectExplorerDisable", ObjectExplorerMaintenanceAction.DisableIndex);
+        RegisterMaintenance("EnableTrigger", "ObjectExplorerEnable", ObjectExplorerMaintenanceAction.EnableTrigger);
+        RegisterMaintenance("DisableTrigger", "ObjectExplorerDisable", ObjectExplorerMaintenanceAction.DisableTrigger);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", () => _ = RequestCloseAsync());
@@ -3590,6 +3599,62 @@ public sealed class MainWindow : Window
             };
 
             dialog.Show(this);
+        }
+
+        void RegisterMaintenance(string commandName, string labelKey, ObjectExplorerMaintenanceAction action, bool allIndexes = false)
+        {
+            Commands.Global.Register(commandName,
+                () => _ = OpenMaintenanceDialogAsync(labelKey, action, allIndexes),
+                () => !maintenanceDialogOpen && Explorer.SelectedNode?.ServerRoot.Connection != null &&
+                    ObjectExplorerMaintenanceTarget.TryResolve(Explorer.SelectedNode, action, allIndexes) != null);
+        }
+
+        async Task OpenMaintenanceDialogAsync(string labelKey, ObjectExplorerMaintenanceAction action, bool allIndexes)
+        {
+            if (maintenanceDialogOpen || Explorer.SelectedNode is not { } node ||
+                ObjectExplorerMaintenanceTarget.TryResolve(node, action, allIndexes) is not { } target)
+            {
+                return;
+            }
+
+            maintenanceDialogOpen = true;
+            Commands.Refresh();
+            try
+            {
+                Exception? failure = null;
+                var label = language[labelKey];
+                var dialog = new ObjectExplorerMaintenanceDialog(language, label, target,
+                    confirm: target.TriggerSchema is null, async token =>
+                    {
+                        try
+                        {
+                            await Explorer.MaintainObjectAsync(node, action, allIndexes, token);
+                        }
+                        catch (OperationCanceledException) when (token.IsCancellationRequested)
+                        {
+                        }
+                        catch (Exception error) when (error is DbException or InvalidOperationException
+                            or NotSupportedException or CertificateValidationException
+                            or EntraSignInException or KerberosAuthenticationException or IOException)
+                        {
+                            failure = error;
+                        }
+                    })
+                {
+                    RequestedThemeVariant = RequestedThemeVariant
+                };
+                await dialog.ShowDialog(this);
+                if (failure is not null)
+                {
+                    await new ErrorDialog(label, language["ObjectExplorerMaintenanceError"],
+                        OperationErrors.Capture(failure)).ShowDialog(this);
+                }
+            }
+            finally
+            {
+                maintenanceDialogOpen = false;
+                Commands.Refresh();
+            }
         }
 
         bool CanTakeSelectedDatabaseOffline() =>

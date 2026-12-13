@@ -19,7 +19,8 @@ public sealed record ColumnCatalogEntry(
 public sealed record TriggerCatalogEntry(
     string Name,
     int ObjectId,
-    bool IsDisabled);
+    bool IsDisabled,
+    string? SchemaName = null);
 
 public sealed record IndexCatalogEntry(
     string Name,
@@ -110,7 +111,7 @@ public static class ObjectExplorerTableChildren
             Text: trigger.Name,
             Kind: kind,
             DatabaseName: databaseName,
-            SchemaName: schemaName,
+            SchemaName: trigger.SchemaName ?? schemaName,
             ObjectName: trigger.Name,
             ObjectId: trigger.ObjectId);
     }
