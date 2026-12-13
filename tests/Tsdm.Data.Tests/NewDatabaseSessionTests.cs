@@ -37,4 +37,11 @@ public class NewDatabaseSessionTests
         Assert.Equal(@"C:\Program Files\MSSQL\DATA", SqlNewDatabaseSession.NormalizeDirectory(@"C:\Program Files\MSSQL\DATA\"));
         Assert.Equal(@"C:\", SqlNewDatabaseSession.NormalizeDirectory(@"C:\"));
     }
+
+    [Fact]
+    public void DLG005_OptionsScopedSqlGuardsDatabaseAccessForRestrictedLogins()
+    {
+        Assert.Contains("HAS_DBACCESS(name) = 1", SqlDatabasePropertiesSession.OptionsScopedSql, StringComparison.Ordinal);
+        Assert.Contains("state_desc = N'ONLINE'", SqlDatabasePropertiesSession.OptionsScopedSql, StringComparison.Ordinal);
+    }
 }

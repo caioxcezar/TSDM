@@ -488,19 +488,27 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Refreshes available Rows filegroups when the Filegroups page adds, renames, or removes one.</summary>
-    public void UpdateFilegroups(IReadOnlyList<string> filegroups)
+    /// <summary>Refreshes available Rows filegroups when the Filegroups page adds, renames, or removes one.
+    /// <paramref name="retainedFilegroups"/> may include filegroups whose rows are still present but
+    /// temporarily blank/duplicate mid-rename so their assigned files are not moved to PRIMARY.</summary>
+    public void UpdateFilegroups(IReadOnlyList<string> filegroups, IReadOnlyList<string>? retainedFilegroups = null)
     {
         ArgumentNullException.ThrowIfNull(filegroups);
         var next = filegroups.Where(fg => !string.IsNullOrWhiteSpace(fg)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         _filegroups = next.Length > 0 ? next : ["PRIMARY"];
+
+        var validAssignments = retainedFilegroups is null
+            ? _filegroups
+            : _filegroups.Concat(retainedFilegroups.Where(fg => !string.IsNullOrWhiteSpace(fg)))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
 
         var fallback = _filegroups.FirstOrDefault(fg => string.Equals(fg, "PRIMARY", StringComparison.OrdinalIgnoreCase))
             ?? _filegroups[0];
         foreach (var row in Files.Where(file => file.CanEditFilegroup))
         {
             if (string.IsNullOrWhiteSpace(row.Filegroup) ||
-                !_filegroups.Contains(row.Filegroup, StringComparer.OrdinalIgnoreCase))
+                !validAssignments.Contains(row.Filegroup, StringComparer.OrdinalIgnoreCase))
             {
                 row.Filegroup = fallback;
             }
@@ -571,10 +579,11 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             }
         }
 
-        var inheritedCompatibility = modelSnapshot.InheritedCompatibilityLevel ?? modelSnapshot.CompatibilityLevel;
         var highestCompatibility = modelSnapshot.CompatibilityLevels.Count > 0
             ? modelSnapshot.CompatibilityLevels.Max()
             : modelSnapshot.CompatibilityLevel;
+        var inheritedCompatibility = modelSnapshot.InheritedCompatibilityLevel
+            ?? (modelSnapshot.CompatibilityLevel > 0 ? modelSnapshot.CompatibilityLevel : highestCompatibility);
 
         return modelSnapshot with
         {

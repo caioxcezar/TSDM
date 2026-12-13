@@ -397,7 +397,9 @@ public class NewDatabaseModelTests
         };
         filegroups.FilegroupNamesChanged += (_, _) =>
         {
-            model.UpdateFilegroups(filegroups.GetRowsFilegroupNames());
+            model.UpdateFilegroups(
+                filegroups.GetRowsFilegroupNames(),
+                filegroups.GetTrackedRowsFilegroupNames());
             filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
         };
         model.FileAssignmentsChanged += (_, _) =>
@@ -434,5 +436,89 @@ public class NewDatabaseModelTests
         Assert.True(filegroups.RemoveSelectedFilegroup());
         Assert.Equal("PRIMARY", extraFile.Filegroup);
         Assert.Equal(2, filegroups.RowsFilegroups.Single(r => r.IsPrimary).FileCount);
+    }
+
+    [Fact]
+    public void DLG005_AddingFilegroupWhileAnotherFilegroupNameIsBlankPreservesFileAssignment()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        var filegroups = new DatabasePropertiesFilegroupsModel();
+        filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+        filegroups.FilegroupRenamed += (_, args) =>
+        {
+            model.RenameFilegroup(args.OldName, args.NewName);
+            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+        };
+        filegroups.FilegroupNamesChanged += (_, _) =>
+        {
+            model.UpdateFilegroups(
+                filegroups.GetRowsFilegroupNames(),
+                filegroups.GetTrackedRowsFilegroupNames());
+            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+        };
+        model.FileAssignmentsChanged += (_, _) =>
+            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+
+        var archive = filegroups.AddFilegroup("ARCHIVE");
+        var extraFile = model.AddFile();
+        extraFile.LogicalName = "Sales_Archive";
+        extraFile.Filegroup = "ARCHIVE";
+
+        // Clear ARCHIVE's name, add another filegroup while blank, then complete rename to HISTORY.
+        archive.Name = string.Empty;
+        var extraFg = filegroups.AddFilegroup("EXTRA");
+        Assert.Equal("ARCHIVE", extraFile.Filegroup);
+        Assert.Equal(1, archive.FileCount);
+        Assert.Equal(0, extraFg.FileCount);
+
+        archive.Name = "HISTORY";
+        Assert.Equal("HISTORY", extraFile.Filegroup);
+        Assert.Equal(1, archive.FileCount);
+
+        var batches = model.BuildBatches(filegroups: filegroups);
+        Assert.Contains(", FILEGROUP [HISTORY]", batches[0], StringComparison.Ordinal);
+        Assert.Contains("NAME = N'Sales_Archive'", batches[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(batches, b => b.Contains("ADD FILEGROUP [HISTORY]", StringComparison.Ordinal));
+        Assert.Contains("ALTER DATABASE [Sales] ADD FILEGROUP [EXTRA];", batches);
+
+        // Clearing the name and then actually removing the row falls back to PRIMARY.
+        archive.Name = string.Empty;
+        filegroups.SelectedRow = archive;
+        Assert.True(filegroups.RemoveSelectedFilegroup());
+        Assert.Equal("PRIMARY", extraFile.Filegroup);
+        Assert.Equal(2, filegroups.RowsFilegroups.Single(r => r.IsPrimary).FileCount);
+    }
+
+    [Fact]
+    public void DLG005_OptionsWithoutScopedConfigurationsProduceCleanNameOnlyCreateScript()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "ShopRestricted";
+
+        var modelSnapshot = new DatabaseOptionsSnapshot(
+            DatabaseName: "model",
+            Collation: string.Empty,
+            RecoveryModel: DatabasePropertiesOptionsModel.RecoveryFull,
+            CompatibilityLevel: 0,
+            ContainmentType: DatabasePropertiesOptionsModel.ContainmentNone,
+            Collations: ["SQL_Latin1_General_CP1_CI_AS"],
+            CompatibilityLevels: [140, 150, 160],
+            ContainmentSupported: false,
+            Options: new Dictionary<string, string>(StringComparer.Ordinal),
+            Languages: [],
+            FilestreamEnabled: false);
+
+        var options = new DatabasePropertiesOptionsModel(key => key);
+        options.Load(NewDatabaseModel.CreateInitialOptionsSnapshot(modelSnapshot));
+
+        Assert.Null(options.Validate());
+        Assert.False(options.HasChanges);
+        var batches = model.BuildBatches(options);
+        Assert.Single(batches);
+        Assert.StartsWith("CREATE DATABASE [ShopRestricted]", batches[0], StringComparison.Ordinal);
     }
 }

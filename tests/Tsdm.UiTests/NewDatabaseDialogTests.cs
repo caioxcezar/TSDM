@@ -431,6 +431,70 @@ public class NewDatabaseDialogTests
     }
 
     [AvaloniaFact]
+    public async Task DLG005_FilegroupsBlankRenameThenAddPreservesAssignedFileInScript()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        await IdleAsync();
+
+        // Create ARCHIVE on Filegroups.
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+        pageList.SelectedIndex = 2;
+        await IdleAsync();
+
+        var fgPage = Find<DatabasePropertiesFilegroupsPage>(dialog, "DatabasePropertiesFilegroupsPage");
+        Click(Find<Button>(dialog, "DatabasePropertiesAddFilegroup"));
+        await IdleAsync();
+        var archiveRow = fgPage.Model.RowsFilegroups.Last();
+        archiveRow.Name = "ARCHIVE";
+        await IdleAsync();
+
+        // Switch to General and assign an extra data file to ARCHIVE.
+        pageList.SelectedIndex = 0;
+        await IdleAsync();
+        var generalPage = Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage");
+        Click(Find<Button>(dialog, "NewDatabaseAddFile"));
+        await IdleAsync();
+        generalPage.Model.Files[2].LogicalName = "Sales_Archive";
+        generalPage.Model.Files[2].Filegroup = "ARCHIVE";
+        await IdleAsync();
+
+        // Back on Filegroups: clear ARCHIVE's name, add another filegroup, then rename original to HISTORY.
+        pageList.SelectedIndex = 2;
+        await IdleAsync();
+        archiveRow.Name = string.Empty;
+        await IdleAsync();
+
+        Click(Find<Button>(dialog, "DatabasePropertiesAddFilegroup"));
+        await IdleAsync();
+        var extraRow = fgPage.Model.RowsFilegroups.Last();
+        extraRow.Name = "EXTRA";
+        await IdleAsync();
+
+        Assert.Equal("ARCHIVE", generalPage.Model.Files[2].Filegroup);
+
+        archiveRow.Name = "HISTORY";
+        await IdleAsync();
+
+        Assert.Equal("HISTORY", generalPage.Model.Files[2].Filegroup);
+        Assert.Equal(1, archiveRow.FileCount);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        var sql = queryView.Editor.Text;
+        Assert.Contains(", FILEGROUP [HISTORY]", sql, StringComparison.Ordinal);
+        Assert.Contains("NAME = N'Sales_Archive'", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("ADD FILEGROUP [HISTORY]", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER DATABASE [Sales] ADD FILEGROUP [EXTRA];", sql, StringComparison.Ordinal);
+
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
     public async Task DLG005_7_4_PartialCreateShowsWarningRefreshesExplorerAndClosesDialog()
     {
         using var harness = new MainWindowHarness(

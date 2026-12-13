@@ -351,8 +351,8 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(countForFilegroup);
         foreach (var row in RowsFilegroups)
         {
-            var name = row.Name.Trim();
-            row.SetFileCount(name.Length > 0 ? countForFilegroup(name) : 0);
+            var effectiveName = row.LastNonEmptyName;
+            row.SetFileCount(effectiveName.Length > 0 ? countForFilegroup(effectiveName) : 0);
         }
     }
 
@@ -397,6 +397,25 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
             var trimmed = row.Name.Trim();
             if (trimmed.Length > 0 && seen.Add(trimmed))
                 names.Add(trimmed);
+        }
+
+        return names.Count > 0 ? names : ["PRIMARY"];
+    }
+
+    /// <summary>Returns all Rows filegroup names still represented by active rows, including rows
+    /// temporarily cleared or duplicated mid-rename so file assignments are preserved until removal.</summary>
+    public IReadOnlyList<string> GetTrackedRowsFilegroupNames()
+    {
+        var names = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in RowsFilegroups)
+        {
+            var trimmed = row.Name.Trim();
+            if (trimmed.Length > 0 && seen.Add(trimmed))
+                names.Add(trimmed);
+
+            if (row.LastNonEmptyName.Length > 0 && seen.Add(row.LastNonEmptyName))
+                names.Add(row.LastNonEmptyName);
         }
 
         return names.Count > 0 ? names : ["PRIMARY"];

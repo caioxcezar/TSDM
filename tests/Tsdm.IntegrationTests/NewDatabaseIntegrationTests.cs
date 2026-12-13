@@ -7,11 +7,11 @@ namespace Tsdm.IntegrationTests;
 
 public class NewDatabaseIntegrationTests
 {
-    private static async Task<ObjectExplorerSession> Open(int port)
+    private static async Task<ObjectExplorerSession> Open(int port, string login = "sa", string? passwordOverride = null)
     {
-        string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
+        string? password = passwordOverride ?? Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
         Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
-        var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), "sa")
+        var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), login)
         {
             TrustServerCertificate = true
         };
@@ -240,6 +240,107 @@ public class NewDatabaseIntegrationTests
             SqlPools.ClearBeforeRollbackImmediate();
             await cleanup.ExecuteAsync(
                 $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END",
+                _ => { },
+                CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG005_7_1_And_2_RestrictedCreateDatabaseLoginWithoutModelAccessCanScriptAndCreate(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var adminExplorer = await Open(port);
+        await using var adminQuery = await adminExplorer.OpenQuerySessionAsync(token);
+
+        var suffix = Guid.NewGuid().ToString("N")[..12];
+        var loginName = $"tsdm_creator_{suffix}";
+        var loginPassword = $"Tsdm!{suffix}Aa1";
+        var dbName = $"tsdm_newdb_restricted_{suffix}";
+
+        try
+        {
+            await adminQuery.ExecuteAsync(
+                $"""
+                USE [master];
+                CREATE LOGIN [{loginName}] WITH PASSWORD = N'{loginPassword}', CHECK_POLICY = OFF;
+                CREATE USER [{loginName}] FOR LOGIN [{loginName}];
+                GRANT CREATE DATABASE TO [{loginName}];
+                """,
+                _ => { },
+                token);
+
+            await using (var restrictedExplorer = await Open(port, loginName, loginPassword))
+            {
+                await using (var restrictedQuery = await restrictedExplorer.OpenQuerySessionAsync(token))
+                {
+                    int? modelAccess = null;
+                    await restrictedQuery.ExecuteAsync(
+                        "SELECT HAS_DBACCESS(N'model');",
+                        evt =>
+                        {
+                            if (evt is BatchEvent.Row row && row.Cells.Count > 0 && row.Cells[0] is not null)
+                                modelAccess = Convert.ToInt32(row.Cells[0], System.Globalization.CultureInfo.InvariantCulture);
+                        },
+                        token);
+                    Assert.Equal(0, modelAccess);
+                }
+
+                var taskSession = await restrictedExplorer.OpenNewDatabaseSessionAsync(token);
+                await using var session = taskSession.Connection;
+
+                // Simulate TaskDialogWindow loading General and Options before Script / OK.
+                var defaults = await session.LoadDefaultsAsync(token);
+                var optionsSnapshot = await session.LoadOptionsAsync(token);
+
+                var model = new NewDatabaseModel();
+                model.ApplyDefaults(defaults);
+                model.DatabaseName = dbName;
+
+                var options = new DatabasePropertiesOptionsModel(key => key);
+                options.Load(NewDatabaseModel.CreateInitialOptionsSnapshot(optionsSnapshot));
+                Assert.Null(options.Validate());
+
+                var filegroups = new DatabasePropertiesFilegroupsModel();
+                filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+
+                var script = model.BuildScript(options, filegroups);
+                Assert.Contains($"CREATE DATABASE [{dbName}]", script, StringComparison.Ordinal);
+                Assert.DoesNotContain("ALTER DATABASE", script, StringComparison.Ordinal);
+
+                var batches = model.BuildBatches(options, filegroups);
+                await session.CreateDatabaseAsync(batches, token);
+            }
+
+            bool created = false;
+            await adminQuery.ExecuteAsync(
+                $"SELECT 1 FROM sys.databases WHERE name = N'{dbName}';",
+                evt =>
+                {
+                    if (evt is BatchEvent.Row row && row.Cells.Count > 0 && row.Cells[0] is not null)
+                        created = true;
+                },
+                token);
+            Assert.True(created, $"Expected database '{dbName}' to be created by restricted login '{loginName}'.");
+        }
+        finally
+        {
+            SqlPools.ClearBeforeRollbackImmediate();
+            await adminQuery.ExecuteAsync(
+                $"""
+                USE [master];
+                IF DB_ID(N'{dbName}') IS NOT NULL
+                BEGIN
+                    ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                    DROP DATABASE [{dbName}];
+                END;
+                IF DATABASE_PRINCIPAL_ID(N'{loginName}') IS NOT NULL
+                    DROP USER [{loginName}];
+                IF SUSER_ID(N'{loginName}') IS NOT NULL
+                    DROP LOGIN [{loginName}];
+                """,
                 _ => { },
                 CancellationToken.None);
         }

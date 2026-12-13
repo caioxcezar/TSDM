@@ -57,7 +57,9 @@ internal static class NewDatabaseDialog
         };
         filegroupsModel.FilegroupNamesChanged += (_, _) =>
         {
-            model.UpdateFilegroups(filegroupsModel.GetRowsFilegroupNames());
+            model.UpdateFilegroups(
+                filegroupsModel.GetRowsFilegroupNames(),
+                filegroupsModel.GetTrackedRowsFilegroupNames());
             filegroupsModel.UpdateFileCounts(model.CountFilesInFilegroup);
         };
         model.FileAssignmentsChanged += (_, _) =>
@@ -528,12 +530,15 @@ internal sealed class NewDatabaseGeneralPage : Grid
                 }
                 else
                 {
-                    var choices = new List<string>(_model.Filegroups.Count + 1);
+                    var choices = new List<string>(_model.Filegroups.Count + 2);
                     choices.AddRange(_model.Filegroups);
+                    var current = row.Filegroup ?? "PRIMARY";
+                    if (!choices.Contains(current, StringComparer.OrdinalIgnoreCase))
+                        choices.Add(current);
                     var newFgItem = _language["NewDatabaseNewFilegroupItem"];
                     choices.Add(newFgItem);
                     filegroupCombo.ItemsSource = choices;
-                    filegroupCombo.SelectedItem = row.Filegroup ?? "PRIMARY";
+                    filegroupCombo.SelectedItem = current;
                 }
             }
             finally
