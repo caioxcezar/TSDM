@@ -709,6 +709,37 @@ public class LoginModelTests
     }
 
     [Fact]
+    public void DLG007_D39_RefreshSecurablesDoesNotReassignPendingGrantToOtherGrantorsDenial()
+    {
+        var server = new LoginSecurable(LoginSecurableKind.Server, "srv01");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.LoadSecurables([new(server, [new("VIEW ANY DATABASE")])]);
+
+        var edit = Assert.Single(model.SecurablePermissions);
+        model.SetSecurablePermission(edit, LoginPermissionState.Grant);
+        Assert.Equal(["GRANT VIEW ANY DATABASE TO [appuser];"], model.BuildStatements());
+        Assert.Equal("GRANT VIEW ANY DATABASE TO [appuser];", model.BuildScript().Trim());
+
+        model.RefreshSecurables([new(server, [new("VIEW ANY DATABASE", "other_grantor", LoginPermissionState.Deny)])]);
+
+        var refreshed = Assert.Single(model.SecurablePermissions);
+        Assert.Equal("other_grantor", refreshed.Original.Grantor);
+        Assert.Equal(LoginPermissionState.Deny, refreshed.Original.State);
+        Assert.Equal(LoginPermissionState.Deny, refreshed.State);
+        Assert.False(refreshed.HasChanged);
+        Assert.True(model.HasChanges);
+        Assert.Empty(model.BuildStatements());
+        Assert.Equal(string.Empty, model.BuildScript());
+        var conflict = Assert.Single(model.SecurableConflicts);
+        Assert.Equal(new LoginSecurableConflict(server, "VIEW ANY DATABASE", LoginPermissionState.Grant), conflict);
+
+        model.SetSecurablePermission(refreshed, LoginPermissionState.Grant);
+        Assert.Empty(model.SecurableConflicts);
+        Assert.Equal(["GRANT VIEW ANY DATABASE TO [appuser] AS [other_grantor];"], model.BuildStatements());
+    }
+
+    [Fact]
     public void DLG007_D39_SecurableTargetIdentityGuardsBothOkAndScriptAndRejectsReplacementOnRefresh()
     {
         var originalTarget = new LoginSecurable(LoginSecurableKind.Login, "target_login", "01020304");

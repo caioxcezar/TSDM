@@ -492,7 +492,12 @@ public sealed class LoginModel : INotifyPropertyChanged
 
             var competing = pending.Count(other => other.Securable == change.Securable &&
                 other.Original.Name == change.Original.Name && other.State != LoginPermissionState.None);
-            if (change.Original.Grantor is null && matches.Length == 1 && !matches[0].HasChanged && competing == 1)
+            if (change.Original.Grantor is null &&
+                change.State == LoginPermissionState.Deny &&
+                matches.Length == 1 &&
+                matches[0].Original.State == LoginPermissionState.GrantWithOption &&
+                !matches[0].HasChanged &&
+                competing == 1)
             {
                 matches[0].Set(change.State);
                 continue;
