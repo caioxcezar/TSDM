@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Tsdm.Core;
 using Tsdm.Data;
 using Xunit;
@@ -7,18 +8,23 @@ namespace Tsdm.IntegrationTests;
 [Collection(nameof(DatabaseAccessScanCollection))]
 public class LoginIntegrationTests
 {
-    private static async Task<ObjectExplorerSession> Open(int port)
+    private static Task<ObjectExplorerSession> Open(int port)
     {
         string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
         Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
-        var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), "sa")
+        return Open(port, "sa", password!);
+    }
+
+    private static async Task<ObjectExplorerSession> Open(int port, string userName, string password)
+    {
+        var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), userName)
         {
             TrustServerCertificate = true
         };
         return await ObjectExplorerSession.OpenAsync(
             profile,
-            token => SqlConnections.OpenAsync(profile, password!, token, pooled: true),
-            token => SqlConnections.OpenAsync(profile, password!, token, pooled: false),
+            token => SqlConnections.OpenAsync(profile, password, token, pooled: true),
+            token => SqlConnections.OpenAsync(profile, password, token, pooled: false),
             TestContext.Current.CancellationToken);
     }
 
@@ -379,6 +385,97 @@ public class LoginIntegrationTests
             await session.ApplyAsync(
                 [$"IF SUSER_ID(N'{downstream}') IS NOT NULL DROP LOGIN [{downstream}];",
                  $"IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];"], CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417, false)]
+    [InlineData(15422, true)]
+    [InlineData(15422, false)]
+    [InlineData(15425, true)]
+    [InlineData(15425, false)]
+    public async Task DLG007_D39_RestrictedOperatorCanStillLoadSecurablesAndEditLoginOnAlwaysOnInstance(
+        int port, bool denyPerformanceState)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var adminExplorer = await Open(port);
+        var adminTaskSession = await adminExplorer.OpenLoginSessionAsync(null, token);
+        await using var adminSession = adminTaskSession.Connection;
+
+        var operatorLogin = $"tsdm_op_{Guid.NewGuid():N}";
+        var operatorPassword = $"Tsdm!{Guid.NewGuid():N}9a";
+        var targetLogin = $"tsdm_target_{Guid.NewGuid():N}";
+
+        try
+        {
+            var setupStatements = new List<string>
+            {
+                $"CREATE LOGIN [{operatorLogin}] WITH PASSWORD = N'{operatorPassword}', CHECK_POLICY = OFF;",
+                $"CREATE LOGIN [{targetLogin}] WITH PASSWORD = N'Tsdm!Login#2026x', CHECK_POLICY = OFF;",
+                $"GRANT ALTER ANY LOGIN TO [{operatorLogin}];",
+                $"GRANT VIEW SERVER STATE TO [{operatorLogin}];"
+            };
+            if (denyPerformanceState)
+            {
+                setupStatements.Add($"DENY VIEW SERVER PERFORMANCE STATE TO [{operatorLogin}];");
+            }
+            else
+            {
+                setupStatements.Add(
+                    $"""
+                    USE [master];
+                    CREATE USER [{operatorLogin}] FOR LOGIN [{operatorLogin}];
+                    DENY SELECT ON sys.dm_hadr_availability_replica_states TO [{operatorLogin}];
+                    """);
+            }
+            await adminSession.ApplyAsync(setupStatements, token);
+
+            await using var operatorExplorer = await Open(port, operatorLogin, operatorPassword);
+            var operatorTaskSession = await operatorExplorer.OpenLoginSessionAsync(targetLogin, token);
+            await using var operatorSession = operatorTaskSession.Connection;
+
+            Assert.True(operatorTaskSession.CanAlter);
+            var sqlSession = Assert.IsType<SqlLoginSession>(operatorSession);
+
+            // Confirm the replica-state DMV is genuinely inaccessible to this operator.
+            await Assert.ThrowsAsync<SqlException>(() =>
+                sqlSession.ApplyAsync(["SELECT TOP (0) * FROM sys.dm_hadr_availability_replica_states;"], token));
+
+            var snapshot = await sqlSession.LoadLoginAsync(targetLogin, token);
+            Assert.NotNull(snapshot);
+
+            var securables = await sqlSession.LoadSecurablesAsync(targetLogin, assumeHadrEnabled: true, token);
+            Assert.Contains(securables, entry => entry.Object.Kind == LoginSecurableKind.Server);
+            Assert.Contains(securables, entry =>
+                entry.Object == new LoginSecurable(LoginSecurableKind.Login, targetLogin));
+            Assert.DoesNotContain(securables, entry => entry.Object.Kind == LoginSecurableKind.AvailabilityGroup);
+
+            var model = new LoginModel();
+            model.LoadExisting(snapshot);
+            model.LoadSecurables(securables);
+            model.DefaultDatabase = "tempdb";
+            model.IsDisabled = true;
+
+            var script = model.BuildScript();
+            Assert.Contains($"ALTER LOGIN [{targetLogin}] WITH DEFAULT_DATABASE = [tempdb];", script, StringComparison.Ordinal);
+            Assert.Contains($"ALTER LOGIN [{targetLogin}] DISABLE;", script, StringComparison.Ordinal);
+
+            await model.ApplyAsync(sqlSession, token);
+            var updated = await sqlSession.LoadLoginAsync(targetLogin, token);
+            Assert.NotNull(updated);
+            Assert.Equal("tempdb", updated.DefaultDatabase);
+            Assert.True(updated.IsDisabled);
+        }
+        finally
+        {
+            await adminSession.ApplyAsync(
+                [$"""
+                  IF EXISTS (SELECT 1 FROM master.sys.database_principals WHERE name = N'{operatorLogin}')
+                      EXEC (N'USE [master]; DROP USER [{operatorLogin}];');
+                  """,
+                 $"IF SUSER_ID(N'{operatorLogin}') IS NOT NULL DROP LOGIN [{operatorLogin}];",
+                 $"IF SUSER_ID(N'{targetLogin}') IS NOT NULL DROP LOGIN [{targetLogin}];"],
+                CancellationToken.None);
         }
     }
 

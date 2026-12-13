@@ -49,7 +49,7 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
         SELECT name FROM sys.databases WHERE state = 0 AND user_access <> 1 AND HAS_DBACCESS(name) = 1 ORDER BY name;
         """;
 
-    private const string SecurablesSql = """
+    internal const string SecurablesSql = """
         DECLARE @objects TABLE (kind tinyint, name sysname, class tinyint, major_id int, class_name sysname);
         INSERT @objects
         SELECT 0, CONVERT(sysname, SERVERPROPERTY('ServerName')), 100, 0, 'SERVER'
@@ -61,15 +61,23 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
 
         -- Availability group permissions are attached to the local replica's metadata ID.
         IF CONVERT(int, SERVERPROPERTY('IsHadrEnabled')) = 1
-            AND (HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE') = 1
-                OR HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER PERFORMANCE STATE') = 1)
+            AND HAS_PERMS_BY_NAME(NULL, NULL,
+                CASE WHEN CONVERT(int, SERVERPROPERTY('ProductMajorVersion')) >= 16
+                THEN 'VIEW SERVER PERFORMANCE STATE' ELSE 'VIEW SERVER STATE' END) = 1
+            AND HAS_PERMS_BY_NAME('sys.dm_hadr_availability_replica_states', 'OBJECT', 'SELECT') = 1
+            AND HAS_PERMS_BY_NAME('sys.availability_groups', 'OBJECT', 'SELECT') = 1
+            AND HAS_PERMS_BY_NAME('sys.availability_replicas', 'OBJECT', 'SELECT') = 1
         BEGIN
-            INSERT @objects
-            SELECT 3, ag.name, 108, replica.replica_metadata_id, 'AVAILABILITY GROUP'
-            FROM sys.availability_groups AS ag
-            JOIN sys.availability_replicas AS replica ON replica.group_id = ag.group_id
-            JOIN sys.dm_hadr_availability_replica_states AS state
-                ON state.replica_id = replica.replica_id AND state.is_local = 1;
+            BEGIN TRY
+                INSERT @objects
+                SELECT 3, ag.name, 108, replica.replica_metadata_id, 'AVAILABILITY GROUP'
+                FROM sys.availability_groups AS ag
+                JOIN sys.availability_replicas AS replica ON replica.group_id = ag.group_id
+                JOIN sys.dm_hadr_availability_replica_states AS state
+                    ON state.replica_id = replica.replica_id AND state.is_local = 1;
+            END TRY
+            BEGIN CATCH
+            END CATCH;
         END;
 
         SELECT o.kind, o.name, builtin.permission_name, grantor.name, p.state
@@ -213,11 +221,17 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
         };
     }
 
-    public async Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName,
-        CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName,
+        CancellationToken cancellationToken = default) =>
+        LoadSecurablesAsync(loginName, assumeHadrEnabled: false, cancellationToken);
+
+    internal async Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName,
+        bool assumeHadrEnabled, CancellationToken cancellationToken = default)
     {
         await using var command = _connection.CreateCommand();
-        command.CommandText = SecurablesSql;
+        command.CommandText = assumeHadrEnabled
+            ? SecurablesSql.Replace("CONVERT(int, SERVERPROPERTY('IsHadrEnabled')) = 1", "1 = 1", StringComparison.Ordinal)
+            : SecurablesSql;
         command.Parameters.Add(new SqlParameter("@name", SqlDbType.NVarChar, 128)
         {
             Value = (object?)loginName ?? DBNull.Value
