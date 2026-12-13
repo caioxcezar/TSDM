@@ -60,6 +60,9 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
     /// the Server Properties restart notice, DLG-003 §7.4).</summary>
     public Func<Task>? AfterApplyAsync { get; set; }
 
+    /// <summary>Optional refresh after an apply attempt leaves the dialog open and page actions are available again.</summary>
+    public Func<Task>? AfterIncompleteApplyAsync { get; set; }
+
     /// <summary>Optional confirmation after validation and before any changes are applied.</summary>
     public Func<Task<bool>>? ConfirmApplyAsync { get; set; }
 
@@ -282,6 +285,7 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
 
         Action? focusInvalid = null;
         var loading = true;
+        var applyStarted = false;
         string? finalStatus = null;
         await RunAsync(async token =>
         {
@@ -333,6 +337,7 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
                 _progress.Value = Math.Clamp(percent, 0, 100);
                 _status.Text = _language.Format("TaskExecutingPercent", _progress.Value);
             });
+            applyStarted = true;
             await _workflow.ApplyAsync(session, progress, token);
             token.ThrowIfCancellationRequested();
             if (AfterApplyAsync is { } afterApply)
@@ -344,7 +349,11 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
         }, closeOnError: () => loading, statusAfter: () => finalStatus);
 
         if (!_closed)
+        {
             focusInvalid?.Invoke();
+            if (applyStarted && AfterIncompleteApplyAsync is { } afterIncompleteApply)
+                await afterIncompleteApply();
+        }
     }
 
     private async Task ScriptAsync(TaskDialogScriptTarget target)

@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Tsdm.Core;
 using Tsdm.Data;
 using Xunit;
@@ -7,18 +8,24 @@ namespace Tsdm.IntegrationTests;
 [Collection(nameof(DatabaseAccessScanCollection))]
 public class LoginIntegrationTests
 {
-    private static async Task<ObjectExplorerSession> Open(int port)
+    private static Task<ObjectExplorerSession> Open(int port)
     {
         string? password = Environment.GetEnvironmentVariable("MSSQL_SA_PASSWORD");
         Assert.SkipWhen(string.IsNullOrEmpty(password), "Start the SQL fixtures and export MSSQL_SA_PASSWORD.");
-        var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), "sa")
+        return Open(port, "sa", password!);
+    }
+
+    private static async Task<ObjectExplorerSession> Open(
+        int port, string userName, string password, bool pooled = true)
+    {
+        var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), userName)
         {
             TrustServerCertificate = true
         };
         return await ObjectExplorerSession.OpenAsync(
             profile,
-            token => SqlConnections.OpenAsync(profile, password!, token, pooled: true),
-            token => SqlConnections.OpenAsync(profile, password!, token, pooled: false),
+            token => SqlConnections.OpenAsync(profile, password, token, pooled: pooled),
+            token => SqlConnections.OpenAsync(profile, password, token, pooled: false),
             TestContext.Current.CancellationToken);
     }
 
@@ -266,8 +273,309 @@ public class LoginIntegrationTests
         }
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG007_D39_ExplicitAndEffectivePermissionsReflectAppliedChangesAndScripts(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        var taskSession = await explorer.OpenLoginSessionAsync(null, token);
+        await using var session = taskSession.Connection;
+        var login = $"tsdm_grantee_{Guid.NewGuid():N}";
+        var role = $"tsdm_role_{Guid.NewGuid():N}";
+
+        try
+        {
+            await session.ApplyAsync(
+                [$"CREATE LOGIN [{login}] WITH PASSWORD = N'Tsdm!Login#2026x';", $"CREATE SERVER ROLE [{role}];"], token);
+            var model = new LoginModel();
+            model.LoadExisting((await session.LoadLoginAsync(login, token))!);
+            model.LoadSecurables(await session.LoadSecurablesAsync(login, token));
+
+            var viewState = Assert.Single(model.SecurablePermissions, edit =>
+                edit.Securable.Kind == LoginSecurableKind.Server && edit.Original.Name == "VIEW SERVER STATE");
+            var viewRole = Assert.Single(model.SecurablePermissions, edit =>
+                edit.Securable.Kind == LoginSecurableKind.ServerRole && edit.Securable.Name == role && edit.Original.Name == "VIEW DEFINITION");
+            Assert.False(string.IsNullOrWhiteSpace(viewRole.Securable.Identity));
+            Assert.Equal(LoginPermissionState.None, viewState.State);
+            Assert.DoesNotContain("VIEW SERVER STATE", await session.LoadEffectivePermissionsAsync(login, viewState.Securable, token));
+
+            model.SetSecurablePermission(viewState, LoginPermissionState.Grant);
+            model.SetSecurablePermission(viewRole, LoginPermissionState.Grant);
+            await session.ApplyAsync([model.BuildScript()], token);
+            Assert.Contains("VIEW SERVER STATE", await session.LoadEffectivePermissionsAsync(login, viewState.Securable, token));
+
+            model.LoadSecurables(await session.LoadSecurablesAsync(login, token));
+            viewState = Assert.Single(model.SecurablePermissions, edit =>
+                edit.Securable.Kind == LoginSecurableKind.Server && edit.Original.Name == "VIEW SERVER STATE");
+            viewRole = Assert.Single(model.SecurablePermissions, edit =>
+                edit.Securable.Kind == LoginSecurableKind.ServerRole && edit.Securable.Name == role && edit.Original.Name == "VIEW DEFINITION");
+            Assert.Equal(LoginPermissionState.Grant, viewState.State);
+            Assert.Equal(LoginPermissionState.Grant, viewRole.State);
+            Assert.NotNull(viewRole.Original.Grantor);
+
+            model.SetSecurablePermission(viewState, LoginPermissionState.Deny);
+            model.SetSecurablePermission(viewRole, LoginPermissionState.None);
+            await model.ApplyAsync(session, token);
+            var catalog = await session.LoadSecurablesAsync(login, token);
+            Assert.Contains(catalog.Single(entry => entry.Object == viewState.Securable).Permissions,
+                permission => permission.Name == "VIEW SERVER STATE" && permission.State == LoginPermissionState.Deny);
+            Assert.Contains(catalog.Single(entry => entry.Object == viewRole.Securable).Permissions,
+                permission => permission.Name == "VIEW DEFINITION" && permission.State == LoginPermissionState.None);
+            Assert.DoesNotContain("VIEW SERVER STATE", await session.LoadEffectivePermissionsAsync(login, viewState.Securable, token));
+        }
+        finally
+        {
+            await session.ApplyAsync(
+                [$"IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];",
+                 $"IF SUSER_ID(N'{role}') IS NOT NULL DROP SERVER ROLE [{role}];"], CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417, LoginPermissionState.Deny)]
+    [InlineData(15422, LoginPermissionState.Deny)]
+    [InlineData(15425, LoginPermissionState.Deny)]
+    [InlineData(15417, LoginPermissionState.None)]
+    [InlineData(15422, LoginPermissionState.None)]
+    [InlineData(15425, LoginPermissionState.None)]
+    public async Task DLG007_D39_DenyingOrRevokingGrantWithOptionRemovesTheDownstreamGrant(int port, LoginPermissionState state)
+    {
+        const string permission = "VIEW SERVER STATE";
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        var taskSession = await explorer.OpenLoginSessionAsync(null, token);
+        await using var session = taskSession.Connection;
+        var login = $"tsdm_grantor_{Guid.NewGuid():N}";
+        var downstream = $"tsdm_grantee_{Guid.NewGuid():N}";
+
+        async Task<LoginPermission> ReadPermissionAsync(string principal, LoginSecurable server)
+        {
+            var catalog = await session.LoadSecurablesAsync(principal, token);
+            return Assert.Single(catalog.Single(entry => entry.Object == server).Permissions, item => item.Name == permission);
+        }
+
+        try
+        {
+            await session.ApplyAsync(
+                [$"CREATE LOGIN [{login}] WITH PASSWORD = N'Tsdm!Login#2026x';",
+                 $"CREATE LOGIN [{downstream}] WITH PASSWORD = N'Tsdm!Login#2026x';",
+                 $"GRANT {permission} TO [{login}] WITH GRANT OPTION;",
+                 $"EXEC (N'GRANT {permission} TO [{downstream}];') AS LOGIN = N'{login}';"], token);
+            var model = new LoginModel();
+            model.LoadExisting((await session.LoadLoginAsync(login, token))!);
+            model.LoadSecurables(await session.LoadSecurablesAsync(login, token));
+            var edit = Assert.Single(model.SecurablePermissions, item =>
+                item.Securable.Kind == LoginSecurableKind.Server && item.Original.Name == permission);
+            Assert.Equal(LoginPermissionState.GrantWithOption, edit.Original.State);
+            Assert.Equal(login, (await ReadPermissionAsync(downstream, edit.Securable)).Grantor);
+
+            model.SetSecurablePermission(edit, state);
+            var expectedStatement = state == LoginPermissionState.None
+                ? $"REVOKE {permission} FROM [{login}] CASCADE AS "
+                : $"DENY {permission} TO [{login}] CASCADE AS ";
+            Assert.Contains(expectedStatement, model.BuildScript(), StringComparison.Ordinal);
+            await model.ApplyAsync(session, token);
+
+            Assert.Equal(state, (await ReadPermissionAsync(login, edit.Securable)).State);
+            Assert.Equal(LoginPermissionState.None, (await ReadPermissionAsync(downstream, edit.Securable)).State);
+        }
+        finally
+        {
+            await session.ApplyAsync(
+                [$"IF SUSER_ID(N'{downstream}') IS NOT NULL DROP LOGIN [{downstream}];",
+                 $"IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];"], CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417, false)]
+    [InlineData(15417, true)]
+    [InlineData(15422, false)]
+    [InlineData(15422, true)]
+    [InlineData(15425, false)]
+    [InlineData(15425, true)]
+    public async Task DLG007_D39_ReplacedTargetLoginWithSameNameRejectsStaleGrantInOkAndScript(int port, bool runScript)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var otherSession = await explorer.OpenQuerySessionAsync(token);
+        var grantee = $"tsdm_grantee_{Guid.NewGuid():N}";
+        var target = $"tsdm_target_{Guid.NewGuid():N}";
+
+        try
+        {
+            await otherSession.ExecuteAsync(
+                $"""
+                CREATE LOGIN [{grantee}] WITH PASSWORD = N'Tsdm!Login#2026x', CHECK_POLICY = OFF;
+                CREATE LOGIN [{target}] WITH PASSWORD = N'Tsdm!Login#2026x', CHECK_POLICY = OFF;
+                """, _ => { }, token);
+
+            var opened = await explorer.OpenLoginSessionAsync(grantee, token);
+            await using var session = opened.Connection;
+            var model = new LoginModel();
+            model.LoadExisting((await session.LoadLoginAsync(grantee, token))!);
+            model.LoadSecurables(await session.LoadSecurablesAsync(grantee, token));
+
+            var impersonate = Assert.Single(model.SecurablePermissions, edit =>
+                edit.Securable.Kind == LoginSecurableKind.Login && edit.Securable.Name == target && edit.Original.Name == "IMPERSONATE");
+            var originalIdentity = impersonate.Securable.Identity;
+            Assert.False(string.IsNullOrWhiteSpace(originalIdentity));
+            model.SetSecurablePermission(impersonate, LoginPermissionState.Grant);
+
+            // Replace the target login with a new login that reuses the same name but gets a different SID.
+            await otherSession.ExecuteAsync(
+                $"""
+                DROP LOGIN [{target}];
+                CREATE LOGIN [{target}] WITH PASSWORD = N'Tsdm!Login#2026x', CHECK_POLICY = OFF;
+                """, _ => { }, token);
+
+            var error = runScript
+                ? await Record.ExceptionAsync(async () =>
+                {
+                    var openedScript = await explorer.OpenLoginSessionAsync(null, token);
+                    await using var scriptSession = openedScript.Connection;
+                    await scriptSession.ApplyAsync([model.BuildScript()], token);
+                })
+                : await Record.ExceptionAsync(() => model.ApplyAsync(session, token));
+
+            var conflict = runScript ? error : Assert.IsType<LoginStatementException>(error).InnerException;
+            Assert.NotNull(conflict);
+            Assert.Contains("Reopen Login Properties", conflict.Message, StringComparison.Ordinal);
+
+            var refreshed = await session.LoadSecurablesAsync(grantee, token);
+            var replacement = Assert.Single(refreshed, entry =>
+                entry.Object.Kind == LoginSecurableKind.Login && entry.Object.Name == target);
+            Assert.NotEqual(originalIdentity, replacement.Object.Identity);
+            Assert.Contains(replacement.Permissions, permission =>
+                permission.Name == "IMPERSONATE" && permission.State == LoginPermissionState.None);
+        }
+        finally
+        {
+            await otherSession.ExecuteAsync(
+                $"""
+                IF SUSER_ID(N'{grantee}') IS NOT NULL DROP LOGIN [{grantee}];
+                IF SUSER_ID(N'{target}') IS NOT NULL DROP LOGIN [{target}];
+                """, _ => { }, CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417, false)]
+    [InlineData(15422, true)]
+    [InlineData(15422, false)]
+    [InlineData(15425, true)]
+    [InlineData(15425, false)]
+    public async Task DLG007_D39_RestrictedOperatorCanStillLoadSecurablesAndEditLoginOnAlwaysOnInstance(
+        int port, bool denyPerformanceState)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var adminExplorer = await Open(port);
+        var adminTaskSession = await adminExplorer.OpenLoginSessionAsync(null, token);
+        await using var adminSession = adminTaskSession.Connection;
+
+        var operatorLogin = $"tsdm_op_{Guid.NewGuid():N}";
+        var operatorPassword = $"Tsdm!{Guid.NewGuid():N}9a";
+        var targetLogin = $"tsdm_target_{Guid.NewGuid():N}";
+
+        try
+        {
+            var setupStatements = new List<string>
+            {
+                $"CREATE LOGIN [{operatorLogin}] WITH PASSWORD = N'{operatorPassword}', CHECK_POLICY = OFF;",
+                $"CREATE LOGIN [{targetLogin}] WITH PASSWORD = N'Tsdm!Login#2026x', CHECK_POLICY = OFF;",
+                $"GRANT ALTER ANY LOGIN TO [{operatorLogin}];",
+                $"GRANT VIEW SERVER STATE TO [{operatorLogin}];"
+            };
+            if (denyPerformanceState)
+            {
+                setupStatements.Add($"DENY VIEW SERVER PERFORMANCE STATE TO [{operatorLogin}];");
+            }
+            else
+            {
+                setupStatements.Add(
+                    $"""
+                    USE [master];
+                    CREATE USER [{operatorLogin}] FOR LOGIN [{operatorLogin}];
+                    DENY SELECT ON sys.dm_hadr_availability_replica_states TO [{operatorLogin}];
+                    """);
+            }
+            await adminSession.ApplyAsync(setupStatements, token);
+
+            await using var operatorExplorer = await Open(port, operatorLogin, operatorPassword, pooled: false);
+            var operatorTaskSession = await operatorExplorer.OpenLoginSessionAsync(targetLogin, token);
+            await using var operatorSession = operatorTaskSession.Connection;
+
+            Assert.True(operatorTaskSession.CanAlter);
+            var sqlSession = Assert.IsType<SqlLoginSession>(operatorSession);
+
+            // Confirm the replica-state DMV is genuinely inaccessible to this operator.
+            await Assert.ThrowsAsync<SqlException>(() =>
+                sqlSession.ApplyAsync(["SELECT TOP (0) * FROM sys.dm_hadr_availability_replica_states;"], token));
+
+            var snapshot = await sqlSession.LoadLoginAsync(targetLogin, token);
+            Assert.NotNull(snapshot);
+
+            var securables = await sqlSession.LoadSecurablesAsync(targetLogin, assumeHadrEnabled: true, token);
+            Assert.Contains(securables, entry => entry.Object.Kind == LoginSecurableKind.Server);
+            Assert.Contains(securables, entry =>
+                entry.Object.Kind == LoginSecurableKind.Login && entry.Object.Name == targetLogin &&
+                !string.IsNullOrWhiteSpace(entry.Object.Identity));
+            Assert.DoesNotContain(securables, entry => entry.Object.Kind == LoginSecurableKind.AvailabilityGroup);
+
+            var model = new LoginModel();
+            model.LoadExisting(snapshot);
+            model.LoadSecurables(securables);
+            model.DefaultDatabase = "tempdb";
+            model.IsDisabled = true;
+
+            var script = model.BuildScript();
+            Assert.Contains($"ALTER LOGIN [{targetLogin}] WITH DEFAULT_DATABASE = [tempdb];", script, StringComparison.Ordinal);
+            Assert.Contains($"ALTER LOGIN [{targetLogin}] DISABLE;", script, StringComparison.Ordinal);
+
+            await model.ApplyAsync(sqlSession, token);
+            var updated = await sqlSession.LoadLoginAsync(targetLogin, token);
+            Assert.NotNull(updated);
+            Assert.Equal("tempdb", updated.DefaultDatabase);
+            Assert.True(updated.IsDisabled);
+        }
+        finally
+        {
+            // Don't clear all pools or KILL sessions: parallel tests share this server. The operator's
+            // connections are unpooled, but SQL Server finishes logout asynchronously, so retry while
+            // DROP LOGIN reports 15434 (still logged in).
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    await adminSession.ApplyAsync(
+                        [$"""
+                          IF EXISTS (SELECT 1 FROM master.sys.database_principals WHERE name = N'{operatorLogin}')
+                              EXEC (N'USE [master]; DROP USER [{operatorLogin}];');
+                          """,
+                         $"IF SUSER_ID(N'{operatorLogin}') IS NOT NULL DROP LOGIN [{operatorLogin}];",
+                         $"IF SUSER_ID(N'{targetLogin}') IS NOT NULL DROP LOGIN [{targetLogin}];"],
+                        CancellationToken.None);
+                    break;
+                }
+                catch (SqlException error) when (error.Number == 15434 && attempt < 40)
+                {
+                    await Task.Delay(250, CancellationToken.None);
+                }
+            }
+        }
+    }
+
     private sealed class InterleavedLoginSession(ILoginSession session, Func<Task> afterCreateUser) : ILoginSession
     {
+        public Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName, CancellationToken cancellationToken = default) =>
+            session.LoadSecurablesAsync(loginName, cancellationToken);
+
+        public Task<IReadOnlyList<string>> LoadEffectivePermissionsAsync(string loginName, LoginSecurable securable, CancellationToken cancellationToken = default) =>
+            session.LoadEffectivePermissionsAsync(loginName, securable, cancellationToken);
+
         public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
             session.LoadCatalogAsync(cancellationToken);
 

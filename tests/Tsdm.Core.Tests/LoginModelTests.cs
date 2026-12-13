@@ -451,10 +451,359 @@ public class LoginModelTests
         Assert.Single(session.Applied, sql => sql.Contains("CREATE USER", StringComparison.Ordinal));
     }
 
-    private sealed class RetrySession : ILoginSession
+    [Fact]
+    public async Task DLG007_D39_PartialCreateScriptsAndRetriesAgainstTheCreatedLogin()
+    {
+        var model = new LoginModel { LoginName = "  appuser", Password = "Password#1", ConfirmPassword = "Password#1" };
+        model.LoadSecurables([new(new(LoginSecurableKind.Server, "srv01"), [new("VIEW SERVER STATE")])]);
+        model.SetSecurablePermission(Assert.Single(model.SecurablePermissions), LoginPermissionState.Grant);
+        const string grant = "GRANT VIEW SERVER STATE TO [appuser];";
+        await using var session = new RetrySession("GRANT VIEW SERVER STATE");
+        var token = TestContext.Current.CancellationToken;
+
+        var error = await Assert.ThrowsAsync<LoginStatementException>(() => model.ApplyAsync(session, token));
+        Assert.Equal(grant, error.Statement);
+        Assert.Equal(grant, model.BuildScript().Trim());
+        Assert.Equal("appuser", model.LoginName);
+
+        await model.ApplyAsync(session, token);
+        Assert.Equal(2, session.Applied.Count);
+        Assert.StartsWith("CREATE LOGIN [appuser]", session.Applied[0], StringComparison.Ordinal);
+        Assert.Equal(grant, session.Applied[1]);
+        Assert.False(model.HasChanges);
+    }
+
+    [Fact]
+    public async Task DLG007_D39_ScriptsQuotedTargetsAndRetainsOnlyUnappliedEdits()
+    {
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin() with { Name = "app]user", Sid = new byte[] { 0xCA, 0xFE } });
+        model.LoadSecurables(
+        [
+            new(new(LoginSecurableKind.Endpoint, "pipe]endpoint"), [new("CONNECT", "grant]or", LoginPermissionState.GrantWithOption)]),
+            new(new(LoginSecurableKind.Login, "target]login"), [new("VIEW DEFINITION")]),
+            new(new(LoginSecurableKind.ServerRole, "report]role"), [new("ALTER")])
+        ]);
+        var permissions = model.SecurablePermissions;
+        Assert.False(model.HasChanges);
+        model.SetSecurablePermission(permissions[0], LoginPermissionState.None);
+        model.SetSecurablePermission(permissions[0], LoginPermissionState.Grant);
+        Assert.Equal(LoginPermissionState.GrantWithOption, permissions[0].State);
+        Assert.False(model.HasChanges);
+
+        model.SetSecurablePermission(permissions[0], LoginPermissionState.None);
+        model.SetSecurablePermission(permissions[1], LoginPermissionState.Deny);
+        model.SetSecurablePermission(permissions[2], LoginPermissionState.Grant);
+        var script = model.BuildScript();
+        Assert.Contains("sid = 0xCAFE", script, StringComparison.Ordinal);
+        Assert.Contains("REVOKE CONNECT ON ENDPOINT::[pipe]]endpoint] FROM [app]]user] CASCADE AS [grant]]or];", script, StringComparison.Ordinal);
+        Assert.Contains("DENY VIEW DEFINITION ON LOGIN::[target]]login] TO [app]]user];", script, StringComparison.Ordinal);
+        Assert.Contains("GRANT ALTER ON SERVER ROLE::[report]]role] TO [app]]user];", script, StringComparison.Ordinal);
+
+        await using var session = new RetrySession("DENY VIEW DEFINITION");
+        var token = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<LoginStatementException>(() => model.ApplyAsync(session, token));
+        Assert.Equal(LoginPermissionState.None, permissions[0].Original.State);
+        Assert.DoesNotContain("REVOKE", model.BuildScript(), StringComparison.Ordinal);
+        await model.ApplyAsync(session, token);
+        Assert.False(model.HasChanges);
+        Assert.Equal(3, session.Applied.Count);
+    }
+
+    [Fact]
+    public void DLG007_D39_ConnectSqlIsSharedWithStatusAndSecurablesPrecedeDisable()
+    {
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.IsConnectDenied = true;
+        model.LoadSecurables(
+        [
+            new(new(LoginSecurableKind.Server, "srv01"), [new("CONNECT SQL", "sa", LoginPermissionState.Grant)])
+        ]);
+        var connect = Assert.Single(model.SecurablePermissions);
+        Assert.Equal(LoginPermissionState.Deny, connect.State);
+        model.IsDisabled = true;
+        Assert.Equal(["DENY CONNECT SQL TO [appuser] AS [sa];", "ALTER LOGIN [appuser] DISABLE;"], model.BuildStatements());
+
+        model.SetSecurablePermission(connect, LoginPermissionState.None);
+        Assert.False(model.IsConnectDenied);
+        Assert.Equal(["REVOKE CONNECT SQL FROM [appuser] AS [sa];", "ALTER LOGIN [appuser] DISABLE;"], model.BuildStatements());
+        model.IsConnectDenied = true;
+        model.IsConnectDenied = false;
+        Assert.Equal(["ALTER LOGIN [appuser] DISABLE;"], model.BuildStatements());
+    }
+
+    [Theory]
+    [InlineData(LoginPermissionState.None, "REVOKE VIEW ANY DATABASE FROM [appuser] CASCADE AS [sa];")]
+    [InlineData(LoginPermissionState.Deny, "DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [sa];")]
+    public void DLG007_D39_RefreshSecurablesRebasesPendingEditOnRefreshedGrantOption(
+        LoginPermissionState pendingState, string expectedStatement)
+    {
+        var server = new LoginSecurable(LoginSecurableKind.Server, "srv01");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.LoadSecurables([new(server, [new("VIEW ANY DATABASE", "sa", LoginPermissionState.Grant)])]);
+
+        var edit = Assert.Single(model.SecurablePermissions);
+        model.SetSecurablePermission(edit, pendingState);
+        Assert.False(edit.RequiresCascade);
+
+        model.RefreshSecurables([new(server, [new("VIEW ANY DATABASE", "sa", LoginPermissionState.GrantWithOption)])]);
+
+        var rebased = Assert.Single(model.SecurablePermissions);
+        Assert.Equal(LoginPermissionState.GrantWithOption, rebased.Original.State);
+        Assert.Equal(pendingState, rebased.State);
+        Assert.True(rebased.RequiresCascade);
+        Assert.Equal([expectedStatement], model.BuildStatements());
+        var script = model.BuildScript(cascadeWarning: "Cascade warning.");
+        Assert.Contains("-- Cascade warning.", script, StringComparison.Ordinal);
+        Assert.EndsWith(expectedStatement, script.Trim(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DLG007_D39_RefreshSecurablesDropsPendingRevokeWhenGrantIsAlreadyGone()
+    {
+        var server = new LoginSecurable(LoginSecurableKind.Server, "srv01");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.LoadSecurables([new(server, [new("VIEW ANY DATABASE", "sa", LoginPermissionState.Grant)])]);
+
+        var edit = Assert.Single(model.SecurablePermissions);
+        model.SetSecurablePermission(edit, LoginPermissionState.None);
+
+        model.RefreshSecurables([new(server, [new("VIEW ANY DATABASE", null, LoginPermissionState.None)])]);
+
+        var refreshed = Assert.Single(model.SecurablePermissions);
+        Assert.Null(refreshed.Original.Grantor);
+        Assert.Equal(LoginPermissionState.None, refreshed.Original.State);
+        Assert.Equal(LoginPermissionState.None, refreshed.State);
+        Assert.False(model.HasChanges);
+        Assert.Empty(model.BuildStatements());
+
+        model.SetSecurablePermission(refreshed, LoginPermissionState.Grant);
+        Assert.Equal(["GRANT VIEW ANY DATABASE TO [appuser];"], model.BuildStatements());
+    }
+
+    [Fact]
+    public void DLG007_D39_StatusRoundTripToDenyRestoresAllGrantorDenials()
+    {
+        var server = new LoginSecurable(LoginSecurableKind.Server, "srv01");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin() with { IsConnectDenied = true });
+        model.LoadSecurables(
+        [
+            new(server,
+            [
+                new("CONNECT SQL", "grantor_a", LoginPermissionState.Deny),
+                new("CONNECT SQL", "grantor_b", LoginPermissionState.Deny)
+            ])
+        ]);
+
+        model.IsConnectDenied = false;
+        Assert.Equal(
+        [
+            "GRANT CONNECT SQL TO [appuser] AS [grantor_a];",
+            "REVOKE CONNECT SQL FROM [appuser] AS [grantor_b];"
+        ], model.BuildStatements());
+
+        model.IsConnectDenied = true;
+        Assert.True(model.IsConnectDenied);
+        Assert.All(model.SecurablePermissions, permission => Assert.Equal(LoginPermissionState.Deny, permission.State));
+        Assert.False(model.HasChanges);
+        Assert.Empty(model.BuildStatements());
+        Assert.Equal(string.Empty, model.BuildScript());
+    }
+
+    [Fact]
+    public void DLG007_D39_RefreshSecurablesReconcilesPendingDenyFromBlankRowWithRefreshedGrantOption()
+    {
+        var server = new LoginSecurable(LoginSecurableKind.Server, "srv01");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.LoadSecurables([new(server, [new("VIEW ANY DATABASE")])]);
+
+        var edit = Assert.Single(model.SecurablePermissions);
+        model.SetSecurablePermission(edit, LoginPermissionState.Deny);
+        Assert.False(edit.RequiresCascade);
+
+        model.RefreshSecurables([new(server, [new("VIEW ANY DATABASE", "sa", LoginPermissionState.GrantWithOption)])]);
+
+        var reconciled = Assert.Single(model.SecurablePermissions);
+        Assert.Empty(model.SecurableConflicts);
+        Assert.Equal("sa", reconciled.Original.Grantor);
+        Assert.Equal(LoginPermissionState.GrantWithOption, reconciled.Original.State);
+        Assert.Equal(LoginPermissionState.Deny, reconciled.State);
+        Assert.True(reconciled.RequiresCascade);
+        Assert.Equal(["DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [sa];"], model.BuildStatements());
+        var script = model.BuildScript(cascadeWarning: "Cascade warning.");
+        Assert.Contains("-- Cascade warning.", script, StringComparison.Ordinal);
+        Assert.EndsWith("DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [sa];", script.Trim(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DLG007_D39_RefreshSecurablesSurfacesConflictWhenPendingDenyGainsMultipleGrantors()
+    {
+        var server = new LoginSecurable(LoginSecurableKind.Server, "srv01");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.LoadSecurables([new(server, [new("VIEW ANY DATABASE")])]);
+
+        var edit = Assert.Single(model.SecurablePermissions);
+        model.SetSecurablePermission(edit, LoginPermissionState.Deny);
+
+        model.RefreshSecurables(
+        [
+            new(server,
+            [
+                new("VIEW ANY DATABASE", "grantor_a", LoginPermissionState.GrantWithOption),
+                new("VIEW ANY DATABASE", "grantor_b", LoginPermissionState.Grant)
+            ])
+        ]);
+
+        Assert.Equal(2, model.SecurablePermissions.Count);
+        Assert.Empty(model.BuildStatements());
+        Assert.True(model.HasChanges);
+        var conflict = Assert.Single(model.SecurableConflicts);
+        Assert.Equal(new LoginSecurableConflict(server, "VIEW ANY DATABASE", LoginPermissionState.Deny), conflict);
+
+        var grantorA = Assert.Single(model.SecurablePermissions, row => row.Original.Grantor == "grantor_a");
+        model.SetSecurablePermission(grantorA, LoginPermissionState.Deny);
+        Assert.Empty(model.SecurableConflicts);
+        Assert.True(grantorA.RequiresCascade);
+        Assert.Equal(["DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [grantor_a];"], model.BuildStatements());
+    }
+
+    [Fact]
+    public void DLG007_D39_RefreshSecurablesSurfacesConflictWhenSelectedGrantorDisappearsAndAnotherHasGrantOption()
+    {
+        var server = new LoginSecurable(LoginSecurableKind.Server, "srv01");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.LoadSecurables(
+        [
+            new(server,
+            [
+                new("VIEW ANY DATABASE", "grantor_a", LoginPermissionState.Grant),
+                new("VIEW ANY DATABASE", "grantor_b", LoginPermissionState.GrantWithOption)
+            ])
+        ]);
+
+        var grantorA = Assert.Single(model.SecurablePermissions, row => row.Original.Grantor == "grantor_a");
+        model.SetSecurablePermission(grantorA, LoginPermissionState.Deny);
+
+        model.RefreshSecurables(
+        [
+            new(server, [new("VIEW ANY DATABASE", "grantor_b", LoginPermissionState.GrantWithOption)])
+        ]);
+
+        var remaining = Assert.Single(model.SecurablePermissions);
+        Assert.Equal("grantor_b", remaining.Original.Grantor);
+        Assert.Equal(LoginPermissionState.GrantWithOption, remaining.State);
+        Assert.False(remaining.HasChanged);
+        Assert.False(remaining.RequiresCascade);
+        Assert.True(model.HasChanges);
+        Assert.Empty(model.BuildStatements());
+        Assert.Equal(string.Empty, model.BuildScript());
+        var conflict = Assert.Single(model.SecurableConflicts);
+        Assert.Equal(new LoginSecurableConflict(server, "VIEW ANY DATABASE", LoginPermissionState.Deny), conflict);
+    }
+
+    [Fact]
+    public void DLG007_D39_RefreshSecurablesDoesNotReassignPendingGrantToOtherGrantorsDenial()
+    {
+        var server = new LoginSecurable(LoginSecurableKind.Server, "srv01");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.LoadSecurables([new(server, [new("VIEW ANY DATABASE")])]);
+
+        var edit = Assert.Single(model.SecurablePermissions);
+        model.SetSecurablePermission(edit, LoginPermissionState.Grant);
+        Assert.Equal(["GRANT VIEW ANY DATABASE TO [appuser];"], model.BuildStatements());
+        Assert.Equal("GRANT VIEW ANY DATABASE TO [appuser];", model.BuildScript().Trim());
+
+        model.RefreshSecurables([new(server, [new("VIEW ANY DATABASE", "other_grantor", LoginPermissionState.Deny)])]);
+
+        var refreshed = Assert.Single(model.SecurablePermissions);
+        Assert.Equal("other_grantor", refreshed.Original.Grantor);
+        Assert.Equal(LoginPermissionState.Deny, refreshed.Original.State);
+        Assert.Equal(LoginPermissionState.Deny, refreshed.State);
+        Assert.False(refreshed.HasChanged);
+        Assert.True(model.HasChanges);
+        Assert.Empty(model.BuildStatements());
+        Assert.Equal(string.Empty, model.BuildScript());
+        var conflict = Assert.Single(model.SecurableConflicts);
+        Assert.Equal(new LoginSecurableConflict(server, "VIEW ANY DATABASE", LoginPermissionState.Grant), conflict);
+
+        model.SetSecurablePermission(refreshed, LoginPermissionState.Grant);
+        Assert.Empty(model.SecurableConflicts);
+        Assert.Equal(["GRANT VIEW ANY DATABASE TO [appuser] AS [other_grantor];"], model.BuildStatements());
+    }
+
+    [Fact]
+    public void DLG007_D39_SecurableTargetIdentityGuardsBothOkAndScriptAndRejectsReplacementOnRefresh()
+    {
+        var originalTarget = new LoginSecurable(LoginSecurableKind.Login, "target_login", "01020304");
+        var replacementTarget = new LoginSecurable(LoginSecurableKind.Login, "target_login", "05060708");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin() with { Sid = new byte[] { 0x0A, 0x0B } });
+        model.LoadSecurables([new(originalTarget, [new("IMPERSONATE")])]);
+
+        var edit = Assert.Single(model.SecurablePermissions);
+        model.SetSecurablePermission(edit, LoginPermissionState.Grant);
+
+        var statement = Assert.Single(model.BuildStatements());
+        var script = model.BuildScript();
+        foreach (var sql in new[] { statement, script })
+        {
+            Assert.Contains("WHERE name = N'appuser' AND sid = 0x0A0B", sql, StringComparison.Ordinal);
+            Assert.Contains("WHERE name = N'target_login' AND type IN ('S','U','G','E','X','C','K') AND sid = 0x01020304", sql, StringComparison.Ordinal);
+            Assert.Contains("GRANT IMPERSONATE ON LOGIN::[target_login] TO [appuser];", sql, StringComparison.Ordinal);
+        }
+
+        // Refreshing with a replacement login of the same name and a new SID must not rebase the edit.
+        model.RefreshSecurables([new(replacementTarget, [new("IMPERSONATE")])]);
+
+        var refreshedStatement = Assert.Single(model.BuildStatements());
+        Assert.Contains("sid = 0x01020304", refreshedStatement, StringComparison.Ordinal);
+        Assert.DoesNotContain("sid = 0x05060708", refreshedStatement, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DLG007_D39_SecurableTargetIdentityGuardsNonLoginSecurables()
+    {
+        var role = new LoginSecurable(LoginSecurableKind.ServerRole, "reporting", "0xAABB");
+        var endpoint = new LoginSecurable(LoginSecurableKind.Endpoint, "TSQL Default TCP", "4");
+        var groupId = Guid.Parse("11111111-2222-3333-4444-555555555555");
+        var group = new LoginSecurable(LoginSecurableKind.AvailabilityGroup, "ag_primary", groupId.ToString("D"));
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.LoadSecurables(
+        [
+            new(role, [new("VIEW DEFINITION")]),
+            new(endpoint, [new("CONNECT")]),
+            new(group, [new("VIEW DEFINITION")])
+        ]);
+
+        foreach (var edit in model.SecurablePermissions)
+            model.SetSecurablePermission(edit, LoginPermissionState.Grant);
+
+        var statements = model.BuildStatements();
+        Assert.Equal(3, statements.Count);
+        Assert.Contains("WHERE name = N'reporting' AND type = 'R' AND sid = 0xAABB", statements[0], StringComparison.Ordinal);
+        Assert.Contains("WHERE name = N'TSQL Default TCP' AND endpoint_id = 4", statements[1], StringComparison.Ordinal);
+        Assert.Contains($"WHERE name = N'ag_primary' AND group_id = '{groupId:D}'", statements[2], StringComparison.Ordinal);
+    }
+
+    private sealed class RetrySession(string failingSql = "ALTER ROLE") : ILoginSession
     {
         private bool _fail = true;
         public List<string> Applied { get; } = [];
+
+        public Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<LoginSecurablePermissions>>([]);
+
+        public Task<IReadOnlyList<string>> LoadEffectivePermissionsAsync(string loginName, LoginSecurable securable, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
 
         public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
@@ -468,7 +817,7 @@ public class LoginModelTests
         public Task ApplyAsync(IReadOnlyList<string> statements, CancellationToken cancellationToken = default)
         {
             var statement = Assert.Single(statements);
-            if (_fail && statement.Contains("ALTER ROLE", StringComparison.Ordinal))
+            if (_fail && statement.Contains(failingSql, StringComparison.Ordinal))
             {
                 _fail = false;
                 throw new InvalidOperationException("Role change failed.");

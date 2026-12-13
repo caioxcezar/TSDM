@@ -311,7 +311,7 @@ public class LoginDialogTests
         Assert.False(dialog.IsVisible);
         Assert.Equal(
         [
-            "DENY CONNECT SQL TO [enableduser];",
+            "DENY CONNECT SQL TO [enableduser] AS [sa];",
             "ALTER LOGIN [enableduser] DISABLE;"
         ], harness.Session.Executed);
 
@@ -638,6 +638,698 @@ public class LoginDialogTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task DLG007_D39_PicksSpecificEndpointAndScriptsOnlyItsPendingPermission()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+
+        Click(Find<Button>(dialog, "LoginSecurablesSearch"));
+        await IdleAsync();
+        var addObjects = Assert.Single(dialog.OwnedWindows);
+        Assert.Equal("Add Objects", addObjects.Title);
+        Click(Find<Button>(addObjects, "LoginSecurablePickerOk"));
+        await IdleAsync();
+
+        var select = Assert.Single(dialog.OwnedWindows);
+        Assert.Equal("Select Objects", select.Title);
+        Find<TextBox>(select, "LoginSecurableObjectNames").Text = "TSQL Default TCP";
+        Click(Find<Button>(select, "LoginSecurableCheckNames"));
+        Click(Find<Button>(select, "LoginSecurablePickerOk"));
+        await IdleAsync();
+
+        var selected = Assert.IsType<ListBoxItem>(Find<ListBox>(dialog, "LoginSecurableObjects").SelectedItem);
+        Assert.Equal(new LoginSecurable(LoginSecurableKind.Endpoint, "TSQL Default TCP"), selected.Tag);
+        var row = Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+            .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "CONNECT");
+        var withGrant = Find<CheckBox>(row, "LoginSecurableWithGrant");
+        Assert.False(withGrant.IsEnabled);
+        var grant = Find<CheckBox>(row, "LoginSecurableGrant");
+        grant.IsChecked = true;
+        Click(grant);
+        Assert.False(Find<CheckBox>(row, "LoginSecurableDeny").IsChecked);
+
+        Find<TabControl>(dialog, "LoginPermissionTabs").SelectedIndex = 1;
+        await IdleAsync();
+        Assert.Equal("VIEW DEFINITION", Assert.Single(Find<ListBox>(dialog, "LoginEffectivePermissions").Items));
+        Assert.Empty(harness.Session.Executed);
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Empty(harness.Session.Executed);
+        var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Equal("GRANT CONNECT ON ENDPOINT::[TSQL Default TCP] TO [appuser];", query.Editor.Text.Trim());
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Equal("GRANT CONNECT ON ENDPOINT::[TSQL Default TCP] TO [appuser];", Assert.Single(harness.Session.Executed));
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG007_D39_PartialApplyRefreshesEffectiveAndKeepsFailedGrantPending(bool leaveEffectiveOpen)
+    {
+        const string appliedGrant = "GRANT VIEW SERVER STATE TO [appuser];";
+        const string failedGrant = "GRANT VIEW ANY DEFINITION TO [appuser];";
+        using var harness = new MainWindowHarness();
+        var session = harness.Session;
+        session.GetEffectivePermissions = _ => session.Executed.Contains(appliedGrant)
+            ? ["CONNECT SQL", "VIEW SERVER STATE"] : ["CONNECT SQL"];
+        session.ApplyFailure = statement => statement == failedGrant
+            ? new InvalidOperationException("The permission could not be granted.") : null;
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+
+        var tabs = Find<TabControl>(dialog, "LoginPermissionTabs");
+        tabs.SelectedIndex = 1;
+        await IdleAsync();
+        var effective = Find<ListBox>(dialog, "LoginEffectivePermissions");
+        Assert.Equal("CONNECT SQL", Assert.Single(effective.Items));
+
+        tabs.SelectedIndex = 0;
+        await IdleAsync();
+        var rows = Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>();
+        foreach (var permission in new[] { "VIEW SERVER STATE", "VIEW ANY DEFINITION" })
+        {
+            var row = rows.Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == permission);
+            var grant = Find<CheckBox>(row, "LoginSecurableGrant");
+            grant.IsChecked = true;
+            Click(grant);
+        }
+
+        if (leaveEffectiveOpen)
+        {
+            tabs.SelectedIndex = 1;
+            await IdleAsync();
+            Assert.Equal("CONNECT SQL", Assert.Single(effective.Items));
+        }
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        Click(Find<Button>(error, "ErrorOk"));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Equal(appliedGrant, Assert.Single(session.Executed));
+
+        tabs.SelectedIndex = 1;
+        await IdleAsync();
+        Assert.Equal(["CONNECT SQL", "VIEW SERVER STATE"], effective.Items.Cast<string>());
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Equal(failedGrant, query.Editor.Text.Trim());
+        dialog.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG007_D39_PartialApplyRefreshesGrantorsAndKeepsFailedGrantPending(bool leaveSecurablesOpen)
+    {
+        const string revoked = "REVOKE VIEW ANY DATABASE FROM [appuser] CASCADE AS [sa];";
+        const string granted = "GRANT VIEW SERVER STATE TO [appuser];";
+        const string failed = "GRANT VIEW ANY DEFINITION TO [appuser];";
+        using var harness = new MainWindowHarness();
+        var session = harness.Session;
+        session.GetServerPermissions = () =>
+        [
+            new("CONNECT SQL", "sa", LoginPermissionState.Grant),
+            session.Executed.Contains(revoked) ? new("VIEW ANY DATABASE") :
+                new("VIEW ANY DATABASE", "sa", LoginPermissionState.GrantWithOption),
+            session.Executed.Contains(granted) ? new("VIEW SERVER STATE", "operator", LoginPermissionState.Grant) :
+                new("VIEW SERVER STATE"),
+            new("VIEW ANY DEFINITION")
+        ];
+        session.ApplyFailure = statement => statement == failed
+            ? new InvalidOperationException("The permission could not be granted.") : null;
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        var pages = Find<ListBox>(dialog, "TaskPages");
+        pages.SelectedIndex = 3;
+        await IdleAsync();
+
+        ListBoxItem Row(string permission) =>
+            Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+                .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == permission);
+
+        string? Grantor(string permission) =>
+            Assert.IsType<TextBlock>(Assert.IsType<Grid>(Row(permission).Content).Children[1]).Text;
+
+        Assert.Equal("sa", Grantor("VIEW ANY DATABASE"));
+        Assert.True(string.IsNullOrEmpty(Grantor("VIEW SERVER STATE")));
+        foreach (var (permission, value) in new[]
+        {
+            ("VIEW ANY DATABASE", false), ("VIEW SERVER STATE", true), ("VIEW ANY DEFINITION", true)
+        })
+        {
+            var grant = Find<CheckBox>(Row(permission), "LoginSecurableGrant");
+            grant.IsChecked = value;
+            Click(grant);
+        }
+
+        if (!leaveSecurablesOpen)
+        {
+            pages.SelectedIndex = 4;
+            await IdleAsync();
+        }
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Click(Find<Button>(Assert.Single(dialog.OwnedWindows), "LoginConfirmPermissionCascade"));
+        await IdleAsync();
+        var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        Click(Find<Button>(error, "ErrorOk"));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Equal([revoked, granted], session.Executed);
+        pages.SelectedIndex = 3;
+        await IdleAsync();
+        Assert.True(string.IsNullOrEmpty(Grantor("VIEW ANY DATABASE")));
+        Assert.Equal("operator", Grantor("VIEW SERVER STATE"));
+        Assert.True(Find<CheckBox>(Row("VIEW ANY DEFINITION"), "LoginSecurableGrant").IsChecked);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Equal(failed, query.Editor.Text.Trim());
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG007_D39_BrowseAndTypesAddVisibleObjectsWithoutDuplicates()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+        var securables = Find<ListBox>(dialog, "LoginSecurableObjects");
+        Assert.Single(securables.Items);
+
+        Click(Find<Button>(dialog, "LoginSecurablesSearch"));
+        await IdleAsync();
+        var add = Assert.Single(dialog.OwnedWindows);
+        Find<RadioButton>(add, "LoginSecurableTypes").IsChecked = true;
+        Click(Find<Button>(add, "LoginSecurablePickerOk"));
+        await IdleAsync();
+
+        var types = Assert.Single(dialog.OwnedWindows);
+        Assert.Equal("Select Object Types", types.Title);
+        types.GetVisualDescendants().OfType<CheckBox>()
+            .Single(choice => (LoginSecurableKind)choice.Tag! == LoginSecurableKind.Endpoint).IsChecked = true;
+        Click(Find<Button>(types, "LoginSecurablePickerOk"));
+        await IdleAsync();
+        Assert.Equal(2, securables.ItemCount);
+
+        Click(Find<Button>(dialog, "LoginSecurablesSearch"));
+        await IdleAsync();
+        add = Assert.Single(dialog.OwnedWindows);
+        Click(Find<Button>(add, "LoginSecurablePickerOk"));
+        await IdleAsync();
+        var select = Assert.Single(dialog.OwnedWindows);
+        Click(Find<Button>(select, "LoginSecurableBrowse"));
+        await IdleAsync();
+
+        var browse = Assert.Single(select.OwnedWindows);
+        var role = Find<ListBox>(browse, "LoginSecurableBrowseList").Items.Cast<ListBoxItem>()
+            .Single(item => ((LoginSecurable)item.Tag!).Kind == LoginSecurableKind.ServerRole);
+        Assert.Single(role.GetVisualDescendants().OfType<CheckBox>()).IsChecked = true;
+        Click(Find<Button>(browse, "LoginSecurablePickerOk"));
+        await IdleAsync();
+        Click(Find<Button>(select, "LoginSecurablePickerOk"));
+        await IdleAsync();
+        Assert.Equal(3, securables.ItemCount);
+
+        Click(Find<Button>(dialog, "LoginSecurablesSearch"));
+        await IdleAsync();
+        add = Assert.Single(dialog.OwnedWindows);
+        Find<RadioButton>(add, "LoginSecurableServer").IsChecked = true;
+        Click(Find<Button>(add, "LoginSecurablePickerOk"));
+        await IdleAsync();
+        Assert.Equal(3, securables.ItemCount);
+        dialog.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG007_D39_SecurablesShowsGrantorAndExistingGrantOption(bool dark)
+    {
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        try
+        {
+            using var harness = new MainWindowHarness();
+            var dialog = await harness.OpenPropertiesAsync("appuser");
+            try
+            {
+                Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+                await IdleAsync();
+                var row = Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+                    .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "VIEW ANY DATABASE");
+                Assert.Contains(row.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "sa");
+                Assert.True(Find<CheckBox>(row, "LoginSecurableGrant").IsChecked);
+                var withGrant = Find<CheckBox>(row, "LoginSecurableWithGrant");
+                Assert.True(withGrant.IsChecked);
+                Assert.False(withGrant.IsEnabled);
+
+                var directory = Environment.GetEnvironmentVariable("TSDM_D39_CAPTURE_DIR");
+                if (!string.IsNullOrWhiteSpace(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                    dialog.UpdateLayout();
+                    using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                    bitmap.Render(dialog);
+                    bitmap.Save(Path.Combine(directory, $"D-39-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+                }
+
+                var grant = Find<CheckBox>(row, "LoginSecurableGrant");
+                grant.IsChecked = false;
+                Click(grant);
+                Assert.False(grant.IsChecked);
+                Assert.True(withGrant.IsChecked);
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        }
+        finally
+        {
+            app.RequestedThemeVariant = previousTheme;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG007_D39_EffectiveReadErrorKeepsExplicitEditPending()
+    {
+        const string engineError = "Cannot execute in the selected login's context.";
+        using var harness = new MainWindowHarness();
+        harness.Session.GetEffectivePermissions = _ => throw new InvalidOperationException(engineError);
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+        var row = Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+            .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "VIEW SERVER STATE");
+        var grant = Find<CheckBox>(row, "LoginSecurableGrant");
+        grant.IsChecked = true;
+        Click(grant);
+
+        var tabs = Find<TabControl>(dialog, "LoginPermissionTabs");
+        tabs.SelectedIndex = 1;
+        await IdleAsync();
+        var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        Assert.Contains(error.GetVisualDescendants().OfType<TextBlock>(), text =>
+            text.Text?.Contains(engineError, StringComparison.Ordinal) == true);
+        Click(Find<Button>(error, "ErrorOk"));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+
+        tabs.SelectedIndex = 0;
+        await IdleAsync();
+        Assert.True(grant.IsVisible);
+        Assert.True(grant.IsChecked);
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Equal("GRANT VIEW SERVER STATE TO [appuser];", query.Editor.Text.Trim());
+        Assert.Empty(harness.Session.Executed);
+        dialog.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("LoginSecurableDeny", true, "DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [sa];")]
+    [InlineData("LoginSecurableGrant", false, "REVOKE VIEW ANY DATABASE FROM [appuser] CASCADE AS [sa];")]
+    public async Task DLG007_D39_ChangingGrantWithOptionWarnsInScriptAndRequiresConfirmation(
+        string checkboxName, bool isChecked, string statement)
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+        var row = Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+            .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "VIEW ANY DATABASE");
+        var checkbox = Find<CheckBox>(row, checkboxName);
+        checkbox.IsChecked = isChecked;
+        Click(checkbox);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Contains("-- Denying or revoking a permission held with grant option", query.Editor.Text, StringComparison.Ordinal);
+        Assert.EndsWith(statement, query.Editor.Text.Trim(), StringComparison.Ordinal);
+        var ok = Find<Button>(dialog, "TaskOK");
+        Click(ok);
+        await IdleAsync();
+        var confirmation = Assert.Single(dialog.OwnedWindows);
+        Assert.Empty(harness.Session.Executed);
+        confirmation.Close();
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(harness.Session.Executed);
+
+        Click(ok);
+        await IdleAsync();
+        confirmation = Assert.Single(dialog.OwnedWindows);
+        Click(Find<Button>(confirmation, "LoginConfirmPermissionCascade"));
+        await IdleAsync();
+        Assert.Equal(statement, Assert.Single(harness.Session.Executed));
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG007_D39_StatusDenyWithGrantOptionWarnsInScriptAndRequiresConfirmationWithoutOpeningSecurables(bool scriptFirst)
+    {
+        const string statement = "DENY CONNECT SQL TO [appuser] CASCADE AS [sa];";
+        using var harness = new MainWindowHarness();
+        harness.Session.GetServerPermissions = () =>
+        [
+            new("CONNECT SQL", "sa", LoginPermissionState.GrantWithOption),
+            new("VIEW SERVER STATE")
+        ];
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 4;
+        await IdleAsync();
+
+        Find<RadioButton>(dialog, "LoginStatusDeny").IsChecked = true;
+        await IdleAsync();
+
+        if (scriptFirst)
+        {
+            Click(Find<SplitButton>(dialog, "TaskScript"));
+            await IdleAsync();
+            var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+            Assert.Contains("-- Denying or revoking a permission held with grant option", query.Editor.Text, StringComparison.Ordinal);
+            Assert.EndsWith(statement, query.Editor.Text.Trim(), StringComparison.Ordinal);
+            Assert.Empty(harness.Session.Executed);
+        }
+
+        var ok = Find<Button>(dialog, "TaskOK");
+        Click(ok);
+        await IdleAsync();
+        var confirmation = Assert.Single(dialog.OwnedWindows);
+        Assert.Empty(harness.Session.Executed);
+        confirmation.Close();
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(harness.Session.Executed);
+
+        Click(ok);
+        await IdleAsync();
+        confirmation = Assert.Single(dialog.OwnedWindows);
+        Click(Find<Button>(confirmation, "LoginConfirmPermissionCascade"));
+        await IdleAsync();
+        Assert.Equal(statement, Assert.Single(harness.Session.Executed));
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG007_D39_FailedApplyRebasesPendingRevokeOnRefreshedGrantOption()
+    {
+        const string staleRevoke = "REVOKE VIEW ANY DATABASE FROM [appuser] AS [sa];";
+        const string cascadeRevoke = "REVOKE VIEW ANY DATABASE FROM [appuser] CASCADE AS [sa];";
+        var upgraded = false;
+        using var harness = new MainWindowHarness();
+        var session = harness.Session;
+        session.GetServerPermissions = () =>
+        [
+            new("CONNECT SQL", "sa", LoginPermissionState.Grant),
+            new("VIEW ANY DATABASE", "sa", upgraded ? LoginPermissionState.GrantWithOption : LoginPermissionState.Grant)
+        ];
+        session.ApplyFailure = statement => statement == staleRevoke
+            ? new InvalidOperationException("Use the CASCADE option to revoke a permission granted with GRANT OPTION.")
+            : null;
+
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+
+        ListBoxItem Row() => Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+            .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "VIEW ANY DATABASE");
+
+        var grant = Find<CheckBox>(Row(), "LoginSecurableGrant");
+        var withGrant = Find<CheckBox>(Row(), "LoginSecurableWithGrant");
+        Assert.True(grant.IsChecked);
+        Assert.False(withGrant.IsChecked);
+
+        grant.IsChecked = false;
+        Click(grant);
+        upgraded = true;
+
+        var ok = Find<Button>(dialog, "TaskOK");
+        Click(ok);
+        await IdleAsync();
+        var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        Click(Find<Button>(error, "ErrorOk"));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(session.Executed);
+
+        var refreshedRow = Row();
+        Assert.False(Find<CheckBox>(refreshedRow, "LoginSecurableGrant").IsChecked);
+        Assert.True(Find<CheckBox>(refreshedRow, "LoginSecurableWithGrant").IsChecked);
+        Assert.False(Find<CheckBox>(refreshedRow, "LoginSecurableDeny").IsChecked);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Contains("-- Denying or revoking a permission held with grant option", query.Editor.Text, StringComparison.Ordinal);
+        Assert.EndsWith(cascadeRevoke, query.Editor.Text.Trim(), StringComparison.Ordinal);
+        Assert.Empty(session.Executed);
+
+        Click(ok);
+        await IdleAsync();
+        var confirmation = Assert.Single(dialog.OwnedWindows);
+        Assert.Empty(session.Executed);
+        confirmation.Close();
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(session.Executed);
+
+        Click(ok);
+        await IdleAsync();
+        confirmation = Assert.Single(dialog.OwnedWindows);
+        Click(Find<Button>(confirmation, "LoginConfirmPermissionCascade"));
+        await IdleAsync();
+        Assert.Equal(cascadeRevoke, Assert.Single(session.Executed));
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG007_D39_FailedApplyReconcilesBlankRowDenyWithRefreshedGrantOption()
+    {
+        const string plainDeny = "DENY VIEW ANY DATABASE TO [appuser];";
+        const string cascadeDeny = "DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [sa];";
+        var grantedWithOption = false;
+        using var harness = new MainWindowHarness();
+        var session = harness.Session;
+        session.GetServerPermissions = () =>
+        [
+            new("CONNECT SQL", "sa", LoginPermissionState.Grant),
+            grantedWithOption
+                ? new("VIEW ANY DATABASE", "sa", LoginPermissionState.GrantWithOption)
+                : new("VIEW ANY DATABASE")
+        ];
+        session.ApplyFailure = statement => statement == plainDeny
+            ? new InvalidOperationException("To revoke or deny grantable privileges, specify the CASCADE option.")
+            : null;
+
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+
+        ListBoxItem Row() => Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+            .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "VIEW ANY DATABASE");
+
+        var deny = Find<CheckBox>(Row(), "LoginSecurableDeny");
+        deny.IsChecked = true;
+        Click(deny);
+        grantedWithOption = true;
+
+        var ok = Find<Button>(dialog, "TaskOK");
+        Click(ok);
+        await IdleAsync();
+        var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        Click(Find<Button>(error, "ErrorOk"));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(session.Executed);
+
+        var refreshedRow = Row();
+        Assert.Contains(refreshedRow.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "sa");
+        Assert.False(Find<CheckBox>(refreshedRow, "LoginSecurableGrant").IsChecked);
+        Assert.True(Find<CheckBox>(refreshedRow, "LoginSecurableWithGrant").IsChecked);
+        Assert.True(Find<CheckBox>(refreshedRow, "LoginSecurableDeny").IsChecked);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Contains("-- Denying or revoking a permission held with grant option", query.Editor.Text, StringComparison.Ordinal);
+        Assert.EndsWith(cascadeDeny, query.Editor.Text.Trim(), StringComparison.Ordinal);
+        Assert.Empty(session.Executed);
+
+        Click(ok);
+        await IdleAsync();
+        var confirmation = Assert.Single(dialog.OwnedWindows);
+        Assert.Empty(session.Executed);
+        Click(Find<Button>(confirmation, "LoginConfirmPermissionCascade"));
+        await IdleAsync();
+        Assert.Equal(cascadeDeny, Assert.Single(session.Executed));
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG007_D39_FailedApplyBlocksRetryOnAmbiguousGrantorConflictUntilReviewed()
+    {
+        const string plainDeny = "DENY VIEW ANY DATABASE TO [appuser];";
+        const string cascadeDeny = "DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [grantor_a];";
+        var grantedByMultiple = false;
+        using var harness = new MainWindowHarness();
+        var session = harness.Session;
+        session.GetServerPermissions = () => grantedByMultiple
+            ? [
+                new("CONNECT SQL", "sa", LoginPermissionState.Grant),
+                new("VIEW ANY DATABASE", "grantor_a", LoginPermissionState.GrantWithOption),
+                new("VIEW ANY DATABASE", "grantor_b", LoginPermissionState.Grant)
+            ]
+            : [
+                new("CONNECT SQL", "sa", LoginPermissionState.Grant),
+                new("VIEW ANY DATABASE")
+            ];
+        session.ApplyFailure = statement => statement == plainDeny
+            ? new InvalidOperationException("To revoke or deny grantable privileges, specify the CASCADE option.")
+            : null;
+
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+
+        var initialRow = Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+            .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "VIEW ANY DATABASE");
+        var deny = Find<CheckBox>(initialRow, "LoginSecurableDeny");
+        deny.IsChecked = true;
+        Click(deny);
+        grantedByMultiple = true;
+
+        var ok = Find<Button>(dialog, "TaskOK");
+        Click(ok);
+        await IdleAsync();
+        var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        Click(Find<Button>(error, "ErrorOk"));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(session.Executed);
+
+        var refreshedRows = Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+            .Where(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "VIEW ANY DATABASE")
+            .ToArray();
+        Assert.Equal(2, refreshedRows.Length);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var validation = Find<TextBlock>(dialog, "TaskValidation");
+        Assert.True(validation.IsVisible);
+        Assert.Contains("VIEW ANY DATABASE", validation.Text, StringComparison.Ordinal);
+        Assert.Empty(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Empty(session.Executed);
+
+        Click(ok);
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.True(validation.IsVisible);
+        Assert.Empty(dialog.OwnedWindows);
+        Assert.Empty(session.Executed);
+
+        var grantorARow = Assert.Single(refreshedRows,
+            item => ((LoginPermissionEdit)item.Tag!).Original.Grantor == "grantor_a");
+        var grantorADeny = Find<CheckBox>(grantorARow, "LoginSecurableDeny");
+        grantorADeny.IsChecked = true;
+        Click(grantorADeny);
+
+        Click(ok);
+        await IdleAsync();
+        var confirmation = Assert.Single(dialog.OwnedWindows);
+        Click(Find<Button>(confirmation, "LoginConfirmPermissionCascade"));
+        await IdleAsync();
+        Assert.Equal(cascadeDeny, Assert.Single(session.Executed));
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG007_D39_FailedApplyDoesNotReassignPendingGrantToOtherGrantorsDenial()
+    {
+        const string plainGrant = "GRANT VIEW ANY DATABASE TO [appuser];";
+        const string explicitGrant = "GRANT VIEW ANY DATABASE TO [appuser] AS [other_grantor];";
+        var deniedByOther = false;
+        using var harness = new MainWindowHarness();
+        var session = harness.Session;
+        session.GetServerPermissions = () =>
+        [
+            new("CONNECT SQL", "sa", LoginPermissionState.Grant),
+            deniedByOther
+                ? new("VIEW ANY DATABASE", "other_grantor", LoginPermissionState.Deny)
+                : new("VIEW ANY DATABASE")
+        ];
+        session.ApplyFailure = statement => statement == plainGrant
+            ? new InvalidOperationException("Permission conflict.")
+            : null;
+
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+
+        ListBoxItem Row() => Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+            .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "VIEW ANY DATABASE");
+
+        var grant = Find<CheckBox>(Row(), "LoginSecurableGrant");
+        grant.IsChecked = true;
+        Click(grant);
+        deniedByOther = true;
+
+        var ok = Find<Button>(dialog, "TaskOK");
+        Click(ok);
+        await IdleAsync();
+        var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        Click(Find<Button>(error, "ErrorOk"));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(session.Executed);
+
+        var refreshedRow = Row();
+        Assert.Contains(refreshedRow.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "other_grantor");
+        Assert.False(Find<CheckBox>(refreshedRow, "LoginSecurableGrant").IsChecked);
+        Assert.True(Find<CheckBox>(refreshedRow, "LoginSecurableDeny").IsChecked);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var validation = Find<TextBlock>(dialog, "TaskValidation");
+        Assert.True(validation.IsVisible);
+        Assert.Contains("VIEW ANY DATABASE", validation.Text, StringComparison.Ordinal);
+        Assert.Empty(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Empty(session.Executed);
+
+        Click(ok);
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.True(validation.IsVisible);
+        Assert.Empty(session.Executed);
+
+        var refreshedGrant = Find<CheckBox>(refreshedRow, "LoginSecurableGrant");
+        refreshedGrant.IsChecked = true;
+        Click(refreshedGrant);
+
+        Click(ok);
+        await IdleAsync();
+        Assert.Equal(explicitGrant, Assert.Single(session.Executed));
+        Assert.False(dialog.IsVisible);
+    }
+
     private sealed class MainWindowHarness : IDisposable
     {
         private readonly List<ServerLoginCatalogEntry> _logins =
@@ -737,6 +1429,25 @@ public class LoginDialogTests
         public List<string> Executed { get; } = [];
         public Func<string, CancellationToken, Task<LoginDatabaseMetadata>?>? LoadMetadata { get; set; }
         public Func<string, Exception?>? ApplyFailure { get; set; }
+        public Func<LoginSecurable, IReadOnlyList<string>>? GetEffectivePermissions { get; set; }
+        public Func<IReadOnlyList<LoginPermission>>? GetServerPermissions { get; set; }
+
+        public Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<LoginSecurablePermissions>>(
+            [
+                new(new(LoginSecurableKind.Server, "srv01"), GetServerPermissions?.Invoke() ??
+                [
+                    new("CONNECT SQL", "sa", LoginPermissionState.Grant),
+                    new("VIEW ANY DATABASE", "sa", LoginPermissionState.GrantWithOption),
+                    new("VIEW SERVER STATE"),
+                    new("VIEW ANY DEFINITION")
+                ]),
+                new(new(LoginSecurableKind.Endpoint, "TSQL Default TCP"), [new("CONNECT"), new("VIEW DEFINITION")]),
+                new(new(LoginSecurableKind.ServerRole, "reporting"), [new("VIEW DEFINITION")])
+            ]);
+
+        public Task<IReadOnlyList<string>> LoadEffectivePermissionsAsync(string loginName, LoginSecurable securable, CancellationToken cancellationToken = default) =>
+            Task.FromResult(GetEffectivePermissions?.Invoke(securable) ?? ["VIEW DEFINITION"]);
 
         public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Catalog);

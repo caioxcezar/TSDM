@@ -8722,10 +8722,6 @@
     <value>Status</value>
     <comment>Login dialog page name (DLG-007 §4).</comment>
   </data>
-  <data name="LoginSecurablesPlaceholder" xml:space="preserve">
-    <value>Securables are not available yet in TSDM.</value>
-    <comment>Placeholder on the Login dialog Securables page until it is implemented (DLG-007 §4).</comment>
-  </data>
   <data name="LoginNameLabel" xml:space="preserve">
     <value>Login name:</value>
     <comment>Label of the Login name field on the Login General page (DLG-007 §5).</comment>
@@ -8849,6 +8845,14 @@
   <data name="LoginDatabaseGuestFor" xml:space="preserve">
     <value>Guest account enabled for: {0}</value>
     <comment>Read-only checkbox label. {0} is a database name.</comment>
+  </data>
+  <data name="LoginPermissionCascadeTitle" xml:space="preserve">
+    <value>Confirm cascading permission changes</value>
+    <comment>Title of the confirmation dialog for DENY or REVOKE statements that use CASCADE.</comment>
+  </data>
+  <data name="LoginPermissionCascadeWarning" xml:space="preserve">
+    <value>Denying or revoking a permission held with grant option can remove grants or denials this login issued to other principals.</value>
+    <comment>Warning shown in the cascade confirmation and as a comment in the generated SQL script. Keep on one line.</comment>
   </data>
   <data name="LoginDropMappedUsersTitle" xml:space="preserve">
     <value>Drop mapped users</value>
@@ -11576,5 +11580,145 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
   <data name="EditRowsBinary" xml:space="preserve">
     <value>&lt;Binary data&gt;</value>
     <comment>Placeholder displayed in non-null binary cells in the Edit Top Rows grid.</comment>
+  </data>
+  <data name="LoginSecurableLoginName" xml:space="preserve">
+    <value>Login name: {0}</value>
+    <comment>{0} is the name of the SQL Server login whose permissions are being viewed.</comment>
+  </data>
+  <data name="LoginSecurablesLabel" xml:space="preserve">
+    <value>Securables:</value>
+    <comment>Caption above the list of server objects available for permission editing.</comment>
+  </data>
+  <data name="LoginSecurablesSearch" xml:space="preserve">
+    <value>Search...</value>
+    <comment>Opens the picker for servers, logins, endpoints, availability groups, and server roles.</comment>
+  </data>
+  <data name="LoginSecurableName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Column showing the name of a securable.</comment>
+  </data>
+  <data name="LoginSecurableType" xml:space="preserve">
+    <value>Type</value>
+    <comment>Column showing the type of a securable.</comment>
+  </data>
+  <data name="LoginSecurablePermission" xml:space="preserve">
+    <value>Permission</value>
+    <comment>Column showing a SQL Server permission name.</comment>
+  </data>
+  <data name="LoginSecurableGrantor" xml:space="preserve">
+    <value>Grantor</value>
+    <comment>Column showing the principal that assigned the explicit permission.</comment>
+  </data>
+  <data name="LoginSecurableWithGrant" xml:space="preserve">
+    <value>With Grant</value>
+    <comment>Read-only column indicating that the permission was granted with grant option.</comment>
+  </data>
+  <data name="LoginSecurablesExplicit" xml:space="preserve">
+    <value>Explicit</value>
+    <comment>Tab for permissions directly assigned to this login.</comment>
+  </data>
+  <data name="LoginSecurablesEffective" xml:space="preserve">
+    <value>Effective</value>
+    <comment>Tab for permissions the login actually has on the server.</comment>
+  </data>
+  <data name="LoginSecurablesEffectiveSnapshot" xml:space="preserve">
+    <value>Shows effective permissions on the server. Pending changes are excluded.</value>
+    <comment>Notice on the read-only Effective permissions tab.</comment>
+  </data>
+  <data name="LoginSecurablesEffectiveNew" xml:space="preserve">
+    <value>Save the login to view its effective permissions.</value>
+    <comment>Notice on the Effective permissions tab for a new login.</comment>
+  </data>
+  <data name="LoginSecurablePermissionsFor" xml:space="preserve">
+    <value>Permissions for {0}:</value>
+    <comment>{0} is the name of the selected securable.</comment>
+  </data>
+  <data name="LoginSecurablePermissionAction" xml:space="preserve">
+    <value>{0} {1}</value>
+    <comment>Accessible checkbox label. {0} is Grant, Deny, or With Grant. {1} is the permission name.</comment>
+  </data>
+  <data name="LoginSecurableSpecific" xml:space="preserve">
+    <value>Specific objects...</value>
+    <comment>Picker option to add individually named securables.</comment>
+  </data>
+  <data name="LoginSecurableAllTypes" xml:space="preserve">
+    <value>All objects of the types...</value>
+    <comment>Picker option to add all securables of the selected types.</comment>
+  </data>
+  <data name="LoginSecurableEntireServer" xml:space="preserve">
+    <value>The server '{0}'</value>
+    <comment>{0} is the server name. Picker option that adds all visible securables.</comment>
+  </data>
+  <data name="LoginSecurableAddTitle" xml:space="preserve">
+    <value>Add Objects</value>
+    <comment>Title of the login securables picker.</comment>
+  </data>
+  <data name="LoginSecurableTypeTitle" xml:space="preserve">
+    <value>Select Object Types</value>
+    <comment>Title of the picker for types of server securables.</comment>
+  </data>
+  <data name="LoginSecurableSelectTitle" xml:space="preserve">
+    <value>Select Objects</value>
+    <comment>Title of the picker for specific server securables.</comment>
+  </data>
+  <data name="LoginSecurableObjectTypesLabel" xml:space="preserve">
+    <value>Select these object types:</value>
+    <comment>Label for the object type selection in the login securables picker.</comment>
+  </data>
+  <data name="LoginSecurableObjectTypes" xml:space="preserve">
+    <value>Object Types...</value>
+    <comment>Opens the securable type picker.</comment>
+  </data>
+  <data name="LoginSecurableObjectNamesLabel" xml:space="preserve">
+    <value>Enter the object names to select (one per line):</value>
+    <comment>Label above the manual securable name entry.</comment>
+  </data>
+  <data name="LoginSecurableCheckNames" xml:space="preserve">
+    <value>Check Names</value>
+    <comment>Resolves typed securable names.</comment>
+  </data>
+  <data name="LoginSecurableBrowse" xml:space="preserve">
+    <value>Browse...</value>
+    <comment>Opens the visible server objects list.</comment>
+  </data>
+  <data name="LoginSecurableBrowseTitle" xml:space="preserve">
+    <value>Browse for Objects</value>
+    <comment>Title of the list of visible server objects.</comment>
+  </data>
+  <data name="LoginSecurableObjectAndType" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>{0} is the name and {1} is the type of a securable in the object browser.</comment>
+  </data>
+  <data name="LoginSecurableCheckedCount" xml:space="preserve">
+    <value>Objects selected: {0}</value>
+    <comment>{0} is the number of selected securables.</comment>
+  </data>
+  <data name="LoginSecurableUnresolvedName" xml:space="preserve">
+    <value>Select “{0}” in Browse or narrow the object types.</value>
+    <comment>{0} is a name that matched no securable or more than one type.</comment>
+  </data>
+  <data name="LoginSecurableKindServer" xml:space="preserve">
+    <value>Server</value>
+    <comment>Type of the whole SQL Server instance.</comment>
+  </data>
+  <data name="LoginSecurableKindEndpoint" xml:space="preserve">
+    <value>Endpoint</value>
+    <comment>Type of a SQL Server endpoint securable.</comment>
+  </data>
+  <data name="LoginSecurableKindLogin" xml:space="preserve">
+    <value>Login</value>
+    <comment>Type of a SQL Server login securable.</comment>
+  </data>
+  <data name="LoginSecurableKindAvailabilityGroup" xml:space="preserve">
+    <value>Availability Group</value>
+    <comment>Type of a SQL Server availability group securable.</comment>
+  </data>
+  <data name="LoginSecurableKindServerRole" xml:space="preserve">
+    <value>Server Role</value>
+    <comment>Type of a SQL Server role securable.</comment>
+  </data>
+  <data name="LoginSecurableGrantorConflict" xml:space="preserve">
+    <value>Permission “{0}” on “{1}” changed on the server with a different grantor. Review the explicit permissions before applying.</value>
+    <comment>Validation message shown when a pending securable edit cannot be reconciled unambiguously after a refresh. {0} is the permission name and {1} is the securable name.</comment>
   </data>
 </root>
