@@ -11521,4 +11521,60 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Cannot export connection history.</value>
     <comment>Error dialog heading when exporting connection history JSON fails (P2-017 §7.5).</comment>
   </data>
+  <data name="EditRowsTabTitle" xml:space="preserve">
+    <value>{0}.{1} - {2}.{3}</value>
+    <comment>Edit Top Rows tab title. Arguments are server, database, schema, and object.</comment>
+  </data>
+  <data name="EditRowsGridName" xml:space="preserve">
+    <value>Edit Top Rows grid</value>
+    <comment>Accessible name for the read-only row browsing grid.</comment>
+  </data>
+  <data name="EditRowsFirst" xml:space="preserve">
+    <value>First row</value>
+    <comment>Accessible name and tooltip for the first row button.</comment>
+  </data>
+  <data name="EditRowsPrevious" xml:space="preserve">
+    <value>Previous row</value>
+    <comment>Accessible name and tooltip for the previous row button.</comment>
+  </data>
+  <data name="EditRowsPosition" xml:space="preserve">
+    <value>Current row number</value>
+    <comment>Accessible name for the row position textbox.</comment>
+  </data>
+  <data name="EditRowsCount" xml:space="preserve">
+    <value>of {0}</value>
+    <comment>Follows the current row number. Argument is the number of loaded data rows.</comment>
+  </data>
+  <data name="EditRowsNext" xml:space="preserve">
+    <value>Next row</value>
+    <comment>Accessible name and tooltip for the next row button.</comment>
+  </data>
+  <data name="EditRowsLast" xml:space="preserve">
+    <value>Last row</value>
+    <comment>Accessible name and tooltip for the last row button.</comment>
+  </data>
+  <data name="EditRowsStop" xml:space="preserve">
+    <value>Stop loading rows</value>
+    <comment>Accessible name and tooltip for the stop button.</comment>
+  </data>
+  <data name="EditRowsLoading" xml:space="preserve">
+    <value>Loading rows…</value>
+    <comment>Shown while a connection is opening or rows are loading.</comment>
+  </data>
+  <data name="EditRowsStopped" xml:space="preserve">
+    <value>Row loading stopped.</value>
+    <comment>Shown when the user stops loading rows.</comment>
+  </data>
+  <data name="EditRowsLoadFailed" xml:space="preserve">
+    <value>Could not load rows.</value>
+    <comment>Shown when row loading fails without a diagnostic.</comment>
+  </data>
+  <data name="EditRowsLoadError" xml:space="preserve">
+    <value>Could not load rows. {0}</value>
+    <comment>Shown when row loading fails. Argument is the diagnostic.</comment>
+  </data>
+  <data name="EditRowsBinary" xml:space="preserve">
+    <value>&lt;Binary data&gt;</value>
+    <comment>Placeholder displayed in non-null binary cells in the Edit Top Rows grid.</comment>
+  </data>
 </root>

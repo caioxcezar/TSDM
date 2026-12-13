@@ -25,6 +25,52 @@ public class SelectTopRowsIntegrationTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task OE007_03_EditTopQueryReturnsOnlyConfiguredRowsFromSelectedObject(int port)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var explorer = await OpenExplorerAsync(port);
+        await using var session = await explorer.OpenQuerySessionAsync("tempdb", ct);
+        var tableName = $"tsdm_edit_{Guid.NewGuid():N}]rows";
+        var table = ObjectExplorerCommands.EscapeBracketIdentifier(tableName);
+        try
+        {
+            var seed = await session.ExecuteAsync($"""
+                CREATE TABLE dbo.{table} (Id int NOT NULL PRIMARY KEY, Name nvarchar(20) NULL);
+                WITH numbers AS (
+                    SELECT 1 AS n
+                    UNION ALL SELECT n + 1 FROM numbers WHERE n < 205
+                )
+                INSERT INTO dbo.{table} (Id) SELECT n FROM numbers OPTION (MAXRECURSION 0);
+                """, _ => { }, ct);
+            Assert.Equal(BatchOutcome.Succeeded, seed.Outcome);
+
+            foreach (var (limit, expected) in new[] { (200, 200), (17, 17), (0, 205) })
+            {
+                var columns = new List<string>();
+                int rows = 0;
+                var result = await session.ExecuteAsync(ObjectExplorerCommands.BuildEditTopQuery("dbo", tableName, limit),
+                    item =>
+                    {
+                        if (item is BatchEvent.Columns metadata)
+                            columns.AddRange(metadata.Items.Select(column => column.Name));
+                        else if (item is BatchEvent.Row)
+                            rows++;
+                    }, ct);
+                Assert.Equal(BatchOutcome.Succeeded, result.Outcome);
+                Assert.Equal(["Id", "Name"], columns);
+                Assert.Equal(expected, rows);
+            }
+        }
+        finally
+        {
+            await session.ExecuteAsync($"DROP TABLE IF EXISTS dbo.{table};", _ => { }, ct);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task OE007_01_02_SelectTopLoadsColumnsInOrdinalOrderAndExecutesWithTop1000AndZero(int port)
     {
         var ct = TestContext.Current.CancellationToken;

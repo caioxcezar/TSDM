@@ -41,6 +41,7 @@ internal sealed class ResultGrid : Grid, IDisposable
     private readonly bool[] _widthsOverridden;
     private readonly int[] _resizeVersions;
     private readonly bool _jsonInTextAsLink;
+    private readonly bool _editRows;
     private readonly Dictionary<string, bool> _jsonValues = new(StringComparer.Ordinal);
     private Func<ResultGrid, Task<bool>>? _saveExport;
     private Func<ResultGrid, bool>? _canSaveExport;
@@ -53,7 +54,7 @@ internal sealed class ResultGrid : Grid, IDisposable
 
     public ResultGrid(Localizer language, IReadOnlyList<ResultColumn> columns, ResultRowStore store,
         bool jsonInTextAsLink = true, bool retainLineBreaksOnCopy = false, bool quoteCsvOnSave = true,
-        SettingsStore? settings = null, int zoomPercent = GridZoom.DefaultPercent)
+        SettingsStore? settings = null, int zoomPercent = GridZoom.DefaultPercent, bool editRows = false)
     {
         _language = language;
         _settings = settings;
@@ -62,6 +63,7 @@ internal sealed class ResultGrid : Grid, IDisposable
         _columns = columns;
         Columns = [.. columns.Select(column => column.Name)];
         _jsonInTextAsLink = jsonInTextAsLink;
+        _editRows = editRows;
         RetainLineBreaksOnCopy = retainLineBreaksOnCopy;
         QuoteCsvOnSave = quoteCsvOnSave;
         Classes.Add("resultsGrid");
@@ -70,17 +72,18 @@ internal sealed class ResultGrid : Grid, IDisposable
         _valueWidths = new double[columns.Count];
         _widthsOverridden = new bool[columns.Count];
         _resizeVersions = new int[columns.Count];
-        _layout = new ResultGridLayout(new double[columns.Count], RowHeight);
+        _layout = new ResultGridLayout(new double[columns.Count], RowHeight, editRows ? 24 : null);
         _layout.SetScale(GridZoom.ScaleFactor(_zoomPercent));
         Selection = new ResultGridSelection();
         Selection.SetDimensions(0, columns.Count);
         Surface = new ResultGridSurface(_layout, Selection, HeaderTexts(), store.Read,
-            (column, value) => LinkKind(column, value) != CellLinkKind.None, HeaderTip)
+            (column, value) => LinkKind(column, value) != CellLinkKind.None, HeaderTip, editRows)
         {
             Name = "ResultCells",
             Classes = { "resultGridSurface" }
         };
-        Surface.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ResultsGridName"));
+        Surface.Bind(AutomationProperties.NameProperty,
+            LocExtension.Bind(language, editRows ? "EditRowsGridName" : "ResultsGridName"));
         VerticalBar = new ScrollBar { Orientation = Orientation.Vertical, SmallChange = 1, IsVisible = false };
         HorizontalBar = new ScrollBar { Orientation = Orientation.Horizontal, SmallChange = 16, IsVisible = false };
 
@@ -237,11 +240,14 @@ internal sealed class ResultGrid : Grid, IDisposable
             {
                 copy,
                 copyWithHeaders,
-                selectAll,
-                new Separator(),
-                save
+                selectAll
             }
         };
+        if (!_editRows)
+        {
+            menu.Items.Add(new Separator());
+            menu.Items.Add(save);
+        }
 
         void SyncEnabled()
         {
@@ -353,7 +359,7 @@ internal sealed class ResultGrid : Grid, IDisposable
     /// <summary>RS-001 §5 Hyperlink cell for a value of <paramref name="column"/>.</summary>
     public CellLinkKind LinkKind(int column, string? value)
     {
-        if (value is null)
+        if (_editRows || value is null)
             return CellLinkKind.None;
         var type = _columns[column].SqlType;
         // Parse a JSON-shaped character value once; the frame asks again for every visible cell.

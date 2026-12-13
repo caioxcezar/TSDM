@@ -1806,6 +1806,9 @@ public sealed class MainWindow : Window
         };
         factory.ScriptRequested = ExecuteScriptAsAsync;
         Commands.Global.Register("SelectTopRows", () => _ = SelectTopRowsForSelectedNodeAsync(), CanSelectTopRows);
+        Commands.Global.Register("EditTopRows", () => _ = EditTopRowsForSelectedNodeAsync(),
+            () => GetTargetDocumentDock() != null && CanSelectTopRows() &&
+                Explorer.SelectedNode is { DatabaseName.Length: > 0, ServerRoot.Connection: IServerSession });
         Commands.Global.Register("ModifyObject", () => _ = ModifySelectedObjectAsync(), CanModifySelectedObject);
         Commands.Global.Register("ExecuteStoredProcedure", () => _ = ExecuteSelectedStoredProcedureAsync(), CanExecuteSelectedStoredProcedure);
         foreach (var templateCommandName in ObjectExplorerNewObjectTemplates.CommandNames)
@@ -3158,6 +3161,8 @@ public sealed class MainWindow : Window
                 lastOptionsCategoryId = closedOptions.SelectedCategoryId;
             if (e.Dockable is Document closedDoc)
             {
+                if (closedDoc.Content is EditRowsDocumentView editRows)
+                    editRows.Close();
                 var closed = closedDoc.GetValue(QueryDocument.StateProperty)?.CaptureClosedTab()
                     ?? closedDoc.GetValue(PlainTextDocument.StateProperty)?.CaptureClosedTab();
                 if (closed != null)
@@ -3195,6 +3200,8 @@ public sealed class MainWindow : Window
                     optionsView.Close();
                 if (document.Content is ObjectExplorerDetailsView detailsView)
                     detailsView.Close();
+                if (document.Content is EditRowsDocumentView editRows)
+                    editRows.Close();
             }
             foreach (var root in Explorer.Roots.ToArray())
             {
@@ -4186,6 +4193,31 @@ public sealed class MainWindow : Window
                 rowLimit);
 
             await OpenAndExecuteNodeScriptAsync(node, sql);
+        }
+
+        async Task EditTopRowsForSelectedNodeAsync()
+        {
+            if (GetTargetDocumentDock() == null ||
+                Explorer.SelectedNode is not
+                {
+                    FolderKind: ObjectExplorerFolderKind.Table or ObjectExplorerFolderKind.View,
+                    DatabaseName: { Length: > 0 } database,
+                    ObjectName: { Length: > 0 } objectName,
+                    ServerRoot.Connection: IServerSession server
+                } node)
+                return;
+
+            var schema = node.SchemaName ?? "dbo";
+            var view = new EditRowsDocumentView(language, optionsSettings);
+            var tab = new Document { Id = $"edit-rows-{Guid.NewGuid():N}", Content = view };
+            var serverName = string.IsNullOrWhiteSpace(server.Facts.Server) ? server.Profile.Server : server.Facts.Server;
+            var titleBinding = LocExtension.Bind(language, "EditRowsTabTitle");
+            titleBinding.Converter = new Avalonia.Data.Converters.FuncValueConverter<string, string>(format =>
+                string.Format(CultureInfo.CurrentCulture, format ?? "{0}.{1} - {2}.{3}", serverName, database, schema, objectName));
+            tab.Bind(Document.TitleProperty, titleBinding);
+            InsertNewDocument(tab);
+            var sql = ObjectExplorerCommands.BuildEditTopQuery(schema, objectName, optionsSettings.Get(SettingsStore.ObjectExplorerEditTopRows));
+            await view.LoadAsync(server, database, sql);
         }
 
         // Opens a new connected editor on the node's server and database with the generated script
