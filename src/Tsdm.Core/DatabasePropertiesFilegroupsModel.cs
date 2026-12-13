@@ -335,6 +335,8 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
             isReadOnly: isReadOnly,
             isDefault: false,
             autogrowAllFiles: autogrowAllFiles);
+        if (HasNameConflict(row, row.LastNonEmptyName, checkLastNonEmptyNames: true))
+            row.LastNonEmptyName = string.Empty;
         AttachRow(row);
         RowsFilegroups.Add(row);
         if (isDefault)
@@ -371,6 +373,7 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
             _removedExistingFilegroups.Add(target.OriginalName);
 
         RowsFilegroups.RemoveAt(index);
+        ReconcileDeferredRenames();
 
         if (wasDefault)
         {
@@ -601,21 +604,99 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
             if (args.PropertyName == nameof(DatabasePropertiesFilegroupRow.Name))
             {
                 var nextName = row.Name.Trim();
-                if (nextName.Length > 0 &&
-                    !RowsFilegroups.Any(other =>
-                        !ReferenceEquals(other, row) &&
-                        string.Equals(other.Name.Trim(), nextName, StringComparison.OrdinalIgnoreCase)))
-                {
-                    var previousName = row.LastNonEmptyName;
-                    row.LastNonEmptyName = nextName;
-                    if (previousName.Length > 0 && !string.Equals(previousName, nextName, StringComparison.Ordinal))
-                        FilegroupRenamed?.Invoke(this, new FilegroupRenamedEventArgs(previousName, nextName));
+                var committed = TryCommitRowName(row, allowLastNameConflict: false);
+                var reconciledOther = ReconcileDeferredRenames(excludeRow: row);
+                var committedAfter = TryCommitRowName(row, allowLastNameConflict: true);
+                var reconciledAny = ReconcileDeferredRenames();
+                var nameIsUsable = nextName.Length > 0 && !HasNameConflict(row, nextName, checkLastNonEmptyNames: false);
+
+                if (committed || reconciledOther || committedAfter || reconciledAny || nameIsUsable)
                     FilegroupNamesChanged?.Invoke(this, EventArgs.Empty);
-                }
             }
 
             OnPropertyChanged(nameof(HasChanges));
         };
+    }
+
+    private bool HasNameConflict(DatabasePropertiesFilegroupRow row, string candidateName, bool checkLastNonEmptyNames)
+    {
+        if (candidateName.Length == 0)
+            return false;
+
+        foreach (var other in RowsFilegroups)
+        {
+            if (ReferenceEquals(other, row))
+                continue;
+
+            var otherName = other.Name.Trim();
+            if (string.Equals(otherName, candidateName, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (other.LastNonEmptyName.Length > 0 &&
+                string.Equals(other.LastNonEmptyName, candidateName, StringComparison.OrdinalIgnoreCase) &&
+                (checkLastNonEmptyNames || otherName.Length == 0))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool TryCommitRowName(DatabasePropertiesFilegroupRow row, bool allowLastNameConflict)
+    {
+        var nextName = row.Name.Trim();
+        if (nextName.Length == 0 || HasNameConflict(row, nextName, checkLastNonEmptyNames: !allowLastNameConflict))
+            return false;
+
+        var previousName = row.LastNonEmptyName;
+        if (string.Equals(previousName, nextName, StringComparison.Ordinal))
+            return false;
+
+        row.LastNonEmptyName = nextName;
+        if (previousName.Length > 0)
+            FilegroupRenamed?.Invoke(this, new FilegroupRenamedEventArgs(previousName, nextName));
+        return true;
+    }
+
+    private bool ReconcileDeferredRenames(DatabasePropertiesFilegroupRow? excludeRow = null)
+    {
+        var anyCommitted = false;
+
+        bool progressed;
+        do
+        {
+            progressed = false;
+            foreach (var candidate in RowsFilegroups.ToArray())
+            {
+                if (ReferenceEquals(candidate, excludeRow) || !RowsFilegroups.Contains(candidate))
+                    continue;
+                if (TryCommitRowName(candidate, allowLastNameConflict: false))
+                {
+                    progressed = true;
+                    anyCommitted = true;
+                }
+            }
+        }
+        while (progressed);
+
+        do
+        {
+            progressed = false;
+            foreach (var candidate in RowsFilegroups.ToArray())
+            {
+                if (ReferenceEquals(candidate, excludeRow) || !RowsFilegroups.Contains(candidate))
+                    continue;
+                if (TryCommitRowName(candidate, allowLastNameConflict: true))
+                {
+                    progressed = true;
+                    anyCommitted = true;
+                }
+            }
+        }
+        while (progressed);
+
+        return anyCommitted;
     }
 
     private void EnsureSingleDefault(DatabasePropertiesFilegroupRow defaultRow)

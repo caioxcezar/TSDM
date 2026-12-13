@@ -493,6 +493,112 @@ public class NewDatabaseModelTests
     }
 
     [Fact]
+    public void DLG005_ResolvingDuplicateFilegroupByRemovingConflictingRowReconcilesAssignmentAndScript()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        var filegroups = new DatabasePropertiesFilegroupsModel();
+        filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+        filegroups.FilegroupRenamed += (_, args) =>
+        {
+            model.RenameFilegroup(args.OldName, args.NewName);
+            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+        };
+        filegroups.FilegroupNamesChanged += (_, _) =>
+        {
+            model.UpdateFilegroups(
+                filegroups.GetRowsFilegroupNames(),
+                filegroups.GetTrackedRowsFilegroupNames());
+            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+        };
+        model.FileAssignmentsChanged += (_, _) =>
+            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+
+        var archive = filegroups.AddFilegroup("ARCHIVE");
+        var history = filegroups.AddFilegroup("HISTORY");
+        var extraFile = model.AddFile();
+        extraFile.LogicalName = "Sales_Archive";
+        extraFile.Filegroup = "ARCHIVE";
+
+        // Rename ARCHIVE to duplicate HISTORY, then remove the original HISTORY row.
+        archive.Name = "HISTORY";
+        Assert.NotNull(filegroups.Validate());
+        Assert.Equal("ARCHIVE", extraFile.Filegroup);
+
+        filegroups.SelectedRow = history;
+        Assert.True(filegroups.RemoveSelectedFilegroup());
+
+        Assert.Null(filegroups.Validate());
+        Assert.Equal("HISTORY", extraFile.Filegroup);
+        Assert.Equal(1, archive.FileCount);
+
+        var batches = model.BuildBatches(filegroups: filegroups);
+        Assert.Contains(", FILEGROUP [HISTORY]", batches[0], StringComparison.Ordinal);
+        Assert.Contains("NAME = N'Sales_Archive'", batches[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(batches, b => b.Contains("ARCHIVE", StringComparison.Ordinal));
+        Assert.DoesNotContain(batches, b => b.Contains("ADD FILEGROUP [HISTORY]", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DLG005_ResolvingDuplicateFilegroupByRenamingConflictingRowReconcilesBothAssignments()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        var filegroups = new DatabasePropertiesFilegroupsModel();
+        filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+        filegroups.FilegroupRenamed += (_, args) =>
+        {
+            model.RenameFilegroup(args.OldName, args.NewName);
+            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+        };
+        filegroups.FilegroupNamesChanged += (_, _) =>
+        {
+            model.UpdateFilegroups(
+                filegroups.GetRowsFilegroupNames(),
+                filegroups.GetTrackedRowsFilegroupNames());
+            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+        };
+        model.FileAssignmentsChanged += (_, _) =>
+            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+
+        var archive = filegroups.AddFilegroup("ARCHIVE");
+        var history = filegroups.AddFilegroup("HISTORY");
+
+        var archiveFile = model.AddFile();
+        archiveFile.LogicalName = "Sales_Archive";
+        archiveFile.Filegroup = "ARCHIVE";
+
+        var historyFile = model.AddFile();
+        historyFile.LogicalName = "Sales_History";
+        historyFile.Filegroup = "HISTORY";
+
+        // Rename ARCHIVE to duplicate HISTORY, then rename original HISTORY through empty string to OLD_HISTORY.
+        archive.Name = "HISTORY";
+        history.Name = string.Empty;
+        Assert.Equal("ARCHIVE", archiveFile.Filegroup);
+        Assert.Equal("HISTORY", historyFile.Filegroup);
+
+        history.Name = "OLD_HISTORY";
+
+        Assert.Null(filegroups.Validate());
+        Assert.Equal("HISTORY", archiveFile.Filegroup);
+        Assert.Equal("OLD_HISTORY", historyFile.Filegroup);
+        Assert.Equal(1, archive.FileCount);
+        Assert.Equal(1, history.FileCount);
+
+        var batches = model.BuildBatches(filegroups: filegroups);
+        Assert.Contains(", FILEGROUP [HISTORY]", batches[0], StringComparison.Ordinal);
+        Assert.Contains(", FILEGROUP [OLD_HISTORY]", batches[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(batches, b => b.Contains("ARCHIVE", StringComparison.Ordinal));
+        Assert.DoesNotContain(batches, b => b.Contains("ADD FILEGROUP [HISTORY]", StringComparison.Ordinal));
+        Assert.DoesNotContain(batches, b => b.Contains("ADD FILEGROUP [OLD_HISTORY]", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void DLG005_OptionsWithoutScopedConfigurationsProduceCleanNameOnlyCreateScript()
     {
         var model = new NewDatabaseModel();
