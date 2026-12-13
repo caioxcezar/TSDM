@@ -533,6 +533,33 @@ public class LoginModelTests
         Assert.Equal(["ALTER LOGIN [appuser] DISABLE;"], model.BuildStatements());
     }
 
+    [Theory]
+    [InlineData(LoginPermissionState.None, "REVOKE VIEW ANY DATABASE FROM [appuser] CASCADE AS [sa];")]
+    [InlineData(LoginPermissionState.Deny, "DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [sa];")]
+    public void DLG007_D39_RefreshSecurablesRebasesPendingEditOnRefreshedGrantOption(
+        LoginPermissionState pendingState, string expectedStatement)
+    {
+        var server = new LoginSecurable(LoginSecurableKind.Server, "srv01");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.LoadSecurables([new(server, [new("VIEW ANY DATABASE", "sa", LoginPermissionState.Grant)])]);
+
+        var edit = Assert.Single(model.SecurablePermissions);
+        model.SetSecurablePermission(edit, pendingState);
+        Assert.False(edit.RequiresCascade);
+
+        model.RefreshSecurables([new(server, [new("VIEW ANY DATABASE", "sa", LoginPermissionState.GrantWithOption)])]);
+
+        var rebased = Assert.Single(model.SecurablePermissions);
+        Assert.Equal(LoginPermissionState.GrantWithOption, rebased.Original.State);
+        Assert.Equal(pendingState, rebased.State);
+        Assert.True(rebased.RequiresCascade);
+        Assert.Equal([expectedStatement], model.BuildStatements());
+        var script = model.BuildScript(cascadeWarning: "Cascade warning.");
+        Assert.Contains("-- Cascade warning.", script, StringComparison.Ordinal);
+        Assert.EndsWith(expectedStatement, script.Trim(), StringComparison.Ordinal);
+    }
+
     private sealed class RetrySession(string failingSql = "ALTER ROLE") : ILoginSession
     {
         private bool _fail = true;

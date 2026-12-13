@@ -460,7 +460,8 @@ public sealed class LoginModel : INotifyPropertyChanged
                 continue;
             }
 
-            merged.Add(pending[index]);
+            edit.Set(pending[index].State);
+            merged.Add(edit);
             pending.RemoveAt(index);
         }
 

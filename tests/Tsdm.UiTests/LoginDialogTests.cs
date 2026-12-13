@@ -1049,6 +1049,78 @@ public class LoginDialogTests
         Assert.False(dialog.IsVisible);
     }
 
+    [AvaloniaFact]
+    public async Task DLG007_D39_FailedApplyRebasesPendingRevokeOnRefreshedGrantOption()
+    {
+        const string staleRevoke = "REVOKE VIEW ANY DATABASE FROM [appuser] AS [sa];";
+        const string cascadeRevoke = "REVOKE VIEW ANY DATABASE FROM [appuser] CASCADE AS [sa];";
+        var upgraded = false;
+        using var harness = new MainWindowHarness();
+        var session = harness.Session;
+        session.GetServerPermissions = () =>
+        [
+            new("CONNECT SQL", "sa", LoginPermissionState.Grant),
+            new("VIEW ANY DATABASE", "sa", upgraded ? LoginPermissionState.GrantWithOption : LoginPermissionState.Grant)
+        ];
+        session.ApplyFailure = statement => statement == staleRevoke
+            ? new InvalidOperationException("Use the CASCADE option to revoke a permission granted with GRANT OPTION.")
+            : null;
+
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+
+        ListBoxItem Row() => Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+            .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "VIEW ANY DATABASE");
+
+        var grant = Find<CheckBox>(Row(), "LoginSecurableGrant");
+        var withGrant = Find<CheckBox>(Row(), "LoginSecurableWithGrant");
+        Assert.True(grant.IsChecked);
+        Assert.False(withGrant.IsChecked);
+
+        grant.IsChecked = false;
+        Click(grant);
+        upgraded = true;
+
+        var ok = Find<Button>(dialog, "TaskOK");
+        Click(ok);
+        await IdleAsync();
+        var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        Click(Find<Button>(error, "ErrorOk"));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(session.Executed);
+
+        var refreshedRow = Row();
+        Assert.False(Find<CheckBox>(refreshedRow, "LoginSecurableGrant").IsChecked);
+        Assert.True(Find<CheckBox>(refreshedRow, "LoginSecurableWithGrant").IsChecked);
+        Assert.False(Find<CheckBox>(refreshedRow, "LoginSecurableDeny").IsChecked);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Contains("-- Denying or revoking a permission held with grant option", query.Editor.Text, StringComparison.Ordinal);
+        Assert.EndsWith(cascadeRevoke, query.Editor.Text.Trim(), StringComparison.Ordinal);
+        Assert.Empty(session.Executed);
+
+        Click(ok);
+        await IdleAsync();
+        var confirmation = Assert.Single(dialog.OwnedWindows);
+        Assert.Empty(session.Executed);
+        confirmation.Close();
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(session.Executed);
+
+        Click(ok);
+        await IdleAsync();
+        confirmation = Assert.Single(dialog.OwnedWindows);
+        Click(Find<Button>(confirmation, "LoginConfirmPermissionCascade"));
+        await IdleAsync();
+        Assert.Equal(cascadeRevoke, Assert.Single(session.Executed));
+        Assert.False(dialog.IsVisible);
+    }
+
     private sealed class MainWindowHarness : IDisposable
     {
         private readonly List<ServerLoginCatalogEntry> _logins =
