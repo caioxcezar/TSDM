@@ -114,10 +114,6 @@ public sealed class SqlNewDatabaseSession(SqlConnection connection) : INewDataba
                 await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 databaseCreated = true;
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
             catch (Exception ex) when (databaseCreated)
             {
                 throw new NewDatabasePartialCreateException(ex);

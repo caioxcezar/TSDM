@@ -177,4 +177,63 @@ public class NewDatabaseIntegrationTests
                 CancellationToken.None);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG005_7_4_PostCreateBatchCancellationThrowsPartialCreateException(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var cleanup = await explorer.OpenQuerySessionAsync(token);
+        var dbName = $"tsdm_newdb_cancel_{Guid.NewGuid():N}";
+
+        try
+        {
+            var taskSession = await explorer.OpenNewDatabaseSessionAsync(token);
+            await using var session = taskSession.Connection;
+
+            var defaults = await session.LoadDefaultsAsync(token);
+            var model = new NewDatabaseModel();
+            model.ApplyDefaults(defaults);
+            model.DatabaseName = dbName;
+
+            var createBatches = model.BuildBatches();
+            string[] batches = [.. createBatches, "WAITFOR DELAY '00:00:30';"];
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var createTask = session.CreateDatabaseAsync(batches, cts.Token);
+
+            // Wait until CREATE DATABASE has committed, then cancel the post-create batch.
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            var created = false;
+            while (!created && DateTime.UtcNow < deadline)
+            {
+                await cleanup.ExecuteAsync(
+                    $"SELECT DB_ID(N'{dbName}');",
+                    evt =>
+                    {
+                        if (evt is BatchEvent.Row row && row.Cells.Count > 0 && row.Cells[0] is not null)
+                            created = true;
+                    },
+                    token);
+                if (!created)
+                    await Task.Delay(100, token);
+            }
+
+            Assert.True(created, "Expected CREATE DATABASE to commit before cancelling the post-create batch.");
+            cts.Cancel();
+
+            await Assert.ThrowsAsync<NewDatabasePartialCreateException>(() => createTask);
+        }
+        finally
+        {
+            SqlPools.ClearBeforeRollbackImmediate();
+            await cleanup.ExecuteAsync(
+                $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END",
+                _ => { },
+                CancellationToken.None);
+        }
+    }
 }

@@ -63,20 +63,24 @@ internal static class NewDatabaseDialog
         model.FileAssignmentsChanged += (_, _) =>
             filegroupsModel.UpdateFileCounts(model.CountFilesInFilegroup);
 
+        var databaseCreated = false;
         Exception? postCreateError = null;
         var workflow = new TaskDialogWorkflow<INewDatabaseSession>(
             open: openSession,
             apply: async (session, progress, cancellationToken) =>
             {
+                databaseCreated = false;
                 postCreateError = null;
                 var batches = model.BuildBatches(optionsModel, filegroupsModel);
                 progress.Report(10);
                 try
                 {
                     await session.CreateDatabaseAsync(batches, cancellationToken);
+                    databaseCreated = true;
                 }
                 catch (NewDatabasePartialCreateException partial)
                 {
+                    databaseCreated = true;
                     postCreateError = partial.InnerException ?? partial;
                 }
                 progress.Report(100);
@@ -141,16 +145,35 @@ internal static class NewDatabaseDialog
             pages: pages,
             workflow: workflow,
             helpUri: CreateDatabaseHelpUri);
-        generalPage.RunPageAction = window.RunPageActionAsync;
-        window.AfterApplyAsync = async () =>
+        async Task ShowPartialCreateErrorAsync()
         {
-            if (postCreateError is not null && window.IsVisible)
+            if (postCreateError is not { } error)
+                return;
+            postCreateError = null;
+            if (window.IsVisible)
             {
                 await new ErrorDialog(
                     window.Title,
                     language["NewDatabasePartialCreateError"],
-                    OperationErrors.Capture(postCreateError)).ShowDialog(window);
+                    OperationErrors.Capture(error)).ShowDialog(window);
             }
+        }
+
+        generalPage.RunPageAction = window.RunPageActionAsync;
+        window.AfterApplyAsync = async () =>
+        {
+            databaseCreated = false;
+            await ShowPartialCreateErrorAsync();
+        };
+        window.AfterIncompleteApplyAsync = async () =>
+        {
+            if (!databaseCreated)
+                return;
+            databaseCreated = false;
+            onCreated?.Invoke(model.DatabaseName.Trim());
+            await ShowPartialCreateErrorAsync();
+            if (window.IsVisible)
+                window.Close();
         };
         return window;
     }

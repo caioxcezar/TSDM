@@ -81,7 +81,8 @@ public sealed record DatabaseOptionsSnapshot(
     bool ContainmentSupported,
     IReadOnlyDictionary<string, string> Options,
     IReadOnlyList<PropertyChoice> Languages,
-    bool FilestreamEnabled);
+    bool FilestreamEnabled,
+    int? InheritedCompatibilityLevel = null);
 
 /// <summary>Validation errors for the Options page grid (DLG-004 §5).</summary>
 public sealed record DatabaseOptionsValidationError(string OptionId, long Minimum, long Maximum, bool AllowsPrimary);
@@ -441,7 +442,7 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
     {
         if (!HasChanges || _snapshot is not { } snapshot)
             return [];
-        return BuildBatchesCore(snapshot.DatabaseName, includeContainment: true, includeCollation: true);
+        return BuildBatchesCore(snapshot.DatabaseName, includeContainment: true, includeCollation: true, snapshot.CompatibilityLevel);
     }
 
     /// <summary>Builds post-<c>CREATE DATABASE</c> batches for a new database (DLG-005 §7.4, §9).
@@ -449,12 +450,15 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
     public IReadOnlyList<string> BuildPostCreateBatches(string databaseName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
-        if (!HasChanges || _snapshot is null)
+        if (_isOffline || _snapshot is not { } snapshot)
             return [];
-        return BuildBatchesCore(databaseName.Trim(), includeContainment: false, includeCollation: false);
+        var inheritedCompatibility = snapshot.InheritedCompatibilityLevel ?? snapshot.CompatibilityLevel;
+        if (!HasChanges && _compatibilityLevel == inheritedCompatibility)
+            return [];
+        return BuildBatchesCore(databaseName.Trim(), includeContainment: false, includeCollation: false, inheritedCompatibility);
     }
 
-    private IReadOnlyList<string> BuildBatchesCore(string databaseName, bool includeContainment, bool includeCollation)
+    private IReadOnlyList<string> BuildBatchesCore(string databaseName, bool includeContainment, bool includeCollation, int baselineCompatibilityLevel)
     {
         if (_snapshot is not { } snapshot)
             return [];
@@ -469,7 +473,7 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
             batches.Add($"ALTER DATABASE {db} SET CONTAINMENT = {_containmentType} WITH NO_WAIT;");
         if (!string.Equals(_recoveryModel, snapshot.RecoveryModel, StringComparison.Ordinal))
             batches.Add($"ALTER DATABASE {db} SET RECOVERY {_recoveryModel} WITH NO_WAIT;");
-        if (_compatibilityLevel != snapshot.CompatibilityLevel)
+        if (_compatibilityLevel != baselineCompatibilityLevel)
             batches.Add(string.Create(CultureInfo.InvariantCulture, $"ALTER DATABASE {db} SET COMPATIBILITY_LEVEL = {_compatibilityLevel};"));
 
         foreach (var definition in Definitions.Where(d => d.Stage == OptionStage.Set && IsScripted(d)))

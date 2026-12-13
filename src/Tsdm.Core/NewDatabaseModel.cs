@@ -571,6 +571,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             }
         }
 
+        var inheritedCompatibility = modelSnapshot.InheritedCompatibilityLevel ?? modelSnapshot.CompatibilityLevel;
         var highestCompatibility = modelSnapshot.CompatibilityLevels.Count > 0
             ? modelSnapshot.CompatibilityLevels.Max()
             : modelSnapshot.CompatibilityLevel;
@@ -580,7 +581,8 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             Collation = DefaultCollationToken,
             Collations = collations,
             CompatibilityLevel = highestCompatibility,
-            ContainmentType = DatabasePropertiesOptionsModel.ContainmentNone
+            ContainmentType = DatabasePropertiesOptionsModel.ContainmentNone,
+            InheritedCompatibilityLevel = inheritedCompatibility
         };
     }
 

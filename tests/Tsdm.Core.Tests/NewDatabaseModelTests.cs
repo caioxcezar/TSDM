@@ -259,25 +259,39 @@ public class NewDatabaseModelTests
         Assert.Equal(NewDatabaseModel.DefaultCollationToken, initial.Collations[0]);
         Assert.Equal(DatabasePropertiesOptionsModel.RecoveryFull, initial.RecoveryModel);
         Assert.Equal(160, initial.CompatibilityLevel);
+        Assert.Equal(150, initial.InheritedCompatibilityLevel);
         Assert.Equal(DatabasePropertiesOptionsModel.ContainmentNone, initial.ContainmentType);
 
+        // Normalizing an already-normalized snapshot preserves model's inherited compatibility level.
+        var renormalized = NewDatabaseModel.CreateInitialOptionsSnapshot(initial);
+        Assert.Equal(160, renormalized.CompatibilityLevel);
+        Assert.Equal(150, renormalized.InheritedCompatibilityLevel);
+
         var options = new DatabasePropertiesOptionsModel(key => key);
-        options.Load(initial);
+        options.Load(renormalized);
+        Assert.False(options.HasChanges);
 
         var model = new NewDatabaseModel();
         model.ApplyDefaults(SampleDefaults);
         model.DatabaseName = "Sales";
 
-        // Unchanged defaults produce only CREATE DATABASE with CONTAINMENT = NONE and no COLLATE clause.
+        // Model is 150 while Options displays server's highest (160), so the displayed default must emit SET COMPATIBILITY_LEVEL = 160.
         var defaultBatches = model.BuildBatches(options);
-        Assert.Single(defaultBatches);
+        Assert.Equal(2, defaultBatches.Count);
         Assert.Contains("CONTAINMENT = NONE", defaultBatches[0], StringComparison.Ordinal);
         Assert.DoesNotContain("COLLATE ", defaultBatches[0], StringComparison.Ordinal);
+        Assert.Equal("ALTER DATABASE [Sales] SET COMPATIBILITY_LEVEL = 160;", defaultBatches[1]);
+
+        // Selecting model's inherited compatibility level (150) needs no SET COMPATIBILITY_LEVEL batch.
+        options.CompatibilityLevel = 150;
+        var inheritedBatches = model.BuildBatches(options);
+        Assert.Single(inheritedBatches);
+        Assert.DoesNotContain(inheritedBatches, b => b.Contains("SET COMPATIBILITY_LEVEL", StringComparison.Ordinal));
 
         // Choosing collation, recovery model, compatibility level, containment, and a grid option reflects in script.
         options.Collation = "Latin1_General_100_CI_AS";
         options.RecoveryModel = DatabasePropertiesOptionsModel.RecoverySimple;
-        options.CompatibilityLevel = 150;
+        options.CompatibilityLevel = 140;
         options.ContainmentType = DatabasePropertiesOptionsModel.ContainmentPartial;
         options.SetValue(DatabaseOptionIds.AutoShrink, "True");
 
@@ -287,8 +301,15 @@ public class NewDatabaseModelTests
         Assert.DoesNotContain(batches.Skip(1), b => b.Contains("COLLATE", StringComparison.Ordinal));
         Assert.DoesNotContain(batches.Skip(1), b => b.Contains("SET CONTAINMENT", StringComparison.Ordinal));
         Assert.Contains("ALTER DATABASE [Sales] SET RECOVERY SIMPLE WITH NO_WAIT;", batches);
-        Assert.Contains("ALTER DATABASE [Sales] SET COMPATIBILITY_LEVEL = 150;", batches);
+        Assert.Contains("ALTER DATABASE [Sales] SET COMPATIBILITY_LEVEL = 140;", batches);
         Assert.Contains("ALTER DATABASE [Sales] SET AUTO_SHRINK ON WITH NO_WAIT;", batches);
+
+        // When model already matches server's highest compatibility level (160), unchanged defaults produce a single batch.
+        var matchingModelOptions = NewDatabaseModel.CreateInitialOptionsSnapshot(rawModelOptions with { CompatibilityLevel = 160 });
+        var matchingOptions = new DatabasePropertiesOptionsModel(key => key);
+        matchingOptions.Load(matchingModelOptions);
+        var matchingBatches = model.BuildBatches(matchingOptions);
+        Assert.Single(matchingBatches);
     }
 
     [Fact]

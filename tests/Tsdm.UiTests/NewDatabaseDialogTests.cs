@@ -471,6 +471,96 @@ public class NewDatabaseDialogTests
     }
 
     [AvaloniaFact]
+    public async Task DLG005_7_4_PostCreateCancellationShowsWarningRefreshesExplorerAndClosesDialog()
+    {
+        var enteredPostCreate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var threwPartialCreate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var harness = new MainWindowHarness(
+            afterCreateAsync: async (_, token) =>
+            {
+                enteredPostCreate.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, token);
+                }
+                catch (OperationCanceledException ex)
+                {
+                    threwPartialCreate.TrySetResult();
+                    throw new NewDatabasePartialCreateException(ex);
+                }
+            });
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "ShopStoppedPostCreate";
+        await IdleAsync();
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await enteredPostCreate.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await IdleAsync();
+
+        // Stop action now while post-create batch is running after CREATE DATABASE already committed.
+        Click(Find<Button>(dialog, "TaskStop"));
+        await threwPartialCreate.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await IdleAsync();
+
+        // Partial-create error dialog appears, then closing it closes New Database and refreshes Object Explorer.
+        var errorBox = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        var errorTexts = errorBox.GetLogicalDescendants()
+            .OfType<TextBlock>()
+            .Select(tb => tb.Text ?? string.Empty)
+            .ToArray();
+        Assert.Contains(errorTexts, text => text.Contains("database was created", StringComparison.OrdinalIgnoreCase));
+
+        errorBox.Close();
+        await IdleAsync();
+
+        Assert.False(dialog.IsVisible);
+        Assert.NotNull(harness.Window.Explorer.SelectedNode);
+        Assert.Equal(ObjectExplorerFolderKind.Database, harness.Window.Explorer.SelectedNode!.FolderKind);
+        Assert.Equal("ShopStoppedPostCreate", harness.Window.Explorer.SelectedNode.DatabaseName);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG005_7_8_PreCreateCancellationKeepsDialogOpenWithoutRefresh()
+    {
+        var enteredCreate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelledCreate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var harness = new MainWindowHarness(
+            beforeCreateAsync: async (_, token) =>
+            {
+                enteredCreate.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelledCreate.TrySetResult();
+                    throw;
+                }
+            });
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "ShopStoppedPreCreate";
+        await IdleAsync();
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await enteredCreate.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await IdleAsync();
+
+        // Stop action now before CREATE DATABASE finishes keeps existing cancellation behavior.
+        Click(Find<Button>(dialog, "TaskStop"));
+        await cancelledCreate.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await IdleAsync();
+
+        Assert.Empty(dialog.OwnedWindows);
+        Assert.True(dialog.IsVisible);
+        Assert.True(Find<Button>(dialog, "TaskOK").IsEnabled);
+        Assert.NotEqual("ShopStoppedPreCreate", harness.Window.Explorer.SelectedNode?.DatabaseName);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
     public async Task DLG005_11_PathBrowseListsServerFoldersAndReturnsChosenFolderToRow()
     {
         using var harness = new MainWindowHarness();
@@ -723,10 +813,14 @@ public class NewDatabaseDialogTests
 
         public MainWindowHarness(
             Action<IReadOnlyList<string>>? onCreate = null,
-            Action<IReadOnlyList<string>>? afterCreate = null)
+            Action<IReadOnlyList<string>>? afterCreate = null,
+            Func<IReadOnlyList<string>, CancellationToken, Task>? beforeCreateAsync = null,
+            Func<IReadOnlyList<string>, CancellationToken, Task>? afterCreateAsync = null)
         {
-            Session = new FakeNewDatabaseSession(ServerDefaults, batches =>
+            Session = new FakeNewDatabaseSession(ServerDefaults, async (batches, token) =>
             {
+                if (beforeCreateAsync is not null)
+                    await beforeCreateAsync(batches, token);
                 onCreate?.Invoke(batches);
                 if (batches.Count > 0)
                 {
@@ -741,6 +835,8 @@ public class NewDatabaseDialogTests
                     }
                 }
                 afterCreate?.Invoke(batches);
+                if (afterCreateAsync is not null)
+                    await afterCreateAsync(batches, token);
             });
 
             Window = new MainWindow { OpenDisconnectedNewQuery = true };
@@ -783,7 +879,7 @@ public class NewDatabaseDialogTests
 
     private sealed class FakeNewDatabaseSession(
         NewDatabaseDefaults defaults,
-        Action<IReadOnlyList<string>>? onCreate = null) : INewDatabaseSession
+        Func<IReadOnlyList<string>, CancellationToken, Task>? onCreate = null) : INewDatabaseSession
     {
         public List<string> ExecutedBatches { get; } = [];
 
@@ -816,11 +912,11 @@ public class NewDatabaseDialogTests
                 Languages: [new PropertyChoice("0", "us_english")],
                 FilestreamEnabled: false));
 
-        public Task CreateDatabaseAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)
+        public async Task CreateDatabaseAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)
         {
-            onCreate?.Invoke(batches);
+            if (onCreate is not null)
+                await onCreate(batches, cancellationToken);
             ExecutedBatches.AddRange(batches);
-            return Task.CompletedTask;
         }
 
         public bool CanBrowse { get; set; } = true;
