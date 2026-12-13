@@ -43,6 +43,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     internal const string BookmarksId = "Bookmarks";
     internal const string SolutionExplorerId = "Solution Explorer";
     internal const string OutputId = "Output";
+    internal const string ErrorListId = "ErrorList";
     internal const string PropertiesId = "Properties";
     private readonly Localizer _language;
     private readonly CommandRegistry _commands;
@@ -55,6 +56,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
     private BookmarksView? _bookmarksView;
     private SolutionExplorerView? _solutionExplorerView;
     private OutputWindowView? _outputView;
+    internal ErrorListView? ErrorListView { get; private set; }
+    internal event Action<ErrorListEntry>? DiagnosticNavigateRequested;
     private PropertyGrid? _propertiesGrid;
     private IReadOnlyList<PropertyGridEntry> _properties = [];
 
@@ -1472,24 +1475,56 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
 
     internal OutputWindowView? ShowOutput(IRootDock root)
     {
-        var tool = FindTool(root, OutputId);
+        if (ShowBottomTool(root, OutputId, "output-dock", BindOutput) is null)
+            return null;
+        if (_outputView is { } view)
+            FocusToolContent(view.Editor, view.FocusLog);
+        return _outputView;
+    }
+
+    internal ErrorListView? ShowErrorList(IRootDock root)
+    {
+        if (ShowBottomTool(root, ErrorListId, "error-list-dock", BindErrorList) is null)
+            return null;
+        if (ErrorListView is { } view)
+            FocusToolContent(view.List, () => view.List.Focus());
+        return ErrorListView;
+    }
+
+    private static void FocusToolContent(Control content, Action focus)
+    {
+        if (content.IsAttachedToVisualTree())
+            Dispatcher.UIThread.Post(focus, DispatcherPriority.Input);
+        else
+            content.Loaded += FocusWhenLoaded;
+
+        void FocusWhenLoaded(object? sender, RoutedEventArgs e)
+        {
+            content.Loaded -= FocusWhenLoaded;
+            focus();
+        }
+    }
+
+    private Tool? ShowBottomTool(IRootDock root, string id, string dockId, Action<Tool> bind)
+    {
+        var tool = FindTool(root, id);
         if (tool == null)
         {
             if (FindDockable(root, d => d.Id == "documents") is not IDocumentDock documents)
                 return null;
             var pane = CreateToolDock();
-            pane.Id = "output-dock";
+            pane.Id = dockId;
             pane.Alignment = Alignment.Bottom;
             SplitToDock(documents, pane, DockOperation.Bottom);
             pane.Proportion = 0.25;
             documents.Proportion = 0.75;
-            tool = new Tool { Id = OutputId };
-            BindOutput(tool);
+            tool = new Tool { Id = id };
+            bind(tool);
             AddDockable(pane, tool);
         }
-        else if (tool.Content is not OutputWindowView)
+        else if (tool.Content is null)
         {
-            BindOutput(tool);
+            bind(tool);
         }
         if (tool.DockingState.HasFlag(DockingWindowState.Hidden))
         {
@@ -1503,21 +1538,7 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         if (FindRoot(tool)?.Window is { Host: null } window)
             window.Present(window.IsModal);
         ActivateWindow(tool);
-        if (_outputView is { } view)
-        {
-            if (view.Editor.IsAttachedToVisualTree())
-                Dispatcher.UIThread.Post(view.FocusLog, DispatcherPriority.Input);
-            else
-                view.Editor.Loaded += FocusOutputWhenLoaded;
-        }
-        return _outputView;
-
-        void FocusOutputWhenLoaded(object? sender, RoutedEventArgs e)
-        {
-            var content = (Control)sender!;
-            content.Loaded -= FocusOutputWhenLoaded;
-            _outputView?.FocusLog();
-        }
+        return tool;
     }
 
     /// <summary>Shows the Properties window, docked right at 300 px on first use (SH-008 §4, F4).</summary>
@@ -1680,6 +1701,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             oldSolutionExplorer.Content = null;
         if (FindTool(current, OutputId) is { } oldOutput)
             oldOutput.Content = null;
+        if (FindTool(current, ErrorListId) is { } oldErrorList)
+            oldErrorList.Content = null;
         if (FindTool(current, PropertiesId) is { } oldProperties)
             oldProperties.Content = null;
         foreach (var document in openDocuments)
@@ -1822,6 +1845,8 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
             BindSolutionExplorer(solutionExplorer);
         if (FindTool(root, OutputId) is Tool output)
             BindOutput(output);
+        if (FindTool(root, ErrorListId) is Tool errorList)
+            BindErrorList(errorList);
         if (FindTool(root, PropertiesId) is Tool properties)
             BindProperties(properties);
         if (FindDockable(root, d => d.Id == "documents") is DocumentDock documents)
@@ -1869,6 +1894,17 @@ internal sealed class ShellDockFactory : Factory, IDockWindowHostFactory, IDockW
         _outputView ??= new OutputWindowView(_language, _outputLog, Settings);
         BindTitle(output, "Output");
         output.Content = _outputView;
+    }
+
+    private void BindErrorList(Tool tool)
+    {
+        if (ErrorListView is null)
+        {
+            ErrorListView = new ErrorListView(_language);
+            ErrorListView.NavigateRequested += entry => DiagnosticNavigateRequested?.Invoke(entry);
+        }
+        BindTitle(tool, "ErrorList");
+        tool.Content = ErrorListView;
     }
 
     private void BindProperties(Tool tool)

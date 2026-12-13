@@ -24,12 +24,17 @@ public static class BatchSplitter
 
     private enum State { Code, String, QuotedName, BracketName, BlockComment }
 
-    public static IReadOnlyList<ScriptBatch> Split(string text, string separator = DefaultSeparator)
+    public static IReadOnlyList<ScriptBatch> Split(string text, string separator = DefaultSeparator) =>
+        Split(text, separator, out _);
+
+    internal static IReadOnlyList<ScriptBatch> Split(string text, string separator,
+        out (int Offset, int Line, int Column)? unterminatedComment)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentException.ThrowIfNullOrWhiteSpace(separator);
         List<ScriptBatch> batches = [];
         var state = State.Code;
+        (int Offset, int Line, int Column) commentStart = default;
         int depth = 0;
         int batchStart = 0;
         int batchLine = 0;
@@ -49,12 +54,13 @@ public static class BatchSplitter
             }
             else
             {
-                Scan(text, position, end, ref state, ref depth);
+                Scan(text, position, end, line, ref state, ref depth, ref commentStart);
             }
             position = next;
             line++;
         }
         Add(batchStart, text.Length, batchLine, 1);
+        unterminatedComment = state == State.BlockComment ? commentStart : null;
         return batches;
 
         void Add(int start, int stop, int startLine, int count)
@@ -92,7 +98,8 @@ public static class BatchSplitter
     }
 
     /// <summary>Advances the lexical state over one line that is not a separator line.</summary>
-    private static void Scan(string text, int start, int end, ref State state, ref int depth)
+    private static void Scan(string text, int start, int end, int line, ref State state, ref int depth,
+        ref (int Offset, int Line, int Column) commentStart)
     {
         for (int i = start; i < end; i++)
         {
@@ -107,6 +114,7 @@ public static class BatchSplitter
                     {
                         state = State.BlockComment;
                         depth = 1;
+                        commentStart = (i, line + 1, i - start + 1);
                         i++;
                     }
                     else if (c == '\'')

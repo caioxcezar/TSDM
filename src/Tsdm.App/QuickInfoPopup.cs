@@ -54,10 +54,29 @@ internal sealed class QuickInfoPopup
     public string? Text => _text.Text;
     public SqlQuickInfo? Info { get; private set; }
 
+    internal SqlSyntaxDiagnostic? Diagnostic { get; private set; }
+
+    internal bool ContainsOffset(int offset) =>
+        Info is { } info && offset >= info.Start && offset < info.Start + info.Length ||
+        Diagnostic is { } diagnostic && offset >= diagnostic.Start && offset < diagnostic.Start + diagnostic.Length;
+
+    internal void ShowDiagnostic(SqlSyntaxDiagnostic diagnostic, Rect anchor)
+    {
+        Diagnostic = diagnostic;
+        Info = null;
+        ShowText(diagnostic.Message, anchor);
+    }
+
     public void Show(SqlQuickInfo info, Rect anchor)
     {
+        Diagnostic = null;
         Info = info;
-        _text.Text = Format(_language, info);
+        ShowText(Format(_language, info), anchor);
+    }
+
+    private void ShowText(string text, Rect anchor)
+    {
+        _text.Text = text;
         Popup.PlacementRect = anchor;
         if (!Popup.IsOpen)
             Popup.IsOpen = true;
@@ -65,6 +84,7 @@ internal sealed class QuickInfoPopup
 
     public void Hide()
     {
+        Diagnostic = null;
         Info = null;
         if (Popup.IsOpen)
             Popup.IsOpen = false;

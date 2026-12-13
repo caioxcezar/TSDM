@@ -37,6 +37,7 @@ internal sealed class SqlEditor : TextEditor
     private ScrollBarVisibility _unwrappedScrollBarVisibility;
     private readonly SqlHighlightingColorizer _colorizer;
     private readonly SqlDelimiterHighlight _delimiterHighlight;
+    private readonly SqlDiagnosticUnderlines _diagnosticUnderlines;
     private readonly CompletionListPopup _completionPopup;
     private readonly QuickInfoPopup _quickInfoPopup;
     private readonly ParameterInfoPopup _parameterInfoPopup;
@@ -91,6 +92,8 @@ internal sealed class SqlEditor : TextEditor
 
         _delimiterHighlight = new SqlDelimiterHighlight(TextArea.TextView);
         TextArea.TextView.BackgroundRenderers.Add(_delimiterHighlight);
+        _diagnosticUnderlines = new SqlDiagnosticUnderlines(TextArea.TextView);
+        TextArea.TextView.BackgroundRenderers.Add(_diagnosticUnderlines);
         _completionPopup = new CompletionListPopup(language, TextArea.TextView, _completionPolicy);
         _completionPopup.ItemCommitted += (_, item) => CommitCompletionItem(item);
         _quickInfoPopup = new QuickInfoPopup(language, TextArea.TextView);
@@ -193,6 +196,15 @@ internal sealed class SqlEditor : TextEditor
     internal Func<string, int, SqlCompletionResult>? CompletionProvider { get; set; }
 
     /// <summary>QE-004 §4 Quick info tooltip hosted in the editor's container.</summary>
+    internal IReadOnlyList<SqlSyntaxDiagnostic> VisibleDiagnostics => _diagnosticUnderlines.Diagnostics;
+
+    internal void ShowDiagnostics(IReadOnlyList<SqlSyntaxDiagnostic> diagnostics)
+    {
+        if (_quickInfoPopup.Diagnostic is not null)
+            DismissQuickInfo();
+        _diagnosticUnderlines.Show(diagnostics);
+    }
+
     internal QuickInfoPopup QuickInfoPopup => _quickInfoPopup;
 
     /// <summary>Delegate resolving the declaration under a script offset for Quick Info (QE-004 §7); null
@@ -398,6 +410,11 @@ internal sealed class SqlEditor : TextEditor
         {
             _delimiterHighlight.Brush = brush as IBrush;
             TextArea.TextView.InvalidateLayer(_delimiterHighlight.Layer);
+        }
+        if (Application.Current.TryGetResource("ErrorIconBrush", ActualThemeVariant, out var diagnosticBrush))
+        {
+            _diagnosticUnderlines.Brush = diagnosticBrush as IBrush;
+            TextArea.TextView.InvalidateLayer(_diagnosticUnderlines.Layer);
         }
     }
 
@@ -1058,6 +1075,12 @@ internal sealed class SqlEditor : TextEditor
     /// <summary>Resolves and shows Quick Info for the character at <paramref name="offset"/>.</summary>
     internal bool ShowQuickInfoAt(int offset)
     {
+        if (FindDiagnosticAt(offset) is { } diagnostic)
+        {
+            _quickInfoPopup.ShowDiagnostic(diagnostic, GetOffsetVisualRect(diagnostic.Start));
+            return true;
+        }
+
         if (QuickInfoProvider == null || Document is not { } document || offset < 0 || offset >= document.TextLength ||
             QuickInfoProvider(Text, offset) is not { } info)
         {
@@ -1068,6 +1091,9 @@ internal sealed class SqlEditor : TextEditor
         _quickInfoPopup.Show(info, GetOffsetVisualRect(info.Start));
         return true;
     }
+
+    private SqlSyntaxDiagnostic? FindDiagnosticAt(int offset) =>
+        VisibleDiagnostics.FirstOrDefault(item => offset >= item.Start && offset < item.Start + item.Length);
 
     /// <summary>Closes the Quick Info tooltip.</summary>
     internal void DismissQuickInfo() => CancelQuickInfoHover(hide: true);
@@ -1082,7 +1108,8 @@ internal sealed class SqlEditor : TextEditor
 
     private void OnTextViewPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (!EditorOptions.ShowQuickInfoOnHover || QuickInfoProvider == null ||
+        var showQuickInfo = EditorOptions.ShowQuickInfoOnHover && QuickInfoProvider != null;
+        if ((!showQuickInfo && VisibleDiagnostics.Count == 0) ||
             e.GetCurrentPoint(TextArea.TextView).Properties.IsLeftButtonPressed)
         {
             CancelQuickInfoHover(hide: true);
@@ -1091,7 +1118,7 @@ internal sealed class SqlEditor : TextEditor
 
         var point = e.GetPosition(TextArea.TextView);
         var offset = GetOffsetAtPoint(point);
-        if (_quickInfoPopup.Info is { } shown && offset >= shown.Start && offset < shown.Start + shown.Length)
+        if (_quickInfoPopup.ContainsOffset(offset))
             return;
 
         _quickInfoPopup.Hide();
@@ -1113,7 +1140,7 @@ internal sealed class SqlEditor : TextEditor
             return;
         _quickInfoHoverPoint = null;
         var offset = GetOffsetAtPoint(point);
-        if (offset >= 0)
+        if (offset >= 0 && (EditorOptions.ShowQuickInfoOnHover || FindDiagnosticAt(offset) is not null))
             ShowQuickInfoAt(offset);
     }
 

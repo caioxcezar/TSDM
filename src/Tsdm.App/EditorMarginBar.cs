@@ -19,7 +19,9 @@ internal sealed class EditorMarginBar : Border
     private SqlEditor _activeEditor;
     private SqlEditor _scrollEditor;
     private readonly DropDownButton _zoom;
-    private readonly TextBlock _issues;
+    private readonly Button _issues;
+    private readonly TextBlock _issuesText;
+    private int? _issueCount;
     private readonly ScrollBar _scrollBar;
     private readonly Border _caretCell;
     private readonly TextBlock _caret;
@@ -55,8 +57,11 @@ internal sealed class EditorMarginBar : Border
 
         _zoom = new DropDownButton { Name = "MarginZoom", Classes = { "queryMarginButton" }, Flyout = zoomPresets };
         _zoom.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "EditorMarginZoom"));
-        _issues = Label("MarginIssues");
-        _issues.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "EditorMarginIssuesUnavailable"));
+        _issues = MarginButton("OpenMarginErrorList", "ErrorList");
+        _issuesText = Label("MarginIssues");
+        _issues.Content = _issuesText;
+        _issues.Click += (_, _) => ErrorListRequested?.Invoke(this, EventArgs.Empty);
+        SetIssueCount(null);
 
         _scrollBar = new ScrollBar
         {
@@ -259,6 +264,19 @@ internal sealed class EditorMarginBar : Border
         UpdateFileFormat();
     }
 
+    internal event EventHandler? ErrorListRequested;
+
+    internal void SetIssueCount(int? count)
+    {
+        _issueCount = count;
+        _issuesText.Text = count switch
+        {
+            null => _language["EditorMarginIssuesUnavailable"],
+            0 => _language["EditorMarginNoIssues"],
+            int errors => _language.Format("ErrorListErrorCount", errors)
+        };
+    }
+
     private Button MarginButton(string name, string action)
     {
         var button = new Button { Name = name, Classes = { "queryMarginButton" } };
@@ -280,6 +298,7 @@ internal sealed class EditorMarginBar : Border
             return;
         UpdateDocumentText();
         UpdateFileFormat();
+        SetIssueCount(_issueCount);
     }
 
     private void UpdateDocumentText()
