@@ -15,7 +15,8 @@ public class LoginIntegrationTests
         return Open(port, "sa", password!);
     }
 
-    private static async Task<ObjectExplorerSession> Open(int port, string userName, string password)
+    private static async Task<ObjectExplorerSession> Open(
+        int port, string userName, string password, bool pooled = true)
     {
         var profile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), userName)
         {
@@ -23,7 +24,7 @@ public class LoginIntegrationTests
         };
         return await ObjectExplorerSession.OpenAsync(
             profile,
-            token => SqlConnections.OpenAsync(profile, password, token, pooled: true),
+            token => SqlConnections.OpenAsync(profile, password, token, pooled: pooled),
             token => SqlConnections.OpenAsync(profile, password, token, pooled: false),
             TestContext.Current.CancellationToken);
     }
@@ -430,7 +431,7 @@ public class LoginIntegrationTests
             }
             await adminSession.ApplyAsync(setupStatements, token);
 
-            await using var operatorExplorer = await Open(port, operatorLogin, operatorPassword);
+            await using var operatorExplorer = await Open(port, operatorLogin, operatorPassword, pooled: false);
             var operatorTaskSession = await operatorExplorer.OpenLoginSessionAsync(targetLogin, token);
             await using var operatorSession = operatorTaskSession.Connection;
 
@@ -468,14 +469,28 @@ public class LoginIntegrationTests
         }
         finally
         {
-            await adminSession.ApplyAsync(
-                [$"""
-                  IF EXISTS (SELECT 1 FROM master.sys.database_principals WHERE name = N'{operatorLogin}')
-                      EXEC (N'USE [master]; DROP USER [{operatorLogin}];');
-                  """,
-                 $"IF SUSER_ID(N'{operatorLogin}') IS NOT NULL DROP LOGIN [{operatorLogin}];",
-                 $"IF SUSER_ID(N'{targetLogin}') IS NOT NULL DROP LOGIN [{targetLogin}];"],
-                CancellationToken.None);
+            // Don't clear all pools or KILL sessions: parallel tests share this server. The operator's
+            // connections are unpooled, but SQL Server finishes logout asynchronously, so retry while
+            // DROP LOGIN reports 15434 (still logged in).
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    await adminSession.ApplyAsync(
+                        [$"""
+                          IF EXISTS (SELECT 1 FROM master.sys.database_principals WHERE name = N'{operatorLogin}')
+                              EXEC (N'USE [master]; DROP USER [{operatorLogin}];');
+                          """,
+                         $"IF SUSER_ID(N'{operatorLogin}') IS NOT NULL DROP LOGIN [{operatorLogin}];",
+                         $"IF SUSER_ID(N'{targetLogin}') IS NOT NULL DROP LOGIN [{targetLogin}];"],
+                        CancellationToken.None);
+                    break;
+                }
+                catch (SqlException error) when (error.Number == 15434 && attempt < 40)
+                {
+                    await Task.Delay(250, CancellationToken.None);
+                }
+            }
         }
     }
 
