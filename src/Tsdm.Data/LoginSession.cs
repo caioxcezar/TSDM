@@ -74,9 +74,10 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
 
         SELECT o.kind, o.name, builtin.permission_name, grantor.name, p.state
         FROM @objects AS o
-        JOIN sys.fn_builtin_permissions(DEFAULT) AS builtin ON builtin.class_desc = o.class_name
+        -- The built-in permission catalog can use a different collation from the other metadata.
+        JOIN sys.fn_builtin_permissions(DEFAULT) AS builtin ON builtin.class_desc COLLATE DATABASE_DEFAULT = o.class_name
         LEFT JOIN sys.server_permissions AS p ON p.class = o.class AND p.major_id = o.major_id
-            AND p.type = builtin.type AND p.grantee_principal_id = SUSER_ID(@name)
+            AND p.type = builtin.type COLLATE DATABASE_DEFAULT AND p.grantee_principal_id = SUSER_ID(@name)
             AND @name IS NOT NULL
         LEFT JOIN sys.server_principals AS grantor ON grantor.principal_id = p.grantor_principal_id
         ORDER BY o.kind, o.name, builtin.permission_name, grantor.name;
