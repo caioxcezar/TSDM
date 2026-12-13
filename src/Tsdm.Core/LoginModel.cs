@@ -465,8 +465,10 @@ public sealed class LoginModel : INotifyPropertyChanged
             pending.RemoveAt(index);
         }
 
-        // Keep failed edits even if the connection can no longer read their original rows.
-        merged.AddRange(pending);
+        // Drop pending revokes whose original grant/deny is already absent from the refreshed catalog;
+        // keep other unmatched edits when the connection can no longer read their original rows.
+        merged.AddRange(pending.Where(change => change.State != LoginPermissionState.None ||
+            !refreshed.Any(edit => edit.Securable == change.Securable && edit.Original.Name == change.Original.Name)));
         _securablePermissions = merged.ToArray();
         if (_original is { } original && refreshed.Any(edit => edit.IsConnectSql))
         {
@@ -500,8 +502,15 @@ public sealed class LoginModel : INotifyPropertyChanged
             return;
         if (deny)
         {
-            var edit = connect.FirstOrDefault(edit => edit.Original.State == LoginPermissionState.Deny)
-                ?? connect.FirstOrDefault(edit => edit.Original.State == LoginPermissionState.GrantWithOption)
+            var originalDenials = connect.Where(edit => edit.Original.State == LoginPermissionState.Deny).ToArray();
+            if (originalDenials.Length > 0)
+            {
+                foreach (var originalDeny in originalDenials)
+                    originalDeny.Set(LoginPermissionState.Deny);
+                return;
+            }
+
+            var edit = connect.FirstOrDefault(edit => edit.Original.State == LoginPermissionState.GrantWithOption)
                 ?? connect[0];
             edit.Set(LoginPermissionState.Deny);
             return;

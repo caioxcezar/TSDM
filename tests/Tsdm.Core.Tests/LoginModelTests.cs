@@ -560,6 +560,60 @@ public class LoginModelTests
         Assert.EndsWith(expectedStatement, script.Trim(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void DLG007_D39_RefreshSecurablesDropsPendingRevokeWhenGrantIsAlreadyGone()
+    {
+        var server = new LoginSecurable(LoginSecurableKind.Server, "srv01");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.LoadSecurables([new(server, [new("VIEW ANY DATABASE", "sa", LoginPermissionState.Grant)])]);
+
+        var edit = Assert.Single(model.SecurablePermissions);
+        model.SetSecurablePermission(edit, LoginPermissionState.None);
+
+        model.RefreshSecurables([new(server, [new("VIEW ANY DATABASE", null, LoginPermissionState.None)])]);
+
+        var refreshed = Assert.Single(model.SecurablePermissions);
+        Assert.Null(refreshed.Original.Grantor);
+        Assert.Equal(LoginPermissionState.None, refreshed.Original.State);
+        Assert.Equal(LoginPermissionState.None, refreshed.State);
+        Assert.False(model.HasChanges);
+        Assert.Empty(model.BuildStatements());
+
+        model.SetSecurablePermission(refreshed, LoginPermissionState.Grant);
+        Assert.Equal(["GRANT VIEW ANY DATABASE TO [appuser];"], model.BuildStatements());
+    }
+
+    [Fact]
+    public void DLG007_D39_StatusRoundTripToDenyRestoresAllGrantorDenials()
+    {
+        var server = new LoginSecurable(LoginSecurableKind.Server, "srv01");
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin() with { IsConnectDenied = true });
+        model.LoadSecurables(
+        [
+            new(server,
+            [
+                new("CONNECT SQL", "grantor_a", LoginPermissionState.Deny),
+                new("CONNECT SQL", "grantor_b", LoginPermissionState.Deny)
+            ])
+        ]);
+
+        model.IsConnectDenied = false;
+        Assert.Equal(
+        [
+            "GRANT CONNECT SQL TO [appuser] AS [grantor_a];",
+            "REVOKE CONNECT SQL FROM [appuser] AS [grantor_b];"
+        ], model.BuildStatements());
+
+        model.IsConnectDenied = true;
+        Assert.True(model.IsConnectDenied);
+        Assert.All(model.SecurablePermissions, permission => Assert.Equal(LoginPermissionState.Deny, permission.State));
+        Assert.False(model.HasChanges);
+        Assert.Empty(model.BuildStatements());
+        Assert.Equal(string.Empty, model.BuildScript());
+    }
+
     private sealed class RetrySession(string failingSql = "ALTER ROLE") : ILoginSession
     {
         private bool _fail = true;
