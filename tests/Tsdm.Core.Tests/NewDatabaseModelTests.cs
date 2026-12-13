@@ -390,20 +390,7 @@ public class NewDatabaseModelTests
 
         var filegroups = new DatabasePropertiesFilegroupsModel();
         filegroups.Load(model.CreateInitialFilegroupsSnapshot());
-        filegroups.FilegroupRenamed += (_, args) =>
-        {
-            model.RenameFilegroup(args.OldName, args.NewName);
-            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
-        };
-        filegroups.FilegroupNamesChanged += (_, _) =>
-        {
-            model.UpdateFilegroups(
-                filegroups.GetRowsFilegroupNames(),
-                filegroups.GetTrackedRowsFilegroupNames());
-            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
-        };
-        model.FileAssignmentsChanged += (_, _) =>
-            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+        model.BindFilegroups(filegroups);
 
         var archive = filegroups.AddFilegroup("ARCHIVE");
         var extraFile = model.AddFile();
@@ -447,20 +434,7 @@ public class NewDatabaseModelTests
 
         var filegroups = new DatabasePropertiesFilegroupsModel();
         filegroups.Load(model.CreateInitialFilegroupsSnapshot());
-        filegroups.FilegroupRenamed += (_, args) =>
-        {
-            model.RenameFilegroup(args.OldName, args.NewName);
-            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
-        };
-        filegroups.FilegroupNamesChanged += (_, _) =>
-        {
-            model.UpdateFilegroups(
-                filegroups.GetRowsFilegroupNames(),
-                filegroups.GetTrackedRowsFilegroupNames());
-            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
-        };
-        model.FileAssignmentsChanged += (_, _) =>
-            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+        model.BindFilegroups(filegroups);
 
         var archive = filegroups.AddFilegroup("ARCHIVE");
         var extraFile = model.AddFile();
@@ -501,20 +475,7 @@ public class NewDatabaseModelTests
 
         var filegroups = new DatabasePropertiesFilegroupsModel();
         filegroups.Load(model.CreateInitialFilegroupsSnapshot());
-        filegroups.FilegroupRenamed += (_, args) =>
-        {
-            model.RenameFilegroup(args.OldName, args.NewName);
-            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
-        };
-        filegroups.FilegroupNamesChanged += (_, _) =>
-        {
-            model.UpdateFilegroups(
-                filegroups.GetRowsFilegroupNames(),
-                filegroups.GetTrackedRowsFilegroupNames());
-            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
-        };
-        model.FileAssignmentsChanged += (_, _) =>
-            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+        model.BindFilegroups(filegroups);
 
         var archive = filegroups.AddFilegroup("ARCHIVE");
         var history = filegroups.AddFilegroup("HISTORY");
@@ -550,20 +511,7 @@ public class NewDatabaseModelTests
 
         var filegroups = new DatabasePropertiesFilegroupsModel();
         filegroups.Load(model.CreateInitialFilegroupsSnapshot());
-        filegroups.FilegroupRenamed += (_, args) =>
-        {
-            model.RenameFilegroup(args.OldName, args.NewName);
-            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
-        };
-        filegroups.FilegroupNamesChanged += (_, _) =>
-        {
-            model.UpdateFilegroups(
-                filegroups.GetRowsFilegroupNames(),
-                filegroups.GetTrackedRowsFilegroupNames());
-            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
-        };
-        model.FileAssignmentsChanged += (_, _) =>
-            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+        model.BindFilegroups(filegroups);
 
         var archive = filegroups.AddFilegroup("ARCHIVE");
         var history = filegroups.AddFilegroup("HISTORY");
@@ -578,10 +526,10 @@ public class NewDatabaseModelTests
 
         // Rename ARCHIVE to duplicate HISTORY, then rename original HISTORY through empty string to OLD_HISTORY.
         archive.Name = "HISTORY";
-        history.Name = string.Empty;
         Assert.Equal("ARCHIVE", archiveFile.Filegroup);
         Assert.Equal("HISTORY", historyFile.Filegroup);
 
+        history.Name = string.Empty;
         history.Name = "OLD_HISTORY";
 
         Assert.Null(filegroups.Validate());
@@ -596,6 +544,103 @@ public class NewDatabaseModelTests
         Assert.DoesNotContain(batches, b => b.Contains("ARCHIVE", StringComparison.Ordinal));
         Assert.DoesNotContain(batches, b => b.Contains("ADD FILEGROUP [HISTORY]", StringComparison.Ordinal));
         Assert.DoesNotContain(batches, b => b.Contains("ADD FILEGROUP [OLD_HISTORY]", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DLG005_SwappingFilegroupNamesViaBlankPreservesEachFileRowAssociationAndScript()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        var filegroups = new DatabasePropertiesFilegroupsModel();
+        filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+        model.BindFilegroups(filegroups);
+
+        var archiveRow = filegroups.AddFilegroup("ARCHIVE");
+        var historyRow = filegroups.AddFilegroup("HISTORY");
+
+        var archiveFile = model.AddFile();
+        archiveFile.LogicalName = "Sales_Archive";
+        archiveFile.Filegroup = "ARCHIVE";
+
+        var historyFile = model.AddFile();
+        historyFile.LogicalName = "Sales_History";
+        historyFile.Filegroup = "HISTORY";
+
+        // Swap names through an empty intermediate state: ARCHIVE -> "", HISTORY -> ARCHIVE, "" -> HISTORY.
+        archiveRow.Name = string.Empty;
+        historyRow.Name = "ARCHIVE";
+        archiveRow.Name = "HISTORY";
+
+        Assert.Null(filegroups.Validate());
+        Assert.Equal("HISTORY", archiveFile.Filegroup);
+        Assert.Equal("ARCHIVE", historyFile.Filegroup);
+        Assert.Equal(1, archiveRow.FileCount);
+        Assert.Equal(1, historyRow.FileCount);
+
+        var batches = model.BuildBatches(filegroups: filegroups);
+        var createBatch = batches[0];
+        var historySectionIndex = createBatch.IndexOf(", FILEGROUP [HISTORY]", StringComparison.Ordinal);
+        var archiveSectionIndex = createBatch.IndexOf(", FILEGROUP [ARCHIVE]", StringComparison.Ordinal);
+        var logSectionIndex = createBatch.IndexOf(" LOG ON", StringComparison.Ordinal);
+        Assert.True(historySectionIndex >= 0);
+        Assert.True(archiveSectionIndex >= 0);
+        Assert.True(logSectionIndex > historySectionIndex && logSectionIndex > archiveSectionIndex);
+
+        var archiveFileIndex = createBatch.IndexOf("NAME = N'Sales_Archive'", StringComparison.Ordinal);
+        var historyFileIndex = createBatch.IndexOf("NAME = N'Sales_History'", StringComparison.Ordinal);
+        Assert.True(archiveFileIndex > historySectionIndex && archiveFileIndex < archiveSectionIndex);
+        Assert.True(historyFileIndex > archiveSectionIndex && historyFileIndex < logSectionIndex);
+
+        Assert.DoesNotContain(batches, b => b.Contains("ADD FILEGROUP [ARCHIVE]", StringComparison.Ordinal));
+        Assert.DoesNotContain(batches, b => b.Contains("ADD FILEGROUP [HISTORY]", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DLG005_SwappingFilegroupNamesViaDuplicateAndRemovingBlankRowPreservesOwnership()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        var filegroups = new DatabasePropertiesFilegroupsModel();
+        filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+        model.BindFilegroups(filegroups);
+
+        var archiveRow = filegroups.AddFilegroup("ARCHIVE");
+        var historyRow = filegroups.AddFilegroup("HISTORY");
+
+        var archiveFile = model.AddFile();
+        archiveFile.LogicalName = "Sales_Archive";
+        archiveFile.Filegroup = "ARCHIVE";
+
+        var historyFile = model.AddFile();
+        historyFile.LogicalName = "Sales_History";
+        historyFile.Filegroup = "HISTORY";
+
+        // Swap names via a temporary duplicate: ARCHIVE -> HISTORY, HISTORY -> ARCHIVE.
+        archiveRow.Name = "HISTORY";
+        historyRow.Name = "ARCHIVE";
+
+        Assert.Null(filegroups.Validate());
+        Assert.Equal("HISTORY", archiveFile.Filegroup);
+        Assert.Equal("ARCHIVE", historyFile.Filegroup);
+        Assert.Equal(1, archiveRow.FileCount);
+        Assert.Equal(1, historyRow.FileCount);
+
+        // Clear HISTORY (archiveRow), rename ARCHIVE (historyRow) to HISTORY, then remove the cleared row:
+        // the removed row's file must fall back to PRIMARY rather than being adopted by historyRow.
+        archiveRow.Name = string.Empty;
+        historyRow.Name = "HISTORY";
+        filegroups.SelectedRow = archiveRow;
+        Assert.True(filegroups.RemoveSelectedFilegroup());
+
+        Assert.Null(filegroups.Validate());
+        Assert.Equal("PRIMARY", archiveFile.Filegroup);
+        Assert.Equal("HISTORY", historyFile.Filegroup);
+        Assert.Equal(2, filegroups.RowsFilegroups.Single(r => r.IsPrimary).FileCount);
+        Assert.Equal(1, historyRow.FileCount);
     }
 
     [Fact]

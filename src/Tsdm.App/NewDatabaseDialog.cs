@@ -40,30 +40,13 @@ internal static class NewDatabaseDialog
         var optionsPage = new DatabasePropertiesOptionsPage(language, optionsModel, settings, isNewDatabase: true);
         var filegroupsModel = new DatabasePropertiesFilegroupsModel();
         filegroupsModel.Load(model.CreateInitialFilegroupsSnapshot());
+        model.BindFilegroups(filegroupsModel);
         var filegroupsPage = new DatabasePropertiesFilegroupsPage(language, filegroupsModel);
         var generalPage = new NewDatabaseGeneralPage(language, model, server)
         {
             CreateFilegroup = result =>
-            {
-                filegroupsModel.AddFilegroup(result.Name, result.IsReadOnly, result.IsDefault);
-                filegroupsModel.UpdateFileCounts(model.CountFilesInFilegroup);
-            }
+                filegroupsModel.AddFilegroup(result.Name, result.IsReadOnly, result.IsDefault)
         };
-
-        filegroupsModel.FilegroupRenamed += (_, args) =>
-        {
-            model.RenameFilegroup(args.OldName, args.NewName);
-            filegroupsModel.UpdateFileCounts(model.CountFilesInFilegroup);
-        };
-        filegroupsModel.FilegroupNamesChanged += (_, _) =>
-        {
-            model.UpdateFilegroups(
-                filegroupsModel.GetRowsFilegroupNames(),
-                filegroupsModel.GetTrackedRowsFilegroupNames());
-            filegroupsModel.UpdateFileCounts(model.CountFilesInFilegroup);
-        };
-        model.FileAssignmentsChanged += (_, _) =>
-            filegroupsModel.UpdateFileCounts(model.CountFilesInFilegroup);
 
         var databaseCreated = false;
         Exception? postCreateError = null;
@@ -107,7 +90,6 @@ internal static class NewDatabaseDialog
                 {
                     var defaults = await session.LoadDefaultsAsync(cancellationToken);
                     model.ApplyDefaults(defaults);
-                    filegroupsModel.UpdateFileCounts(model.CountFilesInFilegroup);
                     generalPage.FocusDatabaseName();
                 },
                 Validate: () => generalPage.Validate(),

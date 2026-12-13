@@ -184,6 +184,8 @@ public sealed class DatabaseFileRow : INotifyPropertyChanged
 
     public bool CanEditFilegroup => _fileType != DatabaseFileType.Log && !IsPrimaryDataRow;
 
+    internal Guid? FilegroupId { get; set; }
+
     public int MinInitialSizeMb { get; }
 
     public bool IsLogicalNameManuallyEdited => _isLogicalNameManuallyEdited;
@@ -355,6 +357,8 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
     private string _databaseName = string.Empty;
     private string _owner = DefaultOwnerToken;
     private IReadOnlyList<string> _filegroups = ["PRIMARY"];
+    private DatabasePropertiesFilegroupsModel? _boundFilegroups;
+    private bool _syncingFilegroups;
     private DatabaseFileRow? _selectedFile;
     private bool _hasEdits;
 
@@ -482,33 +486,51 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         Files.Add(primaryRow);
         Files.Add(logRow);
         SelectedFile = primaryRow;
+        if (_boundFilegroups is not null)
+        {
+            primaryRow.FilegroupId = ResolveFilegroupId("PRIMARY");
+            UpdateBoundFileCounts();
+        }
         _hasEdits = !string.IsNullOrWhiteSpace(_databaseName) || !IsDefaultOwner;
         OnPropertyChanged(nameof(Defaults));
         OnPropertyChanged(nameof(HasChanges));
         FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Refreshes available Rows filegroups when the Filegroups page adds, renames, or removes one.
-    /// <paramref name="retainedFilegroups"/> may include filegroups whose rows are still present but
-    /// temporarily blank/duplicate mid-rename so their assigned files are not moved to PRIMARY.</summary>
-    public void UpdateFilegroups(IReadOnlyList<string> filegroups, IReadOnlyList<string>? retainedFilegroups = null)
+    /// <summary>Binds this model to the Filegroups page model so file assignments track filegroup row identity
+    /// across renames, temporary blanks, duplicates, swaps, and removals.</summary>
+    public void BindFilegroups(DatabasePropertiesFilegroupsModel filegroups)
+    {
+        ArgumentNullException.ThrowIfNull(filegroups);
+        if (_boundFilegroups is not null)
+            _boundFilegroups.FilegroupNamesChanged -= OnBoundFilegroupsChanged;
+
+        _boundFilegroups = filegroups;
+        _boundFilegroups.FilegroupNamesChanged += OnBoundFilegroupsChanged;
+
+        foreach (var file in Files)
+        {
+            file.FilegroupId = file.HasFilegroup
+                ? ResolveFilegroupId(file.Filegroup)
+                : null;
+        }
+
+        SyncFromBoundFilegroups();
+    }
+
+    /// <summary>Refreshes available Rows filegroups when the Filegroups page adds, renames, or removes one.</summary>
+    public void UpdateFilegroups(IReadOnlyList<string> filegroups)
     {
         ArgumentNullException.ThrowIfNull(filegroups);
         var next = filegroups.Where(fg => !string.IsNullOrWhiteSpace(fg)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         _filegroups = next.Length > 0 ? next : ["PRIMARY"];
-
-        var validAssignments = retainedFilegroups is null
-            ? _filegroups
-            : _filegroups.Concat(retainedFilegroups.Where(fg => !string.IsNullOrWhiteSpace(fg)))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
 
         var fallback = _filegroups.FirstOrDefault(fg => string.Equals(fg, "PRIMARY", StringComparison.OrdinalIgnoreCase))
             ?? _filegroups[0];
         foreach (var row in Files.Where(file => file.CanEditFilegroup))
         {
             if (string.IsNullOrWhiteSpace(row.Filegroup) ||
-                !validAssignments.Contains(row.Filegroup, StringComparer.OrdinalIgnoreCase))
+                !_filegroups.Contains(row.Filegroup, StringComparer.OrdinalIgnoreCase))
             {
                 row.Filegroup = fallback;
             }
@@ -516,40 +538,6 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
 
         OnPropertyChanged(nameof(Filegroups));
         FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    /// <summary>Updates data file assignments when a filegroup is renamed on the Filegroups page.</summary>
-    public void RenameFilegroup(string oldName, string newName)
-    {
-        if (string.IsNullOrWhiteSpace(oldName) || string.IsNullOrWhiteSpace(newName))
-            return;
-
-        var oldTrimmed = oldName.Trim();
-        var newTrimmed = newName.Trim();
-        if (string.Equals(oldTrimmed, newTrimmed, StringComparison.Ordinal))
-            return;
-
-        var updated = false;
-        foreach (var row in Files.Where(file => file.CanEditFilegroup))
-        {
-            if (string.Equals((row.Filegroup ?? "PRIMARY").Trim(), oldTrimmed, StringComparison.OrdinalIgnoreCase))
-            {
-                row.Filegroup = newTrimmed;
-                updated = true;
-            }
-        }
-
-        if (_filegroups.Contains(oldTrimmed, StringComparer.OrdinalIgnoreCase))
-        {
-            _filegroups = _filegroups
-                .Select(fg => string.Equals(fg, oldTrimmed, StringComparison.OrdinalIgnoreCase) ? newTrimmed : fg)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            OnPropertyChanged(nameof(Filegroups));
-        }
-
-        if (updated)
-            FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Counts how many non-log files are currently assigned to the given filegroup.</summary>
@@ -632,6 +620,11 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         AttachRow(row);
         Files.Add(row);
         SelectedFile = row;
+        if (_boundFilegroups is not null)
+        {
+            row.FilegroupId = ResolveFilegroupId(row.Filegroup);
+            UpdateBoundFileCounts();
+        }
         _hasEdits = true;
         OnPropertyChanged(nameof(HasChanges));
         FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
@@ -652,6 +645,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         SelectedFile = index < Files.Count
             ? Files[index]
             : (Files.Count > 0 ? Files[^1] : null);
+        UpdateBoundFileCounts();
         _hasEdits = true;
         OnPropertyChanged(nameof(HasChanges));
         FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
@@ -878,6 +872,112 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         }
     }
 
+    private void OnBoundFilegroupsChanged(object? sender, EventArgs e) => SyncFromBoundFilegroups();
+
+    private Guid? ResolveFilegroupId(string? filegroupName)
+    {
+        if (_boundFilegroups is null || string.IsNullOrWhiteSpace(filegroupName))
+            return null;
+
+        var target = filegroupName.Trim();
+        return _boundFilegroups.RowsFilegroups
+            .FirstOrDefault(r => string.Equals(r.Name.Trim(), target, StringComparison.OrdinalIgnoreCase))
+            ?.Id;
+    }
+
+    private void SyncFromBoundFilegroups()
+    {
+        if (_boundFilegroups is null)
+            return;
+
+        var rows = _boundFilegroups.RowsFilegroups;
+        var nextNames = _boundFilegroups.GetRowsFilegroupNames();
+        _filegroups = nextNames.Count > 0 ? nextNames : ["PRIMARY"];
+
+        var rowsById = new Dictionary<Guid, DatabasePropertiesFilegroupRow>(rows.Count);
+        var nameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        DatabasePropertiesFilegroupRow? primaryRow = null;
+
+        foreach (var fgRow in rows)
+        {
+            rowsById[fgRow.Id] = fgRow;
+            if (fgRow.IsPrimary && primaryRow is null)
+                primaryRow = fgRow;
+
+            var trimmed = fgRow.Name.Trim();
+            if (trimmed.Length > 0)
+                nameCounts[trimmed] = nameCounts.TryGetValue(trimmed, out var count) ? count + 1 : 1;
+        }
+
+        primaryRow ??= rows.FirstOrDefault();
+        var fallbackName = primaryRow is not null && !string.IsNullOrWhiteSpace(primaryRow.Name)
+            ? primaryRow.Name.Trim()
+            : _filegroups[0];
+
+        var assignmentsChanged = false;
+        _syncingFilegroups = true;
+        try
+        {
+            foreach (var file in Files)
+            {
+                if (!file.HasFilegroup)
+                {
+                    file.FilegroupId = null;
+                    continue;
+                }
+
+                if (!file.CanEditFilegroup)
+                {
+                    file.FilegroupId = primaryRow?.Id;
+                    continue;
+                }
+
+                if (file.FilegroupId is null && !string.IsNullOrWhiteSpace(file.Filegroup))
+                    file.FilegroupId = ResolveFilegroupId(file.Filegroup);
+
+                if (file.FilegroupId is { } fgId && rowsById.TryGetValue(fgId, out var fgRow))
+                {
+                    var trimmed = fgRow.Name.Trim();
+                    if (trimmed.Length > 0 && nameCounts.GetValueOrDefault(trimmed) == 1)
+                    {
+                        if (!string.Equals(file.Filegroup, trimmed, StringComparison.Ordinal))
+                        {
+                            file.Filegroup = trimmed;
+                            assignmentsChanged = true;
+                        }
+                    }
+                }
+                else
+                {
+                    file.FilegroupId = primaryRow?.Id;
+                    if (!string.Equals(file.Filegroup, fallbackName, StringComparison.Ordinal))
+                    {
+                        file.Filegroup = fallbackName;
+                        assignmentsChanged = true;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _syncingFilegroups = false;
+        }
+
+        UpdateBoundFileCounts();
+        OnPropertyChanged(nameof(Filegroups));
+        if (assignmentsChanged)
+            FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void UpdateBoundFileCounts()
+    {
+        if (_boundFilegroups is null)
+            return;
+
+        _boundFilegroups.UpdateFileCounts(fgRow =>
+            Files.Count(file => file.HasFilegroup && file.FilegroupId == fgRow.Id));
+    }
+
     private void AttachRow(DatabaseFileRow row)
     {
         row.PropertyChanged += (_, args) =>
@@ -885,7 +985,18 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             _hasEdits = true;
             OnPropertyChanged(nameof(HasChanges));
             if (args.PropertyName is nameof(DatabaseFileRow.FileType) or nameof(DatabaseFileRow.Filegroup))
-                FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
+            {
+                if (!_syncingFilegroups && _boundFilegroups is not null)
+                {
+                    row.FilegroupId = row.HasFilegroup
+                        ? ResolveFilegroupId(row.Filegroup)
+                        : null;
+                    UpdateBoundFileCounts();
+                }
+
+                if (!_syncingFilegroups)
+                    FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
+            }
         };
     }
 
