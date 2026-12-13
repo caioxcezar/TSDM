@@ -8,6 +8,19 @@ namespace Tsdm.Data.Tests;
 public class ObjectExplorerSessionSqlTests
 {
     [Theory]
+    [InlineData(ObjectExplorerMaintenanceAction.RebuildIndex, null, "ALTER INDEX ALL ON [s]]].[t]]] REBUILD;")]
+    [InlineData(ObjectExplorerMaintenanceAction.ReorganizeIndex, "ALL", "ALTER INDEX [ALL] ON [s]]].[t]]] REORGANIZE;")]
+    [InlineData(ObjectExplorerMaintenanceAction.DisableIndex, "ix]", "ALTER INDEX [ix]]] ON [s]]].[t]]] DISABLE;")]
+    [InlineData(ObjectExplorerMaintenanceAction.EnableTrigger, "tr]", "ENABLE TRIGGER [trSchema].[tr]]] ON [s]]].[t]]];")]
+    [InlineData(ObjectExplorerMaintenanceAction.DisableTrigger, "tr]", "DISABLE TRIGGER [trSchema].[tr]]] ON [s]]].[t]]];")]
+    public void O20_MaintenanceSqlQuotesIdentifiersAndDistinguishesAllFromAnIndexNamedAll(
+        ObjectExplorerMaintenanceAction action, string? name, string expected)
+    {
+        var target = new ObjectExplorerMaintenanceTarget(action, "database", "s]", "t]", name, "trSchema");
+        Assert.Equal(expected, ObjectExplorerSession.BuildMaintenanceStatement(target));
+    }
+
+    [Theory]
     [InlineData("Sales", "[Sales]")]
     [InlineData("My Database", "[My Database]")]
     [InlineData("My]Db", "[My]]Db]")]
