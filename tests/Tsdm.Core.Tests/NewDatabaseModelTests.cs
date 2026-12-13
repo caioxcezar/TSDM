@@ -215,4 +215,119 @@ public class NewDatabaseModelTests
         Assert.Equal("None",
             new DatabaseFileAutogrowth(false, false, 0, null).FormatDisplay());
     }
+
+    [Fact]
+    public void DLG005_8_AutogrowthChangesReflectInDisplayAndScript()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Shop";
+
+        model.Files[0].Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: true, GrowthValue: 15, MaxSizeMb: 512);
+        Assert.Equal("By 15 percent, Limited to 512 MB", model.Files[0].AutogrowthDisplay);
+
+        model.Files[1].Autogrowth = new DatabaseFileAutogrowth(Enabled: false, IsPercent: false, GrowthValue: 0, MaxSizeMb: null);
+        Assert.Equal("None", model.Files[1].AutogrowthDisplay);
+
+        var script = model.BuildScript();
+        Assert.Contains("MAXSIZE = 512MB, FILEGROWTH = 15%", script, StringComparison.Ordinal);
+        Assert.Contains("MAXSIZE = UNLIMITED, FILEGROWTH = 0", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DLG005_9_OptionsDefaultsAndChangesReflectInCreateScript()
+    {
+        var rawModelOptions = new DatabaseOptionsSnapshot(
+            DatabaseName: "model",
+            Collation: "SQL_Latin1_General_CP1_CI_AS",
+            RecoveryModel: DatabasePropertiesOptionsModel.RecoveryFull,
+            CompatibilityLevel: 150,
+            ContainmentType: DatabasePropertiesOptionsModel.ContainmentNone,
+            Collations: ["Latin1_General_100_CI_AS", "SQL_Latin1_General_CP1_CI_AS"],
+            CompatibilityLevels: [140, 150, 160],
+            ContainmentSupported: true,
+            Options: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DatabaseOptionIds.AutoShrink] = "False",
+                [DatabaseOptionIds.PageVerify] = "CHECKSUM"
+            },
+            Languages: [new PropertyChoice("0", "us_english")],
+            FilestreamEnabled: false);
+
+        var initial = NewDatabaseModel.CreateInitialOptionsSnapshot(rawModelOptions);
+        Assert.Equal(NewDatabaseModel.DefaultCollationToken, initial.Collation);
+        Assert.Equal(NewDatabaseModel.DefaultCollationToken, initial.Collations[0]);
+        Assert.Equal(DatabasePropertiesOptionsModel.RecoveryFull, initial.RecoveryModel);
+        Assert.Equal(160, initial.CompatibilityLevel);
+        Assert.Equal(DatabasePropertiesOptionsModel.ContainmentNone, initial.ContainmentType);
+
+        var options = new DatabasePropertiesOptionsModel(key => key);
+        options.Load(initial);
+
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        // Unchanged defaults produce only CREATE DATABASE with CONTAINMENT = NONE and no COLLATE clause.
+        var defaultBatches = model.BuildBatches(options);
+        Assert.Single(defaultBatches);
+        Assert.Contains("CONTAINMENT = NONE", defaultBatches[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("COLLATE ", defaultBatches[0], StringComparison.Ordinal);
+
+        // Choosing collation, recovery model, compatibility level, containment, and a grid option reflects in script.
+        options.Collation = "Latin1_General_100_CI_AS";
+        options.RecoveryModel = DatabasePropertiesOptionsModel.RecoverySimple;
+        options.CompatibilityLevel = 150;
+        options.ContainmentType = DatabasePropertiesOptionsModel.ContainmentPartial;
+        options.SetValue(DatabaseOptionIds.AutoShrink, "True");
+
+        var batches = model.BuildBatches(options);
+        Assert.Contains("CONTAINMENT = PARTIAL", batches[0], StringComparison.Ordinal);
+        Assert.Contains("COLLATE Latin1_General_100_CI_AS;", batches[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(batches.Skip(1), b => b.Contains("COLLATE", StringComparison.Ordinal));
+        Assert.DoesNotContain(batches.Skip(1), b => b.Contains("SET CONTAINMENT", StringComparison.Ordinal));
+        Assert.Contains("ALTER DATABASE [Sales] SET RECOVERY SIMPLE WITH NO_WAIT;", batches);
+        Assert.Contains("ALTER DATABASE [Sales] SET COMPATIBILITY_LEVEL = 150;", batches);
+        Assert.Contains("ALTER DATABASE [Sales] SET AUTO_SHRINK ON WITH NO_WAIT;", batches);
+    }
+
+    [Fact]
+    public void DLG005_FilegroupsAndFileAssignmentsReflectInScript()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        var filegroups = new DatabasePropertiesFilegroupsModel();
+        filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+
+        var archive = filegroups.AddFilegroup("ARCHIVE", isReadOnly: true, isDefault: false, autogrowAllFiles: true);
+        var emptyFg = filegroups.AddFilegroup("STAGING", isReadOnly: false, isDefault: false);
+        model.UpdateFilegroups(filegroups.GetRowsFilegroupNames());
+
+        var extraFile = model.AddFile();
+        extraFile.LogicalName = "Sales_Archive";
+        extraFile.Filegroup = archive.Name;
+        filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+
+        Assert.Equal(1, filegroups.RowsFilegroups.Single(r => r.Name == "PRIMARY").FileCount);
+        Assert.Equal(1, archive.FileCount);
+        Assert.Equal(0, emptyFg.FileCount);
+
+        var batches = model.BuildBatches(filegroups: filegroups);
+        // ARCHIVE has a file, so it is created inline in CREATE DATABASE (not duplicated with ADD FILEGROUP).
+        Assert.Contains(", FILEGROUP [ARCHIVE]", batches[0], StringComparison.Ordinal);
+        Assert.Contains("NAME = N'Sales_Archive'", batches[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(batches, b => b.Contains("ADD FILEGROUP [ARCHIVE]", StringComparison.Ordinal));
+        Assert.Contains("ALTER DATABASE [Sales] MODIFY FILEGROUP [ARCHIVE] AUTOGROW_ALL_FILES;", batches);
+        Assert.Contains("ALTER DATABASE [Sales] MODIFY FILEGROUP [ARCHIVE] READ_ONLY;", batches);
+        // STAGING has no files, so it is created via ADD FILEGROUP after CREATE DATABASE.
+        Assert.Contains("ALTER DATABASE [Sales] ADD FILEGROUP [STAGING];", batches);
+
+        // Removing ARCHIVE reassigns its file back to PRIMARY.
+        filegroups.SelectedRow = archive;
+        Assert.True(filegroups.RemoveSelectedFilegroup());
+        model.UpdateFilegroups(filegroups.GetRowsFilegroupNames());
+        Assert.Equal("PRIMARY", extraFile.Filegroup);
+    }
 }

@@ -81,4 +81,61 @@ public class NewDatabaseIntegrationTests
                 CancellationToken.None);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG005_8_And_9_CreateDatabaseWithOptionsFilegroupAndAutogrowthAppliesOnServer(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var verify = await explorer.OpenQuerySessionAsync(token);
+        var dbName = $"tsdm_newdb_opt_{Guid.NewGuid():N}";
+
+        try
+        {
+            var taskSession = await explorer.OpenNewDatabaseSessionAsync(token);
+            await using var session = taskSession.Connection;
+
+            var defaults = await session.LoadDefaultsAsync(token);
+            var optionsSnapshot = await session.LoadOptionsAsync(token);
+            Assert.Equal(NewDatabaseModel.DefaultCollationToken, optionsSnapshot.Collation);
+            Assert.Contains("Latin1_General_100_CI_AS", optionsSnapshot.Collations);
+
+            var model = new NewDatabaseModel();
+            model.ApplyDefaults(defaults);
+            model.DatabaseName = dbName;
+            model.Files[0].Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: true, GrowthValue: 15, MaxSizeMb: 512);
+
+            var options = new DatabasePropertiesOptionsModel(key => key);
+            options.Load(optionsSnapshot);
+            options.Collation = "Latin1_General_100_CI_AS";
+            options.RecoveryModel = DatabasePropertiesOptionsModel.RecoverySimple;
+
+            var filegroups = new DatabasePropertiesFilegroupsModel();
+            filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+            filegroups.AddFilegroup("ARCHIVE");
+
+            var batches = model.BuildBatches(options, filegroups);
+            await session.CreateDatabaseAsync(batches, token);
+
+            var propsTask = await explorer.OpenDatabasePropertiesSessionAsync(dbName, token);
+            await using var propsSession = propsTask.Connection;
+            var createdOptions = await propsSession.LoadOptionsAsync(token);
+            Assert.Equal("Latin1_General_100_CI_AS", createdOptions.Collation);
+            Assert.Equal(DatabasePropertiesOptionsModel.RecoverySimple, createdOptions.RecoveryModel);
+
+            var createdFilegroups = await propsSession.LoadFilegroupsAsync(token);
+            Assert.Contains(createdFilegroups.Filegroups, fg => string.Equals(fg.Name, "ARCHIVE", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            SqlPools.ClearBeforeRollbackImmediate();
+            await verify.ExecuteAsync(
+                $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END",
+                _ => { },
+                CancellationToken.None);
+        }
+    }
 }

@@ -244,6 +244,175 @@ public class NewDatabaseDialogTests
     }
 
     [AvaloniaFact]
+    public async Task DLG005_8_AutogrowthButtonOpensChangeAutogrowthAndUpdatesCellText()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Shop";
+        await IdleAsync();
+
+        var browseButtons = dialog.GetVisualDescendants()
+            .OfType<Button>()
+            .Where(button => button.Name == "FileAutogrowthBrowse")
+            .ToArray();
+        Assert.Equal(2, browseButtons.Length);
+
+        // Click [...] on primary data file and configure percent + limited maxsize.
+        Click(browseButtons[0]);
+        await IdleAsync();
+
+        var autogrowthDialog = Assert.IsType<ChangeAutogrowthDialog>(Assert.Single(dialog.OwnedWindows));
+        Assert.Equal("Change Autogrowth for Shop", autogrowthDialog.Title);
+
+        Find<RadioButton>(autogrowthDialog, "AutogrowthInPercent").IsChecked = true;
+        Find<NumericUpDown>(autogrowthDialog, "AutogrowthPercentValue").Value = 15;
+        Find<RadioButton>(autogrowthDialog, "AutogrowthLimited").IsChecked = true;
+        Find<NumericUpDown>(autogrowthDialog, "AutogrowthLimitedValue").Value = 512;
+        await IdleAsync();
+
+        Click(Find<Button>(autogrowthDialog, "AutogrowthOk"));
+        await IdleAsync();
+
+        var autogrowthTexts = dialog.GetVisualDescendants()
+            .OfType<TextBlock>()
+            .Where(text => text.Name == "FileAutogrowth")
+            .ToArray();
+        Assert.Equal("By 15 percent, Limited to 512 MB", autogrowthTexts[0].Text);
+
+        // Disable autogrowth on the log file.
+        Click(browseButtons[1]);
+        await IdleAsync();
+
+        var logDialog = Assert.IsType<ChangeAutogrowthDialog>(Assert.Single(dialog.OwnedWindows));
+        Find<CheckBox>(logDialog, "AutogrowthEnable").IsChecked = false;
+        await IdleAsync();
+        Click(Find<Button>(logDialog, "AutogrowthOk"));
+        await IdleAsync();
+
+        Assert.Equal("None", autogrowthTexts[1].Text);
+
+        // Script carries both autogrowth choices into CREATE DATABASE.
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        Assert.Contains("MAXSIZE = 512MB, FILEGROWTH = 15%", queryView.Editor.Text, StringComparison.Ordinal);
+        Assert.Contains("FILEGROWTH = 0", queryView.Editor.Text, StringComparison.Ordinal);
+
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG005_9_OptionsCollationAndRecoveryModelReflectInScript()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        await IdleAsync();
+
+        // Switch to Options page (index 1).
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+        pageList.SelectedIndex = 1;
+        await IdleAsync();
+
+        var optionsPage = Find<DatabasePropertiesOptionsPage>(dialog, "DatabasePropertiesOptionsPage");
+        Assert.True(optionsPage.Model.IsLoaded);
+        Assert.Equal(NewDatabaseModel.DefaultCollationToken, optionsPage.Model.Collation);
+        Assert.Equal(DatabasePropertiesOptionsModel.RecoveryFull, optionsPage.Model.RecoveryModel);
+        Assert.Equal(160, optionsPage.Model.CompatibilityLevel);
+        Assert.Equal(DatabasePropertiesOptionsModel.ContainmentNone, optionsPage.Model.ContainmentType);
+
+        var collationCombo = Find<ComboBox>(dialog, "DatabaseOptionsCollation");
+        var recoveryCombo = Find<ComboBox>(dialog, "DatabaseOptionsRecoveryModel");
+        collationCombo.SelectedItem = "Latin1_General_100_CI_AS";
+        recoveryCombo.SelectedValue = DatabasePropertiesOptionsModel.RecoverySimple;
+        await IdleAsync();
+
+        // New Database should not show the existing-database exclusive-access collation warning.
+        Assert.False(Find<Border>(dialog, "DatabaseOptionsCollationWarning").IsVisible);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        var sql = queryView.Editor.Text;
+        Assert.Contains("CREATE DATABASE [Sales]", sql, StringComparison.Ordinal);
+        Assert.Contains("COLLATE Latin1_General_100_CI_AS;", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER DATABASE [Sales] SET RECOVERY SIMPLE", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("ALTER DATABASE [Sales] COLLATE", sql, StringComparison.Ordinal);
+
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG005_FilegroupsPageAndNewFilegroupDropdownSyncAndScript()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        await IdleAsync();
+
+        // Switch to Filegroups page (index 2) and add ARCHIVE.
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+        pageList.SelectedIndex = 2;
+        await IdleAsync();
+
+        var fgPage = Find<DatabasePropertiesFilegroupsPage>(dialog, "DatabasePropertiesFilegroupsPage");
+        Assert.Single(fgPage.Model.RowsFilegroups);
+        Assert.Equal("PRIMARY", fgPage.Model.RowsFilegroups[0].Name);
+        Assert.Equal(1, fgPage.Model.RowsFilegroups[0].FileCount);
+
+        Click(Find<Button>(dialog, "DatabasePropertiesAddFilegroup"));
+        await IdleAsync();
+        fgPage.Model.RowsFilegroups[1].Name = "ARCHIVE";
+        await IdleAsync();
+
+        // Switch back to General (index 0), add a file, and assign it to ARCHIVE.
+        pageList.SelectedIndex = 0;
+        await IdleAsync();
+
+        var generalPage = Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage");
+        Click(Find<Button>(dialog, "NewDatabaseAddFile"));
+        await IdleAsync();
+        generalPage.Model.Files[2].LogicalName = "Sales_Archive";
+        generalPage.Model.Files[2].Filegroup = "ARCHIVE";
+        await IdleAsync();
+
+        Assert.Equal(1, fgPage.Model.RowsFilegroups[0].FileCount);
+        Assert.Equal(1, fgPage.Model.RowsFilegroups[1].FileCount);
+
+        // Trigger <new filegroup> from the Filegroup dropdown on row 2.
+        var filegroupCombos = dialog.GetVisualDescendants()
+            .OfType<ComboBox>()
+            .Where(combo => combo.Name == "Filegroup")
+            .ToArray();
+        filegroupCombos[2].SelectedItem = "<new filegroup>";
+        await IdleAsync();
+
+        var newFgDialog = Assert.IsType<NewFilegroupDialog>(Assert.Single(dialog.OwnedWindows));
+        Find<TextBox>(newFgDialog, "NewFilegroupName").Text = "REPORTS";
+        await IdleAsync();
+        Click(Find<Button>(newFgDialog, "NewFilegroupOk"));
+        await IdleAsync();
+
+        Assert.Equal("REPORTS", generalPage.Model.Files[2].Filegroup);
+        Assert.Contains(fgPage.Model.RowsFilegroups, fg => fg.Name == "REPORTS" && fg.FileCount == 1);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        var sql = queryView.Editor.Text;
+        Assert.Contains(", FILEGROUP [REPORTS]", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER DATABASE [Sales] ADD FILEGROUP [ARCHIVE];", sql, StringComparison.Ordinal);
+
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
     public async Task DLG005_11_PathBrowseListsServerFoldersAndReturnsChosenFolderToRow()
     {
         using var harness = new MainWindowHarness();
@@ -434,6 +603,50 @@ public class NewDatabaseDialogTests
                 }
 
                 picker.Close();
+
+                var d13Directory = Environment.GetEnvironmentVariable("TSDM_D13_CAPTURE_DIR");
+                if (!string.IsNullOrWhiteSpace(d13Directory))
+                {
+                    Directory.CreateDirectory(d13Directory);
+                    var suffix = dark ? "dark" : "light";
+
+                    // Change Autogrowth sub-dialog
+                    Click(Find<Button>(RowControl(dialog, 0), "FileAutogrowthBrowse"));
+                    await IdleAsync();
+                    var autogrowthDialog = Assert.IsType<ChangeAutogrowthDialog>(Assert.Single(dialog.OwnedWindows));
+                    autogrowthDialog.UpdateLayout();
+                    using (var agBitmap = new RenderTargetBitmap(PixelSize.FromSize(autogrowthDialog.ClientSize, 1), new Vector(96, 96)))
+                    {
+                        agBitmap.Render(autogrowthDialog);
+                        agBitmap.Save(Path.Combine(d13Directory, $"D-13-autogrowth-{suffix}.png"),
+                            new PngBitmapEncoderOptions());
+                    }
+                    autogrowthDialog.Close();
+                    await IdleAsync();
+
+                    // Options page
+                    var pageList = Find<ListBox>(dialog, "TaskPages");
+                    pageList.SelectedIndex = 1;
+                    await IdleAsync();
+                    dialog.UpdateLayout();
+                    using (var optBitmap = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96)))
+                    {
+                        optBitmap.Render(dialog);
+                        optBitmap.Save(Path.Combine(d13Directory, $"D-13-options-{suffix}.png"),
+                            new PngBitmapEncoderOptions());
+                    }
+
+                    // Filegroups page
+                    pageList.SelectedIndex = 2;
+                    await IdleAsync();
+                    dialog.UpdateLayout();
+                    using (var fgBitmap = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96)))
+                    {
+                        fgBitmap.Render(dialog);
+                        fgBitmap.Save(Path.Combine(d13Directory, $"D-13-filegroups-{suffix}.png"),
+                            new PngBitmapEncoderOptions());
+                    }
+                }
             }
             finally
             {
@@ -515,6 +728,32 @@ public class NewDatabaseDialogTests
 
         public Task<NewDatabaseDefaults> LoadDefaultsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(defaults);
+
+        public Task<DatabaseOptionsSnapshot> LoadOptionsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new DatabaseOptionsSnapshot(
+                DatabaseName: "model",
+                Collation: defaults.ModelCollation,
+                RecoveryModel: defaults.ModelRecoveryModel,
+                CompatibilityLevel: defaults.ModelCompatibilityLevel,
+                ContainmentType: DatabasePropertiesOptionsModel.ContainmentNone,
+                Collations:
+                [
+                    "Latin1_General_100_CI_AS",
+                    "SQL_Latin1_General_CP1_CI_AS"
+                ],
+                CompatibilityLevels: [140, 150, 160],
+                ContainmentSupported: true,
+                Options: new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [DatabaseOptionIds.AutoClose] = "False",
+                    [DatabaseOptionIds.AutoShrink] = "False",
+                    [DatabaseOptionIds.AutoCreateStatistics] = "True",
+                    [DatabaseOptionIds.AutoUpdateStatistics] = "True",
+                    [DatabaseOptionIds.PageVerify] = "CHECKSUM",
+                    [DatabaseOptionIds.RestrictAccess] = "MULTI_USER"
+                },
+                Languages: [new PropertyChoice("0", "us_english")],
+                FilestreamEnabled: false));
 
         public Task CreateDatabaseAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)
         {
