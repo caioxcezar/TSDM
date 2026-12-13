@@ -148,7 +148,7 @@ internal sealed class LoginSecurablesPage : Grid
         void Sync()
         {
             grant.IsChecked = edit.State is LoginPermissionState.Grant or LoginPermissionState.GrantWithOption;
-            withGrant.IsChecked = edit.State == LoginPermissionState.GrantWithOption;
+            withGrant.IsChecked = edit.Original.State == LoginPermissionState.GrantWithOption;
             deny.IsChecked = edit.State == LoginPermissionState.Deny;
         }
 

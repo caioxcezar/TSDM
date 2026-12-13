@@ -148,7 +148,7 @@ public sealed class LoginModel : INotifyPropertyChanged
 
     public string LoginName
     {
-        get => _loginName;
+        get => _original?.Name ?? _loginName;
         set
         {
             if (!IsNew)
@@ -611,7 +611,7 @@ public sealed class LoginModel : INotifyPropertyChanged
 
     /// <summary>Script text for the Script button (DLG-002 §6). A new login's script carries the typed password,
     /// preceded by <paramref name="passwordWarning"/> as a comment; an existing login's script masks it (DLG-007 §7.6 †).</summary>
-    public string BuildScript(string? passwordWarning = null)
+    public string BuildScript(string? passwordWarning = null, string? cascadeWarning = null)
     {
         var statements = BuildStatements(revealPasswords: IsNew);
         if (statements.Count == 0)
@@ -620,6 +620,8 @@ public sealed class LoginModel : INotifyPropertyChanged
         var sb = new StringBuilder();
         if (IsNew && IsSqlAuthentication && !string.IsNullOrWhiteSpace(passwordWarning))
             sb.Append("-- ").AppendLine(passwordWarning.Trim());
+        if (_securablePermissions.Any(edit => edit.RequiresDenyCascade) && !string.IsNullOrWhiteSpace(cascadeWarning))
+            sb.Append("-- ").AppendLine(cascadeWarning.Trim());
         foreach (var statement in statements)
             sb.AppendLine(statement);
         return sb.ToString();
@@ -677,12 +679,12 @@ public sealed class LoginModel : INotifyPropertyChanged
     private List<LoginChange> BuildChanges(bool revealPasswords)
     {
         var changes = new List<LoginChange>();
-        var name = IsNew ? _loginName.Trim() : _loginName;
+        var original = _original;
+        var name = original?.Name ?? _loginName.Trim();
         if (name.Length == 0)
             return changes;
 
         var login = Quote(name);
-        var original = _original;
         if (original is null)
         {
             changes.Add(new(BuildCreateLogin(login, revealPasswords), () =>

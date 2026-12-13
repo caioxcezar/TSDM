@@ -161,6 +161,10 @@ Script menu (DLG-002).
     dialog displays the engine error and keeps the other pages available.
 13. The Explicit grid and Status share the pending server-level `CONNECT SQL` setting. Clearing an
     explicit grant or denial queues a `REVOKE`. Script and OK use the same permission changes.
+14. With Grant reflects the applied permission. Denying a permission held with grant option queues
+    `DENY … CASCADE`. SQL Server can remove permissions that the login granted to other principals.
+    OK asks for confirmation before applying changes. Script includes the same statement and a comment
+    describing the downstream effect.
 
 ## 8. Keyboard shortcuts
 DLG-002.

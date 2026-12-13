@@ -76,7 +76,7 @@ internal static class LoginDialog
                     generalPage.SyncFromModel();
                     // CREATE LOGIN can succeed even if a later mapping fails or is cancelled.
                     if (applied || (wasNew && !model.IsNew))
-                        onApplied?.Invoke(model.LoginName.Trim());
+                        onApplied?.Invoke(model.LoginName);
                 }
                 progress.Report(100);
             },
@@ -84,7 +84,8 @@ internal static class LoginDialog
             script: (_, cancellationToken) =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return Task.FromResult<string?>(model.BuildScript(language["LoginScriptPasswordWarning"]));
+                return Task.FromResult<string?>(model.BuildScript(language["LoginScriptPasswordWarning"],
+                    language["LoginCascadeDenyWarning"]));
             });
 
         var pages = new TaskDialogPage<ILoginSession>[]
@@ -131,9 +132,23 @@ internal static class LoginDialog
         mappingPage.RunPageAction = window.RunPageActionAsync;
         securablesPage.RunPageAction = window.RunPageActionAsync;
         window.AfterIncompleteApplyAsync = securablesPage.RefreshAfterApplyAsync;
-        window.ConfirmApplyAsync = () => ConfirmRemovedMappingsAsync(window, language, model.RemovedMappings);
+        window.ConfirmApplyAsync = async () =>
+            await ConfirmRemovedMappingsAsync(window, language, model.RemovedMappings) &&
+            await ConfirmCascadeDenyAsync(window, language, model.SecurablePermissions);
         model.PropertyChanged += (_, _) => window.RefreshActionState();
         return window;
+    }
+
+    private static Task<bool> ConfirmCascadeDenyAsync(Window owner, Localizer language, IReadOnlyList<LoginPermissionEdit> permissions)
+    {
+        if (!permissions.Any(edit => edit.RequiresDenyCascade))
+            return Task.FromResult(true);
+
+        var dialog = CreatePicker(language, "LoginCascadeDenyTitle", Label(language, "LoginCascadeDenyWarning"),
+            "ErrorOk", "WizardCancel", "LoginConfirmCascadeDeny", out var accept);
+        accept.IsDefault = false;
+        accept.Click += (_, _) => dialog.Close(true);
+        return dialog.ShowDialog<bool>(owner);
     }
 
     private static Task<bool> ConfirmRemovedMappingsAsync(Window owner, Localizer language,

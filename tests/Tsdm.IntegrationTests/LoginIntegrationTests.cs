@@ -326,6 +326,56 @@ public class LoginIntegrationTests
         }
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG007_D39_DenyWithGrantOptionRemovesTheDownstreamGrant(int port)
+    {
+        const string permission = "VIEW SERVER STATE";
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        var taskSession = await explorer.OpenLoginSessionAsync(null, token);
+        await using var session = taskSession.Connection;
+        var login = $"tsdm_grantor_{Guid.NewGuid():N}";
+        var downstream = $"tsdm_grantee_{Guid.NewGuid():N}";
+
+        async Task<LoginPermission> ReadPermissionAsync(string principal, LoginSecurable server)
+        {
+            var catalog = await session.LoadSecurablesAsync(principal, token);
+            return Assert.Single(catalog.Single(entry => entry.Object == server).Permissions, item => item.Name == permission);
+        }
+
+        try
+        {
+            await session.ApplyAsync(
+                [$"CREATE LOGIN [{login}] WITH PASSWORD = N'Tsdm!Login#2026x';",
+                 $"CREATE LOGIN [{downstream}] WITH PASSWORD = N'Tsdm!Login#2026x';",
+                 $"GRANT {permission} TO [{login}] WITH GRANT OPTION;",
+                 $"EXEC (N'GRANT {permission} TO [{downstream}];') AS LOGIN = N'{login}';"], token);
+            var model = new LoginModel();
+            model.LoadExisting((await session.LoadLoginAsync(login, token))!);
+            model.LoadSecurables(await session.LoadSecurablesAsync(login, token));
+            var edit = Assert.Single(model.SecurablePermissions, item =>
+                item.Securable.Kind == LoginSecurableKind.Server && item.Original.Name == permission);
+            Assert.Equal(LoginPermissionState.GrantWithOption, edit.Original.State);
+            Assert.Equal(login, (await ReadPermissionAsync(downstream, edit.Securable)).Grantor);
+
+            model.SetSecurablePermission(edit, LoginPermissionState.Deny);
+            Assert.Contains($"DENY {permission} TO [{login}] CASCADE AS ", model.BuildScript(), StringComparison.Ordinal);
+            await model.ApplyAsync(session, token);
+
+            Assert.Equal(LoginPermissionState.Deny, (await ReadPermissionAsync(login, edit.Securable)).State);
+            Assert.Equal(LoginPermissionState.None, (await ReadPermissionAsync(downstream, edit.Securable)).State);
+        }
+        finally
+        {
+            await session.ApplyAsync(
+                [$"IF SUSER_ID(N'{downstream}') IS NOT NULL DROP LOGIN [{downstream}];",
+                 $"IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];"], CancellationToken.None);
+        }
+    }
+
     private sealed class InterleavedLoginSession(ILoginSession session, Func<Task> afterCreateUser) : ILoginSession
     {
         public Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName, CancellationToken cancellationToken = default) =>

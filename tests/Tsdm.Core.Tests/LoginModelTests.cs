@@ -452,6 +452,28 @@ public class LoginModelTests
     }
 
     [Fact]
+    public async Task DLG007_D39_PartialCreateScriptsAndRetriesAgainstTheCreatedLogin()
+    {
+        var model = new LoginModel { LoginName = "  appuser", Password = "Password#1", ConfirmPassword = "Password#1" };
+        model.LoadSecurables([new(new(LoginSecurableKind.Server, "srv01"), [new("VIEW SERVER STATE")])]);
+        model.SetSecurablePermission(Assert.Single(model.SecurablePermissions), LoginPermissionState.Grant);
+        const string grant = "GRANT VIEW SERVER STATE TO [appuser];";
+        await using var session = new RetrySession("GRANT VIEW SERVER STATE");
+        var token = TestContext.Current.CancellationToken;
+
+        var error = await Assert.ThrowsAsync<LoginStatementException>(() => model.ApplyAsync(session, token));
+        Assert.Equal(grant, error.Statement);
+        Assert.Equal(grant, model.BuildScript().Trim());
+        Assert.Equal("appuser", model.LoginName);
+
+        await model.ApplyAsync(session, token);
+        Assert.Equal(2, session.Applied.Count);
+        Assert.StartsWith("CREATE LOGIN [appuser]", session.Applied[0], StringComparison.Ordinal);
+        Assert.Equal(grant, session.Applied[1]);
+        Assert.False(model.HasChanges);
+    }
+
+    [Fact]
     public async Task DLG007_D39_ScriptsQuotedTargetsAndRetainsOnlyUnappliedEdits()
     {
         var model = new LoginModel();

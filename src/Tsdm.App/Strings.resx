@@ -8846,6 +8846,12 @@
     <value>Guest account enabled for: {0}</value>
     <comment>Read-only checkbox label. {0} is a database name.</comment>
   </data>
+  <data name="LoginCascadeDenyTitle" xml:space="preserve">
+    <value>Confirm cascading permission denial</value>
+  </data>
+  <data name="LoginCascadeDenyWarning" xml:space="preserve">
+    <value>Denying a permission granted with grant option can remove permissions this login granted to other principals.</value>
+  </data>
   <data name="LoginDropMappedUsersTitle" xml:space="preserve">
     <value>Drop mapped users</value>
     <comment>Title of the confirmation shown when removing login mappings.</comment>

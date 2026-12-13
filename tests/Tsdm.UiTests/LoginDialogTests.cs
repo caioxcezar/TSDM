@@ -904,6 +904,12 @@ public class LoginDialogTests
                     bitmap.Render(dialog);
                     bitmap.Save(Path.Combine(directory, $"D-39-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
                 }
+
+                var grant = Find<CheckBox>(row, "LoginSecurableGrant");
+                grant.IsChecked = false;
+                Click(grant);
+                Assert.False(grant.IsChecked);
+                Assert.True(withGrant.IsChecked);
             }
             finally
             {
@@ -914,6 +920,81 @@ public class LoginDialogTests
         {
             app.RequestedThemeVariant = previousTheme;
         }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG007_D39_EffectiveReadErrorKeepsExplicitEditPending()
+    {
+        const string engineError = "Cannot execute in the selected login's context.";
+        using var harness = new MainWindowHarness();
+        harness.Session.GetEffectivePermissions = _ => throw new InvalidOperationException(engineError);
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+        var row = Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+            .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "VIEW SERVER STATE");
+        var grant = Find<CheckBox>(row, "LoginSecurableGrant");
+        grant.IsChecked = true;
+        Click(grant);
+
+        var tabs = Find<TabControl>(dialog, "LoginPermissionTabs");
+        tabs.SelectedIndex = 1;
+        await IdleAsync();
+        var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        Assert.Contains(error.GetVisualDescendants().OfType<TextBlock>(), text =>
+            text.Text?.Contains(engineError, StringComparison.Ordinal) == true);
+        Click(Find<Button>(error, "ErrorOk"));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+
+        tabs.SelectedIndex = 0;
+        await IdleAsync();
+        Assert.True(grant.IsVisible);
+        Assert.True(grant.IsChecked);
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Equal("GRANT VIEW SERVER STATE TO [appuser];", query.Editor.Text.Trim());
+        Assert.Empty(harness.Session.Executed);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG007_D39_DenyWithGrantOptionWarnsInScriptAndRequiresConfirmation()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+        var row = Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+            .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "VIEW ANY DATABASE");
+        var deny = Find<CheckBox>(row, "LoginSecurableDeny");
+        deny.IsChecked = true;
+        Click(deny);
+
+        const string statement = "DENY VIEW ANY DATABASE TO [appuser] CASCADE AS [sa];";
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Contains("-- Denying a permission granted with grant option", query.Editor.Text, StringComparison.Ordinal);
+        Assert.EndsWith(statement, query.Editor.Text.Trim(), StringComparison.Ordinal);
+        var ok = Find<Button>(dialog, "TaskOK");
+        Click(ok);
+        await IdleAsync();
+        var confirmation = Assert.Single(dialog.OwnedWindows);
+        Assert.Empty(harness.Session.Executed);
+        confirmation.Close();
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(harness.Session.Executed);
+
+        Click(ok);
+        await IdleAsync();
+        confirmation = Assert.Single(dialog.OwnedWindows);
+        Click(Find<Button>(confirmation, "LoginConfirmCascadeDeny"));
+        await IdleAsync();
+        Assert.Equal(statement, Assert.Single(harness.Session.Executed));
+        Assert.False(dialog.IsVisible);
     }
 
     private sealed class MainWindowHarness : IDisposable
