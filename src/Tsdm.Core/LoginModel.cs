@@ -499,7 +499,9 @@ public sealed class LoginModel : INotifyPropertyChanged
             return;
         if (deny)
         {
-            var edit = connect.FirstOrDefault(edit => edit.Original.State == LoginPermissionState.Deny) ?? connect[0];
+            var edit = connect.FirstOrDefault(edit => edit.Original.State == LoginPermissionState.Deny)
+                ?? connect.FirstOrDefault(edit => edit.Original.State == LoginPermissionState.GrantWithOption)
+                ?? connect[0];
             edit.Set(LoginPermissionState.Deny);
             return;
         }

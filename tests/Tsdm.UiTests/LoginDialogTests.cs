@@ -311,7 +311,7 @@ public class LoginDialogTests
         Assert.False(dialog.IsVisible);
         Assert.Equal(
         [
-            "DENY CONNECT SQL TO [enableduser];",
+            "DENY CONNECT SQL TO [enableduser] AS [sa];",
             "ALTER LOGIN [enableduser] DISABLE;"
         ], harness.Session.Executed);
 
@@ -982,6 +982,54 @@ public class LoginDialogTests
         var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
         Assert.Contains("-- Denying or revoking a permission held with grant option", query.Editor.Text, StringComparison.Ordinal);
         Assert.EndsWith(statement, query.Editor.Text.Trim(), StringComparison.Ordinal);
+        var ok = Find<Button>(dialog, "TaskOK");
+        Click(ok);
+        await IdleAsync();
+        var confirmation = Assert.Single(dialog.OwnedWindows);
+        Assert.Empty(harness.Session.Executed);
+        confirmation.Close();
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(harness.Session.Executed);
+
+        Click(ok);
+        await IdleAsync();
+        confirmation = Assert.Single(dialog.OwnedWindows);
+        Click(Find<Button>(confirmation, "LoginConfirmPermissionCascade"));
+        await IdleAsync();
+        Assert.Equal(statement, Assert.Single(harness.Session.Executed));
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG007_D39_StatusDenyWithGrantOptionWarnsInScriptAndRequiresConfirmationWithoutOpeningSecurables(bool scriptFirst)
+    {
+        const string statement = "DENY CONNECT SQL TO [appuser] CASCADE AS [sa];";
+        using var harness = new MainWindowHarness();
+        harness.Session.GetServerPermissions = () =>
+        [
+            new("CONNECT SQL", "sa", LoginPermissionState.GrantWithOption),
+            new("VIEW SERVER STATE")
+        ];
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 4;
+        await IdleAsync();
+
+        Find<RadioButton>(dialog, "LoginStatusDeny").IsChecked = true;
+        await IdleAsync();
+
+        if (scriptFirst)
+        {
+            Click(Find<SplitButton>(dialog, "TaskScript"));
+            await IdleAsync();
+            var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+            Assert.Contains("-- Denying or revoking a permission held with grant option", query.Editor.Text, StringComparison.Ordinal);
+            Assert.EndsWith(statement, query.Editor.Text.Trim(), StringComparison.Ordinal);
+            Assert.Empty(harness.Session.Executed);
+        }
+
         var ok = Find<Button>(dialog, "TaskOK");
         Click(ok);
         await IdleAsync();

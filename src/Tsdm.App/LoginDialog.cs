@@ -114,6 +114,11 @@ internal static class LoginDialog
             new(
                 Title: language["LoginPageSecurables"],
                 Content: securablesPage,
+                Load: async (session, token) =>
+                {
+                    await EnsureLoadedAsync(session, token);
+                    await securablesPage.EnsureLoadedAsync(session, token);
+                },
                 HelpUri: SecurablesHelpUri),
             new(
                 Title: language["LoginPageStatus"],

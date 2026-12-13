@@ -85,6 +85,12 @@ internal sealed class LoginSecurablesPage : Grid
 
     public Func<Func<ILoginSession, CancellationToken, Task>, Task>? RunPageAction { get; set; }
 
+    public async Task EnsureLoadedAsync(ILoginSession session, CancellationToken token)
+    {
+        if (_catalog is null)
+            await LoadAsync(session, token);
+    }
+
     public async Task RefreshAfterApplyAsync()
     {
         // Even an interrupted apply can change effective permissions on multiple securables.
