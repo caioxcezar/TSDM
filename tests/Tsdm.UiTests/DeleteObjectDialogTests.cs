@@ -284,6 +284,121 @@ public class DeleteObjectDialogTests
     }
 
     [AvaloniaFact]
+    public async Task OE004_13_ContextMenuShowsDependentsAndSecondRadioShowsDependencies()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await OpenDependenciesFromContextMenuAsync(harness);
+
+        Assert.Equal("Object Dependencies - dbo.Customers", dialog.Title);
+        var tree = Find<TreeView>(dialog, "ObjectDependenciesTree");
+        var dependentsRadio = Find<RadioButton>(dialog, "ObjectDependenciesDependentsRadio");
+        var dependenciesRadio = Find<RadioButton>(dialog, "ObjectDependenciesDependenciesRadio");
+        Assert.True(dependentsRadio.IsChecked);
+        Assert.False(dependenciesRadio.IsChecked);
+        Assert.True(Assert.IsType<TreeViewItem>(tree.ContainerFromIndex(0)).IsExpanded);
+        var dependent = Assert.Single(Assert.IsType<ObjectDependencyItem>(tree.SelectedItem).ChildItems);
+        Assert.Equal("vCustomers", dependent.Name);
+        tree.SelectedItem = dependent;
+        await IdleAsync();
+        Assert.Equal("[dbo].[vCustomers]", Find<TextBlock>(dialog, "ObjectDependenciesSelectedName").Text);
+        Assert.Equal("View", Find<TextBlock>(dialog, "ObjectDependenciesSelectedType").Text);
+        Assert.Equal("Schema-bound dependency", Find<TextBlock>(dialog, "ObjectDependenciesSelectedDependencyType").Text);
+
+        dependenciesRadio.IsChecked = true;
+        await IdleAsync();
+
+        Assert.False(dependentsRadio.IsChecked);
+        Assert.True(Assert.IsType<TreeViewItem>(tree.ContainerFromIndex(0)).IsExpanded);
+        var dependency = Assert.Single(Assert.IsType<ObjectDependencyItem>(tree.SelectedItem).ChildItems);
+        Assert.Equal("Regions", dependency.Name);
+        Assert.Equal(
+            [ObjectDependencyDirection.Dependents, ObjectDependencyDirection.Dependencies],
+            harness.DependencyCalls.Select(call => call.Direction));
+        Assert.All(harness.DependencyCalls, call =>
+        {
+            Assert.Equal("Sales", call.Target.DatabaseName);
+            Assert.Equal("dbo.Customers", call.Target.DisplayQualifiedName);
+        });
+        Assert.Empty(harness.DropCalls);
+    }
+
+    [AvaloniaFact]
+    public async Task OE004_13_SwitchingDirectionIgnoresFailureFromCancelledLoad()
+    {
+        using var harness = new MainWindowHarness();
+        var stale = new TaskCompletionSource<ObjectDependencyItem>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var current = new TaskCompletionSource<ObjectDependencyItem>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken staleToken = default;
+        var target = new DeleteObjectTarget("Customers", DeleteObjectKind.Table, "DeleteObjectTypeTable", "Table", SchemaName: "dbo");
+        var root = new ObjectDependencyItem("dbo", "Customers", "Table", string.Empty, ObjectExplorerNodeKind.Table);
+        var language = Assert.IsType<DesktopApp>(Application.Current).Language;
+        var dialog = new ObjectDependenciesDialog(language, target, (direction, token) =>
+        {
+            if (direction == ObjectDependencyDirection.Dependents)
+            {
+                staleToken = token;
+                return stale.Task;
+            }
+            return current.Task;
+        });
+        dialog.Show(harness.Window);
+        await IdleAsync();
+
+        Find<RadioButton>(dialog, "ObjectDependenciesDependenciesRadio").IsChecked = true;
+        Assert.True(staleToken.IsCancellationRequested);
+        stale.SetException(new InvalidOperationException("Stale read failed."));
+        await IdleAsync();
+        Assert.Empty(dialog.OwnedWindows);
+        Assert.True(Find<TextBlock>(dialog, "ObjectDependenciesStatus").IsVisible);
+
+        current.SetResult(root);
+        await IdleAsync();
+        Assert.Same(root, dialog.RootItem);
+        Assert.False(Find<TextBlock>(dialog, "ObjectDependenciesStatus").IsVisible);
+    }
+
+    private static async Task<ObjectDependenciesDialog> OpenDependenciesFromContextMenuAsync(MainWindowHarness harness)
+    {
+        await harness.ExpandToTablesAsync();
+        var customers = harness.FindTableNode("Customers");
+        var explorer = harness.Window.GetVisualDescendants().OfType<ObjectExplorerView>().Single();
+        harness.Window.Explorer.SelectedNode = customers;
+        explorer.ShowContextMenuForNode(customers, explorer.Tree);
+        await IdleAsync();
+        var menuItem = Assert.Single(explorer.NodeContextMenu.Items.OfType<MenuItem>(),
+            item => item.Name == "ObjectExplorerViewDependencies");
+        Assert.True(menuItem.IsEnabled);
+        menuItem.Command!.Execute(null);
+        explorer.NodeContextMenu.Hide();
+        await IdleAsync();
+        return Assert.IsType<ObjectDependenciesDialog>(Assert.Single(harness.Window.OwnedWindows));
+    }
+
+    [AvaloniaFact]
+    public async Task OE004_CaptureDependenciesScreenshotsWhenRequested()
+    {
+        var outputDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_O19_SCREENSHOTS");
+        if (string.IsNullOrWhiteSpace(outputDir))
+            return;
+
+        Directory.CreateDirectory(outputDir);
+        using var harness = new MainWindowHarness();
+        var dialog = await OpenDependenciesFromContextMenuAsync(harness);
+        var tree = Find<TreeView>(dialog, "ObjectDependenciesTree");
+        dialog.RequestedThemeVariant = ThemeVariant.Light;
+        tree.SelectedItem = Assert.Single(Assert.IsType<ObjectDependencyItem>(dialog.RootItem).ChildItems);
+        await IdleAsync();
+        RenderWindow(dialog, Path.Combine(outputDir, "O-19-dependents-light.png"));
+
+        dialog.RequestedThemeVariant = ThemeVariant.Dark;
+        Find<RadioButton>(dialog, "ObjectDependenciesDependenciesRadio").IsChecked = true;
+        await IdleAsync();
+        tree.SelectedItem = Assert.Single(Assert.IsType<ObjectDependencyItem>(dialog.RootItem).ChildItems);
+        await IdleAsync();
+        RenderWindow(dialog, Path.Combine(outputDir, "O-19-dependencies-dark.png"));
+    }
+
+    [AvaloniaFact]
     public async Task DLG011_CaptureScreenshotsWhenRequested()
     {
         var outputDir = Environment.GetEnvironmentVariable("TSDM_SCREENSHOT_DIR");
@@ -369,6 +484,7 @@ public class DeleteObjectDialogTests
         public HashSet<string> FailObjectNames { get; } = new(StringComparer.OrdinalIgnoreCase);
         public List<DeleteObjectTarget> DroppedTargets { get; } = [];
         public List<(DeleteObjectTarget Target, bool DeleteBackupHistory, bool CloseExistingConnections)> DropCalls { get; } = [];
+        public List<(DeleteObjectTarget Target, ObjectDependencyDirection Direction)> DependencyCalls { get; } = [];
 
         public async Task ExpandToDatabasesAsync()
         {
@@ -421,6 +537,7 @@ public class DeleteObjectDialogTests
                 ObjectDependencyDirection direction,
                 CancellationToken cancellationToken = default)
             {
+                harness.DependencyCalls.Add((target, direction));
                 var child = direction == ObjectDependencyDirection.Dependents
                     ? new ObjectDependencyItem("dbo", "vCustomers", "View", "Schema-bound dependency", ObjectExplorerNodeKind.View)
                     : new ObjectDependencyItem("dbo", "Regions", "Table", "Schema-bound dependency", ObjectExplorerNodeKind.Table);
