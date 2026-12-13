@@ -200,29 +200,37 @@ public class NewDatabaseIntegrationTests
             model.DatabaseName = dbName;
 
             var createBatches = model.BuildBatches();
-            string[] batches = [.. createBatches, "WAITFOR DELAY '00:00:30';"];
+            var marker = $"tsdm_cancel_marker_{Guid.NewGuid():N}";
+            string[] batches = [.. createBatches, $"/* {marker} */ WAITFOR DELAY '00:00:30';"];
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
             var createTask = session.CreateDatabaseAsync(batches, cts.Token);
 
-            // Wait until CREATE DATABASE has committed, then cancel the post-create batch.
+            // Wait until the post-create batch is executing on SQL Server so CREATE DATABASE has
+            // returned and SqlNewDatabaseSession has transitioned into the post-create phase.
             var deadline = DateTime.UtcNow.AddSeconds(15);
-            var created = false;
-            while (!created && DateTime.UtcNow < deadline)
+            var postCreateRunning = false;
+            while (!postCreateRunning && !createTask.IsCompleted && DateTime.UtcNow < deadline)
             {
                 await cleanup.ExecuteAsync(
-                    $"SELECT DB_ID(N'{dbName}');",
+                    $"""
+                    SELECT 1
+                    FROM sys.dm_exec_requests r
+                    CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t
+                    WHERE r.session_id <> @@SPID
+                      AND t.text LIKE N'%{marker}%';
+                    """,
                     evt =>
                     {
                         if (evt is BatchEvent.Row row && row.Cells.Count > 0 && row.Cells[0] is not null)
-                            created = true;
+                            postCreateRunning = true;
                     },
                     token);
-                if (!created)
-                    await Task.Delay(100, token);
+                if (!postCreateRunning && !createTask.IsCompleted)
+                    await Task.Delay(50, token);
             }
 
-            Assert.True(created, "Expected CREATE DATABASE to commit before cancelling the post-create batch.");
+            Assert.True(postCreateRunning, "Expected the post-create batch to start before cancelling.");
             cts.Cancel();
 
             await Assert.ThrowsAsync<NewDatabasePartialCreateException>(() => createTask);
