@@ -10,6 +10,9 @@ using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Dock.Avalonia.Controls;
+using Dock.Model.Avalonia.Controls;
+using Dock.Model.Controls;
 using Tsdm.App;
 using Tsdm.Core;
 using Xunit;
@@ -245,7 +248,7 @@ public class FormatSqlTests
             Flush(window);
 
             window.Commands["SaveDocument"].Execute(null);
-            await WaitUntilAsync(window, () => File.ReadAllText(path) != "select 1");
+            await WaitForSaveAsync(window, editor);
 
             Assert.Equal(Formatted, editor.Text);
             Assert.Equal(Formatted, File.ReadAllText(path));
@@ -270,7 +273,7 @@ public class FormatSqlTests
             Flush(window);
 
             window.Commands["SaveDocument"].Execute(null);
-            await WaitUntilAsync(window, () => File.ReadAllText(path) != "select 1");
+            await WaitForSaveAsync(window, editor);
 
             Assert.Equal(Unformatted, File.ReadAllText(path));
         }
@@ -293,7 +296,7 @@ public class FormatSqlTests
             Flush(window);
 
             window.Commands["SaveDocument"].Execute(null);
-            await WaitUntilAsync(window, () => File.ReadAllText(path) != "select 1");
+            await WaitForSaveAsync(window, editor);
 
             Assert.Equal(broken, File.ReadAllText(path));
             Assert.Equal(broken, editor.Text);
@@ -335,7 +338,7 @@ public class FormatSqlTests
             var yesButton = confirmDialog.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "Yes");
             yesButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             const string expectedFormatted = "SELECT a,\n       N'日本'\nFROM t";
-            await WaitUntilAsync(window, () => File.ReadAllBytes(path) is [0xEF, 0xBB, 0xBF, ..]);
+            await WaitForSaveAsync(window, editor);
 
             Assert.Equal(expectedFormatted, editor.Text);
             var bytes = await File.ReadAllBytesAsync(path);
@@ -389,6 +392,22 @@ public class FormatSqlTests
         editor.TextArea.Focus();
         Flush(window);
         return editor;
+    }
+
+    private static Document FindDocument(MainWindow window, SqlEditor editor)
+    {
+        var host = window.GetVisualDescendants().OfType<DockControl>().First();
+        var factory = (ShellDockFactory)host.Factory!;
+        var layout = (IRootDock)host.Layout!;
+        return factory.GetOpenDocuments(layout)
+            .Single(doc => doc.Content is QueryDocumentView view && ReferenceEquals(view.Editor, editor));
+    }
+
+    private static async Task WaitForSaveAsync(MainWindow window, SqlEditor editor)
+    {
+        var doc = FindDocument(window, editor);
+        var state = Assert.IsType<QueryDocument>(doc.GetValue(QueryDocument.StateProperty));
+        await WaitUntilAsync(window, () => !doc.IsModified && !state.IsSaving);
     }
 
     private static async Task WaitUntilAsync(MainWindow window, Func<bool> condition)
