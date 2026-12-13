@@ -31,6 +31,7 @@ internal static class LoginDialog
         var generalPage = new LoginGeneralPage(language, model);
         var rolesPage = new LoginServerRolesPage(language, model);
         var mappingPage = new LoginUserMappingPage(language, model);
+        var securablesPage = new LoginSecurablesPage(language, model);
         var statusPage = new LoginStatusPage(language, model);
         var catalogLoaded = false;
 
@@ -111,7 +112,7 @@ internal static class LoginDialog
                 HelpUri: CreateLoginHelpUri),
             new(
                 Title: language["LoginPageSecurables"],
-                Content: Placeholder(language, "LoginSecurablesPlaceholder"),
+                Content: securablesPage,
                 HelpUri: SecurablesHelpUri),
             new(
                 Title: language["LoginPageStatus"],
@@ -128,6 +129,7 @@ internal static class LoginDialog
             workflow: workflow,
             helpUri: CreateLoginHelpUri);
         mappingPage.RunPageAction = window.RunPageActionAsync;
+        securablesPage.RunPageAction = window.RunPageActionAsync;
         window.ConfirmApplyAsync = () => ConfirmRemovedMappingsAsync(window, language, model.RemovedMappings);
         model.PropertyChanged += (_, _) => window.RefreshActionState();
         return window;
@@ -188,13 +190,6 @@ internal static class LoginDialog
         dialog.Bind(Window.TitleProperty, LocExtension.Bind(language, title));
         cancel.Click += (_, _) => dialog.Close();
         return dialog;
-    }
-
-    internal static TextBlock Placeholder(Localizer language, string resourceKey)
-    {
-        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4) };
-        text.Bind(TextBlock.TextProperty, LocExtension.Bind(language, resourceKey));
-        return text;
     }
 
     internal static TextBlock Label(Localizer language, string resourceKey)

@@ -963,6 +963,12 @@ public class ObjectExplorerContextMenuTests
 
     private sealed class StubLoginSession : ILoginSession
     {
+        public Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<LoginSecurablePermissions>>([]);
+
+        public Task<IReadOnlyList<string>> LoadEffectivePermissionsAsync(string loginName, LoginSecurable securable, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+
         public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new LoginDialogCatalog(["master"], ["English"], ["public"]));
 

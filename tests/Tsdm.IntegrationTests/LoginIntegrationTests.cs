@@ -266,8 +266,74 @@ public class LoginIntegrationTests
         }
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG007_D39_ExplicitAndEffectivePermissionsReflectAppliedChangesAndScripts(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        var taskSession = await explorer.OpenLoginSessionAsync(null, token);
+        await using var session = taskSession.Connection;
+        var login = $"tsdm_grantee_{Guid.NewGuid():N}";
+        var role = $"tsdm_role_{Guid.NewGuid():N}";
+
+        try
+        {
+            await session.ApplyAsync(
+                [$"CREATE LOGIN [{login}] WITH PASSWORD = N'Tsdm!Login#2026x';", $"CREATE SERVER ROLE [{role}];"], token);
+            var model = new LoginModel();
+            model.LoadExisting((await session.LoadLoginAsync(login, token))!);
+            model.LoadSecurables(await session.LoadSecurablesAsync(login, token));
+
+            var viewState = Assert.Single(model.SecurablePermissions, edit =>
+                edit.Securable.Kind == LoginSecurableKind.Server && edit.Original.Name == "VIEW SERVER STATE");
+            var viewRole = Assert.Single(model.SecurablePermissions, edit =>
+                edit.Securable == new LoginSecurable(LoginSecurableKind.ServerRole, role) && edit.Original.Name == "VIEW DEFINITION");
+            Assert.Equal(LoginPermissionState.None, viewState.State);
+            Assert.DoesNotContain("VIEW SERVER STATE", await session.LoadEffectivePermissionsAsync(login, viewState.Securable, token));
+
+            model.SetSecurablePermission(viewState, LoginPermissionState.Grant);
+            model.SetSecurablePermission(viewRole, LoginPermissionState.Grant);
+            await session.ApplyAsync([model.BuildScript()], token);
+            Assert.Contains("VIEW SERVER STATE", await session.LoadEffectivePermissionsAsync(login, viewState.Securable, token));
+
+            model.LoadSecurables(await session.LoadSecurablesAsync(login, token));
+            viewState = Assert.Single(model.SecurablePermissions, edit =>
+                edit.Securable.Kind == LoginSecurableKind.Server && edit.Original.Name == "VIEW SERVER STATE");
+            viewRole = Assert.Single(model.SecurablePermissions, edit =>
+                edit.Securable == new LoginSecurable(LoginSecurableKind.ServerRole, role) && edit.Original.Name == "VIEW DEFINITION");
+            Assert.Equal(LoginPermissionState.Grant, viewState.State);
+            Assert.Equal(LoginPermissionState.Grant, viewRole.State);
+            Assert.NotNull(viewRole.Original.Grantor);
+
+            model.SetSecurablePermission(viewState, LoginPermissionState.Deny);
+            model.SetSecurablePermission(viewRole, LoginPermissionState.None);
+            await model.ApplyAsync(session, token);
+            var catalog = await session.LoadSecurablesAsync(login, token);
+            Assert.Contains(catalog.Single(entry => entry.Object == viewState.Securable).Permissions,
+                permission => permission.Name == "VIEW SERVER STATE" && permission.State == LoginPermissionState.Deny);
+            Assert.Contains(catalog.Single(entry => entry.Object == viewRole.Securable).Permissions,
+                permission => permission.Name == "VIEW DEFINITION" && permission.State == LoginPermissionState.None);
+            Assert.DoesNotContain("VIEW SERVER STATE", await session.LoadEffectivePermissionsAsync(login, viewState.Securable, token));
+        }
+        finally
+        {
+            await session.ApplyAsync(
+                [$"IF SUSER_ID(N'{login}') IS NOT NULL DROP LOGIN [{login}];",
+                 $"IF SUSER_ID(N'{role}') IS NOT NULL DROP SERVER ROLE [{role}];"], CancellationToken.None);
+        }
+    }
+
     private sealed class InterleavedLoginSession(ILoginSession session, Func<Task> afterCreateUser) : ILoginSession
     {
+        public Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName, CancellationToken cancellationToken = default) =>
+            session.LoadSecurablesAsync(loginName, cancellationToken);
+
+        public Task<IReadOnlyList<string>> LoadEffectivePermissionsAsync(string loginName, LoginSecurable securable, CancellationToken cancellationToken = default) =>
+            session.LoadEffectivePermissionsAsync(loginName, securable, cancellationToken);
+
         public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
             session.LoadCatalogAsync(cancellationToken);
 

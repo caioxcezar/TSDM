@@ -638,6 +638,154 @@ public class LoginDialogTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task DLG007_D39_PicksSpecificEndpointAndScriptsOnlyItsPendingPermission()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+
+        Click(Find<Button>(dialog, "LoginSecurablesSearch"));
+        await IdleAsync();
+        var addObjects = Assert.Single(dialog.OwnedWindows);
+        Assert.Equal("Add Objects", addObjects.Title);
+        Click(Find<Button>(addObjects, "LoginSecurablePickerOk"));
+        await IdleAsync();
+
+        var select = Assert.Single(dialog.OwnedWindows);
+        Assert.Equal("Select Objects", select.Title);
+        Find<TextBox>(select, "LoginSecurableObjectNames").Text = "TSQL Default TCP";
+        Click(Find<Button>(select, "LoginSecurableCheckNames"));
+        Click(Find<Button>(select, "LoginSecurablePickerOk"));
+        await IdleAsync();
+
+        var selected = Assert.IsType<ListBoxItem>(Find<ListBox>(dialog, "LoginSecurableObjects").SelectedItem);
+        Assert.Equal(new LoginSecurable(LoginSecurableKind.Endpoint, "TSQL Default TCP"), selected.Tag);
+        var row = Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+            .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "CONNECT");
+        var withGrant = Find<CheckBox>(row, "LoginSecurableWithGrant");
+        Assert.False(withGrant.IsEnabled);
+        var grant = Find<CheckBox>(row, "LoginSecurableGrant");
+        grant.IsChecked = true;
+        Click(grant);
+        Assert.False(Find<CheckBox>(row, "LoginSecurableDeny").IsChecked);
+
+        Find<TabControl>(dialog, "LoginPermissionTabs").SelectedIndex = 1;
+        await IdleAsync();
+        Assert.Equal("VIEW DEFINITION", Assert.Single(Find<ListBox>(dialog, "LoginEffectivePermissions").Items));
+        Assert.Empty(harness.Session.Executed);
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Empty(harness.Session.Executed);
+        var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Equal("GRANT CONNECT ON ENDPOINT::[TSQL Default TCP] TO [appuser];", query.Editor.Text.Trim());
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Equal("GRANT CONNECT ON ENDPOINT::[TSQL Default TCP] TO [appuser];", Assert.Single(harness.Session.Executed));
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG007_D39_BrowseAndTypesAddVisibleObjectsWithoutDuplicates()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+        var securables = Find<ListBox>(dialog, "LoginSecurableObjects");
+        Assert.Single(securables.Items);
+
+        Click(Find<Button>(dialog, "LoginSecurablesSearch"));
+        await IdleAsync();
+        var add = Assert.Single(dialog.OwnedWindows);
+        Find<RadioButton>(add, "LoginSecurableTypes").IsChecked = true;
+        Click(Find<Button>(add, "LoginSecurablePickerOk"));
+        await IdleAsync();
+
+        var types = Assert.Single(dialog.OwnedWindows);
+        Assert.Equal("Select Object Types", types.Title);
+        types.GetVisualDescendants().OfType<CheckBox>()
+            .Single(choice => (LoginSecurableKind)choice.Tag! == LoginSecurableKind.Endpoint).IsChecked = true;
+        Click(Find<Button>(types, "LoginSecurablePickerOk"));
+        await IdleAsync();
+        Assert.Equal(2, securables.ItemCount);
+
+        Click(Find<Button>(dialog, "LoginSecurablesSearch"));
+        await IdleAsync();
+        add = Assert.Single(dialog.OwnedWindows);
+        Click(Find<Button>(add, "LoginSecurablePickerOk"));
+        await IdleAsync();
+        var select = Assert.Single(dialog.OwnedWindows);
+        Click(Find<Button>(select, "LoginSecurableBrowse"));
+        await IdleAsync();
+
+        var browse = Assert.Single(select.OwnedWindows);
+        var role = Find<ListBox>(browse, "LoginSecurableBrowseList").Items.Cast<ListBoxItem>()
+            .Single(item => ((LoginSecurable)item.Tag!).Kind == LoginSecurableKind.ServerRole);
+        Assert.Single(role.GetVisualDescendants().OfType<CheckBox>()).IsChecked = true;
+        Click(Find<Button>(browse, "LoginSecurablePickerOk"));
+        await IdleAsync();
+        Click(Find<Button>(select, "LoginSecurablePickerOk"));
+        await IdleAsync();
+        Assert.Equal(3, securables.ItemCount);
+
+        Click(Find<Button>(dialog, "LoginSecurablesSearch"));
+        await IdleAsync();
+        add = Assert.Single(dialog.OwnedWindows);
+        Find<RadioButton>(add, "LoginSecurableServer").IsChecked = true;
+        Click(Find<Button>(add, "LoginSecurablePickerOk"));
+        await IdleAsync();
+        Assert.Equal(3, securables.ItemCount);
+        dialog.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG007_D39_SecurablesShowsGrantorAndExistingGrantOption(bool dark)
+    {
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        try
+        {
+            using var harness = new MainWindowHarness();
+            var dialog = await harness.OpenPropertiesAsync("appuser");
+            try
+            {
+                Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+                await IdleAsync();
+                var row = Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>()
+                    .Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == "VIEW ANY DATABASE");
+                Assert.Contains(row.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "sa");
+                Assert.True(Find<CheckBox>(row, "LoginSecurableGrant").IsChecked);
+                var withGrant = Find<CheckBox>(row, "LoginSecurableWithGrant");
+                Assert.True(withGrant.IsChecked);
+                Assert.False(withGrant.IsEnabled);
+
+                var directory = Environment.GetEnvironmentVariable("TSDM_D39_CAPTURE_DIR");
+                if (!string.IsNullOrWhiteSpace(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                    dialog.UpdateLayout();
+                    using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                    bitmap.Render(dialog);
+                    bitmap.Save(Path.Combine(directory, $"D-39-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+                }
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        }
+        finally
+        {
+            app.RequestedThemeVariant = previousTheme;
+        }
+    }
+
     private sealed class MainWindowHarness : IDisposable
     {
         private readonly List<ServerLoginCatalogEntry> _logins =
@@ -737,6 +885,23 @@ public class LoginDialogTests
         public List<string> Executed { get; } = [];
         public Func<string, CancellationToken, Task<LoginDatabaseMetadata>?>? LoadMetadata { get; set; }
         public Func<string, Exception?>? ApplyFailure { get; set; }
+
+        public Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<LoginSecurablePermissions>>(
+            [
+                new(new(LoginSecurableKind.Server, "srv01"),
+                [
+                    new("CONNECT SQL", "sa", LoginPermissionState.Grant),
+                    new("VIEW ANY DATABASE", "sa", LoginPermissionState.GrantWithOption),
+                    new("VIEW SERVER STATE"),
+                    new("VIEW ANY DEFINITION")
+                ]),
+                new(new(LoginSecurableKind.Endpoint, "TSQL Default TCP"), [new("CONNECT"), new("VIEW DEFINITION")]),
+                new(new(LoginSecurableKind.ServerRole, "reporting"), [new("VIEW DEFINITION")])
+            ]);
+
+        public Task<IReadOnlyList<string>> LoadEffectivePermissionsAsync(string loginName, LoginSecurable securable, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>(["VIEW DEFINITION"]);
 
         public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Catalog);

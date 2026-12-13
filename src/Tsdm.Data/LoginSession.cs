@@ -49,6 +49,39 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
         SELECT name FROM sys.databases WHERE state = 0 AND user_access <> 1 AND HAS_DBACCESS(name) = 1 ORDER BY name;
         """;
 
+    private const string SecurablesSql = """
+        DECLARE @objects TABLE (kind tinyint, name sysname, class tinyint, major_id int, class_name sysname);
+        INSERT @objects
+        SELECT 0, CONVERT(sysname, SERVERPROPERTY('ServerName')), 100, 0, 'SERVER'
+        UNION ALL SELECT 1, name, 105, endpoint_id, 'ENDPOINT' FROM sys.endpoints
+        UNION ALL SELECT 2, name, 101, principal_id, 'LOGIN'
+            FROM sys.server_principals WHERE type IN ('S','U','G','E','X','C','K')
+        UNION ALL SELECT 4, name, 101, principal_id, 'SERVER ROLE'
+            FROM sys.server_principals WHERE type = 'R';
+
+        -- Availability group permissions are attached to the local replica's metadata ID.
+        IF CONVERT(int, SERVERPROPERTY('IsHadrEnabled')) = 1
+            AND (HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE') = 1
+                OR HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER PERFORMANCE STATE') = 1)
+        BEGIN
+            INSERT @objects
+            SELECT 3, ag.name, 108, replica.replica_metadata_id, 'AVAILABILITY GROUP'
+            FROM sys.availability_groups AS ag
+            JOIN sys.availability_replicas AS replica ON replica.group_id = ag.group_id
+            JOIN sys.dm_hadr_availability_replica_states AS state
+                ON state.replica_id = replica.replica_id AND state.is_local = 1;
+        END;
+
+        SELECT o.kind, o.name, builtin.permission_name, grantor.name, p.state
+        FROM @objects AS o
+        JOIN sys.fn_builtin_permissions(DEFAULT) AS builtin ON builtin.class_desc = o.class_name
+        LEFT JOIN sys.server_permissions AS p ON p.class = o.class AND p.major_id = o.major_id
+            AND p.type = builtin.type AND p.grantee_principal_id = SUSER_ID(@name)
+            AND @name IS NOT NULL
+        LEFT JOIN sys.server_principals AS grantor ON grantor.principal_id = p.grantor_principal_id
+        ORDER BY o.kind, o.name, builtin.permission_name, grantor.name;
+        """;
+
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
 
     /// <summary>DLG-007 §7.1: ALTER ANY LOGIN, ALTER on the login, or securityadmin membership.</summary>
@@ -177,6 +210,58 @@ public sealed class SqlLoginSession(SqlConnection connection) : ILoginSession
         {
             Sid = sid
         };
+    }
+
+    public async Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName,
+        CancellationToken cancellationToken = default)
+    {
+        await using var command = _connection.CreateCommand();
+        command.CommandText = SecurablesSql;
+        command.Parameters.Add(new SqlParameter("@name", SqlDbType.NVarChar, 128)
+        {
+            Value = (object?)loginName ?? DBNull.Value
+        });
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var objects = new Dictionary<LoginSecurable, List<LoginPermission>>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var securable = new LoginSecurable((LoginSecurableKind)reader.GetByte(0), reader.GetString(1));
+            if (!objects.TryGetValue(securable, out var permissions))
+                objects.Add(securable, permissions = []);
+            var state = reader.IsDBNull(4) ? LoginPermissionState.None : reader.GetString(4) switch
+            {
+                "G" => LoginPermissionState.Grant,
+                "W" => LoginPermissionState.GrantWithOption,
+                "D" => LoginPermissionState.Deny,
+                _ => LoginPermissionState.None
+            };
+            permissions.Add(new LoginPermission(reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3), state));
+        }
+        return objects.Select(entry => new LoginSecurablePermissions(entry.Key, entry.Value)).ToArray();
+    }
+
+    public async Task<IReadOnlyList<string>> LoadEffectivePermissionsAsync(string loginName, LoginSecurable securable,
+        CancellationToken cancellationToken = default)
+    {
+        var quoteName = securable.Kind == LoginSecurableKind.Server ? "NULL"
+            : DeleteObjectSql.QuoteUnicodeLiteral(DeleteObjectSql.QuoteIdentifier(securable.Name));
+        var sqlClass = DeleteObjectSql.QuoteUnicodeLiteral(securable.SqlClass);
+        var sql = securable.Kind switch
+        {
+            LoginSecurableKind.AvailabilityGroup or LoginSecurableKind.ServerRole =>
+                $"""
+                SELECT permission_name FROM sys.fn_builtin_permissions({sqlClass})
+                WHERE HAS_PERMS_BY_NAME({quoteName}, {sqlClass}, permission_name) = 1
+                ORDER BY permission_name;
+                """,
+            _ => $"SELECT permission_name FROM sys.fn_my_permissions({quoteName}, {sqlClass}) ORDER BY permission_name;"
+        };
+
+        await using var command = _connection.CreateCommand();
+        // The execution context is scoped to this read, including when the command is cancelled.
+        command.CommandText = $"EXEC ({DeleteObjectSql.QuoteUnicodeLiteral(sql)}) AS LOGIN = {DeleteObjectSql.QuoteUnicodeLiteral(loginName)};";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await ReadStringsAsync(reader, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task ApplyAsync(IReadOnlyList<string> statements, CancellationToken cancellationToken = default)

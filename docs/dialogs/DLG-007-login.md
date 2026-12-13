@@ -153,6 +153,14 @@ Script menu (DLG-002).
     changing its default schema or role memberships, or removing the mapping. If the mapping
     changed, the statement fails and the error asks the user to reopen Login Properties to refresh
     the mapping.
+11. Securables initially lists the server and visible objects with an explicit permission for the
+    login. Search offers objects visible to the dialog connection. Availability Group entries require
+    visibility into local availability replica metadata.
+12. Effective shows the permissions SQL Server reports for the existing login and selected object.
+    It excludes pending changes. When SQL Server disallows execution in the login's context, the
+    dialog displays the engine error and keeps the other pages available.
+13. The Explicit grid and Status share the pending server-level `CONNECT SQL` setting. Clearing an
+    explicit grant or denial queues a `REVOKE`. Script and OK use the same permission changes.
 
 ## 8. Keyboard shortcuts
 DLG-002.
@@ -161,8 +169,9 @@ DLG-002.
 Read: `sys.server_principals`, `sys.sql_logins` (`is_policy_checked`, `is_expiration_checked`,
 `LOGINPROPERTY(name,'IsLocked')`, `'IsMustChange'`), `sys.server_role_members`,
 `sys.server_permissions`, `sys.databases`; per database `sys.database_principals` (join on
-`sid`), `sys.database_role_members`, `sys.schemas`; `sys.fn_my_permissions` /
-`EXECUTE AS LOGIN` + `fn_my_permissions` for the Effective tab.
+`sid`), `sys.database_role_members`, `sys.schemas`. The Effective tab uses scoped
+`EXEC … AS LOGIN` with `sys.fn_my_permissions` or `HAS_PERMS_BY_NAME`. The Explicit tab uses
+`sys.fn_builtin_permissions` for the permission choices on each class.
 
 Write:
 ```sql

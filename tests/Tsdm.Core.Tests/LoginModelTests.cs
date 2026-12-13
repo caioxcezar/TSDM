@@ -451,10 +451,76 @@ public class LoginModelTests
         Assert.Single(session.Applied, sql => sql.Contains("CREATE USER", StringComparison.Ordinal));
     }
 
-    private sealed class RetrySession : ILoginSession
+    [Fact]
+    public async Task DLG007_D39_ScriptsQuotedTargetsAndRetainsOnlyUnappliedEdits()
+    {
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin() with { Name = "app]user", Sid = new byte[] { 0xCA, 0xFE } });
+        model.LoadSecurables(
+        [
+            new(new(LoginSecurableKind.Endpoint, "pipe]endpoint"), [new("CONNECT", "grant]or", LoginPermissionState.GrantWithOption)]),
+            new(new(LoginSecurableKind.Login, "target]login"), [new("VIEW DEFINITION")]),
+            new(new(LoginSecurableKind.ServerRole, "report]role"), [new("ALTER")])
+        ]);
+        var permissions = model.SecurablePermissions;
+        Assert.False(model.HasChanges);
+        model.SetSecurablePermission(permissions[0], LoginPermissionState.None);
+        model.SetSecurablePermission(permissions[0], LoginPermissionState.Grant);
+        Assert.Equal(LoginPermissionState.GrantWithOption, permissions[0].State);
+        Assert.False(model.HasChanges);
+
+        model.SetSecurablePermission(permissions[0], LoginPermissionState.None);
+        model.SetSecurablePermission(permissions[1], LoginPermissionState.Deny);
+        model.SetSecurablePermission(permissions[2], LoginPermissionState.Grant);
+        var script = model.BuildScript();
+        Assert.Contains("sid = 0xCAFE", script, StringComparison.Ordinal);
+        Assert.Contains("REVOKE CONNECT ON ENDPOINT::[pipe]]endpoint] FROM [app]]user] AS [grant]]or];", script, StringComparison.Ordinal);
+        Assert.Contains("DENY VIEW DEFINITION ON LOGIN::[target]]login] TO [app]]user];", script, StringComparison.Ordinal);
+        Assert.Contains("GRANT ALTER ON SERVER ROLE::[report]]role] TO [app]]user];", script, StringComparison.Ordinal);
+
+        await using var session = new RetrySession("DENY VIEW DEFINITION");
+        var token = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<LoginStatementException>(() => model.ApplyAsync(session, token));
+        Assert.Equal(LoginPermissionState.None, permissions[0].Original.State);
+        Assert.DoesNotContain("REVOKE", model.BuildScript(), StringComparison.Ordinal);
+        await model.ApplyAsync(session, token);
+        Assert.False(model.HasChanges);
+        Assert.Equal(3, session.Applied.Count);
+    }
+
+    [Fact]
+    public void DLG007_D39_ConnectSqlIsSharedWithStatusAndSecurablesPrecedeDisable()
+    {
+        var model = new LoginModel();
+        model.LoadExisting(SqlLogin());
+        model.IsConnectDenied = true;
+        model.LoadSecurables(
+        [
+            new(new(LoginSecurableKind.Server, "srv01"), [new("CONNECT SQL", "sa", LoginPermissionState.Grant)])
+        ]);
+        var connect = Assert.Single(model.SecurablePermissions);
+        Assert.Equal(LoginPermissionState.Deny, connect.State);
+        model.IsDisabled = true;
+        Assert.Equal(["DENY CONNECT SQL TO [appuser] AS [sa];", "ALTER LOGIN [appuser] DISABLE;"], model.BuildStatements());
+
+        model.SetSecurablePermission(connect, LoginPermissionState.None);
+        Assert.False(model.IsConnectDenied);
+        Assert.Equal(["REVOKE CONNECT SQL FROM [appuser] AS [sa];", "ALTER LOGIN [appuser] DISABLE;"], model.BuildStatements());
+        model.IsConnectDenied = true;
+        model.IsConnectDenied = false;
+        Assert.Equal(["ALTER LOGIN [appuser] DISABLE;"], model.BuildStatements());
+    }
+
+    private sealed class RetrySession(string failingSql = "ALTER ROLE") : ILoginSession
     {
         private bool _fail = true;
         public List<string> Applied { get; } = [];
+
+        public Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<LoginSecurablePermissions>>([]);
+
+        public Task<IReadOnlyList<string>> LoadEffectivePermissionsAsync(string loginName, LoginSecurable securable, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
 
         public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
@@ -468,7 +534,7 @@ public class LoginModelTests
         public Task ApplyAsync(IReadOnlyList<string> statements, CancellationToken cancellationToken = default)
         {
             var statement = Assert.Single(statements);
-            if (_fail && statement.Contains("ALTER ROLE", StringComparison.Ordinal))
+            if (_fail && statement.Contains(failingSql, StringComparison.Ordinal))
             {
                 _fail = false;
                 throw new InvalidOperationException("Role change failed.");
