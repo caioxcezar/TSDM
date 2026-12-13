@@ -34,6 +34,7 @@ internal sealed class ResultGridSurface : Control
     private const double TextInset = 5;
     // Rows moved by one wheel notch, and pixels moved by one horizontal notch.
     private const int WheelRows = 3;
+    private readonly bool _editRows;
     private const double WheelPixels = 48;
     // Formatted texts kept between frames; most visible values survive a small scroll.
     private const int TextCacheSize = 4096;
@@ -116,7 +117,8 @@ internal sealed class ResultGridSurface : Control
 
     /// <param name="isLink">Whether a non-NULL value of a column is drawn as a hyperlink.</param>
     public ResultGridSurface(ResultGridLayout layout, ResultGridSelection selection, IReadOnlyList<string> headers,
-        Func<int, IReadOnlyList<string?>> readRow, Func<int, string?, bool> isLink, Func<int, string?> headerTip)
+        Func<int, IReadOnlyList<string?>> readRow, Func<int, string?, bool> isLink, Func<int, string?> headerTip,
+        bool editRows = false)
     {
         Layout = layout;
         Selection = selection;
@@ -124,6 +126,7 @@ internal sealed class ResultGridSurface : Control
         _readRow = readRow;
         _isLink = isLink;
         _headerTip = headerTip;
+        _editRows = editRows;
         // This surface draws many headers on one control, so hover state is tracked per column.
         ToolTip.SetServiceEnabled(this, false);
         _headerHoverTimer = new DispatcherTimer();
@@ -156,6 +159,7 @@ internal sealed class ResultGridSurface : Control
     public ResultGridLayout Layout { get; }
 
     public ResultGridSelection Selection { get; }
+    internal int? PlaceholderRow { get; private set; }
 
     public FontFamily FontFamily
     {
@@ -265,8 +269,10 @@ internal sealed class ResultGridSurface : Control
         set => SetValue(LinkFontWeightProperty, value);
     }
 
-    /// <summary>Rows the grid shows.</summary>
+    /// <summary>Data rows currently shown by the grid.</summary>
     public int RowCount { get; private set; }
+
+    private int DisplayRowCount => RowCount + (PlaceholderRow.HasValue ? 1 : 0);
 
     /// <summary>Header text of each column, as drawn.</summary>
     public IReadOnlyList<string> Headers => _headers;
@@ -305,7 +311,7 @@ internal sealed class ResultGridSurface : Control
     private readonly List<DrawnText> _frameTexts = [];
     private readonly List<DrawnLine> _frameLines = [];
 
-    public int MaxFirstRow => Layout.MaxFirstRow(RowCount, Bounds.Height);
+    public int MaxFirstRow => Layout.MaxFirstRow(DisplayRowCount, Bounds.Height);
 
     public double MaxHorizontalOffset => Layout.MaxHorizontalOffset(Bounds.Width);
 
@@ -326,9 +332,10 @@ internal sealed class ResultGridSurface : Control
     }
 
     /// <summary>Shows <paramref name="rowCount"/> rows; the first one becomes current.</summary>
-    public void SetRowCount(int rowCount)
+    public void SetRowCount(int rowCount, bool showPlaceholder)
     {
         RowCount = rowCount;
+        PlaceholderRow = showPlaceholder ? rowCount : null;
         Selection.SetDimensions(rowCount, Layout.ColumnCount);
         SetOffsets(_firstRow, _horizontalOffset);
         InvalidateVisual();
@@ -440,7 +447,7 @@ internal sealed class ResultGridSurface : Control
     {
         _headerTypeface = new Typeface(FontFamily);
         _plainTypeface = new Typeface(FontFamily, weight: PlainTextFontWeight);
-        _nullTypeface = new Typeface(FontFamily, weight: NullFontWeight);
+        _nullTypeface = new Typeface(FontFamily, _editRows ? FontStyle.Italic : FontStyle.Normal, NullFontWeight);
         _linkTypeface = new Typeface(FontFamily, weight: LinkFontWeight);
     }
 
@@ -765,7 +772,7 @@ internal sealed class ResultGridSurface : Control
         var size = Bounds.Size;
         double rowHeight = Layout.RowHeight;
         double header = Layout.RowHeaderWidth;
-        var (firstRow, rowCount) = Layout.VisibleRowRange(_firstRow, RowCount, size.Height);
+        var (firstRow, rowCount) = Layout.VisibleRowRange(_firstRow, DisplayRowCount, size.Height);
         var (firstColumn, columnCount) = Layout.VisibleColumnRange(_horizontalOffset, size.Width);
         double dataRight = Math.Min(size.Width, header + Layout.ColumnsWidth - _horizontalOffset);
         double dataBottom = Math.Min(size.Height, rowHeight * (rowCount + 1));
@@ -792,15 +799,16 @@ internal sealed class ResultGridSurface : Control
             for (int i = 0; i < rowCount; i++)
             {
                 int row = firstRow + i;
-                var values = _readRow(row);
-                RowsReadLastFrame++;
+                var values = row == PlaceholderRow ? null : _readRow(row);
+                if (values != null)
+                    RowsReadLastFrame++;
                 double top = rowHeight * (i + 1);
                 for (int column = firstColumn; column < firstColumn + columnCount; column++)
                 {
                     var cell = new GridCell(row, column);
                     var rect = CellRect(column, top);
                     bool selected = Selection.IsSelected(row, column);
-                    if (values[column] is { } text)
+                    if (values?[column] is { } text)
                     {
                         bool isLink = _isLink(column, text);
                         var cellFill = selected ? selectionBrush : (isLink ? LinkBackground : null);
@@ -855,8 +863,8 @@ internal sealed class ResultGridSurface : Control
             for (int i = 0; i < rowCount; i++)
             {
                 double top = rowHeight * (i + 1);
-                DrawCellText(context, (firstRow + i + 1).ToString(CultureInfo.InvariantCulture),
-                    new Rect(0, top, header, rowHeight), new GridCell(firstRow + i, -1));
+                int row = firstRow + i;
+                DrawCellText(context, RowHeader(row), new Rect(0, top, header, rowHeight), new GridCell(row, -1));
                 if (line != null)
                     HorizontalLine(context, line, 0, header, top + rowHeight);
             }
@@ -867,6 +875,15 @@ internal sealed class ResultGridSurface : Control
             HorizontalLine(context, line, 0, dataRight, rowHeight);
             VerticalLine(context, line, header, 0, dataBottom);
         }
+    }
+
+    private string RowHeader(int row)
+    {
+        if (!_editRows)
+            return (row + 1).ToString(CultureInfo.InvariantCulture);
+        if (row == PlaceholderRow)
+            return "*";
+        return row == (Selection.ActiveCell ?? CurrentCell)?.Row ? "▶" : string.Empty;
     }
 
     private Rect CellRect(int column, double top) =>

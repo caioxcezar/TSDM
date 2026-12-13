@@ -49,6 +49,16 @@ public static class ObjectExplorerCommands
             : format("ObjectExplorerEditTopRows", [rowLimit]);
     }
 
+    /// <summary>Builds the row browsing query for a connection already opened in the object's database.</summary>
+    public static string BuildEditTopQuery(string schemaName, string objectName, int rowLimit)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(schemaName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(objectName);
+
+        var top = rowLimit > 0 ? FormattableString.Invariant($"TOP ({rowLimit}) ") : string.Empty;
+        return $"SELECT {top}* FROM {EscapeBracketIdentifier(schemaName)}.{EscapeBracketIdentifier(objectName)}";
+    }
+
     /// <summary>Generates the Select Top &lt;n&gt; Rows query text (OE-007 §9). When
     /// <paramref name="rowLimit"/> is 0 or negative, the TOP clause is omitted.</summary>
     public static string BuildSelectTopScript(

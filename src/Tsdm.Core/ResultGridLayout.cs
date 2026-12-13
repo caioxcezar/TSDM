@@ -83,17 +83,20 @@ public sealed class ResultGridLayout
 
     private readonly double[] _widths;
     private readonly double[] _lefts;
+    private readonly double? _fixedRowHeaderWidth;
 
     /// <param name="columnWidths">Width of each data column.</param>
     /// <param name="rowHeight">Height of the header row and of each data row (RS-001 §4: ≈ 19 px).</param>
-    public ResultGridLayout(IReadOnlyList<double> columnWidths, double rowHeight)
+    /// <param name="fixedRowHeaderWidth">Unscaled width when the row header displays markers instead of numbers.</param>
+    public ResultGridLayout(IReadOnlyList<double> columnWidths, double rowHeight, double? fixedRowHeaderWidth = null)
     {
         ArgumentNullException.ThrowIfNull(columnWidths);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rowHeight);
         _widths = [.. columnWidths];
         _lefts = new double[_widths.Length + 1];
         RowHeight = rowHeight;
-        RowHeaderWidth = MinRowHeaderWidth;
+        _fixedRowHeaderWidth = fixedRowHeaderWidth;
+        RowHeaderWidth = fixedRowHeaderWidth ?? MinRowHeaderWidth;
         UpdateLefts();
     }
 
@@ -184,7 +187,9 @@ public sealed class ResultGridLayout
     {
         ArgumentOutOfRangeException.ThrowIfNegative(rowCount);
         int digits = Math.Max(1, (int)Math.Floor(Math.Log10(Math.Max(1, rowCount))) + 1);
-        double width = Math.Max(EffectiveMinRowHeaderWidth, digits * digitWidth + EffectiveCellPadding);
+        double width = _fixedRowHeaderWidth is { } fixedWidth
+            ? Math.Round(fixedWidth * Scale, MidpointRounding.AwayFromZero)
+            : Math.Max(EffectiveMinRowHeaderWidth, digits * digitWidth + EffectiveCellPadding);
         if (!allowShrink && width <= RowHeaderWidth)
             return false;
         if (Math.Abs(width - RowHeaderWidth) < 0.001)
