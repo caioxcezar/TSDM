@@ -330,20 +330,20 @@ internal sealed class ResultGrid : Grid, IDisposable
 
     public ScrollBar HorizontalBar { get; }
 
-    /// <summary>Rows the grid shows; rows still in the store but not yet refreshed are not counted.</summary>
+    /// <summary>Data rows currently shown by the grid.</summary>
     public int RowCount => Surface.RowCount;
 
-    /// <summary>Shows rows appended to the store since the last refresh.</summary>
-    public void Refresh()
+    /// <summary>Shows rows appended to the store and optionally displays the Edit Rows placeholder.</summary>
+    public void Refresh(bool showPlaceholder = false)
     {
         if (_disposed)
             return;
         int count = Store.Count;
-        if (count == Surface.RowCount)
+        if (count == Surface.RowCount && showPlaceholder == Surface.PlaceholderRow.HasValue)
             return;
         FitColumns(remeasure: false, count);
         _layout.FitRowHeader(count, Surface.MeasureText("0"));
-        Surface.SetRowCount(count);
+        Surface.SetRowCount(count, showPlaceholder);
         SyncBars();
     }
 

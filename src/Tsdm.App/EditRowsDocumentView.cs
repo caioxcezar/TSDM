@@ -131,13 +131,7 @@ internal sealed class EditRowsDocumentView : DockPanel
             }
             else
             {
-                RefreshRows();
-                if (Rows is { } grid)
-                {
-                    grid.Surface.PlaceholderRow = _rowCount;
-                    grid.Store.Append(new string?[grid.Columns.Count]);
-                    grid.Refresh();
-                }
+                RefreshRows(showPlaceholder: true);
                 if (loading.IsCancellationRequested)
                     SetStatus("EditRowsStopped");
                 else if (_statusKey == "EditRowsLoading")
@@ -198,7 +192,7 @@ internal sealed class EditRowsDocumentView : DockPanel
         UpdateNavigation();
     }
 
-    private void RefreshRows()
+    private void RefreshRows(bool showPlaceholder = false)
     {
         if (_closed || Volatile.Read(ref _loaded) is not { } rows)
             return;
@@ -209,7 +203,7 @@ internal sealed class EditRowsDocumentView : DockPanel
             Children.Add(Rows);
         }
         // Use the same count for the grid and strip even if another row arrives during refresh.
-        Rows.Refresh();
+        Rows.Refresh(showPlaceholder);
         _rowCount = Rows.RowCount;
         UpdateNavigation();
     }

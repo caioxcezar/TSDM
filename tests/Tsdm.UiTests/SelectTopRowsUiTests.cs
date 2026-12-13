@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
@@ -279,9 +280,9 @@ public class SelectTopRowsUiTests
             Assert.True(Assert.Single(server.OpenedSessions).IsDisposed);
             var grid = Assert.IsType<ResultGrid>(view.Rows);
             Assert.Equal(["CustomerId", "Name", "Location", "Email"], grid.Columns);
-            Assert.Equal(201, grid.RowCount);
+            Assert.Equal(200, grid.RowCount);
+            Assert.Equal(200, grid.Store.Count);
             Assert.Equal("Orlando", grid.Store.Read(0)[1]);
-            Assert.All(grid.Store.Read(200), Assert.Null);
             var position = FindEditRowsControl<TextBox>(view, "EditRowsPosition");
 
             Click("EditRowsLast");
@@ -311,6 +312,14 @@ public class SelectTopRowsUiTests
                     bitmap.Save(Path.Combine(screenshots, $"O-35-edit-rows-{name}.png"), new PngBitmapEncoderOptions());
                 }
             }
+
+            grid.Surface.SelectAll();
+            Assert.True(await grid.CopySelectionAsync(includeHeaders: false));
+            var copied = Assert.IsType<string>(await window.Clipboard!.TryGetTextAsync());
+            var lines = copied.Split("\r\n", StringSplitOptions.None);
+            Assert.Equal(200, lines.Length);
+            Assert.Equal("1\tOrlando\tAustralia\tNULL", lines[0]);
+            Assert.Equal("200\tKeith\tBrazil\tkeith@example.com", lines[^1]);
 
             void Click(string name) => FindEditRowsControl<Button>(view, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
@@ -394,9 +403,23 @@ public class SelectTopRowsUiTests
             var tab = await OpenEditRowsAsync(window, server, "Edit Top 200 Rows");
             var view = Assert.IsType<EditRowsDocumentView>(tab.Content);
             await WaitUntilAsync(window, () => view.Rows?.Surface.PlaceholderRow == 0);
-            Assert.Equal(1, view.Rows!.RowCount);
+            var grid = Assert.IsType<ResultGrid>(view.Rows);
+            Assert.Equal(0, grid.RowCount);
+            Assert.Equal(0, grid.Store.Count);
             Assert.False(FindEditRowsControl<TextBox>(view, "EditRowsPosition").IsEnabled);
             Assert.False(FindEditRowsControl<Button>(view, "EditRowsNext").IsEnabled);
+            Update(window);
+            using (var bitmap = Render(window))
+            {
+                Assert.Contains(grid.Surface.LastFrameTexts, entry => entry.Cell == new GridCell(0, -1) && entry.Text == "*");
+                Assert.Contains(grid.Surface.LastFrameTexts, entry => entry.Cell == new GridCell(0, 0) && entry.IsNull);
+            }
+
+            var clipboard = window.Clipboard!;
+            await clipboard.SetTextAsync("Existing clipboard text");
+            grid.Surface.SelectAll();
+            Assert.False(await grid.CopySelectionAsync(includeHeaders: false));
+            Assert.Equal("Existing clipboard text", await clipboard.TryGetTextAsync());
         }
         finally
         {
