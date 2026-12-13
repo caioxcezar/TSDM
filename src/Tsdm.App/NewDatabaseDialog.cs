@@ -11,6 +11,7 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Tsdm.Core;
+using Tsdm.Data;
 
 namespace Tsdm.App;
 
@@ -49,6 +50,11 @@ internal static class NewDatabaseDialog
             }
         };
 
+        filegroupsModel.FilegroupRenamed += (_, args) =>
+        {
+            model.RenameFilegroup(args.OldName, args.NewName);
+            filegroupsModel.UpdateFileCounts(model.CountFilesInFilegroup);
+        };
         filegroupsModel.FilegroupNamesChanged += (_, _) =>
         {
             model.UpdateFilegroups(filegroupsModel.GetRowsFilegroupNames());
@@ -57,13 +63,22 @@ internal static class NewDatabaseDialog
         model.FileAssignmentsChanged += (_, _) =>
             filegroupsModel.UpdateFileCounts(model.CountFilesInFilegroup);
 
+        Exception? postCreateError = null;
         var workflow = new TaskDialogWorkflow<INewDatabaseSession>(
             open: openSession,
             apply: async (session, progress, cancellationToken) =>
             {
+                postCreateError = null;
                 var batches = model.BuildBatches(optionsModel, filegroupsModel);
                 progress.Report(10);
-                await session.CreateDatabaseAsync(batches, cancellationToken);
+                try
+                {
+                    await session.CreateDatabaseAsync(batches, cancellationToken);
+                }
+                catch (NewDatabasePartialCreateException partial)
+                {
+                    postCreateError = partial.InnerException ?? partial;
+                }
                 progress.Report(100);
             },
             hasChanges: () =>
@@ -127,6 +142,16 @@ internal static class NewDatabaseDialog
             workflow: workflow,
             helpUri: CreateDatabaseHelpUri);
         generalPage.RunPageAction = window.RunPageActionAsync;
+        window.AfterApplyAsync = async () =>
+        {
+            if (postCreateError is not null && window.IsVisible)
+            {
+                await new ErrorDialog(
+                    window.Title,
+                    language["NewDatabasePartialCreateError"],
+                    OperationErrors.Capture(postCreateError)).ShowDialog(window);
+            }
+        };
         return window;
     }
 
@@ -466,7 +491,19 @@ internal sealed class NewDatabaseGeneralPage : Grid
             try
             {
                 filegroupCombo.IsEnabled = row.CanEditFilegroup;
-                if (row.CanEditFilegroup)
+                if (!row.HasFilegroup)
+                {
+                    var notApplicable = _language["NewDatabaseFilegroupNotApplicable"];
+                    filegroupCombo.ItemsSource = new[] { notApplicable };
+                    filegroupCombo.SelectedItem = notApplicable;
+                }
+                else if (!row.CanEditFilegroup)
+                {
+                    var primary = row.Filegroup ?? "PRIMARY";
+                    filegroupCombo.ItemsSource = new[] { primary };
+                    filegroupCombo.SelectedItem = primary;
+                }
+                else
                 {
                     var choices = new List<string>(_model.Filegroups.Count + 1);
                     choices.AddRange(_model.Filegroups);
@@ -474,12 +511,6 @@ internal sealed class NewDatabaseGeneralPage : Grid
                     choices.Add(newFgItem);
                     filegroupCombo.ItemsSource = choices;
                     filegroupCombo.SelectedItem = row.Filegroup ?? "PRIMARY";
-                }
-                else
-                {
-                    var notApplicable = _language["NewDatabaseFilegroupNotApplicable"];
-                    filegroupCombo.ItemsSource = new[] { notApplicable };
-                    filegroupCombo.SelectedItem = notApplicable;
                 }
             }
             finally

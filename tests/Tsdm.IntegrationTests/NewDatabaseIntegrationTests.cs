@@ -138,4 +138,43 @@ public class NewDatabaseIntegrationTests
                 CancellationToken.None);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG005_7_4_PostCreateBatchFailureThrowsPartialCreateException(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var cleanup = await explorer.OpenQuerySessionAsync(token);
+        var dbName = $"tsdm_newdb_partial_{Guid.NewGuid():N}";
+
+        try
+        {
+            var taskSession = await explorer.OpenNewDatabaseSessionAsync(token);
+            await using var session = taskSession.Connection;
+
+            var defaults = await session.LoadDefaultsAsync(token);
+            var model = new NewDatabaseModel();
+            model.ApplyDefaults(defaults);
+            model.DatabaseName = dbName;
+
+            var createBatches = model.BuildBatches();
+            // Append an invalid post-create ALTER DATABASE batch so CREATE DATABASE succeeds and the alter fails.
+            string[] batches = [.. createBatches, $"ALTER DATABASE [{dbName}] MODIFY FILEGROUP [NONEXISTENT_FG] DEFAULT;"];
+
+            var partial = await Assert.ThrowsAsync<NewDatabasePartialCreateException>(() =>
+                session.CreateDatabaseAsync(batches, token));
+            Assert.IsType<SqlException>(partial.InnerException);
+        }
+        finally
+        {
+            SqlPools.ClearBeforeRollbackImmediate();
+            await cleanup.ExecuteAsync(
+                $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END",
+                _ => { },
+                CancellationToken.None);
+        }
+    }
 }

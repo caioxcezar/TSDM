@@ -385,10 +385,15 @@ public class NewDatabaseDialogTests
         Assert.Equal(1, fgPage.Model.RowsFilegroups[1].FileCount);
 
         // Trigger <new filegroup> from the Filegroup dropdown on row 2.
+        // The initial primary data row (index 0) must remain locked to PRIMARY.
         var filegroupCombos = dialog.GetVisualDescendants()
             .OfType<ComboBox>()
             .Where(combo => combo.Name == "Filegroup")
             .ToArray();
+        Assert.False(filegroupCombos[0].IsEnabled);
+        Assert.Equal("PRIMARY", filegroupCombos[0].SelectedItem);
+        Assert.True(filegroupCombos[2].IsEnabled);
+
         filegroupCombos[2].SelectedItem = "<new filegroup>";
         await IdleAsync();
 
@@ -401,15 +406,68 @@ public class NewDatabaseDialogTests
         Assert.Equal("REPORTS", generalPage.Model.Files[2].Filegroup);
         Assert.Contains(fgPage.Model.RowsFilegroups, fg => fg.Name == "REPORTS" && fg.FileCount == 1);
 
+        // Renaming REPORTS -> HISTORY on Filegroups preserves the file assignment and count.
+        pageList.SelectedIndex = 2;
+        await IdleAsync();
+        var reportsRow = fgPage.Model.RowsFilegroups.Single(fg => fg.Name == "REPORTS");
+        reportsRow.Name = "HISTORY";
+        await IdleAsync();
+
+        Assert.Equal("HISTORY", generalPage.Model.Files[2].Filegroup);
+        Assert.Equal(1, reportsRow.FileCount);
+        Assert.Equal(1, fgPage.Model.RowsFilegroups[0].FileCount);
+
         Click(Find<SplitButton>(dialog, "TaskScript"));
         await IdleAsync();
 
         var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
         var sql = queryView.Editor.Text;
-        Assert.Contains(", FILEGROUP [REPORTS]", sql, StringComparison.Ordinal);
+        Assert.Contains(" ON  PRIMARY", sql, StringComparison.Ordinal);
+        Assert.Contains(", FILEGROUP [HISTORY]", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("ADD FILEGROUP [HISTORY]", sql, StringComparison.Ordinal);
         Assert.Contains("ALTER DATABASE [Sales] ADD FILEGROUP [ARCHIVE];", sql, StringComparison.Ordinal);
 
         dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG005_7_4_PartialCreateShowsWarningRefreshesExplorerAndClosesDialog()
+    {
+        using var harness = new MainWindowHarness(
+            afterCreate: _ => throw new NewDatabasePartialCreateException(
+                new InvalidOperationException("ALTER DATABASE failed for test option.")));
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "ShopPartial";
+        await IdleAsync();
+
+        // Trigger a post-create ALTER DATABASE batch by changing Recovery model on Options.
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+        pageList.SelectedIndex = 1;
+        await IdleAsync();
+        Find<ComboBox>(dialog, "DatabaseOptionsRecoveryModel").SelectedValue = DatabasePropertiesOptionsModel.RecoverySimple;
+        await IdleAsync();
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+
+        // Error dialog reports that the database was created but some options failed.
+        var errorBox = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        var errorTexts = errorBox.GetLogicalDescendants()
+            .OfType<TextBlock>()
+            .Select(tb => tb.Text ?? string.Empty)
+            .ToArray();
+        Assert.Contains(errorTexts, text => text.Contains("database was created", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errorTexts, text => text.Contains("ALTER DATABASE failed", StringComparison.OrdinalIgnoreCase));
+
+        // Dismissing the error dialog closes New Database; Object Explorer refreshed and selected ShopPartial.
+        errorBox.Close();
+        await IdleAsync();
+
+        Assert.False(dialog.IsVisible);
+        Assert.NotNull(harness.Window.Explorer.SelectedNode);
+        Assert.Equal(ObjectExplorerFolderKind.Database, harness.Window.Explorer.SelectedNode!.FolderKind);
+        Assert.Equal("ShopPartial", harness.Window.Explorer.SelectedNode.DatabaseName);
     }
 
     [AvaloniaFact]
@@ -663,7 +721,9 @@ public class NewDatabaseDialogTests
     {
         private readonly List<string> _databases = ["ExistingDb"];
 
-        public MainWindowHarness(Action<IReadOnlyList<string>>? onCreate = null)
+        public MainWindowHarness(
+            Action<IReadOnlyList<string>>? onCreate = null,
+            Action<IReadOnlyList<string>>? afterCreate = null)
         {
             Session = new FakeNewDatabaseSession(ServerDefaults, batches =>
             {
@@ -680,6 +740,7 @@ public class NewDatabaseDialogTests
                             _databases.Add(batches[0][start..end]);
                     }
                 }
+                afterCreate?.Invoke(batches);
             });
 
             Window = new MainWindow { OpenDisconnectedNewQuery = true };

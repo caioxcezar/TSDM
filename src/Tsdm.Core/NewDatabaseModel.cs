@@ -104,6 +104,11 @@ public interface INewDatabaseSession : IAsyncDisposable
     Task CreateDatabaseAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default);
 }
 
+/// <summary>Thrown when <c>CREATE DATABASE</c> succeeded but a subsequent <c>ALTER DATABASE</c> or
+/// <c>ALTER AUTHORIZATION</c> batch failed (DLG-005 §7.4).</summary>
+public sealed class NewDatabasePartialCreateException(Exception innerException)
+    : Exception(innerException?.Message ?? "The database was created, but some options could not be applied.", innerException);
+
 /// <summary>Validation error kinds for the New Database General page (DLG-005 §7.3).</summary>
 public enum NewDatabaseValidationErrorKind
 {
@@ -175,7 +180,9 @@ public sealed class DatabaseFileRow : INotifyPropertyChanged
 
     public bool CanEditFileType => !IsInitialRow;
 
-    public bool CanEditFilegroup => _fileType != DatabaseFileType.Log;
+    public bool HasFilegroup => _fileType != DatabaseFileType.Log;
+
+    public bool CanEditFilegroup => _fileType != DatabaseFileType.Log && !IsPrimaryDataRow;
 
     public int MinInitialSizeMb { get; }
 
@@ -209,6 +216,7 @@ public sealed class DatabaseFileRow : INotifyPropertyChanged
             var isLog = value == DatabaseFileType.Log;
             _fileType = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(HasFilegroup));
             OnPropertyChanged(nameof(CanEditFilegroup));
             OnPropertyChanged(nameof(DefaultExtension));
             OnPropertyChanged(nameof(EffectiveFileName));
@@ -234,7 +242,11 @@ public sealed class DatabaseFileRow : INotifyPropertyChanged
         get => _filegroup;
         set
         {
-            var next = _fileType == DatabaseFileType.Log ? null : (string.IsNullOrWhiteSpace(value) ? "PRIMARY" : value);
+            var next = _fileType == DatabaseFileType.Log
+                ? null
+                : IsPrimaryDataRow
+                    ? "PRIMARY"
+                    : (string.IsNullOrWhiteSpace(value) ? "PRIMARY" : value);
             if (string.Equals(_filegroup, next, StringComparison.Ordinal))
                 return;
             _filegroup = next;
@@ -498,6 +510,40 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Updates data file assignments when a filegroup is renamed on the Filegroups page.</summary>
+    public void RenameFilegroup(string oldName, string newName)
+    {
+        if (string.IsNullOrWhiteSpace(oldName) || string.IsNullOrWhiteSpace(newName))
+            return;
+
+        var oldTrimmed = oldName.Trim();
+        var newTrimmed = newName.Trim();
+        if (string.Equals(oldTrimmed, newTrimmed, StringComparison.Ordinal))
+            return;
+
+        var updated = false;
+        foreach (var row in Files.Where(file => file.CanEditFilegroup))
+        {
+            if (string.Equals((row.Filegroup ?? "PRIMARY").Trim(), oldTrimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                row.Filegroup = newTrimmed;
+                updated = true;
+            }
+        }
+
+        if (_filegroups.Contains(oldTrimmed, StringComparer.OrdinalIgnoreCase))
+        {
+            _filegroups = _filegroups
+                .Select(fg => string.Equals(fg, oldTrimmed, StringComparison.OrdinalIgnoreCase) ? newTrimmed : fg)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            OnPropertyChanged(nameof(Filegroups));
+        }
+
+        if (updated)
+            FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Counts how many non-log files are currently assigned to the given filegroup.</summary>
     public int CountFilesInFilegroup(string filegroup)
     {
@@ -505,7 +551,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             return 0;
         var target = filegroup.Trim();
         return Files.Count(row =>
-            row.CanEditFilegroup &&
+            row.HasFilegroup &&
             string.Equals((row.Filegroup ?? "PRIMARY").Trim(), target, StringComparison.OrdinalIgnoreCase));
     }
 

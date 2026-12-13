@@ -102,13 +102,26 @@ public sealed class SqlNewDatabaseSession(SqlConnection connection) : INewDataba
         ArgumentNullException.ThrowIfNull(batches);
 
         // DLG-005 §7.4: CREATE DATABASE must execute in autocommit mode (never inside a transaction).
+        var databaseCreated = false;
         foreach (var batch in batches)
         {
             if (string.IsNullOrWhiteSpace(batch))
                 continue;
-            await using var command = _connection.CreateCommand();
-            command.CommandText = batch;
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await using var command = _connection.CreateCommand();
+                command.CommandText = batch;
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                databaseCreated = true;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (databaseCreated)
+            {
+                throw new NewDatabasePartialCreateException(ex);
+            }
         }
     }
 

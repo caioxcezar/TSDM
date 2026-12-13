@@ -330,4 +330,88 @@ public class NewDatabaseModelTests
         model.UpdateFilegroups(filegroups.GetRowsFilegroupNames());
         Assert.Equal("PRIMARY", extraFile.Filegroup);
     }
+
+    [Fact]
+    public void DLG005_InitialPrimaryDataRowStaysInPrimaryAndGeneratesValidSql()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        var filegroups = new DatabasePropertiesFilegroupsModel();
+        filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+        filegroups.AddFilegroup("ARCHIVE");
+        model.UpdateFilegroups(filegroups.GetRowsFilegroupNames());
+
+        var primaryRow = model.Files[0];
+        Assert.True(primaryRow.IsPrimaryDataRow);
+        Assert.True(primaryRow.HasFilegroup);
+        Assert.False(primaryRow.CanEditFilegroup);
+
+        // Attempting to move the primary data file to another filegroup keeps it in PRIMARY.
+        primaryRow.Filegroup = "ARCHIVE";
+        Assert.Equal("PRIMARY", primaryRow.Filegroup);
+        Assert.Equal(1, model.CountFilesInFilegroup("PRIMARY"));
+        Assert.Equal(0, model.CountFilesInFilegroup("ARCHIVE"));
+
+        var batches = model.BuildBatches(filegroups: filegroups);
+        Assert.Contains(" ON  PRIMARY", batches[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("CONTAINMENT = NONE\n, FILEGROUP", batches[0].Replace("\r\n", "\n", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Contains("ALTER DATABASE [Sales] ADD FILEGROUP [ARCHIVE];", batches);
+    }
+
+    [Fact]
+    public void DLG005_RenamingFilegroupPreservesFileAssignmentAndCount()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        var filegroups = new DatabasePropertiesFilegroupsModel();
+        filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+        filegroups.FilegroupRenamed += (_, args) =>
+        {
+            model.RenameFilegroup(args.OldName, args.NewName);
+            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+        };
+        filegroups.FilegroupNamesChanged += (_, _) =>
+        {
+            model.UpdateFilegroups(filegroups.GetRowsFilegroupNames());
+            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+        };
+        model.FileAssignmentsChanged += (_, _) =>
+            filegroups.UpdateFileCounts(model.CountFilesInFilegroup);
+
+        var archive = filegroups.AddFilegroup("ARCHIVE");
+        var extraFile = model.AddFile();
+        extraFile.LogicalName = "Sales_Archive";
+        extraFile.Filegroup = "ARCHIVE";
+
+        Assert.Equal("ARCHIVE", extraFile.Filegroup);
+        Assert.Equal(1, archive.FileCount);
+
+        // Direct rename ARCHIVE -> HISTORY preserves assignment and file count.
+        archive.Name = "HISTORY";
+        Assert.Equal("HISTORY", extraFile.Filegroup);
+        Assert.Equal(1, archive.FileCount);
+        Assert.Equal(1, filegroups.RowsFilegroups.Single(r => r.IsPrimary).FileCount);
+
+        // Keystroke-style edit through empty string -> REPORTS also preserves assignment.
+        archive.Name = string.Empty;
+        archive.Name = "REPORTS";
+        Assert.Equal("REPORTS", extraFile.Filegroup);
+        Assert.Equal(1, archive.FileCount);
+
+        var batches = model.BuildBatches(filegroups: filegroups);
+        Assert.Contains(", FILEGROUP [REPORTS]", batches[0], StringComparison.Ordinal);
+        Assert.Contains("NAME = N'Sales_Archive'", batches[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(batches, b => b.Contains("ADD FILEGROUP [REPORTS]", StringComparison.Ordinal));
+        Assert.DoesNotContain(batches, b => b.Contains("ARCHIVE", StringComparison.Ordinal));
+
+        // Removing the filegroup separately falls back to PRIMARY.
+        filegroups.SelectedRow = archive;
+        Assert.True(filegroups.RemoveSelectedFilegroup());
+        Assert.Equal("PRIMARY", extraFile.Filegroup);
+        Assert.Equal(2, filegroups.RowsFilegroups.Single(r => r.IsPrimary).FileCount);
+    }
 }

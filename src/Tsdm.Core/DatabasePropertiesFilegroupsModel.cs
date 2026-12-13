@@ -41,6 +41,14 @@ public sealed record DatabaseFilegroupsValidationError(
     int? RowIndex = null,
     string? Detail = null);
 
+/// <summary>Event arguments raised when a Rows filegroup is renamed.</summary>
+public sealed class FilegroupRenamedEventArgs(string oldName, string newName) : EventArgs
+{
+    public string OldName { get; } = oldName;
+
+    public string NewName { get; } = newName;
+}
+
 /// <summary>One row in a Database Properties Filegroups grid (DLG-004 §4).</summary>
 public sealed class DatabasePropertiesFilegroupRow : INotifyPropertyChanged
 {
@@ -68,6 +76,7 @@ public sealed class DatabasePropertiesFilegroupRow : INotifyPropertyChanged
         OriginalIsReadOnly = isReadOnly;
         OriginalIsDefault = isDefault;
         OriginalAutogrowAllFiles = autogrowAllFiles;
+        LastNonEmptyName = name.Trim();
         _name = name;
         _isReadOnly = isReadOnly;
         _isDefault = isDefault;
@@ -94,6 +103,8 @@ public sealed class DatabasePropertiesFilegroupRow : INotifyPropertyChanged
     }
 
     public string OriginalName { get; }
+
+    internal string LastNonEmptyName { get; set; }
 
     public bool OriginalIsReadOnly { get; }
 
@@ -202,6 +213,9 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
     private DatabasePropertiesFilegroupRow? _selectedRow;
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Raised when a Rows filegroup is renamed so file assignments can follow the new name.</summary>
+    public event EventHandler<FilegroupRenamedEventArgs>? FilegroupRenamed;
 
     /// <summary>Raised when the list of Rows filegroup names changes so the Files page dropdown can stay in sync.</summary>
     public event EventHandler? FilegroupNamesChanged;
@@ -566,7 +580,20 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
             }
 
             if (args.PropertyName == nameof(DatabasePropertiesFilegroupRow.Name))
-                FilegroupNamesChanged?.Invoke(this, EventArgs.Empty);
+            {
+                var nextName = row.Name.Trim();
+                if (nextName.Length > 0 &&
+                    !RowsFilegroups.Any(other =>
+                        !ReferenceEquals(other, row) &&
+                        string.Equals(other.Name.Trim(), nextName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var previousName = row.LastNonEmptyName;
+                    row.LastNonEmptyName = nextName;
+                    if (previousName.Length > 0 && !string.Equals(previousName, nextName, StringComparison.Ordinal))
+                        FilegroupRenamed?.Invoke(this, new FilegroupRenamedEventArgs(previousName, nextName));
+                    FilegroupNamesChanged?.Invoke(this, EventArgs.Empty);
+                }
+            }
 
             OnPropertyChanged(nameof(HasChanges));
         };
