@@ -85,6 +85,13 @@ internal sealed class LoginSecurablesPage : Grid
 
     public Func<Func<ILoginSession, CancellationToken, Task>, Task>? RunPageAction { get; set; }
 
+    public Task RefreshAfterApplyAsync()
+    {
+        // Even an interrupted apply can change effective permissions on multiple securables.
+        _effectivePermissions.Clear();
+        return TopLevel.GetTopLevel(this) is null ? Task.CompletedTask : RefreshEffectiveAsync();
+    }
+
     private LoginSecurable? Selected => (_objects.SelectedItem as ListBoxItem)?.Tag as LoginSecurable;
 
     private async Task LoadAsync(ILoginSession session, CancellationToken token)

@@ -130,6 +130,7 @@ internal static class LoginDialog
             helpUri: CreateLoginHelpUri);
         mappingPage.RunPageAction = window.RunPageActionAsync;
         securablesPage.RunPageAction = window.RunPageActionAsync;
+        window.AfterIncompleteApplyAsync = securablesPage.RefreshAfterApplyAsync;
         window.ConfirmApplyAsync = () => ConfirmRemovedMappingsAsync(window, language, model.RemovedMappings);
         model.PropertyChanged += (_, _) => window.RefreshActionState();
         return window;

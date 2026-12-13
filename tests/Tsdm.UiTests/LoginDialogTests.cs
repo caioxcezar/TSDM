@@ -687,6 +687,65 @@ public class LoginDialogTests
         Assert.False(dialog.IsVisible);
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG007_D39_PartialApplyRefreshesEffectiveAndKeepsFailedGrantPending(bool leaveEffectiveOpen)
+    {
+        const string appliedGrant = "GRANT VIEW SERVER STATE TO [appuser];";
+        const string failedGrant = "GRANT VIEW ANY DEFINITION TO [appuser];";
+        using var harness = new MainWindowHarness();
+        var session = harness.Session;
+        session.GetEffectivePermissions = _ => session.Executed.Contains(appliedGrant)
+            ? ["CONNECT SQL", "VIEW SERVER STATE"] : ["CONNECT SQL"];
+        session.ApplyFailure = statement => statement == failedGrant
+            ? new InvalidOperationException("The permission could not be granted.") : null;
+        var dialog = await harness.OpenPropertiesAsync("appuser");
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = 3;
+        await IdleAsync();
+
+        var tabs = Find<TabControl>(dialog, "LoginPermissionTabs");
+        tabs.SelectedIndex = 1;
+        await IdleAsync();
+        var effective = Find<ListBox>(dialog, "LoginEffectivePermissions");
+        Assert.Equal("CONNECT SQL", Assert.Single(effective.Items));
+
+        tabs.SelectedIndex = 0;
+        await IdleAsync();
+        var rows = Find<ListBox>(dialog, "LoginExplicitPermissions").Items.Cast<ListBoxItem>();
+        foreach (var permission in new[] { "VIEW SERVER STATE", "VIEW ANY DEFINITION" })
+        {
+            var row = rows.Single(item => ((LoginPermissionEdit)item.Tag!).Original.Name == permission);
+            var grant = Find<CheckBox>(row, "LoginSecurableGrant");
+            grant.IsChecked = true;
+            Click(grant);
+        }
+
+        if (leaveEffectiveOpen)
+        {
+            tabs.SelectedIndex = 1;
+            await IdleAsync();
+            Assert.Equal("CONNECT SQL", Assert.Single(effective.Items));
+        }
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        Click(Find<Button>(error, "ErrorOk"));
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        Assert.Equal(appliedGrant, Assert.Single(session.Executed));
+
+        tabs.SelectedIndex = 1;
+        await IdleAsync();
+        Assert.Equal(["CONNECT SQL", "VIEW SERVER STATE"], effective.Items.Cast<string>());
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var query = Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Equal(failedGrant, query.Editor.Text.Trim());
+        dialog.Close();
+    }
+
     [AvaloniaFact]
     public async Task DLG007_D39_BrowseAndTypesAddVisibleObjectsWithoutDuplicates()
     {
@@ -885,6 +944,7 @@ public class LoginDialogTests
         public List<string> Executed { get; } = [];
         public Func<string, CancellationToken, Task<LoginDatabaseMetadata>?>? LoadMetadata { get; set; }
         public Func<string, Exception?>? ApplyFailure { get; set; }
+        public Func<LoginSecurable, IReadOnlyList<string>>? GetEffectivePermissions { get; set; }
 
         public Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<LoginSecurablePermissions>>(
@@ -901,7 +961,7 @@ public class LoginDialogTests
             ]);
 
         public Task<IReadOnlyList<string>> LoadEffectivePermissionsAsync(string loginName, LoginSecurable securable, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<string>>(["VIEW DEFINITION"]);
+            Task.FromResult(GetEffectivePermissions?.Invoke(securable) ?? ["VIEW DEFINITION"]);
 
         public Task<LoginDialogCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Catalog);
