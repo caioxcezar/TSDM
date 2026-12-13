@@ -7,12 +7,14 @@ public sealed record SqlSyntaxDiagnostic(string Message, int Offset, int Line, i
 
 public static class SqlSyntaxDiagnostics
 {
+    private const int MissingEndCommentMark = 46032;
+
     public static IReadOnlyList<SqlSyntaxDiagnostic> Analyze(string text, int? engineMajorVersion,
         string batchSeparator, bool quotedIdentifiers, CancellationToken cancellationToken = default)
     {
         var parser = IntelliSenseScriptScanner.CreateParser(engineMajorVersion, quotedIdentifiers);
         var diagnostics = new List<SqlSyntaxDiagnostic>();
-        foreach (var batch in BatchSplitter.Split(text, batchSeparator))
+        foreach (var batch in BatchSplitter.Split(text, batchSeparator, out var unterminatedComment))
         {
             cancellationToken.ThrowIfCancellationRequested();
             using var reader = new StringReader(batch.Text);
@@ -27,6 +29,15 @@ public static class SqlSyntaxDiagnostics
             var index = 0;
             foreach (var error in errors.OrderBy(error => error.Offset))
             {
+                // ScriptDom reports the missing closing delimiter at EOF. Mark the opener.
+                if (error.Number == MissingEndCommentMark && unterminatedComment is { } comment
+                    && comment.Offset >= batch.Start)
+                {
+                    diagnostics.Add(new SqlSyntaxDiagnostic(error.Message, comment.Offset,
+                        comment.Line, comment.Column, comment.Offset, "/*".Length));
+                    continue;
+                }
+
                 var offset = Math.Clamp(error.Offset, 0, batch.Length);
                 while (index < code.Length && code[index].Offset < offset)
                     index++;

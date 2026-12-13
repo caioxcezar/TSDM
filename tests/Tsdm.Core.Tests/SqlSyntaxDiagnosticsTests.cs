@@ -5,6 +5,23 @@ namespace Tsdm.Core.Tests;
 
 public sealed class SqlSyntaxDiagnosticsTests
 {
+    [Theory]
+    [InlineData("SELECT 1;\n/*", 10, 2, 1)]
+    [InlineData("/*", 0, 1, 1)]
+    [InlineData("SELECT 1;\r\nGO\r\nSELECT '/*'; /* closed */ /* outer /* inner */\r\nmore", 41, 3, 27)]
+    public void QE004_09_MarksAndNavigatesToTheOpeningDelimiterOfAnUnterminatedComment(
+        string sql, int offset, int line, int column)
+    {
+        var error = Assert.Single(SqlSyntaxDiagnostics.Analyze(sql, 16, "GO", quotedIdentifiers: true,
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal(offset, error.Offset);
+        Assert.Equal(line, error.Line);
+        Assert.Equal(column, error.Column);
+        Assert.Equal(offset, error.Start);
+        Assert.Equal("/*", sql.Substring(error.Start, error.Length));
+    }
+
     [Fact]
     public void QE004_09_MapsSyntaxErrorsAfterACustomBatchSeparator()
     {
