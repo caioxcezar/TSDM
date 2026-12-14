@@ -825,7 +825,108 @@ public class TablePropertiesModelTests
         Assert.Empty(model.BuildStatements());
     }
 
-    private sealed class StubApplySession(Action<string> onBatch) : ITablePropertiesSession
+    [Fact]
+    public void DLG006_ExtendedPropertiesAddingSingleSpaceNamePassesValidationAndScriptsAdd()
+    {
+        var model = new TablePropertiesExtendedPropertiesModel();
+        model.Load(new TableExtendedPropertiesData(
+            Database: "Sales",
+            Schema: "dbo",
+            TableName: "Customers",
+            Properties: []));
+
+        // Empty name with non-empty value is still rejected as required.
+        var emptyNameRow = model.Rows[^1];
+        emptyNameRow.Value = "MissingName";
+        var missingError = model.Validate(k => k);
+        Assert.NotNull(missingError);
+        Assert.Same(emptyNameRow, missingError.Row);
+        Assert.Equal("TablePropertiesExtendedPropertyNameRequired", missingError.Message);
+        Assert.Equal(TableExtendedPropertyField.Name, missingError.Field);
+
+        // Single ASCII space is a valid SQL Server extended property name.
+        emptyNameRow.Name = " ";
+        emptyNameRow.Value = "SpaceValue";
+        Assert.True(model.HasChanges);
+        Assert.Null(model.Validate(k => k));
+        Assert.Null(model.Validate(k => k, checkDuplicates: false));
+
+        var addStep = Assert.Single(model.BuildApplySteps());
+        Assert.Equal(
+            "EXEC sys.sp_addextendedproperty @name=N' ', @value=N'SpaceValue', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'Customers';",
+            addStep.Batch);
+
+        addStep.Commit();
+        Assert.False(model.HasChanges);
+        Assert.True(emptyNameRow.IsExisting);
+        Assert.Empty(model.BuildStatements());
+
+        // Adding a two-space name collides with the saved single-space name under trailing-space rules.
+        var twoSpaceRow = model.Rows[^1];
+        twoSpaceRow.Name = "  ";
+        twoSpaceRow.Value = "DupSpace";
+        Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", model.Validate(k => k)?.Message);
+    }
+
+    [Fact]
+    public async Task DLG006_ExtendedPropertiesValidateDuplicatesOnServerDefersToCatalogComparison()
+    {
+        const int enUsLcid = 1033;
+        const int ciAsStyle = 0x00000001;
+
+        var model = new TablePropertiesExtendedPropertiesModel();
+        model.Load(new TableExtendedPropertiesData(
+            Database: "Sales",
+            Schema: "dbo",
+            TableName: "Customers",
+            Properties: [new TableExtendedProperty("X\u2010Y", "Hyphen"), new TableExtendedProperty("XY", "Base")],
+            IsCaseSensitive: false,
+            CollationName: "SQL_Latin1_General_CP1_CI_AS",
+            CollationLcid: enUsLcid,
+            CollationComparisonStyle: ciAsStyle));
+
+        // Add U+2011 (non-breaking hyphen), which Linux ICU equates with U+2010, but SQL Server treats as distinct.
+        var distinctRow = model.Rows[^1];
+        distinctRow.Name = "X\u2011Y";
+        distinctRow.Value = "NonBreakingHyphen";
+
+        // Local checkDuplicates: false does not block; server reports no duplicate.
+        Assert.Null(model.Validate(k => k, checkDuplicates: false));
+        IReadOnlyList<string>? capturedNames = null;
+        int capturedFirstNew = -1;
+        var allowSession = new StubApplySession(
+            _ => { },
+            onFindDuplicate: (names, firstNew) =>
+            {
+                capturedNames = names;
+                capturedFirstNew = firstNew;
+                return null;
+            });
+
+        var token = TestContext.Current.CancellationToken;
+        Assert.Null(await model.ValidateDuplicatesOnServerAsync(allowSession, k => k, token));
+        Assert.Equal(["X\u2010Y", "XY", "X\u2011Y"], capturedNames);
+        Assert.Equal(2, capturedFirstNew);
+
+        // Add U+1E9E (sharp S), which SQL Server equates with XY on SQL_Latin1_General_CP1_CI_AS.
+        var dupRow = model.Rows[^1];
+        dupRow.Name = "X\u1E9EY";
+        dupRow.Value = "SharpS";
+
+        var rejectSession = new StubApplySession(
+            _ => { },
+            onFindDuplicate: (_, _) => 3);
+
+        var serverError = await model.ValidateDuplicatesOnServerAsync(rejectSession, k => k, token);
+        Assert.NotNull(serverError);
+        Assert.Same(dupRow, serverError.Row);
+        Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", serverError.Message);
+        Assert.Equal(TableExtendedPropertyField.Name, serverError.Field);
+    }
+
+    private sealed class StubApplySession(
+        Action<string> onBatch,
+        Func<IReadOnlyList<string>, int, int?>? onFindDuplicate = null) : ITablePropertiesSession
     {
         public Task<TableGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
@@ -838,6 +939,14 @@ public class TablePropertiesModelTests
 
         public Task<TableExtendedPropertiesData> LoadExtendedPropertiesAsync(CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public Task<int?> FindDuplicateExtendedPropertyIndexAsync(
+            IReadOnlyList<string> names,
+            int firstNewIndex,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(onFindDuplicate is not null
+                ? onFindDuplicate(names, firstNewIndex)
+                : TablePropertiesExtendedPropertiesModel.FindDuplicateNameIndex(names, firstNewIndex));
 
         public Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)
         {

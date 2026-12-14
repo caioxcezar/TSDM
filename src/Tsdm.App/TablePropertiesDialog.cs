@@ -115,6 +115,7 @@ internal static class TablePropertiesDialog
                 LoadOnAccept: false)
         };
 
+        var extendedPropertiesPageIndex = Array.FindIndex(pages, p => ReferenceEquals(p.Content, extendedPropertiesPage));
         var window = new TaskDialogWindow<ITablePropertiesSession>(
             title: language.Format("TablePropertiesTitleFormat", tableName),
             server: server,
@@ -122,6 +123,17 @@ internal static class TablePropertiesDialog
             pages: pages,
             workflow: workflow,
             helpUri: GeneralHelpUri);
+        window.ValidateOnServerAsync = async (session, token) =>
+        {
+            var duplicateError = await extendedPropertiesModel.ValidateDuplicatesOnServerAsync(
+                session,
+                key => language[key],
+                token);
+            if (extendedPropertiesPage.ShowValidationError(duplicateError) is { } message)
+                return new TaskDialogValidation(extendedPropertiesPageIndex, message);
+
+            return null;
+        };
         window.ConfirmApplyAsync = () => ConfirmChangeTrackingResetAsync(window, language, changeTrackingModel);
         return window;
     }
@@ -445,10 +457,13 @@ internal sealed class TablePropertiesExtendedPropertiesPage : Grid
         _deleteButton.IsEnabled = _model.CanDeleteSelected;
     }
 
-    public string? Validate()
+    public string? Validate() =>
+        ShowValidationError(_model.Validate(key => _language[key], checkDuplicates: false));
+
+    public string? ShowValidationError(TableExtendedPropertiesValidationError? error)
     {
-        _lastValidationError = _model.Validate(key => _language[key]);
-        return _lastValidationError?.Message;
+        _lastValidationError = error;
+        return error?.Message;
     }
 
     public void FocusInvalid()

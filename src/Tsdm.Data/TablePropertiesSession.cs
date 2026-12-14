@@ -1,5 +1,7 @@
 using System.Data;
 using System.Globalization;
+using System.Text;
+using System.Xml.Linq;
 using Microsoft.Data.SqlClient;
 using Tsdm.Core;
 
@@ -181,6 +183,30 @@ public sealed class SqlTablePropertiesSession(
             N'@schemaName nvarchar(128), @tableName nvarchar(128)',
             @schemaName = @schemaName,
             @tableName = @tableName;
+        """;
+
+    internal const string ValidateExtendedPropertyDuplicatesSql = """
+        DECLARE @sql nvarchar(max) =
+            N'USE ' + QUOTENAME(@dbName) + N';
+              WITH names AS (
+                  SELECT n.value(''@index'', ''int'') AS idx,
+                         CONVERT(nvarchar(128), n.value(''xs:base64Binary((text())[1])'', ''varbinary(256)'')) COLLATE CATALOG_DEFAULT AS name
+                  FROM @names.nodes(''/names/name'') AS entries(n)
+              )
+              SELECT TOP (1) candidate.idx
+              FROM names AS candidate
+              WHERE candidate.idx >= @first
+                AND EXISTS (
+                    SELECT 1
+                    FROM names AS earlier
+                    WHERE earlier.idx < candidate.idx
+                      AND earlier.name = candidate.name
+                )
+              ORDER BY candidate.idx;';
+        EXEC sp_executesql @sql,
+            N'@names xml, @first int',
+            @names = @names,
+            @first = @first;
         """;
 
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
@@ -388,6 +414,30 @@ public sealed class SqlTablePropertiesSession(
             CollationLcid: collationLcid,
             CollationComparisonStyle: collationComparisonStyle,
             IsMemoryOptimized: isMemoryOptimized);
+    }
+
+    public async Task<int?> FindDuplicateExtendedPropertyIndexAsync(
+        IReadOnlyList<string> names,
+        int firstNewIndex,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        if (names.Count <= 1 || firstNewIndex >= names.Count)
+            return null;
+
+        // Encode UTF-16LE bytes as base64 so XML escaping/whitespace normalization cannot alter property names,
+        // then compare under the target database's CATALOG_DEFAULT collation on SQL Server.
+        var payload = new XElement("names", names.Select((name, index) =>
+            new XElement("name", new XAttribute("index", index), Convert.ToBase64String(Encoding.Unicode.GetBytes(name)))));
+
+        await using var command = _connection.CreateCommand();
+        command.CommandText = ValidateExtendedPropertyDuplicatesSql;
+        command.Parameters.Add(new SqlParameter("@dbName", SqlDbType.NVarChar, 128) { Value = _databaseName });
+        command.Parameters.Add(new SqlParameter("@names", SqlDbType.Xml) { Value = payload.ToString(SaveOptions.DisableFormatting) });
+        command.Parameters.Add(new SqlParameter("@first", SqlDbType.Int) { Value = Math.Max(0, firstNewIndex) });
+
+        var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return result is null || result is DBNull ? null : Convert.ToInt32(result, CultureInfo.InvariantCulture);
     }
 
     public async Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)

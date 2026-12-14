@@ -98,6 +98,11 @@ public interface ITablePropertiesSession : IAsyncDisposable
 
     Task<TableExtendedPropertiesData> LoadExtendedPropertiesAsync(CancellationToken cancellationToken = default);
 
+    Task<int?> FindDuplicateExtendedPropertyIndexAsync(
+        IReadOnlyList<string> names,
+        int firstNewIndex,
+        CancellationToken cancellationToken = default);
+
     Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default);
 }
 
@@ -638,7 +643,7 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
         return true;
     }
 
-    public TableExtendedPropertiesValidationError? Validate(Func<string, string> localize)
+    public TableExtendedPropertiesValidationError? Validate(Func<string, string> localize, bool checkDuplicates = true)
     {
         ArgumentNullException.ThrowIfNull(localize);
 
@@ -647,14 +652,17 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
 
         var initialByName = BuildInitialMap();
         var effectiveRows = GetEffectiveRows().ToArray();
-        var existingNames = new HashSet<string>(_nameComparer);
-        foreach (var existing in effectiveRows.Where(r => r.IsExisting))
-            existingNames.Add(existing.Name);
+        var existingNames = checkDuplicates ? new HashSet<string>(_nameComparer) : null;
+        if (existingNames is not null)
+        {
+            foreach (var existing in effectiveRows.Where(r => r.IsExisting))
+                existingNames.Add(existing.Name);
+        }
 
-        var seenNew = new HashSet<string>(_nameComparer);
+        var seenNew = checkDuplicates ? new HashSet<string>(_nameComparer) : null;
         foreach (var row in effectiveRows)
         {
-            if (!row.IsExisting && string.IsNullOrWhiteSpace(row.Name))
+            if (!row.IsExisting && string.IsNullOrEmpty(row.Name))
                 return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyNameRequired"), TableExtendedPropertyField.Name);
 
             if (row.Name.Length > MaxNameLength)
@@ -669,8 +677,77 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
             if (!isUnmodified && Encoding.Unicode.GetByteCount(row.Value) > MaxValueBytes)
                 return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyValueTooLong"), TableExtendedPropertyField.Value);
 
-            if (!row.IsExisting && (existingNames.Contains(row.Name) || !seenNew.Add(row.Name)))
+            if (checkDuplicates && !row.IsExisting && (existingNames!.Contains(row.Name) || !seenNew!.Add(row.Name)))
                 return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyDuplicateName"), TableExtendedPropertyField.Name);
+        }
+
+        return null;
+    }
+
+    public async Task<TableExtendedPropertiesValidationError?> ValidateDuplicatesOnServerAsync(
+        ITablePropertiesSession session,
+        Func<string, string> localize,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(localize);
+
+        if (!IsLoaded || IsReadOnly)
+            return null;
+
+        var effectiveRows = GetEffectiveRows().ToArray();
+        var existingRows = effectiveRows.Where(r => r.IsExisting).ToArray();
+        var newRows = effectiveRows.Where(r => !r.IsExisting && !string.IsNullOrEmpty(r.Name)).ToArray();
+        if (newRows.Length == 0)
+            return null;
+
+        var names = new string[existingRows.Length + newRows.Length];
+        for (var i = 0; i < existingRows.Length; i++)
+            names[i] = existingRows[i].Name;
+        for (var i = 0; i < newRows.Length; i++)
+            names[existingRows.Length + i] = newRows[i].Name;
+
+        if (names.Length <= 1)
+            return null;
+
+        var duplicateIndex = await session.FindDuplicateExtendedPropertyIndexAsync(
+            names,
+            existingRows.Length,
+            cancellationToken);
+
+        if (duplicateIndex is { } idx && idx >= existingRows.Length && idx < names.Length)
+        {
+            return new TableExtendedPropertiesValidationError(
+                newRows[idx - existingRows.Length],
+                localize("TablePropertiesExtendedPropertyDuplicateName"),
+                TableExtendedPropertyField.Name);
+        }
+
+        return null;
+    }
+
+    public static int? FindDuplicateNameIndex(
+        IReadOnlyList<string> names,
+        int firstNewIndex,
+        TableExtendedPropertiesData? collationData = null)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        if (names.Count <= 1 || firstNewIndex >= names.Count)
+            return null;
+
+        var comparer = collationData is not null
+            ? BuildNameComparer(collationData)
+            : new TrailingSpaceIgnoringComparer(StringComparer.OrdinalIgnoreCase);
+
+        var start = Math.Max(0, firstNewIndex);
+        var seen = new HashSet<string>(comparer);
+        for (var i = 0; i < start; i++)
+            seen.Add(names[i]);
+
+        for (var i = start; i < names.Count; i++)
+        {
+            if (!seen.Add(names[i]))
+                return i;
         }
 
         return null;
@@ -690,7 +767,7 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
             return [];
 
         var currentRows = GetEffectiveRows()
-            .Where(r => r.IsExisting || !string.IsNullOrWhiteSpace(r.Name))
+            .Where(r => r.IsExisting || !string.IsNullOrEmpty(r.Name))
             .ToArray();
         var currentByName = new Dictionary<string, TableExtendedPropertyRow>(StringComparer.Ordinal);
         foreach (var row in currentRows)

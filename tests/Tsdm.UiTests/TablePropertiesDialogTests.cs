@@ -986,6 +986,236 @@ public class TablePropertiesDialogTests
     }
 
     [AvaloniaFact]
+    public async Task DLG006_6_ExtendedPropertiesAddingSingleSpaceNameThroughGridScriptsSavesAndReopensCleanly()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData("Sales", "dbo", "Customers", [])
+        };
+
+        string? scriptedSql = null;
+        var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            scriptedSql = sql;
+            return Task.CompletedTask;
+        };
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            var nameBox = extPage.GetVisualDescendants()
+                .OfType<TextBox>()
+                .Single(tb => tb.Name == "ExtendedPropertyName");
+            var valueBox = extPage.GetVisualDescendants()
+                .OfType<TextBox>()
+                .Single(tb => tb.Name == "ExtendedPropertyValue");
+
+            // Type a single ASCII space in Name and a value in Value through the grid editors.
+            nameBox.Text = " ";
+            valueBox.Text = "SingleSpaceValue";
+            await IdleAsync();
+
+            // Script succeeds and emits sp_addextendedproperty with @name=N' '.
+            Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+
+            var validation = Find<TextBlock>(dialog, "TaskValidation");
+            Assert.False(validation.IsVisible);
+            Assert.NotNull(scriptedSql);
+            Assert.Contains(
+                "EXEC sys.sp_addextendedproperty @name=N' ', @value=N'SingleSpaceValue', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'Customers';",
+                scriptedSql,
+                StringComparison.Ordinal);
+
+            // OK applies the single-space property and closes cleanly.
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Contains(session.AppliedBatches, b => b.Contains("sp_addextendedproperty @name=N' ', @value=N'SingleSpaceValue'", StringComparison.Ordinal));
+            Assert.False(dialog.IsVisible);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+
+        // Reopen with the saved single-space property and press OK without edits -> no batches executed.
+        var reopenSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "Sales",
+                "dbo",
+                "Customers",
+                [new TableExtendedProperty(" ", "SingleSpaceValue")])
+        };
+        var reopenDialog = CreateDialog(reopenSession);
+        reopenDialog.Show();
+        try
+        {
+            await IdleAsync();
+            var pageList = Find<ListBox>(reopenDialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(reopenDialog, "TaskPageContent").Content);
+            Assert.False(extPage.Model.HasChanges);
+            Assert.Equal(" ", extPage.Model.Rows[0].Name);
+            Assert.Equal("SingleSpaceValue", extPage.Model.Rows[0].Value);
+
+            Click(Find<Button>(reopenDialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Empty(reopenSession.AppliedBatches);
+            Assert.False(reopenDialog.IsVisible);
+        }
+        finally
+        {
+            reopenDialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_6_ExtendedPropertiesDuplicateValidationDefersToServerForScriptAndOk()
+    {
+        const int enUsLcid = 1033;
+        const int ciAsStyle = 0x00000001;
+
+        // Direction 1: SQL Server treats U+2010 and U+2011 as distinct on SQL_Latin1_General_CP1_CI_AS
+        // even though Linux .NET ICU equates them; both Script and OK must succeed.
+        var allowSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "Sales",
+                "dbo",
+                "Customers",
+                [new TableExtendedProperty("X\u2010Y", "Hyphen")],
+                IsCaseSensitive: false,
+                CollationName: "SQL_Latin1_General_CP1_CI_AS",
+                CollationLcid: enUsLcid,
+                CollationComparisonStyle: ciAsStyle),
+            OnFindDuplicateExtendedPropertyIndex = (_, _, _) => Task.FromResult<int?>(null)
+        };
+
+        string? allowedScript = null;
+        var allowDialog = CreateDialog(allowSession);
+        allowDialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            allowedScript = sql;
+            return Task.CompletedTask;
+        };
+        allowDialog.Show();
+        try
+        {
+            await IdleAsync();
+            var pageList = Find<ListBox>(allowDialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(allowDialog, "TaskPageContent").Content);
+            var newRow = extPage.Model.Rows[^1];
+            newRow.Name = "X\u2011Y";
+            newRow.Value = "NonBreakingHyphen";
+            await IdleAsync();
+
+            Find<SplitButton>(allowDialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+            Assert.False(Find<TextBlock>(allowDialog, "TaskValidation").IsVisible);
+            Assert.NotNull(allowedScript);
+            Assert.Contains("sp_addextendedproperty @name=N'X\u2011Y'", allowedScript, StringComparison.Ordinal);
+
+            Click(Find<Button>(allowDialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Contains(allowSession.AppliedBatches, b => b.Contains("sp_addextendedproperty @name=N'X\u2011Y'", StringComparison.Ordinal));
+            Assert.False(allowDialog.IsVisible);
+        }
+        finally
+        {
+            allowDialog.Close();
+        }
+
+        // Direction 2: SQL Server equates XY and U+1E9E (XẞY) on SQL_Latin1_General_CP1_CI_AS
+        // even though Linux .NET ICU treats them as distinct; both Script and OK must block before applying any batches.
+        var rejectSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "Sales",
+                "dbo",
+                "Customers",
+                [new TableExtendedProperty("XY", "Base")],
+                IsCaseSensitive: false,
+                CollationName: "SQL_Latin1_General_CP1_CI_AS",
+                CollationLcid: enUsLcid,
+                CollationComparisonStyle: ciAsStyle),
+            OnFindDuplicateExtendedPropertyIndex = (names, firstNewIndex, _) =>
+            {
+                for (var i = firstNewIndex; i < names.Count; i++)
+                {
+                    if (names[i] == "X\u1E9EY")
+                        return Task.FromResult<int?>(i);
+                }
+                return Task.FromResult<int?>(null);
+            }
+        };
+
+        string? rejectedScript = null;
+        var rejectDialog = CreateDialog(rejectSession);
+        rejectDialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            rejectedScript = sql;
+            return Task.CompletedTask;
+        };
+        rejectDialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            // Also edit Lock Escalation on General to confirm OK does not commit earlier batches when validation fails.
+            var generalPage = Assert.IsType<TablePropertiesGeneralPage>(Find<ContentControl>(rejectDialog, "TaskPageContent").Content);
+            generalPage.Entries.Single(e => e.Id == "LockEscalation").Value = TablePropertiesGeneralModel.LockEscalationAuto;
+
+            var pageList = Find<ListBox>(rejectDialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(rejectDialog, "TaskPageContent").Content);
+            var dupRow = extPage.Model.Rows[^1];
+            dupRow.Name = "X\u1E9EY";
+            dupRow.Value = "SharpS";
+            await IdleAsync();
+
+            // Switch back to General to confirm validation switches back to Extended Properties and focuses the offending row.
+            pageList.SelectedIndex = 0;
+            await IdleAsync();
+
+            Find<SplitButton>(rejectDialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+            Assert.Null(rejectedScript);
+            Assert.Equal(4, pageList.SelectedIndex);
+            var validation = Find<TextBlock>(rejectDialog, "TaskValidation");
+            Assert.True(validation.IsVisible);
+            Assert.Same(dupRow, extPage.Model.SelectedRow);
+
+            Click(Find<Button>(rejectDialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Empty(rejectSession.AppliedBatches);
+            Assert.True(rejectDialog.IsVisible);
+            Assert.True(validation.IsVisible);
+            Assert.Same(dupRow, extPage.Model.SelectedRow);
+        }
+        finally
+        {
+            rejectDialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task DLG006_ChangeTrackingToggleAndReadOnlyAvailability()
     {
         // Unavailable (DB change tracking off) -> all rows read-only
@@ -1459,6 +1689,7 @@ public class TablePropertiesDialogTests
         public Func<CancellationToken, Task>? OnLoadStorage { get; init; }
         public Func<CancellationToken, Task>? OnLoadChangeTracking { get; init; }
         public Func<CancellationToken, Task>? OnLoadExtendedProperties { get; init; }
+        public Func<IReadOnlyList<string>, int, CancellationToken, Task<int?>>? OnFindDuplicateExtendedPropertyIndex { get; init; }
         public Action<string>? OnApplyBatch { get; init; }
 
         public Task<TableGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default)
@@ -1493,6 +1724,19 @@ public class TablePropertiesDialogTests
             if (OnLoadExtendedProperties is not null)
                 await OnLoadExtendedProperties(cancellationToken);
             return ExtendedProperties;
+        }
+
+        public Task<int?> FindDuplicateExtendedPropertyIndexAsync(
+            IReadOnlyList<string> names,
+            int firstNewIndex,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (OnFindDuplicateExtendedPropertyIndex is not null)
+                return OnFindDuplicateExtendedPropertyIndex(names, firstNewIndex, cancellationToken);
+
+            return Task.FromResult(
+                TablePropertiesExtendedPropertiesModel.FindDuplicateNameIndex(names, firstNewIndex, ExtendedProperties));
         }
 
         public Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)

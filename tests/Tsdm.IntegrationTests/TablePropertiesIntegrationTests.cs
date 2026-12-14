@@ -427,6 +427,9 @@ public class TablePropertiesIntegrationTests
                 dupTrailingSpace.Name = "Owner ";
                 dupTrailingSpace.Value = "ShouldBeRejected";
                 Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", binModel.Validate(k => k)?.Message);
+                Assert.Equal(
+                    "TablePropertiesExtendedPropertyDuplicateName",
+                    (await binModel.ValidateDuplicatesOnServerAsync(binSession, k => k, token))?.Message);
 
                 // Confirm SQL Server itself rejects 'Owner ' with error 15233.
                 var sqlError = await Assert.ThrowsAsync<SqlException>(() => binSession.ApplyBatchesAsync(
@@ -472,6 +475,9 @@ public class TablePropertiesIntegrationTests
                 dupLowerI.Name = "i";
                 dupLowerI.Value = "ShouldBeRejected";
                 Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", containedModel.Validate(k => k)?.Message);
+                Assert.Equal(
+                    "TablePropertiesExtendedPropertyDuplicateName",
+                    (await containedModel.ValidateDuplicatesOnServerAsync(containedSession, k => k, token))?.Message);
 
                 // Confirm SQL Server itself rejects 'i' with error 15233.
                 var sqlError = await Assert.ThrowsAsync<SqlException>(() => containedSession.ApplyBatchesAsync(
@@ -486,6 +492,125 @@ public class TablePropertiesIntegrationTests
         {
             await DropDatabaseQuietlyAsync(admin, binDbName);
             await DropDatabaseQuietlyAsync(admin, containedDbName);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG006_6_ExtendedPropertiesCatalogDuplicateValidationBothDirectionsAndSingleSpaceNameRoundTrip(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenQuerySessionAsync(token);
+        var dbName = $"tsdm_tblextcat_{Guid.NewGuid():N}";
+
+        try
+        {
+            await admin.ExecuteAsync(
+                $"CREATE DATABASE [{dbName}] COLLATE SQL_Latin1_General_CP1_CI_AS;",
+                _ => { },
+                token);
+            await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                CREATE TABLE [dbo].[Items] (
+                    [ItemId] int NOT NULL CONSTRAINT [PK_Items] PRIMARY KEY CLUSTERED
+                );
+                """, _ => { }, token);
+
+            var taskSession = await explorer.OpenTablePropertiesSessionAsync(dbName, "dbo", "Items", token);
+            await using var session = taskSession.Connection;
+
+            var general = await session.LoadGeneralAsync(token);
+            var generalModel = new TablePropertiesGeneralModel();
+            generalModel.Load(general);
+
+            var extData = await session.LoadExtendedPropertiesAsync(token);
+            var extModel = new TablePropertiesExtendedPropertiesModel();
+            extModel.Load(extData);
+
+            // 1. Add U+2010, U+2011 (equated by Linux ICU, distinct in SQL_Latin1_General_CP1_CI_AS),
+            //    'XY', and single-space ' '.
+            var hyphenRow = extModel.Rows[^1];
+            hyphenRow.Name = "X\u2010Y";
+            hyphenRow.Value = "Hyphen";
+
+            var nonBreakingHyphenRow = extModel.Rows[^1];
+            nonBreakingHyphenRow.Name = "X\u2011Y";
+            nonBreakingHyphenRow.Value = "NonBreakingHyphen";
+
+            var baseRow = extModel.Rows[^1];
+            baseRow.Name = "XY";
+            baseRow.Value = "Base";
+
+            var spaceRow = extModel.Rows[^1];
+            spaceRow.Name = " ";
+            spaceRow.Value = "SpaceInitial";
+
+            Assert.Null(extModel.Validate(k => k, checkDuplicates: false));
+            Assert.Null(await extModel.ValidateDuplicatesOnServerAsync(session, k => k, token));
+
+            var script = TablePropertiesModel.FormatScript(
+                TablePropertiesModel.BuildBatches(generalModel, extendedProperties: extModel));
+            Assert.NotNull(script);
+            Assert.Contains("sp_addextendedproperty @name=N'X\u2010Y'", script, StringComparison.Ordinal);
+            Assert.Contains("sp_addextendedproperty @name=N'X\u2011Y'", script, StringComparison.Ordinal);
+            Assert.Contains("sp_addextendedproperty @name=N' ', @value=N'SpaceInitial'", script, StringComparison.Ordinal);
+
+            await TablePropertiesModel.ApplyAsync(session, generalModel, extendedProperties: extModel, cancellationToken: token);
+
+            // Reopen and verify all four properties persisted cleanly with zero changes.
+            var reloaded = await session.LoadExtendedPropertiesAsync(token);
+            Assert.Equal(4, reloaded.Properties.Count);
+            Assert.Contains(reloaded.Properties, p => p.Name == "X\u2010Y" && p.Value == "Hyphen");
+            Assert.Contains(reloaded.Properties, p => p.Name == "X\u2011Y" && p.Value == "NonBreakingHyphen");
+            Assert.Contains(reloaded.Properties, p => p.Name == "XY" && p.Value == "Base");
+            Assert.Contains(reloaded.Properties, p => p.Name == " " && p.Value == "SpaceInitial");
+
+            var reopenedModel = new TablePropertiesExtendedPropertiesModel();
+            reopenedModel.Load(reloaded);
+            Assert.False(reopenedModel.HasChanges);
+            Assert.Null(reopenedModel.Validate(k => k, checkDuplicates: false));
+            Assert.Null(await reopenedModel.ValidateDuplicatesOnServerAsync(session, k => k, token));
+            Assert.Empty(TablePropertiesModel.BuildBatches(generalModel, extendedProperties: reopenedModel));
+
+            // 2. Reverse direction: U+1E9E (XẞY) collides with XY in SQL_Latin1_General_CP1_CI_AS
+            //    even though Linux ICU treats them as distinct.
+            var sharpSRow = reopenedModel.Rows[^1];
+            sharpSRow.Name = "X\u1E9EY";
+            sharpSRow.Value = "ShouldBeRejected";
+
+            Assert.Null(reopenedModel.Validate(k => k, checkDuplicates: false));
+            var sharpSError = await reopenedModel.ValidateDuplicatesOnServerAsync(session, k => k, token);
+            Assert.NotNull(sharpSError);
+            Assert.Same(sharpSRow, sharpSError.Row);
+            Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", sharpSError.Message);
+
+            var sharpSSqlError = await Assert.ThrowsAsync<SqlException>(() => session.ApplyBatchesAsync(
+            [
+                $"USE [{dbName}];",
+                "EXEC sys.sp_addextendedproperty @name=N'X\u1E9EY', @value=N'ShouldBeRejected', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'Items';"
+            ], token));
+            Assert.Equal(15233, sharpSSqlError.Number);
+
+            // 3. Two spaces '  ' collides with saved single-space ' ' on SQL Server.
+            sharpSRow.Name = "  ";
+            var twoSpaceError = await reopenedModel.ValidateDuplicatesOnServerAsync(session, k => k, token);
+            Assert.NotNull(twoSpaceError);
+            Assert.Same(sharpSRow, twoSpaceError.Row);
+            Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", twoSpaceError.Message);
+
+            var twoSpaceSqlError = await Assert.ThrowsAsync<SqlException>(() => session.ApplyBatchesAsync(
+            [
+                $"USE [{dbName}];",
+                "EXEC sys.sp_addextendedproperty @name=N'  ', @value=N'ShouldBeRejected', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'Items';"
+            ], token));
+            Assert.Equal(15233, twoSpaceSqlError.Number);
+        }
+        finally
+        {
+            await DropDatabaseQuietlyAsync(admin, dbName);
         }
     }
 
