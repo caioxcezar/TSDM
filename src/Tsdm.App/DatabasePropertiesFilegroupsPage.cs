@@ -181,9 +181,11 @@ internal sealed class DatabasePropertiesFilegroupsPage : Grid
         _offlineMessage.IsVisible = isOffline;
     }
 
-    public string? Validate()
+    public string? Validate() => ShowValidationError(_model.Validate());
+
+    internal string? ShowValidationError(DatabaseFilegroupsValidationError? error)
     {
-        _lastValidationError = _model.Validate();
+        _lastValidationError = error;
         if (_lastValidationError is null)
             return null;
 

@@ -366,19 +366,18 @@ internal sealed record NewFilegroupResult(string Name, bool IsReadOnly, bool IsD
 internal sealed class NewFilegroupDialog : Window
 {
     private readonly Localizer _language;
-    private readonly HashSet<string> _existingNames;
+    private readonly Func<string, Task<(bool Validated, DatabaseFilegroupsValidationError? Error)>> _validateName;
     private readonly TextBox _nameBox;
     private readonly CheckBox _readOnlyCheck;
     private readonly CheckBox _defaultCheck;
     private readonly TextBlock _validationText;
 
-    public NewFilegroupDialog(Localizer language, IEnumerable<string> existingNames)
+    public NewFilegroupDialog(Localizer language,
+        Func<string, Task<(bool Validated, DatabaseFilegroupsValidationError? Error)>> validateName)
     {
         ArgumentNullException.ThrowIfNull(language);
-        ArgumentNullException.ThrowIfNull(existingNames);
-
         _language = language;
-        _existingNames = new HashSet<string>(existingNames, StringComparer.OrdinalIgnoreCase);
+        _validateName = validateName;
 
         Name = "NewFilegroupDialog";
         Title = language["NewFilegroupDialogTitle"];
@@ -433,7 +432,7 @@ internal sealed class NewFilegroupDialog : Window
         };
         okButton.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "DialogOk"));
         okButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "DialogOk"));
-        okButton.Click += (_, _) => Confirm();
+        okButton.Click += async (_, _) => await ConfirmAsync(okButton);
 
         var cancelButton = new Button
         {
@@ -471,7 +470,7 @@ internal sealed class NewFilegroupDialog : Window
         Opened += (_, _) => Dispatcher.UIThread.Post(() => _nameBox.Focus(), DispatcherPriority.Loaded);
     }
 
-    private void Confirm()
+    private async Task ConfirmAsync(Button okButton)
     {
         var name = (_nameBox.Text ?? string.Empty).Trim();
         if (name.Length == 0)
@@ -492,17 +491,22 @@ internal sealed class NewFilegroupDialog : Window
             return;
         }
 
-        if (DatabasePropertiesFilegroupsModel.IsReservedFilegroupName(name, includeCreateDatabaseReserved: true))
-        {
-            _validationText.Text = _language.Format("DatabasePropertiesValidationReservedFilegroupName", name);
-            _validationText.IsVisible = true;
-            _nameBox.Focus();
+        okButton.IsEnabled = false;
+        _nameBox.IsEnabled = false;
+        var (validated, error) = await _validateName(name);
+        if (!IsVisible)
             return;
-        }
 
-        if (_existingNames.Contains(name))
+        okButton.IsEnabled = true;
+        _nameBox.IsEnabled = true;
+        if (!validated)
+            return;
+        if (error is not null)
         {
-            _validationText.Text = _language.Format("DatabasePropertiesValidationDuplicateFilegroupName", name);
+            var key = error.Kind == DatabaseFilegroupsValidationErrorKind.ReservedName
+                ? "DatabasePropertiesValidationReservedFilegroupName"
+                : "DatabasePropertiesValidationDuplicateFilegroupName";
+            _validationText.Text = _language.Format(key, name);
             _validationText.IsVisible = true;
             _nameBox.Focus();
             return;

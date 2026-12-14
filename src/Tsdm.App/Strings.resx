@@ -11849,6 +11849,10 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
     <value>Default</value>
     <comment>Check box label in the New Filegroup sub-dialog (DLG-005 §5).</comment>
   </data>
+  <data name="NewDatabaseValidationReadOnlyOwner" xml:space="preserve">
+    <value>Your login cannot set the database to read-only after transferring ownership. Keep the default owner or set Database Read Only to False.</value>
+    <comment>New Database validation. Database Read Only is the name of the option on the Options page.</comment>
+  </data>
   <data name="NewDatabasePartialCreateError" xml:space="preserve">
     <value>The database was created, but some options could not be applied.</value>
     <comment>Error dialog heading when CREATE DATABASE succeeds but a post-create ALTER DATABASE statement fails (DLG-005 §7.4).</comment>

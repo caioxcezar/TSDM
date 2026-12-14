@@ -139,6 +139,165 @@ public class NewDatabaseIntegrationTests
         }
     }
 
+    [Fact]
+    public async Task DLG005_FilegroupNamesUseTheEffectiveCatalogCollationOnSql2022()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(15422);
+        var taskSession = await explorer.OpenNewDatabaseSessionAsync(token);
+        await using var session = taskSession.Connection;
+        var model = new NewDatabaseModel { DatabaseName = $"tsdm_newdb_case_{Guid.NewGuid():N}" };
+        model.ApplyDefaults(await session.LoadDefaultsAsync(token));
+        var options = new DatabasePropertiesOptionsModel(key => key);
+        options.Load(await session.LoadOptionsAsync(token));
+        var filegroups = new DatabasePropertiesFilegroupsModel();
+        filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+        model.BindFilegroups(filegroups);
+        var archive = filegroups.AddFilegroup("Archive");
+        var upperArchive = filegroups.AddFilegroup("ARCHIVE");
+        var file = model.AddFile();
+        file.LogicalName = "ArchiveData";
+        file.Filegroup = archive.Name;
+
+        var duplicate = await session.ValidateFilegroupNamesAsync(
+            "Latin1_General_100_CI_AI", false, ["PRIMARY", "Data", "Dáta"], 0, token);
+        Assert.Equal(new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.DuplicateName, 2, "Dáta"), duplicate);
+        Assert.NotNull(await session.ValidateFilegroupNamesAsync(null, false, model.Filegroups, 0, token));
+        Assert.NotNull(await session.ValidateFilegroupNamesAsync("Latin1_General_100_CS_AS", true, model.Filegroups, 0, token));
+
+        options.Collation = "Latin1_General_100_CS_AS";
+        Assert.Equal(1, archive.FileCount);
+        Assert.Equal(0, upperArchive.FileCount);
+        Assert.Null(filegroups.Validate());
+        Assert.Null(await session.ValidateFilegroupNamesAsync(options.Collation, false, model.Filegroups, 0, token));
+
+        try
+        {
+            await session.CreateDatabaseAsync(model.BuildBatches(options, filegroups), token);
+            var properties = await explorer.OpenDatabasePropertiesSessionAsync(model.DatabaseName, token);
+            await using var database = properties.Connection;
+            var result = await database.LoadFilegroupsAsync(token);
+            Assert.Contains(result.Filegroups, group => group.Name == "Archive" && group.FileCount == 1);
+            Assert.Contains(result.Filegroups, group => group.Name == "ARCHIVE" && group.FileCount == 0);
+        }
+        finally
+        {
+            await using var cleanup = await explorer.OpenQuerySessionAsync(CancellationToken.None);
+            SqlPools.ClearBeforeRollbackImmediate();
+            await cleanup.ExecuteAsync(
+                $"IF DB_ID(N'{model.DatabaseName}') IS NOT NULL BEGIN ALTER DATABASE [{model.DatabaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{model.DatabaseName}]; END;",
+                _ => { }, CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task DLG005_ReadOnlyAfterOwnerChangeChecksTheCreatorsServerPermissions()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var admin = await Open(15422);
+        await using var adminQuery = await admin.OpenQuerySessionAsync(token);
+        var suffix = Guid.NewGuid().ToString("N")[..12];
+        var creator = $"tsdm_creator_{suffix}";
+        var owner = $"tsdm_owner_{suffix}";
+        var password = $"Tsdm!{suffix}Aa1";
+        var name = $"tsdm_newdb_owner_{suffix}";
+
+        try
+        {
+            await adminQuery.ExecuteAsync(
+                $"""
+                CREATE LOGIN [{creator}] WITH PASSWORD = N'{password}', CHECK_POLICY = OFF;
+                CREATE LOGIN [{owner}] WITH PASSWORD = N'{password}', CHECK_POLICY = OFF;
+                GRANT CREATE ANY DATABASE TO [{creator}];
+                GRANT IMPERSONATE ON LOGIN::[{owner}] TO [{creator}];
+                """, _ => { }, token);
+
+            await using (var restricted = await Open(15422, creator, password))
+            {
+                var taskSession = await restricted.OpenNewDatabaseSessionAsync(token);
+                await using var session = taskSession.Connection;
+                Assert.False(await session.CanSetReadOnlyAfterOwnerChangeAsync(owner, token));
+                Assert.True(await session.CanSetReadOnlyAfterOwnerChangeAsync(creator, token));
+
+                await adminQuery.ExecuteAsync($"GRANT ALTER ANY DATABASE TO [{creator}];", _ => { }, token);
+                Assert.True(await session.CanSetReadOnlyAfterOwnerChangeAsync(owner, token));
+
+                var model = new NewDatabaseModel { DatabaseName = name, Owner = owner };
+                model.ApplyDefaults(await session.LoadDefaultsAsync(token));
+                var options = new DatabasePropertiesOptionsModel(key => key);
+                options.Load(await session.LoadOptionsAsync(token));
+                options.SetValue(DatabaseOptionIds.DatabaseReadOnly, "True");
+                await session.CreateDatabaseAsync(model.BuildBatches(options), token);
+            }
+
+            var confirmed = false;
+            await adminQuery.ExecuteAsync(
+                $"SELECT 1 FROM sys.databases WHERE name = N'{name}' AND is_read_only = 1 AND SUSER_SNAME(owner_sid) = N'{owner}';",
+                evt => confirmed |= evt is BatchEvent.Row, token);
+            Assert.True(confirmed);
+        }
+        finally
+        {
+            SqlPools.ClearBeforeRollbackImmediate();
+            await adminQuery.ExecuteAsync(
+                $"""
+                IF DB_ID(N'{name}') IS NOT NULL
+                BEGIN
+                    ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                    DROP DATABASE [{name}];
+                END;
+                IF SUSER_ID(N'{creator}') IS NOT NULL DROP LOGIN [{creator}];
+                IF SUSER_ID(N'{owner}') IS NOT NULL DROP LOGIN [{owner}];
+                """, _ => { }, CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DLG005_AutoCreateStatisticsPersistsBothEffectiveFlags(bool enabled)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(15422);
+        var taskSession = await explorer.OpenNewDatabaseSessionAsync(token);
+        await using var session = taskSession.Connection;
+        var model = new NewDatabaseModel { DatabaseName = $"tsdm_newdb_stats_{Guid.NewGuid():N}" };
+        model.ApplyDefaults(await session.LoadDefaultsAsync(token));
+
+        var options = new DatabasePropertiesOptionsModel(key => key);
+        options.Load(await session.LoadOptionsAsync(token));
+        var automatic = options.Entries.Single(entry => entry.Id == DatabaseOptionIds.AutoCreateStatistics);
+        var incremental = options.Entries.Single(entry => entry.Id == DatabaseOptionIds.AutoCreateIncrementalStatistics);
+        automatic.Value = "False";
+        incremental.Value = "True";
+        Assert.Equal("True", automatic.Value);
+        if (!enabled)
+            automatic.Value = "False";
+        Assert.Equal(enabled ? "True" : "False", incremental.Value);
+
+        var batches = model.BuildBatches(options);
+        var statsBatch = Assert.Single(batches, batch => batch.Contains("SET AUTO_CREATE_STATISTICS ", StringComparison.Ordinal));
+        Assert.Contains(enabled ? "ON (INCREMENTAL = ON)" : "OFF", statsBatch, StringComparison.Ordinal);
+
+        try
+        {
+            await session.CreateDatabaseAsync(batches, token);
+            var properties = await explorer.OpenDatabasePropertiesSessionAsync(model.DatabaseName, token);
+            await using var database = properties.Connection;
+            var result = await database.LoadOptionsAsync(token);
+            Assert.Equal(automatic.Value, result.Options[DatabaseOptionIds.AutoCreateStatistics]);
+            Assert.Equal(incremental.Value, result.Options[DatabaseOptionIds.AutoCreateIncrementalStatistics]);
+        }
+        finally
+        {
+            await using var cleanup = await explorer.OpenQuerySessionAsync(CancellationToken.None);
+            SqlPools.ClearBeforeRollbackImmediate();
+            await cleanup.ExecuteAsync(
+                $"IF DB_ID(N'{model.DatabaseName}') IS NOT NULL BEGIN ALTER DATABASE [{model.DatabaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{model.DatabaseName}]; END;",
+                _ => { }, CancellationToken.None);
+        }
+    }
+
     [Theory]
     [InlineData(15417)]
     [InlineData(15422)]

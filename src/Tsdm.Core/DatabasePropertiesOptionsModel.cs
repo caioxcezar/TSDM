@@ -153,8 +153,8 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
     [
         // Automatic
         Bool(DatabaseOptionIds.AutoClose, "Automatic", v => $"AUTO_CLOSE {OnOff(v)}"),
-        Bool(DatabaseOptionIds.AutoCreateIncrementalStatistics, "Automatic", v => $"AUTO_CREATE_STATISTICS ON(INCREMENTAL = {OnOff(v)})"),
-        Bool(DatabaseOptionIds.AutoCreateStatistics, "Automatic", v => $"AUTO_CREATE_STATISTICS {OnOff(v)}"),
+        new(DatabaseOptionIds.AutoCreateIncrementalStatistics, "Automatic", PropertyEditorKind.Boolean, OptionStage.Set, null),
+        new(DatabaseOptionIds.AutoCreateStatistics, "Automatic", PropertyEditorKind.Boolean, OptionStage.Set, null),
         Bool(DatabaseOptionIds.AutoShrink, "Automatic", v => $"AUTO_SHRINK {OnOff(v)}"),
         Bool(DatabaseOptionIds.AutoUpdateStatistics, "Automatic", v => $"AUTO_UPDATE_STATISTICS {OnOff(v)}"),
         Bool(DatabaseOptionIds.AutoUpdateStatisticsAsync, "Automatic", v => $"AUTO_UPDATE_STATISTICS_ASYNC {OnOff(v)}"),
@@ -363,6 +363,7 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
          !string.Equals(_recoveryModel, s.RecoveryModel, StringComparison.Ordinal) ||
          _compatibilityLevel != s.CompatibilityLevel ||
          ContainmentChanged ||
+         AutoCreateStatisticsChanged ||
          Definitions.Any(definition => IsScripted(definition)));
 
     private bool ContainmentChanged =>
@@ -409,13 +410,33 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
         var next = value ?? string.Empty;
         if (string.Equals(_values[optionId], next, StringComparison.Ordinal) || !IsAllowedValue(optionId, next))
             return;
+        var coupledOption = (optionId, next) switch
+        {
+            (DatabaseOptionIds.AutoCreateIncrementalStatistics, True) => DatabaseOptionIds.AutoCreateStatistics,
+            (DatabaseOptionIds.AutoCreateStatistics, False) => DatabaseOptionIds.AutoCreateIncrementalStatistics,
+            _ => null
+        };
         _values[optionId] = next;
-        if (_entries.FirstOrDefault(entry => entry.Id == optionId) is { } entry && entry.Editor != PropertyEditorKind.ReadOnly)
-            entry.Value = next;
+        if (coupledOption is not null)
+        {
+            _values[coupledOption] = next;
+            UpdateEntryValue(coupledOption, next);
+        }
+
+        UpdateEntryValue(optionId, next);
         OnPropertyChanged(nameof(HasChanges));
         if (optionId == DatabaseOptionIds.RestrictAccess)
             OnPropertyChanged(nameof(SingleUserSelected));
     }
+
+    private void UpdateEntryValue(string optionId, string value)
+    {
+        if (_entries.FirstOrDefault(entry => entry.Id == optionId) is { } entry && entry.Editor != PropertyEditorKind.ReadOnly)
+            entry.Value = value;
+    }
+
+    private bool AutoCreateStatisticsChanged =>
+        IsChanged(DatabaseOptionIds.AutoCreateStatistics) || IsChanged(DatabaseOptionIds.AutoCreateIncrementalStatistics);
 
     public DatabaseOptionsValidationError? Validate()
     {
@@ -464,13 +485,14 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
             deferReadOnly: true, emitDeferredReadOnly);
     }
 
+    public bool SetsReadOnly =>
+        !_isOffline && _snapshot is not null &&
+        Value(DatabaseOptionIds.DatabaseReadOnly) == True && IsChanged(DatabaseOptionIds.DatabaseReadOnly);
+
     internal string? BuildDeferredReadOnlyBatch(string databaseName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
-        if (_isOffline || _snapshot is null)
-            return null;
-        var readOnlyDef = Definitions.First(d => d.Id == DatabaseOptionIds.DatabaseReadOnly);
-        if (!IsScripted(readOnlyDef) || ScriptValue(readOnlyDef) != True)
+        if (!SetsReadOnly)
             return null;
 
         return "USE [master];" + Environment.NewLine +
@@ -500,6 +522,14 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
             batches.Add($"ALTER DATABASE {db} SET RECOVERY {_recoveryModel} WITH NO_WAIT;");
         if (_compatibilityLevel != baselineCompatibilityLevel)
             batches.Add(string.Create(CultureInfo.InvariantCulture, $"ALTER DATABASE {db} SET COMPATIBILITY_LEVEL = {_compatibilityLevel};"));
+
+        if (AutoCreateStatisticsChanged)
+        {
+            var setting = Value(DatabaseOptionIds.AutoCreateStatistics) == True
+                ? $"ON (INCREMENTAL = {OnOff(Value(DatabaseOptionIds.AutoCreateIncrementalStatistics))})"
+                : "OFF";
+            batches.Add($"ALTER DATABASE {db} SET AUTO_CREATE_STATISTICS {setting} WITH NO_WAIT;");
+        }
 
         foreach (var definition in Definitions.Where(d => d.Stage == OptionStage.Set && IsScripted(d)))
         {
@@ -594,7 +624,7 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
             if (definition.FilestreamOnly && _snapshot?.FilestreamEnabled != true)
                 continue;
 
-            var editable = definition.Script is not null && IsApplicable(definition);
+            var editable = definition.Editor != PropertyEditorKind.ReadOnly && IsApplicable(definition);
             var editor = editable ? definition.Editor : PropertyEditorKind.ReadOnly;
             var value = Value(definition.Id);
             if (!editable)

@@ -63,6 +63,9 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
     /// <summary>Optional refresh after an apply attempt leaves the dialog open and page actions are available again.</summary>
     public Func<Task>? AfterIncompleteApplyAsync { get; set; }
 
+    /// <summary>Optional server-side validation shared by OK and Script.</summary>
+    public Func<TSession, CancellationToken, Task<TaskDialogValidation?>>? ValidateOnServerAsync { get; set; }
+
     /// <summary>Optional confirmation after validation and before any changes are applied.</summary>
     public Func<Task<bool>>? ConfirmApplyAsync { get; set; }
 
@@ -307,6 +310,9 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
             // An unchanged dialog can validate initial values without fetching unvisited data.
             var invalid = _workflow.Validate(_pages.Select((page, index) =>
                 (_loaded[index] || page.Load is null ? page.Validate : null) ?? (() => null)));
+            if (invalid is null && hasChanges && ValidateOnServerAsync is { } validateOnServer)
+                invalid = await validateOnServer(session.Connection, token);
+            token.ThrowIfCancellationRequested();
             if (invalid is not null)
             {
                 _list.SelectedIndex = invalid.PageIndex;
@@ -380,6 +386,9 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
 
                 var invalid = _workflow.Validate(_pages.Select((page, index) =>
                     (_loaded[index] || page.Load is null ? page.Validate : null) ?? (() => null)));
+                if (invalid is null && ValidateOnServerAsync is { } validateOnServer)
+                    invalid = await validateOnServer(session.Connection, token);
+                token.ThrowIfCancellationRequested();
                 if (invalid is not null)
                 {
                     _list.SelectedIndex = invalid.PageIndex;

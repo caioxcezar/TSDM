@@ -139,6 +139,33 @@ internal static class NewDatabaseDialog
             }
         }
 
+        Task<DatabaseFilegroupsValidationError?> ValidateFilegroupsAsync(
+            INewDatabaseSession session, IReadOnlyList<string> names, int firstIndex, CancellationToken token) =>
+            session.ValidateFilegroupNamesAsync(
+                optionsModel.CollationChanged ? optionsModel.Collation : null,
+                optionsModel.ContainmentType == DatabasePropertiesOptionsModel.ContainmentPartial,
+                names, firstIndex, token);
+
+        window.ValidateOnServerAsync = async (session, token) =>
+        {
+            var names = filegroupsModel.RowsFilegroups.Select(row => row.Name.Trim()).ToArray();
+            var filegroupError = await ValidateFilegroupsAsync(session, names, 0, token);
+            if (filegroupsPage.ShowValidationError(filegroupError) is { } message)
+                return new TaskDialogValidation(2, message);
+
+            if (!model.IsDefaultOwner && optionsModel.SetsReadOnly &&
+                !await session.CanSetReadOnlyAfterOwnerChangeAsync(model.Owner.Trim(), token))
+            {
+                return new TaskDialogValidation(0, language["NewDatabaseValidationReadOnlyOwner"]);
+            }
+
+            return null;
+        };
+        generalPage.ValidateNewFilegroup = async (session, name, token) =>
+        {
+            var names = filegroupsModel.GetRowsFilegroupNames().Append(name).ToArray();
+            return await ValidateFilegroupsAsync(session, names, names.Length - 1, token);
+        };
         generalPage.RunPageAction = window.RunPageActionAsync;
         window.AfterApplyAsync = async () =>
         {
@@ -363,6 +390,8 @@ internal sealed class NewDatabaseGeneralPage : Grid
     /// <summary>Adds a new filegroup created from the Filegroup drop-down's <c>&lt;new filegroup&gt;</c> dialog.</summary>
     public Action<NewFilegroupResult>? CreateFilegroup { get; set; }
 
+    public Func<INewDatabaseSession, string, CancellationToken, Task<DatabaseFilegroupsValidationError?>>? ValidateNewFilegroup { get; set; }
+
     public void FocusDatabaseName()
     {
         Dispatcher.UIThread.Post(() => _nameBox.Focus(), DispatcherPriority.Loaded);
@@ -550,7 +579,7 @@ internal sealed class NewDatabaseGeneralPage : Grid
                     var current = row.Filegroup ?? "PRIMARY";
                     var selectedChoice = choices.FirstOrDefault(item =>
                         !item.IsCreateAction &&
-                        string.Equals(item.FilegroupName, current, StringComparison.OrdinalIgnoreCase));
+                        string.Equals(item.FilegroupName, current, StringComparison.Ordinal));
                     if (selectedChoice is null)
                     {
                         selectedChoice = new FilegroupDropdownItem(current, FilegroupName: current, IsCreateAction: false);
@@ -755,7 +784,20 @@ internal sealed class NewDatabaseGeneralPage : Grid
         if (TopLevel.GetTopLevel(this) is not Window owner)
             return;
 
-        var dialog = new NewFilegroupDialog(_language, _model.Filegroups);
+        if (RunPageAction is not { } run || ValidateNewFilegroup is not { } validate)
+            return;
+
+        var dialog = new NewFilegroupDialog(_language, async name =>
+        {
+            DatabaseFilegroupsValidationError? error = null;
+            var validated = false;
+            await run(async (session, token) =>
+            {
+                error = await validate(session, name, token);
+                validated = true;
+            });
+            return (validated, error);
+        });
         if (await dialog.ShowDialog<NewFilegroupResult?>(owner) is { } created)
         {
             CreateFilegroup?.Invoke(created);

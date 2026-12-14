@@ -99,7 +99,14 @@ Script menu (DLG-002).
    fails with the server error.
 2. The documented shortest path: type a name, press OK → database created with all defaults.
 3. Validation on OK: name not empty; name not already used (server will also reject); logical
-   names unique and non-empty; sizes > 0; paths non-empty.
+   names unique and non-empty; sizes > 0; paths non-empty. OK and Script validate filegroup
+   names with SQL Server using the effective catalog collation. Non-contained databases use
+   the selected collation or the instance default. Partially contained databases use SQL
+   Server's fixed catalog collation. File assignments follow the selected filegroup row when
+   the collation changes.
+   When a different owner and read-only mode are selected, validation checks whether the
+   connected login can still set read-only mode after transferring ownership. If it cannot,
+   the dialog asks the user to change one of the selections before creating the database †.
 4. `CREATE DATABASE` must run in autocommit mode (documented), so TSDM never wraps it in a
    transaction. OK runs `CREATE DATABASE` and then one `ALTER DATABASE … SET` per option that differs from
    what the new database inherited from model, then owner change and extended properties.

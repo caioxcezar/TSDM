@@ -205,8 +205,8 @@ public class DatabasePropertiesFilegroupsAndExtendedTests
         added.Name = "PRIMARY_LOG";
         Assert.Null(model.Validate());
 
-        model.RejectCreateDatabaseReservedNames = true;
-        foreach (var candidate in new[] { "PRIMARY_LOG", "primary_log", "  Primary_Log  " })
+        model.IsNewDatabase = true;
+        foreach (var candidate in new[] { "PRIMARY_LOG", "  PRIMARY_LOG  " })
         {
             added.Name = candidate;
             var error = model.Validate();
@@ -216,7 +216,7 @@ public class DatabasePropertiesFilegroupsAndExtendedTests
             Assert.Equal(candidate.Trim(), error.Detail);
         }
 
-        model.RejectCreateDatabaseReservedNames = false;
+        model.IsNewDatabase = false;
         added.Name = "DEFAULT_FG";
         Assert.Null(model.Validate());
 

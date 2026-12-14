@@ -498,6 +498,71 @@ public class NewDatabaseDialogTests
     }
 
     [AvaloniaFact]
+    public async Task DLG005_FilegroupConflictBlocksScriptAndCreateAfterCollationChange()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        var pages = Find<ListBox>(dialog, "TaskPages");
+        pages.SelectedIndex = 1;
+        await IdleAsync();
+        var options = Find<DatabasePropertiesOptionsPage>(dialog, "DatabasePropertiesOptionsPage").Model;
+        options.Collation = "Latin1_General_100_CI_AI";
+        pages.SelectedIndex = 2;
+        await IdleAsync();
+
+        var filegroups = Find<DatabasePropertiesFilegroupsPage>(dialog, "DatabasePropertiesFilegroupsPage").Model;
+        filegroups.AddFilegroup("Data");
+        filegroups.AddFilegroup("Dáta");
+        await IdleAsync();
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Empty(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Equal("Dáta", filegroups.SelectedRow?.Name);
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Empty(harness.Session.ExecutedBatches);
+        Assert.True(dialog.IsVisible);
+
+        options.Collation = "Latin1_General_100_CS_AS";
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Contains(harness.Session.ExecutedBatches, batch => batch.Contains("ADD FILEGROUP [Dáta]", StringComparison.Ordinal));
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG005_ReadOnlyOwnerValidationBlocksScriptAndCreateForLimitedLogin()
+    {
+        using var harness = new MainWindowHarness();
+        harness.Session.CanSetReadOnlyAfterOwnerChange = false;
+        var dialog = await harness.OpenDialogAsync();
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        Find<TextBox>(dialog, "NewDatabaseOwner").Text = "app_owner";
+        var pages = Find<ListBox>(dialog, "TaskPages");
+        pages.SelectedIndex = 1;
+        await IdleAsync();
+        var options = Find<DatabasePropertiesOptionsPage>(dialog, "DatabasePropertiesOptionsPage").Model;
+        options.SetValue(DatabaseOptionIds.DatabaseReadOnly, "True");
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Empty(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Equal(0, pages.SelectedIndex);
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Empty(harness.Session.ExecutedBatches);
+        Assert.True(dialog.IsVisible);
+
+        options.SetValue(DatabaseOptionIds.DatabaseReadOnly, "False");
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Contains("ALTER AUTHORIZATION ON DATABASE::[Sales] TO [app_owner];", harness.Session.ExecutedBatches);
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaFact]
     public async Task DLG005_FilegroupsDuplicateRenameThenRemoveConflictingRowSyncsScript()
     {
         using var harness = new MainWindowHarness();
@@ -2039,6 +2104,8 @@ public class NewDatabaseDialogTests
                 Collations:
                 [
                     "Latin1_General_100_CI_AS",
+                    "Latin1_General_100_CI_AI",
+                    "Latin1_General_100_CS_AS",
                     "SQL_Latin1_General_CP1_CI_AS"
                 ],
                 CompatibilityLevels: [140, 150, 160],
@@ -2048,6 +2115,7 @@ public class NewDatabaseDialogTests
                     [DatabaseOptionIds.AutoClose] = "False",
                     [DatabaseOptionIds.AutoShrink] = "False",
                     [DatabaseOptionIds.AutoCreateStatistics] = "True",
+                    [DatabaseOptionIds.AutoCreateIncrementalStatistics] = "False",
                     [DatabaseOptionIds.AutoUpdateStatistics] = "True",
                     [DatabaseOptionIds.MaxDop] = "0",
                     [DatabaseOptionIds.PageVerify] = "CHECKSUM",
@@ -2057,6 +2125,37 @@ public class NewDatabaseDialogTests
                 },
                 Languages: [new PropertyChoice("0", "us_english")],
                 FilestreamEnabled: false));
+
+        public bool CanSetReadOnlyAfterOwnerChange { get; set; } = true;
+
+        public Task<bool> CanSetReadOnlyAfterOwnerChangeAsync(string owner, CancellationToken cancellationToken = default) =>
+            Task.FromResult(CanSetReadOnlyAfterOwnerChange);
+
+        public Task<DatabaseFilegroupsValidationError?> ValidateFilegroupNamesAsync(
+            string? collation, bool isContained, IReadOnlyList<string> names, int firstIndexToValidate,
+            CancellationToken cancellationToken = default)
+        {
+            var comparer = collation switch
+            {
+                "Latin1_General_100_CS_AS" when !isContained => StringComparer.Ordinal,
+                "Latin1_General_100_CI_AI" when !isContained => StringComparer.Create(
+                    System.Globalization.CultureInfo.GetCultureInfo("en-US"),
+                    System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace),
+                _ => StringComparer.OrdinalIgnoreCase
+            };
+            for (var index = firstIndexToValidate; index < names.Count; index++)
+            {
+                var name = names[index];
+                var kind = comparer.Equals(name, "DEFAULT") || comparer.Equals(name, "PRIMARY_LOG")
+                    ? DatabaseFilegroupsValidationErrorKind.ReservedName
+                    : names.Take(index).Contains(name, comparer) ? DatabaseFilegroupsValidationErrorKind.DuplicateName
+                    : (DatabaseFilegroupsValidationErrorKind?)null;
+                if (kind is { } error)
+                    return Task.FromResult<DatabaseFilegroupsValidationError?>(new(error, index, name));
+            }
+
+            return Task.FromResult<DatabaseFilegroupsValidationError?>(null);
+        }
 
         public async Task CreateDatabaseAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)
         {

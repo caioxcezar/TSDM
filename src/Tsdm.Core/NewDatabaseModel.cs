@@ -186,6 +186,12 @@ public interface INewDatabaseSession : IAsyncDisposable
     /// <summary>Lists immediate entries on the server, or returns null when browsing is unavailable.</summary>
     Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default);
 
+    Task<DatabaseFilegroupsValidationError?> ValidateFilegroupNamesAsync(
+        string? collation, bool isContained, IReadOnlyList<string> names, int firstIndexToValidate,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> CanSetReadOnlyAfterOwnerChangeAsync(string owner, CancellationToken cancellationToken = default);
+
     Task CreateDatabaseAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default);
 }
 
@@ -615,8 +621,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             _boundFilegroups.FilegroupNamesChanged -= OnBoundFilegroupsChanged;
 
         _boundFilegroups = filegroups;
-        _boundFilegroups.RequireFilesForPropertyChanges = true;
-        _boundFilegroups.RejectCreateDatabaseReservedNames = true;
+        _boundFilegroups.IsNewDatabase = true;
         _boundFilegroups.FilegroupNamesChanged += OnBoundFilegroupsChanged;
 
         foreach (var file in Files)
@@ -633,15 +638,15 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
     public void UpdateFilegroups(IReadOnlyList<string> filegroups)
     {
         ArgumentNullException.ThrowIfNull(filegroups);
-        var next = filegroups.Where(fg => !string.IsNullOrWhiteSpace(fg)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var next = filegroups.Where(fg => !string.IsNullOrWhiteSpace(fg)).Distinct(StringComparer.Ordinal).ToArray();
         _filegroups = next.Length > 0 ? next : ["PRIMARY"];
 
-        var fallback = _filegroups.FirstOrDefault(fg => string.Equals(fg, "PRIMARY", StringComparison.OrdinalIgnoreCase))
+        var fallback = _filegroups.FirstOrDefault(fg => string.Equals(fg, "PRIMARY", StringComparison.Ordinal))
             ?? _filegroups[0];
         foreach (var row in Files.Where(file => file.CanEditFilegroup))
         {
             if (string.IsNullOrWhiteSpace(row.Filegroup) ||
-                !_filegroups.Contains(row.Filegroup, StringComparer.OrdinalIgnoreCase))
+                !_filegroups.Contains(row.Filegroup, StringComparer.Ordinal))
             {
                 row.Filegroup = fallback;
             }
@@ -659,7 +664,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         var target = filegroup.Trim();
         return Files.Count(row =>
             row.HasFilegroup &&
-            string.Equals((row.Filegroup ?? "PRIMARY").Trim(), target, StringComparison.OrdinalIgnoreCase));
+            string.Equals((row.Filegroup ?? "PRIMARY").Trim(), target, StringComparison.Ordinal));
     }
 
     /// <summary>Normalizes a <c>model</c> options snapshot to New Database defaults (DLG-005 §4):
@@ -953,14 +958,14 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
 
         var dataRows = Files.Where(row => row.FileType == DatabaseFileType.Data).ToList();
         var logRows = Files.Where(row => row.FileType == DatabaseFileType.Log).ToList();
-        var inlineFilegroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var inlineFilegroups = new HashSet<string>(StringComparer.Ordinal);
 
         var primaryRows = dataRows
-            .Where(row => string.Equals(row.Filegroup ?? "PRIMARY", "PRIMARY", StringComparison.OrdinalIgnoreCase))
+            .Where(row => string.Equals(row.Filegroup ?? "PRIMARY", "PRIMARY", StringComparison.Ordinal))
             .ToList();
         var otherGroups = dataRows
-            .Where(row => !string.Equals(row.Filegroup ?? "PRIMARY", "PRIMARY", StringComparison.OrdinalIgnoreCase))
-            .GroupBy(row => row.Filegroup!.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Where(row => !string.Equals(row.Filegroup ?? "PRIMARY", "PRIMARY", StringComparison.Ordinal))
+            .GroupBy(row => row.Filegroup!.Trim(), StringComparer.Ordinal)
             .ToList();
 
         if (primaryRows.Count > 0)
@@ -1079,7 +1084,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
 
         var target = filegroupName.Trim();
         return _boundFilegroups.RowsFilegroups
-            .FirstOrDefault(r => string.Equals(r.Name.Trim(), target, StringComparison.OrdinalIgnoreCase))
+            .FirstOrDefault(r => string.Equals(r.Name.Trim(), target, StringComparison.Ordinal))
             ?.Id;
     }
 
@@ -1093,7 +1098,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         _filegroups = nextNames.Count > 0 ? nextNames : ["PRIMARY"];
 
         var rowsById = new Dictionary<Guid, DatabasePropertiesFilegroupRow>(rows.Count);
-        var nameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var nameCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         DatabasePropertiesFilegroupRow? primaryRow = null;
 
         foreach (var fgRow in rows)

@@ -209,21 +209,15 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
     /// <summary>Filegroup name reserved by SQL Server in CREATE DATABASE.</summary>
     public const string ReservedPrimaryLogFilegroupName = "PRIMARY_LOG";
 
-    /// <summary>Returns true when <paramref name="name"/> matches a SQL Server reserved filegroup name.
-    /// When <paramref name="includeCreateDatabaseReserved"/> is true (New Database), also rejects
-    /// <c>PRIMARY_LOG</c>, which SQL Server reserves in <c>CREATE DATABASE</c>.</summary>
-    public static bool IsReservedFilegroupName(string? name, bool includeCreateDatabaseReserved = false)
+    private bool IsReservedFilegroupName(string name)
     {
-        if (string.IsNullOrWhiteSpace(name))
-            return false;
-
-        var trimmed = name.Trim();
-        if (string.Equals(trimmed, ReservedDefaultFilegroupName, StringComparison.OrdinalIgnoreCase))
-            return true;
-
-        return includeCreateDatabaseReserved &&
-               string.Equals(trimmed, ReservedPrimaryLogFilegroupName, StringComparison.OrdinalIgnoreCase);
+        return NameComparer.Equals(name, ReservedDefaultFilegroupName) ||
+               (IsNewDatabase && NameComparer.Equals(name, ReservedPrimaryLogFilegroupName));
     }
+
+    // New Database validates distinct spellings with SQL Server before scripting or applying.
+    private StringComparer NameComparer =>
+        IsNewDatabase ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
     private readonly List<string> _removedExistingFilegroups = [];
     private string _databaseName = string.Empty;
@@ -416,7 +410,7 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
     public IReadOnlyList<string> GetRowsFilegroupNames()
     {
         var names = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(NameComparer);
         foreach (var row in RowsFilegroups)
         {
             var trimmed = row.Name.Trim();
@@ -427,11 +421,8 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
         return names.Count > 0 ? names : ["PRIMARY"];
     }
 
-    /// <summary>When true (New Database), rejects changing properties that SQL Server forbids on empty filegroups (error 5050).</summary>
-    public bool RequireFilesForPropertyChanges { get; set; }
-
-    /// <summary>When true (New Database), also rejects filegroup names reserved only in <c>CREATE DATABASE</c> (such as <c>PRIMARY_LOG</c>).</summary>
-    public bool RejectCreateDatabaseReservedNames { get; set; }
+    /// <summary>Applies New Database rules for names and for empty filegroups.</summary>
+    public bool IsNewDatabase { get; set; }
 
     /// <summary>Validates all Rows filegroup names (DLG-004 §4, §7).</summary>
     public DatabaseFilegroupsValidationError? Validate()
@@ -439,7 +430,7 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
         if (!_isLoaded || _isOffline)
             return null;
 
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(NameComparer);
         foreach (var fg in FilestreamFilegroups.Concat(MemoryOptimizedFilegroups))
         {
             var existingName = fg.Name.Trim();
@@ -457,13 +448,13 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
             if (name.Length > MaxFilegroupNameLength)
                 return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.NameTooLong, RowIndex: i, Detail: name);
 
-            if (!row.IsPrimary && IsReservedFilegroupName(name, includeCreateDatabaseReserved: RejectCreateDatabaseReservedNames))
+            if (!row.IsPrimary && IsReservedFilegroupName(name))
                 return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.ReservedName, RowIndex: i, Detail: name);
 
             if (!seen.Add(name))
                 return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.DuplicateName, RowIndex: i, Detail: name);
 
-            if (RequireFilesForPropertyChanges &&
+            if (IsNewDatabase &&
                 !row.IsPrimary &&
                 row.FileCount <= 0 &&
                 (row.IsReadOnly || row.IsDefault || row.AutogrowAllFiles))
