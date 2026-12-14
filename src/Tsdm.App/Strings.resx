@@ -7774,6 +7774,22 @@
     <value>Records which columns were updated in each change tracking update operation.</value>
     <comment>Editable property description on the Table Properties Change Tracking page (DLG-006 §4).</comment>
   </data>
+  <data name="TablePropertiesChangeTrackingResetTitle" xml:space="preserve">
+    <value>Reset Change Tracking</value>
+    <comment>Title of the confirmation dialog shown before disabling and re-enabling Change Tracking to change Track Columns Updated.</comment>
+  </data>
+  <data name="TablePropertiesChangeTrackingResetMessage" xml:space="preserve">
+    <value>Changing Track Columns Updated requires disabling and re-enabling Change Tracking on this table. This clears the table's change tracking history, and clients with older sync versions may need to reinitialize. Do you want to continue?</value>
+    <comment>Warning shown before disabling and re-enabling Change Tracking on a table.</comment>
+  </data>
+  <data name="TablePropertiesChangeTrackingResetYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Confirms disabling and re-enabling Change Tracking on the table.</comment>
+  </data>
+  <data name="TablePropertiesChangeTrackingResetNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Cancels applying the Change Tracking reset.</comment>
+  </data>
   <data name="TablePropertiesExtendedDatabaseLabel" xml:space="preserve">
     <value>Database:</value>
     <comment>Header label on the Table Properties Extended Properties page (DLG-006 §4).</comment>

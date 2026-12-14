@@ -238,6 +238,60 @@ public class TablePropertiesModelTests
             model.BuildStatements("dbo", "Customers"));
     }
 
+    [Fact]
+    public void DLG006_ChangeTrackingOffOnTogglePreservesTrackColumnsUpdatedAndGeneratesNoSql()
+    {
+        var model = new TablePropertiesChangeTrackingModel();
+        model.Load(new TableChangeTrackingProperties(
+            IsDatabaseEnabled: true,
+            HasPrimaryKey: true,
+            IsEnabled: true,
+            TrackColumnsUpdated: true));
+
+        Assert.True(model.IsEnabled);
+        Assert.True(model.TrackColumnsUpdated);
+        Assert.False(model.HasChanges);
+        Assert.False(model.RequiresResetConfirmation);
+
+        // Toggle Change Tracking off, then back on before saving
+        model.IsEnabled = false;
+        Assert.False(model.TrackColumnsUpdated);
+        Assert.True(model.HasChanges);
+        Assert.False(model.RequiresResetConfirmation);
+
+        model.IsEnabled = true;
+        Assert.True(model.TrackColumnsUpdated);
+        Assert.False(model.HasChanges);
+        Assert.False(model.RequiresResetConfirmation);
+        Assert.Empty(model.BuildStatements("dbo", "Customers"));
+    }
+
+    [Fact]
+    public void DLG006_ChangeTrackingRequiresResetConfirmationOnlyWhenTogglingTrackColumnsOnAlreadyEnabledTable()
+    {
+        var model = new TablePropertiesChangeTrackingModel();
+
+        // Newly enabling with TrackColumnsUpdated ON does not reset existing history
+        model.Load(new TableChangeTrackingProperties(true, true, IsEnabled: false, TrackColumnsUpdated: false));
+        model.IsEnabled = true;
+        model.TrackColumnsUpdated = true;
+        Assert.False(model.RequiresResetConfirmation);
+
+        // Already enabled -> changing TrackColumnsUpdated requires reset confirmation
+        model.Load(new TableChangeTrackingProperties(true, true, IsEnabled: true, TrackColumnsUpdated: false));
+        Assert.False(model.RequiresResetConfirmation);
+        model.TrackColumnsUpdated = true;
+        Assert.True(model.RequiresResetConfirmation);
+
+        // Reverting TrackColumnsUpdated clears confirmation
+        model.TrackColumnsUpdated = false;
+        Assert.False(model.RequiresResetConfirmation);
+
+        // Disabling an already-enabled table does not require reset confirmation
+        model.IsEnabled = false;
+        Assert.False(model.RequiresResetConfirmation);
+    }
+
     [Theory]
     [InlineData(false, true, false)]
     [InlineData(true, false, false)]
@@ -340,6 +394,161 @@ public class TablePropertiesModelTests
         // Exactly 7,500 UTF-16 bytes (3,750 chars) is valid
         row.Value = new string('X', 3750);
         Assert.Null(model.Validate(k => k));
+    }
+
+    [Fact]
+    public void DLG006_ExtendedPropertiesValidationAllowsUnmodifiedPreExistingLongValueButRejectsModifiedLongValue()
+    {
+        var longAscii = new string('A', 4000); // 4,000 bytes as SQL varchar(4000), 8,000 bytes as UTF-16
+        var model = new TablePropertiesExtendedPropertiesModel();
+        model.Load(new TableExtendedPropertiesData(
+            Database: "Sales",
+            Schema: "dbo",
+            TableName: "Customers",
+            Properties: [new TableExtendedProperty("LongAscii", longAscii)]));
+
+        // Zero-edit validation succeeds
+        Assert.False(model.HasChanges);
+        Assert.Null(model.Validate(k => k));
+
+        // Adding an unrelated extended property succeeds without rejecting the unmodified pre-existing row
+        var newRow = model.Rows[^1];
+        newRow.Name = "Owner";
+        newRow.Value = "DataTeam";
+        Assert.Null(model.Validate(k => k));
+        var statements = model.BuildStatements();
+        var single = Assert.Single(statements);
+        Assert.Contains("sp_addextendedproperty @name=N'Owner'", single, StringComparison.Ordinal);
+
+        // Modifying the pre-existing row to a >7,500 UTF-16 byte value is rejected
+        model.Rows[0].Value = new string('B', 4000);
+        Assert.Equal("TablePropertiesExtendedPropertyValueTooLong", model.Validate(k => k)?.Message);
+
+        // Reverting back to the unmodified value passes validation again
+        model.Rows[0].Value = longAscii;
+        Assert.Null(model.Validate(k => k));
+    }
+
+    [Fact]
+    public async Task DLG006_ApplyAsyncReconcilesSucceededStepsOnPartialFailureSoRetryDoesNotReplayThem()
+    {
+        var general = new TablePropertiesGeneralModel();
+        general.Load(SampleGeneral);
+        general.LockEscalation = TablePropertiesGeneralModel.LockEscalationAuto;
+
+        var changeTracking = new TablePropertiesChangeTrackingModel();
+        changeTracking.Load(new TableChangeTrackingProperties(true, true, IsEnabled: true, TrackColumnsUpdated: false));
+        changeTracking.TrackColumnsUpdated = true;
+
+        var extended = new TablePropertiesExtendedPropertiesModel();
+        extended.Load(new TableExtendedPropertiesData(
+            Database: "Sales",
+            Schema: "dbo",
+            TableName: "Customers",
+            Properties: [new TableExtendedProperty("Owner", "DataTeam")]));
+        extended.SelectedRow = extended.Rows[0];
+        Assert.True(extended.DeleteSelected());
+        extended.Rows[^1].Name = "Category";
+        extended.Rows[0].Value = "Core";
+        extended.Rows[^1].Name = "FailingProp";
+        extended.Rows[1].Value = "WillFailOnce";
+
+        var executed = new List<string>();
+        var failFailingProp = true;
+        var session = new StubApplySession(batch =>
+        {
+            executed.Add(batch);
+            if (failFailingProp && batch.Contains("FailingProp", StringComparison.Ordinal))
+            {
+                failFailingProp = false;
+                throw new InvalidOperationException("Simulated partial failure.");
+            }
+        });
+
+        var token = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            TablePropertiesModel.ApplyAsync(session, general, changeTracking, extended, cancellationToken: token));
+
+        // Already-succeeded steps were reconciled into their models
+        Assert.False(general.HasChanges);
+        Assert.Equal("AUTO", general.Initial!.LockEscalation);
+        Assert.False(changeTracking.HasChanges);
+        Assert.True(changeTracking.Initial!.IsEnabled);
+        Assert.True(changeTracking.Initial.TrackColumnsUpdated);
+        Assert.True(extended.HasChanges);
+        Assert.True(extended.Rows.Single(r => r.Name == "Category").IsExisting);
+        Assert.False(extended.Rows.Single(r => r.Name == "FailingProp").IsExisting);
+
+        // Pending batches now contain ONLY USE + the failed step
+        var remaining = TablePropertiesModel.BuildBatches(general, changeTracking, extended);
+        Assert.Equal(2, remaining.Count);
+        Assert.Equal("USE [Sales];", remaining[0]);
+        Assert.Contains("sp_addextendedproperty @name=N'FailingProp'", remaining[1], StringComparison.Ordinal);
+
+        // Retry applies only the remaining step without replaying succeeded batches
+        executed.Clear();
+        await TablePropertiesModel.ApplyAsync(session, general, changeTracking, extended, cancellationToken: token);
+        Assert.Equal(2, executed.Count);
+        Assert.Equal("USE [Sales];", executed[0]);
+        Assert.Contains("sp_addextendedproperty @name=N'FailingProp'", executed[1], StringComparison.Ordinal);
+        Assert.False(extended.HasChanges);
+        Assert.True(extended.Rows.Single(r => r.Name == "FailingProp").IsExisting);
+    }
+
+    [Fact]
+    public async Task DLG006_ApplyAsyncReconcilesDisableChangeTrackingBeforeEnableFailure()
+    {
+        var general = new TablePropertiesGeneralModel();
+        general.Load(SampleGeneral);
+
+        var changeTracking = new TablePropertiesChangeTrackingModel();
+        changeTracking.Load(new TableChangeTrackingProperties(true, true, IsEnabled: true, TrackColumnsUpdated: false));
+        changeTracking.TrackColumnsUpdated = true;
+
+        var failEnable = true;
+        var session = new StubApplySession(batch =>
+        {
+            if (failEnable && batch.Contains("ENABLE CHANGE_TRACKING", StringComparison.Ordinal))
+            {
+                failEnable = false;
+                throw new InvalidOperationException("Simulated enable failure.");
+            }
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            TablePropertiesModel.ApplyAsync(session, general, changeTracking, cancellationToken: TestContext.Current.CancellationToken));
+
+        // DISABLE succeeded, so retry must only emit ENABLE
+        Assert.False(changeTracking.Initial!.IsEnabled);
+        Assert.True(changeTracking.IsEnabled);
+        Assert.True(changeTracking.TrackColumnsUpdated);
+        Assert.Equal(
+            ["ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);"],
+            changeTracking.BuildStatements("dbo", "Customers"));
+    }
+
+    private sealed class StubApplySession(Action<string> onBatch) : ITablePropertiesSession
+    {
+        public Task<TableGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<TableStorageProperties> LoadStorageAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<TableChangeTrackingProperties> LoadChangeTrackingAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<TableExtendedPropertiesData> LoadExtendedPropertiesAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)
+        {
+            foreach (var batch in batches)
+                onBatch(batch);
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     [Fact]

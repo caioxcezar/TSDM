@@ -47,16 +47,14 @@ internal static class TablePropertiesDialog
 
         var workflow = new TaskDialogWorkflow<ITablePropertiesSession>(
             open: openSession,
-            apply: async (session, progress, cancellationToken) =>
-            {
-                var batches = TablePropertiesModel.BuildBatches(generalModel, changeTrackingModel, extendedPropertiesModel);
-                if (batches.Count == 0)
-                    return;
-
-                progress.Report(10);
-                await session.ApplyBatchesAsync(batches, cancellationToken);
-                progress.Report(100);
-            },
+            apply: (session, progress, cancellationToken) =>
+                TablePropertiesModel.ApplyAsync(
+                    session,
+                    generalModel,
+                    changeTrackingModel,
+                    extendedPropertiesModel,
+                    progress,
+                    cancellationToken),
             hasChanges: () => generalModel.HasChanges || changeTrackingModel.HasChanges || extendedPropertiesModel.HasChanges,
             refresh: onApplied,
             script: (_, cancellationToken) =>
@@ -112,13 +110,42 @@ internal static class TablePropertiesDialog
                 HelpUri: GeneralHelpUri)
         };
 
-        return new TaskDialogWindow<ITablePropertiesSession>(
+        var window = new TaskDialogWindow<ITablePropertiesSession>(
             title: language.Format("TablePropertiesTitleFormat", tableName),
             server: server,
             login: login,
             pages: pages,
             workflow: workflow,
             helpUri: GeneralHelpUri);
+        window.ConfirmApplyAsync = () => ConfirmChangeTrackingResetAsync(window, language, changeTrackingModel);
+        return window;
+    }
+
+    private static Task<bool> ConfirmChangeTrackingResetAsync(
+        Window owner,
+        Localizer language,
+        TablePropertiesChangeTrackingModel changeTrackingModel)
+    {
+        if (!changeTrackingModel.RequiresResetConfirmation)
+            return Task.FromResult(true);
+
+        var message = new TextBlock
+        {
+            Name = "TablePropertiesChangeTrackingResetMessage",
+            TextWrapping = TextWrapping.Wrap
+        };
+        message.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "TablePropertiesChangeTrackingResetMessage"));
+
+        var dialog = LoginDialog.CreatePicker(
+            language,
+            "TablePropertiesChangeTrackingResetTitle",
+            message,
+            "TablePropertiesChangeTrackingResetYes",
+            "TablePropertiesChangeTrackingResetNo",
+            "TablePropertiesConfirmChangeTrackingReset",
+            out var yes);
+        yes.Click += (_, _) => dialog.Close(true);
+        return dialog.ShowDialog<bool>(owner);
     }
 
     private static TextBlock CreatePlaceholderPage(Localizer language, string resourceKey)
@@ -514,6 +541,8 @@ internal sealed class TablePropertiesExtendedPropertiesPage : Grid
                 valueBox.Text = row.Value;
             else if (args.PropertyName == nameof(TableExtendedPropertyRow.IsPlaceholder))
                 nameBox.PlaceholderText = row.IsPlaceholder ? "*" : null;
+            else if (args.PropertyName == nameof(TableExtendedPropertyRow.IsExisting))
+                nameBox.IsReadOnly = row.IsExisting || _model.IsSystemObject;
         };
 
         AddToGrid(grid, nameBox, 0, 0);

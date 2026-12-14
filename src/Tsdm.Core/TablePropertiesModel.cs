@@ -61,6 +61,16 @@ public sealed record TableExtendedPropertiesData(
 /// <summary>Validation failure for an extended property row (DLG-006 §5).</summary>
 public sealed record TableExtendedPropertiesValidationError(TableExtendedPropertyRow Row, string Message);
 
+/// <summary>Single executable T-SQL batch paired with its post-success model reconciliation callback (DLG-006 §7.3).</summary>
+public sealed class TablePropertiesApplyStep(string batch, Action? commit = null)
+{
+    public string Batch { get; } = !string.IsNullOrWhiteSpace(batch)
+        ? batch
+        : throw new ArgumentException("Batch is required.", nameof(batch));
+
+    public void Commit() => commit?.Invoke();
+}
+
 /// <summary>Dedicated database session for the Table Properties task dialog (DLG-006 §7, §9).</summary>
 public interface ITablePropertiesSession : IAsyncDisposable
 {
@@ -134,6 +144,26 @@ public sealed class TablePropertiesGeneralModel : INotifyPropertyChanged
         return $"ALTER TABLE {TablePropertiesModel.QuoteIdentifier(_initial.Schema)}.{TablePropertiesModel.QuoteIdentifier(_initial.Name)} SET (LOCK_ESCALATION = {_lockEscalation});";
     }
 
+    public TablePropertiesApplyStep? BuildApplyStep()
+    {
+        if (BuildStatement() is not { } statement)
+            return null;
+
+        var targetLockEscalation = _lockEscalation;
+        return new TablePropertiesApplyStep(statement, () => CommitLockEscalation(targetLockEscalation));
+    }
+
+    public void CommitLockEscalation(string lockEscalation)
+    {
+        if (_initial is null)
+            return;
+
+        var normalized = NormalizeLockEscalation(lockEscalation);
+        _initial = _initial with { LockEscalation = normalized };
+        OnPropertyChanged(nameof(Initial));
+        OnPropertyChanged(nameof(HasChanges));
+    }
+
     public IReadOnlyList<string> BuildBatches()
     {
         if (BuildStatement() is not { } statement || _initial is null)
@@ -190,22 +220,21 @@ public sealed class TablePropertiesChangeTrackingModel : INotifyPropertyChanged
             if (!CanEdit || _isEnabled == value)
                 return;
 
+            var previousTrackColumns = TrackColumnsUpdated;
             _isEnabled = value;
-            if (!_isEnabled && _trackColumnsUpdated)
-            {
-                _trackColumnsUpdated = false;
+            if (TrackColumnsUpdated != previousTrackColumns)
                 OnPropertyChanged(nameof(TrackColumnsUpdated));
-            }
 
             OnPropertyChanged();
             OnPropertyChanged(nameof(CanEditTrackColumnsUpdated));
             OnPropertyChanged(nameof(HasChanges));
+            OnPropertyChanged(nameof(RequiresResetConfirmation));
         }
     }
 
     public bool TrackColumnsUpdated
     {
-        get => _trackColumnsUpdated;
+        get => _isEnabled && _trackColumnsUpdated;
         set
         {
             if (!CanEditTrackColumnsUpdated || _trackColumnsUpdated == value)
@@ -214,6 +243,7 @@ public sealed class TablePropertiesChangeTrackingModel : INotifyPropertyChanged
             _trackColumnsUpdated = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasChanges));
+            OnPropertyChanged(nameof(RequiresResetConfirmation));
         }
     }
 
@@ -222,6 +252,15 @@ public sealed class TablePropertiesChangeTrackingModel : INotifyPropertyChanged
         CanEdit &&
         (_isEnabled != _initial.IsEnabled ||
          (_isEnabled && _trackColumnsUpdated != _initial.TrackColumnsUpdated));
+
+    /// <summary>True when applying Change Tracking changes must disable and re-enable change tracking,
+    /// which clears the table's change tracking history and may require clients with older sync versions to reinitialize.</summary>
+    public bool RequiresResetConfirmation =>
+        _initial is not null &&
+        CanEdit &&
+        _initial.IsEnabled &&
+        _isEnabled &&
+        _trackColumnsUpdated != _initial.TrackColumnsUpdated;
 
     public void Load(TableChangeTrackingProperties properties)
     {
@@ -236,9 +275,13 @@ public sealed class TablePropertiesChangeTrackingModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsEnabled));
         OnPropertyChanged(nameof(TrackColumnsUpdated));
         OnPropertyChanged(nameof(HasChanges));
+        OnPropertyChanged(nameof(RequiresResetConfirmation));
     }
 
-    public IReadOnlyList<string> BuildStatements(string schema, string tableName)
+    public IReadOnlyList<string> BuildStatements(string schema, string tableName) =>
+        BuildApplySteps(schema, tableName).Select(s => s.Batch).ToArray();
+
+    public IReadOnlyList<TablePropertiesApplyStep> BuildApplySteps(string schema, string tableName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(schema);
         ArgumentException.ThrowIfNullOrWhiteSpace(tableName);
@@ -248,18 +291,54 @@ public sealed class TablePropertiesChangeTrackingModel : INotifyPropertyChanged
 
         var target = $"{TablePropertiesModel.QuoteIdentifier(schema)}.{TablePropertiesModel.QuoteIdentifier(tableName)}";
         if (_initial.IsEnabled && !_isEnabled)
-            return [$"ALTER TABLE {target} DISABLE CHANGE_TRACKING;"];
+        {
+            return
+            [
+                new TablePropertiesApplyStep(
+                    $"ALTER TABLE {target} DISABLE CHANGE_TRACKING;",
+                    () => CommitState(isEnabled: false, trackColumnsUpdated: false))
+            ];
+        }
 
-        var trackColumns = _trackColumnsUpdated ? "ON" : "OFF";
+        var targetTrackColumns = _trackColumnsUpdated;
+        var trackColumns = targetTrackColumns ? "ON" : "OFF";
         if (!_initial.IsEnabled && _isEnabled)
-            return [$"ALTER TABLE {target} ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = {trackColumns});"];
+        {
+            return
+            [
+                new TablePropertiesApplyStep(
+                    $"ALTER TABLE {target} ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = {trackColumns});",
+                    () => CommitState(isEnabled: true, trackColumnsUpdated: targetTrackColumns))
+            ];
+        }
 
         // SQL Server does not support altering TRACK_COLUMNS_UPDATED in place; disable then re-enable.
         return
         [
-            $"ALTER TABLE {target} DISABLE CHANGE_TRACKING;",
-            $"ALTER TABLE {target} ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = {trackColumns});"
+            new TablePropertiesApplyStep(
+                $"ALTER TABLE {target} DISABLE CHANGE_TRACKING;",
+                () => CommitState(isEnabled: false, trackColumnsUpdated: false)),
+            new TablePropertiesApplyStep(
+                $"ALTER TABLE {target} ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = {trackColumns});",
+                () => CommitState(isEnabled: true, trackColumnsUpdated: targetTrackColumns))
         ];
+    }
+
+    public void CommitState(bool isEnabled, bool trackColumnsUpdated)
+    {
+        if (_initial is null)
+            return;
+
+        _initial = _initial with
+        {
+            IsEnabled = isEnabled,
+            TrackColumnsUpdated = isEnabled && trackColumnsUpdated
+        };
+        OnPropertyChanged(nameof(Initial));
+        OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(CanEditTrackColumnsUpdated));
+        OnPropertyChanged(nameof(HasChanges));
+        OnPropertyChanged(nameof(RequiresResetConfirmation));
     }
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
@@ -271,19 +350,31 @@ public sealed class TableExtendedPropertyRow : INotifyPropertyChanged
 {
     private string _name;
     private string _value;
+    private bool _isExisting;
     private bool _isPlaceholder;
 
     public TableExtendedPropertyRow(string name, string value, bool isExisting, bool isPlaceholder = false)
     {
         _name = name ?? string.Empty;
         _value = value ?? string.Empty;
-        IsExisting = isExisting;
+        _isExisting = isExisting;
         _isPlaceholder = isPlaceholder;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public bool IsExisting { get; }
+    public bool IsExisting
+    {
+        get => _isExisting;
+        internal set
+        {
+            if (_isExisting == value)
+                return;
+
+            _isExisting = value;
+            OnPropertyChanged();
+        }
+    }
 
     public bool IsPlaceholder
     {
@@ -468,6 +559,7 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
         if (!IsLoaded || IsSystemObject)
             return null;
 
+        var initialByName = _initial.ToDictionary(p => p.Name, p => p.Value, StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in GetEffectiveRows())
         {
@@ -477,7 +569,13 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
             if (row.Name.Length > MaxNameLength)
                 return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyNameTooLong"));
 
-            if (Encoding.Unicode.GetByteCount(row.Value) > MaxValueBytes)
+            // Pre-existing sql_variant values (e.g. varchar(4000)) can be valid within SQL Server's 7,500-byte
+            // limit while exceeding 7,500 bytes when decoded as UTF-16; only enforce the UTF-16 byte limit on
+            // added or modified values that will be written as nvarchar literals.
+            var isUnmodified = initialByName.TryGetValue(row.Name, out var initialValue) &&
+                string.Equals(initialValue, row.Value, StringComparison.Ordinal);
+
+            if (!isUnmodified && Encoding.Unicode.GetByteCount(row.Value) > MaxValueBytes)
                 return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyValueTooLong"));
 
             if (!seen.Add(row.Name))
@@ -487,7 +585,10 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
         return null;
     }
 
-    public IReadOnlyList<string> BuildStatements(string? schema = null, string? tableName = null)
+    public IReadOnlyList<string> BuildStatements(string? schema = null, string? tableName = null) =>
+        BuildApplySteps(schema, tableName).Select(s => s.Batch).ToArray();
+
+    public IReadOnlyList<TablePropertiesApplyStep> BuildApplySteps(string? schema = null, string? tableName = null)
     {
         if (!HasChanges)
             return [];
@@ -505,35 +606,66 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
             currentByName.TryAdd(row.Name, row);
 
         var initialByName = _initial.ToDictionary(p => p.Name, p => p.Value, StringComparer.OrdinalIgnoreCase);
-        var statements = new List<string>();
+        var steps = new List<TablePropertiesApplyStep>();
 
         foreach (var initial in _initial)
         {
             if (!currentByName.ContainsKey(initial.Name))
             {
-                statements.Add(
-                    $"EXEC sys.sp_dropextendedproperty @name=N'{EscapeSqlLiteral(initial.Name)}', @level0type=N'SCHEMA', @level0name=N'{EscapeSqlLiteral(targetSchema)}', @level1type=N'TABLE', @level1name=N'{EscapeSqlLiteral(targetTable)}';");
+                var droppedName = initial.Name;
+                steps.Add(new TablePropertiesApplyStep(
+                    $"EXEC sys.sp_dropextendedproperty @name=N'{EscapeSqlLiteral(droppedName)}', @level0type=N'SCHEMA', @level0name=N'{EscapeSqlLiteral(targetSchema)}', @level1type=N'TABLE', @level1name=N'{EscapeSqlLiteral(targetTable)}';",
+                    () => CommitDropped(droppedName)));
             }
         }
 
         foreach (var row in currentRows)
         {
-            if (initialByName.TryGetValue(row.Name, out var initialValue))
+            var name = row.Name;
+            var value = row.Value;
+            if (initialByName.TryGetValue(name, out var initialValue))
             {
-                if (!string.Equals(initialValue, row.Value, StringComparison.Ordinal))
+                if (!string.Equals(initialValue, value, StringComparison.Ordinal))
                 {
-                    statements.Add(
-                        $"EXEC sys.sp_updateextendedproperty @name=N'{EscapeSqlLiteral(row.Name)}', @value=N'{EscapeSqlLiteral(row.Value)}', @level0type=N'SCHEMA', @level0name=N'{EscapeSqlLiteral(targetSchema)}', @level1type=N'TABLE', @level1name=N'{EscapeSqlLiteral(targetTable)}';");
+                    steps.Add(new TablePropertiesApplyStep(
+                        $"EXEC sys.sp_updateextendedproperty @name=N'{EscapeSqlLiteral(name)}', @value=N'{EscapeSqlLiteral(value)}', @level0type=N'SCHEMA', @level0name=N'{EscapeSqlLiteral(targetSchema)}', @level1type=N'TABLE', @level1name=N'{EscapeSqlLiteral(targetTable)}';",
+                        () => CommitSaved(name, value)));
                 }
             }
             else
             {
-                statements.Add(
-                    $"EXEC sys.sp_addextendedproperty @name=N'{EscapeSqlLiteral(row.Name)}', @value=N'{EscapeSqlLiteral(row.Value)}', @level0type=N'SCHEMA', @level0name=N'{EscapeSqlLiteral(targetSchema)}', @level1type=N'TABLE', @level1name=N'{EscapeSqlLiteral(targetTable)}';");
+                steps.Add(new TablePropertiesApplyStep(
+                    $"EXEC sys.sp_addextendedproperty @name=N'{EscapeSqlLiteral(name)}', @value=N'{EscapeSqlLiteral(value)}', @level0type=N'SCHEMA', @level0name=N'{EscapeSqlLiteral(targetSchema)}', @level1type=N'TABLE', @level1name=N'{EscapeSqlLiteral(targetTable)}';",
+                    () => CommitSaved(name, value)));
             }
         }
 
-        return statements;
+        return steps;
+    }
+
+    public void CommitDropped(string name)
+    {
+        var removed = _initial.RemoveAll(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (removed > 0)
+            OnPropertyChanged(nameof(HasChanges));
+    }
+
+    public void CommitSaved(string name, string value)
+    {
+        var index = _initial.FindIndex(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        var saved = new TableExtendedProperty(name, value);
+        if (index >= 0)
+            _initial[index] = saved;
+        else
+            _initial.Add(saved);
+
+        foreach (var row in Rows)
+        {
+            if (!row.IsPlaceholder && string.Equals(row.Name, name, StringComparison.OrdinalIgnoreCase))
+                row.IsExisting = true;
+        }
+
+        OnPropertyChanged(nameof(HasChanges));
     }
 
     private IEnumerable<TableExtendedPropertyRow> GetEffectiveRows() =>
@@ -604,6 +736,14 @@ public static class TablePropertiesModel
     public static IReadOnlyList<string> BuildBatches(
         TablePropertiesGeneralModel general,
         TablePropertiesChangeTrackingModel? changeTracking = null,
+        TablePropertiesExtendedPropertiesModel? extendedProperties = null) =>
+        BuildApplySteps(general, changeTracking, extendedProperties).Select(s => s.Batch).ToArray();
+
+    /// <summary>Builds the ordered apply steps across General, Change Tracking, and Extended Properties,
+    /// each paired with its post-success model reconciliation callback (DLG-006 §7.3, §9).</summary>
+    public static IReadOnlyList<TablePropertiesApplyStep> BuildApplySteps(
+        TablePropertiesGeneralModel general,
+        TablePropertiesChangeTrackingModel? changeTracking = null,
         TablePropertiesExtendedPropertiesModel? extendedProperties = null)
     {
         ArgumentNullException.ThrowIfNull(general);
@@ -614,25 +754,52 @@ public static class TablePropertiesModel
         if (string.IsNullOrWhiteSpace(database) || string.IsNullOrWhiteSpace(schema) || string.IsNullOrWhiteSpace(tableName))
             return [];
 
-        var statements = new List<string>();
-        if (general.BuildStatement() is { } lockStatement)
-            statements.Add(lockStatement);
+        var statementSteps = new List<TablePropertiesApplyStep>();
+        if (general.BuildApplyStep() is { } lockStep)
+            statementSteps.Add(lockStep);
 
         if (changeTracking is not null)
-            statements.AddRange(changeTracking.BuildStatements(schema, tableName));
+            statementSteps.AddRange(changeTracking.BuildApplySteps(schema, tableName));
 
         if (extendedProperties is not null)
-            statements.AddRange(extendedProperties.BuildStatements(schema, tableName));
+            statementSteps.AddRange(extendedProperties.BuildApplySteps(schema, tableName));
 
-        if (statements.Count == 0)
+        if (statementSteps.Count == 0)
             return [];
 
-        var batches = new List<string>(statements.Count + 1)
+        var steps = new List<TablePropertiesApplyStep>(statementSteps.Count + 1)
         {
-            $"USE {QuoteIdentifier(database)};"
+            new($"USE {QuoteIdentifier(database)};")
         };
-        batches.AddRange(statements);
-        return batches;
+        steps.AddRange(statementSteps);
+        return steps;
+    }
+
+    /// <summary>Applies pending Table Properties changes step-by-step and reconciles each succeeded step
+    /// into its model so retries after a partial failure do not replay already-committed batches.</summary>
+    public static async Task ApplyAsync(
+        ITablePropertiesSession session,
+        TablePropertiesGeneralModel general,
+        TablePropertiesChangeTrackingModel? changeTracking = null,
+        TablePropertiesExtendedPropertiesModel? extendedProperties = null,
+        IProgress<int>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(general);
+
+        var steps = BuildApplySteps(general, changeTracking, extendedProperties);
+        if (steps.Count == 0)
+            return;
+
+        for (var i = 0; i < steps.Count; i++)
+        {
+            progress?.Report((int)((i * 100L) / steps.Count));
+            await session.ApplyBatchesAsync([steps[i].Batch], cancellationToken);
+            steps[i].Commit();
+        }
+
+        progress?.Report(100);
     }
 
     /// <summary>Builds the Change Tracking page property-grid entries (DLG-006 §4, §5).</summary>

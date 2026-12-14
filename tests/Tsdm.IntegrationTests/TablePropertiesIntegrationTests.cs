@@ -234,6 +234,31 @@ public class TablePropertiesIntegrationTests
             var afterDrop = await session.LoadExtendedPropertiesAsync(token);
             var remaining = Assert.Single(afterDrop.Properties);
             Assert.Equal("MS_Description", remaining.Name);
+
+            // Pre-existing 4,000-byte ASCII varchar(4000) extended property loads cleanly,
+            // passes zero-edit validation, and allows unrelated edits.
+            await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                DECLARE @v varchar(4000) = REPLICATE('A', 4000);
+                EXEC sys.sp_addextendedproperty
+                    @name = N'LongAscii',
+                    @value = @v,
+                    @level0type = N'SCHEMA', @level0name = N'dbo',
+                    @level1type = N'TABLE', @level1name = N'Customers';
+                """, _ => { }, token);
+
+            var withLongAscii = await session.LoadExtendedPropertiesAsync(token);
+            extModel.Load(withLongAscii);
+            Assert.Contains(withLongAscii.Properties, p => p.Name == "LongAscii" && p.Value.Length == 4000);
+            Assert.Null(extModel.Validate(k => k));
+            Assert.Empty(TablePropertiesModel.BuildBatches(generalModel, extendedProperties: extModel));
+
+            // Unrelated Lock Escalation edit succeeds without touching LongAscii
+            generalModel.LockEscalation = TablePropertiesGeneralModel.LockEscalationAuto;
+            Assert.Null(extModel.Validate(k => k));
+            await TablePropertiesModel.ApplyAsync(session, generalModel, extendedProperties: extModel, cancellationToken: token);
+            Assert.False(generalModel.HasChanges);
+            Assert.Equal("AUTO", (await session.LoadGeneralAsync(token)).LockEscalation);
         }
         finally
         {
