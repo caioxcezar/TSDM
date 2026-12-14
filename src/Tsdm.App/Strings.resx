@@ -6270,9 +6270,17 @@
     <value>Maximum file size for '{0}' must be at least its initial size ({1} MB).</value>
     <comment>Validation message when a file row's finite maximum size is smaller than its initial size (DLG-005). {0} is the logical file name and {1} is the initial size in MB.</comment>
   </data>
+  <data name="NewDatabaseValidationGrowthExceedsMaxSize" xml:space="preserve">
+    <value>File growth for '{0}' cannot exceed its maximum file size ({1} MB).</value>
+    <comment>Validation message when a file row's fixed MB growth exceeds its finite maximum size (DLG-005). {0} is the logical file name and {1} is the maximum file size in MB.</comment>
+  </data>
   <data name="ChangeAutogrowthValidationMaxSize" xml:space="preserve">
     <value>Maximum file size must be at least the initial file size ({0} MB).</value>
     <comment>Validation message in Change Autogrowth when Limited to (MB) is smaller than the file's initial size (DLG-005). {0} is the initial size in MB.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationGrowthExceedsMaxSize" xml:space="preserve">
+    <value>File growth cannot exceed the maximum file size ({0} MB).</value>
+    <comment>Validation message in Change Autogrowth when fixed MB growth exceeds Limited to (MB) (DLG-005). {0} is the maximum file size in MB.</comment>
   </data>
   <data name="NewDatabaseValidationEmptyPath" xml:space="preserve">
     <value>Every database file must specify a server folder path.</value>

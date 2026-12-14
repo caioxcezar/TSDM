@@ -709,6 +709,49 @@ public class NewDatabaseModelTests
     }
 
     [Fact]
+    public void DLG005_ValidateRejectsFixedGrowthGreaterThanFiniteMaxSizeAndAllowsEquality()
+    {
+        var defaults8Mb = SampleDefaults with
+        {
+            PrimaryData = SampleDefaults.PrimaryData with { InitialSizeMb = 8 }
+        };
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(defaults8Mb);
+        model.DatabaseName = "Sales";
+
+        var primaryRow = model.Files[0];
+        Assert.Equal(8, primaryRow.InitialSizeMb);
+
+        // 64 MB fixed growth with Limited to 16 MB violates SQL Server error 5169 (FILEGROWTH > MAXSIZE).
+        primaryRow.Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: false, GrowthValue: 64, MaxSizeMb: 16);
+        var error = model.Validate();
+        Assert.NotNull(error);
+        Assert.Equal(NewDatabaseValidationErrorKind.GrowthExceedsMaxSize, error.Kind);
+        Assert.Equal(0, error.RowIndex);
+        Assert.Equal(16, error.MaxSizeMb);
+
+        // Equality boundary (16 MB growth == 16 MB maxsize) is accepted by SQL Server and scripts cleanly.
+        primaryRow.Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: false, GrowthValue: 16, MaxSizeMb: 16);
+        Assert.Null(model.Validate());
+        var equalScript = model.BuildScript();
+        Assert.Contains("SIZE = 8192KB , MAXSIZE = 16MB, FILEGROWTH = 16384KB", equalScript, StringComparison.Ordinal);
+
+        // Percentage growth with finite maximum and fixed growth with Unlimited are both allowed.
+        primaryRow.Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: true, GrowthValue: 25, MaxSizeMb: 16);
+        Assert.Null(model.Validate());
+
+        primaryRow.Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: false, GrowthValue: 64, MaxSizeMb: null);
+        Assert.Null(model.Validate());
+
+        // Disabled autogrowth preserves a finite maximum in the generated script while displaying None.
+        primaryRow.Autogrowth = new DatabaseFileAutogrowth(Enabled: false, IsPercent: false, GrowthValue: 0, MaxSizeMb: 512);
+        Assert.Null(model.Validate());
+        Assert.Equal("None", primaryRow.AutogrowthDisplay);
+        var disabledScript = model.BuildScript();
+        Assert.Contains("SIZE = 8192KB , MAXSIZE = 512MB, FILEGROWTH = 0", disabledScript, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DLG005_ValidateRejectsEmptyFilegroupPropertyChangesUntilFileAssigned()
     {
         var model = new NewDatabaseModel();

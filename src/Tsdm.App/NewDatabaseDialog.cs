@@ -389,6 +389,10 @@ internal sealed class NewDatabaseGeneralPage : Grid
                 "NewDatabaseValidationMaxSizeLessThanInitialSize",
                 _lastValidationError.Detail ?? string.Empty,
                 _lastValidationError.MinSizeMb ?? 1),
+            NewDatabaseValidationErrorKind.GrowthExceedsMaxSize => _language.Format(
+                "NewDatabaseValidationGrowthExceedsMaxSize",
+                _lastValidationError.Detail ?? string.Empty,
+                _lastValidationError.MaxSizeMb ?? 1),
             NewDatabaseValidationErrorKind.EmptyPath => _language["NewDatabaseValidationEmptyPath"],
             _ => _language["NewDatabaseValidationEmptyName"]
         };

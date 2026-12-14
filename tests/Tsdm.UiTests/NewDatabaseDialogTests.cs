@@ -298,7 +298,7 @@ public class NewDatabaseDialogTests
 
         var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
         Assert.Contains("MAXSIZE = 512MB, FILEGROWTH = 15%", queryView.Editor.Text, StringComparison.Ordinal);
-        Assert.Contains("FILEGROWTH = 0", queryView.Editor.Text, StringComparison.Ordinal);
+        Assert.Contains("MAXSIZE = 2GB, FILEGROWTH = 0", queryView.Editor.Text, StringComparison.Ordinal);
 
         dialog.Close();
     }
@@ -769,6 +769,150 @@ public class NewDatabaseDialogTests
     }
 
     [AvaloniaFact]
+    public async Task DLG005_ChangeAutogrowthAndGeneralValidationRejectFixedGrowthExceedingMaxSizeAndAllowEquality()
+    {
+        var defaults8Mb = ServerDefaults with
+        {
+            PrimaryData = ServerDefaults.PrimaryData with { InitialSizeMb = 8 }
+        };
+        using var harness = new MainWindowHarness(defaults: defaults8Mb);
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        var generalPage = Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage");
+        Assert.Equal(8, generalPage.Model.Files[0].InitialSizeMb);
+
+        var browseButtons = dialog.GetVisualDescendants()
+            .OfType<Button>()
+            .Where(button => button.Name == "FileAutogrowthBrowse")
+            .ToArray();
+        Click(browseButtons[0]);
+        await IdleAsync();
+
+        var autogrowthDialog = Assert.IsType<ChangeAutogrowthDialog>(Assert.Single(dialog.OwnedWindows));
+        Find<RadioButton>(autogrowthDialog, "AutogrowthInMegabytes").IsChecked = true;
+        Find<NumericUpDown>(autogrowthDialog, "AutogrowthMegabytesValue").Value = 64;
+        Find<RadioButton>(autogrowthDialog, "AutogrowthLimited").IsChecked = true;
+        Find<NumericUpDown>(autogrowthDialog, "AutogrowthLimitedValue").Value = 16;
+        await IdleAsync();
+
+        // OK must reject fixed 64 MB growth > 16 MB maximum (SQL Server error 5169).
+        Click(Find<Button>(autogrowthDialog, "AutogrowthOk"));
+        await IdleAsync();
+        Assert.Single(dialog.OwnedWindows);
+        var validationText = Find<TextBlock>(autogrowthDialog, "AutogrowthValidation");
+        Assert.True(validationText.IsVisible);
+        Assert.Contains("16", validationText.Text, StringComparison.Ordinal);
+
+        // Equality boundary (16 MB growth == 16 MB maximum) must be accepted.
+        Find<NumericUpDown>(autogrowthDialog, "AutogrowthMegabytesValue").Value = 16;
+        await IdleAsync();
+        Click(Find<Button>(autogrowthDialog, "AutogrowthOk"));
+        await IdleAsync();
+        Assert.Empty(dialog.OwnedWindows);
+        Assert.Equal(16, generalPage.Model.Files[0].Autogrowth.GrowthValue);
+        Assert.Equal(16, generalPage.Model.Files[0].Autogrowth.MaxSizeMb);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        Assert.Contains("SIZE = 8192KB , MAXSIZE = 16MB, FILEGROWTH = 16384KB", queryView.Editor.Text, StringComparison.Ordinal);
+
+        // Model/General validation must also block Script and OK if a row carries fixed growth > finite maxsize.
+        generalPage.Model.Files[0].Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: false, GrowthValue: 64, MaxSizeMb: 16);
+        await IdleAsync();
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.False(string.IsNullOrWhiteSpace(Find<TextBlock>(dialog, "TaskValidation").Text));
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Empty(harness.Session.ExecutedBatches);
+        Assert.True(dialog.IsVisible);
+
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG005_DisableAutogrowthPreservesConfiguredAndInheritedFiniteMaxSize()
+    {
+        var inheritedDisabledDefaults = ServerDefaults with
+        {
+            Log = ServerDefaults.Log with
+            {
+                Autogrowth = new DatabaseFileAutogrowth(Enabled: false, IsPercent: false, GrowthValue: 0, MaxSizeMb: 256)
+            }
+        };
+        using var harness = new MainWindowHarness(defaults: inheritedDisabledDefaults);
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        var generalPage = Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage");
+
+        var browseButtons = dialog.GetVisualDescendants()
+            .OfType<Button>()
+            .Where(button => button.Name == "FileAutogrowthBrowse")
+            .ToArray();
+
+        // 1. Set primary data file's maximum to 512 MB and confirm.
+        Click(browseButtons[0]);
+        await IdleAsync();
+        var firstDialog = Assert.IsType<ChangeAutogrowthDialog>(Assert.Single(dialog.OwnedWindows));
+        Find<RadioButton>(firstDialog, "AutogrowthLimited").IsChecked = true;
+        Find<NumericUpDown>(firstDialog, "AutogrowthLimitedValue").Value = 512;
+        await IdleAsync();
+        Click(Find<Button>(firstDialog, "AutogrowthOk"));
+        await IdleAsync();
+        Assert.Equal(512, generalPage.Model.Files[0].Autogrowth.MaxSizeMb);
+
+        // Reopen Change Autogrowth, clear Enable Autogrowth, and confirm again -> 512 MB limit must be preserved.
+        Click(browseButtons[0]);
+        await IdleAsync();
+        var disableDialog = Assert.IsType<ChangeAutogrowthDialog>(Assert.Single(dialog.OwnedWindows));
+        Assert.True(Find<RadioButton>(disableDialog, "AutogrowthLimited").IsChecked);
+        Assert.Equal(512m, Find<NumericUpDown>(disableDialog, "AutogrowthLimitedValue").Value);
+        Find<CheckBox>(disableDialog, "AutogrowthEnable").IsChecked = false;
+        await IdleAsync();
+        Click(Find<Button>(disableDialog, "AutogrowthOk"));
+        await IdleAsync();
+
+        Assert.False(generalPage.Model.Files[0].Autogrowth.Enabled);
+        Assert.Equal(512, generalPage.Model.Files[0].Autogrowth.MaxSizeMb);
+
+        // 2. Open and confirm the log file that inherited growth disabled with a finite 256 MB maximum.
+        Click(browseButtons[1]);
+        await IdleAsync();
+        var inheritedDialog = Assert.IsType<ChangeAutogrowthDialog>(Assert.Single(dialog.OwnedWindows));
+        Assert.False(Find<CheckBox>(inheritedDialog, "AutogrowthEnable").IsChecked);
+        Assert.True(Find<RadioButton>(inheritedDialog, "AutogrowthLimited").IsChecked);
+        Assert.Equal(256m, Find<NumericUpDown>(inheritedDialog, "AutogrowthLimitedValue").Value);
+        Click(Find<Button>(inheritedDialog, "AutogrowthOk"));
+        await IdleAsync();
+
+        Assert.False(generalPage.Model.Files[1].Autogrowth.Enabled);
+        Assert.Equal(256, generalPage.Model.Files[1].Autogrowth.MaxSizeMb);
+
+        var autogrowthTexts = dialog.GetVisualDescendants()
+            .OfType<TextBlock>()
+            .Where(text => text.Name == "FileAutogrowth")
+            .ToArray();
+        Assert.Equal("None", autogrowthTexts[0].Text);
+        Assert.Equal("None", autogrowthTexts[1].Text);
+
+        // Script must preserve both finite MAXSIZE clauses alongside FILEGROWTH = 0.
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        var sql = queryView.Editor.Text;
+        Assert.Contains("MAXSIZE = 512MB, FILEGROWTH = 0", sql, StringComparison.Ordinal);
+        Assert.Contains("MAXSIZE = 256MB, FILEGROWTH = 0", sql, StringComparison.Ordinal);
+
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
     public async Task DLG005_EmptyFilegroupPropertyChangesBlockedUntilFileAssigned()
     {
         using var harness = new MainWindowHarness();
@@ -1210,9 +1354,10 @@ public class NewDatabaseDialogTests
             Action<IReadOnlyList<string>>? onCreate = null,
             Action<IReadOnlyList<string>>? afterCreate = null,
             Func<IReadOnlyList<string>, CancellationToken, Task>? beforeCreateAsync = null,
-            Func<IReadOnlyList<string>, CancellationToken, Task>? afterCreateAsync = null)
+            Func<IReadOnlyList<string>, CancellationToken, Task>? afterCreateAsync = null,
+            NewDatabaseDefaults? defaults = null)
         {
-            Session = new FakeNewDatabaseSession(ServerDefaults, async (batches, token) =>
+            Session = new FakeNewDatabaseSession(defaults ?? ServerDefaults, async (batches, token) =>
             {
                 if (beforeCreateAsync is not null)
                     await beforeCreateAsync(batches, token);

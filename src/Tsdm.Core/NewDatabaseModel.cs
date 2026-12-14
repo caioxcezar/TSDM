@@ -118,6 +118,7 @@ public enum NewDatabaseValidationErrorKind
     DuplicateLogicalName,
     InvalidInitialSize,
     MaxSizeLessThanInitialSize,
+    GrowthExceedsMaxSize,
     EmptyPath
 }
 
@@ -126,7 +127,8 @@ public sealed record NewDatabaseValidationError(
     NewDatabaseValidationErrorKind Kind,
     int? RowIndex = null,
     string? Detail = null,
-    int? MinSizeMb = null);
+    int? MinSizeMb = null,
+    int? MaxSizeMb = null);
 
 /// <summary>One row in the Database files grid on the New Database General page (DLG-005 §4, §5).</summary>
 public sealed class DatabaseFileRow : INotifyPropertyChanged
@@ -679,14 +681,27 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
                 return new NewDatabaseValidationError(NewDatabaseValidationErrorKind.InvalidInitialSize, RowIndex: i, MinSizeMb: row.MinInitialSizeMb);
 
             if (row.FileType != DatabaseFileType.FilestreamData &&
-                row.Autogrowth.MaxSizeMb is { } maxSizeMb &&
-                maxSizeMb < row.InitialSizeMb)
+                row.Autogrowth.MaxSizeMb is { } maxSizeMb)
             {
-                return new NewDatabaseValidationError(
-                    NewDatabaseValidationErrorKind.MaxSizeLessThanInitialSize,
-                    RowIndex: i,
-                    Detail: logical,
-                    MinSizeMb: row.InitialSizeMb);
+                if (maxSizeMb < row.InitialSizeMb)
+                {
+                    return new NewDatabaseValidationError(
+                        NewDatabaseValidationErrorKind.MaxSizeLessThanInitialSize,
+                        RowIndex: i,
+                        Detail: logical,
+                        MinSizeMb: row.InitialSizeMb);
+                }
+
+                if (row.Autogrowth.Enabled &&
+                    !row.Autogrowth.IsPercent &&
+                    row.Autogrowth.GrowthValue > maxSizeMb)
+                {
+                    return new NewDatabaseValidationError(
+                        NewDatabaseValidationErrorKind.GrowthExceedsMaxSize,
+                        RowIndex: i,
+                        Detail: logical,
+                        MaxSizeMb: maxSizeMb);
+                }
             }
 
             if (string.IsNullOrWhiteSpace(row.Path))

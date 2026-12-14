@@ -215,7 +215,7 @@ internal sealed class ChangeAutogrowthDialog : Window
         var growthValue = enabled
             ? Math.Max(1, (int)(isPercent ? (_percentValue.Value ?? DefaultPercentGrowth) : (_mbValue.Value ?? DefaultMbGrowth)))
             : 0;
-        int? maxSizeMb = enabled && _limitedRadio.IsChecked == true
+        int? maxSizeMb = _limitedRadio.IsChecked == true
             ? Math.Max(1, (int)(_limitedValue.Value ?? Math.Max(DefaultLimitedMaxMb, _minMaxSizeMb)))
             : null;
         return new DatabaseFileAutogrowth(enabled, isPercent, growthValue, maxSizeMb);
@@ -223,15 +223,29 @@ internal sealed class ChangeAutogrowthDialog : Window
 
     private void Confirm()
     {
-        if (_enableCheck.IsChecked == true && _limitedRadio.IsChecked == true)
+        var enabled = _enableCheck.IsChecked == true;
+        if (_limitedRadio.IsChecked == true)
         {
-            var maxSizeMb = (int)(_limitedValue.Value ?? Math.Max(DefaultLimitedMaxMb, _minMaxSizeMb));
+            var maxSizeMb = Math.Max(1, (int)(_limitedValue.Value ?? Math.Max(DefaultLimitedMaxMb, _minMaxSizeMb)));
             if (maxSizeMb < _minMaxSizeMb)
             {
                 _validationText.Text = _language.Format("ChangeAutogrowthValidationMaxSize", _minMaxSizeMb);
                 _validationText.IsVisible = true;
-                _limitedValue.Focus();
+                if (_limitedValue.IsEnabled)
+                    _limitedValue.Focus();
                 return;
+            }
+
+            if (enabled && _mbRadio.IsChecked == true)
+            {
+                var growthMb = Math.Max(1, (int)(_mbValue.Value ?? DefaultMbGrowth));
+                if (growthMb > maxSizeMb)
+                {
+                    _validationText.Text = _language.Format("ChangeAutogrowthValidationGrowthExceedsMaxSize", maxSizeMb);
+                    _validationText.IsVisible = true;
+                    _mbValue.Focus();
+                    return;
+                }
             }
         }
 
