@@ -30,7 +30,7 @@ public static class SqlOutline
             Add(start, end);
             using var reader = new StringReader(batch.Text);
             var fragment = parser.Parse(reader, out _);
-            fragment.Accept(new StatementVisitor((first, last) => Add(batch.Start + first, batch.Start + last)));
+            fragment?.Accept(new StatementVisitor((first, last) => Add(batch.Start + first, batch.Start + last)));
         }
 
         return [.. ranges.OrderBy(range => range.Start).ThenBy(range => range.End)];
@@ -57,6 +57,8 @@ public static class SqlOutline
         {
             // ScriptDom models TRY and CATCH as a single statement with two lists.
             var tokens = node.ScriptTokenStream;
+            if (tokens == null || node.FirstTokenIndex < 0 || node.LastTokenIndex >= tokens.Count)
+                return;
             var depth = 0;
             for (var i = node.FirstTokenIndex; i < node.LastTokenIndex; i++)
             {
