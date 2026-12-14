@@ -270,6 +270,73 @@ public class TablePropertiesIntegrationTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task DLG006_ExtendedPropertiesCaseSensitiveDatabaseAllowsCaseVariantsAndNoOpReopen(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenQuerySessionAsync(token);
+        var dbName = $"tsdm_tblextcs_{Guid.NewGuid():N}";
+
+        try
+        {
+            await admin.ExecuteAsync($"CREATE DATABASE [{dbName}] COLLATE Latin1_General_100_CS_AS;", _ => { }, token);
+            await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                CREATE TABLE [dbo].[Items] (
+                    [ItemId] int NOT NULL CONSTRAINT [PK_Items] PRIMARY KEY CLUSTERED
+                );
+                EXEC sys.sp_addextendedproperty
+                    @name = N'Status',
+                    @value = N'Active',
+                    @level0type = N'SCHEMA', @level0name = N'dbo',
+                    @level1type = N'TABLE', @level1name = N'Items';
+                """, _ => { }, token);
+
+            var taskSession = await explorer.OpenTablePropertiesSessionAsync(dbName, "dbo", "Items", token);
+            await using var session = taskSession.Connection;
+
+            var general = await session.LoadGeneralAsync(token);
+            var generalModel = new TablePropertiesGeneralModel();
+            generalModel.Load(general);
+
+            var extData = await session.LoadExtendedPropertiesAsync(token);
+            Assert.True(extData.IsCaseSensitive);
+            var initialProp = Assert.Single(extData.Properties);
+            Assert.Equal("Status", initialProp.Name);
+
+            // Adding lowercase 'status' alongside 'Status' succeeds in a case-sensitive database
+            var extModel = new TablePropertiesExtendedPropertiesModel();
+            extModel.Load(extData);
+            var newRow = extModel.Rows[^1];
+            newRow.Name = "status";
+            newRow.Value = "lowercase";
+            Assert.Null(extModel.Validate(k => k));
+
+            await TablePropertiesModel.ApplyAsync(session, generalModel, extendedProperties: extModel, cancellationToken: token);
+
+            // Reopening with both 'Status' and 'status' present loads cleanly with no changes (DLG-006 #8)
+            var reloaded = await session.LoadExtendedPropertiesAsync(token);
+            Assert.True(reloaded.IsCaseSensitive);
+            Assert.Equal(2, reloaded.Properties.Count);
+            Assert.Contains(reloaded.Properties, p => p.Name == "Status" && p.Value == "Active");
+            Assert.Contains(reloaded.Properties, p => p.Name == "status" && p.Value == "lowercase");
+
+            var reopenedModel = new TablePropertiesExtendedPropertiesModel();
+            reopenedModel.Load(reloaded);
+            Assert.False(reopenedModel.HasChanges);
+            Assert.Null(reopenedModel.Validate(k => k));
+            Assert.Empty(TablePropertiesModel.BuildBatches(generalModel, extendedProperties: reopenedModel));
+        }
+        finally
+        {
+            await DropDatabaseQuietlyAsync(admin, dbName);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task DLG006_ChangeTrackingAvailabilityAndRoundTrip(int port)
     {
         var token = TestContext.Current.CancellationToken;
@@ -414,34 +481,80 @@ public class TablePropertiesIntegrationTests
             Assert.Equal(BatchOutcome.Succeeded, standaloneFailOutcome.Outcome);
             Assert.Equal(["0", "0"], Assert.Single(standaloneFailEvents.OfType<BatchEvent.Row>()).Cells);
 
-            // Drop the trigger and verify standalone reset restores XACT_ABORT OFF on success
-            await admin.ExecuteAsync($"USE [{dbName}]; DROP TRIGGER [tr_BlockEnableChangeTracking] ON DATABASE;", _ => { }, token);
-            List<BatchEvent> standaloneOkEvents = [];
-            var standaloneOkOutcome = await admin.ExecuteAsync($"""
+            // Standalone failure with IMPLICIT_TRANSACTIONS ON also rolls back cleanly and preserves both options
+            List<BatchEvent> implicitFailEvents = [];
+            var implicitFailOutcome = await admin.ExecuteAsync($"""
                 USE [{dbName}];
                 SET XACT_ABORT OFF;
+                SET IMPLICIT_TRANSACTIONS ON;
+                BEGIN TRY
+                    {resetBatch}
+                END TRY
+                BEGIN CATCH
+                    -- Expected failure from tr_BlockEnableChangeTracking.
+                END CATCH;
+                DECLARE @tc int = @@TRANCOUNT;
+                DECLARE @xa int = CASE WHEN (@@OPTIONS & 16384) = 16384 THEN 1 ELSE 0 END;
+                DECLARE @it int = CASE WHEN (@@OPTIONS & 2) = 2 THEN 1 ELSE 0 END;
+                SET IMPLICIT_TRANSACTIONS OFF;
+                SELECT @tc, @xa, @it;
+                """, implicitFailEvents.Add, token);
+            Assert.Equal(BatchOutcome.Succeeded, implicitFailOutcome.Outcome);
+            Assert.Equal(["0", "0", "1"], Assert.Single(implicitFailEvents.OfType<BatchEvent.Row>()).Cells);
+
+            // Drop the trigger and verify standalone reset commits cleanly under IMPLICIT_TRANSACTIONS ON
+            // (@@TRANCOUNT = 0, no uncommitted open transaction, original IMPLICIT_TRANSACTIONS and XACT_ABORT preserved)
+            await admin.ExecuteAsync($"USE [{dbName}]; DROP TRIGGER [tr_BlockEnableChangeTracking] ON DATABASE;", _ => { }, token);
+            List<BatchEvent> implicitOkEvents = [];
+            var implicitOkOutcome = await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                SET XACT_ABORT OFF;
+                SET IMPLICIT_TRANSACTIONS ON;
                 {resetBatch}
-                SELECT @@TRANCOUNT, CASE WHEN (@@OPTIONS & 16384) = 16384 THEN 1 ELSE 0 END;
-                """, standaloneOkEvents.Add, token);
-            Assert.Equal(BatchOutcome.Succeeded, standaloneOkOutcome.Outcome);
-            Assert.Equal(["0", "0"], Assert.Single(standaloneOkEvents.OfType<BatchEvent.Row>()).Cells);
+                DECLARE @tc int = @@TRANCOUNT;
+                DECLARE @xa int = CASE WHEN (@@OPTIONS & 16384) = 16384 THEN 1 ELSE 0 END;
+                DECLARE @it int = CASE WHEN (@@OPTIONS & 2) = 2 THEN 1 ELSE 0 END;
+                SET IMPLICIT_TRANSACTIONS OFF;
+                SELECT @tc, @xa, @it;
+                """, implicitOkEvents.Add, token);
+            Assert.Equal(BatchOutcome.Succeeded, implicitOkOutcome.Outcome);
+            Assert.Equal(["0", "0", "1"], Assert.Single(implicitOkEvents.OfType<BatchEvent.Row>()).Cells);
 
             var ctTrackOn = await pkSession.LoadChangeTrackingAsync(token);
             Assert.True(ctTrackOn.IsEnabled);
             Assert.True(ctTrackOn.TrackColumnsUpdated);
 
-            // Toggle back to TrackColumnsUpdated = false via ApplyAsync so ApplyAsync success path is also verified
+            // Also verify standalone reset with default IMPLICIT_TRANSACTIONS OFF preserves XACT_ABORT OFF
             ctModel.Load(ctTrackOn);
             ctModel.TrackColumnsUpdated = false;
+            var resetOffBatch = Assert.Single(ctModel.BuildStatements("dbo", "WithPk"));
+            List<BatchEvent> standaloneOkEvents = [];
+            var standaloneOkOutcome = await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                SET XACT_ABORT OFF;
+                SET IMPLICIT_TRANSACTIONS OFF;
+                {resetOffBatch}
+                SELECT @@TRANCOUNT, CASE WHEN (@@OPTIONS & 16384) = 16384 THEN 1 ELSE 0 END, CASE WHEN (@@OPTIONS & 2) = 2 THEN 1 ELSE 0 END;
+                """, standaloneOkEvents.Add, token);
+            Assert.Equal(BatchOutcome.Succeeded, standaloneOkOutcome.Outcome);
+            Assert.Equal(["0", "0", "0"], Assert.Single(standaloneOkEvents.OfType<BatchEvent.Row>()).Cells);
+
+            var ctTrackOffAfterStandalone = await pkSession.LoadChangeTrackingAsync(token);
+            Assert.True(ctTrackOffAfterStandalone.IsEnabled);
+            Assert.False(ctTrackOffAfterStandalone.TrackColumnsUpdated);
+
+            // Toggle back to TrackColumnsUpdated = true via ApplyAsync so ApplyAsync success path is also verified
+            ctModel.Load(ctTrackOffAfterStandalone);
+            ctModel.TrackColumnsUpdated = true;
             await TablePropertiesModel.ApplyAsync(pkSession, generalModel, changeTracking: ctModel, cancellationToken: token);
 
-            var ctTrackOff = await pkSession.LoadChangeTrackingAsync(token);
-            Assert.True(ctTrackOff.IsEnabled);
-            Assert.False(ctTrackOff.TrackColumnsUpdated);
+            var ctTrackOnViaApply = await pkSession.LoadChangeTrackingAsync(token);
+            Assert.True(ctTrackOnViaApply.IsEnabled);
+            Assert.True(ctTrackOnViaApply.TrackColumnsUpdated);
             Assert.False(ctModel.HasChanges);
 
             // Disable change tracking
-            ctModel.Load(ctTrackOff);
+            ctModel.Load(ctTrackOnViaApply);
             ctModel.IsEnabled = false;
             await pkSession.ApplyBatchesAsync(TablePropertiesModel.BuildBatches(generalModel, changeTracking: ctModel), token);
 

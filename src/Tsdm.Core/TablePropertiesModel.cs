@@ -56,10 +56,21 @@ public sealed record TableExtendedPropertiesData(
     string Schema,
     string TableName,
     IReadOnlyList<TableExtendedProperty> Properties,
-    bool IsSystemObject = false);
+    bool IsSystemObject = false,
+    bool IsCaseSensitive = false);
+
+/// <summary>Identifies the offending editor field on an invalid extended property row (DLG-002 §7.5, DLG-006 §5).</summary>
+public enum TableExtendedPropertyField
+{
+    Name,
+    Value
+}
 
 /// <summary>Validation failure for an extended property row (DLG-006 §5).</summary>
-public sealed record TableExtendedPropertiesValidationError(TableExtendedPropertyRow Row, string Message);
+public sealed record TableExtendedPropertiesValidationError(
+    TableExtendedPropertyRow Row,
+    string Message,
+    TableExtendedPropertyField Field = TableExtendedPropertyField.Name);
 
 /// <summary>Single executable T-SQL batch paired with its post-success model reconciliation callback (DLG-006 §7.3).</summary>
 public sealed class TablePropertiesApplyStep(string batch, Action? commit = null)
@@ -313,15 +324,20 @@ public sealed class TablePropertiesChangeTrackingModel : INotifyPropertyChanged
         }
 
         // SQL Server does not support altering TRACK_COLUMNS_UPDATED in place; disable and re-enable atomically
-        // in a single batch without rolling back a caller's outer transaction or leaving XACT_ABORT altered.
+        // in a single batch without rolling back a caller's outer transaction or leaving XACT_ABORT /
+        // IMPLICIT_TRANSACTIONS altered (when IMPLICIT_TRANSACTIONS is ON, BEGIN TRANSACTION opens two nested
+        // transactions, so disable it around our standalone transaction and restore it on exit).
         var resetBatch =
             $"""
             DECLARE @__tsdm_trancount int = @@TRANCOUNT;
             DECLARE @__tsdm_xact_abort bit = CASE WHEN (@@OPTIONS & 16384) = 16384 THEN 1 ELSE 0 END;
+            DECLARE @__tsdm_implicit_transactions bit = CASE WHEN (@@OPTIONS & 2) = 2 THEN 1 ELSE 0 END;
             DECLARE @__tsdm_savepoint_set bit = 0;
             BEGIN TRY
                 IF @__tsdm_trancount = 0
                 BEGIN
+                    IF @__tsdm_implicit_transactions = 1
+                        SET IMPLICIT_TRANSACTIONS OFF;
                     IF @__tsdm_xact_abort = 0
                         SET XACT_ABORT ON;
                     BEGIN TRANSACTION;
@@ -340,6 +356,8 @@ public sealed class TablePropertiesChangeTrackingModel : INotifyPropertyChanged
                     COMMIT TRANSACTION;
                     IF @__tsdm_xact_abort = 0
                         SET XACT_ABORT OFF;
+                    IF @__tsdm_implicit_transactions = 1
+                        SET IMPLICIT_TRANSACTIONS ON;
                 END;
             END TRY
             BEGIN CATCH
@@ -349,6 +367,8 @@ public sealed class TablePropertiesChangeTrackingModel : INotifyPropertyChanged
                         ROLLBACK TRANSACTION;
                     IF @__tsdm_xact_abort = 0
                         SET XACT_ABORT OFF;
+                    IF @__tsdm_implicit_transactions = 1
+                        SET IMPLICIT_TRANSACTIONS ON;
                 END
                 ELSE IF @__tsdm_savepoint_set = 1 AND XACT_STATE() = 1
                 BEGIN
@@ -487,6 +507,12 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
 
     public bool IsSystemObject { get; private set; }
 
+    public bool IsCaseSensitive { get; private set; }
+
+    private StringComparer NameComparer => IsCaseSensitive ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
+    private StringComparison NameComparison => IsCaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
     public TableExtendedPropertyRow? SelectedRow
     {
         get => _selectedRow;
@@ -511,18 +537,19 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
                 return false;
 
             var current = GetEffectiveRows();
-            var initialByName = _initial.ToDictionary(p => p.Name, p => p.Value, StringComparer.OrdinalIgnoreCase);
+            var initialByName = BuildInitialMap();
 
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seen = new HashSet<string>(NameComparer);
             foreach (var row in current)
             {
+                if (!seen.Add(row.Name))
+                    return true;
+
                 if (!initialByName.TryGetValue(row.Name, out var initialValue))
                     return true;
 
                 if (!string.Equals(initialValue, row.Value, StringComparison.Ordinal))
                     return true;
-
-                seen.Add(row.Name);
             }
 
             return seen.Count != initialByName.Count;
@@ -546,6 +573,7 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
             Schema = data.Schema;
             TableName = data.TableName;
             IsSystemObject = data.IsSystemObject;
+            IsCaseSensitive = data.IsCaseSensitive;
             IsLoaded = true;
 
             foreach (var prop in data.Properties)
@@ -567,6 +595,7 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
         OnPropertyChanged(nameof(Schema));
         OnPropertyChanged(nameof(TableName));
         OnPropertyChanged(nameof(IsSystemObject));
+        OnPropertyChanged(nameof(IsCaseSensitive));
         OnPropertyChanged(nameof(CanDeleteSelected));
         OnPropertyChanged(nameof(HasChanges));
     }
@@ -601,15 +630,15 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
         if (!IsLoaded || IsSystemObject)
             return null;
 
-        var initialByName = _initial.ToDictionary(p => p.Name, p => p.Value, StringComparer.OrdinalIgnoreCase);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var initialByName = BuildInitialMap();
+        var seen = new HashSet<string>(NameComparer);
         foreach (var row in GetEffectiveRows())
         {
             if (string.IsNullOrWhiteSpace(row.Name))
-                return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyNameRequired"));
+                return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyNameRequired"), TableExtendedPropertyField.Name);
 
             if (row.Name.Length > MaxNameLength)
-                return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyNameTooLong"));
+                return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyNameTooLong"), TableExtendedPropertyField.Name);
 
             // Pre-existing sql_variant values (e.g. varchar(4000)) can be valid within SQL Server's 7,500-byte
             // limit while exceeding 7,500 bytes when decoded as UTF-16; only enforce the UTF-16 byte limit on
@@ -618,10 +647,10 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
                 string.Equals(initialValue, row.Value, StringComparison.Ordinal);
 
             if (!isUnmodified && Encoding.Unicode.GetByteCount(row.Value) > MaxValueBytes)
-                return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyValueTooLong"));
+                return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyValueTooLong"), TableExtendedPropertyField.Value);
 
             if (!seen.Add(row.Name))
-                return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyDuplicateName"));
+                return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyDuplicateName"), TableExtendedPropertyField.Name);
         }
 
         return null;
@@ -643,11 +672,11 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
         var currentRows = GetEffectiveRows()
             .Where(r => !string.IsNullOrWhiteSpace(r.Name))
             .ToArray();
-        var currentByName = new Dictionary<string, TableExtendedPropertyRow>(StringComparer.OrdinalIgnoreCase);
+        var currentByName = new Dictionary<string, TableExtendedPropertyRow>(NameComparer);
         foreach (var row in currentRows)
             currentByName.TryAdd(row.Name, row);
 
-        var initialByName = _initial.ToDictionary(p => p.Name, p => p.Value, StringComparer.OrdinalIgnoreCase);
+        var initialByName = BuildInitialMap();
         var steps = new List<TablePropertiesApplyStep>();
 
         foreach (var initial in _initial)
@@ -687,14 +716,14 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
 
     public void CommitDropped(string name)
     {
-        var removed = _initial.RemoveAll(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        var removed = _initial.RemoveAll(p => string.Equals(p.Name, name, NameComparison));
         if (removed > 0)
             OnPropertyChanged(nameof(HasChanges));
     }
 
     public void CommitSaved(string name, string value)
     {
-        var index = _initial.FindIndex(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        var index = _initial.FindIndex(p => string.Equals(p.Name, name, NameComparison));
         var saved = new TableExtendedProperty(name, value);
         if (index >= 0)
             _initial[index] = saved;
@@ -703,11 +732,19 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
 
         foreach (var row in Rows)
         {
-            if (!row.IsPlaceholder && string.Equals(row.Name, name, StringComparison.OrdinalIgnoreCase))
+            if (!row.IsPlaceholder && string.Equals(row.Name, name, NameComparison))
                 row.IsExisting = true;
         }
 
         OnPropertyChanged(nameof(HasChanges));
+    }
+
+    private Dictionary<string, string> BuildInitialMap()
+    {
+        var map = new Dictionary<string, string>(_initial.Count, NameComparer);
+        foreach (var prop in _initial)
+            map.TryAdd(prop.Name, prop.Value);
+        return map;
     }
 
     private IEnumerable<TableExtendedPropertyRow> GetEffectiveRows() =>

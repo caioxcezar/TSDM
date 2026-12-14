@@ -557,6 +557,159 @@ public class TablePropertiesDialogTests
     }
 
     [AvaloniaFact]
+    public async Task DLG006_ExtendedPropertiesCaseSensitiveCatalogAllowsCaseVariantAndZeroEditOk()
+    {
+        var csSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "SalesCs",
+                "dbo",
+                "Customers",
+                [new TableExtendedProperty("Status", "Active")],
+                IsCaseSensitive: true)
+        };
+        string? scriptedSql = null;
+        var addDialog = CreateDialog(csSession);
+        addDialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            scriptedSql = sql;
+            return Task.CompletedTask;
+        };
+        addDialog.Show();
+        try
+        {
+            await IdleAsync();
+            Find<ListBox>(addDialog, "TaskPages").SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(addDialog, "TaskPageContent").Content);
+            extPage.Model.Rows[^1].Name = "status";
+            extPage.Model.Rows[1].Value = "secondary";
+            await IdleAsync();
+
+            var scriptButton = Find<SplitButton>(addDialog, "TaskScript");
+            scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+            Assert.NotNull(scriptedSql);
+            Assert.Contains("sp_addextendedproperty @name=N'status', @value=N'secondary'", scriptedSql, StringComparison.Ordinal);
+
+            Click(Find<Button>(addDialog, "TaskOK"));
+            await IdleAsync();
+            Assert.False(Find<TextBlock>(addDialog, "TaskValidation").IsVisible);
+            Assert.Contains(csSession.AppliedBatches, b => b.Contains("sp_addextendedproperty @name=N'status', @value=N'secondary'", StringComparison.Ordinal));
+        }
+        finally
+        {
+            addDialog.Close();
+        }
+
+        // Reopen with both Status and status present -> zero-edit OK and Script execute nothing (DLG-006 #8)
+        var bothSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "SalesCs",
+                "dbo",
+                "Customers",
+                [
+                    new TableExtendedProperty("Status", "Active"),
+                    new TableExtendedProperty("status", "secondary")
+                ],
+                IsCaseSensitive: true)
+        };
+        var scriptOpened = false;
+        var reopenDialog = CreateDialog(bothSession);
+        reopenDialog.OpenScriptInQueryWindow = (_, _) =>
+        {
+            scriptOpened = true;
+            return Task.CompletedTask;
+        };
+        reopenDialog.Show();
+        try
+        {
+            await IdleAsync();
+            Find<ListBox>(reopenDialog, "TaskPages").SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var scriptButton = Find<SplitButton>(reopenDialog, "TaskScript");
+            scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+            Assert.False(scriptOpened);
+
+            Click(Find<Button>(reopenDialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Empty(bothSession.AppliedBatches);
+            Assert.False(Find<TextBlock>(reopenDialog, "TaskValidation").IsVisible);
+        }
+        finally
+        {
+            reopenDialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_ExtendedPropertiesValidationFocusesOffendingNameAndValueEditors()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData("Sales", "dbo", "Customers", [])
+        };
+        var dialog = CreateDialog(session);
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+
+            // 1. Missing name with non-empty value -> OK focuses the Name TextBox (not the ListBox)
+            extPage.Model.Rows[^1].Value = "Orphan value";
+            await IdleAsync();
+
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Empty(session.AppliedBatches);
+            Assert.True(Find<TextBlock>(dialog, "TaskValidation").IsVisible);
+
+            var focusedAfterMissingNameOk = Assert.IsType<TextBox>(TopLevel.GetTopLevel(dialog)?.FocusManager?.GetFocusedElement());
+            Assert.Equal("ExtendedPropertyName", focusedAfterMissingNameOk.Name);
+
+            // Same missing-name validation via Script focuses the Name TextBox
+            Find<Button>(dialog, "TaskCancel").Focus();
+            await IdleAsync();
+            Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+
+            var focusedAfterMissingNameScript = Assert.IsType<TextBox>(TopLevel.GetTopLevel(dialog)?.FocusManager?.GetFocusedElement());
+            Assert.Equal("ExtendedPropertyName", focusedAfterMissingNameScript.Name);
+
+            // 2. Oversized value (>7,500 UTF-16 bytes) -> switching away and pressing OK switches back and focuses Value TextBox
+            extPage.Model.Rows[0].Name = "LongProp";
+            extPage.Model.Rows[0].Value = new string('X', 3751);
+            await IdleAsync();
+
+            pageList.SelectedIndex = 0; // Switch to General before clicking OK
+            await IdleAsync();
+
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Empty(session.AppliedBatches);
+            Assert.Equal(4, pageList.SelectedIndex);
+            Assert.True(Find<TextBlock>(dialog, "TaskValidation").IsVisible);
+
+            var focusedAfterOversizedValue = Assert.IsType<TextBox>(TopLevel.GetTopLevel(dialog)?.FocusManager?.GetFocusedElement());
+            Assert.Equal("ExtendedPropertyValue", focusedAfterOversizedValue.Name);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task DLG006_PreExistingLongVarcharExtendedPropertyAllowsZeroEditOkAndUnrelatedEdits()
     {
         var longAscii = new string('A', 4000);

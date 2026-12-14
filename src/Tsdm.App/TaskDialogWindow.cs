@@ -356,7 +356,12 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
 
         if (!_closed)
         {
-            focusInvalid?.Invoke();
+            if (focusInvalid is not null)
+            {
+                UpdateLayout();
+                focusInvalid();
+            }
+
             if (applyStarted && AfterIncompleteApplyAsync is { } afterIncompleteApply)
                 await afterIncompleteApply();
         }
@@ -412,8 +417,11 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
             await DeliverScriptAsync(target, result.Sql, token);
         }, closeOnError: () => false, statusAfter: () => finalStatus);
 
-        if (!_closed)
-            focusInvalid?.Invoke();
+        if (!_closed && focusInvalid is not null)
+        {
+            UpdateLayout();
+            focusInvalid();
+        }
     }
 
     private async Task DeliverScriptAsync(TaskDialogScriptTarget target, string sql, CancellationToken token)

@@ -551,9 +551,89 @@ public class TablePropertiesModelTests
         // Retry still emits the single atomic reset batch (DISABLE + ENABLE in one transaction)
         var retryBatch = Assert.Single(changeTracking.BuildStatements("dbo", "Customers"));
         Assert.Contains("BEGIN TRANSACTION;", retryBatch, StringComparison.Ordinal);
+        Assert.Contains("SET IMPLICIT_TRANSACTIONS OFF;", retryBatch, StringComparison.Ordinal);
+        Assert.Contains("SET IMPLICIT_TRANSACTIONS ON;", retryBatch, StringComparison.Ordinal);
         Assert.Contains("ALTER TABLE [dbo].[Customers] DISABLE CHANGE_TRACKING;", retryBatch, StringComparison.Ordinal);
         Assert.Contains("ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);", retryBatch, StringComparison.Ordinal);
         Assert.Contains("ROLLBACK TRANSACTION;", retryBatch, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DLG006_ExtendedPropertiesCaseSensitiveCatalogAllowsCaseVariantsAndNoOpWhenBothPresent()
+    {
+        var model = new TablePropertiesExtendedPropertiesModel();
+        model.Load(new TableExtendedPropertiesData(
+            Database: "SalesCs",
+            Schema: "dbo",
+            TableName: "Customers",
+            Properties: [new TableExtendedProperty("Status", "Active")],
+            IsCaseSensitive: true));
+
+        Assert.True(model.IsCaseSensitive);
+        Assert.False(model.HasChanges);
+
+        // Adding a case-variant name is valid in a case-sensitive catalog
+        var newRow = model.Rows[^1];
+        newRow.Name = "status";
+        newRow.Value = "secondary";
+        Assert.Null(model.Validate(k => k));
+        Assert.True(model.HasChanges);
+
+        var addStatements = model.BuildStatements();
+        var addStatement = Assert.Single(addStatements);
+        Assert.Contains("sp_addextendedproperty @name=N'status', @value=N'secondary'", addStatement, StringComparison.Ordinal);
+
+        // Exact-case duplicate is still rejected and targets the Name field
+        var dupRow = model.Rows[^1];
+        dupRow.Name = "Status";
+        dupRow.Value = "dup";
+        var dupError = model.Validate(k => k);
+        Assert.NotNull(dupError);
+        Assert.Same(dupRow, dupError.Row);
+        Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", dupError.Message);
+        Assert.Equal(TableExtendedPropertyField.Name, dupError.Field);
+
+        // Oversized value targets the Value field
+        model.SelectedRow = dupRow;
+        Assert.True(model.DeleteSelected());
+        newRow.Value = new string('A', 3751);
+        var valError = model.Validate(k => k);
+        Assert.NotNull(valError);
+        Assert.Same(newRow, valError.Row);
+        Assert.Equal("TablePropertiesExtendedPropertyValueTooLong", valError.Message);
+        Assert.Equal(TableExtendedPropertyField.Value, valError.Field);
+
+        // Reopening with both Status and status present does not throw and reports no changes (DLG-006 #8)
+        model.Load(new TableExtendedPropertiesData(
+            Database: "SalesCs",
+            Schema: "dbo",
+            TableName: "Customers",
+            Properties:
+            [
+                new TableExtendedProperty("Status", "Active"),
+                new TableExtendedProperty("status", "secondary")
+            ],
+            IsCaseSensitive: true));
+
+        Assert.False(model.HasChanges);
+        Assert.Null(model.Validate(k => k));
+        Assert.Empty(model.BuildStatements());
+
+        // Updating and reconciling only affects the exact-case property
+        model.Rows[1].Value = "updated";
+        var updateStep = Assert.Single(model.BuildApplySteps());
+        Assert.Contains("sp_updateextendedproperty @name=N'status', @value=N'updated'", updateStep.Batch, StringComparison.Ordinal);
+        updateStep.Commit();
+        Assert.False(model.HasChanges);
+
+        // Dropping and reconciling only removes the exact-case property
+        model.SelectedRow = model.Rows[1];
+        Assert.True(model.DeleteSelected());
+        var dropStep = Assert.Single(model.BuildApplySteps());
+        Assert.Contains("sp_dropextendedproperty @name=N'status'", dropStep.Batch, StringComparison.Ordinal);
+        dropStep.Commit();
+        Assert.False(model.HasChanges);
+        Assert.Single(model.Rows, r => !r.IsPlaceholder && r.Name == "Status");
     }
 
     private sealed class StubApplySession(Action<string> onBatch) : ITablePropertiesSession

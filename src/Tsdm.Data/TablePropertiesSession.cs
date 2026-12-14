@@ -155,7 +155,8 @@ public sealed class SqlTablePropertiesSession(
                      DB_NAME() AS database_name,
                      SCHEMA_NAME(t.schema_id) AS schema_name,
                      t.name AS table_name,
-                     t.is_ms_shipped
+                     t.is_ms_shipped,
+                     CAST(CASE WHEN (ISNULL(CAST(COLLATIONPROPERTY(CAST(DATABASEPROPERTYEX(DB_NAME(), ''Collation'') AS sysname), ''ComparisonStyle'') AS int), 1) & 1) = 0 THEN 1 ELSE 0 END AS bit) AS is_case_sensitive
               FROM sys.tables AS t
               WHERE t.object_id = @id;
 
@@ -348,6 +349,7 @@ public sealed class SqlTablePropertiesSession(
         var schema = ReadString(reader, 2, _schemaName);
         var tableName = ReadString(reader, 3, _tableName);
         var isSystemObject = ReadBoolean(reader, 4);
+        var isCaseSensitive = ReadBoolean(reader, 5);
 
         var properties = new List<TableExtendedProperty>();
         if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
@@ -365,7 +367,8 @@ public sealed class SqlTablePropertiesSession(
             Schema: schema,
             TableName: tableName,
             Properties: properties,
-            IsSystemObject: isSystemObject);
+            IsSystemObject: isSystemObject,
+            IsCaseSensitive: isCaseSensitive);
     }
 
     public async Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)

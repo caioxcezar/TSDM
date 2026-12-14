@@ -8,6 +8,8 @@ using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Tsdm.Core;
 
 namespace Tsdm.App;
@@ -452,10 +454,49 @@ internal sealed class TablePropertiesExtendedPropertiesPage : Grid
         if (_lastValidationError is null)
             return;
 
-        _model.SelectedRow = _lastValidationError.Row;
-        _list.SelectedItem = _lastValidationError.Row;
-        _list.ScrollIntoView(_lastValidationError.Row);
-        _list.Focus();
+        var error = _lastValidationError;
+        _model.SelectedRow = error.Row;
+        _list.SelectedItem = error.Row;
+        _list.ScrollIntoView(error.Row);
+
+        if (TryFocusRowField(error.Row, error.Field))
+            return;
+
+        (TopLevel.GetTopLevel(this) as Layoutable ?? this).UpdateLayout();
+        if (TryFocusRowField(error.Row, error.Field))
+            return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            _list.ScrollIntoView(error.Row);
+            (TopLevel.GetTopLevel(this) as Layoutable ?? this).UpdateLayout();
+            if (!TryFocusRowField(error.Row, error.Field))
+                _list.Focus();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private bool TryFocusRowField(TableExtendedPropertyRow row, TableExtendedPropertyField field)
+    {
+        var index = _model.Rows.IndexOf(row);
+        if (index < 0)
+            return false;
+
+        var container = _list.ContainerFromIndex(index);
+        if (container is null)
+            return false;
+
+        var targetName = field == TableExtendedPropertyField.Value
+            ? "ExtendedPropertyValue"
+            : "ExtendedPropertyName";
+        var editor = container.GetVisualDescendants()
+            .OfType<TextBox>()
+            .FirstOrDefault(tb => string.Equals(tb.Name, targetName, StringComparison.Ordinal));
+        if (editor is null || !editor.IsEffectivelyVisible || !editor.IsEffectivelyEnabled)
+            return false;
+
+        editor.Focus();
+        editor.SelectAll();
+        return editor.IsFocused;
     }
 
     private Border BuildHeaderRow()
