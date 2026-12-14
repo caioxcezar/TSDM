@@ -45,7 +45,8 @@ public sealed record TableChangeTrackingProperties(
     bool HasPrimaryKey,
     bool IsEnabled,
     bool TrackColumnsUpdated,
-    bool IsSystemObject = false);
+    bool IsSystemObject = false,
+    bool IsMemoryOptimized = false);
 
 /// <summary>Single extended property on a table (DLG-006 §4, §5, §9).</summary>
 public sealed record TableExtendedProperty(string Name, string Value);
@@ -57,7 +58,11 @@ public sealed record TableExtendedPropertiesData(
     string TableName,
     IReadOnlyList<TableExtendedProperty> Properties,
     bool IsSystemObject = false,
-    bool IsCaseSensitive = false);
+    bool IsCaseSensitive = false,
+    string? CollationName = null,
+    int? CollationLcid = null,
+    int? CollationComparisonStyle = null,
+    bool IsMemoryOptimized = false);
 
 /// <summary>Identifies the offending editor field on an invalid extended property row (DLG-002 §7.5, DLG-006 §5).</summary>
 public enum TableExtendedPropertyField
@@ -216,9 +221,10 @@ public sealed class TablePropertiesChangeTrackingModel : INotifyPropertyChanged
     public bool IsLoaded => _initial is not null;
 
     /// <summary>True when change tracking can be toggled on this table (database has change tracking enabled
-    /// and the table has a primary key, or change tracking is already enabled and can be disabled).</summary>
+    /// and the table has a primary key, or change tracking is already enabled and can be disabled; disallowed
+    /// on system and memory-optimized tables).</summary>
     public bool CanEdit =>
-        _initial is { IsSystemObject: false } &&
+        _initial is { IsSystemObject: false, IsMemoryOptimized: false } &&
         ((_initial.IsDatabaseEnabled && _initial.HasPrimaryKey) || _initial.IsEnabled);
 
     public bool CanEditTrackColumnsUpdated => CanEdit && _isEnabled;
@@ -490,6 +496,7 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
     public const int MaxValueBytes = 7500;
 
     private readonly List<TableExtendedProperty> _initial = [];
+    private StringComparer _nameComparer = StringComparer.OrdinalIgnoreCase;
     private TableExtendedPropertyRow? _selectedRow;
     private bool _suppressRowEvents;
 
@@ -507,11 +514,13 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
 
     public bool IsSystemObject { get; private set; }
 
+    public bool IsMemoryOptimized { get; private set; }
+
+    public bool IsReadOnly => IsSystemObject || IsMemoryOptimized;
+
     public bool IsCaseSensitive { get; private set; }
 
-    private StringComparer NameComparer => IsCaseSensitive ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
-
-    private StringComparison NameComparison => IsCaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+    public string? CollationName { get; private set; }
 
     public TableExtendedPropertyRow? SelectedRow
     {
@@ -527,19 +536,19 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
         }
     }
 
-    public bool CanDeleteSelected => !IsSystemObject && _selectedRow is { IsPlaceholder: false };
+    public bool CanDeleteSelected => !IsReadOnly && _selectedRow is { IsPlaceholder: false };
 
     public bool HasChanges
     {
         get
         {
-            if (!IsLoaded || IsSystemObject)
+            if (!IsLoaded || IsReadOnly)
                 return false;
 
             var current = GetEffectiveRows();
             var initialByName = BuildInitialMap();
 
-            var seen = new HashSet<string>(NameComparer);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var row in current)
             {
                 if (!seen.Add(row.Name))
@@ -573,7 +582,10 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
             Schema = data.Schema;
             TableName = data.TableName;
             IsSystemObject = data.IsSystemObject;
+            IsMemoryOptimized = data.IsMemoryOptimized;
             IsCaseSensitive = data.IsCaseSensitive;
+            CollationName = data.CollationName;
+            _nameComparer = BuildNameComparer(data);
             IsLoaded = true;
 
             foreach (var prop in data.Properties)
@@ -595,7 +607,10 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
         OnPropertyChanged(nameof(Schema));
         OnPropertyChanged(nameof(TableName));
         OnPropertyChanged(nameof(IsSystemObject));
+        OnPropertyChanged(nameof(IsMemoryOptimized));
+        OnPropertyChanged(nameof(IsReadOnly));
         OnPropertyChanged(nameof(IsCaseSensitive));
+        OnPropertyChanged(nameof(CollationName));
         OnPropertyChanged(nameof(CanDeleteSelected));
         OnPropertyChanged(nameof(HasChanges));
     }
@@ -627,14 +642,19 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
     {
         ArgumentNullException.ThrowIfNull(localize);
 
-        if (!IsLoaded || IsSystemObject)
+        if (!IsLoaded || IsReadOnly)
             return null;
 
         var initialByName = BuildInitialMap();
-        var seen = new HashSet<string>(NameComparer);
-        foreach (var row in GetEffectiveRows())
+        var effectiveRows = GetEffectiveRows().ToArray();
+        var existingNames = new HashSet<string>(_nameComparer);
+        foreach (var existing in effectiveRows.Where(r => r.IsExisting))
+            existingNames.Add(existing.Name);
+
+        var seenNew = new HashSet<string>(_nameComparer);
+        foreach (var row in effectiveRows)
         {
-            if (string.IsNullOrWhiteSpace(row.Name))
+            if (!row.IsExisting && string.IsNullOrWhiteSpace(row.Name))
                 return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyNameRequired"), TableExtendedPropertyField.Name);
 
             if (row.Name.Length > MaxNameLength)
@@ -649,7 +669,7 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
             if (!isUnmodified && Encoding.Unicode.GetByteCount(row.Value) > MaxValueBytes)
                 return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyValueTooLong"), TableExtendedPropertyField.Value);
 
-            if (!seen.Add(row.Name))
+            if (!row.IsExisting && (existingNames.Contains(row.Name) || !seenNew.Add(row.Name)))
                 return new TableExtendedPropertiesValidationError(row, localize("TablePropertiesExtendedPropertyDuplicateName"), TableExtendedPropertyField.Name);
         }
 
@@ -670,9 +690,9 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
             return [];
 
         var currentRows = GetEffectiveRows()
-            .Where(r => !string.IsNullOrWhiteSpace(r.Name))
+            .Where(r => r.IsExisting || !string.IsNullOrWhiteSpace(r.Name))
             .ToArray();
-        var currentByName = new Dictionary<string, TableExtendedPropertyRow>(NameComparer);
+        var currentByName = new Dictionary<string, TableExtendedPropertyRow>(StringComparer.Ordinal);
         foreach (var row in currentRows)
             currentByName.TryAdd(row.Name, row);
 
@@ -716,14 +736,14 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
 
     public void CommitDropped(string name)
     {
-        var removed = _initial.RemoveAll(p => string.Equals(p.Name, name, NameComparison));
+        var removed = _initial.RemoveAll(p => string.Equals(p.Name, name, StringComparison.Ordinal));
         if (removed > 0)
             OnPropertyChanged(nameof(HasChanges));
     }
 
     public void CommitSaved(string name, string value)
     {
-        var index = _initial.FindIndex(p => string.Equals(p.Name, name, NameComparison));
+        var index = _initial.FindIndex(p => string.Equals(p.Name, name, StringComparison.Ordinal));
         var saved = new TableExtendedProperty(name, value);
         if (index >= 0)
             _initial[index] = saved;
@@ -732,7 +752,7 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
 
         foreach (var row in Rows)
         {
-            if (!row.IsPlaceholder && string.Equals(row.Name, name, NameComparison))
+            if (!row.IsPlaceholder && string.Equals(row.Name, name, StringComparison.Ordinal))
                 row.IsExisting = true;
         }
 
@@ -741,10 +761,46 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
 
     private Dictionary<string, string> BuildInitialMap()
     {
-        var map = new Dictionary<string, string>(_initial.Count, NameComparer);
+        var map = new Dictionary<string, string>(_initial.Count, StringComparer.Ordinal);
         foreach (var prop in _initial)
             map.TryAdd(prop.Name, prop.Value);
         return map;
+    }
+
+    private static StringComparer BuildNameComparer(TableExtendedPropertiesData data)
+    {
+        if (!string.IsNullOrWhiteSpace(data.CollationName) &&
+            data.CollationName.Contains("_BIN", StringComparison.OrdinalIgnoreCase))
+        {
+            return StringComparer.Ordinal;
+        }
+
+        if (data.CollationLcid is { } lcid and > 0 && data.CollationComparisonStyle is { } style)
+        {
+            CultureInfo culture;
+            try
+            {
+                culture = CultureInfo.GetCultureInfo(lcid);
+            }
+            catch (CultureNotFoundException)
+            {
+                culture = CultureInfo.InvariantCulture;
+            }
+
+            var options = CompareOptions.None;
+            if ((style & 0x00000001) != 0)
+                options |= CompareOptions.IgnoreCase;
+            if ((style & 0x00000002) != 0)
+                options |= CompareOptions.IgnoreNonSpace;
+            if ((style & 0x00010000) != 0)
+                options |= CompareOptions.IgnoreKanaType;
+            if ((style & 0x00020000) != 0)
+                options |= CompareOptions.IgnoreWidth;
+
+            return culture.CompareInfo.GetStringComparer(options);
+        }
+
+        return data.IsCaseSensitive ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
     }
 
     private IEnumerable<TableExtendedPropertyRow> GetEffectiveRows() =>
@@ -758,6 +814,9 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
 
     private void EnsurePlaceholderRow()
     {
+        if (IsReadOnly)
+            return;
+
         if (Rows.Count == 0 || !Rows[^1].IsPlaceholder)
             AddRowInternal(new TableExtendedPropertyRow(string.Empty, string.Empty, isExisting: false, isPlaceholder: true));
     }

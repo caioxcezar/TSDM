@@ -542,7 +542,7 @@ internal sealed class TablePropertiesExtendedPropertiesPage : Grid
             Name = "ExtendedPropertyName",
             Text = row.Name,
             MaxLength = TablePropertiesExtendedPropertiesModel.MaxNameLength,
-            IsReadOnly = row.IsExisting || _model.IsSystemObject,
+            IsReadOnly = row.IsExisting || _model.IsReadOnly,
             PlaceholderText = row.IsPlaceholder ? "*" : null
         };
         nameBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "TablePropertiesExtendedNameColumn"));
@@ -560,7 +560,7 @@ internal sealed class TablePropertiesExtendedPropertiesPage : Grid
         {
             Name = "ExtendedPropertyValue",
             Text = row.Value,
-            IsReadOnly = _model.IsSystemObject
+            IsReadOnly = _model.IsReadOnly
         };
         valueBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "TablePropertiesExtendedValueColumn"));
         valueBox.GotFocus += (_, _) => SelectRow(row);
@@ -584,7 +584,7 @@ internal sealed class TablePropertiesExtendedPropertiesPage : Grid
             else if (args.PropertyName == nameof(TableExtendedPropertyRow.IsPlaceholder))
                 nameBox.PlaceholderText = row.IsPlaceholder ? "*" : null;
             else if (args.PropertyName == nameof(TableExtendedPropertyRow.IsExisting))
-                nameBox.IsReadOnly = row.IsExisting || _model.IsSystemObject;
+                nameBox.IsReadOnly = row.IsExisting || _model.IsReadOnly;
         };
 
         AddToGrid(grid, nameBox, 0, 0);

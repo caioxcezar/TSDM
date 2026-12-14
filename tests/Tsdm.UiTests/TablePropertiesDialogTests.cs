@@ -647,6 +647,146 @@ public class TablePropertiesDialogTests
     }
 
     [AvaloniaFact]
+    public async Task DLG006_ExtendedPropertiesSavedSingleSpacePropertyAllowsZeroEditOkAndValueUpdate()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "Sales",
+                "dbo",
+                "Customers",
+                [new TableExtendedProperty(" ", "InitialSpaceValue")])
+        };
+        var zeroEditDialog = CreateDialog(session);
+        zeroEditDialog.Show();
+        try
+        {
+            await IdleAsync();
+            Find<ListBox>(zeroEditDialog, "TaskPages").SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            Click(Find<Button>(zeroEditDialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Empty(session.AppliedBatches);
+            Assert.False(Find<TextBlock>(zeroEditDialog, "TaskValidation").IsVisible);
+        }
+        finally
+        {
+            zeroEditDialog.Close();
+        }
+
+        var editSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "Sales",
+                "dbo",
+                "Customers",
+                [new TableExtendedProperty(" ", "InitialSpaceValue")])
+        };
+        var editDialog = CreateDialog(editSession);
+        editDialog.Show();
+        try
+        {
+            await IdleAsync();
+            Find<ListBox>(editDialog, "TaskPages").SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(editDialog, "TaskPageContent").Content);
+            var nameBox = extPage.GetVisualDescendants()
+                .OfType<TextBox>()
+                .First(tb => tb.Name == "ExtendedPropertyName");
+            Assert.True(nameBox.IsReadOnly);
+            Assert.Equal(" ", nameBox.Text);
+
+            var valueBox = extPage.GetVisualDescendants()
+                .OfType<TextBox>()
+                .First(tb => tb.Name == "ExtendedPropertyValue");
+            valueBox.Text = "UpdatedSpaceValue";
+            await IdleAsync();
+
+            Click(Find<Button>(editDialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.False(Find<TextBlock>(editDialog, "TaskValidation").IsVisible);
+            Assert.Contains(
+                editSession.AppliedBatches,
+                b => b.Contains("sp_updateextendedproperty @name=N' ', @value=N'UpdatedSpaceValue'", StringComparison.Ordinal));
+            Assert.DoesNotContain(
+                editSession.AppliedBatches,
+                b => b.Contains("sp_dropextendedproperty", StringComparison.Ordinal));
+        }
+        finally
+        {
+            editDialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_MemoryOptimizedTableMakesChangeTrackingAndExtendedPropertiesReadOnly()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ChangeTracking = new TableChangeTrackingProperties(
+                IsDatabaseEnabled: true,
+                HasPrimaryKey: true,
+                IsEnabled: false,
+                TrackColumnsUpdated: false,
+                IsMemoryOptimized: true),
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "Sales",
+                "dbo",
+                "MemCustomers",
+                [],
+                IsMemoryOptimized: true)
+        };
+        var scriptOpened = false;
+        var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (_, _) =>
+        {
+            scriptOpened = true;
+            return Task.CompletedTask;
+        };
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 2; // Change Tracking
+            await IdleAsync();
+
+            var ctPage = Assert.IsType<TablePropertiesChangeTrackingPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            Assert.False(ctPage.Model.CanEdit);
+            Assert.All(ctPage.Entries, e => Assert.Equal(PropertyEditorKind.ReadOnly, e.Editor));
+
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            Assert.True(extPage.Model.IsReadOnly);
+            Assert.Empty(extPage.Model.Rows);
+            Assert.False(Find<Button>(extPage, "TablePropertiesExtendedDelete").IsEnabled);
+            Assert.DoesNotContain(
+                extPage.GetVisualDescendants().OfType<TextBox>(),
+                tb => tb.Name == "ExtendedPropertyName");
+
+            // Script and OK perform no actions
+            Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+            Assert.False(scriptOpened);
+
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Empty(session.AppliedBatches);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task DLG006_ExtendedPropertiesValidationFocusesOffendingNameAndValueEditors()
     {
         var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)

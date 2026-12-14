@@ -259,6 +259,32 @@ public class TablePropertiesIntegrationTests
             await TablePropertiesModel.ApplyAsync(session, generalModel, extendedProperties: extModel, cancellationToken: token);
             Assert.False(generalModel.HasChanges);
             Assert.Equal("AUTO", (await session.LoadGeneralAsync(token)).LockEscalation);
+
+            // Saved single-space extended property loads cleanly, passes zero-edit validation,
+            // is preserved during unrelated edits, and updates its value while keeping the space name.
+            await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                EXEC sys.sp_addextendedproperty
+                    @name = N' ',
+                    @value = N'SpaceInitial',
+                    @level0type = N'SCHEMA', @level0name = N'dbo',
+                    @level1type = N'TABLE', @level1name = N'Customers';
+                """, _ => { }, token);
+
+            var withSpaceProp = await session.LoadExtendedPropertiesAsync(token);
+            extModel.Load(withSpaceProp);
+            Assert.Contains(withSpaceProp.Properties, p => p.Name == " " && p.Value == "SpaceInitial");
+            Assert.False(extModel.HasChanges);
+            Assert.Null(extModel.Validate(k => k));
+            Assert.Empty(TablePropertiesModel.BuildBatches(generalModel, extendedProperties: extModel));
+
+            var spaceRow = extModel.Rows.Single(r => r.Name == " ");
+            spaceRow.Value = "SpaceUpdated";
+            Assert.Null(extModel.Validate(k => k));
+            await TablePropertiesModel.ApplyAsync(session, generalModel, extendedProperties: extModel, cancellationToken: token);
+
+            var afterSpaceUpdate = await session.LoadExtendedPropertiesAsync(token);
+            Assert.Contains(afterSpaceUpdate.Properties, p => p.Name == " " && p.Value == "SpaceUpdated");
         }
         finally
         {
@@ -267,27 +293,35 @@ public class TablePropertiesIntegrationTests
     }
 
     [Theory]
-    [InlineData(15417)]
-    [InlineData(15422)]
-    [InlineData(15425)]
-    public async Task DLG006_ExtendedPropertiesCaseSensitiveDatabaseAllowsCaseVariantsAndNoOpReopen(int port)
+    [InlineData(15417, "Latin1_General_100_CS_AS", "Status", "status", true)]
+    [InlineData(15422, "Latin1_General_100_CS_AS", "Status", "status", true)]
+    [InlineData(15425, "Latin1_General_100_CS_AS", "Status", "status", true)]
+    [InlineData(15417, "Turkish_100_CI_AS", "I", "i", false)]
+    [InlineData(15422, "Turkish_100_CI_AS", "I", "i", false)]
+    [InlineData(15425, "Turkish_100_CI_AS", "I", "i", false)]
+    public async Task DLG006_ExtendedPropertiesCollationDistinctNamesAllowAddReopenAndIndependentUpdates(
+        int port,
+        string collation,
+        string firstName,
+        string secondName,
+        bool expectedCaseSensitive)
     {
         var token = TestContext.Current.CancellationToken;
         await using var explorer = await Open(port);
         await using var admin = await explorer.OpenQuerySessionAsync(token);
-        var dbName = $"tsdm_tblextcs_{Guid.NewGuid():N}";
+        var dbName = $"tsdm_tblextcol_{Guid.NewGuid():N}";
 
         try
         {
-            await admin.ExecuteAsync($"CREATE DATABASE [{dbName}] COLLATE Latin1_General_100_CS_AS;", _ => { }, token);
+            await admin.ExecuteAsync($"CREATE DATABASE [{dbName}] COLLATE {collation};", _ => { }, token);
             await admin.ExecuteAsync($"""
                 USE [{dbName}];
                 CREATE TABLE [dbo].[Items] (
                     [ItemId] int NOT NULL CONSTRAINT [PK_Items] PRIMARY KEY CLUSTERED
                 );
                 EXEC sys.sp_addextendedproperty
-                    @name = N'Status',
-                    @value = N'Active',
+                    @name = N'{firstName}',
+                    @value = N'FirstInitial',
                     @level0type = N'SCHEMA', @level0name = N'dbo',
                     @level1type = N'TABLE', @level1name = N'Items';
                 """, _ => { }, token);
@@ -300,32 +334,123 @@ public class TablePropertiesIntegrationTests
             generalModel.Load(general);
 
             var extData = await session.LoadExtendedPropertiesAsync(token);
-            Assert.True(extData.IsCaseSensitive);
+            Assert.Equal(expectedCaseSensitive, extData.IsCaseSensitive);
+            Assert.Equal(collation, extData.CollationName, ignoreCase: true);
             var initialProp = Assert.Single(extData.Properties);
-            Assert.Equal("Status", initialProp.Name);
+            Assert.Equal(firstName, initialProp.Name);
 
-            // Adding lowercase 'status' alongside 'Status' succeeds in a case-sensitive database
+            // Adding the second distinct name under this catalog collation succeeds in both Script and OK
             var extModel = new TablePropertiesExtendedPropertiesModel();
             extModel.Load(extData);
             var newRow = extModel.Rows[^1];
-            newRow.Name = "status";
-            newRow.Value = "lowercase";
+            newRow.Name = secondName;
+            newRow.Value = "SecondInitial";
             Assert.Null(extModel.Validate(k => k));
 
             await TablePropertiesModel.ApplyAsync(session, generalModel, extendedProperties: extModel, cancellationToken: token);
 
-            // Reopening with both 'Status' and 'status' present loads cleanly with no changes (DLG-006 #8)
+            // Reopening with both properties present loads cleanly with no changes (DLG-006 #8)
             var reloaded = await session.LoadExtendedPropertiesAsync(token);
-            Assert.True(reloaded.IsCaseSensitive);
             Assert.Equal(2, reloaded.Properties.Count);
-            Assert.Contains(reloaded.Properties, p => p.Name == "Status" && p.Value == "Active");
-            Assert.Contains(reloaded.Properties, p => p.Name == "status" && p.Value == "lowercase");
+            Assert.Contains(reloaded.Properties, p => p.Name == firstName && p.Value == "FirstInitial");
+            Assert.Contains(reloaded.Properties, p => p.Name == secondName && p.Value == "SecondInitial");
 
             var reopenedModel = new TablePropertiesExtendedPropertiesModel();
             reopenedModel.Load(reloaded);
             Assert.False(reopenedModel.HasChanges);
             Assert.Null(reopenedModel.Validate(k => k));
             Assert.Empty(TablePropertiesModel.BuildBatches(generalModel, extendedProperties: reopenedModel));
+
+            // Update first property independently
+            reopenedModel.Rows.Single(r => r.Name == firstName).Value = "FirstUpdated";
+            Assert.Null(reopenedModel.Validate(k => k));
+            await TablePropertiesModel.ApplyAsync(session, generalModel, extendedProperties: reopenedModel, cancellationToken: token);
+
+            var afterFirstUpdate = await session.LoadExtendedPropertiesAsync(token);
+            Assert.Contains(afterFirstUpdate.Properties, p => p.Name == firstName && p.Value == "FirstUpdated");
+            Assert.Contains(afterFirstUpdate.Properties, p => p.Name == secondName && p.Value == "SecondInitial");
+
+            // Update second property independently
+            reopenedModel.Load(afterFirstUpdate);
+            reopenedModel.Rows.Single(r => r.Name == secondName).Value = "SecondUpdated";
+            Assert.Null(reopenedModel.Validate(k => k));
+            await TablePropertiesModel.ApplyAsync(session, generalModel, extendedProperties: reopenedModel, cancellationToken: token);
+
+            var afterSecondUpdate = await session.LoadExtendedPropertiesAsync(token);
+            Assert.Contains(afterSecondUpdate.Properties, p => p.Name == firstName && p.Value == "FirstUpdated");
+            Assert.Contains(afterSecondUpdate.Properties, p => p.Name == secondName && p.Value == "SecondUpdated");
+        }
+        finally
+        {
+            await DropDatabaseQuietlyAsync(admin, dbName);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG006_MemoryOptimizedTableReportsReadOnlyChangeTrackingAndExtendedProperties(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenQuerySessionAsync(token);
+        var dbName = $"tsdm_tblmem_{Guid.NewGuid():N}";
+
+        try
+        {
+            List<BatchEvent> setupEvents = [];
+            var setup1 = await admin.ExecuteAsync($"CREATE DATABASE [{dbName}];", setupEvents.Add, token);
+            Assert.True(setup1.Outcome == BatchOutcome.Succeeded, string.Join(" | ", setupEvents));
+
+            setupEvents.Clear();
+            var setup2 = await admin.ExecuteAsync($"""
+                DECLARE @dataPath nvarchar(512) = CONVERT(nvarchar(512), SERVERPROPERTY('InstanceDefaultDataPath'));
+                IF RIGHT(@dataPath, 1) NOT IN (N'/', N'\')
+                    SET @dataPath = @dataPath + N'/';
+                DECLARE @memFile nvarchar(1024) = @dataPath + N'{dbName}_mem';
+                DECLARE @addFileSql nvarchar(max) = N'ALTER DATABASE [{dbName}] ADD FILE (NAME = N''{dbName}_mem'', FILENAME = N''' + REPLACE(@memFile, N'''', N'''''') + N''') TO FILEGROUP [mem_fg];';
+                ALTER DATABASE [{dbName}] ADD FILEGROUP [mem_fg] CONTAINS MEMORY_OPTIMIZED_DATA;
+                EXEC(@addFileSql);
+                ALTER DATABASE [{dbName}] SET CHANGE_TRACKING = ON (CHANGE_RETENTION = 2 DAYS, AUTO_CLEANUP = ON);
+                """, setupEvents.Add, token);
+            Assert.True(setup2.Outcome == BatchOutcome.Succeeded, string.Join(" | ", setupEvents));
+
+            setupEvents.Clear();
+            var setup3 = await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                CREATE TABLE [dbo].[MemItems] (
+                    [ItemId] int NOT NULL PRIMARY KEY NONCLUSTERED
+                ) WITH (MEMORY_OPTIMIZED = ON, DURABILITY = SCHEMA_AND_DATA);
+                """, setupEvents.Add, token);
+            Assert.True(setup3.Outcome == BatchOutcome.Succeeded, string.Join(" | ", setupEvents));
+
+            var taskSession = await explorer.OpenTablePropertiesSessionAsync(dbName, "dbo", "MemItems", token);
+            await using var session = taskSession.Connection;
+
+            var ct = await session.LoadChangeTrackingAsync(token);
+            Assert.True(ct.IsDatabaseEnabled);
+            Assert.True(ct.HasPrimaryKey);
+            Assert.False(ct.IsEnabled);
+            Assert.True(ct.IsMemoryOptimized);
+
+            var ctModel = new TablePropertiesChangeTrackingModel();
+            ctModel.Load(ct);
+            Assert.False(ctModel.CanEdit);
+            Assert.All(
+                TablePropertiesModel.BuildChangeTrackingEntries(ctModel, k => k),
+                e => Assert.Equal(PropertyEditorKind.ReadOnly, e.Editor));
+
+            var ext = await session.LoadExtendedPropertiesAsync(token);
+            Assert.True(ext.IsMemoryOptimized);
+            Assert.Empty(ext.Properties);
+
+            var extModel = new TablePropertiesExtendedPropertiesModel();
+            extModel.Load(ext);
+            Assert.True(extModel.IsReadOnly);
+            Assert.Empty(extModel.Rows);
+            Assert.False(extModel.CanDeleteSelected);
+            Assert.False(extModel.HasChanges);
         }
         finally
         {

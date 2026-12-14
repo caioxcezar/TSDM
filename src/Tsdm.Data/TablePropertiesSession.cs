@@ -125,7 +125,8 @@ public sealed class SqlTablePropertiesSession(
                      CAST(CASE WHEN EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = @id AND is_primary_key = 1) THEN 1 ELSE 0 END AS bit) AS has_primary_key,
                      CAST(CASE WHEN ct.object_id IS NOT NULL THEN 1 ELSE 0 END AS bit) AS is_enabled,
                      CAST(ISNULL(ct.is_track_columns_updated_on, 0) AS bit) AS is_track_columns_updated_on,
-                     t.is_ms_shipped
+                     t.is_ms_shipped,
+                     t.is_memory_optimized
               FROM sys.tables AS t
               LEFT JOIN sys.change_tracking_tables AS ct
                   ON ct.object_id = t.object_id
@@ -151,12 +152,19 @@ public sealed class SqlTablePropertiesSession(
                   RETURN;
               END
 
+              DECLARE @collation sysname = CAST(DATABASEPROPERTYEX(DB_NAME(), ''Collation'') AS sysname);
+              DECLARE @comparison_style int = CAST(COLLATIONPROPERTY(@collation, ''ComparisonStyle'') AS int);
+
               SELECT @id AS object_id,
                      DB_NAME() AS database_name,
                      SCHEMA_NAME(t.schema_id) AS schema_name,
                      t.name AS table_name,
                      t.is_ms_shipped,
-                     CAST(CASE WHEN (ISNULL(CAST(COLLATIONPROPERTY(CAST(DATABASEPROPERTYEX(DB_NAME(), ''Collation'') AS sysname), ''ComparisonStyle'') AS int), 1) & 1) = 0 THEN 1 ELSE 0 END AS bit) AS is_case_sensitive
+                     CAST(CASE WHEN (ISNULL(@comparison_style, 1) & 1) = 0 THEN 1 ELSE 0 END AS bit) AS is_case_sensitive,
+                     @collation AS database_collation,
+                     CAST(COLLATIONPROPERTY(@collation, ''LCID'') AS int) AS collation_lcid,
+                     @comparison_style AS collation_comparison_style,
+                     t.is_memory_optimized
               FROM sys.tables AS t
               WHERE t.object_id = @id;
 
@@ -332,7 +340,8 @@ public sealed class SqlTablePropertiesSession(
             HasPrimaryKey: ReadBoolean(reader, 2),
             IsEnabled: ReadBoolean(reader, 3),
             TrackColumnsUpdated: ReadBoolean(reader, 4),
-            IsSystemObject: ReadBoolean(reader, 5));
+            IsSystemObject: ReadBoolean(reader, 5),
+            IsMemoryOptimized: ReadBoolean(reader, 6));
     }
 
     public async Task<TableExtendedPropertiesData> LoadExtendedPropertiesAsync(CancellationToken cancellationToken = default)
@@ -350,6 +359,10 @@ public sealed class SqlTablePropertiesSession(
         var tableName = ReadString(reader, 3, _tableName);
         var isSystemObject = ReadBoolean(reader, 4);
         var isCaseSensitive = ReadBoolean(reader, 5);
+        var collationName = ReadNullableString(reader, 6);
+        var collationLcid = ReadNullableInt32(reader, 7);
+        var collationComparisonStyle = ReadNullableInt32(reader, 8);
+        var isMemoryOptimized = ReadBoolean(reader, 9);
 
         var properties = new List<TableExtendedProperty>();
         if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
@@ -368,7 +381,11 @@ public sealed class SqlTablePropertiesSession(
             TableName: tableName,
             Properties: properties,
             IsSystemObject: isSystemObject,
-            IsCaseSensitive: isCaseSensitive);
+            IsCaseSensitive: isCaseSensitive,
+            CollationName: collationName,
+            CollationLcid: collationLcid,
+            CollationComparisonStyle: collationComparisonStyle,
+            IsMemoryOptimized: isMemoryOptimized);
     }
 
     public async Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)
@@ -406,6 +423,9 @@ public sealed class SqlTablePropertiesSession(
 
     private static int ReadInt32(SqlDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? 0 : Convert.ToInt32(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
+
+    private static int? ReadNullableInt32(SqlDataReader reader, int ordinal) =>
+        reader.IsDBNull(ordinal) ? null : Convert.ToInt32(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
 
     private static long ReadInt64(SqlDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? 0L : Convert.ToInt64(reader.GetValue(ordinal), CultureInfo.InvariantCulture);

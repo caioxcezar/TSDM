@@ -313,10 +313,11 @@ public class TablePropertiesModelTests
     }
 
     [Theory]
-    [InlineData(false, true, false)]
-    [InlineData(true, false, false)]
-    [InlineData(true, true, true)]
-    public void DLG006_ChangeTrackingReadOnlyWhenUnavailable(bool dbEnabled, bool hasPk, bool isSystem)
+    [InlineData(false, true, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, true, false)]
+    [InlineData(true, true, false, true)]
+    public void DLG006_ChangeTrackingReadOnlyWhenUnavailable(bool dbEnabled, bool hasPk, bool isSystem, bool isMemoryOptimized)
     {
         var model = new TablePropertiesChangeTrackingModel();
         model.Load(new TableChangeTrackingProperties(
@@ -324,7 +325,8 @@ public class TablePropertiesModelTests
             HasPrimaryKey: hasPk,
             IsEnabled: false,
             TrackColumnsUpdated: false,
-            IsSystemObject: isSystem));
+            IsSystemObject: isSystem,
+            IsMemoryOptimized: isMemoryOptimized));
 
         Assert.False(model.CanEdit);
         model.IsEnabled = true;
@@ -634,6 +636,129 @@ public class TablePropertiesModelTests
         dropStep.Commit();
         Assert.False(model.HasChanges);
         Assert.Single(model.Rows, r => !r.IsPlaceholder && r.Name == "Status");
+    }
+
+    [Fact]
+    public void DLG006_ExtendedPropertiesTurkishCiAsCollationDistinguishesIAndLowercaseI()
+    {
+        // Turkish_100_CI_AS has LCID 1055 (tr-TR) and ComparisonStyle 196609 (IgnoreCase | IgnoreKanaType | IgnoreWidth).
+        const int turkishLcid = 1055;
+        const int ciAsComparisonStyle = 0x00030001;
+
+        var model = new TablePropertiesExtendedPropertiesModel();
+        model.Load(new TableExtendedPropertiesData(
+            Database: "SalesTr",
+            Schema: "dbo",
+            TableName: "Customers",
+            Properties: [new TableExtendedProperty("I", "UpperDotless")],
+            IsCaseSensitive: false,
+            CollationName: "Turkish_100_CI_AS",
+            CollationLcid: turkishLcid,
+            CollationComparisonStyle: ciAsComparisonStyle));
+
+        // Adding 'i' alongside 'I' is valid under Turkish_100_CI_AS
+        var newRow = model.Rows[^1];
+        newRow.Name = "i";
+        newRow.Value = "LowerDotted";
+        Assert.Null(model.Validate(k => k));
+        var addStep = Assert.Single(model.BuildApplySteps());
+        Assert.Contains("sp_addextendedproperty @name=N'i', @value=N'LowerDotted'", addStep.Batch, StringComparison.Ordinal);
+
+        // Adding 'ı' (Turkish lowercase of 'I') is still rejected as a duplicate
+        var dupRow = model.Rows[^1];
+        dupRow.Name = "ı";
+        dupRow.Value = "Dup";
+        Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", model.Validate(k => k)?.Message);
+
+        // Reopening with both 'I' and 'i' saved passes zero-edit validation and produces no SQL
+        model.Load(new TableExtendedPropertiesData(
+            Database: "SalesTr",
+            Schema: "dbo",
+            TableName: "Customers",
+            Properties:
+            [
+                new TableExtendedProperty("I", "UpperDotless"),
+                new TableExtendedProperty("i", "LowerDotted")
+            ],
+            IsCaseSensitive: false,
+            CollationName: "Turkish_100_CI_AS",
+            CollationLcid: turkishLcid,
+            CollationComparisonStyle: ciAsComparisonStyle));
+
+        Assert.False(model.HasChanges);
+        Assert.Null(model.Validate(k => k));
+        Assert.Empty(model.BuildStatements());
+
+        // Updating each property independently emits only its exact update statement
+        model.Rows[0].Value = "UpperUpdated";
+        var updateUpper = Assert.Single(model.BuildApplySteps());
+        Assert.Contains("sp_updateextendedproperty @name=N'I', @value=N'UpperUpdated'", updateUpper.Batch, StringComparison.Ordinal);
+        updateUpper.Commit();
+        Assert.False(model.HasChanges);
+
+        model.Rows[1].Value = "LowerUpdated";
+        var updateLower = Assert.Single(model.BuildApplySteps());
+        Assert.Contains("sp_updateextendedproperty @name=N'i', @value=N'LowerUpdated'", updateLower.Batch, StringComparison.Ordinal);
+        updateLower.Commit();
+        Assert.False(model.HasChanges);
+    }
+
+    [Fact]
+    public void DLG006_ExtendedPropertiesSavedSingleSpaceNameAllowsZeroEditOkUpdateAndUnrelatedEdits()
+    {
+        var model = new TablePropertiesExtendedPropertiesModel();
+        model.Load(new TableExtendedPropertiesData(
+            Database: "Sales",
+            Schema: "dbo",
+            TableName: "Customers",
+            Properties: [new TableExtendedProperty(" ", "SpaceInitial")]));
+
+        // Zero-edit reopen passes validation and produces no batches (DLG-006 #8)
+        Assert.False(model.HasChanges);
+        Assert.Null(model.Validate(k => k));
+        Assert.Empty(model.BuildStatements());
+
+        // Adding an unrelated property does not reject or drop the saved single-space property
+        var unrelatedRow = model.Rows[^1];
+        unrelatedRow.Name = "Owner";
+        unrelatedRow.Value = "DataTeam";
+        Assert.Null(model.Validate(k => k));
+        var unrelatedStatements = model.BuildStatements();
+        var onlyAdd = Assert.Single(unrelatedStatements);
+        Assert.Contains("sp_addextendedproperty @name=N'Owner', @value=N'DataTeam'", onlyAdd, StringComparison.Ordinal);
+        Assert.DoesNotContain("sp_dropextendedproperty", onlyAdd, StringComparison.Ordinal);
+
+        // Removing the unsaved unrelated row and updating the saved single-space property's value emits update (not drop)
+        model.SelectedRow = unrelatedRow;
+        Assert.True(model.DeleteSelected());
+        model.Rows[0].Value = "SpaceUpdated";
+        Assert.Null(model.Validate(k => k));
+        var updateStep = Assert.Single(model.BuildApplySteps());
+        Assert.Equal(
+            "EXEC sys.sp_updateextendedproperty @name=N' ', @value=N'SpaceUpdated', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'Customers';",
+            updateStep.Batch);
+        updateStep.Commit();
+        Assert.False(model.HasChanges);
+    }
+
+    [Fact]
+    public void DLG006_ExtendedPropertiesMemoryOptimizedTableIsReadOnlyWithoutNewRow()
+    {
+        var model = new TablePropertiesExtendedPropertiesModel();
+        model.Load(new TableExtendedPropertiesData(
+            Database: "Sales",
+            Schema: "dbo",
+            TableName: "MemTable",
+            Properties: [],
+            IsMemoryOptimized: true));
+
+        Assert.True(model.IsMemoryOptimized);
+        Assert.True(model.IsReadOnly);
+        Assert.Empty(model.Rows);
+        Assert.False(model.CanDeleteSelected);
+        Assert.False(model.HasChanges);
+        Assert.Null(model.Validate(k => k));
+        Assert.Empty(model.BuildStatements());
     }
 
     private sealed class StubApplySession(Action<string> onBatch) : ITablePropertiesSession
