@@ -143,6 +143,46 @@ public class DatabasePropertiesFilegroupsAndExtendedTests
     }
 
     [Fact]
+    public void DLG004_4_FilegroupsValidationEnforcesTrimmedIdentifierLengthLimit()
+    {
+        var model = new DatabasePropertiesFilegroupsModel();
+        model.Load(SampleFilegroups());
+
+        var added = model.AddFilegroup();
+        var maxName = new string('A', DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength);
+        var overMaxName = new string('A', DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength + 1);
+
+        added.Name = maxName;
+        Assert.Null(model.Validate());
+
+        added.Name = $"  {maxName}  ";
+        Assert.Null(model.Validate());
+
+        added.Name = overMaxName;
+        var tooLongError = model.Validate();
+        Assert.NotNull(tooLongError);
+        Assert.Equal(DatabaseFilegroupsValidationErrorKind.NameTooLong, tooLongError.Kind);
+        Assert.Equal(2, tooLongError.RowIndex);
+        Assert.Equal(overMaxName, tooLongError.Detail);
+
+        added.Name = $"  {overMaxName}  ";
+        var paddedTooLongError = model.Validate();
+        Assert.NotNull(paddedTooLongError);
+        Assert.Equal(DatabaseFilegroupsValidationErrorKind.NameTooLong, paddedTooLongError.Kind);
+        Assert.Equal(2, paddedTooLongError.RowIndex);
+        Assert.Equal(overMaxName, paddedTooLongError.Detail);
+
+        // Existing filegroup renamed above 128 characters is also rejected.
+        added.Name = "DATA_2";
+        model.RowsFilegroups[1].Name = overMaxName;
+        var existingTooLongError = model.Validate();
+        Assert.NotNull(existingTooLongError);
+        Assert.Equal(DatabaseFilegroupsValidationErrorKind.NameTooLong, existingTooLongError.Kind);
+        Assert.Equal(1, existingTooLongError.RowIndex);
+        Assert.Equal(overMaxName, existingTooLongError.Detail);
+    }
+
+    [Fact]
     public void DLG004_7_2_BuildAllBatchesFollowsDocumentedCrossPageOrder()
     {
         var files = new DatabasePropertiesFilesModel();

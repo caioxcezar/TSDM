@@ -373,7 +373,7 @@ internal sealed class NewFilegroupDialog : Window
         _nameBox = new TextBox
         {
             Name = "NewFilegroupName",
-            MaxLength = NewDatabaseModel.MaxDatabaseNameLength
+            MaxLength = DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength
         };
         _nameBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "NewFilegroupNameLabel"));
 
@@ -456,6 +456,16 @@ internal sealed class NewFilegroupDialog : Window
         if (name.Length == 0)
         {
             _validationText.Text = _language["DatabasePropertiesValidationEmptyFilegroupName"];
+            _validationText.IsVisible = true;
+            _nameBox.Focus();
+            return;
+        }
+
+        if (name.Length > DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength)
+        {
+            _validationText.Text = _language.Format(
+                "DatabasePropertiesValidationFilegroupNameTooLong",
+                DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength);
             _validationText.IsVisible = true;
             _nameBox.Focus();
             return;

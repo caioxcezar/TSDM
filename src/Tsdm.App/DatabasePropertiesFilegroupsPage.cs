@@ -190,6 +190,9 @@ internal sealed class DatabasePropertiesFilegroupsPage : Grid
         return _lastValidationError.Kind switch
         {
             DatabaseFilegroupsValidationErrorKind.EmptyName => _language["DatabasePropertiesValidationEmptyFilegroupName"],
+            DatabaseFilegroupsValidationErrorKind.NameTooLong => _language.Format(
+                "DatabasePropertiesValidationFilegroupNameTooLong",
+                DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength),
             DatabaseFilegroupsValidationErrorKind.DuplicateName => _language.Format(
                 "DatabasePropertiesValidationDuplicateFilegroupName", _lastValidationError.Detail ?? string.Empty),
             DatabaseFilegroupsValidationErrorKind.EmptyFilegroupCannotChangeProperties => _language.Format(

@@ -32,6 +32,7 @@ public sealed record DatabaseFilegroupsSnapshot(
 public enum DatabaseFilegroupsValidationErrorKind
 {
     EmptyName,
+    NameTooLong,
     DuplicateName,
     EmptyFilegroupCannotChangeProperties
 }
@@ -198,6 +199,9 @@ public sealed class DatabasePropertiesFilegroupRow : INotifyPropertyChanged
 /// <summary>State, validation, and T-SQL generator for the Database Properties Filegroups page (DLG-004 §4, §7, §9).</summary>
 public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
 {
+    /// <summary>SQL Server maximum identifier length for a filegroup name (128 characters).</summary>
+    public const int MaxFilegroupNameLength = 128;
+
     private readonly List<string> _removedExistingFilegroups = [];
     private string _databaseName = string.Empty;
     private bool _isLoaded;
@@ -423,6 +427,9 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
             var name = row.Name.Trim();
             if (name.Length == 0)
                 return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.EmptyName, RowIndex: i);
+
+            if (name.Length > MaxFilegroupNameLength)
+                return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.NameTooLong, RowIndex: i, Detail: name);
 
             if (!seen.Add(name))
                 return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.DuplicateName, RowIndex: i, Detail: name);

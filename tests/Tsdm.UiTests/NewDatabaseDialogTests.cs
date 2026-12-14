@@ -1416,6 +1416,111 @@ public class NewDatabaseDialogTests
         dialog.Close();
     }
 
+    [AvaloniaFact]
+    public async Task DLG005_FilegroupsPageValidatesTrimmedIdentifierLengthFor128And129Chars()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        await IdleAsync();
+
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+        pageList.SelectedIndex = 2;
+        await IdleAsync();
+
+        var fgPage = Find<DatabasePropertiesFilegroupsPage>(dialog, "DatabasePropertiesFilegroupsPage");
+        Click(Find<Button>(dialog, "DatabasePropertiesAddFilegroup"));
+        await IdleAsync();
+
+        TextBox FilegroupNameBox(int rowIndex)
+        {
+            var rowsList = Find<ListBox>(fgPage, "DatabasePropertiesFilegroupsRowsList");
+            var container = Assert.IsType<ListBoxItem>(rowsList.ContainerFromIndex(rowIndex));
+            return Find<TextBox>(container, "FilegroupName");
+        }
+
+        var emptyFg129 = new string('A', DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength + 1);
+        var emptyFg128 = new string('A', DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength);
+        var assignedFg129 = new string('B', DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength + 1);
+        var assignedFg128 = new string('B', DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength);
+
+        // 129 characters on an empty filegroup blocks both Script and OK without executing CREATE DATABASE.
+        FilegroupNameBox(1).Text = emptyFg129;
+        await IdleAsync();
+        Assert.Equal(emptyFg129, fgPage.Model.RowsFilegroups[1].Name);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Empty(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        var validation = Find<TextBlock>(dialog, "TaskValidation");
+        Assert.True(validation.IsVisible);
+        Assert.Contains("128", validation.Text ?? string.Empty, StringComparison.Ordinal);
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Empty(harness.Session.ExecutedBatches);
+        Assert.True(dialog.IsVisible);
+
+        // Assigning a file and renaming the filegroup to 129 trimmed characters also blocks Script and OK.
+        FilegroupNameBox(1).Text = "ARCHIVE";
+        await IdleAsync();
+
+        pageList.SelectedIndex = 0;
+        await IdleAsync();
+        Click(Find<Button>(dialog, "NewDatabaseAddFile"));
+        await IdleAsync();
+        var generalPage = Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage");
+        generalPage.Model.Files[2].LogicalName = "Sales_Archive";
+        generalPage.Model.Files[2].Filegroup = "ARCHIVE";
+        await IdleAsync();
+
+        pageList.SelectedIndex = 2;
+        await IdleAsync();
+        FilegroupNameBox(1).Text = $"  {assignedFg129}  ";
+        await IdleAsync();
+
+        pageList.SelectedIndex = 0;
+        await IdleAsync();
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Equal(2, pageList.SelectedIndex);
+        Assert.Empty(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.True(validation.IsVisible);
+        Assert.Contains("128", validation.Text ?? string.Empty, StringComparison.Ordinal);
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Empty(harness.Session.ExecutedBatches);
+        Assert.True(dialog.IsVisible);
+
+        // Exactly 128 trimmed characters (with surrounding whitespace) and another empty 128-char filegroup succeed for Script and OK.
+        FilegroupNameBox(1).Text = $"  {assignedFg128}  ";
+        await IdleAsync();
+        Click(Find<Button>(dialog, "DatabasePropertiesAddFilegroup"));
+        await IdleAsync();
+        FilegroupNameBox(2).Text = emptyFg128;
+        await IdleAsync();
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.False(validation.IsVisible);
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        var sql = queryView.Editor.Text;
+        Assert.Contains($", FILEGROUP [{assignedFg128}]", sql, StringComparison.Ordinal);
+        Assert.Contains("NAME = N'Sales_Archive'", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain($"ADD FILEGROUP [{assignedFg128}]", sql, StringComparison.Ordinal);
+        Assert.Contains($"ALTER DATABASE [Sales] ADD FILEGROUP [{emptyFg128}];", sql, StringComparison.Ordinal);
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.False(dialog.IsVisible);
+        Assert.Contains(harness.Session.ExecutedBatches, batch =>
+            batch.Contains($"CREATE DATABASE [Sales]", StringComparison.Ordinal) &&
+            batch.Contains($", FILEGROUP [{assignedFg128}]", StringComparison.Ordinal));
+        Assert.Contains($"ALTER DATABASE [Sales] ADD FILEGROUP [{emptyFg128}];", harness.Session.ExecutedBatches);
+    }
+
     private static async Task<ServerPathPicker> OpenPickerAsync(Window dialog, int rowIndex)
     {
         Click(Find<Button>(RowControl(dialog, rowIndex), "FilePathBrowse"));
