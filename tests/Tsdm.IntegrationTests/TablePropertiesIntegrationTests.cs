@@ -370,6 +370,7 @@ public class TablePropertiesIntegrationTests
         try
         {
             await admin.ExecuteAsync($"""
+                USE [master];
                 IF DB_ID(N'{dbName}') IS NOT NULL
                 BEGIN
                     ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;

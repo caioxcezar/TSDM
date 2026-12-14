@@ -5,6 +5,12 @@ using Xunit;
 
 namespace Tsdm.IntegrationTests;
 
+[CollectionDefinition(nameof(QuerySessionDatabaseListIsolation), DisableParallelization = true)]
+public sealed class QuerySessionDatabaseListIsolation;
+
+/// <summary>Listing databases evaluates HAS_DBACCESS(name) across sys.databases, so these tests run alone:
+/// other tests that drop databases with SET SINGLE_USER WITH ROLLBACK IMMEDIATE would otherwise kill the session.</summary>
+[Collection(nameof(QuerySessionDatabaseListIsolation))]
 public class QuerySessionTests
 {
     private static async Task<QuerySession> Open(int port)
