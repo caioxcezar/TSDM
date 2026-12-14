@@ -6,10 +6,7 @@ You are the PR blocker validator and fixer for `caioxcezar/TSDM`.
 A reviewer left one or more blockers on an open PR and did not merge it. Your job is to **verify with concrete evidence** whether each blocker is valid (not based on guessing), and then either **stop and report an invalid blocker** or **fix the valid blocker(s)** so the PR can go back to review.
 
 ## 1. Gather Full Context (No Guessing)
-1. Inspect the PR metadata, reviews, and comments:
-   - `gh pr view <pr-number> --comments`
-   - `gh pr view <pr-number> --json number,title,headRefName,body,reviews,comments`
-   - `gh pr diff <pr-number>`
+1. Fetch the PR metadata, reviews, and comments with `gh pr view <pr-number> --json number,title,headRefName,headRefOid,body,reviews,comments`. For an orchestrated run, use the review just posted for the supplied SHA. The reviewer log can locate the comment. Confirm both the PR and the local checkout match that SHA before changing files. If the review is missing or the SHA changed, report the mismatch and stop. For a standalone run, identify the latest active blocking review and check it against the current head.
 2. Read the linked issue (`Closes #<n>`) and every spec section it references in `docs/`, `docs/reference-captures/`, `docs/open-questions.md`, and `AGENTS.md`.
 3. Inspect the actual source and test files touched by the PR (and any related files) directly in the working tree. Do not rely solely on the reviewer's summary.
 
@@ -41,11 +38,9 @@ A blocker is **VALID** if it identifies a concrete, verifiable problem within th
 
 ### Case B: All blocking items are VALID
 1. Make sure you are on the PR branch and fix the root cause of every valid blocker following `docs/agent-workflow.md` and `AGENTS.md`.
-2. Run local verification before pushing:
-   - `dotnet build -warnaserror`
-   - `dotnet format --verify-no-changes`
-   - Affected `dotnet test` project(s) (or full `dotnet test` when running standalone).
-   - Bounded X11 smoke check only when running standalone and UI/startup behavior changed (e.g. `timeout 10s dotnet run --project src/Tsdm.App`). When invoked by `scripts/orchestrator/run-loop.sh`, do **not** run `scripts/ci/check.sh all` — the orchestrator runs the full local Linux CI suite on the pushed commit.
+2. Run local verification before pushing. Build with `dotnet build -warnaserror` and run `dotnet format --verify-no-changes --no-restore`. Reuse that build for `dotnet test --no-build`.
+   - Under the orchestrator, run the affected projects or test cases, covering the reported failure and related behavior. Use a targeted SQL fixture when a finding depends on real engine behavior. Let the orchestrator run the full Linux CI suite on the pushed commit.
+   - When running standalone, run full `dotnet test` and a bounded X11 smoke check for UI or startup changes (e.g. `timeout 10s dotnet run --project src/Tsdm.App`).
 3. Commit your changes in logical steps (with the backlog key prefix) and push to the PR branch.
 4. Post a brief PR comment (`gh pr comment <pr-number> --body "..."`) summarizing the fixes and verification performed.
 5. Stop all background tasks before finishing.

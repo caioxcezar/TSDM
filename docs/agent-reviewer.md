@@ -26,7 +26,8 @@ Check all of the following:
   1. Confirm the PR head still matches the verified commit. Run `gh pr review <pr-number> --approve --body "Automated review passed: Linux CI green, specs and tests verified."` (if GitHub blocks self-approval on the same account, use `gh pr comment <pr-number> --body "Automated review passed: Linux CI green, specs and tests verified."`).
   2. Run `gh pr merge <pr-number> --squash --delete-branch --match-head-commit <verified-sha>`.
   3. Print `REVIEW_RESULT: APPROVED` at the end.
-- **If CI fails or anything violates the rules:**
+- **If the review finds actionable blockers:**
   1. Do NOT merge.
-  2. Leave a clear review comment explaining what failed or needs adjustment (`gh pr comment <pr-number> --body "..."`).
-  3. Print `REVIEW_RESULT: REJECTED` at the end.
+  2. Post all confirmed blockers in one PR comment. Include the reviewed commit SHA and the evidence for each blocker.
+  3. Include the comment URL in your response and print `REVIEW_RESULT: REJECTED` on its own final line after the comment is posted.
+- **If the review cannot complete or the merge fails:** Report what stopped the run. Reserve the rejection result for a posted review with actionable blockers.
