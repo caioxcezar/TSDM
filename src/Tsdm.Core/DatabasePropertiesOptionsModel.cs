@@ -443,23 +443,15 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
         if (!HasChanges || _snapshot is not { } snapshot)
             return [];
         return BuildBatchesCore(snapshot.DatabaseName, includeContainment: true, includeCollation: true, snapshot.CompatibilityLevel,
-            includeLeadingReadWrite: true, includeDeferredReadOnly: true);
-    }
-
-    internal IReadOnlyList<string> BuildBatches(bool includeLeadingReadWrite, bool includeDeferredReadOnly)
-    {
-        if (!HasChanges || _snapshot is not { } snapshot)
-            return [];
-        return BuildBatchesCore(snapshot.DatabaseName, includeContainment: true, includeCollation: true, snapshot.CompatibilityLevel,
-            includeLeadingReadWrite, includeDeferredReadOnly);
+            deferReadOnly: false, emitDeferredReadOnly: false);
     }
 
     /// <summary>Builds post-<c>CREATE DATABASE</c> batches for a new database (DLG-005 §7.4, §9).
     /// Containment and collation are emitted in <c>CREATE DATABASE</c> itself and are excluded here.</summary>
     public IReadOnlyList<string> BuildPostCreateBatches(string databaseName) =>
-        BuildPostCreateBatches(databaseName, includeDeferredReadOnly: true);
+        BuildPostCreateBatches(databaseName, emitDeferredReadOnly: true);
 
-    internal IReadOnlyList<string> BuildPostCreateBatches(string databaseName, bool includeDeferredReadOnly)
+    internal IReadOnlyList<string> BuildPostCreateBatches(string databaseName, bool emitDeferredReadOnly)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
         if (_isOffline || _snapshot is not { } snapshot)
@@ -468,32 +460,20 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
         if (!HasChanges && _compatibilityLevel == inheritedCompatibility)
             return [];
         return BuildBatchesCore(databaseName.Trim(), includeContainment: false, includeCollation: false, inheritedCompatibility,
-            includeLeadingReadWrite: true, includeDeferredReadOnly);
+            deferReadOnly: true, emitDeferredReadOnly);
     }
 
-    internal string? BuildLeadingReadWriteBatch(string? databaseName = null)
+    internal string? BuildDeferredReadOnlyBatch(string databaseName)
     {
-        if (_isOffline || _snapshot is not { } snapshot)
-            return null;
-        var readOnlyDef = Definitions.First(d => d.Id == DatabaseOptionIds.DatabaseReadOnly);
-        if (!IsScripted(readOnlyDef) || ScriptValue(readOnlyDef) != False)
-            return null;
-
-        var targetName = string.IsNullOrWhiteSpace(databaseName) ? snapshot.DatabaseName : databaseName.Trim();
-        return $"ALTER DATABASE {QuoteIdentifier(targetName)} SET READ_WRITE WITH NO_WAIT;";
-    }
-
-    internal string? BuildDeferredReadOnlyBatch(string? databaseName = null)
-    {
-        if (_isOffline || _snapshot is not { } snapshot)
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        if (_isOffline || _snapshot is null)
             return null;
         var readOnlyDef = Definitions.First(d => d.Id == DatabaseOptionIds.DatabaseReadOnly);
         if (!IsScripted(readOnlyDef) || ScriptValue(readOnlyDef) != True)
             return null;
 
-        var targetName = string.IsNullOrWhiteSpace(databaseName) ? snapshot.DatabaseName : databaseName.Trim();
         return "USE [master];" + Environment.NewLine +
-               $"ALTER DATABASE {QuoteIdentifier(targetName)} SET READ_ONLY WITH NO_WAIT;";
+               $"ALTER DATABASE {QuoteIdentifier(databaseName.Trim())} SET READ_ONLY WITH NO_WAIT;";
     }
 
     private IReadOnlyList<string> BuildBatchesCore(
@@ -501,8 +481,8 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
         bool includeContainment,
         bool includeCollation,
         int baselineCompatibilityLevel,
-        bool includeLeadingReadWrite,
-        bool includeDeferredReadOnly)
+        bool deferReadOnly,
+        bool emitDeferredReadOnly)
     {
         if (_snapshot is not { } snapshot)
             return [];
@@ -512,9 +492,6 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
         var db = QuoteIdentifier(databaseName);
         var batches = new List<string>();
 
-        if (includeLeadingReadWrite && BuildLeadingReadWriteBatch(databaseName) is { } readWriteBatch)
-            batches.Add(readWriteBatch);
-
         // Containment first so that the containment rows that follow are valid.
         if (includeContainment && ContainmentChanged)
             batches.Add($"ALTER DATABASE {db} SET CONTAINMENT = {_containmentType} WITH NO_WAIT;");
@@ -523,11 +500,15 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
         if (_compatibilityLevel != baselineCompatibilityLevel)
             batches.Add(string.Create(CultureInfo.InvariantCulture, $"ALTER DATABASE {db} SET COMPATIBILITY_LEVEL = {_compatibilityLevel};"));
 
-        foreach (var definition in Definitions.Where(d =>
-                     d.Stage == OptionStage.Set &&
-                     d.Id != DatabaseOptionIds.DatabaseReadOnly &&
-                     IsScripted(d)))
+        foreach (var definition in Definitions.Where(d => d.Stage == OptionStage.Set && IsScripted(d)))
         {
+            if (deferReadOnly &&
+                definition.Id == DatabaseOptionIds.DatabaseReadOnly &&
+                ScriptValue(definition) == True)
+            {
+                continue;
+            }
+
             var clause = definition.Script!(ScriptValue(definition));
             if (definition.NoTermination)
             {
@@ -554,7 +535,7 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
             batches.Add(sb.ToString());
         }
 
-        if (includeDeferredReadOnly && BuildDeferredReadOnlyBatch(databaseName) is { } readOnlyBatch)
+        if (deferReadOnly && emitDeferredReadOnly && BuildDeferredReadOnlyBatch(databaseName) is { } readOnlyBatch)
             batches.Add(readOnlyBatch);
 
         return batches;

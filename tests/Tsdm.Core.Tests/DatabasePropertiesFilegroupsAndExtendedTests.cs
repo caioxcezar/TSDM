@@ -183,6 +183,36 @@ public class DatabasePropertiesFilegroupsAndExtendedTests
     }
 
     [Fact]
+    public void DLG004_4_FilegroupsValidationRejectsReservedDefaultName()
+    {
+        var model = new DatabasePropertiesFilegroupsModel();
+        model.Load(SampleFilegroups());
+
+        var added = model.AddFilegroup();
+
+        foreach (var candidate in new[] { "DEFAULT", "default", "  DeFaUlT  " })
+        {
+            added.Name = candidate;
+            var error = model.Validate();
+            Assert.NotNull(error);
+            Assert.Equal(DatabaseFilegroupsValidationErrorKind.ReservedName, error.Kind);
+            Assert.Equal(2, error.RowIndex);
+            Assert.Equal(candidate.Trim(), error.Detail);
+        }
+
+        added.Name = "DEFAULT_FG";
+        Assert.Null(model.Validate());
+
+        // Renaming an existing filegroup to DEFAULT is also rejected.
+        model.RowsFilegroups[1].Name = "DEFAULT";
+        var renameError = model.Validate();
+        Assert.NotNull(renameError);
+        Assert.Equal(DatabaseFilegroupsValidationErrorKind.ReservedName, renameError.Kind);
+        Assert.Equal(1, renameError.RowIndex);
+        Assert.Equal("DEFAULT", renameError.Detail);
+    }
+
+    [Fact]
     public void DLG004_7_2_BuildAllBatchesFollowsDocumentedCrossPageOrder()
     {
         var files = new DatabasePropertiesFilesModel();

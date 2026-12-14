@@ -1521,6 +1521,188 @@ public class NewDatabaseDialogTests
         Assert.Contains($"ALTER DATABASE [Sales] ADD FILEGROUP [{emptyFg128}];", harness.Session.ExecutedBatches);
     }
 
+    [AvaloniaFact]
+    public async Task DLG005_FilegroupValidationRejectsReservedDefaultNameInBothEntryPoints()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        await IdleAsync();
+
+        // Entry point 1: Filegroups page rejects reserved DEFAULT (case-insensitive) before Script or OK.
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+        pageList.SelectedIndex = 2;
+        await IdleAsync();
+
+        var fgPage = Find<DatabasePropertiesFilegroupsPage>(dialog, "DatabasePropertiesFilegroupsPage");
+        Click(Find<Button>(dialog, "DatabasePropertiesAddFilegroup"));
+        await IdleAsync();
+
+        var rowsList = Find<ListBox>(fgPage, "DatabasePropertiesFilegroupsRowsList");
+        var addedContainer = Assert.IsType<ListBoxItem>(rowsList.ContainerFromIndex(1));
+        var addedNameBox = Find<TextBox>(addedContainer, "FilegroupName");
+        addedNameBox.Text = "DEFAULT";
+        await IdleAsync();
+
+        var validation = Find<TextBlock>(dialog, "TaskValidation");
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Empty(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.True(validation.IsVisible);
+        Assert.Contains("DEFAULT", validation.Text ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Empty(harness.Session.ExecutedBatches);
+        Assert.True(dialog.IsVisible);
+
+        addedNameBox.Text = "  default  ";
+        await IdleAsync();
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Empty(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.True(validation.IsVisible);
+
+        // Rename to a valid name before testing entry point 2.
+        addedNameBox.Text = "ARCHIVE";
+        await IdleAsync();
+
+        // Entry point 2: New Filegroup sub-dialog opened from General page Filegroup dropdown rejects DEFAULT.
+        pageList.SelectedIndex = 0;
+        await IdleAsync();
+        Click(Find<Button>(dialog, "NewDatabaseAddFile"));
+        await IdleAsync();
+
+        var generalPage = Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage");
+        generalPage.Model.Files[2].LogicalName = "Sales_Extra";
+        await IdleAsync();
+
+        var filegroupCombos = dialog.GetVisualDescendants()
+            .OfType<ComboBox>()
+            .Where(combo => combo.Name == "Filegroup")
+            .ToArray();
+        var createChoice = Assert.IsAssignableFrom<IEnumerable<NewDatabaseGeneralPage.FilegroupDropdownItem>>(filegroupCombos[2].ItemsSource)
+            .Single(item => item.IsCreateAction);
+        filegroupCombos[2].SelectedItem = createChoice;
+        await IdleAsync();
+
+        var newFgDialog = Assert.IsType<NewFilegroupDialog>(Assert.Single(dialog.OwnedWindows));
+        var newFgNameBox = Find<TextBox>(newFgDialog, "NewFilegroupName");
+        var newFgValidation = Find<TextBlock>(newFgDialog, "NewFilegroupValidation");
+
+        newFgNameBox.Text = "DEFAULT";
+        await IdleAsync();
+        Click(Find<Button>(newFgDialog, "NewFilegroupOk"));
+        await IdleAsync();
+        Assert.Single(dialog.OwnedWindows);
+        Assert.True(newFgValidation.IsVisible);
+        Assert.Contains("DEFAULT", newFgValidation.Text ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(fgPage.Model.RowsFilegroups, fg => string.Equals(fg.Name.Trim(), "DEFAULT", StringComparison.OrdinalIgnoreCase));
+
+        newFgNameBox.Text = "  default  ";
+        await IdleAsync();
+        Click(Find<Button>(newFgDialog, "NewFilegroupOk"));
+        await IdleAsync();
+        Assert.Single(dialog.OwnedWindows);
+        Assert.True(newFgValidation.IsVisible);
+
+        // Entering a non-reserved name succeeds and closes New Filegroup.
+        newFgNameBox.Text = "DATA_2";
+        await IdleAsync();
+        Click(Find<Button>(newFgDialog, "NewFilegroupOk"));
+        await IdleAsync();
+        Assert.Empty(dialog.OwnedWindows);
+        Assert.Equal("DATA_2", generalPage.Model.Files[2].Filegroup);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.False(validation.IsVisible);
+        var sql = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single().Editor.Text;
+        Assert.Contains(", FILEGROUP [DATA_2]", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("FILEGROUP [DEFAULT]", sql, StringComparison.OrdinalIgnoreCase);
+
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG005_ChangeAutogrowthValidatesTypedPercentageAtAndAboveBoundary()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        await IdleAsync();
+
+        var generalPage = Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage");
+        Click(Find<Button>(RowControl(dialog, 0), "FileAutogrowthBrowse"));
+        await IdleAsync();
+
+        var autogrowthDialog = Assert.IsType<ChangeAutogrowthDialog>(Assert.Single(dialog.OwnedWindows));
+        Find<RadioButton>(autogrowthDialog, "AutogrowthInPercent").IsChecked = true;
+        await IdleAsync();
+
+        var percentSpinner = Find<NumericUpDown>(autogrowthDialog, "AutogrowthPercentValue");
+        var validationText = Find<TextBlock>(autogrowthDialog, "AutogrowthValidation");
+        Assert.Equal(DatabaseFileAutogrowth.MaxGrowthPercent, percentSpinner.Maximum);
+
+        // Typed percentage above 1000 must be rejected and keep Change Autogrowth open.
+        percentSpinner.Text = "1001";
+        await IdleAsync();
+        Click(Find<Button>(autogrowthDialog, "AutogrowthOk"));
+        await IdleAsync();
+        Assert.Single(dialog.OwnedWindows);
+        Assert.True(validationText.IsVisible);
+        Assert.Contains("1000", validationText.Text ?? string.Empty, StringComparison.Ordinal);
+
+        // Typed percentage below 1 must also be rejected.
+        percentSpinner.Text = "0";
+        await IdleAsync();
+        Click(Find<Button>(autogrowthDialog, "AutogrowthOk"));
+        await IdleAsync();
+        Assert.Single(dialog.OwnedWindows);
+        Assert.True(validationText.IsVisible);
+        Assert.Contains("1000", validationText.Text ?? string.Empty, StringComparison.Ordinal);
+
+        // Typed percentage at the exact 1000 boundary is accepted and scripts as FILEGROWTH = 1000%.
+        percentSpinner.Text = "1000";
+        await IdleAsync();
+        Click(Find<Button>(autogrowthDialog, "AutogrowthOk"));
+        await IdleAsync();
+        Assert.Empty(dialog.OwnedWindows);
+        Assert.True(generalPage.Model.Files[0].Autogrowth.IsPercent);
+        Assert.Equal(1000, generalPage.Model.Files[0].Autogrowth.GrowthValue);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        Assert.Contains("FILEGROWTH = 1000%", queryView.Editor.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("FILEGROWTH = 1001%", queryView.Editor.Text, StringComparison.Ordinal);
+
+        // Out-of-range percentage on the model also blocks Script and OK on the General page.
+        generalPage.Model.Files[0].Autogrowth = new DatabaseFileAutogrowth(
+            Enabled: true,
+            IsPercent: true,
+            GrowthValue: 1001,
+            MaxSizeMb: null);
+        await IdleAsync();
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        var taskValidation = Find<TextBlock>(dialog, "TaskValidation");
+        Assert.True(taskValidation.IsVisible);
+        Assert.Contains("1000", taskValidation.Text ?? string.Empty, StringComparison.Ordinal);
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Empty(harness.Session.ExecutedBatches);
+        Assert.True(dialog.IsVisible);
+
+        dialog.Close();
+    }
+
     private static async Task<ServerPathPicker> OpenPickerAsync(Window dialog, int rowIndex)
     {
         Click(Find<Button>(RowControl(dialog, rowIndex), "FilePathBrowse"));

@@ -80,7 +80,13 @@ internal sealed class ChangeAutogrowthDialog : Window
         _percentRadio.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "ChangeAutogrowthInPercent"));
         _percentRadio.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ChangeAutogrowthInPercent"));
 
-        _percentValue = MakeIntSpinner("AutogrowthPercentValue", 1, DatabaseFileAutogrowth.MaxGrowthPercent, initialPercent, language, "ChangeAutogrowthInPercent");
+        _percentValue = MakeIntSpinner(
+            "AutogrowthPercentValue",
+            DatabaseFileAutogrowth.MinGrowthPercent,
+            DatabaseFileAutogrowth.MaxGrowthPercent,
+            initialPercent,
+            language,
+            "ChangeAutogrowthInPercent");
 
         _mbRadio = new RadioButton
         {
@@ -234,25 +240,40 @@ internal sealed class ChangeAutogrowthDialog : Window
             switch (error.Kind)
             {
                 case DatabaseFileAutogrowthValidationErrorKind.MaxSizeLessThanInitialSize:
-                    _validationText.Text = _language.Format("ChangeAutogrowthValidationMaxSize", error.LimitMb);
+                    _validationText.Text = _language.Format("ChangeAutogrowthValidationMaxSize", error.Limit);
                     _validationText.IsVisible = true;
                     if (_limitedValue.IsEnabled)
                         _limitedValue.Focus();
                     return;
                 case DatabaseFileAutogrowthValidationErrorKind.MaxSizeExceedsFileTypeLimit:
-                    _validationText.Text = _language.Format("ChangeAutogrowthValidationMaxSizeExceedsLimit", error.LimitMb);
+                    _validationText.Text = _language.Format("ChangeAutogrowthValidationMaxSizeExceedsLimit", error.Limit);
                     _validationText.IsVisible = true;
                     if (_limitedValue.IsEnabled)
                         _limitedValue.Focus();
                     return;
+                case DatabaseFileAutogrowthValidationErrorKind.GrowthPercentOutOfRange:
+                    _validationText.Text = _language.Format(
+                        "ChangeAutogrowthValidationGrowthPercentOutOfRange",
+                        DatabaseFileAutogrowth.MinGrowthPercent,
+                        error.Limit);
+                    _validationText.IsVisible = true;
+                    if (_percentValue.IsEnabled)
+                        _percentValue.Focus();
+                    return;
+                case DatabaseFileAutogrowthValidationErrorKind.GrowthLessThanMinimum:
+                    _validationText.Text = _language.Format("ChangeAutogrowthValidationGrowthLessThanMinimum", error.Limit);
+                    _validationText.IsVisible = true;
+                    if (_mbValue.IsEnabled)
+                        _mbValue.Focus();
+                    return;
                 case DatabaseFileAutogrowthValidationErrorKind.GrowthExceedsMaxSize:
-                    _validationText.Text = _language.Format("ChangeAutogrowthValidationGrowthExceedsMaxSize", error.LimitMb);
+                    _validationText.Text = _language.Format("ChangeAutogrowthValidationGrowthExceedsMaxSize", error.Limit);
                     _validationText.IsVisible = true;
                     if (_mbValue.IsEnabled)
                         _mbValue.Focus();
                     return;
                 case DatabaseFileAutogrowthValidationErrorKind.GrowthExceedsFileTypeLimit:
-                    _validationText.Text = _language.Format("ChangeAutogrowthValidationGrowthExceedsLimit", error.LimitMb);
+                    _validationText.Text = _language.Format("ChangeAutogrowthValidationGrowthExceedsLimit", error.Limit);
                     _validationText.IsVisible = true;
                     if (_mbValue.IsEnabled)
                         _mbValue.Focus();
@@ -270,18 +291,18 @@ internal sealed class ChangeAutogrowthDialog : Window
             decimal.TryParse(spinner.Text.Trim(), NumberStyles.Integer, CultureInfo.CurrentCulture, out var parsedText) &&
             (parsedText < spinner.Minimum || parsedText > spinner.Maximum))
         {
-            return ClampDecimalToPositiveInt(parsedText);
+            return ClampDecimalToInt(parsedText);
         }
 
         return spinner.Value is { } value
-            ? ClampDecimalToPositiveInt(value)
+            ? ClampDecimalToInt(value)
             : fallback;
     }
 
-    private static int ClampDecimalToPositiveInt(decimal value)
+    private static int ClampDecimalToInt(decimal value)
     {
-        if (value <= 1m)
-            return 1;
+        if (value <= int.MinValue)
+            return int.MinValue;
         if (value >= int.MaxValue)
             return int.MaxValue;
         return (int)value;
@@ -466,6 +487,14 @@ internal sealed class NewFilegroupDialog : Window
             _validationText.Text = _language.Format(
                 "DatabasePropertiesValidationFilegroupNameTooLong",
                 DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength);
+            _validationText.IsVisible = true;
+            _nameBox.Focus();
+            return;
+        }
+
+        if (DatabasePropertiesFilegroupsModel.IsReservedFilegroupName(name))
+        {
+            _validationText.Text = _language.Format("DatabasePropertiesValidationReservedFilegroupName", name);
             _validationText.IsVisible = true;
             _nameBox.Focus();
             return;

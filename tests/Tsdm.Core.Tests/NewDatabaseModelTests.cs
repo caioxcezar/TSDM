@@ -979,4 +979,61 @@ public class NewDatabaseModelTests
         Assert.Equal(2, switchedToLogError.RowIndex);
         Assert.Equal(DatabaseFileAutogrowth.MaxLogFileSizeMb, switchedToLogError.MaxSizeMb);
     }
+
+    [Fact]
+    public void DLG005_ValidateEnforcesAutogrowthPercentRangeAndPositiveMbGrowth()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        var primaryRow = model.Files[0];
+
+        // Boundaries 1% and 1000% are accepted and scripted.
+        primaryRow.Autogrowth = new DatabaseFileAutogrowth(
+            Enabled: true,
+            IsPercent: true,
+            GrowthValue: DatabaseFileAutogrowth.MinGrowthPercent,
+            MaxSizeMb: null);
+        Assert.Null(model.Validate());
+        Assert.Contains("FILEGROWTH = 1%", model.BuildScript(), StringComparison.Ordinal);
+
+        primaryRow.Autogrowth = new DatabaseFileAutogrowth(
+            Enabled: true,
+            IsPercent: true,
+            GrowthValue: DatabaseFileAutogrowth.MaxGrowthPercent,
+            MaxSizeMb: null);
+        Assert.Null(model.Validate());
+        Assert.Contains("FILEGROWTH = 1000%", model.BuildScript(), StringComparison.Ordinal);
+
+        // Above 1000% and below 1% fail both shared autogrowth validation and NewDatabaseModel.Validate.
+        foreach (var invalidPercent in new[] { 0, -5, DatabaseFileAutogrowth.MaxGrowthPercent + 1, 5000 })
+        {
+            primaryRow.Autogrowth = new DatabaseFileAutogrowth(
+                Enabled: true,
+                IsPercent: true,
+                GrowthValue: invalidPercent,
+                MaxSizeMb: null);
+            var agError = primaryRow.Autogrowth.Validate(DatabaseFileType.Data, primaryRow.InitialSizeMb);
+            Assert.NotNull(agError);
+            Assert.Equal(DatabaseFileAutogrowthValidationErrorKind.GrowthPercentOutOfRange, agError.Kind);
+            Assert.Equal(DatabaseFileAutogrowth.MaxGrowthPercent, agError.Limit);
+
+            var modelError = model.Validate();
+            Assert.NotNull(modelError);
+            Assert.Equal(NewDatabaseValidationErrorKind.GrowthPercentOutOfRange, modelError.Kind);
+            Assert.Equal(0, modelError.RowIndex);
+            Assert.Equal(DatabaseFileAutogrowth.MinGrowthPercent, modelError.MinSizeMb);
+            Assert.Equal(DatabaseFileAutogrowth.MaxGrowthPercent, modelError.MaxSizeMb);
+        }
+
+        // Fixed MB growth <= 0 when enabled fails validation; disabled autogrowth with GrowthValue = 0 passes.
+        primaryRow.Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: false, GrowthValue: 0, MaxSizeMb: null);
+        var zeroMbError = model.Validate();
+        Assert.NotNull(zeroMbError);
+        Assert.Equal(NewDatabaseValidationErrorKind.GrowthLessThanMinimum, zeroMbError.Kind);
+
+        primaryRow.Autogrowth = new DatabaseFileAutogrowth(Enabled: false, IsPercent: true, GrowthValue: 0, MaxSizeMb: null);
+        Assert.Null(model.Validate());
+    }
 }

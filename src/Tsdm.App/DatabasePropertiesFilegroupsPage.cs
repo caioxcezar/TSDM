@@ -193,6 +193,9 @@ internal sealed class DatabasePropertiesFilegroupsPage : Grid
             DatabaseFilegroupsValidationErrorKind.NameTooLong => _language.Format(
                 "DatabasePropertiesValidationFilegroupNameTooLong",
                 DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength),
+            DatabaseFilegroupsValidationErrorKind.ReservedName => _language.Format(
+                "DatabasePropertiesValidationReservedFilegroupName",
+                _lastValidationError.Detail ?? DatabasePropertiesFilegroupsModel.ReservedDefaultFilegroupName),
             DatabaseFilegroupsValidationErrorKind.DuplicateName => _language.Format(
                 "DatabasePropertiesValidationDuplicateFilegroupName", _lastValidationError.Detail ?? string.Empty),
             DatabaseFilegroupsValidationErrorKind.EmptyFilegroupCannotChangeProperties => _language.Format(

@@ -33,6 +33,7 @@ public enum DatabaseFilegroupsValidationErrorKind
 {
     EmptyName,
     NameTooLong,
+    ReservedName,
     DuplicateName,
     EmptyFilegroupCannotChangeProperties
 }
@@ -201,6 +202,14 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
 {
     /// <summary>SQL Server maximum identifier length for a filegroup name (128 characters).</summary>
     public const int MaxFilegroupNameLength = 128;
+
+    /// <summary>Filegroup name reserved by SQL Server (error 5051).</summary>
+    public const string ReservedDefaultFilegroupName = "DEFAULT";
+
+    /// <summary>Returns true when <paramref name="name"/> matches a SQL Server reserved filegroup name.</summary>
+    public static bool IsReservedFilegroupName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) &&
+        string.Equals(name.Trim(), ReservedDefaultFilegroupName, StringComparison.OrdinalIgnoreCase);
 
     private readonly List<string> _removedExistingFilegroups = [];
     private string _databaseName = string.Empty;
@@ -430,6 +439,9 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
 
             if (name.Length > MaxFilegroupNameLength)
                 return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.NameTooLong, RowIndex: i, Detail: name);
+
+            if (!row.IsPrimary && IsReservedFilegroupName(name))
+                return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.ReservedName, RowIndex: i, Detail: name);
 
             if (!seen.Add(name))
                 return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.DuplicateName, RowIndex: i, Detail: name);

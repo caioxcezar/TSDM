@@ -396,6 +396,15 @@ internal sealed class NewDatabaseGeneralPage : Grid
                 "NewDatabaseValidationMaxSizeExceedsLimit",
                 _lastValidationError.Detail ?? string.Empty,
                 _lastValidationError.MaxSizeMb ?? DatabaseFileAutogrowth.MaxLogFileSizeMb),
+            NewDatabaseValidationErrorKind.GrowthPercentOutOfRange => _language.Format(
+                "NewDatabaseValidationGrowthPercentOutOfRange",
+                _lastValidationError.Detail ?? string.Empty,
+                _lastValidationError.MinSizeMb ?? DatabaseFileAutogrowth.MinGrowthPercent,
+                _lastValidationError.MaxSizeMb ?? DatabaseFileAutogrowth.MaxGrowthPercent),
+            NewDatabaseValidationErrorKind.GrowthLessThanMinimum => _language.Format(
+                "NewDatabaseValidationGrowthLessThanMinimum",
+                _lastValidationError.Detail ?? string.Empty,
+                _lastValidationError.MinSizeMb ?? 1),
             NewDatabaseValidationErrorKind.GrowthExceedsMaxSize => _language.Format(
                 "NewDatabaseValidationGrowthExceedsMaxSize",
                 _lastValidationError.Detail ?? string.Empty,

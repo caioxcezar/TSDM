@@ -19,6 +19,8 @@ public enum DatabaseFileAutogrowthValidationErrorKind
 {
     MaxSizeLessThanInitialSize,
     MaxSizeExceedsFileTypeLimit,
+    GrowthPercentOutOfRange,
+    GrowthLessThanMinimum,
     GrowthExceedsMaxSize,
     GrowthExceedsFileTypeLimit
 }
@@ -26,7 +28,7 @@ public enum DatabaseFileAutogrowthValidationErrorKind
 /// <summary>Structured validation error returned by <see cref="DatabaseFileAutogrowth.Validate"/>.</summary>
 public sealed record DatabaseFileAutogrowthValidationError(
     DatabaseFileAutogrowthValidationErrorKind Kind,
-    int LimitMb);
+    int Limit);
 
 /// <summary>Autogrowth and maximum size configuration for a database file (DLG-005 §4, §5).</summary>
 public sealed record DatabaseFileAutogrowth(
@@ -40,6 +42,9 @@ public sealed record DatabaseFileAutogrowth(
 
     /// <summary>SQL Server maximum size for a single transaction log file (2 TB in MB).</summary>
     public const int MaxLogFileSizeMb = 2_097_152;
+
+    /// <summary>Minimum percentage growth accepted by Change Autogrowth.</summary>
+    public const int MinGrowthPercent = 1;
 
     /// <summary>Maximum percentage growth accepted by Change Autogrowth.</summary>
     public const int MaxGrowthPercent = 1000;
@@ -55,6 +60,20 @@ public sealed record DatabaseFileAutogrowth(
     /// <summary>Validates this autogrowth configuration against SQL Server limits for <paramref name="fileType"/> and <paramref name="initialSizeMb"/>.</summary>
     public DatabaseFileAutogrowthValidationError? Validate(DatabaseFileType fileType, int initialSizeMb)
     {
+        if (Enabled && IsPercent && (GrowthValue < MinGrowthPercent || GrowthValue > MaxGrowthPercent))
+        {
+            return new DatabaseFileAutogrowthValidationError(
+                DatabaseFileAutogrowthValidationErrorKind.GrowthPercentOutOfRange,
+                MaxGrowthPercent);
+        }
+
+        if (Enabled && !IsPercent && GrowthValue < 1)
+        {
+            return new DatabaseFileAutogrowthValidationError(
+                DatabaseFileAutogrowthValidationErrorKind.GrowthLessThanMinimum,
+                1);
+        }
+
         var fileTypeLimitMb = GetMaxFileSizeMb(fileType);
         if (MaxSizeMb is { } maxSizeMb)
         {
@@ -185,6 +204,8 @@ public enum NewDatabaseValidationErrorKind
     InitialSizeExceedsFileTypeLimit,
     MaxSizeLessThanInitialSize,
     MaxSizeExceedsFileTypeLimit,
+    GrowthPercentOutOfRange,
+    GrowthLessThanMinimum,
     GrowthExceedsMaxSize,
     GrowthExceedsFileTypeLimit,
     EmptyPath,
@@ -791,25 +812,38 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
                             NewDatabaseValidationErrorKind.MaxSizeLessThanInitialSize,
                             RowIndex: i,
                             Detail: logical,
-                            MinSizeMb: autogrowthError.LimitMb),
+                            MinSizeMb: autogrowthError.Limit),
                     DatabaseFileAutogrowthValidationErrorKind.MaxSizeExceedsFileTypeLimit =>
                         new NewDatabaseValidationError(
                             NewDatabaseValidationErrorKind.MaxSizeExceedsFileTypeLimit,
                             RowIndex: i,
                             Detail: logical,
-                            MaxSizeMb: autogrowthError.LimitMb),
+                            MaxSizeMb: autogrowthError.Limit),
+                    DatabaseFileAutogrowthValidationErrorKind.GrowthPercentOutOfRange =>
+                        new NewDatabaseValidationError(
+                            NewDatabaseValidationErrorKind.GrowthPercentOutOfRange,
+                            RowIndex: i,
+                            Detail: logical,
+                            MinSizeMb: DatabaseFileAutogrowth.MinGrowthPercent,
+                            MaxSizeMb: autogrowthError.Limit),
+                    DatabaseFileAutogrowthValidationErrorKind.GrowthLessThanMinimum =>
+                        new NewDatabaseValidationError(
+                            NewDatabaseValidationErrorKind.GrowthLessThanMinimum,
+                            RowIndex: i,
+                            Detail: logical,
+                            MinSizeMb: autogrowthError.Limit),
                     DatabaseFileAutogrowthValidationErrorKind.GrowthExceedsMaxSize =>
                         new NewDatabaseValidationError(
                             NewDatabaseValidationErrorKind.GrowthExceedsMaxSize,
                             RowIndex: i,
                             Detail: logical,
-                            MaxSizeMb: autogrowthError.LimitMb),
+                            MaxSizeMb: autogrowthError.Limit),
                     DatabaseFileAutogrowthValidationErrorKind.GrowthExceedsFileTypeLimit =>
                         new NewDatabaseValidationError(
                             NewDatabaseValidationErrorKind.GrowthExceedsFileTypeLimit,
                             RowIndex: i,
                             Detail: logical,
-                            MaxSizeMb: autogrowthError.LimitMb),
+                            MaxSizeMb: autogrowthError.Limit),
                     _ => throw new InvalidOperationException($"Unexpected autogrowth validation error: {autogrowthError.Kind}.")
                 };
             }
@@ -837,7 +871,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             batches.AddRange(filegroups.BuildPostCreateBatches(dbName, inlineFilegroups));
 
         if (options is { IsLoaded: true })
-            batches.AddRange(options.BuildPostCreateBatches(dbName, includeDeferredReadOnly: false));
+            batches.AddRange(options.BuildPostCreateBatches(dbName, emitDeferredReadOnly: false));
 
         if (!IsDefaultOwner)
         {
