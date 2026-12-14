@@ -9606,6 +9606,82 @@
     <value>Partitioning</value>
     <comment>Category header on the Table Properties Storage page for partitioned tables (DLG-006 §4).</comment>
   </data>
+  <data name="TablePropertiesCategoryChangeTracking" xml:space="preserve">
+    <value>Change Tracking</value>
+    <comment>Category header on the Table Properties Change Tracking page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesChangeTrackingEnabled" xml:space="preserve">
+    <value>Change Tracking</value>
+    <comment>Editable property label on the Table Properties Change Tracking page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesChangeTrackingEnabledDescription" xml:space="preserve">
+    <value>Enables or disables change tracking on the table. Requires change tracking on the database and a primary key on the table.</value>
+    <comment>Editable property description on the Table Properties Change Tracking page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesChangeTrackingTrackColumnsUpdated" xml:space="preserve">
+    <value>Track Columns Updated</value>
+    <comment>Editable property label on the Table Properties Change Tracking page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesChangeTrackingTrackColumnsUpdatedDescription" xml:space="preserve">
+    <value>Records which columns were updated in each change tracking update operation.</value>
+    <comment>Editable property description on the Table Properties Change Tracking page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesChangeTrackingResetTitle" xml:space="preserve">
+    <value>Reset Change Tracking</value>
+    <comment>Title of the confirmation dialog shown before disabling and re-enabling Change Tracking to change Track Columns Updated.</comment>
+  </data>
+  <data name="TablePropertiesChangeTrackingResetMessage" xml:space="preserve">
+    <value>Changing Track Columns Updated requires disabling and re-enabling Change Tracking on this table. This clears the table's change tracking history, and clients with older sync versions may need to reinitialize. Do you want to continue?</value>
+    <comment>Warning shown before disabling and re-enabling Change Tracking on a table.</comment>
+  </data>
+  <data name="TablePropertiesChangeTrackingResetYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Confirms disabling and re-enabling Change Tracking on the table.</comment>
+  </data>
+  <data name="TablePropertiesChangeTrackingResetNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Cancels applying the Change Tracking reset.</comment>
+  </data>
+  <data name="TablePropertiesExtendedDatabaseLabel" xml:space="preserve">
+    <value>Database:</value>
+    <comment>Header label on the Table Properties Extended Properties page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesExtendedTableLabel" xml:space="preserve">
+    <value>Table:</value>
+    <comment>Header label on the Table Properties Extended Properties page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesExtendedPropertiesLabel" xml:space="preserve">
+    <value>Properties:</value>
+    <comment>Grid caption on the Table Properties Extended Properties page (DLG-006 §4).</comment>
+  </data>
+  <data name="TablePropertiesExtendedNameColumn" xml:space="preserve">
+    <value>Name</value>
+    <comment>Name column header in the Table Properties Extended Properties grid (DLG-006 §5).</comment>
+  </data>
+  <data name="TablePropertiesExtendedValueColumn" xml:space="preserve">
+    <value>Value</value>
+    <comment>Value column header in the Table Properties Extended Properties grid (DLG-006 §5).</comment>
+  </data>
+  <data name="TablePropertiesExtendedDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Delete button label on the Table Properties Extended Properties page (DLG-006 §5).</comment>
+  </data>
+  <data name="TablePropertiesExtendedPropertyNameRequired" xml:space="preserve">
+    <value>Extended property name is required.</value>
+    <comment>Validation message when an extended property row has an empty name (DLG-006 §5).</comment>
+  </data>
+  <data name="TablePropertiesExtendedPropertyNameTooLong" xml:space="preserve">
+    <value>Extended property name cannot exceed 128 characters.</value>
+    <comment>Validation message when an extended property name exceeds 128 characters (DLG-006 §5).</comment>
+  </data>
+  <data name="TablePropertiesExtendedPropertyValueTooLong" xml:space="preserve">
+    <value>Extended property value cannot exceed 7,500 bytes.</value>
+    <comment>Validation message when an extended property value exceeds 7,500 bytes (DLG-006 §5).</comment>
+  </data>
+  <data name="TablePropertiesExtendedPropertyDuplicateName" xml:space="preserve">
+    <value>An extended property with the same name already exists.</value>
+    <comment>Validation message when two extended property rows share a name (DLG-006 §5).</comment>
+  </data>
   <data name="TablePropertiesGeneralDatabase" xml:space="preserve">
     <value>Database</value>
     <comment>Property label on the Table Properties General page (DLG-006 §4).</comment>

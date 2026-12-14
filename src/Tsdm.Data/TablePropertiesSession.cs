@@ -1,5 +1,7 @@
 using System.Data;
 using System.Globalization;
+using System.Text;
+using System.Xml.Linq;
 using Microsoft.Data.SqlClient;
 using Tsdm.Core;
 
@@ -103,6 +105,141 @@ public sealed class SqlTablePropertiesSession(
             N'@schemaName nvarchar(128), @tableName nvarchar(128)',
             @schemaName = @schemaName,
             @tableName = @tableName;
+        """;
+
+    internal const string ChangeTrackingSql = """
+        DECLARE @sql nvarchar(max) =
+            N'USE ' + QUOTENAME(@dbName) + N';
+              DECLARE @id int = (
+                  SELECT t.object_id
+                  FROM sys.tables AS t
+                  WHERE t.schema_id = SCHEMA_ID(@schemaName)
+                    AND t.name = @tableName
+              );
+              IF @id IS NULL
+              BEGIN
+                  SELECT CAST(NULL AS int) AS object_id;
+                  RETURN;
+              END
+
+              SELECT @id AS object_id,
+                     CAST(CASE WHEN EXISTS (SELECT 1 FROM sys.change_tracking_databases WHERE database_id = DB_ID()) THEN 1 ELSE 0 END AS bit) AS is_db_enabled,
+                     CAST(CASE WHEN EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = @id AND is_primary_key = 1) THEN 1 ELSE 0 END AS bit) AS has_primary_key,
+                     CAST(CASE WHEN ct.object_id IS NOT NULL THEN 1 ELSE 0 END AS bit) AS is_enabled,
+                     CAST(ISNULL(ct.is_track_columns_updated_on, 0) AS bit) AS is_track_columns_updated_on,
+                     t.is_ms_shipped,
+                     t.is_memory_optimized
+              FROM sys.tables AS t
+              LEFT JOIN sys.change_tracking_tables AS ct
+                  ON ct.object_id = t.object_id
+              WHERE t.object_id = @id;';
+        EXEC sp_executesql @sql,
+            N'@schemaName nvarchar(128), @tableName nvarchar(128)',
+            @schemaName = @schemaName,
+            @tableName = @tableName;
+        """;
+
+    internal const string ExtendedPropertiesSql = """
+        DECLARE @sql nvarchar(max) =
+            N'USE ' + QUOTENAME(@dbName) + N';
+              DECLARE @id int = (
+                  SELECT t.object_id
+                  FROM sys.tables AS t
+                  WHERE t.schema_id = SCHEMA_ID(@schemaName)
+                    AND t.name = @tableName
+              );
+              IF @id IS NULL
+              BEGIN
+                  SELECT CAST(NULL AS int) AS object_id;
+                  RETURN;
+              END
+
+              DECLARE @collation sysname = ISNULL(
+                  CAST(SQL_VARIANT_PROPERTY(N'''' COLLATE CATALOG_DEFAULT, ''Collation'') AS sysname),
+                  CAST(DATABASEPROPERTYEX(DB_NAME(), ''Collation'') AS sysname));
+              DECLARE @comparison_style int = CAST(COLLATIONPROPERTY(@collation, ''ComparisonStyle'') AS int);
+
+              SELECT @id AS object_id,
+                     DB_NAME() AS database_name,
+                     SCHEMA_NAME(t.schema_id) AS schema_name,
+                     t.name AS table_name,
+                     t.is_ms_shipped,
+                     CAST(CASE WHEN (ISNULL(@comparison_style, 1) & 1) = 0 THEN 1 ELSE 0 END AS bit) AS is_case_sensitive,
+                     @collation AS database_collation,
+                     CAST(COLLATIONPROPERTY(@collation, ''LCID'') AS int) AS collation_lcid,
+                     @comparison_style AS collation_comparison_style,
+                     t.is_memory_optimized
+              FROM sys.tables AS t
+              WHERE t.object_id = @id;
+
+              SELECT ep.name,
+                     CONVERT(nvarchar(max), ep.value) AS value
+              FROM sys.extended_properties AS ep
+              WHERE ep.class = 1
+                AND ep.major_id = @id
+                AND ep.minor_id = 0
+              ORDER BY ep.name;';
+        EXEC sp_executesql @sql,
+            N'@schemaName nvarchar(128), @tableName nvarchar(128)',
+            @schemaName = @schemaName,
+            @tableName = @tableName;
+        """;
+
+    internal const string ValidateExtendedPropertyDuplicatesSql = """
+        DECLARE @sql nvarchar(max) =
+            N'USE ' + QUOTENAME(@dbName) + N';
+              DECLARE @id int = (
+                  SELECT t.object_id
+                  FROM sys.tables AS t
+                  WHERE t.schema_id = SCHEMA_ID(@schemaName)
+                    AND t.name = @tableName
+              );
+              WITH names AS (
+                  SELECT n.value(''@index'', ''int'') AS idx,
+                         CONVERT(nvarchar(128), n.value(''xs:base64Binary((text())[1])'', ''varbinary(256)'')) COLLATE CATALOG_DEFAULT AS name
+                  FROM @names.nodes(''/names/name'') AS entries(n)
+              ),
+              excluded AS (
+                  SELECT CONVERT(nvarchar(128), e.value(''xs:base64Binary((text())[1])'', ''varbinary(256)'')) COLLATE CATALOG_DEFAULT AS name
+                  FROM @excluded.nodes(''/names/name'') AS entries(e)
+              ),
+              catalog_names AS (
+                  SELECT ep.name COLLATE CATALOG_DEFAULT AS name
+                  FROM sys.extended_properties AS ep
+                  WHERE @id IS NOT NULL
+                    AND ep.class = 1
+                    AND ep.major_id = @id
+                    AND ep.minor_id = 0
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM excluded AS ex
+                        WHERE ex.name = ep.name COLLATE CATALOG_DEFAULT
+                    )
+              )
+              SELECT TOP (1) candidate.idx
+              FROM names AS candidate
+              WHERE candidate.idx >= @first
+                AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM names AS earlier
+                        WHERE earlier.idx < candidate.idx
+                          AND earlier.name = candidate.name
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM catalog_names AS existing
+                        WHERE existing.name = candidate.name
+                    )
+                )
+              ORDER BY candidate.idx;';
+        EXEC sp_executesql @sql,
+            N'@schemaName nvarchar(128), @tableName nvarchar(128), @names xml, @first int, @excluded xml',
+            @schemaName = @schemaName,
+            @tableName = @tableName,
+            @names = @names,
+            @first = @first,
+            @excluded = @excluded;
         """;
 
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
@@ -249,6 +386,98 @@ public sealed class SqlTablePropertiesSession(
             FilestreamPartitionScheme: isPartitioned ? filestreamPartitionScheme : null);
     }
 
+    public async Task<TableChangeTrackingProperties> LoadChangeTrackingAsync(CancellationToken cancellationToken = default)
+    {
+        await using var command = _connection.CreateCommand();
+        command.CommandText = ChangeTrackingSql;
+        AddTableParameters(command, _databaseName, _schemaName, _tableName);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false) || reader.IsDBNull(0))
+            throw new InvalidOperationException($"Table '{_schemaName}.{_tableName}' was not found in database '{_databaseName}'.");
+
+        return new TableChangeTrackingProperties(
+            IsDatabaseEnabled: ReadBoolean(reader, 1),
+            HasPrimaryKey: ReadBoolean(reader, 2),
+            IsEnabled: ReadBoolean(reader, 3),
+            TrackColumnsUpdated: ReadBoolean(reader, 4),
+            IsSystemObject: ReadBoolean(reader, 5),
+            IsMemoryOptimized: ReadBoolean(reader, 6));
+    }
+
+    public async Task<TableExtendedPropertiesData> LoadExtendedPropertiesAsync(CancellationToken cancellationToken = default)
+    {
+        await using var command = _connection.CreateCommand();
+        command.CommandText = ExtendedPropertiesSql;
+        AddTableParameters(command, _databaseName, _schemaName, _tableName);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false) || reader.IsDBNull(0))
+            throw new InvalidOperationException($"Table '{_schemaName}.{_tableName}' was not found in database '{_databaseName}'.");
+
+        var database = ReadString(reader, 1, _databaseName);
+        var schema = ReadString(reader, 2, _schemaName);
+        var tableName = ReadString(reader, 3, _tableName);
+        var isSystemObject = ReadBoolean(reader, 4);
+        var isCaseSensitive = ReadBoolean(reader, 5);
+        var collationName = ReadNullableString(reader, 6);
+        var collationLcid = ReadNullableInt32(reader, 7);
+        var collationComparisonStyle = ReadNullableInt32(reader, 8);
+        var isMemoryOptimized = ReadBoolean(reader, 9);
+
+        var properties = new List<TableExtendedProperty>();
+        if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var name = ReadString(reader, 0);
+                var value = ReadString(reader, 1);
+                properties.Add(new TableExtendedProperty(name, value));
+            }
+        }
+
+        return new TableExtendedPropertiesData(
+            Database: database,
+            Schema: schema,
+            TableName: tableName,
+            Properties: properties,
+            IsSystemObject: isSystemObject,
+            IsCaseSensitive: isCaseSensitive,
+            CollationName: collationName,
+            CollationLcid: collationLcid,
+            CollationComparisonStyle: collationComparisonStyle,
+            IsMemoryOptimized: isMemoryOptimized);
+    }
+
+    public async Task<int?> FindDuplicateExtendedPropertyIndexAsync(
+        IReadOnlyList<string> names,
+        int firstNewIndex,
+        IReadOnlyList<string>? excludedCatalogNames = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        if (names.Count == 0 || firstNewIndex >= names.Count)
+            return null;
+
+        // Encode UTF-16LE bytes as base64 so XML escaping/whitespace normalization cannot alter property names,
+        // then compare under the target database's CATALOG_DEFAULT collation on SQL Server against both earlier
+        // submitted names and live sys.extended_properties entries (minus properties queued for deletion/update).
+        var payload = new XElement("names", names.Select((name, index) =>
+            new XElement("name", new XAttribute("index", index), Convert.ToBase64String(Encoding.Unicode.GetBytes(name)))));
+        var excludedPayload = new XElement("names", (excludedCatalogNames ?? []).Select(name =>
+            new XElement("name", Convert.ToBase64String(Encoding.Unicode.GetBytes(name)))));
+
+        await using var command = _connection.CreateCommand();
+        command.CommandText = ValidateExtendedPropertyDuplicatesSql;
+        AddTableParameters(command, _databaseName, _schemaName, _tableName);
+        command.Parameters.Add(new SqlParameter("@names", SqlDbType.Xml) { Value = payload.ToString(SaveOptions.DisableFormatting) });
+        command.Parameters.Add(new SqlParameter("@first", SqlDbType.Int) { Value = Math.Max(0, firstNewIndex) });
+        command.Parameters.Add(new SqlParameter("@excluded", SqlDbType.Xml) { Value = excludedPayload.ToString(SaveOptions.DisableFormatting) });
+
+        var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return result is null || result is DBNull ? null : Convert.ToInt32(result, CultureInfo.InvariantCulture);
+    }
+
     public async Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(batches);
@@ -284,6 +513,9 @@ public sealed class SqlTablePropertiesSession(
 
     private static int ReadInt32(SqlDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? 0 : Convert.ToInt32(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
+
+    private static int? ReadNullableInt32(SqlDataReader reader, int ordinal) =>
+        reader.IsDBNull(ordinal) ? null : Convert.ToInt32(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
 
     private static long ReadInt64(SqlDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? 0L : Convert.ToInt64(reader.GetValue(ordinal), CultureInfo.InvariantCulture);

@@ -855,9 +855,20 @@ public class ObjectExplorerSessionTests
         await model.ExpandNodeAsync(management);
         var logs = management.Children[1];
         await model.ExpandNodeAsync(logs);
-        foreach (var log in logs.Children)
+        var archives = logs.Children
+            .Select(log => Assert.IsType<int>(ErrorLogViewer.GetArchiveNumber(log)))
+            .ToArray();
+        Assert.Contains(0, archives);
+
+        // SQL Server's xp_readerrorlog rejects archive numbers > 99 ("Invalid parameter value."),
+        // even though SQL Server 2017 on Linux accumulates > 99 errorlog.* files across restarts
+        // and xp_enumerrorlogs lists them all. Read current plus a bounded sample of readable archives.
+        var readableArchives = archives.Where(archive => archive <= 99).ToArray();
+        int[] toRead = readableArchives.Length <= 7
+            ? readableArchives
+            : [.. readableArchives.Take(3), readableArchives[^1]];
+        foreach (var archive in toRead)
         {
-            var archive = Assert.IsType<int>(ErrorLogViewer.GetArchiveNumber(log));
             var entries = await session.ReadErrorLogAsync(archive, TestContext.Current.CancellationToken);
             if (archive == 0)
                 Assert.Contains(entries, entry => entry.Text.Contains(marker, StringComparison.Ordinal));

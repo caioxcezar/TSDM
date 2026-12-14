@@ -62,6 +62,27 @@ public class TablePropertiesDialogTests
         NumberOfPartitions: 4,
         FilestreamPartitionScheme: null);
 
+    private static readonly TableChangeTrackingProperties SampleChangeTrackingAvailable = new(
+        IsDatabaseEnabled: true,
+        HasPrimaryKey: true,
+        IsEnabled: false,
+        TrackColumnsUpdated: false);
+
+    private static readonly TableChangeTrackingProperties SampleChangeTrackingUnavailable = new(
+        IsDatabaseEnabled: false,
+        HasPrimaryKey: true,
+        IsEnabled: false,
+        TrackColumnsUpdated: false);
+
+    private static readonly TableExtendedPropertiesData SampleExtendedProperties = new(
+        Database: "Sales",
+        Schema: "dbo",
+        TableName: "Customers",
+        Properties:
+        [
+            new TableExtendedProperty("MS_Description", "Customer master table")
+        ]);
+
     [AvaloniaFact]
     public async Task DLG006_1_And_2_TablePropertiesOpensWithDocumentedPagesAndGeneralRows()
     {
@@ -355,6 +376,1300 @@ public class TablePropertiesDialogTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task DLG006_6_AddingExtendedPropertyAndPressingOkStoresItAndScriptShowsSpAddExtendedProperty()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData("Sales", "dbo", "Customers", [])
+        };
+        string? scriptedSql = null;
+        var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            scriptedSql = sql;
+            return Task.CompletedTask;
+        };
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            Assert.Equal(1, session.LoadExtendedPropertiesCount);
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            Assert.Equal("Sales", Find<TextBox>(extPage, "TablePropertiesExtendedDatabase").Text);
+            Assert.Equal("Customers", Find<TextBox>(extPage, "TablePropertiesExtendedTable").Text);
+
+            // Type into the trailing new-row line
+            var newNameBox = extPage.GetVisualDescendants()
+                .OfType<TextBox>()
+                .Single(tb => tb.Name == "ExtendedPropertyName" && tb.PlaceholderText == "*");
+            newNameBox.Text = "MS_Description";
+            await IdleAsync();
+
+            // Typing promotes the placeholder row and appends a new placeholder row
+            Assert.Equal(2, extPage.Model.Rows.Count);
+            Assert.True(extPage.Model.Rows[^1].IsPlaceholder);
+
+            var valueBox = extPage.GetVisualDescendants()
+                .OfType<TextBox>()
+                .First(tb => tb.Name == "ExtendedPropertyValue");
+            valueBox.Text = "Stores customer accounts";
+            await IdleAsync();
+
+            // Click Script -> must contain sp_addextendedproperty
+            var scriptButton = Find<SplitButton>(dialog, "TaskScript");
+            scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+
+            Assert.NotNull(scriptedSql);
+            Assert.Contains("sp_addextendedproperty", scriptedSql, StringComparison.Ordinal);
+            Assert.Contains("@name=N'MS_Description'", scriptedSql, StringComparison.Ordinal);
+            Assert.Contains("@value=N'Stores customer accounts'", scriptedSql, StringComparison.Ordinal);
+
+            // Press OK -> applies batch to session
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Contains(
+                session.AppliedBatches,
+                b => b.Contains("EXEC sys.sp_addextendedproperty @name=N'MS_Description', @value=N'Stores customer accounts'", StringComparison.Ordinal));
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_8_OkWithNoChangesExecutesNothingAcrossAllPages()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ChangeTracking = SampleChangeTrackingAvailable,
+            ExtendedProperties = SampleExtendedProperties
+        };
+        var scriptOpened = false;
+        var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (_, _) =>
+        {
+            scriptOpened = true;
+            return Task.CompletedTask;
+        };
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 2; // Change Tracking
+            await IdleAsync();
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            // Script with no changes reports no action and does not open a query window
+            var scriptButton = Find<SplitButton>(dialog, "TaskScript");
+            scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+            Assert.False(scriptOpened);
+
+            // OK with no changes executes nothing
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Empty(session.AppliedBatches);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_ExtendedPropertiesUpdateDeleteAndValidation()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "Sales",
+                "dbo",
+                "Customers",
+                [
+                    new TableExtendedProperty("MS_Description", "Old description"),
+                    new TableExtendedProperty("Owner", "TeamA")
+                ])
+        };
+        var dialog = CreateDialog(session);
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            var deleteButton = Find<Button>(extPage, "TablePropertiesExtendedDelete");
+
+            // Selecting placeholder disables Delete; selecting saved row enables Delete
+            extPage.Model.SelectedRow = extPage.Model.Rows[^1];
+            await IdleAsync();
+            Assert.False(deleteButton.IsEnabled);
+
+            extPage.Model.SelectedRow = extPage.Model.Rows[1]; // Owner
+            await IdleAsync();
+            Assert.True(deleteButton.IsEnabled);
+
+            Click(deleteButton);
+            await IdleAsync();
+            Assert.DoesNotContain(extPage.Model.Rows, r => r.Name == "Owner");
+
+            // Update existing property value
+            extPage.Model.Rows[0].Value = "Updated description";
+
+            // Add duplicate name -> validation blocks OK
+            extPage.Model.Rows[^1].Name = "ms_description";
+            await IdleAsync();
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Empty(session.AppliedBatches);
+            Assert.True(Find<TextBlock>(dialog, "TaskValidation").IsVisible);
+
+            // Fix duplicate by removing the invalid row and press OK
+            extPage.Model.SelectedRow = extPage.Model.Rows[1];
+            Click(deleteButton);
+            await IdleAsync();
+
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Contains(session.AppliedBatches, b => b.Contains("sp_dropextendedproperty @name=N'Owner'", StringComparison.Ordinal));
+            Assert.Contains(session.AppliedBatches, b => b.Contains("sp_updateextendedproperty @name=N'MS_Description', @value=N'Updated description'", StringComparison.Ordinal));
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_ExtendedPropertiesCaseSensitiveCatalogAllowsCaseVariantAndZeroEditOk()
+    {
+        var csSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "SalesCs",
+                "dbo",
+                "Customers",
+                [new TableExtendedProperty("Status", "Active")],
+                IsCaseSensitive: true)
+        };
+        string? scriptedSql = null;
+        var addDialog = CreateDialog(csSession);
+        addDialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            scriptedSql = sql;
+            return Task.CompletedTask;
+        };
+        addDialog.Show();
+        try
+        {
+            await IdleAsync();
+            Find<ListBox>(addDialog, "TaskPages").SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(addDialog, "TaskPageContent").Content);
+            extPage.Model.Rows[^1].Name = "status";
+            extPage.Model.Rows[1].Value = "secondary";
+            await IdleAsync();
+
+            var scriptButton = Find<SplitButton>(addDialog, "TaskScript");
+            scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+            Assert.NotNull(scriptedSql);
+            Assert.Contains("sp_addextendedproperty @name=N'status', @value=N'secondary'", scriptedSql, StringComparison.Ordinal);
+
+            Click(Find<Button>(addDialog, "TaskOK"));
+            await IdleAsync();
+            Assert.False(Find<TextBlock>(addDialog, "TaskValidation").IsVisible);
+            Assert.Contains(csSession.AppliedBatches, b => b.Contains("sp_addextendedproperty @name=N'status', @value=N'secondary'", StringComparison.Ordinal));
+        }
+        finally
+        {
+            addDialog.Close();
+        }
+
+        // Reopen with both Status and status present -> zero-edit OK and Script execute nothing (DLG-006 #8)
+        var bothSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "SalesCs",
+                "dbo",
+                "Customers",
+                [
+                    new TableExtendedProperty("Status", "Active"),
+                    new TableExtendedProperty("status", "secondary")
+                ],
+                IsCaseSensitive: true)
+        };
+        var scriptOpened = false;
+        var reopenDialog = CreateDialog(bothSession);
+        reopenDialog.OpenScriptInQueryWindow = (_, _) =>
+        {
+            scriptOpened = true;
+            return Task.CompletedTask;
+        };
+        reopenDialog.Show();
+        try
+        {
+            await IdleAsync();
+            Find<ListBox>(reopenDialog, "TaskPages").SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var scriptButton = Find<SplitButton>(reopenDialog, "TaskScript");
+            scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+            Assert.False(scriptOpened);
+
+            Click(Find<Button>(reopenDialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Empty(bothSession.AppliedBatches);
+            Assert.False(Find<TextBlock>(reopenDialog, "TaskValidation").IsVisible);
+        }
+        finally
+        {
+            reopenDialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_ExtendedPropertiesSavedSingleSpacePropertyAllowsZeroEditOkAndValueUpdate()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "Sales",
+                "dbo",
+                "Customers",
+                [new TableExtendedProperty(" ", "InitialSpaceValue")])
+        };
+        var zeroEditDialog = CreateDialog(session);
+        zeroEditDialog.Show();
+        try
+        {
+            await IdleAsync();
+            Find<ListBox>(zeroEditDialog, "TaskPages").SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            Click(Find<Button>(zeroEditDialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Empty(session.AppliedBatches);
+            Assert.False(Find<TextBlock>(zeroEditDialog, "TaskValidation").IsVisible);
+        }
+        finally
+        {
+            zeroEditDialog.Close();
+        }
+
+        var editSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "Sales",
+                "dbo",
+                "Customers",
+                [new TableExtendedProperty(" ", "InitialSpaceValue")])
+        };
+        var editDialog = CreateDialog(editSession);
+        editDialog.Show();
+        try
+        {
+            await IdleAsync();
+            Find<ListBox>(editDialog, "TaskPages").SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(editDialog, "TaskPageContent").Content);
+            var nameBox = extPage.GetVisualDescendants()
+                .OfType<TextBox>()
+                .First(tb => tb.Name == "ExtendedPropertyName");
+            Assert.True(nameBox.IsReadOnly);
+            Assert.Equal(" ", nameBox.Text);
+
+            var valueBox = extPage.GetVisualDescendants()
+                .OfType<TextBox>()
+                .First(tb => tb.Name == "ExtendedPropertyValue");
+            valueBox.Text = "UpdatedSpaceValue";
+            await IdleAsync();
+
+            Click(Find<Button>(editDialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.False(Find<TextBlock>(editDialog, "TaskValidation").IsVisible);
+            Assert.Contains(
+                editSession.AppliedBatches,
+                b => b.Contains("sp_updateextendedproperty @name=N' ', @value=N'UpdatedSpaceValue'", StringComparison.Ordinal));
+            Assert.DoesNotContain(
+                editSession.AppliedBatches,
+                b => b.Contains("sp_dropextendedproperty", StringComparison.Ordinal));
+        }
+        finally
+        {
+            editDialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_MemoryOptimizedTableMakesChangeTrackingAndExtendedPropertiesReadOnly()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ChangeTracking = new TableChangeTrackingProperties(
+                IsDatabaseEnabled: true,
+                HasPrimaryKey: true,
+                IsEnabled: false,
+                TrackColumnsUpdated: false,
+                IsMemoryOptimized: true),
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "Sales",
+                "dbo",
+                "MemCustomers",
+                [],
+                IsMemoryOptimized: true)
+        };
+        var scriptOpened = false;
+        var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (_, _) =>
+        {
+            scriptOpened = true;
+            return Task.CompletedTask;
+        };
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 2; // Change Tracking
+            await IdleAsync();
+
+            var ctPage = Assert.IsType<TablePropertiesChangeTrackingPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            Assert.False(ctPage.Model.CanEdit);
+            Assert.All(ctPage.Entries, e => Assert.Equal(PropertyEditorKind.ReadOnly, e.Editor));
+
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            Assert.True(extPage.Model.IsReadOnly);
+            Assert.Empty(extPage.Model.Rows);
+            Assert.False(Find<Button>(extPage, "TablePropertiesExtendedDelete").IsEnabled);
+            Assert.DoesNotContain(
+                extPage.GetVisualDescendants().OfType<TextBox>(),
+                tb => tb.Name == "ExtendedPropertyName");
+
+            // Script and OK perform no actions
+            Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+            Assert.False(scriptOpened);
+
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Empty(session.AppliedBatches);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_ExtendedPropertiesValidationFocusesOffendingNameAndValueEditors()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData("Sales", "dbo", "Customers", [])
+        };
+        var dialog = CreateDialog(session);
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+
+            // 1. Missing name with non-empty value -> OK focuses the Name TextBox (not the ListBox)
+            extPage.Model.Rows[^1].Value = "Orphan value";
+            await IdleAsync();
+
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Empty(session.AppliedBatches);
+            Assert.True(Find<TextBlock>(dialog, "TaskValidation").IsVisible);
+
+            var focusedAfterMissingNameOk = Assert.IsType<TextBox>(TopLevel.GetTopLevel(dialog)?.FocusManager?.GetFocusedElement());
+            Assert.Equal("ExtendedPropertyName", focusedAfterMissingNameOk.Name);
+
+            // Same missing-name validation via Script focuses the Name TextBox
+            Find<Button>(dialog, "TaskCancel").Focus();
+            await IdleAsync();
+            Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+
+            var focusedAfterMissingNameScript = Assert.IsType<TextBox>(TopLevel.GetTopLevel(dialog)?.FocusManager?.GetFocusedElement());
+            Assert.Equal("ExtendedPropertyName", focusedAfterMissingNameScript.Name);
+
+            // 2. Oversized value (>7,500 UTF-16 bytes) -> switching away and pressing OK switches back and focuses Value TextBox
+            extPage.Model.Rows[0].Name = "LongProp";
+            extPage.Model.Rows[0].Value = new string('X', 3751);
+            await IdleAsync();
+
+            pageList.SelectedIndex = 0; // Switch to General before clicking OK
+            await IdleAsync();
+
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Empty(session.AppliedBatches);
+            Assert.Equal(4, pageList.SelectedIndex);
+            Assert.True(Find<TextBlock>(dialog, "TaskValidation").IsVisible);
+
+            var focusedAfterOversizedValue = Assert.IsType<TextBox>(TopLevel.GetTopLevel(dialog)?.FocusManager?.GetFocusedElement());
+            Assert.Equal("ExtendedPropertyValue", focusedAfterOversizedValue.Name);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_PreExistingLongVarcharExtendedPropertyAllowsZeroEditOkAndUnrelatedEdits()
+    {
+        var longAscii = new string('A', 4000);
+        var longExtData = new TableExtendedPropertiesData(
+            "Sales",
+            "dbo",
+            "Customers",
+            [new TableExtendedProperty("LongAscii", longAscii)]);
+
+        // Zero-edit OK after visiting Extended Properties closes without validation error
+        var zeroEditSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = longExtData
+        };
+        var zeroEditDialog = CreateDialog(zeroEditSession);
+        zeroEditDialog.Show();
+        try
+        {
+            await IdleAsync();
+            var pageList = Find<ListBox>(zeroEditDialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            Click(Find<Button>(zeroEditDialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Empty(zeroEditSession.AppliedBatches);
+            Assert.False(Find<TextBlock>(zeroEditDialog, "TaskValidation").IsVisible);
+        }
+        finally
+        {
+            zeroEditDialog.Close();
+        }
+
+        // Unrelated Lock Escalation edit succeeds even when Extended Properties has a 4,000-char varchar property
+        var editSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = longExtData
+        };
+        var editDialog = CreateDialog(editSession);
+        editDialog.Show();
+        try
+        {
+            await IdleAsync();
+            var generalPage = Assert.IsType<TablePropertiesGeneralPage>(Find<ContentControl>(editDialog, "TaskPageContent").Content);
+            generalPage.Entries.Single(e => e.Id == "LockEscalation").Value = "AUTO";
+
+            Click(Find<Button>(editDialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.False(Find<TextBlock>(editDialog, "TaskValidation").IsVisible);
+            Assert.Contains(
+                editSession.AppliedBatches,
+                b => b.Contains("ALTER TABLE [dbo].[Customers] SET (LOCK_ESCALATION = AUTO);", StringComparison.Ordinal));
+        }
+        finally
+        {
+            editDialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_PartialApplyFailureReconcilesSucceededBatchesSoRetryDoesNotReplay()
+    {
+        var failSecondAdd = true;
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "Sales",
+                "dbo",
+                "Customers",
+                [new TableExtendedProperty("Owner", "TeamA")]),
+            OnApplyBatch = batch =>
+            {
+                if (failSecondAdd && batch.Contains("FailingProp", StringComparison.Ordinal))
+                {
+                    failSecondAdd = false;
+                    throw new InvalidOperationException("Simulated failure on second add.");
+                }
+            }
+        };
+
+        var dialog = CreateDialog(session);
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            extPage.Model.SelectedRow = extPage.Model.Rows[0]; // Owner
+            Assert.True(extPage.Model.DeleteSelected());
+
+            var firstNew = extPage.Model.Rows[^1];
+            firstNew.Name = "Category";
+            firstNew.Value = "Core";
+
+            var secondNew = extPage.Model.Rows[^1];
+            secondNew.Name = "FailingProp";
+            secondNew.Value = "RetryMe";
+            await IdleAsync();
+
+            // First OK: drops Owner, adds Category, fails on FailingProp and shows error dialog
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+
+            var errorDialog = Assert.Single(dialog.OwnedWindows);
+            errorDialog.Close();
+            await IdleAsync();
+
+            // Category was committed and marked existing (Name TextBox becomes read-only)
+            Assert.True(firstNew.IsExisting);
+            Assert.False(secondNew.IsExisting);
+            var categoryNameBox = extPage.GetVisualDescendants()
+                .OfType<TextBox>()
+                .Single(tb => tb.Name == "ExtendedPropertyName" && tb.Text == "Category");
+            Assert.True(categoryNameBox.IsReadOnly);
+
+            // Second OK: retries ONLY FailingProp without replaying drop Owner or add Category
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Equal(1, session.AppliedBatches.Count(b => b.Contains("sp_dropextendedproperty @name=N'Owner'", StringComparison.Ordinal)));
+            Assert.Equal(1, session.AppliedBatches.Count(b => b.Contains("sp_addextendedproperty @name=N'Category'", StringComparison.Ordinal)));
+            Assert.Equal(1, session.AppliedBatches.Count(b => b.Contains("sp_addextendedproperty @name=N'FailingProp'", StringComparison.Ordinal)));
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_6_ExtendedPropertiesAddingSingleSpaceNameThroughGridScriptsSavesAndReopensCleanly()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData("Sales", "dbo", "Customers", [])
+        };
+
+        string? scriptedSql = null;
+        var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            scriptedSql = sql;
+            return Task.CompletedTask;
+        };
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            var nameBox = extPage.GetVisualDescendants()
+                .OfType<TextBox>()
+                .Single(tb => tb.Name == "ExtendedPropertyName");
+            var valueBox = extPage.GetVisualDescendants()
+                .OfType<TextBox>()
+                .Single(tb => tb.Name == "ExtendedPropertyValue");
+
+            // Type a single ASCII space in Name and a value in Value through the grid editors.
+            nameBox.Text = " ";
+            valueBox.Text = "SingleSpaceValue";
+            await IdleAsync();
+
+            // Script succeeds and emits sp_addextendedproperty with @name=N' '.
+            Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+
+            var validation = Find<TextBlock>(dialog, "TaskValidation");
+            Assert.False(validation.IsVisible);
+            Assert.NotNull(scriptedSql);
+            Assert.Contains(
+                "EXEC sys.sp_addextendedproperty @name=N' ', @value=N'SingleSpaceValue', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'Customers';",
+                scriptedSql,
+                StringComparison.Ordinal);
+
+            // OK applies the single-space property and closes cleanly.
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Contains(session.AppliedBatches, b => b.Contains("sp_addextendedproperty @name=N' ', @value=N'SingleSpaceValue'", StringComparison.Ordinal));
+            Assert.False(dialog.IsVisible);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+
+        // Reopen with the saved single-space property and press OK without edits -> no batches executed.
+        var reopenSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "Sales",
+                "dbo",
+                "Customers",
+                [new TableExtendedProperty(" ", "SingleSpaceValue")])
+        };
+        var reopenDialog = CreateDialog(reopenSession);
+        reopenDialog.Show();
+        try
+        {
+            await IdleAsync();
+            var pageList = Find<ListBox>(reopenDialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(reopenDialog, "TaskPageContent").Content);
+            Assert.False(extPage.Model.HasChanges);
+            Assert.Equal(" ", extPage.Model.Rows[0].Name);
+            Assert.Equal("SingleSpaceValue", extPage.Model.Rows[0].Value);
+
+            Click(Find<Button>(reopenDialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Empty(reopenSession.AppliedBatches);
+            Assert.False(reopenDialog.IsVisible);
+        }
+        finally
+        {
+            reopenDialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_6_ExtendedPropertiesDuplicateValidationDefersToServerForScriptAndOk()
+    {
+        const int enUsLcid = 1033;
+        const int ciAsStyle = 0x00000001;
+
+        // Direction 1: SQL Server treats U+2010 and U+2011 as distinct on SQL_Latin1_General_CP1_CI_AS
+        // even though Linux .NET ICU equates them; both Script and OK must succeed.
+        var allowSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "Sales",
+                "dbo",
+                "Customers",
+                [new TableExtendedProperty("X\u2010Y", "Hyphen")],
+                IsCaseSensitive: false,
+                CollationName: "SQL_Latin1_General_CP1_CI_AS",
+                CollationLcid: enUsLcid,
+                CollationComparisonStyle: ciAsStyle),
+            OnFindDuplicateExtendedPropertyIndex = (_, _, _, _) => Task.FromResult<int?>(null)
+        };
+
+        string? allowedScript = null;
+        var allowDialog = CreateDialog(allowSession);
+        allowDialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            allowedScript = sql;
+            return Task.CompletedTask;
+        };
+        allowDialog.Show();
+        try
+        {
+            await IdleAsync();
+            var pageList = Find<ListBox>(allowDialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(allowDialog, "TaskPageContent").Content);
+            var newRow = extPage.Model.Rows[^1];
+            newRow.Name = "X\u2011Y";
+            newRow.Value = "NonBreakingHyphen";
+            await IdleAsync();
+
+            Find<SplitButton>(allowDialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+            Assert.False(Find<TextBlock>(allowDialog, "TaskValidation").IsVisible);
+            Assert.NotNull(allowedScript);
+            Assert.Contains("sp_addextendedproperty @name=N'X\u2011Y'", allowedScript, StringComparison.Ordinal);
+
+            Click(Find<Button>(allowDialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Contains(allowSession.AppliedBatches, b => b.Contains("sp_addextendedproperty @name=N'X\u2011Y'", StringComparison.Ordinal));
+            Assert.False(allowDialog.IsVisible);
+        }
+        finally
+        {
+            allowDialog.Close();
+        }
+
+        // Direction 2: SQL Server equates XY and U+1E9E (XẞY) on SQL_Latin1_General_CP1_CI_AS
+        // even though Linux .NET ICU treats them as distinct; both Script and OK must block before applying any batches.
+        var rejectSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData(
+                "Sales",
+                "dbo",
+                "Customers",
+                [new TableExtendedProperty("XY", "Base")],
+                IsCaseSensitive: false,
+                CollationName: "SQL_Latin1_General_CP1_CI_AS",
+                CollationLcid: enUsLcid,
+                CollationComparisonStyle: ciAsStyle),
+            OnFindDuplicateExtendedPropertyIndex = (names, firstNewIndex, _, _) =>
+            {
+                for (var i = firstNewIndex; i < names.Count; i++)
+                {
+                    if (names[i] == "X\u1E9EY")
+                        return Task.FromResult<int?>(i);
+                }
+                return Task.FromResult<int?>(null);
+            }
+        };
+
+        string? rejectedScript = null;
+        var rejectDialog = CreateDialog(rejectSession);
+        rejectDialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            rejectedScript = sql;
+            return Task.CompletedTask;
+        };
+        rejectDialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            // Also edit Lock Escalation on General to confirm OK does not commit earlier batches when validation fails.
+            var generalPage = Assert.IsType<TablePropertiesGeneralPage>(Find<ContentControl>(rejectDialog, "TaskPageContent").Content);
+            generalPage.Entries.Single(e => e.Id == "LockEscalation").Value = TablePropertiesGeneralModel.LockEscalationAuto;
+
+            var pageList = Find<ListBox>(rejectDialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(rejectDialog, "TaskPageContent").Content);
+            var dupRow = extPage.Model.Rows[^1];
+            dupRow.Name = "X\u1E9EY";
+            dupRow.Value = "SharpS";
+            await IdleAsync();
+
+            // Switch back to General to confirm validation switches back to Extended Properties and focuses the offending row.
+            pageList.SelectedIndex = 0;
+            await IdleAsync();
+
+            Find<SplitButton>(rejectDialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+            Assert.Null(rejectedScript);
+            Assert.Equal(4, pageList.SelectedIndex);
+            var validation = Find<TextBlock>(rejectDialog, "TaskValidation");
+            Assert.True(validation.IsVisible);
+            Assert.Same(dupRow, extPage.Model.SelectedRow);
+
+            Click(Find<Button>(rejectDialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Empty(rejectSession.AppliedBatches);
+            Assert.True(rejectDialog.IsVisible);
+            Assert.True(validation.IsVisible);
+            Assert.Same(dupRow, extPage.Model.SelectedRow);
+        }
+        finally
+        {
+            rejectDialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_ExtendedPropertiesPreflightBlocksSingleConcurrentDuplicateBeforeApplyingLockEscalation()
+    {
+        // Table had no extended properties when opened; another session concurrently adds "Owner".
+        var serverCatalog = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Owner" };
+        var preflightCalls = 0;
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData("Sales", "dbo", "Customers", []),
+            OnFindDuplicateExtendedPropertyIndex = (names, firstNewIndex, excludedCatalogNames, _) =>
+            {
+                preflightCalls++;
+                var excluded = new HashSet<string>(excludedCatalogNames ?? [], StringComparer.OrdinalIgnoreCase);
+                for (var i = firstNewIndex; i < names.Count; i++)
+                {
+                    if (serverCatalog.Contains(names[i]) && !excluded.Contains(names[i]))
+                        return Task.FromResult<int?>(i);
+                }
+
+                return Task.FromResult<int?>(null);
+            }
+        };
+
+        string? emittedScript = null;
+        var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            emittedScript = sql;
+            return Task.CompletedTask;
+        };
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var generalPage = Assert.IsType<TablePropertiesGeneralPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            generalPage.Entries.Single(e => e.Id == "LockEscalation").Value = TablePropertiesGeneralModel.LockEscalationAuto;
+
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            var singleNewRow = extPage.Model.Rows[^1];
+            singleNewRow.Name = "Owner";
+            singleNewRow.Value = "ConcurrentDup";
+            await IdleAsync();
+
+            pageList.SelectedIndex = 0;
+            await IdleAsync();
+
+            Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+            Assert.Equal(1, preflightCalls);
+            Assert.Null(emittedScript);
+            Assert.Equal(4, pageList.SelectedIndex);
+            var validation = Find<TextBlock>(dialog, "TaskValidation");
+            Assert.True(validation.IsVisible);
+            Assert.Same(singleNewRow, extPage.Model.SelectedRow);
+
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Equal(2, preflightCalls);
+            Assert.Empty(session.AppliedBatches);
+            Assert.True(dialog.IsVisible);
+            Assert.True(validation.IsVisible);
+            Assert.Same(singleNewRow, extPage.Model.SelectedRow);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_ChangeTrackingToggleAndReadOnlyAvailability()
+    {
+        // Unavailable (DB change tracking off) -> all rows read-only
+        var unavailableSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ChangeTracking = SampleChangeTrackingUnavailable
+        };
+        var unavailableDialog = CreateDialog(unavailableSession);
+        unavailableDialog.Show();
+        try
+        {
+            await IdleAsync();
+            var pageList = Find<ListBox>(unavailableDialog, "TaskPages");
+            pageList.SelectedIndex = 2; // Change Tracking
+            await IdleAsync();
+
+            var ctPage = Assert.IsType<TablePropertiesChangeTrackingPage>(Find<ContentControl>(unavailableDialog, "TaskPageContent").Content);
+            Assert.All(ctPage.Entries, e => Assert.Equal(PropertyEditorKind.ReadOnly, e.Editor));
+        }
+        finally
+        {
+            unavailableDialog.Close();
+        }
+
+        // Available -> enable Change Tracking + Track Columns Updated and apply
+        var availableSession = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ChangeTracking = SampleChangeTrackingAvailable
+        };
+        var availableDialog = CreateDialog(availableSession);
+        availableDialog.Show();
+        try
+        {
+            await IdleAsync();
+            var pageList = Find<ListBox>(availableDialog, "TaskPages");
+            pageList.SelectedIndex = 2; // Change Tracking
+            await IdleAsync();
+
+            var ctPage = Assert.IsType<TablePropertiesChangeTrackingPage>(Find<ContentControl>(availableDialog, "TaskPageContent").Content);
+            var ctEntry = ctPage.Entries.Single(e => e.Id == "ChangeTracking");
+            var trackEntry = ctPage.Entries.Single(e => e.Id == "TrackColumnsUpdated");
+            Assert.Equal(PropertyEditorKind.Boolean, ctEntry.Editor);
+            Assert.Equal(PropertyEditorKind.ReadOnly, trackEntry.Editor);
+
+            ctEntry.Value = "True";
+            await IdleAsync();
+
+            // After enabling Change Tracking, Track Columns Updated becomes editable
+            trackEntry = ctPage.Entries.Single(e => e.Id == "TrackColumnsUpdated");
+            Assert.Equal(PropertyEditorKind.Boolean, trackEntry.Editor);
+            trackEntry.Value = "True";
+            await IdleAsync();
+
+            Click(Find<Button>(availableDialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Contains(
+                availableSession.AppliedBatches,
+                b => b.Contains("ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);", StringComparison.Ordinal));
+        }
+        finally
+        {
+            availableDialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_ChangeTrackingOffOnTogglePreservesTrackColumnsUpdatedAndGeneratesNoSql()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ChangeTracking = SampleChangeTrackingAvailable with { IsEnabled = true, TrackColumnsUpdated = true }
+        };
+        var scriptOpened = false;
+        var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (_, _) =>
+        {
+            scriptOpened = true;
+            return Task.CompletedTask;
+        };
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 2; // Change Tracking
+            await IdleAsync();
+
+            var ctPage = Assert.IsType<TablePropertiesChangeTrackingPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            Assert.Equal("True", ctPage.Entries.Single(e => e.Id == "ChangeTracking").Value);
+            Assert.Equal("True", ctPage.Entries.Single(e => e.Id == "TrackColumnsUpdated").Value);
+
+            // Toggle Change Tracking off, then back on before saving
+            ctPage.Entries.Single(e => e.Id == "ChangeTracking").Value = "False";
+            await IdleAsync();
+            Assert.Equal("False", ctPage.Entries.Single(e => e.Id == "TrackColumnsUpdated").Value);
+
+            ctPage.Entries.Single(e => e.Id == "ChangeTracking").Value = "True";
+            await IdleAsync();
+            Assert.Equal("True", ctPage.Entries.Single(e => e.Id == "TrackColumnsUpdated").Value);
+
+            // Script generates no SQL and OK applies nothing
+            var scriptButton = Find<SplitButton>(dialog, "TaskScript");
+            scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+            Assert.False(scriptOpened);
+
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Empty(session.AppliedBatches);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_ChangeTrackingTrackColumnsToggleShowsResetWarningBeforeApplying()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ChangeTracking = SampleChangeTrackingAvailable with { IsEnabled = true, TrackColumnsUpdated = false }
+        };
+        string? generatedScript = null;
+        var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (script, _) =>
+        {
+            generatedScript = script;
+            return Task.CompletedTask;
+        };
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 2; // Change Tracking
+            await IdleAsync();
+
+            var ctPage = Assert.IsType<TablePropertiesChangeTrackingPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            ctPage.Entries.Single(e => e.Id == "TrackColumnsUpdated").Value = "True";
+            await IdleAsync();
+
+            // Script wraps DISABLE + ENABLE in a single atomic transaction with no GO between them
+            var scriptButton = Find<SplitButton>(dialog, "TaskScript");
+            scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+
+            Assert.NotNull(generatedScript);
+            Assert.Contains("SET XACT_ABORT ON;", generatedScript, StringComparison.Ordinal);
+            Assert.Contains("SET XACT_ABORT OFF;", generatedScript, StringComparison.Ordinal);
+            Assert.Contains("BEGIN TRANSACTION;", generatedScript, StringComparison.Ordinal);
+            Assert.Contains("SAVE TRANSACTION [__tsdm_ct_reset];", generatedScript, StringComparison.Ordinal);
+            Assert.Contains("ROLLBACK TRANSACTION [__tsdm_ct_reset];", generatedScript, StringComparison.Ordinal);
+            var disableIdx = generatedScript.IndexOf("ALTER TABLE [dbo].[Customers] DISABLE CHANGE_TRACKING;", StringComparison.Ordinal);
+            var enableIdx = generatedScript.IndexOf("ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);", StringComparison.Ordinal);
+            Assert.True(disableIdx >= 0 && enableIdx > disableIdx);
+            Assert.DoesNotContain("GO", generatedScript[disableIdx..enableIdx], StringComparison.OrdinalIgnoreCase);
+
+            // Press OK -> confirmation dialog appears warning about history reset and sync versions
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+
+            var confirmDialog = Assert.Single(dialog.OwnedWindows);
+            var message = Find<TextBlock>(confirmDialog, "TablePropertiesChangeTrackingResetMessage");
+            Assert.Contains("history", message.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("sync", message.Text, StringComparison.OrdinalIgnoreCase);
+
+            // Decline confirmation -> nothing applied, Table Properties dialog stays open
+            var cancelButton = confirmDialog.GetVisualDescendants().OfType<Button>().Single(b => b.IsCancel);
+            Click(cancelButton);
+            await IdleAsync();
+            Assert.Empty(session.AppliedBatches);
+            Assert.True(dialog.IsVisible);
+
+            // Press OK again and confirm -> single atomic disable + re-enable batch applied
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+
+            confirmDialog = Assert.Single(dialog.OwnedWindows);
+            Click(Find<Button>(confirmDialog, "TablePropertiesConfirmChangeTrackingReset"));
+            await IdleAsync();
+
+            var resetBatch = Assert.Single(
+                session.AppliedBatches,
+                b => b.Contains("CHANGE_TRACKING", StringComparison.Ordinal));
+            Assert.Contains("SET XACT_ABORT ON;", resetBatch, StringComparison.Ordinal);
+            Assert.Contains("BEGIN TRANSACTION;", resetBatch, StringComparison.Ordinal);
+            Assert.Contains("ALTER TABLE [dbo].[Customers] DISABLE CHANGE_TRACKING;", resetBatch, StringComparison.Ordinal);
+            Assert.Contains("ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);", resetBatch, StringComparison.Ordinal);
+            Assert.Contains("ROLLBACK TRANSACTION;", resetBatch, StringComparison.Ordinal);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_OkAndScriptKeepStorageLazyWhenStorageQueryRequiresExtraPermissions()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData("Sales", "dbo", "Customers", []),
+            OnLoadStorage = _ => throw new InvalidOperationException("VIEW DATABASE STATE permission was denied."),
+            OnLoadChangeTracking = _ => throw new InvalidOperationException("Unvisited Change Tracking page should not load.")
+        };
+
+        string? generatedScript = null;
+        var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (script, _) =>
+        {
+            generatedScript = script;
+            return Task.CompletedTask;
+        };
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties (Storage and Change Tracking are never visited)
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            var newRow = extPage.Model.Rows[^1];
+            newRow.Name = "MS_Description";
+            newRow.Value = "Alter-only user edit";
+            await IdleAsync();
+
+            // Script succeeds without loading unvisited Storage or Change Tracking
+            var scriptButton = Find<SplitButton>(dialog, "TaskScript");
+            scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+
+            Assert.Equal(0, session.LoadStorageCount);
+            Assert.Equal(0, session.LoadChangeTrackingCount);
+            Assert.NotNull(generatedScript);
+            Assert.Contains("sp_addextendedproperty @name=N'MS_Description'", generatedScript, StringComparison.Ordinal);
+            Assert.Empty(dialog.OwnedWindows);
+
+            // OK succeeds without loading unvisited Storage or Change Tracking
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Equal(0, session.LoadStorageCount);
+            Assert.Equal(0, session.LoadChangeTrackingCount);
+            Assert.Contains(
+                session.AppliedBatches,
+                b => b.Contains("sp_addextendedproperty @name=N'MS_Description'", StringComparison.Ordinal));
+            Assert.False(dialog.IsVisible);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_GeneralOnlyEditScriptsAndAppliesWithoutLoadingUnvisitedPages()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            OnLoadStorage = _ => throw new InvalidOperationException("Unvisited Storage page should not load."),
+            OnLoadChangeTracking = _ => throw new InvalidOperationException("Unvisited Change Tracking page should not load."),
+            OnLoadExtendedProperties = _ => throw new InvalidOperationException("Unvisited Extended Properties page should not load.")
+        };
+
+        string? generatedScript = null;
+        var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (script, _) =>
+        {
+            generatedScript = script;
+            return Task.CompletedTask;
+        };
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var generalPage = Assert.IsType<TablePropertiesGeneralPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            var lockEscalation = generalPage.Entries.Single(e => e.Id == "LockEscalation");
+            lockEscalation.Value = TablePropertiesGeneralModel.LockEscalationAuto;
+            await IdleAsync();
+
+            // Script succeeds with only Lock Escalation without loading any unvisited page
+            var scriptButton = Find<SplitButton>(dialog, "TaskScript");
+            scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+
+            Assert.Equal(0, session.LoadStorageCount);
+            Assert.Equal(0, session.LoadChangeTrackingCount);
+            Assert.Equal(0, session.LoadExtendedPropertiesCount);
+            Assert.NotNull(generatedScript);
+            Assert.Contains("ALTER TABLE [dbo].[Customers] SET (LOCK_ESCALATION = AUTO);", generatedScript, StringComparison.Ordinal);
+            Assert.Empty(dialog.OwnedWindows);
+
+            // OK applies Lock Escalation and closes without loading any unvisited page
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Equal(0, session.LoadStorageCount);
+            Assert.Equal(0, session.LoadChangeTrackingCount);
+            Assert.Equal(0, session.LoadExtendedPropertiesCount);
+            Assert.Contains(
+                session.AppliedBatches,
+                b => b.Contains("ALTER TABLE [dbo].[Customers] SET (LOCK_ESCALATION = AUTO);", StringComparison.Ordinal));
+            Assert.False(dialog.IsVisible);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG006_RendersTablePropertiesChangeTrackingAndExtendedPropertiesInLightAndDarkThemes(bool dark)
+    {
+        var previousTheme = Application.Current!.RequestedThemeVariant;
+        Application.Current.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        try
+        {
+            var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+            {
+                ChangeTracking = SampleChangeTrackingAvailable with { IsEnabled = true, TrackColumnsUpdated = true },
+                ExtendedProperties = new TableExtendedPropertiesData(
+                    "Sales",
+                    "dbo",
+                    "Customers",
+                    [
+                        new TableExtendedProperty("MS_Description", "Primary customer master table"),
+                        new TableExtendedProperty("DataClassification", "Confidential")
+                    ])
+            };
+            var dialog = CreateDialog(session);
+            dialog.Show();
+            try
+            {
+                await IdleAsync();
+
+                var pageList = Find<ListBox>(dialog, "TaskPages");
+                pageList.SelectedIndex = 2; // Change Tracking
+                await IdleAsync();
+
+                var directory = Environment.GetEnvironmentVariable("TSDM_D15_CAPTURE_DIR");
+                if (!string.IsNullOrWhiteSpace(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                    dialog.UpdateLayout();
+                    using var ctBmp = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                    ctBmp.Render(dialog);
+                    ctBmp.Save(Path.Combine(directory, $"D-15-changetracking-{(dark ? "dark" : "light")}.png"),
+                        new PngBitmapEncoderOptions());
+                }
+
+                pageList.SelectedIndex = 4; // Extended Properties
+                await IdleAsync();
+
+                if (!string.IsNullOrWhiteSpace(directory))
+                {
+                    dialog.UpdateLayout();
+                    using var extBmp = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                    extBmp.Render(dialog);
+                    extBmp.Save(Path.Combine(directory, $"D-15-extendedproperties-{(dark ? "dark" : "light")}.png"),
+                        new PngBitmapEncoderOptions());
+                }
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        }
+        finally
+        {
+            Application.Current.RequestedThemeVariant = previousTheme;
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -438,10 +1753,18 @@ public class TablePropertiesDialogTests
     {
         public TableGeneralProperties General { get; } = general;
         public TableStorageProperties Storage { get; } = storage;
+        public TableChangeTrackingProperties ChangeTracking { get; init; } = SampleChangeTrackingUnavailable;
+        public TableExtendedPropertiesData ExtendedProperties { get; init; } = SampleExtendedProperties;
         public int LoadGeneralCount { get; private set; }
         public int LoadStorageCount { get; private set; }
+        public int LoadChangeTrackingCount { get; private set; }
+        public int LoadExtendedPropertiesCount { get; private set; }
         public List<string> AppliedBatches { get; } = [];
         public Func<CancellationToken, Task>? OnLoadStorage { get; init; }
+        public Func<CancellationToken, Task>? OnLoadChangeTracking { get; init; }
+        public Func<CancellationToken, Task>? OnLoadExtendedProperties { get; init; }
+        public Func<IReadOnlyList<string>, int, IReadOnlyList<string>?, CancellationToken, Task<int?>>? OnFindDuplicateExtendedPropertyIndex { get; init; }
+        public Action<string>? OnApplyBatch { get; init; }
 
         public Task<TableGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default)
         {
@@ -459,10 +1782,47 @@ public class TablePropertiesDialogTests
             return Storage;
         }
 
+        public async Task<TableChangeTrackingProperties> LoadChangeTrackingAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            LoadChangeTrackingCount++;
+            if (OnLoadChangeTracking is not null)
+                await OnLoadChangeTracking(cancellationToken);
+            return ChangeTracking;
+        }
+
+        public async Task<TableExtendedPropertiesData> LoadExtendedPropertiesAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            LoadExtendedPropertiesCount++;
+            if (OnLoadExtendedProperties is not null)
+                await OnLoadExtendedProperties(cancellationToken);
+            return ExtendedProperties;
+        }
+
+        public Task<int?> FindDuplicateExtendedPropertyIndexAsync(
+            IReadOnlyList<string> names,
+            int firstNewIndex,
+            IReadOnlyList<string>? excludedCatalogNames = null,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (OnFindDuplicateExtendedPropertyIndex is not null)
+                return OnFindDuplicateExtendedPropertyIndex(names, firstNewIndex, excludedCatalogNames, cancellationToken);
+
+            return Task.FromResult(
+                TablePropertiesExtendedPropertiesModel.FindDuplicateNameIndex(names, firstNewIndex, ExtendedProperties));
+        }
+
         public Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            AppliedBatches.AddRange(batches);
+            foreach (var batch in batches)
+            {
+                OnApplyBatch?.Invoke(batch);
+                AppliedBatches.Add(batch);
+            }
+
             return Task.CompletedTask;
         }
 
