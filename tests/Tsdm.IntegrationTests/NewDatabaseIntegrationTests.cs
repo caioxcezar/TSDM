@@ -345,4 +345,61 @@ public class NewDatabaseIntegrationTests
                 CancellationToken.None);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG005_9_CreateDatabaseWithScopedOptionAndReadOnlyAppliesBothOnServer(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var verify = await explorer.OpenQuerySessionAsync(token);
+        var dbName = $"tsdm_newdb_ro_{Guid.NewGuid():N}";
+
+        try
+        {
+            var taskSession = await explorer.OpenNewDatabaseSessionAsync(token);
+            await using var session = taskSession.Connection;
+
+            var defaults = await session.LoadDefaultsAsync(token);
+            var optionsSnapshot = await session.LoadOptionsAsync(token);
+
+            var model = new NewDatabaseModel();
+            model.ApplyDefaults(defaults);
+            model.DatabaseName = dbName;
+
+            var options = new DatabasePropertiesOptionsModel(key => key);
+            options.Load(optionsSnapshot);
+            options.SetValue(DatabaseOptionIds.DatabaseReadOnly, "True");
+            options.SetValue(DatabaseOptionIds.MaxDop, "2");
+
+            var filegroups = new DatabasePropertiesFilegroupsModel();
+            filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+
+            var batches = model.BuildBatches(options, filegroups);
+            await session.CreateDatabaseAsync(batches, token);
+
+            var propsTask = await explorer.OpenDatabasePropertiesSessionAsync(dbName, token);
+            await using var propsSession = propsTask.Connection;
+            var createdOptions = await propsSession.LoadOptionsAsync(token);
+
+            Assert.Equal("True", createdOptions.Options[DatabaseOptionIds.DatabaseReadOnly]);
+            Assert.Equal("2", createdOptions.Options[DatabaseOptionIds.MaxDop]);
+        }
+        finally
+        {
+            SqlPools.ClearBeforeRollbackImmediate();
+            await verify.ExecuteAsync(
+                $"""
+                IF DB_ID(N'{dbName}') IS NOT NULL
+                BEGIN
+                    ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                    DROP DATABASE [{dbName}];
+                END;
+                """,
+                _ => { },
+                CancellationToken.None);
+        }
+    }
 }

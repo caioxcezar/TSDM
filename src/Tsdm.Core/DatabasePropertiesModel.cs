@@ -743,6 +743,8 @@ public static class DatabasePropertiesModel
         DatabasePropertiesExtendedPropertiesModel? extendedProperties)
     {
         var batches = new List<string>();
+        if (options?.BuildLeadingReadWriteBatch() is { } readWriteBatch)
+            batches.Add(readWriteBatch);
         if (files is not null)
             batches.AddRange(files.BuildOwnerBatches());
         if (filegroups is not null)
@@ -756,9 +758,11 @@ public static class DatabasePropertiesModel
         if (filegroups is not null)
             batches.AddRange(filegroups.BuildRemoveBatches());
         if (options is not null)
-            batches.AddRange(options.BuildBatches());
+            batches.AddRange(options.BuildBatches(includeLeadingReadWrite: false, includeDeferredReadOnly: false));
         if (extendedProperties is not null)
             batches.AddRange(extendedProperties.BuildBatches());
+        if (options?.BuildDeferredReadOnlyBatch() is { } readOnlyBatch)
+            batches.Add(readOnlyBatch);
         return batches;
     }
 

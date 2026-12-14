@@ -848,4 +848,135 @@ public class NewDatabaseModelTests
         var script = model.BuildScript(filegroups: filegroups);
         Assert.Contains("NAME = N'Sales_Fs', FILENAME = N'/var/opt/mssql/data/Sales_Fs.ndf' , SIZE = 16384KB , MAXSIZE = 512MB, FILEGROWTH = 10%", script, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void DLG005_9_ReadOnlyTransitionRunsAfterScopedConfigurationsAndOwnerChange()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+        model.Owner = "app_owner";
+
+        var modelOptions = new DatabaseOptionsSnapshot(
+            DatabaseName: "model",
+            Collation: "SQL_Latin1_General_CP1_CI_AS",
+            RecoveryModel: DatabasePropertiesOptionsModel.RecoveryFull,
+            CompatibilityLevel: 160,
+            ContainmentType: DatabasePropertiesOptionsModel.ContainmentNone,
+            Collations: ["SQL_Latin1_General_CP1_CI_AS"],
+            CompatibilityLevels: [140, 150, 160],
+            ContainmentSupported: false,
+            Options: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DatabaseOptionIds.MaxDop] = "0",
+                [DatabaseOptionIds.DatabaseReadOnly] = "False"
+            },
+            Languages: [new PropertyChoice("0", "us_english")],
+            FilestreamEnabled: false);
+
+        var options = new DatabasePropertiesOptionsModel(key => key);
+        options.Load(NewDatabaseModel.CreateInitialOptionsSnapshot(modelOptions));
+        options.SetValue(DatabaseOptionIds.DatabaseReadOnly, "True");
+        options.SetValue(DatabaseOptionIds.MaxDop, "4");
+
+        var batches = model.BuildBatches(options);
+        Assert.Equal(4, batches.Count);
+        Assert.StartsWith("CREATE DATABASE [Sales]", batches[0], StringComparison.Ordinal);
+        Assert.Equal(
+            "USE [Sales];" + Environment.NewLine +
+            "ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 4;",
+            batches[1]);
+        Assert.Equal("ALTER AUTHORIZATION ON DATABASE::[Sales] TO [app_owner];", batches[2]);
+        Assert.Equal(
+            "USE [master];" + Environment.NewLine +
+            "ALTER DATABASE [Sales] SET READ_ONLY WITH NO_WAIT;",
+            batches[3]);
+    }
+
+    [Fact]
+    public void DLG005_ValidateEnforcesFileTypeSizeLimitsAtAndAboveLogLimit()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        var logRow = model.Files[1];
+
+        // Exact 2 TB (2,097,152 MB) log file limit is valid and scripts as MAXSIZE = 2048GB.
+        logRow.Autogrowth = new DatabaseFileAutogrowth(
+            Enabled: true,
+            IsPercent: false,
+            GrowthValue: 64,
+            MaxSizeMb: DatabaseFileAutogrowth.MaxLogFileSizeMb);
+        Assert.Null(model.Validate());
+        Assert.Contains("MAXSIZE = 2048GB, FILEGROWTH = 65536KB", model.BuildScript(), StringComparison.Ordinal);
+
+        // 1 MB above 2 TB and 3 TB (3,145,728 MB) log maximums must fail validation.
+        logRow.Autogrowth = new DatabaseFileAutogrowth(
+            Enabled: true,
+            IsPercent: false,
+            GrowthValue: 64,
+            MaxSizeMb: DatabaseFileAutogrowth.MaxLogFileSizeMb + 1);
+        var justAboveError = model.Validate();
+        Assert.NotNull(justAboveError);
+        Assert.Equal(NewDatabaseValidationErrorKind.MaxSizeExceedsFileTypeLimit, justAboveError.Kind);
+        Assert.Equal(1, justAboveError.RowIndex);
+        Assert.Equal(DatabaseFileAutogrowth.MaxLogFileSizeMb, justAboveError.MaxSizeMb);
+
+        logRow.Autogrowth = new DatabaseFileAutogrowth(
+            Enabled: true,
+            IsPercent: false,
+            GrowthValue: 64,
+            MaxSizeMb: 3_145_728);
+        var threeTbError = model.Validate();
+        Assert.NotNull(threeTbError);
+        Assert.Equal(NewDatabaseValidationErrorKind.MaxSizeExceedsFileTypeLimit, threeTbError.Kind);
+        Assert.Equal(DatabaseFileAutogrowth.MaxLogFileSizeMb, threeTbError.MaxSizeMb);
+
+        // Fixed MB growth above 2 TB on an Unlimited log file must also fail validation.
+        logRow.Autogrowth = new DatabaseFileAutogrowth(
+            Enabled: true,
+            IsPercent: false,
+            GrowthValue: DatabaseFileAutogrowth.MaxLogFileSizeMb + 1,
+            MaxSizeMb: null);
+        var growthAboveError = model.Validate();
+        Assert.NotNull(growthAboveError);
+        Assert.Equal(NewDatabaseValidationErrorKind.GrowthExceedsFileTypeLimit, growthAboveError.Kind);
+        Assert.Equal(DatabaseFileAutogrowth.MaxLogFileSizeMb, growthAboveError.MaxSizeMb);
+
+        // Initial size above 2 TB on a log file must fail validation.
+        logRow.Autogrowth = DatabaseFileAutogrowth.DefaultLog;
+        logRow.InitialSizeMb = DatabaseFileAutogrowth.MaxLogFileSizeMb + 1;
+        var initialAboveError = model.Validate();
+        Assert.NotNull(initialAboveError);
+        Assert.Equal(NewDatabaseValidationErrorKind.InitialSizeExceedsFileTypeLimit, initialAboveError.Kind);
+        Assert.Equal(DatabaseFileAutogrowth.MaxLogFileSizeMb, initialAboveError.MaxSizeMb);
+
+        logRow.InitialSizeMb = 8;
+
+        // Data files allow 3 TB (up to 16 TB), but switching that row to Log triggers the 2 TB limit.
+        var added = model.AddFile();
+        added.LogicalName = "Sales_Extra";
+        added.Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: false, GrowthValue: 64, MaxSizeMb: 3_145_728);
+        Assert.Null(model.Validate());
+        Assert.Contains("MAXSIZE = 3072GB", model.BuildScript(), StringComparison.Ordinal);
+
+        added.Autogrowth = new DatabaseFileAutogrowth(
+            Enabled: true,
+            IsPercent: false,
+            GrowthValue: 64,
+            MaxSizeMb: DatabaseFileAutogrowth.MaxDataFileSizeMb + 1);
+        var dataAboveError = model.Validate();
+        Assert.NotNull(dataAboveError);
+        Assert.Equal(NewDatabaseValidationErrorKind.MaxSizeExceedsFileTypeLimit, dataAboveError.Kind);
+        Assert.Equal(DatabaseFileAutogrowth.MaxDataFileSizeMb, dataAboveError.MaxSizeMb);
+
+        added.Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: false, GrowthValue: 64, MaxSizeMb: 3_145_728);
+        added.FileType = DatabaseFileType.Log;
+        var switchedToLogError = model.Validate();
+        Assert.NotNull(switchedToLogError);
+        Assert.Equal(NewDatabaseValidationErrorKind.MaxSizeExceedsFileTypeLimit, switchedToLogError.Kind);
+        Assert.Equal(2, switchedToLogError.RowIndex);
+        Assert.Equal(DatabaseFileAutogrowth.MaxLogFileSizeMb, switchedToLogError.MaxSizeMb);
+    }
 }

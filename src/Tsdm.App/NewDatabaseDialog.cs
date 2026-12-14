@@ -384,14 +384,26 @@ internal sealed class NewDatabaseGeneralPage : Grid
                 "NewDatabaseValidationDuplicateLogicalName", _lastValidationError.Detail ?? string.Empty),
             NewDatabaseValidationErrorKind.InvalidInitialSize => _language.Format(
                 "NewDatabaseValidationInitialSize", _lastValidationError.MinSizeMb ?? 1),
+            NewDatabaseValidationErrorKind.InitialSizeExceedsFileTypeLimit => _language.Format(
+                "NewDatabaseValidationInitialSizeExceedsLimit",
+                _lastValidationError.Detail ?? string.Empty,
+                _lastValidationError.MaxSizeMb ?? DatabaseFileAutogrowth.MaxLogFileSizeMb),
             NewDatabaseValidationErrorKind.MaxSizeLessThanInitialSize => _language.Format(
                 "NewDatabaseValidationMaxSizeLessThanInitialSize",
                 _lastValidationError.Detail ?? string.Empty,
                 _lastValidationError.MinSizeMb ?? 1),
+            NewDatabaseValidationErrorKind.MaxSizeExceedsFileTypeLimit => _language.Format(
+                "NewDatabaseValidationMaxSizeExceedsLimit",
+                _lastValidationError.Detail ?? string.Empty,
+                _lastValidationError.MaxSizeMb ?? DatabaseFileAutogrowth.MaxLogFileSizeMb),
             NewDatabaseValidationErrorKind.GrowthExceedsMaxSize => _language.Format(
                 "NewDatabaseValidationGrowthExceedsMaxSize",
                 _lastValidationError.Detail ?? string.Empty,
                 _lastValidationError.MaxSizeMb ?? 1),
+            NewDatabaseValidationErrorKind.GrowthExceedsFileTypeLimit => _language.Format(
+                "NewDatabaseValidationGrowthExceedsLimit",
+                _lastValidationError.Detail ?? string.Empty,
+                _lastValidationError.MaxSizeMb ?? DatabaseFileAutogrowth.MaxLogFileSizeMb),
             NewDatabaseValidationErrorKind.EmptyPath => _language["NewDatabaseValidationEmptyPath"],
             NewDatabaseValidationErrorKind.UnsupportedFileType => _language["NewDatabaseValidationUnsupportedFileType"],
             _ => _language["NewDatabaseValidationEmptyName"]
@@ -577,7 +589,7 @@ internal sealed class NewDatabaseGeneralPage : Grid
         {
             Name = "FileInitialSize",
             Minimum = row.MinInitialSizeMb,
-            Maximum = 16_777_216,
+            Maximum = DatabaseFileAutogrowth.GetMaxFileSizeMb(row.FileType),
             Increment = 1,
             FormatString = "0",
             ParsingNumberStyle = NumberStyles.Integer,
@@ -682,6 +694,9 @@ internal sealed class NewDatabaseGeneralPage : Grid
                 case nameof(DatabaseFileRow.Filegroup):
                     UpdateFilegroupControl();
                     break;
+                case nameof(DatabaseFileRow.FileType):
+                    sizeBox.Maximum = DatabaseFileAutogrowth.GetMaxFileSizeMb(row.FileType);
+                    break;
                 case nameof(DatabaseFileRow.CanEditInitialSize):
                     sizeBox.IsEnabled = row.CanEditInitialSize;
                     break;
@@ -720,7 +735,7 @@ internal sealed class NewDatabaseGeneralPage : Grid
         if (!row.CanEditAutogrowth || TopLevel.GetTopLevel(this) is not Window owner)
             return;
 
-        var dialog = new ChangeAutogrowthDialog(_language, row.LogicalName, row.Autogrowth, row.InitialSizeMb);
+        var dialog = new ChangeAutogrowthDialog(_language, row.LogicalName, row.Autogrowth, row.InitialSizeMb, row.FileType);
         if (await dialog.ShowDialog<DatabaseFileAutogrowth?>(owner) is { } updated)
             row.Autogrowth = updated;
     }

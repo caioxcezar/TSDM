@@ -6266,21 +6266,41 @@
     <value>Initial size must be at least {0} MB.</value>
     <comment>Validation message when a file row's initial size is below its minimum (DLG-005). {0} is the minimum size in MB.</comment>
   </data>
+  <data name="NewDatabaseValidationInitialSizeExceedsLimit" xml:space="preserve">
+    <value>Initial size for '{0}' cannot exceed {1} MB.</value>
+    <comment>Validation message when a file row's initial size exceeds the SQL Server maximum for its file type (DLG-005). {0} is the logical file name and {1} is the maximum size in MB.</comment>
+  </data>
   <data name="NewDatabaseValidationMaxSizeLessThanInitialSize" xml:space="preserve">
     <value>Maximum file size for '{0}' must be at least its initial size ({1} MB).</value>
     <comment>Validation message when a file row's finite maximum size is smaller than its initial size (DLG-005). {0} is the logical file name and {1} is the initial size in MB.</comment>
+  </data>
+  <data name="NewDatabaseValidationMaxSizeExceedsLimit" xml:space="preserve">
+    <value>Maximum file size for '{0}' cannot exceed {1} MB.</value>
+    <comment>Validation message when a file row's finite maximum size exceeds the SQL Server maximum for its file type (DLG-005). {0} is the logical file name and {1} is the maximum size in MB.</comment>
   </data>
   <data name="NewDatabaseValidationGrowthExceedsMaxSize" xml:space="preserve">
     <value>File growth for '{0}' cannot exceed its maximum file size ({1} MB).</value>
     <comment>Validation message when a file row's fixed MB growth exceeds its finite maximum size (DLG-005). {0} is the logical file name and {1} is the maximum file size in MB.</comment>
   </data>
+  <data name="NewDatabaseValidationGrowthExceedsLimit" xml:space="preserve">
+    <value>File growth for '{0}' cannot exceed {1} MB.</value>
+    <comment>Validation message when a file row's fixed MB growth exceeds the SQL Server maximum for its file type (DLG-005). {0} is the logical file name and {1} is the maximum size in MB.</comment>
+  </data>
   <data name="ChangeAutogrowthValidationMaxSize" xml:space="preserve">
     <value>Maximum file size must be at least the initial file size ({0} MB).</value>
     <comment>Validation message in Change Autogrowth when Limited to (MB) is smaller than the file's initial size (DLG-005). {0} is the initial size in MB.</comment>
   </data>
+  <data name="ChangeAutogrowthValidationMaxSizeExceedsLimit" xml:space="preserve">
+    <value>Maximum file size cannot exceed {0} MB.</value>
+    <comment>Validation message in Change Autogrowth when Limited to (MB) exceeds the SQL Server maximum for the file type (DLG-005). {0} is the maximum size in MB.</comment>
+  </data>
   <data name="ChangeAutogrowthValidationGrowthExceedsMaxSize" xml:space="preserve">
     <value>File growth cannot exceed the maximum file size ({0} MB).</value>
     <comment>Validation message in Change Autogrowth when fixed MB growth exceeds Limited to (MB) (DLG-005). {0} is the maximum file size in MB.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationGrowthExceedsLimit" xml:space="preserve">
+    <value>File growth cannot exceed {0} MB.</value>
+    <comment>Validation message in Change Autogrowth when fixed MB growth exceeds the SQL Server maximum for the file type (DLG-005). {0} is the maximum size in MB.</comment>
   </data>
   <data name="NewDatabaseValidationEmptyPath" xml:space="preserve">
     <value>Every database file must specify a server folder path.</value>

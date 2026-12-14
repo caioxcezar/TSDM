@@ -1288,6 +1288,134 @@ public class NewDatabaseDialogTests
         dialog.Close();
     }
 
+    [AvaloniaFact]
+    public async Task DLG005_ChangeAutogrowthAndGeneralValidationEnforceLogFileSizeLimitAtAndAbove2Tb()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        await IdleAsync();
+
+        var generalPage = Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage");
+        var browseButtons = dialog.GetVisualDescendants()
+            .OfType<Button>()
+            .Where(button => button.Name == "FileAutogrowthBrowse")
+            .ToArray();
+
+        // Open Change Autogrowth on the log row (index 1) and verify the 2 TB spinner cap.
+        Click(browseButtons[1]);
+        await IdleAsync();
+
+        var logDialog = Assert.IsType<ChangeAutogrowthDialog>(Assert.Single(dialog.OwnedWindows));
+        var limitedSpinner = Find<NumericUpDown>(logDialog, "AutogrowthLimitedValue");
+        Assert.Equal(DatabaseFileAutogrowth.MaxLogFileSizeMb, limitedSpinner.Maximum);
+
+        Find<RadioButton>(logDialog, "AutogrowthLimited").IsChecked = true;
+        limitedSpinner.Text = "3145728";
+        await IdleAsync();
+
+        // Typing 3 TB (3,145,728 MB) above the 2 TB log limit must be rejected and keep Change Autogrowth open.
+        Click(Find<Button>(logDialog, "AutogrowthOk"));
+        await IdleAsync();
+        Assert.Single(dialog.OwnedWindows);
+        var validationText = Find<TextBlock>(logDialog, "AutogrowthValidation");
+        Assert.True(validationText.IsVisible);
+        Assert.Contains("2097152", validationText.Text, StringComparison.Ordinal);
+
+        // Programmatically setting Value to 3 TB must also be rejected (or capped) and never emit 3072GB.
+        limitedSpinner.Text = "2048";
+        limitedSpinner.Value = 3_145_728;
+        await IdleAsync();
+        Click(Find<Button>(logDialog, "AutogrowthOk"));
+        await IdleAsync();
+        Assert.Single(dialog.OwnedWindows);
+        Assert.True(validationText.IsVisible);
+        Assert.Contains("2097152", validationText.Text, StringComparison.Ordinal);
+
+        // Entering the exact 2 TB limit (2,097,152 MB) is accepted and scripts as MAXSIZE = 2048GB.
+        limitedSpinner.Value = DatabaseFileAutogrowth.MaxLogFileSizeMb;
+        await IdleAsync();
+        Click(Find<Button>(logDialog, "AutogrowthOk"));
+        await IdleAsync();
+        Assert.Empty(dialog.OwnedWindows);
+        Assert.Equal(DatabaseFileAutogrowth.MaxLogFileSizeMb, generalPage.Model.Files[1].Autogrowth.MaxSizeMb);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        Assert.Contains("MAXSIZE = 2048GB", queryView.Editor.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("MAXSIZE = 3072GB", queryView.Editor.Text, StringComparison.Ordinal);
+
+        // A 3 TB limit is accepted for a Data file, then switching that file to Log blocks both Script and OK.
+        Click(Find<Button>(dialog, "NewDatabaseAddFile"));
+        await IdleAsync();
+        var addedRow = generalPage.Model.Files[2];
+        addedRow.LogicalName = "Sales_Extra";
+        await IdleAsync();
+
+        var addedRowControl = RowControl(dialog, 2);
+        Click(Find<Button>(addedRowControl, "FileAutogrowthBrowse"));
+        await IdleAsync();
+        var dataDialog = Assert.IsType<ChangeAutogrowthDialog>(Assert.Single(dialog.OwnedWindows));
+        var dataLimitedSpinner = Find<NumericUpDown>(dataDialog, "AutogrowthLimitedValue");
+        Assert.Equal(DatabaseFileAutogrowth.MaxDataFileSizeMb, dataLimitedSpinner.Maximum);
+        Find<RadioButton>(dataDialog, "AutogrowthLimited").IsChecked = true;
+        dataLimitedSpinner.Value = 3_145_728;
+        await IdleAsync();
+        Click(Find<Button>(dataDialog, "AutogrowthOk"));
+        await IdleAsync();
+        Assert.Empty(dialog.OwnedWindows);
+        Assert.Equal(3_145_728, addedRow.Autogrowth.MaxSizeMb);
+
+        Find<ComboBox>(addedRowControl, "FileType").SelectedItem = DatabaseFileType.Log;
+        await IdleAsync();
+        Assert.Equal(DatabaseFileAutogrowth.MaxLogFileSizeMb, Find<NumericUpDown>(addedRowControl, "FileInitialSize").Maximum);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.Contains("2097152", Find<TextBlock>(dialog, "TaskValidation").Text ?? string.Empty, StringComparison.Ordinal);
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Empty(harness.Session.ExecutedBatches);
+        Assert.True(dialog.IsVisible);
+
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG005_OptionsReadOnlyDefersUntilAfterScopedConfigurationInScript()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "SalesReadOnly";
+        await IdleAsync();
+
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+        pageList.SelectedIndex = 1;
+        await IdleAsync();
+
+        var optionsPage = Find<DatabasePropertiesOptionsPage>(dialog, "DatabasePropertiesOptionsPage");
+        optionsPage.Model.SetValue(DatabaseOptionIds.DatabaseReadOnly, "True");
+        optionsPage.Model.SetValue(DatabaseOptionIds.MaxDop, "2");
+        await IdleAsync();
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        var sql = queryView.Editor.Text;
+        var scopedIndex = sql.IndexOf("ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 2;", StringComparison.Ordinal);
+        var readOnlyIndex = sql.IndexOf("ALTER DATABASE [SalesReadOnly] SET READ_ONLY WITH NO_WAIT;", StringComparison.Ordinal);
+        Assert.True(scopedIndex >= 0, $"Expected MAXDOP scoped configuration in script:{Environment.NewLine}{sql}");
+        Assert.True(readOnlyIndex > scopedIndex, $"Expected SET READ_ONLY after scoped configuration:{Environment.NewLine}{sql}");
+
+        dialog.Close();
+    }
+
     private static async Task<ServerPathPicker> OpenPickerAsync(Window dialog, int rowIndex)
     {
         Click(Find<Button>(RowControl(dialog, rowIndex), "FilePathBrowse"));
@@ -1512,7 +1640,9 @@ public class NewDatabaseDialogTests
                     [DatabaseOptionIds.AutoShrink] = "False",
                     [DatabaseOptionIds.AutoCreateStatistics] = "True",
                     [DatabaseOptionIds.AutoUpdateStatistics] = "True",
+                    [DatabaseOptionIds.MaxDop] = "0",
                     [DatabaseOptionIds.PageVerify] = "CHECKSUM",
+                    [DatabaseOptionIds.DatabaseReadOnly] = "False",
                     [DatabaseOptionIds.RestrictAccess] = "MULTI_USER"
                 },
                 Languages: [new PropertyChoice("0", "us_english")],

@@ -16,11 +16,11 @@ internal sealed class ChangeAutogrowthDialog : Window
     private const int DefaultPercentGrowth = 10;
     private const int DefaultMbGrowth = 64;
     private const int DefaultLimitedMaxMb = 100;
-    private const int MaxGrowthPercent = 1000;
-    private const int MaxSizeMbLimit = 16_777_216;
 
     private readonly Localizer _language;
+    private readonly DatabaseFileType _fileType;
     private readonly int _minMaxSizeMb;
+    private readonly int _maxFileSizeMb;
     private readonly CheckBox _enableCheck;
     private readonly RadioButton _percentRadio;
     private readonly NumericUpDown _percentValue;
@@ -35,13 +35,16 @@ internal sealed class ChangeAutogrowthDialog : Window
         Localizer language,
         string logicalName,
         DatabaseFileAutogrowth initial,
-        int initialSizeMb = 1)
+        int initialSizeMb = 1,
+        DatabaseFileType fileType = DatabaseFileType.Data)
     {
         ArgumentNullException.ThrowIfNull(language);
         ArgumentNullException.ThrowIfNull(initial);
 
         _language = language;
+        _fileType = fileType;
         _minMaxSizeMb = Math.Max(1, initialSizeMb);
+        _maxFileSizeMb = DatabaseFileAutogrowth.GetMaxFileSizeMb(fileType);
 
         Name = "ChangeAutogrowthDialog";
         Title = string.IsNullOrWhiteSpace(logicalName)
@@ -77,7 +80,7 @@ internal sealed class ChangeAutogrowthDialog : Window
         _percentRadio.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "ChangeAutogrowthInPercent"));
         _percentRadio.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ChangeAutogrowthInPercent"));
 
-        _percentValue = MakeIntSpinner("AutogrowthPercentValue", 1, MaxGrowthPercent, initialPercent, language, "ChangeAutogrowthInPercent");
+        _percentValue = MakeIntSpinner("AutogrowthPercentValue", 1, DatabaseFileAutogrowth.MaxGrowthPercent, initialPercent, language, "ChangeAutogrowthInPercent");
 
         _mbRadio = new RadioButton
         {
@@ -89,7 +92,7 @@ internal sealed class ChangeAutogrowthDialog : Window
         _mbRadio.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "ChangeAutogrowthInMegabytes"));
         _mbRadio.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ChangeAutogrowthInMegabytes"));
 
-        _mbValue = MakeIntSpinner("AutogrowthMegabytesValue", 1, MaxSizeMbLimit, initialMb, language, "ChangeAutogrowthInMegabytes");
+        _mbValue = MakeIntSpinner("AutogrowthMegabytesValue", 1, _maxFileSizeMb, initialMb, language, "ChangeAutogrowthInMegabytes");
 
         var growthGrid = new Grid
         {
@@ -119,7 +122,7 @@ internal sealed class ChangeAutogrowthDialog : Window
         _limitedRadio.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "ChangeAutogrowthLimitedToMb"));
         _limitedRadio.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ChangeAutogrowthLimitedToMb"));
 
-        _limitedValue = MakeIntSpinner("AutogrowthLimitedValue", 1, MaxSizeMbLimit, initialMaxMb, language, "ChangeAutogrowthLimitedToMb");
+        _limitedValue = MakeIntSpinner("AutogrowthLimitedValue", 1, _maxFileSizeMb, initialMaxMb, language, "ChangeAutogrowthLimitedToMb");
 
         _unlimitedRadio = new RadioButton
         {
@@ -213,44 +216,75 @@ internal sealed class ChangeAutogrowthDialog : Window
         var enabled = _enableCheck.IsChecked == true;
         var isPercent = _percentRadio.IsChecked == true;
         var growthValue = enabled
-            ? Math.Max(1, (int)(isPercent ? (_percentValue.Value ?? DefaultPercentGrowth) : (_mbValue.Value ?? DefaultMbGrowth)))
+            ? (isPercent
+                ? ReadSpinnerInt(_percentValue, DefaultPercentGrowth)
+                : ReadSpinnerInt(_mbValue, DefaultMbGrowth))
             : 0;
         int? maxSizeMb = _limitedRadio.IsChecked == true
-            ? Math.Max(1, (int)(_limitedValue.Value ?? Math.Max(DefaultLimitedMaxMb, _minMaxSizeMb)))
+            ? ReadSpinnerInt(_limitedValue, Math.Max(DefaultLimitedMaxMb, _minMaxSizeMb))
             : null;
         return new DatabaseFileAutogrowth(enabled, isPercent, growthValue, maxSizeMb);
     }
 
     private void Confirm()
     {
-        var enabled = _enableCheck.IsChecked == true;
-        if (_limitedRadio.IsChecked == true)
+        var candidate = BuildResult();
+        if (candidate.Validate(_fileType, _minMaxSizeMb) is { } error)
         {
-            var maxSizeMb = Math.Max(1, (int)(_limitedValue.Value ?? Math.Max(DefaultLimitedMaxMb, _minMaxSizeMb)));
-            if (maxSizeMb < _minMaxSizeMb)
+            switch (error.Kind)
             {
-                _validationText.Text = _language.Format("ChangeAutogrowthValidationMaxSize", _minMaxSizeMb);
-                _validationText.IsVisible = true;
-                if (_limitedValue.IsEnabled)
-                    _limitedValue.Focus();
-                return;
-            }
-
-            if (enabled && _mbRadio.IsChecked == true)
-            {
-                var growthMb = Math.Max(1, (int)(_mbValue.Value ?? DefaultMbGrowth));
-                if (growthMb > maxSizeMb)
-                {
-                    _validationText.Text = _language.Format("ChangeAutogrowthValidationGrowthExceedsMaxSize", maxSizeMb);
+                case DatabaseFileAutogrowthValidationErrorKind.MaxSizeLessThanInitialSize:
+                    _validationText.Text = _language.Format("ChangeAutogrowthValidationMaxSize", error.LimitMb);
                     _validationText.IsVisible = true;
-                    _mbValue.Focus();
+                    if (_limitedValue.IsEnabled)
+                        _limitedValue.Focus();
                     return;
-                }
+                case DatabaseFileAutogrowthValidationErrorKind.MaxSizeExceedsFileTypeLimit:
+                    _validationText.Text = _language.Format("ChangeAutogrowthValidationMaxSizeExceedsLimit", error.LimitMb);
+                    _validationText.IsVisible = true;
+                    if (_limitedValue.IsEnabled)
+                        _limitedValue.Focus();
+                    return;
+                case DatabaseFileAutogrowthValidationErrorKind.GrowthExceedsMaxSize:
+                    _validationText.Text = _language.Format("ChangeAutogrowthValidationGrowthExceedsMaxSize", error.LimitMb);
+                    _validationText.IsVisible = true;
+                    if (_mbValue.IsEnabled)
+                        _mbValue.Focus();
+                    return;
+                case DatabaseFileAutogrowthValidationErrorKind.GrowthExceedsFileTypeLimit:
+                    _validationText.Text = _language.Format("ChangeAutogrowthValidationGrowthExceedsLimit", error.LimitMb);
+                    _validationText.IsVisible = true;
+                    if (_mbValue.IsEnabled)
+                        _mbValue.Focus();
+                    return;
             }
         }
 
         _validationText.IsVisible = false;
-        Close(BuildResult());
+        Close(candidate);
+    }
+
+    private static int ReadSpinnerInt(NumericUpDown spinner, int fallback)
+    {
+        if (!string.IsNullOrWhiteSpace(spinner.Text) &&
+            decimal.TryParse(spinner.Text.Trim(), NumberStyles.Integer, CultureInfo.CurrentCulture, out var parsedText) &&
+            (parsedText < spinner.Minimum || parsedText > spinner.Maximum))
+        {
+            return ClampDecimalToPositiveInt(parsedText);
+        }
+
+        return spinner.Value is { } value
+            ? ClampDecimalToPositiveInt(value)
+            : fallback;
+    }
+
+    private static int ClampDecimalToPositiveInt(decimal value)
+    {
+        if (value <= 1m)
+            return 1;
+        if (value >= int.MaxValue)
+            return int.MaxValue;
+        return (int)value;
     }
 
     private void UpdateEnabledState()

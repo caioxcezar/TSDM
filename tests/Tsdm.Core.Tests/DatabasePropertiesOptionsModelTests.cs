@@ -231,4 +231,41 @@ public class DatabasePropertiesOptionsModelTests
             "ALTER DATABASE [Sales] SET ENCRYPTION ON;"
         ], model.BuildBatches());
     }
+
+    [Fact]
+    public void DLG004_7_ReadOnlyRunsAfterScopedConfigurationsAndReadWriteRunsFirst()
+    {
+        var model = Loaded();
+        model.SetValue(DatabaseOptionIds.AutoShrink, "True");
+        model.Collation = "Latin1_General_100_CI_AS";
+        model.SetValue(DatabaseOptionIds.MaxDop, "4");
+        model.SetValue(DatabaseOptionIds.DatabaseReadOnly, "True");
+
+        Assert.Equal(
+        [
+            "ALTER DATABASE [Sales] SET AUTO_SHRINK ON WITH NO_WAIT;",
+            "ALTER DATABASE [Sales] COLLATE Latin1_General_100_CI_AS;",
+            "USE [Sales];" + Environment.NewLine +
+            "ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 4;",
+            "USE [master];" + Environment.NewLine +
+            "ALTER DATABASE [Sales] SET READ_ONLY WITH NO_WAIT;"
+        ], model.BuildBatches());
+
+        // Switching an existing read-only database back to READ_WRITE runs before other writes.
+        var baseSnapshot = Snapshot();
+        var readOnlyOptions = new Dictionary<string, string>(baseSnapshot.Options, StringComparer.Ordinal)
+        {
+            [DatabaseOptionIds.DatabaseReadOnly] = "True"
+        };
+        var writable = Loaded(baseSnapshot with { Options = readOnlyOptions });
+        writable.SetValue(DatabaseOptionIds.DatabaseReadOnly, "False");
+        writable.SetValue(DatabaseOptionIds.MaxDop, "2");
+
+        Assert.Equal(
+        [
+            "ALTER DATABASE [Sales] SET READ_WRITE WITH NO_WAIT;",
+            "USE [Sales];" + Environment.NewLine +
+            "ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 2;"
+        ], writable.BuildBatches());
+    }
 }
