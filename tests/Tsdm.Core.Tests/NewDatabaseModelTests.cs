@@ -990,7 +990,8 @@ public class NewDatabaseModelTests
         var dataAboveKbLimitScript = model.BuildScript();
         Assert.Contains("SIZE = 2097153MB , MAXSIZE = 3072GB, FILEGROWTH = 2097153MB", dataAboveKbLimitScript, StringComparison.Ordinal);
 
-        // Exact 16 TB data file boundary uses exact GB units for SIZE, MAXSIZE, and FILEGROWTH.
+        // Largest valid data file size (16,777,215 MB = 2,147,483,520 8 KB pages <= 2,147,483,647)
+        // uses exact MB units; 16,777,216 MB (2,147,483,648 pages, SQL Server error 1842) is rejected below.
         added.InitialSizeMb = DatabaseFileAutogrowth.MaxDataFileSizeMb;
         added.Autogrowth = new DatabaseFileAutogrowth(
             Enabled: true,
@@ -998,7 +999,7 @@ public class NewDatabaseModelTests
             GrowthValue: DatabaseFileAutogrowth.MaxDataFileSizeMb,
             MaxSizeMb: DatabaseFileAutogrowth.MaxDataFileSizeMb);
         Assert.Null(model.Validate());
-        Assert.Contains("SIZE = 16384GB , MAXSIZE = 16384GB, FILEGROWTH = 16384GB", model.BuildScript(), StringComparison.Ordinal);
+        Assert.Contains("SIZE = 16777215MB , MAXSIZE = 16777215MB, FILEGROWTH = 16777215MB", model.BuildScript(), StringComparison.Ordinal);
 
         added.InitialSizeMb = 8;
         added.Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: false, GrowthValue: 64, MaxSizeMb: 3_145_728);

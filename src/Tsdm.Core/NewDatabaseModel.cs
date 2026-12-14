@@ -37,8 +37,9 @@ public sealed record DatabaseFileAutogrowth(
     int GrowthValue,
     int? MaxSizeMb)
 {
-    /// <summary>SQL Server maximum size for a single data file (16 TB in MB).</summary>
-    public const int MaxDataFileSizeMb = 16_777_216;
+    /// <summary>Largest whole-MB size for a single SQL Server data file that fits within the
+    /// 2,147,483,647 8 KB page limit (16,777,215 MB = 2,147,483,520 pages; 16,777,216 MB triggers error 1842).</summary>
+    public const int MaxDataFileSizeMb = int.MaxValue / 128;
 
     /// <summary>SQL Server maximum size for a single transaction log file (2 TB in MB).</summary>
     public const int MaxLogFileSizeMb = 2_097_152;
