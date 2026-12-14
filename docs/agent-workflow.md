@@ -1,5 +1,7 @@
 # Task: Implement one TSDM issue, end to end
 
+Use the [tsdm-executor skill](../.agents/skills/tsdm-executor/SKILL.md) with this workflow.
+
 ## Context
 TSDM (Transactional SQL Database Management) is a Linux desktop clone of a Windows database
 administration tool ("the reference app"). Everything needed is in this repo:
