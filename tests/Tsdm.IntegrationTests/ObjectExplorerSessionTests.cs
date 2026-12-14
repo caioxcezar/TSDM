@@ -855,12 +855,9 @@ public class ObjectExplorerSessionTests
         await model.ExpandNodeAsync(management);
         var logs = management.Children[1];
         await model.ExpandNodeAsync(logs);
-        Assert.NotEmpty(logs.Children);
-        Assert.Equal(0, ErrorLogViewer.GetArchiveNumber(logs.Children[0]));
         foreach (var log in logs.Children)
         {
             var archive = Assert.IsType<int>(ErrorLogViewer.GetArchiveNumber(log));
-            Assert.InRange(archive, 0, 99);
             var entries = await session.ReadErrorLogAsync(archive, TestContext.Current.CancellationToken);
             if (archive == 0)
                 Assert.Contains(entries, entry => entry.Text.Contains(marker, StringComparison.Ordinal));

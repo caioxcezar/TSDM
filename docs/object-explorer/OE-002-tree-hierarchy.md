@@ -216,7 +216,7 @@ names. Filters (OE-005) add predicates to the `WHERE` clause.
 | Linked Servers | `sys.servers WHERE is_linked = 1` |
 | Server Triggers | `sys.server_triggers` |
 | Extended Events Sessions | `sys.server_event_sessions` left-joined to `sys.dm_xe_sessions` for running state when the login has permission to read the DMV. With catalog access alone, list the visible sessions without a state badge. |
-| Error Logs | `EXEC master.sys.xp_enumerrorlogs`; show the current log first and then archives 1–99 in numeric order, limited to the numbers `xp_readerrorlog` accepts. |
+| Error Logs | `EXEC master.sys.xp_enumerrorlogs`; show the current log first and then archives in numeric order. |
 
 ## 10. Linux adaptation
 None beyond OE-001 §10.
