@@ -101,6 +101,7 @@ public interface ITablePropertiesSession : IAsyncDisposable
     Task<int?> FindDuplicateExtendedPropertyIndexAsync(
         IReadOnlyList<string> names,
         int firstNewIndex,
+        IReadOnlyList<string>? excludedCatalogNames = null,
         CancellationToken cancellationToken = default);
 
     Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default);
@@ -336,57 +337,48 @@ public sealed class TablePropertiesChangeTrackingModel : INotifyPropertyChanged
 
         // SQL Server does not support altering TRACK_COLUMNS_UPDATED in place; disable and re-enable atomically
         // in a single batch without rolling back a caller's outer transaction or leaving XACT_ABORT /
-        // IMPLICIT_TRANSACTIONS altered (when IMPLICIT_TRANSACTIONS is ON, BEGIN TRANSACTION opens two nested
-        // transactions, so disable it around our standalone transaction and restore it on exit).
+        // IMPLICIT_TRANSACTIONS altered. Running inside sys.sp_executesql scopes SET XACT_ABORT and
+        // SET IMPLICIT_TRANSACTIONS to the nested frame so SQL Server restores the caller's session options
+        // automatically on both success and THROW — preserving an outer transaction even when the caller
+        // entered with XACT_ABORT ON.
+        var escapedTarget = target.Replace("'", "''", StringComparison.Ordinal);
         var resetBatch =
             $"""
+            EXEC sys.sp_executesql N'
             DECLARE @__tsdm_trancount int = @@TRANCOUNT;
-            DECLARE @__tsdm_xact_abort bit = CASE WHEN (@@OPTIONS & 16384) = 16384 THEN 1 ELSE 0 END;
-            DECLARE @__tsdm_implicit_transactions bit = CASE WHEN (@@OPTIONS & 2) = 2 THEN 1 ELSE 0 END;
             DECLARE @__tsdm_savepoint_set bit = 0;
             BEGIN TRY
                 IF @__tsdm_trancount = 0
                 BEGIN
-                    IF @__tsdm_implicit_transactions = 1
-                        SET IMPLICIT_TRANSACTIONS OFF;
-                    IF @__tsdm_xact_abort = 0
-                        SET XACT_ABORT ON;
+                    SET IMPLICIT_TRANSACTIONS OFF;
+                    SET XACT_ABORT ON;
                     BEGIN TRANSACTION;
                 END
                 ELSE
                 BEGIN
+                    SET XACT_ABORT OFF;
                     SAVE TRANSACTION [__tsdm_ct_reset];
                     SET @__tsdm_savepoint_set = 1;
                 END;
 
-                ALTER TABLE {target} DISABLE CHANGE_TRACKING;
-                ALTER TABLE {target} ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = {trackColumns});
+                ALTER TABLE {escapedTarget} DISABLE CHANGE_TRACKING;
+                ALTER TABLE {escapedTarget} ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = {trackColumns});
 
                 IF @__tsdm_trancount = 0
-                BEGIN
                     COMMIT TRANSACTION;
-                    IF @__tsdm_xact_abort = 0
-                        SET XACT_ABORT OFF;
-                    IF @__tsdm_implicit_transactions = 1
-                        SET IMPLICIT_TRANSACTIONS ON;
-                END;
             END TRY
             BEGIN CATCH
                 IF @__tsdm_trancount = 0
                 BEGIN
                     IF @@TRANCOUNT > 0
                         ROLLBACK TRANSACTION;
-                    IF @__tsdm_xact_abort = 0
-                        SET XACT_ABORT OFF;
-                    IF @__tsdm_implicit_transactions = 1
-                        SET IMPLICIT_TRANSACTIONS ON;
                 END
                 ELSE IF @__tsdm_savepoint_set = 1 AND XACT_STATE() = 1
                 BEGIN
                     ROLLBACK TRANSACTION [__tsdm_ct_reset];
                 END;
                 THROW;
-            END CATCH;
+            END CATCH;';
             """;
 
         return
@@ -707,12 +699,20 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
         for (var i = 0; i < newRows.Length; i++)
             names[existingRows.Length + i] = newRows[i].Name;
 
-        if (names.Length <= 1)
-            return null;
+        // Exclude initial properties that are no longer kept as existing rows:
+        // - if not re-typed verbatim, BuildApplySteps drops them before adding new properties;
+        // - if re-typed verbatim, BuildApplySteps updates them in place rather than calling sp_addextendedproperty,
+        //   while any second colliding new row is still caught by comparing submitted names against earlier entries.
+        var keptExistingNames = new HashSet<string>(existingRows.Select(r => r.Name), StringComparer.Ordinal);
+        var excludedCatalogNames = _initial
+            .Where(p => !keptExistingNames.Contains(p.Name))
+            .Select(p => p.Name)
+            .ToArray();
 
         var duplicateIndex = await session.FindDuplicateExtendedPropertyIndexAsync(
             names,
             existingRows.Length,
+            excludedCatalogNames,
             cancellationToken);
 
         if (duplicateIndex is { } idx && idx >= existingRows.Length && idx < names.Length)

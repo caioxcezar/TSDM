@@ -607,6 +607,63 @@ public class TablePropertiesIntegrationTests
                 "EXEC sys.sp_addextendedproperty @name=N'  ', @value=N'ShouldBeRejected', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'Items';"
             ], token));
             Assert.Equal(15233, twoSpaceSqlError.Number);
+
+            // 4. Concurrent addition after the dialog opened:
+            //    Open a fresh empty table, add 'Owner' from a second session after loading the page,
+            //    and confirm preflight catches both a single new 'Owner' row and multi-row ('Unrelated', 'Owner'),
+            //    while still allowing a queued delete + differently-cased re-add of a previously loaded property.
+            await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                CREATE TABLE [dbo].[ConcurrentItems] ([Id] int NOT NULL PRIMARY KEY);
+                """, _ => { }, token);
+
+            var concurrentTaskSession = await explorer.OpenTablePropertiesSessionAsync(dbName, "dbo", "ConcurrentItems", token);
+            await using var concurrentSession = concurrentTaskSession.Connection;
+
+            var concurrentInitial = await concurrentSession.LoadExtendedPropertiesAsync(token);
+            Assert.Empty(concurrentInitial.Properties);
+            var concurrentModel = new TablePropertiesExtendedPropertiesModel();
+            concurrentModel.Load(concurrentInitial);
+
+            // Second session adds 'Owner' after the dialog already loaded the empty table.
+            await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                EXEC sys.sp_addextendedproperty
+                    @name = N'Owner',
+                    @value = N'AddedBySecondSession',
+                    @level0type = N'SCHEMA', @level0name = N'dbo',
+                    @level1type = N'TABLE', @level1name = N'ConcurrentItems';
+                """, _ => { }, token);
+
+            // Single new row 'Owner' must be caught by server preflight (not skipped when names.Length == 1).
+            var singleConcurrentRow = concurrentModel.Rows[^1];
+            singleConcurrentRow.Name = "Owner";
+            singleConcurrentRow.Value = "FirstSession";
+            var singleConcurrentError = await concurrentModel.ValidateDuplicatesOnServerAsync(concurrentSession, k => k, token);
+            Assert.NotNull(singleConcurrentError);
+            Assert.Same(singleConcurrentRow, singleConcurrentError.Row);
+            Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", singleConcurrentError.Message);
+
+            // Multi-row ('Unrelated', 'Owner') must flag the 'Owner' row against the live table catalog.
+            singleConcurrentRow.Name = "Unrelated";
+            singleConcurrentRow.Value = "Safe";
+            var secondConcurrentRow = concurrentModel.Rows[^1];
+            secondConcurrentRow.Name = "Owner";
+            secondConcurrentRow.Value = "CollidesWithCatalog";
+            var multiConcurrentError = await concurrentModel.ValidateDuplicatesOnServerAsync(concurrentSession, k => k, token);
+            Assert.NotNull(multiConcurrentError);
+            Assert.Same(secondConcurrentRow, multiConcurrentError.Row);
+            Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", multiConcurrentError.Message);
+
+            // Reloading so 'Owner' is loaded, deleting 'Owner', and re-adding 'owner' (different case)
+            // must pass preflight because 'Owner' is queued for deletion before 'owner' is added.
+            concurrentModel.Load(await concurrentSession.LoadExtendedPropertiesAsync(token));
+            concurrentModel.SelectedRow = concurrentModel.Rows[0];
+            Assert.True(concurrentModel.DeleteSelected());
+            var renamedRow = concurrentModel.Rows[^1];
+            renamedRow.Name = "owner";
+            renamedRow.Value = "ReplacedCase";
+            Assert.Null(await concurrentModel.ValidateDuplicatesOnServerAsync(concurrentSession, k => k, token));
         }
         finally
         {
@@ -817,6 +874,38 @@ public class TablePropertiesIntegrationTests
             var ctAfterOuterTxFailure = await pkSession.LoadChangeTrackingAsync(token);
             Assert.True(ctAfterOuterTxFailure.IsEnabled);
             Assert.False(ctAfterOuterTxFailure.TrackColumnsUpdated);
+
+            // Verify generated reset batch ALSO preserves an existing outer transaction when XACT_ABORT is ON:
+            // savepoint rolls back only the failed reset, XACT_STATE() stays 1 (committable), XACT_ABORT stays ON,
+            // and the unrelated insert commits cleanly.
+            List<BatchEvent> outerTxAbortOnEvents = [];
+            var outerTxAbortOnOutcome = await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                SET XACT_ABORT ON;
+                BEGIN TRANSACTION;
+                INSERT INTO [dbo].[OuterTxWork] ([Id]) VALUES (2);
+                BEGIN TRY
+                    {resetBatch}
+                END TRY
+                BEGIN CATCH
+                    -- Expected failure from tr_BlockEnableChangeTracking; outer transaction must remain intact.
+                END CATCH;
+                DECLARE @tc int = @@TRANCOUNT;
+                DECLARE @xs int = XACT_STATE();
+                DECLARE @xa int = CASE WHEN (@@OPTIONS & 16384) = 16384 THEN 1 ELSE 0 END;
+                IF @tc > 0 AND @xs = 1
+                    COMMIT TRANSACTION;
+                SET XACT_ABORT OFF;
+                SELECT @tc, @xs, @xa, COUNT(*) FROM [dbo].[OuterTxWork];
+                """, outerTxAbortOnEvents.Add, token);
+            Assert.Equal(BatchOutcome.Succeeded, outerTxAbortOnOutcome.Outcome);
+
+            var observedAbortOn = Assert.Single(outerTxAbortOnEvents.OfType<BatchEvent.Row>());
+            Assert.Equal(["1", "1", "1", "2"], observedAbortOn.Cells);
+
+            var ctAfterOuterTxAbortOnFailure = await pkSession.LoadChangeTrackingAsync(token);
+            Assert.True(ctAfterOuterTxAbortOnFailure.IsEnabled);
+            Assert.False(ctAfterOuterTxAbortOnFailure.TrackColumnsUpdated);
 
             // Standalone failure also restores XACT_ABORT OFF (no leaked connection option)
             List<BatchEvent> standaloneFailEvents = [];

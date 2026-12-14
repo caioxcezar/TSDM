@@ -188,25 +188,58 @@ public sealed class SqlTablePropertiesSession(
     internal const string ValidateExtendedPropertyDuplicatesSql = """
         DECLARE @sql nvarchar(max) =
             N'USE ' + QUOTENAME(@dbName) + N';
+              DECLARE @id int = (
+                  SELECT t.object_id
+                  FROM sys.tables AS t
+                  WHERE t.schema_id = SCHEMA_ID(@schemaName)
+                    AND t.name = @tableName
+              );
               WITH names AS (
                   SELECT n.value(''@index'', ''int'') AS idx,
                          CONVERT(nvarchar(128), n.value(''xs:base64Binary((text())[1])'', ''varbinary(256)'')) COLLATE CATALOG_DEFAULT AS name
                   FROM @names.nodes(''/names/name'') AS entries(n)
+              ),
+              excluded AS (
+                  SELECT CONVERT(nvarchar(128), e.value(''xs:base64Binary((text())[1])'', ''varbinary(256)'')) COLLATE CATALOG_DEFAULT AS name
+                  FROM @excluded.nodes(''/names/name'') AS entries(e)
+              ),
+              catalog_names AS (
+                  SELECT ep.name COLLATE CATALOG_DEFAULT AS name
+                  FROM sys.extended_properties AS ep
+                  WHERE @id IS NOT NULL
+                    AND ep.class = 1
+                    AND ep.major_id = @id
+                    AND ep.minor_id = 0
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM excluded AS ex
+                        WHERE ex.name = ep.name COLLATE CATALOG_DEFAULT
+                    )
               )
               SELECT TOP (1) candidate.idx
               FROM names AS candidate
               WHERE candidate.idx >= @first
-                AND EXISTS (
-                    SELECT 1
-                    FROM names AS earlier
-                    WHERE earlier.idx < candidate.idx
-                      AND earlier.name = candidate.name
+                AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM names AS earlier
+                        WHERE earlier.idx < candidate.idx
+                          AND earlier.name = candidate.name
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM catalog_names AS existing
+                        WHERE existing.name = candidate.name
+                    )
                 )
               ORDER BY candidate.idx;';
         EXEC sp_executesql @sql,
-            N'@names xml, @first int',
+            N'@schemaName nvarchar(128), @tableName nvarchar(128), @names xml, @first int, @excluded xml',
+            @schemaName = @schemaName,
+            @tableName = @tableName,
             @names = @names,
-            @first = @first;
+            @first = @first,
+            @excluded = @excluded;
         """;
 
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
@@ -419,22 +452,27 @@ public sealed class SqlTablePropertiesSession(
     public async Task<int?> FindDuplicateExtendedPropertyIndexAsync(
         IReadOnlyList<string> names,
         int firstNewIndex,
+        IReadOnlyList<string>? excludedCatalogNames = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(names);
-        if (names.Count <= 1 || firstNewIndex >= names.Count)
+        if (names.Count == 0 || firstNewIndex >= names.Count)
             return null;
 
         // Encode UTF-16LE bytes as base64 so XML escaping/whitespace normalization cannot alter property names,
-        // then compare under the target database's CATALOG_DEFAULT collation on SQL Server.
+        // then compare under the target database's CATALOG_DEFAULT collation on SQL Server against both earlier
+        // submitted names and live sys.extended_properties entries (minus properties queued for deletion/update).
         var payload = new XElement("names", names.Select((name, index) =>
             new XElement("name", new XAttribute("index", index), Convert.ToBase64String(Encoding.Unicode.GetBytes(name)))));
+        var excludedPayload = new XElement("names", (excludedCatalogNames ?? []).Select(name =>
+            new XElement("name", Convert.ToBase64String(Encoding.Unicode.GetBytes(name)))));
 
         await using var command = _connection.CreateCommand();
         command.CommandText = ValidateExtendedPropertyDuplicatesSql;
-        command.Parameters.Add(new SqlParameter("@dbName", SqlDbType.NVarChar, 128) { Value = _databaseName });
+        AddTableParameters(command, _databaseName, _schemaName, _tableName);
         command.Parameters.Add(new SqlParameter("@names", SqlDbType.Xml) { Value = payload.ToString(SaveOptions.DisableFormatting) });
         command.Parameters.Add(new SqlParameter("@first", SqlDbType.Int) { Value = Math.Max(0, firstNewIndex) });
+        command.Parameters.Add(new SqlParameter("@excluded", SqlDbType.Xml) { Value = excludedPayload.ToString(SaveOptions.DisableFormatting) });
 
         var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
         return result is null || result is DBNull ? null : Convert.ToInt32(result, CultureInfo.InvariantCulture);

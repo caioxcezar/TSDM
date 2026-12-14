@@ -225,8 +225,8 @@ public class TablePropertiesModelTests
         model.TrackColumnsUpdated = true;
         Assert.True(model.HasChanges);
         var resetBatch = Assert.Single(model.BuildStatements("dbo", "Customers"));
+        Assert.Contains("EXEC sys.sp_executesql N'", resetBatch, StringComparison.Ordinal);
         Assert.Contains("@@TRANCOUNT", resetBatch, StringComparison.Ordinal);
-        Assert.Contains("@@OPTIONS & 16384", resetBatch, StringComparison.Ordinal);
         Assert.Contains("SET XACT_ABORT ON;", resetBatch, StringComparison.Ordinal);
         Assert.Contains("SET XACT_ABORT OFF;", resetBatch, StringComparison.Ordinal);
         Assert.Contains("BEGIN TRANSACTION;", resetBatch, StringComparison.Ordinal);
@@ -240,6 +240,11 @@ public class TablePropertiesModelTests
         Assert.True(
             resetBatch.IndexOf("DISABLE CHANGE_TRACKING", StringComparison.Ordinal) <
             resetBatch.IndexOf("ENABLE CHANGE_TRACKING", StringComparison.Ordinal));
+
+        // Escapes single quotes inside the sp_executesql literal when identifiers contain apostrophes
+        var quotedResetBatch = Assert.Single(model.BuildStatements("dbo", "O'Brien"));
+        Assert.Contains("ALTER TABLE [dbo].[O''Brien] DISABLE CHANGE_TRACKING;", quotedResetBatch, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE [dbo].[O''Brien] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);", quotedResetBatch, StringComparison.Ordinal);
 
         // Script keeps DISABLE and ENABLE inside the same batch without a GO separator between them
         var general = new TablePropertiesGeneralModel();
@@ -552,9 +557,9 @@ public class TablePropertiesModelTests
 
         // Retry still emits the single atomic reset batch (DISABLE + ENABLE in one transaction)
         var retryBatch = Assert.Single(changeTracking.BuildStatements("dbo", "Customers"));
+        Assert.Contains("EXEC sys.sp_executesql N'", retryBatch, StringComparison.Ordinal);
         Assert.Contains("BEGIN TRANSACTION;", retryBatch, StringComparison.Ordinal);
         Assert.Contains("SET IMPLICIT_TRANSACTIONS OFF;", retryBatch, StringComparison.Ordinal);
-        Assert.Contains("SET IMPLICIT_TRANSACTIONS ON;", retryBatch, StringComparison.Ordinal);
         Assert.Contains("ALTER TABLE [dbo].[Customers] DISABLE CHANGE_TRACKING;", retryBatch, StringComparison.Ordinal);
         Assert.Contains("ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);", retryBatch, StringComparison.Ordinal);
         Assert.Contains("ROLLBACK TRANSACTION;", retryBatch, StringComparison.Ordinal);
@@ -896,7 +901,7 @@ public class TablePropertiesModelTests
         int capturedFirstNew = -1;
         var allowSession = new StubApplySession(
             _ => { },
-            onFindDuplicate: (names, firstNew) =>
+            onFindDuplicate: (names, firstNew, _) =>
             {
                 capturedNames = names;
                 capturedFirstNew = firstNew;
@@ -915,7 +920,7 @@ public class TablePropertiesModelTests
 
         var rejectSession = new StubApplySession(
             _ => { },
-            onFindDuplicate: (_, _) => 3);
+            onFindDuplicate: (_, _, _) => 3);
 
         var serverError = await model.ValidateDuplicatesOnServerAsync(rejectSession, k => k, token);
         Assert.NotNull(serverError);
@@ -924,9 +929,76 @@ public class TablePropertiesModelTests
         Assert.Equal(TableExtendedPropertyField.Name, serverError.Field);
     }
 
+    [Fact]
+    public async Task DLG006_ExtendedPropertiesValidateDuplicatesOnServerChecksSingleNewRowAndPassesDeletedCatalogExclusions()
+    {
+        var token = TestContext.Current.CancellationToken;
+
+        // 1. Single new row on an initially empty table must still query the server catalog.
+        var emptyModel = new TablePropertiesExtendedPropertiesModel();
+        emptyModel.Load(new TableExtendedPropertiesData("Sales", "dbo", "Customers", []));
+
+        var singleNew = emptyModel.Rows[^1];
+        singleNew.Name = "Owner";
+        singleNew.Value = "TeamA";
+
+        IReadOnlyList<string>? capturedNames = null;
+        int capturedFirstNew = -1;
+        IReadOnlyList<string>? capturedExcluded = null;
+        var concurrentDupSession = new StubApplySession(
+            _ => { },
+            onFindDuplicate: (names, firstNew, excluded) =>
+            {
+                capturedNames = names;
+                capturedFirstNew = firstNew;
+                capturedExcluded = excluded;
+                return 0;
+            });
+
+        var concurrentError = await emptyModel.ValidateDuplicatesOnServerAsync(concurrentDupSession, k => k, token);
+        Assert.NotNull(concurrentError);
+        Assert.Same(singleNew, concurrentError.Row);
+        Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", concurrentError.Message);
+        Assert.Equal(TableExtendedPropertyField.Name, concurrentError.Field);
+        Assert.Equal(["Owner"], capturedNames);
+        Assert.Equal(0, capturedFirstNew);
+        Assert.NotNull(capturedExcluded);
+        Assert.Empty(capturedExcluded);
+
+        // 2. Deleting an existing property queues it for exclusion from the server catalog check.
+        var loadedModel = new TablePropertiesExtendedPropertiesModel();
+        loadedModel.Load(new TableExtendedPropertiesData(
+            "Sales",
+            "dbo",
+            "Customers",
+            [new TableExtendedProperty("Owner", "Old"), new TableExtendedProperty("KeepMe", "Stay")]));
+
+        loadedModel.SelectedRow = loadedModel.Rows[0];
+        Assert.True(loadedModel.DeleteSelected());
+
+        var replacementRow = loadedModel.Rows[^1];
+        replacementRow.Name = "owner";
+        replacementRow.Value = "New";
+
+        var allowReplacementSession = new StubApplySession(
+            _ => { },
+            onFindDuplicate: (names, firstNew, excluded) =>
+            {
+                capturedNames = names;
+                capturedFirstNew = firstNew;
+                capturedExcluded = excluded;
+                return null;
+            });
+
+        Assert.Null(await loadedModel.ValidateDuplicatesOnServerAsync(allowReplacementSession, k => k, token));
+        Assert.Equal(["KeepMe", "owner"], capturedNames);
+        Assert.Equal(1, capturedFirstNew);
+        Assert.Equal(["Owner"], capturedExcluded);
+    }
+
     private sealed class StubApplySession(
         Action<string> onBatch,
-        Func<IReadOnlyList<string>, int, int?>? onFindDuplicate = null) : ITablePropertiesSession
+        Func<IReadOnlyList<string>, int, IReadOnlyList<string>?, int?>? onFindDuplicate = null) : ITablePropertiesSession
     {
         public Task<TableGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
@@ -943,9 +1015,10 @@ public class TablePropertiesModelTests
         public Task<int?> FindDuplicateExtendedPropertyIndexAsync(
             IReadOnlyList<string> names,
             int firstNewIndex,
+            IReadOnlyList<string>? excludedCatalogNames = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(onFindDuplicate is not null
-                ? onFindDuplicate(names, firstNewIndex)
+                ? onFindDuplicate(names, firstNewIndex, excludedCatalogNames)
                 : TablePropertiesExtendedPropertiesModel.FindDuplicateNameIndex(names, firstNewIndex));
 
         public Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)

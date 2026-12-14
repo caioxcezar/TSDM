@@ -1100,7 +1100,7 @@ public class TablePropertiesDialogTests
                 CollationName: "SQL_Latin1_General_CP1_CI_AS",
                 CollationLcid: enUsLcid,
                 CollationComparisonStyle: ciAsStyle),
-            OnFindDuplicateExtendedPropertyIndex = (_, _, _) => Task.FromResult<int?>(null)
+            OnFindDuplicateExtendedPropertyIndex = (_, _, _, _) => Task.FromResult<int?>(null)
         };
 
         string? allowedScript = null;
@@ -1153,7 +1153,7 @@ public class TablePropertiesDialogTests
                 CollationName: "SQL_Latin1_General_CP1_CI_AS",
                 CollationLcid: enUsLcid,
                 CollationComparisonStyle: ciAsStyle),
-            OnFindDuplicateExtendedPropertyIndex = (names, firstNewIndex, _) =>
+            OnFindDuplicateExtendedPropertyIndex = (names, firstNewIndex, _, _) =>
             {
                 for (var i = firstNewIndex; i < names.Count; i++)
                 {
@@ -1212,6 +1212,80 @@ public class TablePropertiesDialogTests
         finally
         {
             rejectDialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_ExtendedPropertiesPreflightBlocksSingleConcurrentDuplicateBeforeApplyingLockEscalation()
+    {
+        // Table had no extended properties when opened; another session concurrently adds "Owner".
+        var serverCatalog = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Owner" };
+        var preflightCalls = 0;
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData("Sales", "dbo", "Customers", []),
+            OnFindDuplicateExtendedPropertyIndex = (names, firstNewIndex, excludedCatalogNames, _) =>
+            {
+                preflightCalls++;
+                var excluded = new HashSet<string>(excludedCatalogNames ?? [], StringComparer.OrdinalIgnoreCase);
+                for (var i = firstNewIndex; i < names.Count; i++)
+                {
+                    if (serverCatalog.Contains(names[i]) && !excluded.Contains(names[i]))
+                        return Task.FromResult<int?>(i);
+                }
+
+                return Task.FromResult<int?>(null);
+            }
+        };
+
+        string? emittedScript = null;
+        var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            emittedScript = sql;
+            return Task.CompletedTask;
+        };
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var generalPage = Assert.IsType<TablePropertiesGeneralPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            generalPage.Entries.Single(e => e.Id == "LockEscalation").Value = TablePropertiesGeneralModel.LockEscalationAuto;
+
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            var singleNewRow = extPage.Model.Rows[^1];
+            singleNewRow.Name = "Owner";
+            singleNewRow.Value = "ConcurrentDup";
+            await IdleAsync();
+
+            pageList.SelectedIndex = 0;
+            await IdleAsync();
+
+            Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+            Assert.Equal(1, preflightCalls);
+            Assert.Null(emittedScript);
+            Assert.Equal(4, pageList.SelectedIndex);
+            var validation = Find<TextBlock>(dialog, "TaskValidation");
+            Assert.True(validation.IsVisible);
+            Assert.Same(singleNewRow, extPage.Model.SelectedRow);
+
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+            Assert.Equal(2, preflightCalls);
+            Assert.Empty(session.AppliedBatches);
+            Assert.True(dialog.IsVisible);
+            Assert.True(validation.IsVisible);
+            Assert.Same(singleNewRow, extPage.Model.SelectedRow);
+        }
+        finally
+        {
+            dialog.Close();
         }
     }
 
@@ -1689,7 +1763,7 @@ public class TablePropertiesDialogTests
         public Func<CancellationToken, Task>? OnLoadStorage { get; init; }
         public Func<CancellationToken, Task>? OnLoadChangeTracking { get; init; }
         public Func<CancellationToken, Task>? OnLoadExtendedProperties { get; init; }
-        public Func<IReadOnlyList<string>, int, CancellationToken, Task<int?>>? OnFindDuplicateExtendedPropertyIndex { get; init; }
+        public Func<IReadOnlyList<string>, int, IReadOnlyList<string>?, CancellationToken, Task<int?>>? OnFindDuplicateExtendedPropertyIndex { get; init; }
         public Action<string>? OnApplyBatch { get; init; }
 
         public Task<TableGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default)
@@ -1729,11 +1803,12 @@ public class TablePropertiesDialogTests
         public Task<int?> FindDuplicateExtendedPropertyIndexAsync(
             IReadOnlyList<string> names,
             int firstNewIndex,
+            IReadOnlyList<string>? excludedCatalogNames = null,
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (OnFindDuplicateExtendedPropertyIndex is not null)
-                return OnFindDuplicateExtendedPropertyIndex(names, firstNewIndex, cancellationToken);
+                return OnFindDuplicateExtendedPropertyIndex(names, firstNewIndex, excludedCatalogNames, cancellationToken);
 
             return Task.FromResult(
                 TablePropertiesExtendedPropertiesModel.FindDuplicateNameIndex(names, firstNewIndex, ExtendedProperties));
