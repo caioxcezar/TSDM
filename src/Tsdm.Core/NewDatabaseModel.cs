@@ -1005,10 +1005,9 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             sb.Append(", FILENAME = N");
             sb.Append(QuoteString(fullPath));
 
-            var sizeKb = (long)row.InitialSizeMb * 1024L;
             sb.Append(" , SIZE = ");
-            sb.Append(sizeKb.ToString(CultureInfo.InvariantCulture));
-            sb.Append("KB , MAXSIZE = ");
+            sb.Append(FormatSizeInExactSqlUnit(row.InitialSizeMb));
+            sb.Append(" , MAXSIZE = ");
             sb.Append(FormatMaxSize(row.Autogrowth.MaxSizeMb));
             sb.Append(", FILEGROWTH = ");
             sb.Append(FormatFileGrowth(row.Autogrowth));
@@ -1018,6 +1017,18 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
                 sb.Append(',');
             sb.AppendLine();
         }
+    }
+
+    /// <summary>Largest whole-MB value whose KB representation fits in SQL Server's 32-bit signed integer limit (2,147,483,647 KB).</summary>
+    private const int MaxSizeInKbUnitMb = int.MaxValue / 1024;
+
+    private static string FormatSizeInExactSqlUnit(int sizeMb)
+    {
+        if (sizeMb <= MaxSizeInKbUnitMb)
+            return FormattableString.Invariant($"{(long)sizeMb * 1024L}KB");
+        if (sizeMb % 1024 == 0)
+            return FormattableString.Invariant($"{sizeMb / 1024}GB");
+        return FormattableString.Invariant($"{sizeMb}MB");
     }
 
     private static string FormatMaxSize(int? maxSizeMb)
@@ -1035,7 +1046,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             return "0";
         if (autogrowth.IsPercent)
             return FormattableString.Invariant($"{autogrowth.GrowthValue}%");
-        return FormattableString.Invariant($"{(long)autogrowth.GrowthValue * 1024L}KB");
+        return FormatSizeInExactSqlUnit(autogrowth.GrowthValue);
     }
 
     private static string QuoteIdentifier(string identifier) =>

@@ -902,7 +902,30 @@ public class NewDatabaseModelTests
 
         var logRow = model.Files[1];
 
-        // Exact 2 TB (2,097,152 MB) log file limit is valid and scripts as MAXSIZE = 2048GB.
+        // Exact 2 TB (2,097,152 MB) log file limit is valid and scripts SIZE, MAXSIZE, and FILEGROWTH
+        // using exact units that stay within SQL Server's 2,147,483,647 numeric limit.
+        logRow.InitialSizeMb = DatabaseFileAutogrowth.MaxLogFileSizeMb;
+        logRow.Autogrowth = new DatabaseFileAutogrowth(
+            Enabled: true,
+            IsPercent: false,
+            GrowthValue: DatabaseFileAutogrowth.MaxLogFileSizeMb,
+            MaxSizeMb: DatabaseFileAutogrowth.MaxLogFileSizeMb);
+        Assert.Null(model.Validate());
+        var logBoundaryScript = model.BuildScript();
+        Assert.Contains("SIZE = 2048GB , MAXSIZE = 2048GB, FILEGROWTH = 2048GB", logBoundaryScript, StringComparison.Ordinal);
+        Assert.DoesNotContain("2147483648KB", logBoundaryScript, StringComparison.Ordinal);
+
+        // Just below 2 TB (2,097,151 MB) still fits in KB (2,147,482,624 KB <= 2,147,483,647).
+        logRow.InitialSizeMb = DatabaseFileAutogrowth.MaxLogFileSizeMb - 1;
+        logRow.Autogrowth = new DatabaseFileAutogrowth(
+            Enabled: true,
+            IsPercent: false,
+            GrowthValue: DatabaseFileAutogrowth.MaxLogFileSizeMb - 1,
+            MaxSizeMb: DatabaseFileAutogrowth.MaxLogFileSizeMb);
+        Assert.Null(model.Validate());
+        Assert.Contains("SIZE = 2147482624KB , MAXSIZE = 2048GB, FILEGROWTH = 2147482624KB", model.BuildScript(), StringComparison.Ordinal);
+
+        logRow.InitialSizeMb = 8;
         logRow.Autogrowth = new DatabaseFileAutogrowth(
             Enabled: true,
             IsPercent: false,
@@ -954,9 +977,30 @@ public class NewDatabaseModelTests
 
         logRow.InitialSizeMb = 8;
 
-        // Data files allow 3 TB (up to 16 TB), but switching that row to Log triggers the 2 TB limit.
+        // Data files allow 3 TB (up to 16 TB), and non-GB multiples above 2,097,151 MB use exact MB units.
         var added = model.AddFile();
         added.LogicalName = "Sales_Extra";
+        added.InitialSizeMb = DatabaseFileAutogrowth.MaxLogFileSizeMb + 1;
+        added.Autogrowth = new DatabaseFileAutogrowth(
+            Enabled: true,
+            IsPercent: false,
+            GrowthValue: DatabaseFileAutogrowth.MaxLogFileSizeMb + 1,
+            MaxSizeMb: 3_145_728);
+        Assert.Null(model.Validate());
+        var dataAboveKbLimitScript = model.BuildScript();
+        Assert.Contains("SIZE = 2097153MB , MAXSIZE = 3072GB, FILEGROWTH = 2097153MB", dataAboveKbLimitScript, StringComparison.Ordinal);
+
+        // Exact 16 TB data file boundary uses exact GB units for SIZE, MAXSIZE, and FILEGROWTH.
+        added.InitialSizeMb = DatabaseFileAutogrowth.MaxDataFileSizeMb;
+        added.Autogrowth = new DatabaseFileAutogrowth(
+            Enabled: true,
+            IsPercent: false,
+            GrowthValue: DatabaseFileAutogrowth.MaxDataFileSizeMb,
+            MaxSizeMb: DatabaseFileAutogrowth.MaxDataFileSizeMb);
+        Assert.Null(model.Validate());
+        Assert.Contains("SIZE = 16384GB , MAXSIZE = 16384GB, FILEGROWTH = 16384GB", model.BuildScript(), StringComparison.Ordinal);
+
+        added.InitialSizeMb = 8;
         added.Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: false, GrowthValue: 64, MaxSizeMb: 3_145_728);
         Assert.Null(model.Validate());
         Assert.Contains("MAXSIZE = 3072GB", model.BuildScript(), StringComparison.Ordinal);

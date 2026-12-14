@@ -190,7 +190,7 @@ public class DatabasePropertiesFilegroupsAndExtendedTests
 
         var added = model.AddFilegroup();
 
-        foreach (var candidate in new[] { "DEFAULT", "default", "  DeFaUlT  " })
+        foreach (var candidate in new[] { "DEFAULT", "default", "  DeFaUlT  ", "PRIMARY_LOG", "primary_log", "  Primary_Log  " })
         {
             added.Name = candidate;
             var error = model.Validate();
@@ -203,13 +203,16 @@ public class DatabasePropertiesFilegroupsAndExtendedTests
         added.Name = "DEFAULT_FG";
         Assert.Null(model.Validate());
 
-        // Renaming an existing filegroup to DEFAULT is also rejected.
-        model.RowsFilegroups[1].Name = "DEFAULT";
-        var renameError = model.Validate();
-        Assert.NotNull(renameError);
-        Assert.Equal(DatabaseFilegroupsValidationErrorKind.ReservedName, renameError.Kind);
-        Assert.Equal(1, renameError.RowIndex);
-        Assert.Equal("DEFAULT", renameError.Detail);
+        // Renaming an existing filegroup to DEFAULT or PRIMARY_LOG is also rejected.
+        foreach (var reserved in new[] { "DEFAULT", "PRIMARY_LOG" })
+        {
+            model.RowsFilegroups[1].Name = reserved;
+            var renameError = model.Validate();
+            Assert.NotNull(renameError);
+            Assert.Equal(DatabaseFilegroupsValidationErrorKind.ReservedName, renameError.Kind);
+            Assert.Equal(1, renameError.RowIndex);
+            Assert.Equal(reserved, renameError.Detail);
+        }
     }
 
     [Fact]

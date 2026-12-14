@@ -206,10 +206,19 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
     /// <summary>Filegroup name reserved by SQL Server (error 5051).</summary>
     public const string ReservedDefaultFilegroupName = "DEFAULT";
 
+    /// <summary>Filegroup name reserved by SQL Server in CREATE DATABASE.</summary>
+    public const string ReservedPrimaryLogFilegroupName = "PRIMARY_LOG";
+
     /// <summary>Returns true when <paramref name="name"/> matches a SQL Server reserved filegroup name.</summary>
-    public static bool IsReservedFilegroupName(string? name) =>
-        !string.IsNullOrWhiteSpace(name) &&
-        string.Equals(name.Trim(), ReservedDefaultFilegroupName, StringComparison.OrdinalIgnoreCase);
+    public static bool IsReservedFilegroupName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return false;
+
+        var trimmed = name.Trim();
+        return string.Equals(trimmed, ReservedDefaultFilegroupName, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(trimmed, ReservedPrimaryLogFilegroupName, StringComparison.OrdinalIgnoreCase);
+    }
 
     private readonly List<string> _removedExistingFilegroups = [];
     private string _databaseName = string.Empty;

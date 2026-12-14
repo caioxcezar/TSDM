@@ -7696,7 +7696,7 @@
   </data>
   <data name="DatabasePropertiesValidationReservedFilegroupName" xml:space="preserve">
     <value>'{0}' is a reserved filegroup name and cannot be used.</value>
-    <comment>Validation message when a filegroup uses the SQL Server reserved name DEFAULT (error 5051) (DLG-004 §4, DLG-005 §5). {0} is the filegroup name.</comment>
+    <comment>Validation message when a filegroup uses a SQL Server reserved name such as DEFAULT or PRIMARY_LOG (DLG-004 §4, DLG-005 §5). {0} is the filegroup name.</comment>
   </data>
   <data name="DatabasePropertiesValidationDuplicateFilegroupName" xml:space="preserve">
     <value>A filegroup named '{0}' already exists.</value>

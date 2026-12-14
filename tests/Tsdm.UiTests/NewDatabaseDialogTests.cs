@@ -1333,7 +1333,8 @@ public class NewDatabaseDialogTests
         Assert.True(validationText.IsVisible);
         Assert.Contains("2097152", validationText.Text, StringComparison.Ordinal);
 
-        // Entering the exact 2 TB limit (2,097,152 MB) is accepted and scripts as MAXSIZE = 2048GB.
+        // Entering the exact 2 TB limit (2,097,152 MB) for both MAXSIZE and initial SIZE is accepted
+        // and scripts SIZE = 2048GB , MAXSIZE = 2048GB (within SQL Server's 2,147,483,647 unit limit).
         limitedSpinner.Value = DatabaseFileAutogrowth.MaxLogFileSizeMb;
         await IdleAsync();
         Click(Find<Button>(logDialog, "AutogrowthOk"));
@@ -1341,10 +1342,16 @@ public class NewDatabaseDialogTests
         Assert.Empty(dialog.OwnedWindows);
         Assert.Equal(DatabaseFileAutogrowth.MaxLogFileSizeMb, generalPage.Model.Files[1].Autogrowth.MaxSizeMb);
 
+        var logRowControl = RowControl(dialog, 1);
+        Find<NumericUpDown>(logRowControl, "FileInitialSize").Value = DatabaseFileAutogrowth.MaxLogFileSizeMb;
+        await IdleAsync();
+        Assert.Equal(DatabaseFileAutogrowth.MaxLogFileSizeMb, generalPage.Model.Files[1].InitialSizeMb);
+
         Click(Find<SplitButton>(dialog, "TaskScript"));
         await IdleAsync();
         var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
-        Assert.Contains("MAXSIZE = 2048GB", queryView.Editor.Text, StringComparison.Ordinal);
+        Assert.Contains("SIZE = 2048GB , MAXSIZE = 2048GB", queryView.Editor.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("2147483648KB", queryView.Editor.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("MAXSIZE = 3072GB", queryView.Editor.Text, StringComparison.Ordinal);
 
         // A 3 TB limit is accepted for a Data file, then switching that file to Log blocks both Script and OK.
@@ -1565,11 +1572,24 @@ public class NewDatabaseDialogTests
         Assert.Empty(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
         Assert.True(validation.IsVisible);
 
+        addedNameBox.Text = "PRIMARY_LOG";
+        await IdleAsync();
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Empty(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.True(validation.IsVisible);
+        Assert.Contains("PRIMARY_LOG", validation.Text ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Empty(harness.Session.ExecutedBatches);
+        Assert.True(dialog.IsVisible);
+
         // Rename to a valid name before testing entry point 2.
         addedNameBox.Text = "ARCHIVE";
         await IdleAsync();
 
-        // Entry point 2: New Filegroup sub-dialog opened from General page Filegroup dropdown rejects DEFAULT.
+        // Entry point 2: New Filegroup sub-dialog opened from General page Filegroup dropdown rejects DEFAULT and PRIMARY_LOG.
         pageList.SelectedIndex = 0;
         await IdleAsync();
         Click(Find<Button>(dialog, "NewDatabaseAddFile"));
@@ -1608,6 +1628,22 @@ public class NewDatabaseDialogTests
         Assert.Single(dialog.OwnedWindows);
         Assert.True(newFgValidation.IsVisible);
 
+        newFgNameBox.Text = "PRIMARY_LOG";
+        await IdleAsync();
+        Click(Find<Button>(newFgDialog, "NewFilegroupOk"));
+        await IdleAsync();
+        Assert.Single(dialog.OwnedWindows);
+        Assert.True(newFgValidation.IsVisible);
+        Assert.Contains("PRIMARY_LOG", newFgValidation.Text ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(fgPage.Model.RowsFilegroups, fg => string.Equals(fg.Name.Trim(), "PRIMARY_LOG", StringComparison.OrdinalIgnoreCase));
+
+        newFgNameBox.Text = "  primary_log  ";
+        await IdleAsync();
+        Click(Find<Button>(newFgDialog, "NewFilegroupOk"));
+        await IdleAsync();
+        Assert.Single(dialog.OwnedWindows);
+        Assert.True(newFgValidation.IsVisible);
+
         // Entering a non-reserved name succeeds and closes New Filegroup.
         newFgNameBox.Text = "DATA_2";
         await IdleAsync();
@@ -1616,12 +1652,38 @@ public class NewDatabaseDialogTests
         Assert.Empty(dialog.OwnedWindows);
         Assert.Equal("DATA_2", generalPage.Model.Files[2].Filegroup);
 
+        // Assigned-file case: renaming a filegroup that owns a data file to PRIMARY_LOG blocks Script and OK.
+        pageList.SelectedIndex = 2;
+        await IdleAsync();
+        var data2Container = Assert.IsType<ListBoxItem>(rowsList.ContainerFromIndex(2));
+        var data2NameBox = Find<TextBox>(data2Container, "FilegroupName");
+        data2NameBox.Text = "PRIMARY_LOG";
+        await IdleAsync();
+
+        pageList.SelectedIndex = 0;
+        await IdleAsync();
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Equal(2, pageList.SelectedIndex);
+        Assert.Empty(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.True(validation.IsVisible);
+        Assert.Contains("PRIMARY_LOG", validation.Text ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Empty(harness.Session.ExecutedBatches);
+        Assert.True(dialog.IsVisible);
+
+        data2NameBox.Text = "DATA_2";
+        await IdleAsync();
+
         Click(Find<SplitButton>(dialog, "TaskScript"));
         await IdleAsync();
         Assert.False(validation.IsVisible);
         var sql = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single().Editor.Text;
         Assert.Contains(", FILEGROUP [DATA_2]", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("FILEGROUP [DEFAULT]", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("FILEGROUP [PRIMARY_LOG]", sql, StringComparison.OrdinalIgnoreCase);
 
         dialog.Close();
     }
