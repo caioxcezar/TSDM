@@ -391,10 +391,13 @@ public class NewDatabaseDialogTests
             .Where(combo => combo.Name == "Filegroup")
             .ToArray();
         Assert.False(filegroupCombos[0].IsEnabled);
-        Assert.Equal("PRIMARY", filegroupCombos[0].SelectedItem);
+        var primaryChoice = Assert.IsType<NewDatabaseGeneralPage.FilegroupDropdownItem>(filegroupCombos[0].SelectedItem);
+        Assert.Equal("PRIMARY", primaryChoice.FilegroupName);
         Assert.True(filegroupCombos[2].IsEnabled);
 
-        filegroupCombos[2].SelectedItem = "<new filegroup>";
+        var createChoice = Assert.IsAssignableFrom<IEnumerable<NewDatabaseGeneralPage.FilegroupDropdownItem>>(filegroupCombos[2].ItemsSource)
+            .Single(item => item.IsCreateAction);
+        filegroupCombos[2].SelectedItem = createChoice;
         await IdleAsync();
 
         var newFgDialog = Assert.IsType<NewFilegroupDialog>(Assert.Single(dialog.OwnedWindows));
@@ -637,6 +640,187 @@ public class NewDatabaseDialogTests
 
         Assert.DoesNotContain("ADD FILEGROUP [ARCHIVE]", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("ADD FILEGROUP [HISTORY]", sql, StringComparison.Ordinal);
+
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG005_FilegroupNamedSameAsNewFilegroupActionAssignsFileWithoutOpeningDialog()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+
+        // Create a real filegroup named "<new filegroup>" on the Filegroups page.
+        pageList.SelectedIndex = 2;
+        await IdleAsync();
+        var fgPage = Find<DatabasePropertiesFilegroupsPage>(dialog, "DatabasePropertiesFilegroupsPage");
+        Click(Find<Button>(dialog, "DatabasePropertiesAddFilegroup"));
+        await IdleAsync();
+        var literalRow = fgPage.Model.RowsFilegroups.Last();
+        literalRow.Name = "<new filegroup>";
+        await IdleAsync();
+
+        // Back on General: add a data file and select the real "<new filegroup>" item from the drop-down.
+        pageList.SelectedIndex = 0;
+        await IdleAsync();
+        Click(Find<Button>(dialog, "NewDatabaseAddFile"));
+        await IdleAsync();
+        var generalPage = Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage");
+        generalPage.Model.Files[2].LogicalName = "Sales_LiteralFg";
+        await IdleAsync();
+
+        var filegroupCombos = dialog.GetVisualDescendants()
+            .OfType<ComboBox>()
+            .Where(combo => combo.Name == "Filegroup")
+            .ToArray();
+        var items = Assert.IsAssignableFrom<IEnumerable<NewDatabaseGeneralPage.FilegroupDropdownItem>>(filegroupCombos[2].ItemsSource).ToList();
+
+        var realGroupItem = Assert.Single(items, item => !item.IsCreateAction && item.FilegroupName == "<new filegroup>");
+        var createActionItem = Assert.Single(items, item => item.IsCreateAction && item.DisplayText == "<new filegroup>");
+        Assert.NotEqual(realGroupItem, createActionItem);
+
+        filegroupCombos[2].SelectedItem = realGroupItem;
+        await IdleAsync();
+
+        // Selecting the real filegroup must NOT open NewFilegroupDialog and must assign the file to it.
+        Assert.Empty(dialog.OwnedWindows);
+        Assert.Equal("<new filegroup>", generalPage.Model.Files[2].Filegroup);
+        Assert.Equal(1, literalRow.FileCount);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        Assert.Contains(", FILEGROUP [<new filegroup>]", queryView.Editor.Text, StringComparison.Ordinal);
+        Assert.Contains("NAME = N'Sales_LiteralFg'", queryView.Editor.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("ADD FILEGROUP [<new filegroup>]", queryView.Editor.Text, StringComparison.Ordinal);
+
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG005_ChangeAutogrowthAndGeneralValidationRejectMaxSizeSmallerThanInitialSize()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        var generalPage = Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage");
+        Assert.Equal(16, generalPage.Model.Files[0].InitialSizeMb);
+
+        // Open Change Autogrowth on the 16 MB primary file and try Limited to 1 MB.
+        var browseButtons = dialog.GetVisualDescendants()
+            .OfType<Button>()
+            .Where(button => button.Name == "FileAutogrowthBrowse")
+            .ToArray();
+        Click(browseButtons[0]);
+        await IdleAsync();
+
+        var autogrowthDialog = Assert.IsType<ChangeAutogrowthDialog>(Assert.Single(dialog.OwnedWindows));
+        Find<RadioButton>(autogrowthDialog, "AutogrowthInPercent").IsChecked = true;
+        Find<NumericUpDown>(autogrowthDialog, "AutogrowthPercentValue").Value = 10;
+        Find<RadioButton>(autogrowthDialog, "AutogrowthLimited").IsChecked = true;
+        Find<NumericUpDown>(autogrowthDialog, "AutogrowthLimitedValue").Value = 1;
+        await IdleAsync();
+
+        // OK must reject Limited 1 MB < Initial 16 MB and keep Change Autogrowth open with validation text.
+        Click(Find<Button>(autogrowthDialog, "AutogrowthOk"));
+        await IdleAsync();
+        Assert.Single(dialog.OwnedWindows);
+        var validationText = Find<TextBlock>(autogrowthDialog, "AutogrowthValidation");
+        Assert.True(validationText.IsVisible);
+        Assert.Contains("16", validationText.Text, StringComparison.Ordinal);
+
+        // Raising Limited to 16 MB allows Change Autogrowth to accept.
+        Find<NumericUpDown>(autogrowthDialog, "AutogrowthLimitedValue").Value = 16;
+        await IdleAsync();
+        Click(Find<Button>(autogrowthDialog, "AutogrowthOk"));
+        await IdleAsync();
+        Assert.Empty(dialog.OwnedWindows);
+        Assert.Equal(16, generalPage.Model.Files[0].Autogrowth.MaxSizeMb);
+
+        // Increasing Initial Size to 32 MB after setting MaxSize = 16 MB must block both Script and OK.
+        generalPage.Model.Files[0].InitialSizeMb = 32;
+        await IdleAsync();
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Empty(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.False(string.IsNullOrWhiteSpace(Find<TextBlock>(dialog, "TaskValidation").Text));
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Empty(harness.Session.ExecutedBatches);
+        Assert.True(dialog.IsVisible);
+
+        // Lowering Initial Size back to 16 MB allows Script to succeed with valid SIZE <= MAXSIZE.
+        generalPage.Model.Files[0].InitialSizeMb = 16;
+        await IdleAsync();
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        Assert.Contains("SIZE = 16384KB , MAXSIZE = 16MB, FILEGROWTH = 10%", queryView.Editor.Text, StringComparison.Ordinal);
+
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG005_EmptyFilegroupPropertyChangesBlockedUntilFileAssigned()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+
+        // Add EMPTY_ARCHIVE on Filegroups with ordinary defaults -> Script succeeds.
+        pageList.SelectedIndex = 2;
+        await IdleAsync();
+        var fgPage = Find<DatabasePropertiesFilegroupsPage>(dialog, "DatabasePropertiesFilegroupsPage");
+        Click(Find<Button>(dialog, "DatabasePropertiesAddFilegroup"));
+        await IdleAsync();
+        var emptyArchive = fgPage.Model.RowsFilegroups.Last();
+        emptyArchive.Name = "EMPTY_ARCHIVE";
+        await IdleAsync();
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var initialQuery = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        Assert.Contains("ALTER DATABASE [Sales] ADD FILEGROUP [EMPTY_ARCHIVE];", initialQuery.Editor.Text, StringComparison.Ordinal);
+
+        // Mark EMPTY_ARCHIVE Read-Only with zero files -> both Script and OK are blocked by validation.
+        emptyArchive.IsReadOnly = true;
+        await IdleAsync();
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        Assert.Single(harness.Window.GetVisualDescendants().OfType<QueryDocumentView>());
+        Assert.False(string.IsNullOrWhiteSpace(Find<TextBlock>(dialog, "TaskValidation").Text));
+
+        Click(Find<Button>(dialog, "TaskOK"));
+        await IdleAsync();
+        Assert.Empty(harness.Session.ExecutedBatches);
+        Assert.True(dialog.IsVisible);
+
+        // Assign a data file to EMPTY_ARCHIVE -> Script succeeds and emits inline FILEGROUP + READ_ONLY.
+        pageList.SelectedIndex = 0;
+        await IdleAsync();
+        Click(Find<Button>(dialog, "NewDatabaseAddFile"));
+        await IdleAsync();
+        var generalPage = Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage");
+        generalPage.Model.Files[2].LogicalName = "Sales_Archive";
+        generalPage.Model.Files[2].Filegroup = "EMPTY_ARCHIVE";
+        await IdleAsync();
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+        var updatedSql = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single().Editor.Text;
+        Assert.Contains(", FILEGROUP [EMPTY_ARCHIVE]", updatedSql, StringComparison.Ordinal);
+        Assert.Contains("ALTER DATABASE [Sales] MODIFY FILEGROUP [EMPTY_ARCHIVE] READ_ONLY;", updatedSql, StringComparison.Ordinal);
 
         dialog.Close();
     }

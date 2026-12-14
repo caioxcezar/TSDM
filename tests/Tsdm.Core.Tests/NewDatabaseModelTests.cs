@@ -672,4 +672,90 @@ public class NewDatabaseModelTests
         Assert.Single(batches);
         Assert.StartsWith("CREATE DATABASE [ShopRestricted]", batches[0], StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void DLG005_ValidateRejectsFiniteMaxSizeSmallerThanInitialSize()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        var primaryRow = model.Files[0];
+        Assert.Equal(16, primaryRow.InitialSizeMb);
+
+        // 10% growth with Limited to 1 MB on a 16 MB file must fail validation.
+        primaryRow.Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: true, GrowthValue: 10, MaxSizeMb: 1);
+        var error = model.Validate();
+        Assert.NotNull(error);
+        Assert.Equal(NewDatabaseValidationErrorKind.MaxSizeLessThanInitialSize, error.Kind);
+        Assert.Equal(0, error.RowIndex);
+        Assert.Equal(16, error.MinSizeMb);
+
+        // Raising MaxSize to match or exceed InitialSize passes validation.
+        primaryRow.Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: true, GrowthValue: 10, MaxSizeMb: 16);
+        Assert.Null(model.Validate());
+
+        // Increasing InitialSize above the previously valid MaxSize fails validation again.
+        primaryRow.InitialSizeMb = 32;
+        var afterRaise = model.Validate();
+        Assert.NotNull(afterRaise);
+        Assert.Equal(NewDatabaseValidationErrorKind.MaxSizeLessThanInitialSize, afterRaise.Kind);
+        Assert.Equal(0, afterRaise.RowIndex);
+        Assert.Equal(32, afterRaise.MinSizeMb);
+
+        // Switching to Unlimited passes regardless of InitialSize.
+        primaryRow.Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: true, GrowthValue: 10, MaxSizeMb: null);
+        Assert.Null(model.Validate());
+    }
+
+    [Fact]
+    public void DLG005_ValidateRejectsEmptyFilegroupPropertyChangesUntilFileAssigned()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        var filegroups = new DatabasePropertiesFilegroupsModel();
+        filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+        model.BindFilegroups(filegroups);
+
+        // An empty filegroup with ordinary defaults is valid and scripts as ADD FILEGROUP.
+        var emptyArchive = filegroups.AddFilegroup("EMPTY_ARCHIVE");
+        Assert.Equal(0, emptyArchive.FileCount);
+        Assert.Null(filegroups.Validate());
+        Assert.Contains("ALTER DATABASE [Sales] ADD FILEGROUP [EMPTY_ARCHIVE];", model.BuildBatches(filegroups: filegroups));
+
+        // Setting Read-Only, Default, or AutogrowAllFiles on an empty filegroup must fail validation (SQL Server error 5050).
+        emptyArchive.IsReadOnly = true;
+        var readOnlyError = filegroups.Validate();
+        Assert.NotNull(readOnlyError);
+        Assert.Equal(DatabaseFilegroupsValidationErrorKind.EmptyFilegroupCannotChangeProperties, readOnlyError.Kind);
+        Assert.Equal("EMPTY_ARCHIVE", readOnlyError.Detail);
+
+        emptyArchive.IsReadOnly = false;
+        emptyArchive.IsDefault = true;
+        var defaultError = filegroups.Validate();
+        Assert.NotNull(defaultError);
+        Assert.Equal(DatabaseFilegroupsValidationErrorKind.EmptyFilegroupCannotChangeProperties, defaultError.Kind);
+
+        filegroups.RowsFilegroups[0].IsDefault = true;
+        emptyArchive.AutogrowAllFiles = true;
+        var autogrowError = filegroups.Validate();
+        Assert.NotNull(autogrowError);
+        Assert.Equal(DatabaseFilegroupsValidationErrorKind.EmptyFilegroupCannotChangeProperties, autogrowError.Kind);
+
+        // Once a data file is assigned to the filegroup, Read-Only + AutogrowAllFiles pass validation and script cleanly.
+        emptyArchive.IsReadOnly = true;
+        var archiveFile = model.AddFile();
+        archiveFile.LogicalName = "Sales_Archive";
+        archiveFile.Filegroup = "EMPTY_ARCHIVE";
+
+        Assert.Equal(1, emptyArchive.FileCount);
+        Assert.Null(filegroups.Validate());
+
+        var batches = model.BuildBatches(filegroups: filegroups);
+        Assert.Contains(", FILEGROUP [EMPTY_ARCHIVE]", batches[0], StringComparison.Ordinal);
+        Assert.Contains("ALTER DATABASE [Sales] MODIFY FILEGROUP [EMPTY_ARCHIVE] AUTOGROW_ALL_FILES;", batches);
+        Assert.Contains("ALTER DATABASE [Sales] MODIFY FILEGROUP [EMPTY_ARCHIVE] READ_ONLY;", batches);
+    }
 }

@@ -117,6 +117,7 @@ public enum NewDatabaseValidationErrorKind
     EmptyLogicalName,
     DuplicateLogicalName,
     InvalidInitialSize,
+    MaxSizeLessThanInitialSize,
     EmptyPath
 }
 
@@ -506,6 +507,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             _boundFilegroups.FilegroupNamesChanged -= OnBoundFilegroupsChanged;
 
         _boundFilegroups = filegroups;
+        _boundFilegroups.RequireFilesForPropertyChanges = true;
         _boundFilegroups.FilegroupNamesChanged += OnBoundFilegroupsChanged;
 
         foreach (var file in Files)
@@ -675,6 +677,17 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
 
             if (row.InitialSizeMb < row.MinInitialSizeMb)
                 return new NewDatabaseValidationError(NewDatabaseValidationErrorKind.InvalidInitialSize, RowIndex: i, MinSizeMb: row.MinInitialSizeMb);
+
+            if (row.FileType != DatabaseFileType.FilestreamData &&
+                row.Autogrowth.MaxSizeMb is { } maxSizeMb &&
+                maxSizeMb < row.InitialSizeMb)
+            {
+                return new NewDatabaseValidationError(
+                    NewDatabaseValidationErrorKind.MaxSizeLessThanInitialSize,
+                    RowIndex: i,
+                    Detail: logical,
+                    MinSizeMb: row.InitialSizeMb);
+            }
 
             if (string.IsNullOrWhiteSpace(row.Path))
                 return new NewDatabaseValidationError(NewDatabaseValidationErrorKind.EmptyPath, RowIndex: i);

@@ -6266,6 +6266,14 @@
     <value>Initial size must be at least {0} MB.</value>
     <comment>Validation message when a file row's initial size is below its minimum (DLG-005). {0} is the minimum size in MB.</comment>
   </data>
+  <data name="NewDatabaseValidationMaxSizeLessThanInitialSize" xml:space="preserve">
+    <value>Maximum file size for '{0}' must be at least its initial size ({1} MB).</value>
+    <comment>Validation message when a file row's finite maximum size is smaller than its initial size (DLG-005). {0} is the logical file name and {1} is the initial size in MB.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationMaxSize" xml:space="preserve">
+    <value>Maximum file size must be at least the initial file size ({0} MB).</value>
+    <comment>Validation message in Change Autogrowth when Limited to (MB) is smaller than the file's initial size (DLG-005). {0} is the initial size in MB.</comment>
+  </data>
   <data name="NewDatabaseValidationEmptyPath" xml:space="preserve">
     <value>Every database file must specify a server folder path.</value>
     <comment>Validation message when a file row has an empty server path (DLG-005).</comment>
@@ -7637,6 +7645,10 @@
   <data name="DatabasePropertiesValidationDuplicateFilegroupName" xml:space="preserve">
     <value>A filegroup named '{0}' already exists.</value>
     <comment>Validation message when two filegroups have the same name on the Database Properties Filegroups page (DLG-004 §4). {0} is the duplicate filegroup name.</comment>
+  </data>
+  <data name="DatabasePropertiesValidationEmptyFilegroupProperties" xml:space="preserve">
+    <value>Filegroup '{0}' must contain at least one file before setting Read-Only, Default, or Autogrow All Files.</value>
+    <comment>Validation message when a New Database filegroup has no assigned files and sets properties SQL Server rejects on empty filegroups (DLG-005). {0} is the filegroup name.</comment>
   </data>
   <data name="DatabasePropertiesChangeTrackingPlaceholder" xml:space="preserve">
     <value>Change tracking settings will be available in a future update.</value>

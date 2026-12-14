@@ -19,6 +19,8 @@ internal sealed class ChangeAutogrowthDialog : Window
     private const int MaxGrowthPercent = 1000;
     private const int MaxSizeMbLimit = 16_777_216;
 
+    private readonly Localizer _language;
+    private readonly int _minMaxSizeMb;
     private readonly CheckBox _enableCheck;
     private readonly RadioButton _percentRadio;
     private readonly NumericUpDown _percentValue;
@@ -27,11 +29,19 @@ internal sealed class ChangeAutogrowthDialog : Window
     private readonly RadioButton _limitedRadio;
     private readonly NumericUpDown _limitedValue;
     private readonly RadioButton _unlimitedRadio;
+    private readonly TextBlock _validationText;
 
-    public ChangeAutogrowthDialog(Localizer language, string logicalName, DatabaseFileAutogrowth initial)
+    public ChangeAutogrowthDialog(
+        Localizer language,
+        string logicalName,
+        DatabaseFileAutogrowth initial,
+        int initialSizeMb = 1)
     {
         ArgumentNullException.ThrowIfNull(language);
         ArgumentNullException.ThrowIfNull(initial);
+
+        _language = language;
+        _minMaxSizeMb = Math.Max(1, initialSizeMb);
 
         Name = "ChangeAutogrowthDialog";
         Title = string.IsNullOrWhiteSpace(logicalName)
@@ -97,7 +107,7 @@ internal sealed class ChangeAutogrowthDialog : Window
         // Maximum File Size section
         var maxHeader = MakeSectionHeader(language, "ChangeAutogrowthMaxFileSize");
         var isLimited = initial.MaxSizeMb is > 0;
-        var initialMaxMb = initial.MaxSizeMb is { } m and > 0 ? m : DefaultLimitedMaxMb;
+        var initialMaxMb = initial.MaxSizeMb is { } m and > 0 ? m : Math.Max(DefaultLimitedMaxMb, _minMaxSizeMb);
 
         _limitedRadio = new RadioButton
         {
@@ -135,6 +145,14 @@ internal sealed class ChangeAutogrowthDialog : Window
         Grid.SetColumnSpan(_unlimitedRadio, 2);
         maxGrid.Children.Add(_unlimitedRadio);
 
+        _validationText = new TextBlock
+        {
+            Name = "AutogrowthValidation",
+            TextWrapping = TextWrapping.Wrap,
+            IsVisible = false
+        };
+        _validationText.Bind(TextBlock.ForegroundProperty, new DynamicResourceExtension("ErrorForegroundBrush"));
+
         var okButton = new Button
         {
             Name = "AutogrowthOk",
@@ -144,7 +162,7 @@ internal sealed class ChangeAutogrowthDialog : Window
         };
         okButton.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "DialogOk"));
         okButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "DialogOk"));
-        okButton.Click += (_, _) => Close(BuildResult());
+        okButton.Click += (_, _) => Confirm();
 
         var cancelButton = new Button
         {
@@ -177,6 +195,7 @@ internal sealed class ChangeAutogrowthDialog : Window
                 growthGrid,
                 maxHeader,
                 maxGrid,
+                _validationText,
                 buttons
             }
         };
@@ -196,10 +215,28 @@ internal sealed class ChangeAutogrowthDialog : Window
         var growthValue = enabled
             ? Math.Max(1, (int)(isPercent ? (_percentValue.Value ?? DefaultPercentGrowth) : (_mbValue.Value ?? DefaultMbGrowth)))
             : 0;
-        int? maxSizeMb = _limitedRadio.IsChecked == true
-            ? Math.Max(1, (int)(_limitedValue.Value ?? DefaultLimitedMaxMb))
+        int? maxSizeMb = enabled && _limitedRadio.IsChecked == true
+            ? Math.Max(1, (int)(_limitedValue.Value ?? Math.Max(DefaultLimitedMaxMb, _minMaxSizeMb)))
             : null;
         return new DatabaseFileAutogrowth(enabled, isPercent, growthValue, maxSizeMb);
+    }
+
+    private void Confirm()
+    {
+        if (_enableCheck.IsChecked == true && _limitedRadio.IsChecked == true)
+        {
+            var maxSizeMb = (int)(_limitedValue.Value ?? Math.Max(DefaultLimitedMaxMb, _minMaxSizeMb));
+            if (maxSizeMb < _minMaxSizeMb)
+            {
+                _validationText.Text = _language.Format("ChangeAutogrowthValidationMaxSize", _minMaxSizeMb);
+                _validationText.IsVisible = true;
+                _limitedValue.Focus();
+                return;
+            }
+        }
+
+        _validationText.IsVisible = false;
+        Close(BuildResult());
     }
 
     private void UpdateEnabledState()

@@ -192,6 +192,8 @@ internal sealed class DatabasePropertiesFilegroupsPage : Grid
             DatabaseFilegroupsValidationErrorKind.EmptyName => _language["DatabasePropertiesValidationEmptyFilegroupName"],
             DatabaseFilegroupsValidationErrorKind.DuplicateName => _language.Format(
                 "DatabasePropertiesValidationDuplicateFilegroupName", _lastValidationError.Detail ?? string.Empty),
+            DatabaseFilegroupsValidationErrorKind.EmptyFilegroupCannotChangeProperties => _language.Format(
+                "DatabasePropertiesValidationEmptyFilegroupProperties", _lastValidationError.Detail ?? string.Empty),
             _ => _language["DatabasePropertiesValidationEmptyFilegroupName"]
         };
     }

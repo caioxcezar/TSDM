@@ -32,7 +32,8 @@ public sealed record DatabaseFilegroupsSnapshot(
 public enum DatabaseFilegroupsValidationErrorKind
 {
     EmptyName,
-    DuplicateName
+    DuplicateName,
+    EmptyFilegroupCannotChangeProperties
 }
 
 /// <summary>Structured validation error returned by <see cref="DatabasePropertiesFilegroupsModel.Validate"/>.</summary>
@@ -399,6 +400,9 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
         return names.Count > 0 ? names : ["PRIMARY"];
     }
 
+    /// <summary>When true (New Database), rejects changing properties that SQL Server forbids on empty filegroups (error 5050).</summary>
+    public bool RequireFilesForPropertyChanges { get; set; }
+
     /// <summary>Validates all Rows filegroup names (DLG-004 §4, §7).</summary>
     public DatabaseFilegroupsValidationError? Validate()
     {
@@ -415,12 +419,24 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
 
         for (var i = 0; i < RowsFilegroups.Count; i++)
         {
-            var name = RowsFilegroups[i].Name.Trim();
+            var row = RowsFilegroups[i];
+            var name = row.Name.Trim();
             if (name.Length == 0)
                 return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.EmptyName, RowIndex: i);
 
             if (!seen.Add(name))
                 return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.DuplicateName, RowIndex: i, Detail: name);
+
+            if (RequireFilesForPropertyChanges &&
+                !row.IsPrimary &&
+                row.FileCount <= 0 &&
+                (row.IsReadOnly || row.IsDefault || row.AutogrowAllFiles))
+            {
+                return new DatabaseFilegroupsValidationError(
+                    DatabaseFilegroupsValidationErrorKind.EmptyFilegroupCannotChangeProperties,
+                    RowIndex: i,
+                    Detail: name);
+            }
         }
 
         return null;

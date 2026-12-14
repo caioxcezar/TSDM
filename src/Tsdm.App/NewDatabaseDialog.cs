@@ -108,11 +108,7 @@ internal static class NewDatabaseDialog
             new(
                 Title: language["NewDatabasePageFilegroups"],
                 Content: filegroupsPage,
-                Load: (_, _) =>
-                {
-                    filegroupsModel.UpdateFileCounts(model.CountFilesInFilegroup);
-                    return Task.CompletedTask;
-                },
+                Load: null,
                 Validate: () => filegroupsPage.Validate(),
                 FocusInvalid: () => filegroupsPage.FocusInvalidControl(),
                 HelpUri: FilegroupsHelpUri),
@@ -389,6 +385,10 @@ internal sealed class NewDatabaseGeneralPage : Grid
                 "NewDatabaseValidationDuplicateLogicalName", _lastValidationError.Detail ?? string.Empty),
             NewDatabaseValidationErrorKind.InvalidInitialSize => _language.Format(
                 "NewDatabaseValidationInitialSize", _lastValidationError.MinSizeMb ?? 1),
+            NewDatabaseValidationErrorKind.MaxSizeLessThanInitialSize => _language.Format(
+                "NewDatabaseValidationMaxSizeLessThanInitialSize",
+                _lastValidationError.Detail ?? string.Empty,
+                _lastValidationError.MinSizeMb ?? 1),
             NewDatabaseValidationErrorKind.EmptyPath => _language["NewDatabaseValidationEmptyPath"],
             _ => _language["NewDatabaseValidationEmptyName"]
         };
@@ -488,7 +488,9 @@ internal sealed class NewDatabaseGeneralPage : Grid
         {
             Name = "Filegroup",
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            IsEnabled = row.CanEditFilegroup
+            IsEnabled = row.CanEditFilegroup,
+            ItemTemplate = new FuncDataTemplate<FilegroupDropdownItem>((item, _) =>
+                new TextBlock { Text = item?.DisplayText ?? string.Empty })
         };
         filegroupCombo.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "NewDatabaseColFilegroup"));
         var syncingFilegroup = false;
@@ -500,27 +502,42 @@ internal sealed class NewDatabaseGeneralPage : Grid
                 filegroupCombo.IsEnabled = row.CanEditFilegroup;
                 if (!row.HasFilegroup)
                 {
-                    var notApplicable = _language["NewDatabaseFilegroupNotApplicable"];
+                    var notApplicable = new FilegroupDropdownItem(
+                        _language["NewDatabaseFilegroupNotApplicable"],
+                        FilegroupName: null,
+                        IsCreateAction: false);
                     filegroupCombo.ItemsSource = new[] { notApplicable };
                     filegroupCombo.SelectedItem = notApplicable;
                 }
                 else if (!row.CanEditFilegroup)
                 {
-                    var primary = row.Filegroup ?? "PRIMARY";
+                    var primaryName = row.Filegroup ?? "PRIMARY";
+                    var primary = new FilegroupDropdownItem(primaryName, FilegroupName: primaryName, IsCreateAction: false);
                     filegroupCombo.ItemsSource = new[] { primary };
                     filegroupCombo.SelectedItem = primary;
                 }
                 else
                 {
-                    var choices = new List<string>(_model.Filegroups.Count + 2);
-                    choices.AddRange(_model.Filegroups);
+                    var choices = new List<FilegroupDropdownItem>(_model.Filegroups.Count + 2);
+                    foreach (var name in _model.Filegroups)
+                        choices.Add(new FilegroupDropdownItem(name, FilegroupName: name, IsCreateAction: false));
+
                     var current = row.Filegroup ?? "PRIMARY";
-                    if (!choices.Contains(current, StringComparer.OrdinalIgnoreCase))
-                        choices.Add(current);
-                    var newFgItem = _language["NewDatabaseNewFilegroupItem"];
-                    choices.Add(newFgItem);
+                    var selectedChoice = choices.FirstOrDefault(item =>
+                        !item.IsCreateAction &&
+                        string.Equals(item.FilegroupName, current, StringComparison.OrdinalIgnoreCase));
+                    if (selectedChoice is null)
+                    {
+                        selectedChoice = new FilegroupDropdownItem(current, FilegroupName: current, IsCreateAction: false);
+                        choices.Add(selectedChoice);
+                    }
+
+                    choices.Add(new FilegroupDropdownItem(
+                        _language["NewDatabaseNewFilegroupItem"],
+                        FilegroupName: null,
+                        IsCreateAction: true));
                     filegroupCombo.ItemsSource = choices;
-                    filegroupCombo.SelectedItem = current;
+                    filegroupCombo.SelectedItem = selectedChoice;
                 }
             }
             finally
@@ -531,18 +548,18 @@ internal sealed class NewDatabaseGeneralPage : Grid
         UpdateFilegroupControl();
         filegroupCombo.SelectionChanged += async (_, _) =>
         {
-            if (syncingFilegroup || !row.CanEditFilegroup || filegroupCombo.SelectedItem is not string fg)
+            if (syncingFilegroup || !row.CanEditFilegroup || filegroupCombo.SelectedItem is not FilegroupDropdownItem selected)
                 return;
 
-            var newFgItem = _language["NewDatabaseNewFilegroupItem"];
-            if (string.Equals(fg, newFgItem, StringComparison.Ordinal))
+            if (selected.IsCreateAction)
             {
                 UpdateFilegroupControl();
                 await CreateNewFilegroupAsync(row);
                 return;
             }
 
-            row.Filegroup = fg;
+            if (selected.FilegroupName is not null)
+                row.Filegroup = selected.FilegroupName;
         };
         filegroupCombo.GotFocus += (_, _) => _model.SelectedFile = row;
         _model.PropertyChanged += (_, args) =>
@@ -690,7 +707,7 @@ internal sealed class NewDatabaseGeneralPage : Grid
         if (TopLevel.GetTopLevel(this) is not Window owner)
             return;
 
-        var dialog = new ChangeAutogrowthDialog(_language, row.LogicalName, row.Autogrowth);
+        var dialog = new ChangeAutogrowthDialog(_language, row.LogicalName, row.Autogrowth, row.InitialSizeMb);
         if (await dialog.ShowDialog<DatabaseFileAutogrowth?>(owner) is { } updated)
             row.Autogrowth = updated;
     }
@@ -765,5 +782,11 @@ internal sealed class NewDatabaseGeneralPage : Grid
         Grid.SetRow(control, row);
         Grid.SetColumn(control, column);
         grid.Children.Add(control);
+    }
+
+    /// <summary>Distinguishes a real filegroup entry from the <c>&lt;new filegroup&gt;</c> creation action (DLG-005 §5).</summary>
+    internal sealed record FilegroupDropdownItem(string DisplayText, string? FilegroupName, bool IsCreateAction)
+    {
+        public override string ToString() => DisplayText;
     }
 }
