@@ -119,7 +119,8 @@ public enum NewDatabaseValidationErrorKind
     InvalidInitialSize,
     MaxSizeLessThanInitialSize,
     GrowthExceedsMaxSize,
-    EmptyPath
+    EmptyPath,
+    UnsupportedFileType
 }
 
 /// <summary>Structured validation error returned by <see cref="NewDatabaseModel.Validate"/>.</summary>
@@ -163,7 +164,7 @@ public sealed class DatabaseFileRow : INotifyPropertyChanged
         IsInitialLogRow = isInitialLogRow;
         _logicalName = logicalName;
         _fileType = fileType;
-        _filegroup = fileType == DatabaseFileType.Log ? null : (filegroup ?? "PRIMARY");
+        _filegroup = fileType == DatabaseFileType.Data ? (filegroup ?? "PRIMARY") : null;
         _initialSizeMb = initialSizeMb;
         MinInitialSizeMb = Math.Max(1, minInitialSizeMb);
         _autogrowth = autogrowth;
@@ -183,9 +184,13 @@ public sealed class DatabaseFileRow : INotifyPropertyChanged
 
     public bool CanEditFileType => !IsInitialRow;
 
-    public bool HasFilegroup => _fileType != DatabaseFileType.Log;
+    public bool HasFilegroup => _fileType == DatabaseFileType.Data;
 
-    public bool CanEditFilegroup => _fileType != DatabaseFileType.Log && !IsPrimaryDataRow;
+    public bool CanEditFilegroup => _fileType == DatabaseFileType.Data && !IsPrimaryDataRow;
+
+    public bool CanEditInitialSize => _fileType != DatabaseFileType.FilestreamData;
+
+    public bool CanEditAutogrowth => _fileType != DatabaseFileType.FilestreamData;
 
     internal Guid? FilegroupId { get; set; }
 
@@ -217,25 +222,36 @@ public sealed class DatabaseFileRow : INotifyPropertyChanged
             if (IsInitialRow || _fileType == value)
                 return;
 
+            var hadFilegroup = _fileType == DatabaseFileType.Data;
+            var hasFilegroup = value == DatabaseFileType.Data;
             var wasLog = _fileType == DatabaseFileType.Log;
             var isLog = value == DatabaseFileType.Log;
             _fileType = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasFilegroup));
             OnPropertyChanged(nameof(CanEditFilegroup));
+            OnPropertyChanged(nameof(CanEditInitialSize));
+            OnPropertyChanged(nameof(CanEditAutogrowth));
             OnPropertyChanged(nameof(DefaultExtension));
             OnPropertyChanged(nameof(EffectiveFileName));
             OnPropertyChanged(nameof(PlaceholderFileName));
 
-            if (isLog)
+            if (!hasFilegroup)
             {
                 Filegroup = null;
+            }
+            else if (!hadFilegroup)
+            {
+                Filegroup = "PRIMARY";
+            }
+
+            if (isLog)
+            {
                 if (string.Equals(_path, _defaultDataPath, StringComparison.Ordinal))
                     Path = _defaultLogPath;
             }
             else if (wasLog)
             {
-                Filegroup = "PRIMARY";
                 if (string.Equals(_path, _defaultLogPath, StringComparison.Ordinal))
                     Path = _defaultDataPath;
             }
@@ -247,7 +263,7 @@ public sealed class DatabaseFileRow : INotifyPropertyChanged
         get => _filegroup;
         set
         {
-            var next = _fileType == DatabaseFileType.Log
+            var next = _fileType != DatabaseFileType.Data
                 ? null
                 : IsPrimaryDataRow
                     ? "PRIMARY"
@@ -671,6 +687,14 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         {
             var row = Files[i];
             var logical = row.LogicalName.Trim();
+            if (row.FileType == DatabaseFileType.FilestreamData)
+            {
+                return new NewDatabaseValidationError(
+                    NewDatabaseValidationErrorKind.UnsupportedFileType,
+                    RowIndex: i,
+                    Detail: logical.Length > 0 ? logical : null);
+            }
+
             if (logical.Length == 0)
                 return new NewDatabaseValidationError(NewDatabaseValidationErrorKind.EmptyLogicalName, RowIndex: i);
 
@@ -680,8 +704,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             if (row.InitialSizeMb < row.MinInitialSizeMb)
                 return new NewDatabaseValidationError(NewDatabaseValidationErrorKind.InvalidInitialSize, RowIndex: i, MinSizeMb: row.MinInitialSizeMb);
 
-            if (row.FileType != DatabaseFileType.FilestreamData &&
-                row.Autogrowth.MaxSizeMb is { } maxSizeMb)
+            if (row.Autogrowth.MaxSizeMb is { } maxSizeMb)
             {
                 if (maxSizeMb < row.InitialSizeMb)
                 {
@@ -779,6 +802,9 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         string dbName,
         DatabasePropertiesOptionsModel? options)
     {
+        if (Files.Any(row => row.FileType == DatabaseFileType.FilestreamData))
+            throw new NotSupportedException("Creating FILESTREAM files is not supported in New Database.");
+
         var containment = options is { IsLoaded: true } && !string.IsNullOrWhiteSpace(options.ContainmentType)
             ? options.ContainmentType
             : DatabasePropertiesOptionsModel.ContainmentNone;
@@ -789,7 +815,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         sb.Append(" CONTAINMENT = ");
         sb.AppendLine(containment);
 
-        var dataRows = Files.Where(row => row.FileType != DatabaseFileType.Log).ToList();
+        var dataRows = Files.Where(row => row.FileType == DatabaseFileType.Data).ToList();
         var logRows = Files.Where(row => row.FileType == DatabaseFileType.Log).ToList();
         var inlineFilegroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -847,16 +873,13 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             sb.Append(", FILENAME = N");
             sb.Append(QuoteString(fullPath));
 
-            if (row.FileType != DatabaseFileType.FilestreamData)
-            {
-                var sizeKb = (long)row.InitialSizeMb * 1024L;
-                sb.Append(" , SIZE = ");
-                sb.Append(sizeKb.ToString(CultureInfo.InvariantCulture));
-                sb.Append("KB , MAXSIZE = ");
-                sb.Append(FormatMaxSize(row.Autogrowth.MaxSizeMb));
-                sb.Append(", FILEGROWTH = ");
-                sb.Append(FormatFileGrowth(row.Autogrowth));
-            }
+            var sizeKb = (long)row.InitialSizeMb * 1024L;
+            sb.Append(" , SIZE = ");
+            sb.Append(sizeKb.ToString(CultureInfo.InvariantCulture));
+            sb.Append("KB , MAXSIZE = ");
+            sb.Append(FormatMaxSize(row.Autogrowth.MaxSizeMb));
+            sb.Append(", FILEGROWTH = ");
+            sb.Append(FormatFileGrowth(row.Autogrowth));
 
             sb.Append(" )");
             if (i < rows.Count - 1)

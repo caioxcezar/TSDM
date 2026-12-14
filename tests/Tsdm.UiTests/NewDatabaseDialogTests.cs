@@ -1222,6 +1222,72 @@ public class NewDatabaseDialogTests
         owner.Close();
     }
 
+    [AvaloniaFact]
+    public async Task DLG005_FileTypeChoicesOmitDeferredFilestreamAndAcceptedSettingsMatchScript()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "Sales";
+        await IdleAsync();
+
+        var generalPage = Find<NewDatabaseGeneralPage>(dialog, "NewDatabaseGeneralPage");
+        Click(Find<Button>(dialog, "NewDatabaseAddFile"));
+        await IdleAsync();
+
+        var addedRow = generalPage.Model.Files[2];
+        addedRow.LogicalName = "Sales_Extra";
+        await IdleAsync();
+
+        var addedRowControl = RowControl(dialog, 2);
+        var fileTypeCombo = Find<ComboBox>(addedRowControl, "FileType");
+        var availableTypes = fileTypeCombo.ItemsSource!.Cast<DatabaseFileType>().ToArray();
+        Assert.Equal([DatabaseFileType.Data, DatabaseFileType.Log], availableTypes);
+        Assert.DoesNotContain(DatabaseFileType.FilestreamData, availableTypes);
+
+        // Switching to Log disables Filegroup (Not Applicable) while preserving Autogrowth editing and scripting MAXSIZE + FILEGROWTH.
+        fileTypeCombo.SelectedItem = DatabaseFileType.Log;
+        await IdleAsync();
+        var filegroupCombo = Find<ComboBox>(addedRowControl, "Filegroup");
+        Assert.False(filegroupCombo.IsEnabled);
+        var autogrowthBrowse = Find<Button>(addedRowControl, "FileAutogrowthBrowse");
+        Assert.True(autogrowthBrowse.IsEnabled);
+
+        Click(autogrowthBrowse);
+        await IdleAsync();
+        var autogrowthDialog = Assert.IsType<ChangeAutogrowthDialog>(Assert.Single(dialog.OwnedWindows));
+        Find<RadioButton>(autogrowthDialog, "AutogrowthInPercent").IsChecked = true;
+        Find<NumericUpDown>(autogrowthDialog, "AutogrowthPercentValue").Value = 15;
+        Find<RadioButton>(autogrowthDialog, "AutogrowthLimited").IsChecked = true;
+        Find<NumericUpDown>(autogrowthDialog, "AutogrowthLimitedValue").Value = 256;
+        await IdleAsync();
+        Click(Find<Button>(autogrowthDialog, "AutogrowthOk"));
+        await IdleAsync();
+
+        Assert.Equal("By 15 percent, Limited to 256 MB", Find<TextBlock>(addedRowControl, "FileAutogrowth").Text);
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        var sql = queryView.Editor.Text;
+        Assert.Contains("LOG ON", sql, StringComparison.Ordinal);
+        Assert.Contains(
+            "NAME = N'Sales_Extra', FILENAME = N'/var/opt/mssql/log/Sales_Extra.ldf' , SIZE = 16384KB , MAXSIZE = 256MB, FILEGROWTH = 15%",
+            sql,
+            StringComparison.Ordinal);
+
+        // Even if FilestreamData is forced on the model directly, row editors disable and validation blocks Script/OK.
+        addedRow.FileType = DatabaseFileType.FilestreamData;
+        await IdleAsync();
+        Assert.False(filegroupCombo.IsEnabled);
+        Assert.False(Find<NumericUpDown>(addedRowControl, "FileInitialSize").IsEnabled);
+        Assert.False(autogrowthBrowse.IsEnabled);
+        Assert.Contains("FILESTREAM", generalPage.Validate() ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+        dialog.Close();
+    }
+
     private static async Task<ServerPathPicker> OpenPickerAsync(Window dialog, int rowIndex)
     {
         Click(Find<Button>(RowControl(dialog, rowIndex), "FilePathBrowse"));

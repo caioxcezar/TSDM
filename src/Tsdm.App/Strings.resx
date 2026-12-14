@@ -6286,6 +6286,10 @@
     <value>Every database file must specify a server folder path.</value>
     <comment>Validation message when a file row has an empty server path (DLG-005).</comment>
   </data>
+  <data name="NewDatabaseValidationUnsupportedFileType" xml:space="preserve">
+    <value>Creating FILESTREAM files is not supported in New Database.</value>
+    <comment>Validation message when a file row uses the deferred Filestream Data file type in New Database (DLG-005).</comment>
+  </data>
   <data name="NewDatabaseOptionsPlaceholder" xml:space="preserve">
     <value>Database options inherit defaults from the model database. Configuring collation, recovery model, compatibility level, and database options will be added in a follow-up update.</value>
     <comment>Placeholder text on the New Database Options page prior to D-13 (DLG-005).</comment>

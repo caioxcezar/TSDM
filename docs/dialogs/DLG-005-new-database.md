@@ -79,7 +79,7 @@ and the Path cell stays editable whether or not the picker was used.
 | Database name | text | `Database name:` | empty | always | Required; max 128 chars. Typing updates Logical Name of the first data file (`<name>`) and log file (`<name>_log`) until the user edits those cells manually. |
 | Owner | text + `[...]` | `Owner:` | `<default>` (= current login) | always | Browse → Select Login. |
 | Logical Name | grid text | | from name | always | Must be unique in the database. |
-| File Type | grid drop-down | | `Data` / `Log` / `Filestream Data` (documented values) | new rows only | First two rows fixed. |
+| File Type | grid drop-down | | `Data` / `Log` (`Filestream Data` deferred — FILESTREAM filegroup creation is not supported in New Database) | new rows only | First two rows fixed. |
 | Filegroup | grid drop-down | | `PRIMARY` | data rows | Lists filegroups from the Filegroups page + `<new filegroup>`, which opens the New Filegroup dialog (documented): Name, Read-only, Default. |
 | Initial Size (MB) | grid spin | | model's size | always | Min = model size for the primary file. |
 | Autogrowth / Maxsize | read-only + `[...]` | | model's | always | Opens Change Autogrowth. Display format: `By 64 MB, Unlimited`, `By 10 percent, Limited to 2048 MB`, `None`. |

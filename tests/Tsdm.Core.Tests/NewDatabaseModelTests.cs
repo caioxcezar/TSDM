@@ -801,4 +801,51 @@ public class NewDatabaseModelTests
         Assert.Contains("ALTER DATABASE [Sales] MODIFY FILEGROUP [EMPTY_ARCHIVE] AUTOGROW_ALL_FILES;", batches);
         Assert.Contains("ALTER DATABASE [Sales] MODIFY FILEGROUP [EMPTY_ARCHIVE] READ_ONLY;", batches);
     }
+
+    [Fact]
+    public void DLG005_FilestreamFileTypeIsRejectedAndCannotEmitUnsupportedSql()
+    {
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        var filegroups = new DatabasePropertiesFilegroupsModel();
+        filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+        model.BindFilegroups(filegroups);
+
+        var added = model.AddFile();
+        added.LogicalName = "Sales_Fs";
+        added.FileType = DatabaseFileType.FilestreamData;
+
+        // Deferred FILESTREAM creation disables filegroup, size, and autogrowth editing and keeps PRIMARY file count accurate.
+        Assert.False(added.HasFilegroup);
+        Assert.False(added.CanEditFilegroup);
+        Assert.False(added.CanEditInitialSize);
+        Assert.False(added.CanEditAutogrowth);
+        Assert.Null(added.Filegroup);
+        Assert.Equal(1, filegroups.RowsFilegroups[0].FileCount);
+
+        var error = model.Validate();
+        Assert.NotNull(error);
+        Assert.Equal(NewDatabaseValidationErrorKind.UnsupportedFileType, error.Kind);
+        Assert.Equal(2, error.RowIndex);
+        Assert.Equal("Sales_Fs", error.Detail);
+
+        Assert.Throws<NotSupportedException>(() => model.BuildBatches(filegroups: filegroups));
+        Assert.Throws<NotSupportedException>(() => model.BuildScript(filegroups: filegroups));
+
+        // Switching back to Data restores editing capabilities and carries finite MAXSIZE/FILEGROWTH into the script.
+        added.FileType = DatabaseFileType.Data;
+        added.Autogrowth = new DatabaseFileAutogrowth(Enabled: true, IsPercent: true, GrowthValue: 10, MaxSizeMb: 512);
+        Assert.True(added.HasFilegroup);
+        Assert.True(added.CanEditFilegroup);
+        Assert.True(added.CanEditInitialSize);
+        Assert.True(added.CanEditAutogrowth);
+        Assert.Equal("PRIMARY", added.Filegroup);
+        Assert.Equal(2, filegroups.RowsFilegroups[0].FileCount);
+        Assert.Null(model.Validate());
+
+        var script = model.BuildScript(filegroups: filegroups);
+        Assert.Contains("NAME = N'Sales_Fs', FILENAME = N'/var/opt/mssql/data/Sales_Fs.ndf' , SIZE = 16384KB , MAXSIZE = 512MB, FILEGROWTH = 10%", script, StringComparison.Ordinal);
+    }
 }

@@ -184,8 +184,7 @@ internal sealed class NewDatabaseGeneralPage : Grid
     private static readonly DatabaseFileType[] FileTypeChoices =
     [
         DatabaseFileType.Data,
-        DatabaseFileType.Log,
-        DatabaseFileType.FilestreamData
+        DatabaseFileType.Log
     ];
 
     private readonly Localizer _language;
@@ -394,6 +393,7 @@ internal sealed class NewDatabaseGeneralPage : Grid
                 _lastValidationError.Detail ?? string.Empty,
                 _lastValidationError.MaxSizeMb ?? 1),
             NewDatabaseValidationErrorKind.EmptyPath => _language["NewDatabaseValidationEmptyPath"],
+            NewDatabaseValidationErrorKind.UnsupportedFileType => _language["NewDatabaseValidationUnsupportedFileType"],
             _ => _language["NewDatabaseValidationEmptyName"]
         };
     }
@@ -582,6 +582,7 @@ internal sealed class NewDatabaseGeneralPage : Grid
             FormatString = "0",
             ParsingNumberStyle = NumberStyles.Integer,
             Value = row.InitialSizeMb,
+            IsEnabled = row.CanEditInitialSize,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
         sizeBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "NewDatabaseColInitialSize"));
@@ -604,6 +605,7 @@ internal sealed class NewDatabaseGeneralPage : Grid
         {
             Name = "FileAutogrowthBrowse",
             Padding = new Thickness(6, 0),
+            IsEnabled = row.CanEditAutogrowth,
             VerticalAlignment = VerticalAlignment.Stretch
         };
         browseAutogrowth.Bind(ContentControl.ContentProperty, LocExtension.Bind(_language, "NewDatabaseBrowsePath"));
@@ -675,9 +677,16 @@ internal sealed class NewDatabaseGeneralPage : Grid
                 case nameof(DatabaseFileRow.PlaceholderFileName):
                     fileNameBox.PlaceholderText = row.PlaceholderFileName;
                     break;
+                case nameof(DatabaseFileRow.HasFilegroup):
                 case nameof(DatabaseFileRow.CanEditFilegroup):
                 case nameof(DatabaseFileRow.Filegroup):
                     UpdateFilegroupControl();
+                    break;
+                case nameof(DatabaseFileRow.CanEditInitialSize):
+                    sizeBox.IsEnabled = row.CanEditInitialSize;
+                    break;
+                case nameof(DatabaseFileRow.CanEditAutogrowth):
+                    browseAutogrowth.IsEnabled = row.CanEditAutogrowth;
                     break;
                 case nameof(DatabaseFileRow.Path):
                     if (!string.Equals(pathBox.Text, row.Path, StringComparison.Ordinal))
@@ -708,7 +717,7 @@ internal sealed class NewDatabaseGeneralPage : Grid
     /// <summary>Opens Change Autogrowth (DLG-005 §4, §5) and writes a confirmed configuration back to the row.</summary>
     private async Task EditAutogrowthAsync(DatabaseFileRow row)
     {
-        if (TopLevel.GetTopLevel(this) is not Window owner)
+        if (!row.CanEditAutogrowth || TopLevel.GetTopLevel(this) is not Window owner)
             return;
 
         var dialog = new ChangeAutogrowthDialog(_language, row.LogicalName, row.Autogrowth, row.InitialSizeMb);
