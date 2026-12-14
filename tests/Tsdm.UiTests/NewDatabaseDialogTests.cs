@@ -1703,6 +1703,39 @@ public class NewDatabaseDialogTests
         dialog.Close();
     }
 
+    [AvaloniaFact]
+    public async Task DLG005_9_OptionsBrokerEnabledDefaultsTrueAndDisableBrokerScriptsWhenFalse()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "SalesNoBroker";
+        await IdleAsync();
+
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+        pageList.SelectedIndex = 1;
+        await IdleAsync();
+
+        var optionsPage = Find<DatabasePropertiesOptionsPage>(dialog, "DatabasePropertiesOptionsPage");
+        Assert.Equal("True", optionsPage.Model.Value(DatabaseOptionIds.BrokerEnabled));
+        var brokerEntry = optionsPage.Model.Entries.Single(entry => entry.Id == DatabaseOptionIds.BrokerEnabled);
+        Assert.Equal("True", brokerEntry.Value);
+
+        brokerEntry.Value = "False";
+        await IdleAsync();
+        Assert.Equal("False", optionsPage.Model.Value(DatabaseOptionIds.BrokerEnabled));
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        var sql = queryView.Editor.Text;
+        Assert.Contains("CREATE DATABASE [SalesNoBroker]", sql, StringComparison.Ordinal);
+        Assert.Contains("ALTER DATABASE [SalesNoBroker] SET DISABLE_BROKER WITH NO_WAIT;", sql, StringComparison.Ordinal);
+
+        dialog.Close();
+    }
+
     private static async Task<ServerPathPicker> OpenPickerAsync(Window dialog, int rowIndex)
     {
         Click(Find<Button>(RowControl(dialog, rowIndex), "FilePathBrowse"));
@@ -1929,6 +1962,7 @@ public class NewDatabaseDialogTests
                     [DatabaseOptionIds.AutoUpdateStatistics] = "True",
                     [DatabaseOptionIds.MaxDop] = "0",
                     [DatabaseOptionIds.PageVerify] = "CHECKSUM",
+                    [DatabaseOptionIds.BrokerEnabled] = "False",
                     [DatabaseOptionIds.DatabaseReadOnly] = "False",
                     [DatabaseOptionIds.RestrictAccess] = "MULTI_USER"
                 },

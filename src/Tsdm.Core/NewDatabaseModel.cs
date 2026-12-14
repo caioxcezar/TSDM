@@ -661,7 +661,9 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
     }
 
     /// <summary>Normalizes a <c>model</c> options snapshot to New Database defaults (DLG-005 §4):
-    /// Collation = <c>&lt;default&gt;</c>, Recovery model = model's, Compatibility level = server's highest, Containment = <c>NONE</c>.</summary>
+    /// Collation = <c>&lt;default&gt;</c>, Recovery model = model's, Compatibility level = server's highest,
+    /// Containment = <c>NONE</c>, and Broker Enabled = <c>True</c> (SQL Server enables Service Broker on new
+    /// user databases even though <c>model</c> has <c>is_broker_enabled = 0</c>).</summary>
     public static DatabaseOptionsSnapshot CreateInitialOptionsSnapshot(DatabaseOptionsSnapshot modelSnapshot)
     {
         ArgumentNullException.ThrowIfNull(modelSnapshot);
@@ -682,12 +684,18 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         var inheritedCompatibility = modelSnapshot.InheritedCompatibilityLevel
             ?? (modelSnapshot.CompatibilityLevel > 0 ? modelSnapshot.CompatibilityLevel : highestCompatibility);
 
+        var options = new Dictionary<string, string>(modelSnapshot.Options, StringComparer.Ordinal)
+        {
+            [DatabaseOptionIds.BrokerEnabled] = "True"
+        };
+
         return modelSnapshot with
         {
             Collation = DefaultCollationToken,
             Collations = collations,
             CompatibilityLevel = highestCompatibility,
             ContainmentType = DatabasePropertiesOptionsModel.ContainmentNone,
+            Options = options,
             InheritedCompatibilityLevel = inheritedCompatibility
         };
     }

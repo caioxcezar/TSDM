@@ -1036,4 +1036,54 @@ public class NewDatabaseModelTests
         primaryRow.Autogrowth = new DatabaseFileAutogrowth(Enabled: false, IsPercent: true, GrowthValue: 0, MaxSizeMb: null);
         Assert.Null(model.Validate());
     }
+
+    [Fact]
+    public void DLG005_9_ServiceBrokerDefaultsToTrueAndEmitsDisableBrokerWhenSetFalse()
+    {
+        var modelOptions = new DatabaseOptionsSnapshot(
+            DatabaseName: "model",
+            Collation: "SQL_Latin1_General_CP1_CI_AS",
+            RecoveryModel: DatabasePropertiesOptionsModel.RecoveryFull,
+            CompatibilityLevel: 160,
+            ContainmentType: DatabasePropertiesOptionsModel.ContainmentNone,
+            Collations: ["SQL_Latin1_General_CP1_CI_AS"],
+            CompatibilityLevels: [140, 150, 160],
+            ContainmentSupported: false,
+            Options: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DatabaseOptionIds.BrokerEnabled] = "False",
+                [DatabaseOptionIds.PageVerify] = "CHECKSUM"
+            },
+            Languages: [new PropertyChoice("0", "us_english")],
+            FilestreamEnabled: false);
+
+        var initial = NewDatabaseModel.CreateInitialOptionsSnapshot(modelOptions);
+        Assert.Equal("True", initial.Options[DatabaseOptionIds.BrokerEnabled]);
+
+        // Re-normalizing remains idempotent and does not mutate the input model dictionary.
+        Assert.Equal("False", modelOptions.Options[DatabaseOptionIds.BrokerEnabled]);
+        var renormalized = NewDatabaseModel.CreateInitialOptionsSnapshot(initial);
+        Assert.Equal("True", renormalized.Options[DatabaseOptionIds.BrokerEnabled]);
+
+        var options = new DatabasePropertiesOptionsModel(key => key);
+        options.Load(renormalized);
+        Assert.Equal("True", options.Value(DatabaseOptionIds.BrokerEnabled));
+        Assert.False(options.HasChanges);
+
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+
+        // Leaving Broker Enabled at its new-database default (True) emits no broker ALTER DATABASE batch.
+        var defaultBatches = model.BuildBatches(options);
+        Assert.Single(defaultBatches);
+        Assert.DoesNotContain(defaultBatches, b => b.Contains("BROKER", StringComparison.Ordinal));
+
+        // Selecting False emits SET DISABLE_BROKER.
+        options.SetValue(DatabaseOptionIds.BrokerEnabled, "False");
+        Assert.True(options.HasChanges);
+        var disableBatches = model.BuildBatches(options);
+        Assert.Contains("ALTER DATABASE [Sales] SET DISABLE_BROKER WITH NO_WAIT;", disableBatches);
+        Assert.Contains("ALTER DATABASE [Sales] SET DISABLE_BROKER WITH NO_WAIT;", model.BuildScript(options), StringComparison.Ordinal);
+    }
 }

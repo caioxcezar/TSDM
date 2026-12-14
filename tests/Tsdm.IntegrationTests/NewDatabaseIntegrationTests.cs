@@ -402,4 +402,76 @@ public class NewDatabaseIntegrationTests
                 CancellationToken.None);
         }
     }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG005_9_CreateDatabaseWithBrokerDisabledEmitsDisableBrokerAndPersistsOnServer(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var verify = await explorer.OpenQuerySessionAsync(token);
+        var dbName = $"tsdm_newdb_nobroker_{Guid.NewGuid():N}";
+
+        try
+        {
+            var taskSession = await explorer.OpenNewDatabaseSessionAsync(token);
+            await using var session = taskSession.Connection;
+
+            var defaults = await session.LoadDefaultsAsync(token);
+            var optionsSnapshot = await session.LoadOptionsAsync(token);
+            Assert.Equal("True", optionsSnapshot.Options[DatabaseOptionIds.BrokerEnabled]);
+
+            var model = new NewDatabaseModel();
+            model.ApplyDefaults(defaults);
+            model.DatabaseName = dbName;
+
+            var options = new DatabasePropertiesOptionsModel(key => key);
+            options.Load(optionsSnapshot);
+            Assert.Equal("True", options.Value(DatabaseOptionIds.BrokerEnabled));
+            options.SetValue(DatabaseOptionIds.BrokerEnabled, "False");
+
+            var filegroups = new DatabasePropertiesFilegroupsModel();
+            filegroups.Load(model.CreateInitialFilegroupsSnapshot());
+
+            var script = model.BuildScript(options, filegroups);
+            Assert.Contains($"ALTER DATABASE [{dbName}] SET DISABLE_BROKER", script, StringComparison.Ordinal);
+
+            var batches = model.BuildBatches(options, filegroups);
+            Assert.Contains($"ALTER DATABASE [{dbName}] SET DISABLE_BROKER WITH NO_WAIT;", batches);
+
+            await session.CreateDatabaseAsync(batches, token);
+
+            int? isBrokerEnabled = null;
+            await verify.ExecuteAsync(
+                $"SELECT CAST(is_broker_enabled AS int) FROM sys.databases WHERE name = N'{dbName}';",
+                evt =>
+                {
+                    if (evt is BatchEvent.Row row && row.Cells.Count > 0 && row.Cells[0] is not null)
+                        isBrokerEnabled = Convert.ToInt32(row.Cells[0], System.Globalization.CultureInfo.InvariantCulture);
+                },
+                token);
+            Assert.Equal(0, isBrokerEnabled);
+
+            var propsTask = await explorer.OpenDatabasePropertiesSessionAsync(dbName, token);
+            await using var propsSession = propsTask.Connection;
+            var createdOptions = await propsSession.LoadOptionsAsync(token);
+            Assert.Equal("False", createdOptions.Options[DatabaseOptionIds.BrokerEnabled]);
+        }
+        finally
+        {
+            SqlPools.ClearBeforeRollbackImmediate();
+            await verify.ExecuteAsync(
+                $"""
+                IF DB_ID(N'{dbName}') IS NOT NULL
+                BEGIN
+                    ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                    DROP DATABASE [{dbName}];
+                END;
+                """,
+                _ => { },
+                CancellationToken.None);
+        }
+    }
 }
