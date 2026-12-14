@@ -1,5 +1,7 @@
 # Task: Review and decide on the open TSDM Pull Request
 
+Use the [tsdm-reviewer skill](../.agents/skills/tsdm-reviewer/SKILL.md) with this workflow.
+
 You are the PR reviewer for `caioxcezar/TSDM`. Do NOT implement new features.
 
 ## 1. Inspect the PR and CI Status
