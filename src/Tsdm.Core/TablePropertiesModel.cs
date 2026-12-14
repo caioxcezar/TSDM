@@ -496,7 +496,7 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
     public const int MaxValueBytes = 7500;
 
     private readonly List<TableExtendedProperty> _initial = [];
-    private StringComparer _nameComparer = StringComparer.OrdinalIgnoreCase;
+    private StringComparer _nameComparer = new TrailingSpaceIgnoringComparer(StringComparer.OrdinalIgnoreCase);
     private TableExtendedPropertyRow? _selectedRow;
     private bool _suppressRowEvents;
 
@@ -769,13 +769,13 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
 
     private static StringComparer BuildNameComparer(TableExtendedPropertiesData data)
     {
+        StringComparer inner;
         if (!string.IsNullOrWhiteSpace(data.CollationName) &&
             data.CollationName.Contains("_BIN", StringComparison.OrdinalIgnoreCase))
         {
-            return StringComparer.Ordinal;
+            inner = StringComparer.Ordinal;
         }
-
-        if (data.CollationLcid is { } lcid and > 0 && data.CollationComparisonStyle is { } style)
+        else if (data.CollationLcid is { } lcid and > 0 && data.CollationComparisonStyle is { } style)
         {
             CultureInfo culture;
             try
@@ -797,10 +797,49 @@ public sealed class TablePropertiesExtendedPropertiesModel : INotifyPropertyChan
             if ((style & 0x00020000) != 0)
                 options |= CompareOptions.IgnoreWidth;
 
-            return culture.CompareInfo.GetStringComparer(options);
+            inner = culture.CompareInfo.GetStringComparer(options);
+        }
+        else
+        {
+            inner = data.IsCaseSensitive ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
         }
 
-        return data.IsCaseSensitive ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+        return new TrailingSpaceIgnoringComparer(inner);
+    }
+
+    /// <summary>
+    /// SQL Server catalog string equality ignores trailing ASCII spaces (U+0020) across all collations,
+    /// including binary (<c>_BIN</c>/<c>_BIN2</c>) collations, while keeping leading spaces and other whitespace distinct.
+    /// </summary>
+    private sealed class TrailingSpaceIgnoringComparer(StringComparer inner) : StringComparer
+    {
+        public override int Compare(string? x, string? y)
+        {
+            if (ReferenceEquals(x, y))
+                return 0;
+            if (x is null)
+                return -1;
+            if (y is null)
+                return 1;
+
+            return inner.Compare(x.TrimEnd(' '), y.TrimEnd(' '));
+        }
+
+        public override bool Equals(string? x, string? y)
+        {
+            if (ReferenceEquals(x, y))
+                return true;
+            if (x is null || y is null)
+                return false;
+
+            return inner.Equals(x.TrimEnd(' '), y.TrimEnd(' '));
+        }
+
+        public override int GetHashCode(string obj)
+        {
+            ArgumentNullException.ThrowIfNull(obj);
+            return inner.GetHashCode(obj.TrimEnd(' '));
+        }
     }
 
     private IEnumerable<TableExtendedPropertyRow> GetEffectiveRows() =>

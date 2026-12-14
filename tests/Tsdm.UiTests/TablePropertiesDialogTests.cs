@@ -1190,7 +1190,8 @@ public class TablePropertiesDialogTests
         var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
         {
             ExtendedProperties = new TableExtendedPropertiesData("Sales", "dbo", "Customers", []),
-            OnLoadStorage = _ => throw new InvalidOperationException("VIEW DATABASE STATE permission was denied.")
+            OnLoadStorage = _ => throw new InvalidOperationException("VIEW DATABASE STATE permission was denied."),
+            OnLoadChangeTracking = _ => throw new InvalidOperationException("Unvisited Change Tracking page should not load.")
         };
 
         string? generatedScript = null;
@@ -1206,7 +1207,7 @@ public class TablePropertiesDialogTests
             await IdleAsync();
 
             var pageList = Find<ListBox>(dialog, "TaskPages");
-            pageList.SelectedIndex = 4; // Extended Properties (Storage is never visited)
+            pageList.SelectedIndex = 4; // Extended Properties (Storage and Change Tracking are never visited)
             await IdleAsync();
 
             var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
@@ -1215,24 +1216,83 @@ public class TablePropertiesDialogTests
             newRow.Value = "Alter-only user edit";
             await IdleAsync();
 
-            // Script succeeds without loading Storage
+            // Script succeeds without loading unvisited Storage or Change Tracking
             var scriptButton = Find<SplitButton>(dialog, "TaskScript");
             scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
             await IdleAsync();
 
             Assert.Equal(0, session.LoadStorageCount);
+            Assert.Equal(0, session.LoadChangeTrackingCount);
             Assert.NotNull(generatedScript);
             Assert.Contains("sp_addextendedproperty @name=N'MS_Description'", generatedScript, StringComparison.Ordinal);
             Assert.Empty(dialog.OwnedWindows);
 
-            // OK succeeds without loading Storage
+            // OK succeeds without loading unvisited Storage or Change Tracking
             Click(Find<Button>(dialog, "TaskOK"));
             await IdleAsync();
 
             Assert.Equal(0, session.LoadStorageCount);
+            Assert.Equal(0, session.LoadChangeTrackingCount);
             Assert.Contains(
                 session.AppliedBatches,
                 b => b.Contains("sp_addextendedproperty @name=N'MS_Description'", StringComparison.Ordinal));
+            Assert.False(dialog.IsVisible);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_GeneralOnlyEditScriptsAndAppliesWithoutLoadingUnvisitedPages()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            OnLoadStorage = _ => throw new InvalidOperationException("Unvisited Storage page should not load."),
+            OnLoadChangeTracking = _ => throw new InvalidOperationException("Unvisited Change Tracking page should not load."),
+            OnLoadExtendedProperties = _ => throw new InvalidOperationException("Unvisited Extended Properties page should not load.")
+        };
+
+        string? generatedScript = null;
+        var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (script, _) =>
+        {
+            generatedScript = script;
+            return Task.CompletedTask;
+        };
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var generalPage = Assert.IsType<TablePropertiesGeneralPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            var lockEscalation = generalPage.Entries.Single(e => e.Id == "LockEscalation");
+            lockEscalation.Value = TablePropertiesGeneralModel.LockEscalationAuto;
+            await IdleAsync();
+
+            // Script succeeds with only Lock Escalation without loading any unvisited page
+            var scriptButton = Find<SplitButton>(dialog, "TaskScript");
+            scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+
+            Assert.Equal(0, session.LoadStorageCount);
+            Assert.Equal(0, session.LoadChangeTrackingCount);
+            Assert.Equal(0, session.LoadExtendedPropertiesCount);
+            Assert.NotNull(generatedScript);
+            Assert.Contains("ALTER TABLE [dbo].[Customers] SET (LOCK_ESCALATION = AUTO);", generatedScript, StringComparison.Ordinal);
+            Assert.Empty(dialog.OwnedWindows);
+
+            // OK applies Lock Escalation and closes without loading any unvisited page
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Equal(0, session.LoadStorageCount);
+            Assert.Equal(0, session.LoadChangeTrackingCount);
+            Assert.Equal(0, session.LoadExtendedPropertiesCount);
+            Assert.Contains(
+                session.AppliedBatches,
+                b => b.Contains("ALTER TABLE [dbo].[Customers] SET (LOCK_ESCALATION = AUTO);", StringComparison.Ordinal));
             Assert.False(dialog.IsVisible);
         }
         finally
@@ -1397,6 +1457,8 @@ public class TablePropertiesDialogTests
         public int LoadExtendedPropertiesCount { get; private set; }
         public List<string> AppliedBatches { get; } = [];
         public Func<CancellationToken, Task>? OnLoadStorage { get; init; }
+        public Func<CancellationToken, Task>? OnLoadChangeTracking { get; init; }
+        public Func<CancellationToken, Task>? OnLoadExtendedProperties { get; init; }
         public Action<string>? OnApplyBatch { get; init; }
 
         public Task<TableGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default)
@@ -1415,18 +1477,22 @@ public class TablePropertiesDialogTests
             return Storage;
         }
 
-        public Task<TableChangeTrackingProperties> LoadChangeTrackingAsync(CancellationToken cancellationToken = default)
+        public async Task<TableChangeTrackingProperties> LoadChangeTrackingAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             LoadChangeTrackingCount++;
-            return Task.FromResult(ChangeTracking);
+            if (OnLoadChangeTracking is not null)
+                await OnLoadChangeTracking(cancellationToken);
+            return ChangeTracking;
         }
 
-        public Task<TableExtendedPropertiesData> LoadExtendedPropertiesAsync(CancellationToken cancellationToken = default)
+        public async Task<TableExtendedPropertiesData> LoadExtendedPropertiesAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             LoadExtendedPropertiesCount++;
-            return Task.FromResult(ExtendedProperties);
+            if (OnLoadExtendedProperties is not null)
+                await OnLoadExtendedProperties(cancellationToken);
+            return ExtendedProperties;
         }
 
         public Task ApplyBatchesAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default)

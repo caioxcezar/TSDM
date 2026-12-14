@@ -390,6 +390,109 @@ public class TablePropertiesIntegrationTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task DLG006_ExtendedPropertiesDuplicateValidationMatchesServerForBin2TrailingSpaceAndContainedCatalogCollation(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenQuerySessionAsync(token);
+        var binDbName = $"tsdm_tblextbin2_{Guid.NewGuid():N}";
+        var containedDbName = $"tsdm_tblextcont_{Guid.NewGuid():N}";
+
+        try
+        {
+            // 1. Latin1_General_100_BIN2 database: 'Owner' and 'Owner ' collide in SQL Server (error 15233).
+            await admin.ExecuteAsync($"CREATE DATABASE [{binDbName}] COLLATE Latin1_General_100_BIN2;", _ => { }, token);
+            await admin.ExecuteAsync($"""
+                USE [{binDbName}];
+                CREATE TABLE [dbo].[Items] (
+                    [ItemId] int NOT NULL CONSTRAINT [PK_Items] PRIMARY KEY CLUSTERED
+                );
+                EXEC sys.sp_addextendedproperty
+                    @name = N'Owner',
+                    @value = N'Initial',
+                    @level0type = N'SCHEMA', @level0name = N'dbo',
+                    @level1type = N'TABLE', @level1name = N'Items';
+                """, _ => { }, token);
+
+            var binTaskSession = await explorer.OpenTablePropertiesSessionAsync(binDbName, "dbo", "Items", token);
+            await using (var binSession = binTaskSession.Connection)
+            {
+                var binExt = await binSession.LoadExtendedPropertiesAsync(token);
+                Assert.True(binExt.IsCaseSensitive);
+                Assert.Equal("Latin1_General_100_BIN2", binExt.CollationName, ignoreCase: true);
+
+                var binModel = new TablePropertiesExtendedPropertiesModel();
+                binModel.Load(binExt);
+                var dupTrailingSpace = binModel.Rows[^1];
+                dupTrailingSpace.Name = "Owner ";
+                dupTrailingSpace.Value = "ShouldBeRejected";
+                Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", binModel.Validate(k => k)?.Message);
+
+                // Confirm SQL Server itself rejects 'Owner ' with error 15233.
+                var sqlError = await Assert.ThrowsAsync<SqlException>(() => binSession.ApplyBatchesAsync(
+                [
+                    $"USE [{binDbName}];",
+                    "EXEC sys.sp_addextendedproperty @name=N'Owner ', @value=N'ShouldBeRejected', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'Items';"
+                ], token));
+                Assert.Equal(15233, sqlError.Number);
+            }
+
+            // 2. Partially contained database with Turkish_100_CI_AS data collation:
+            //    sys.extended_properties.name uses Latin1_General_100_CI_AS_KS_WS_SC, so 'I' and 'i' collide (error 15233).
+            await admin.ExecuteAsync("""
+                EXEC sp_configure 'contained database authentication', 1;
+                RECONFIGURE;
+                """, _ => { }, token);
+            await admin.ExecuteAsync(
+                $"CREATE DATABASE [{containedDbName}] CONTAINMENT = PARTIAL COLLATE Turkish_100_CI_AS;",
+                _ => { },
+                token);
+            await admin.ExecuteAsync($"""
+                USE [{containedDbName}];
+                CREATE TABLE [dbo].[Items] (
+                    [ItemId] int NOT NULL CONSTRAINT [PK_Items] PRIMARY KEY CLUSTERED
+                );
+                EXEC sys.sp_addextendedproperty
+                    @name = N'I',
+                    @value = N'Upper',
+                    @level0type = N'SCHEMA', @level0name = N'dbo',
+                    @level1type = N'TABLE', @level1name = N'Items';
+                """, _ => { }, token);
+
+            var containedTaskSession = await explorer.OpenTablePropertiesSessionAsync(containedDbName, "dbo", "Items", token);
+            await using (var containedSession = containedTaskSession.Connection)
+            {
+                var containedExt = await containedSession.LoadExtendedPropertiesAsync(token);
+                Assert.False(containedExt.IsCaseSensitive);
+                Assert.Equal("Latin1_General_100_CI_AS_KS_WS_SC", containedExt.CollationName, ignoreCase: true);
+
+                var containedModel = new TablePropertiesExtendedPropertiesModel();
+                containedModel.Load(containedExt);
+                var dupLowerI = containedModel.Rows[^1];
+                dupLowerI.Name = "i";
+                dupLowerI.Value = "ShouldBeRejected";
+                Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", containedModel.Validate(k => k)?.Message);
+
+                // Confirm SQL Server itself rejects 'i' with error 15233.
+                var sqlError = await Assert.ThrowsAsync<SqlException>(() => containedSession.ApplyBatchesAsync(
+                [
+                    $"USE [{containedDbName}];",
+                    "EXEC sys.sp_addextendedproperty @name=N'i', @value=N'ShouldBeRejected', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'Items';"
+                ], token));
+                Assert.Equal(15233, sqlError.Number);
+            }
+        }
+        finally
+        {
+            await DropDatabaseQuietlyAsync(admin, binDbName);
+            await DropDatabaseQuietlyAsync(admin, containedDbName);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task DLG006_MemoryOptimizedTableReportsReadOnlyChangeTrackingAndExtendedProperties(int port)
     {
         var token = TestContext.Current.CancellationToken;

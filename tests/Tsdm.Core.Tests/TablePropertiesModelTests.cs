@@ -704,6 +704,70 @@ public class TablePropertiesModelTests
     }
 
     [Fact]
+    public void DLG006_ExtendedPropertiesDuplicateCheckFollowsCatalogTrailingSpaceAndContainmentRules()
+    {
+        // Binary collation still rejects trailing-space duplicates while keeping leading spaces, tabs, and case distinct.
+        var binModel = new TablePropertiesExtendedPropertiesModel();
+        binModel.Load(new TableExtendedPropertiesData(
+            Database: "SalesBin2",
+            Schema: "dbo",
+            TableName: "Customers",
+            Properties: [new TableExtendedProperty("Owner", "Initial")],
+            IsCaseSensitive: true,
+            CollationName: "Latin1_General_100_BIN2",
+            CollationLcid: 1033,
+            CollationComparisonStyle: 0));
+
+        var trailingSpaceRow = binModel.Rows[^1];
+        trailingSpaceRow.Name = "Owner ";
+        trailingSpaceRow.Value = "Dup";
+        Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", binModel.Validate(k => k)?.Message);
+
+        // Trailing tab, leading space, and different case remain distinct under BIN2.
+        trailingSpaceRow.Name = "Owner\t";
+        Assert.Null(binModel.Validate(k => k));
+
+        var leadingSpaceRow = binModel.Rows[^1];
+        leadingSpaceRow.Name = " Owner";
+        leadingSpaceRow.Value = "DistinctLeading";
+        Assert.Null(binModel.Validate(k => k));
+
+        var lowerCaseRow = binModel.Rows[^1];
+        lowerCaseRow.Name = "owner";
+        lowerCaseRow.Value = "DistinctCase";
+        Assert.Null(binModel.Validate(k => k));
+
+        // Duplicate between two newly added rows differing only by trailing space is rejected.
+        var secondTrailingSpaceRow = binModel.Rows[^1];
+        secondTrailingSpaceRow.Name = "owner  ";
+        secondTrailingSpaceRow.Value = "DupNew";
+        Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", binModel.Validate(k => k)?.Message);
+
+        // Partially contained catalog collation (Latin1_General_100_CI_AS_KS_WS_SC) treats 'I' and 'i' as duplicates
+        // and rejects trailing-space duplicates case-insensitively.
+        const int enUsLcid = 1033;
+        const int ciAsKsWsStyle = 0x00000001;
+        var containedModel = new TablePropertiesExtendedPropertiesModel();
+        containedModel.Load(new TableExtendedPropertiesData(
+            Database: "SalesContainedTr",
+            Schema: "dbo",
+            TableName: "Customers",
+            Properties: [new TableExtendedProperty("I", "Upper")],
+            IsCaseSensitive: false,
+            CollationName: "Latin1_General_100_CI_AS_KS_WS_SC",
+            CollationLcid: enUsLcid,
+            CollationComparisonStyle: ciAsKsWsStyle));
+
+        var containedRow = containedModel.Rows[^1];
+        containedRow.Name = "i";
+        containedRow.Value = "DupInCatalogCollation";
+        Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", containedModel.Validate(k => k)?.Message);
+
+        containedRow.Name = "i ";
+        Assert.Equal("TablePropertiesExtendedPropertyDuplicateName", containedModel.Validate(k => k)?.Message);
+    }
+
+    [Fact]
     public void DLG006_ExtendedPropertiesSavedSingleSpaceNameAllowsZeroEditOkUpdateAndUnrelatedEdits()
     {
         var model = new TablePropertiesExtendedPropertiesModel();

@@ -152,7 +152,9 @@ public sealed class SqlTablePropertiesSession(
                   RETURN;
               END
 
-              DECLARE @collation sysname = CAST(DATABASEPROPERTYEX(DB_NAME(), ''Collation'') AS sysname);
+              DECLARE @collation sysname = ISNULL(
+                  CAST(SQL_VARIANT_PROPERTY(N'''' COLLATE CATALOG_DEFAULT, ''Collation'') AS sysname),
+                  CAST(DATABASEPROPERTYEX(DB_NAME(), ''Collation'') AS sysname));
               DECLARE @comparison_style int = CAST(COLLATIONPROPERTY(@collation, ''ComparisonStyle'') AS int);
 
               SELECT @id AS object_id,

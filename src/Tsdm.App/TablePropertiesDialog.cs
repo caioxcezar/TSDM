@@ -89,7 +89,8 @@ internal static class TablePropertiesDialog
                     var changeTracking = await session.LoadChangeTrackingAsync(cancellationToken);
                     changeTrackingPage.SetProperties(changeTracking);
                 },
-                HelpUri: GeneralHelpUri),
+                HelpUri: GeneralHelpUri,
+                LoadOnAccept: false),
             new(
                 Title: language["TablePropertiesPageStorage"],
                 Content: storagePage,
@@ -110,7 +111,8 @@ internal static class TablePropertiesDialog
                 },
                 Validate: () => extendedPropertiesPage.Validate(),
                 FocusInvalid: () => extendedPropertiesPage.FocusInvalid(),
-                HelpUri: GeneralHelpUri)
+                HelpUri: GeneralHelpUri,
+                LoadOnAccept: false)
         };
 
         var window = new TaskDialogWindow<ITablePropertiesSession>(
