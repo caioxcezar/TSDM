@@ -1130,4 +1130,51 @@ public class NewDatabaseModelTests
         Assert.Contains("ALTER DATABASE [Sales] SET DISABLE_BROKER WITH NO_WAIT;", disableBatches);
         Assert.Contains("ALTER DATABASE [Sales] SET DISABLE_BROKER WITH NO_WAIT;", model.BuildScript(options), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void DLG005_5_EncryptionEnabledIsReadOnlyInNewDatabaseAndNeverEmitsSetEncryption()
+    {
+        var modelOptions = new DatabaseOptionsSnapshot(
+            DatabaseName: "model",
+            Collation: "SQL_Latin1_General_CP1_CI_AS",
+            RecoveryModel: DatabasePropertiesOptionsModel.RecoveryFull,
+            CompatibilityLevel: 160,
+            ContainmentType: DatabasePropertiesOptionsModel.ContainmentNone,
+            Collations: ["SQL_Latin1_General_CP1_CI_AS"],
+            CompatibilityLevels: [140, 150, 160],
+            ContainmentSupported: false,
+            Options: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DatabaseOptionIds.EncryptionEnabled] = "False",
+                [DatabaseOptionIds.PageVerify] = "CHECKSUM"
+            },
+            Languages: [new PropertyChoice("0", "us_english")],
+            FilestreamEnabled: false);
+
+        // Existing database (Database Properties) keeps Encryption Enabled editable.
+        var existingOptions = new DatabasePropertiesOptionsModel(key => key);
+        existingOptions.Load(modelOptions);
+        var existingEntry = existingOptions.Entries.Single(entry => entry.Id == DatabaseOptionIds.EncryptionEnabled);
+        Assert.Equal(PropertyEditorKind.Boolean, existingEntry.Editor);
+
+        // New Database marks Encryption Enabled as read-only and never scripts SET ENCRYPTION ON.
+        var initial = NewDatabaseModel.CreateInitialOptionsSnapshot(modelOptions);
+        Assert.True(initial.IsNewDatabase);
+        Assert.Equal("False", initial.Options[DatabaseOptionIds.EncryptionEnabled]);
+
+        var newDbOptions = new DatabasePropertiesOptionsModel(key => key);
+        newDbOptions.Load(initial);
+        var newDbEntry = newDbOptions.Entries.Single(entry => entry.Id == DatabaseOptionIds.EncryptionEnabled);
+        Assert.Equal(PropertyEditorKind.ReadOnly, newDbEntry.Editor);
+
+        newDbOptions.SetValue(DatabaseOptionIds.EncryptionEnabled, "True");
+        Assert.False(newDbOptions.HasChanges);
+
+        var model = new NewDatabaseModel();
+        model.ApplyDefaults(SampleDefaults);
+        model.DatabaseName = "Sales";
+        var batches = model.BuildBatches(newDbOptions);
+        Assert.Single(batches);
+        Assert.DoesNotContain(batches, b => b.Contains("ENCRYPTION", StringComparison.OrdinalIgnoreCase));
+    }
 }

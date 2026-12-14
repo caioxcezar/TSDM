@@ -82,7 +82,8 @@ public sealed record DatabaseOptionsSnapshot(
     IReadOnlyDictionary<string, string> Options,
     IReadOnlyList<PropertyChoice> Languages,
     bool FilestreamEnabled,
-    int? InheritedCompatibilityLevel = null);
+    int? InheritedCompatibilityLevel = null,
+    bool IsNewDatabase = false);
 
 /// <summary>Validation errors for the Options page grid (DLG-004 §5).</summary>
 public sealed record DatabaseOptionsValidationError(string OptionId, long Minimum, long Maximum, bool AllowsPrimary);
@@ -223,7 +224,7 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
         // State
         Bool(DatabaseOptionIds.DatabaseReadOnly, "State", v => v == True ? "READ_ONLY" : "READ_WRITE"),
         ReadOnly(DatabaseOptionIds.DatabaseState, "State"),
-        Bool(DatabaseOptionIds.EncryptionEnabled, "State", v => $"ENCRYPTION {OnOff(v)}") with { NoTermination = true },
+        Bool(DatabaseOptionIds.EncryptionEnabled, "State", v => $"ENCRYPTION {OnOff(v)}") with { NoTermination = true, ExistingDatabaseOnly = true },
         Choice(DatabaseOptionIds.RestrictAccess, "State",
             [new("MULTI_USER", "DatabaseOptionsValueMultiUser"), new(SingleUser, "DatabaseOptionsValueSingleUser"), new("RESTRICTED_USER", "DatabaseOptionsValueRestrictedUser")],
             v => v)
@@ -567,7 +568,8 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
 
     private bool IsApplicable(OptionDefinition definition) =>
         (!definition.ContainmentOnly || IsPartial(_containmentType)) &&
-        (!definition.FilestreamOnly || _snapshot?.FilestreamEnabled == true);
+        (!definition.FilestreamOnly || _snapshot?.FilestreamEnabled == true) &&
+        (!definition.ExistingDatabaseOnly || _snapshot?.IsNewDatabase != true);
 
     private string ScriptValue(OptionDefinition definition) =>
         NormalizeValue(definition, Value(definition.Id));
@@ -704,6 +706,7 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
         public IReadOnlyList<PropertyChoice>? Choices { get; init; }
         public bool ContainmentOnly { get; init; }
         public bool FilestreamOnly { get; init; }
+        public bool ExistingDatabaseOnly { get; init; }
         public bool UsesLanguages { get; init; }
         public bool IsBooleanDisplay { get; init; }
         public bool AllowsPrimary { get; init; }

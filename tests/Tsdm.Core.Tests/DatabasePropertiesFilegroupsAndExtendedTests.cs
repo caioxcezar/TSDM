@@ -190,7 +190,7 @@ public class DatabasePropertiesFilegroupsAndExtendedTests
 
         var added = model.AddFilegroup();
 
-        foreach (var candidate in new[] { "DEFAULT", "default", "  DeFaUlT  ", "PRIMARY_LOG", "primary_log", "  Primary_Log  " })
+        foreach (var candidate in new[] { "DEFAULT", "default", "  DeFaUlT  " })
         {
             added.Name = candidate;
             var error = model.Validate();
@@ -200,19 +200,45 @@ public class DatabasePropertiesFilegroupsAndExtendedTests
             Assert.Equal(candidate.Trim(), error.Detail);
         }
 
+        // PRIMARY_LOG is valid for ALTER DATABASE (Database Properties), including unchanged existing rows,
+        // and is only rejected when CREATE DATABASE rules are enabled (New Database).
+        added.Name = "PRIMARY_LOG";
+        Assert.Null(model.Validate());
+
+        model.RejectCreateDatabaseReservedNames = true;
+        foreach (var candidate in new[] { "PRIMARY_LOG", "primary_log", "  Primary_Log  " })
+        {
+            added.Name = candidate;
+            var error = model.Validate();
+            Assert.NotNull(error);
+            Assert.Equal(DatabaseFilegroupsValidationErrorKind.ReservedName, error.Kind);
+            Assert.Equal(2, error.RowIndex);
+            Assert.Equal(candidate.Trim(), error.Detail);
+        }
+
+        model.RejectCreateDatabaseReservedNames = false;
         added.Name = "DEFAULT_FG";
         Assert.Null(model.Validate());
 
-        // Renaming an existing filegroup to DEFAULT or PRIMARY_LOG is also rejected.
-        foreach (var reserved in new[] { "DEFAULT", "PRIMARY_LOG" })
-        {
-            model.RowsFilegroups[1].Name = reserved;
-            var renameError = model.Validate();
-            Assert.NotNull(renameError);
-            Assert.Equal(DatabaseFilegroupsValidationErrorKind.ReservedName, renameError.Kind);
-            Assert.Equal(1, renameError.RowIndex);
-            Assert.Equal(reserved, renameError.Detail);
-        }
+        // Renaming an existing filegroup to DEFAULT is rejected in Database Properties.
+        model.RowsFilegroups[1].Name = "DEFAULT";
+        var renameError = model.Validate();
+        Assert.NotNull(renameError);
+        Assert.Equal(DatabaseFilegroupsValidationErrorKind.ReservedName, renameError.Kind);
+        Assert.Equal(1, renameError.RowIndex);
+        Assert.Equal("DEFAULT", renameError.Detail);
+
+        // An unchanged existing PRIMARY_LOG filegroup does not block Database Properties validation.
+        var existingPrimaryLogModel = new DatabasePropertiesFilegroupsModel();
+        existingPrimaryLogModel.Load(new DatabaseFilegroupsSnapshot(
+            DatabaseName: "Sales",
+            Filegroups:
+            [
+                new(1, "PRIMARY", DatabaseFilegroupKind.Rows, 1, false, true, false, true),
+                new(2, "PRIMARY_LOG", DatabaseFilegroupKind.Rows, 1, false, false, false, false)
+            ]));
+        Assert.Null(existingPrimaryLogModel.Validate());
+        Assert.False(existingPrimaryLogModel.HasChanges);
     }
 
     [Fact]

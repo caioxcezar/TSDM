@@ -1798,6 +1798,33 @@ public class NewDatabaseDialogTests
         dialog.Close();
     }
 
+    [AvaloniaFact]
+    public async Task DLG005_5_OptionsEncryptionEnabledIsReadOnlyInNewDatabase()
+    {
+        using var harness = new MainWindowHarness();
+        var dialog = await harness.OpenDialogAsync();
+
+        Find<TextBox>(dialog, "NewDatabaseName").Text = "SalesUnencrypted";
+        await IdleAsync();
+
+        var pageList = Find<ListBox>(dialog, "TaskPages");
+        pageList.SelectedIndex = 1;
+        await IdleAsync();
+
+        var optionsPage = Find<DatabasePropertiesOptionsPage>(dialog, "DatabasePropertiesOptionsPage");
+        var encryptionEntry = optionsPage.Model.Entries.Single(entry => entry.Id == DatabaseOptionIds.EncryptionEnabled);
+        Assert.Equal(PropertyEditorKind.ReadOnly, encryptionEntry.Editor);
+        Assert.Equal("False", optionsPage.Model.Value(DatabaseOptionIds.EncryptionEnabled));
+
+        Click(Find<SplitButton>(dialog, "TaskScript"));
+        await IdleAsync();
+
+        var queryView = harness.Window.GetVisualDescendants().OfType<QueryDocumentView>().Single();
+        Assert.DoesNotContain("ENCRYPTION", queryView.Editor.Text, StringComparison.OrdinalIgnoreCase);
+
+        dialog.Close();
+    }
+
     private static async Task<ServerPathPicker> OpenPickerAsync(Window dialog, int rowIndex)
     {
         Click(Find<Button>(RowControl(dialog, rowIndex), "FilePathBrowse"));

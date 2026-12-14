@@ -615,6 +615,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
 
         _boundFilegroups = filegroups;
         _boundFilegroups.RequireFilesForPropertyChanges = true;
+        _boundFilegroups.RejectCreateDatabaseReservedNames = true;
         _boundFilegroups.FilegroupNamesChanged += OnBoundFilegroupsChanged;
 
         foreach (var file in Files)
@@ -686,7 +687,8 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
 
         var options = new Dictionary<string, string>(modelSnapshot.Options, StringComparer.Ordinal)
         {
-            [DatabaseOptionIds.BrokerEnabled] = "True"
+            [DatabaseOptionIds.BrokerEnabled] = "True",
+            [DatabaseOptionIds.EncryptionEnabled] = "False"
         };
 
         return modelSnapshot with
@@ -696,7 +698,8 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             CompatibilityLevel = highestCompatibility,
             ContainmentType = DatabasePropertiesOptionsModel.ContainmentNone,
             Options = options,
-            InheritedCompatibilityLevel = inheritedCompatibility
+            InheritedCompatibilityLevel = inheritedCompatibility,
+            IsNewDatabase = true
         };
     }
 

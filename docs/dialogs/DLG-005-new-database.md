@@ -88,7 +88,7 @@ and the Path cell stays editable whether or not the picker was used.
 | Add | button | `Add` | | always | Appends a `Data` row with default values, file extension `.ndf`. |
 | Remove | button | `Remove` | disabled | a user-added row is selected | The two initial rows cannot be removed. |
 
-Options page controls: see DLG-004 §5.
+Options page controls: see DLG-004 §5 (`State ▸ Encryption Enabled` is read-only in New Database because enabling TDE requires creating a database encryption key first).
 
 ## 6. Menus & context menus
 Script menu (DLG-002).

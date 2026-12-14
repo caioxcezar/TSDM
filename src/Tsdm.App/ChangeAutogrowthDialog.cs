@@ -492,7 +492,7 @@ internal sealed class NewFilegroupDialog : Window
             return;
         }
 
-        if (DatabasePropertiesFilegroupsModel.IsReservedFilegroupName(name))
+        if (DatabasePropertiesFilegroupsModel.IsReservedFilegroupName(name, includeCreateDatabaseReserved: true))
         {
             _validationText.Text = _language.Format("DatabasePropertiesValidationReservedFilegroupName", name);
             _validationText.IsVisible = true;
