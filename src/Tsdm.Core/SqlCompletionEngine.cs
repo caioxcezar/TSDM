@@ -33,6 +33,9 @@ public sealed record SqlCompletionPolicy
     public bool UpperCaseBuiltInFunctions { get; init; } = true;
 
     /// <summary>Characters that commit the selected completion item and are then inserted (QE-004 §7.4).</summary>
+    /// <summary>QE-004 §5: how long the pointer rests on an identifier before Quick Info opens.</summary>
+    public TimeSpan QuickInfoHoverDelay { get; init; } = TimeSpan.FromMilliseconds(500);
+
     public static bool IsCommitCharacter(char c) => c is ' ' or ',' or '(' or '.' or ';';
 }
 
@@ -259,7 +262,7 @@ public static partial class SqlCompletionEngine
             engineMajorVersion: engineMajorVersion);
 
         var dotChain = ExtractDotQualifierChain(tokens, out var tokensBeforeChain);
-        var clause = DetectClause(tokens, tokensBeforeChain, out var afterObjectInTableSource);
+        var clause = DetectClause(tokens, tokensBeforeChain, out var afterObjectInTableSource, out var inParenthesizedTableSource);
         var remainingBatch = scriptText[replaceStart..batchEnd];
         List<LexToken> allTokens = [.. tokens, .. TokenizeForCompletion(remainingBatch)];
         var ctes = CollectCtes(allTokens, tokensBeforeChain, snapshot, effectiveDb);
@@ -301,6 +304,7 @@ public static partial class SqlCompletionEngine
             contextKind = PopulateUnqualifiedCandidates(
                 clause,
                 afterObjectInTableSource,
+                inParenthesizedTableSource,
                 tokens,
                 snapshot,
                 effectiveDb,
@@ -337,7 +341,9 @@ public static partial class SqlCompletionEngine
             filtered.Count > 0 ? 0 : -1);
     }
 
-    private readonly record struct TableSource(string? Name, string? Schema, string? Database);
+    /// <summary>A table source. <paramref name="DerivedOpen"/> is the token index of a derived table's opening
+    /// parenthesis (its <paramref name="Name"/> is null), or -1.</summary>
+    private readonly record struct TableSource(string? Name, string? Schema, string? Database, int DerivedOpen = -1);
 
     private struct QueryScope(int outerLookupEnd)
     {
@@ -614,10 +620,13 @@ public static partial class SqlCompletionEngine
         else if (tokens[index].Kind != LexTokenKind.OpenParen)
             return null;
 
-        // Local aliases hide outer ones even when their columns are unavailable in the catalog.
+        // Local aliases hide outer ones even when their columns are unavailable in the catalog. A table-valued
+        // function call keeps its name, so its catalog result columns resolve like a table's.
+        var derivedOpen = -1;
         if (index < tokens.Count && tokens[index].Kind == LexTokenKind.OpenParen)
         {
-            name = null;
+            if (name == null)
+                derivedOpen = index;
             index = SkipParenthesized(tokens, index);
         }
 
@@ -627,7 +636,7 @@ public static partial class SqlCompletionEngine
         sourceQualifier = index < tokens.Count && IsSourceIdentifier(tokens[index])
             ? tokens[index].UnquotedText
             : explicitAlias ? null : name;
-        return new TableSource(name, schema, database);
+        return new TableSource(name, schema, database, derivedOpen);
     }
 
     private static int SkipParenthesized(List<LexToken> tokens, int index)
@@ -758,6 +767,7 @@ public static partial class SqlCompletionEngine
     private static SqlCompletionContextKind PopulateUnqualifiedCandidates(
         ClauseKind clause,
         bool afterObjectInTableSource,
+        bool inParenthesizedTableSource,
         List<LexToken> tokens,
         IntelliSenseCatalogSnapshot? snapshot,
         IntelliSenseDatabaseMetadata? effectiveDb,
@@ -775,6 +785,11 @@ public static partial class SqlCompletionEngine
                     // Without ';' the next statement can start right after the source.
                     foreach (var kw in StatementStarters)
                         AddKeywordItem(kw, candidates);
+                }
+                else if (inParenthesizedTableSource)
+                {
+                    AddKeywordItem("SELECT", candidates);
+                    AddKeywordItem("VALUES", candidates);
                 }
                 AddDatabaseAndSchemaItems(snapshot, effectiveDb, vocabulary, candidates);
                 if (effectiveDb != null)
@@ -1118,10 +1133,11 @@ public static partial class SqlCompletionEngine
         SqlCompletionContextKind.Expression => kind switch
         {
             SqlCompletionItemKind.Column or SqlCompletionItemKind.Variable => 0,
-            SqlCompletionItemKind.ScalarFunction or SqlCompletionItemKind.SystemFunction => 1,
-            SqlCompletionItemKind.Schema => 2,
-            SqlCompletionItemKind.Keyword => 3,
-            _ => 4
+            SqlCompletionItemKind.Table or SqlCompletionItemKind.SystemTable or SqlCompletionItemKind.View or SqlCompletionItemKind.TableValuedFunction or SqlCompletionItemKind.Synonym => 1,
+            SqlCompletionItemKind.ScalarFunction or SqlCompletionItemKind.SystemFunction => 2,
+            SqlCompletionItemKind.Schema => 3,
+            SqlCompletionItemKind.Keyword => 4,
+            _ => 5
         },
         SqlCompletionContextKind.DataType => kind == SqlCompletionItemKind.DataType ? 0 : 1,
         SqlCompletionContextKind.Columns => kind == SqlCompletionItemKind.Column ? 0 : 1,
@@ -1151,16 +1167,24 @@ public static partial class SqlCompletionEngine
         return chain;
     }
 
-    private static ClauseKind DetectClause(List<LexToken> tokens, int limit, out bool afterObjectInTableSource)
+    private static ClauseKind DetectClause(List<LexToken> tokens, int limit, out bool afterObjectInTableSource) =>
+        DetectClause(tokens, limit, out afterObjectInTableSource, out _);
+
+    private static ClauseKind DetectClause(
+        List<LexToken> tokens,
+        int limit,
+        out bool afterObjectInTableSource,
+        out bool inParenthesizedTableSource)
     {
         afterObjectInTableSource = false;
+        inParenthesizedTableSource = false;
         if (limit <= 0)
             return ClauseKind.General;
 
         // Scan backward within the current statement (stopping at ';').
         var parenDepth = 0;
         var identifiersSeen = 0;
-        var sawCommaSinceLastKeyword = false;
+        var sawTrailingComma = false;
 
         for (var i = limit - 1; i >= 0; i--)
         {
@@ -1178,12 +1202,15 @@ public static partial class SqlCompletionEngine
                 if (parenDepth > 0)
                 {
                     parenDepth--;
+                    if (parenDepth == 0)
+                        identifiersSeen++;
                     continue;
                 }
-                if (DetectClause(tokens, i, out var beforeParenAfterObject) == ClauseKind.TableSource &&
+                if (DetectClause(tokens, i, out var beforeParenAfterObject, out _) == ClauseKind.TableSource &&
                     !beforeParenAfterObject)
                 {
-                    afterObjectInTableSource = identifiersSeen > 0 && !sawCommaSinceLastKeyword;
+                    afterObjectInTableSource = identifiersSeen > 0 && !sawTrailingComma;
+                    inParenthesizedTableSource = identifiersSeen == 0 && !sawTrailingComma;
                     return ClauseKind.TableSource;
                 }
                 // Inside an open parenthesis, e.g. WHERE (| or func(|
@@ -1194,7 +1221,8 @@ public static partial class SqlCompletionEngine
 
             if (token.Kind == LexTokenKind.Comma)
             {
-                sawCommaSinceLastKeyword = true;
+                if (identifiersSeen == 0)
+                    sawTrailingComma = true;
                 continue;
             }
 
@@ -1213,7 +1241,7 @@ public static partial class SqlCompletionEngine
 
                 if (TableSourceIntroducers.Contains(word))
                 {
-                    afterObjectInTableSource = identifiersSeen > 0 && !sawCommaSinceLastKeyword;
+                    afterObjectInTableSource = identifiersSeen > 0 && !sawTrailingComma;
                     return ClauseKind.TableSource;
                 }
 

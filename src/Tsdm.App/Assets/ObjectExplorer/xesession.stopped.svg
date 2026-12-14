@@ -1,6 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M2 2.5H14V13.5H2Z M3 8H5L6 5L8 10L9 7H12" stroke="#e6edf2" stroke-width="2.8"/>
-  <path d="M2 2.5H14V13.5H2Z M3 8H5L6 5L8 10L9 7H12" stroke="#33465a" stroke-width="1.45"/>
-  <rect x="8" y="8" width="8" height="8" rx="1.5" fill="#edf2f5"/>
-  <path d="M9.5 9.5H14.5V14.5H9.5Z" stroke="#9d3137" stroke-width="1.15"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+  <clipPath id="badge-knockout"><path d="M0 0H16V7H7V16H0Z"/></clipPath>
+  <g clip-path="url(#badge-knockout)">
+    <rect x="1.5" y="2.5" width="13" height="11" fill="#ffffff" stroke="#3d4659" stroke-width="1" stroke-linecap="butt"/>
+    <path d="M3.5 8.5H5.5L7 5.5L9 11.5L10.5 8.5H12.5" fill="none" stroke="#7140ad" stroke-width="1"/>
+  </g>
+  <rect x="8.5" y="8.5" width="7" height="7" rx="1.5" fill="#c0272f" stroke="#c0272f" stroke-width="1" stroke-linecap="butt"/>
+  <rect x="10.5" y="10.5" width="3" height="3" fill="#ffffff"/>
 </svg>

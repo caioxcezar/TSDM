@@ -18,6 +18,7 @@ internal sealed class QueryOptionsDialog : Window
     private readonly QueryExecutionOptions _defaults;
     private readonly TreeView _tree;
     private readonly TreeViewItem _executionGeneralNode;
+    private readonly TreeViewItem _resultsTextNode;
     private readonly ContentControl _pageHost;
 
     // Execution ▸ General
@@ -58,6 +59,32 @@ internal sealed class QueryOptionsDialog : Window
     private readonly CheckBox _setAnsiWarnings;
     private readonly CheckBox _setAnsiNulls;
     private bool _syncingAnsiDefaults;
+
+    // Results ▸ Grid
+    private readonly CheckBox _gridIncludeQuery;
+    private readonly CheckBox _gridIncludeHeadersWhenDragging;
+    private readonly CheckBox _gridRetainCrLf;
+    private readonly CheckBox _gridDiscardResults;
+    private readonly CheckBox _gridSeparateTab;
+    private readonly CheckBox _gridSwitchToResultsTab;
+    private readonly CheckBox _gridDisplayJsonAsHyperlink;
+    private readonly CheckBox _gridQuoteCsv;
+    private readonly NumericUpDown _gridMaxNonXmlChars;
+    private readonly ComboBox _gridMaxXmlSize;
+
+    // Results ▸ Text
+    private readonly ComboBox _textOutputFormat;
+    private readonly TextBox _textCustomDelimiter;
+    private readonly TextBlock _textCustomDelimiterError;
+    private readonly CheckBox _textIncludeHeaders;
+    private readonly CheckBox _textIncludeQuery;
+    private readonly CheckBox _textScrollAsReceived;
+    private readonly CheckBox _textRightAlignNumeric;
+    private readonly CheckBox _textDiscardResults;
+    private readonly CheckBox _textSeparateMessagesTab;
+    private readonly CheckBox _textSeparateTab;
+    private readonly CheckBox _textSwitchToResultsTab;
+    private readonly NumericUpDown _textMaxCharsPerColumn;
 
     private readonly Dictionary<string, Control> _pages = new(StringComparer.Ordinal);
     private string _activePageId = PageIdExecutionGeneral;
@@ -186,11 +213,116 @@ internal sealed class QueryOptionsDialog : Window
         WireAnsiMasterCheckBox();
         SyncAnsiDefaultsCheckBox();
 
+        // Results ▸ Grid controls
+        _gridIncludeQuery = CreateCheckBox("GridIncludeQuery", "OptionsQueryResultsIncludeQuery", initial.Grid.IncludeQuery);
+        _gridIncludeHeadersWhenDragging = CreateCheckBox("GridIncludeHeadersWhenDragging",
+            "OptionsQueryGridIncludeHeadersWhenDragging", initial.Grid.IncludeHeadersWhenDragging);
+        _gridRetainCrLf = CreateCheckBox("GridRetainCrLf", "OptionsQueryGridRetainLineBreaks",
+            initial.Grid.RetainLineBreaksOnCopyOrSave);
+        _gridDiscardResults = CreateCheckBox("GridDiscardResults", "OptionsQueryGridDiscardResults",
+            initial.Grid.DiscardResultsAfterExecution);
+        _gridSeparateTab = CreateCheckBox("GridSeparateTab", "OptionsQueryResultsSeparateTab",
+            initial.Grid.DisplayResultsInSeparateTab);
+        _gridSwitchToResultsTab = CreateCheckBox("GridSwitchToResultsTab", "OptionsQueryResultsSwitchToTab",
+            initial.Grid.SwitchToResultsTabAfterExecution);
+        _gridSwitchToResultsTab.Margin = new Thickness(20, 0, 0, 0);
+        _gridSwitchToResultsTab.IsEnabled = _gridSeparateTab.IsChecked == true;
+        _gridSeparateTab.IsCheckedChanged += (_, _) =>
+            _gridSwitchToResultsTab.IsEnabled = _gridSeparateTab.IsChecked == true;
+        _gridDisplayJsonAsHyperlink = CreateCheckBox("GridDisplayJsonAsHyperlink",
+            "QueryOptionsGridDisplayJsonAsHyperlink", initial.Grid.DisplayJsonAsHyperlink);
+        _gridQuoteCsv = CreateCheckBox("GridQuoteCsv", "QueryOptionsGridQuoteCsv", initial.Grid.QuoteCsvStrings);
+        _gridMaxNonXmlChars = CreateIntegerSpinBox("GridMaxNonXmlChars",
+            QueryGridResultOptions.MinimumMaxNonXmlCharacters,
+            QueryGridResultOptions.MaximumMaxNonXmlCharacters,
+            initial.Grid.MaxNonXmlCharacters);
+        _gridMaxXmlSize = new ComboBox
+        {
+            Name = "GridMaxXmlSize",
+            Width = 170,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            ItemsSource = QueryGridResultOptions.XmlSizes
+                .Select(size => new XmlSizeItem(size, language[XmlSizeLabelKey(size)]))
+                .ToArray()
+        };
+        SelectXmlSize(initial.Grid.MaxXmlSize);
+
+        // Results ▸ Text controls
+        _textOutputFormat = new ComboBox
+        {
+            Name = "TextOutputFormat",
+            Width = 170,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            ItemsSource = QueryTextResultOptions.OutputFormats
+                .Select(format => new TextOutputFormatItem(format, language[OutputFormatLabelKey(format)]))
+                .ToArray()
+        };
+        SelectTextOutputFormat(initial.Text.OutputFormat);
+        _textCustomDelimiter = new TextBox
+        {
+            Name = "TextCustomDelimiter",
+            Text = initial.Text.CustomDelimiter,
+            MaxLength = 1,
+            Width = 170,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            IsEnabled = initial.Text.OutputFormat == QueryTextOutputFormat.CustomDelimiter
+        };
+        _textCustomDelimiterError = new TextBlock
+        {
+            Name = "TextCustomDelimiterError",
+            IsVisible = false,
+            TextWrapping = TextWrapping.Wrap,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 2, 0, 0),
+            [!TextBlock.ForegroundProperty] = new DynamicResourceExtension("ErrorIconBrush")
+        };
+        AutomationProperties.SetLiveSetting(_textCustomDelimiterError, AutomationLiveSetting.Assertive);
+        _textOutputFormat.SelectionChanged += (_, _) =>
+        {
+            var isCustom = SelectedTextOutputFormat() == QueryTextOutputFormat.CustomDelimiter;
+            _textCustomDelimiter.IsEnabled = isCustom;
+            if (!isCustom)
+                ClearCustomDelimiterError();
+        };
+        _textCustomDelimiter.TextChanged += (_, _) =>
+        {
+            if (_textCustomDelimiterError.IsVisible &&
+                QueryTextResultOptions.ValidateCustomDelimiter(SelectedTextOutputFormat(), _textCustomDelimiter.Text) is null)
+                ClearCustomDelimiterError();
+        };
+
+        _textIncludeHeaders = CreateCheckBox("TextIncludeHeaders", "OptionsQueryTextIncludeHeaders",
+            initial.Text.IncludeHeaders);
+        _textIncludeQuery = CreateCheckBox("TextIncludeQuery", "OptionsQueryResultsIncludeQuery",
+            initial.Text.IncludeQuery);
+        _textScrollAsReceived = CreateCheckBox("TextScrollAsReceived", "OptionsSettingTextScrollAsReceived",
+            initial.Text.ScrollAsReceived);
+        _textRightAlignNumeric = CreateCheckBox("TextRightAlignNumeric", "OptionsQueryTextRightAlignNumeric",
+            initial.Text.RightAlignNumeric);
+        _textDiscardResults = CreateCheckBox("TextDiscardResults", "OptionsQueryTextDiscardResults",
+            initial.Text.DiscardResultsAfterExecution);
+        _textSeparateMessagesTab = CreateCheckBox("TextSeparateMessagesTab", "OptionsQueryTextSeparateMessagesTab",
+            initial.Text.DisplayStatusMessagesInSeparateTab);
+        _textSeparateTab = CreateCheckBox("TextSeparateTab", "OptionsQueryResultsSeparateTab",
+            initial.Text.DisplayResultsInSeparateTab);
+        _textSwitchToResultsTab = CreateCheckBox("TextSwitchToResultsTab", "OptionsQueryResultsSwitchToTab",
+            initial.Text.SwitchToResultsTabAfterExecution);
+        _textSwitchToResultsTab.Margin = new Thickness(20, 0, 0, 0);
+        _textSwitchToResultsTab.IsEnabled = _textSeparateTab.IsChecked == true;
+        _textSeparateTab.IsCheckedChanged += (_, _) =>
+            _textSwitchToResultsTab.IsEnabled = _textSeparateTab.IsChecked == true;
+        _textMaxCharsPerColumn = CreateIntegerSpinBox("TextMaxCharsPerColumn",
+            QueryTextResultOptions.MinimumMaxCharsPerColumn,
+            QueryTextResultOptions.MaximumMaxCharsPerColumn,
+            initial.Text.MaxCharsPerColumn);
+        _textMaxCharsPerColumn.Width = 110;
+        _textMaxCharsPerColumn.HorizontalAlignment = HorizontalAlignment.Right;
+
         _pages[PageIdExecutionGeneral] = BuildGeneralPage();
         _pages[PageIdExecutionAdvanced] = BuildAdvancedPage();
         _pages[PageIdExecutionAnsi] = BuildAnsiPage();
-        _pages[PageIdResultsGrid] = BuildPlaceholderPage("QueryOptionsNodeGrid");
-        _pages[PageIdResultsText] = BuildPlaceholderPage("QueryOptionsNodeText");
+        _pages[PageIdResultsGrid] = BuildResultsGridPage();
+        _pages[PageIdResultsText] = BuildResultsTextPage();
 
         _executionGeneralNode = CreateNode("QueryOptionsExecutionGeneralNode", "QueryOptionsNodeGeneral", PageIdExecutionGeneral);
         var executionAdvancedNode = CreateNode("QueryOptionsExecutionAdvancedNode", "QueryOptionsNodeAdvanced", PageIdExecutionAdvanced);
@@ -199,9 +331,9 @@ internal sealed class QueryOptionsDialog : Window
             _executionGeneralNode, executionAdvancedNode, executionAnsiNode);
 
         var resultsGridNode = CreateNode("QueryOptionsResultsGridNode", "QueryOptionsNodeGrid", PageIdResultsGrid);
-        var resultsTextNode = CreateNode("QueryOptionsResultsTextNode", "QueryOptionsNodeText", PageIdResultsText);
+        _resultsTextNode = CreateNode("QueryOptionsResultsTextNode", "QueryOptionsNodeText", PageIdResultsText);
         var resultsNode = CreateBranch("QueryOptionsResultsNode", "QueryOptionsNodeResults", PageIdResultsGrid,
-            resultsGridNode, resultsTextNode);
+            resultsGridNode, _resultsTextNode);
 
         _tree = new TreeView
         {
@@ -431,18 +563,120 @@ internal sealed class QueryOptionsDialog : Window
         return stack;
     }
 
-    private Control BuildPlaceholderPage(string titleKey)
+    private Control BuildResultsGridPage()
     {
-        var heading = new TextBlock { FontWeight = FontWeight.SemiBold };
-        heading.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, titleKey));
-        var message = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        message.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, "QueryOptionsPageUnavailable"));
-        return new StackPanel
+        var stack = new StackPanel
         {
-            Spacing = 8,
-            Margin = new Thickness(2, 0, 12, 8),
-            Children = { heading, message }
+            Name = "ResultsGridPage",
+            Spacing = 4,
+            Margin = new Thickness(2, 0, 12, 8)
         };
+
+        stack.Children.Add(CreateCaption("QueryOptionsGridCaption"));
+
+        var checks = new StackPanel
+        {
+            Spacing = 2,
+            Margin = new Thickness(0, 4, 0, 0),
+            Children =
+            {
+                _gridIncludeQuery,
+                _gridIncludeHeadersWhenDragging,
+                _gridRetainCrLf,
+                _gridDiscardResults,
+                _gridSeparateTab,
+                _gridSwitchToResultsTab,
+                _gridDisplayJsonAsHyperlink,
+                _gridQuoteCsv
+            }
+        };
+        stack.Children.Add(checks);
+
+        var groupLabel = new TextBlock
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        groupLabel.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, "QueryOptionsGridMaxCharsGroup"));
+        var groupRule = new Border
+        {
+            Height = 1,
+            VerticalAlignment = VerticalAlignment.Center,
+            [!Border.BackgroundProperty] = new DynamicResourceExtension("SystemControlForegroundBaseLowBrush")
+        };
+        var groupHeader = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            Margin = new Thickness(0, 8, 0, 2)
+        };
+        Grid.SetColumn(groupLabel, 0);
+        Grid.SetColumn(groupRule, 1);
+        groupHeader.Children.Add(groupLabel);
+        groupHeader.Children.Add(groupRule);
+        stack.Children.Add(groupHeader);
+
+        stack.Children.Add(CreateSettingRow("QueryOptionsGridNonXmlLabel", _gridMaxNonXmlChars, null, labelWidth: 150, leftIndent: 16));
+        stack.Children.Add(CreateSettingRow("QueryOptionsGridXmlLabel", _gridMaxXmlSize, null, labelWidth: 150, leftIndent: 16));
+
+        return stack;
+    }
+
+    private Control BuildResultsTextPage()
+    {
+        var stack = new StackPanel
+        {
+            Name = "ResultsTextPage",
+            Spacing = 4,
+            Margin = new Thickness(2, 0, 12, 8)
+        };
+
+        stack.Children.Add(CreateRightAlignedRow("QueryOptionsTextOutputFormatLabel", _textOutputFormat));
+        stack.Children.Add(CreateRightAlignedRow("QueryOptionsTextCustomDelimiterLabel", _textCustomDelimiter));
+        stack.Children.Add(_textCustomDelimiterError);
+
+        var checks = new StackPanel
+        {
+            Spacing = 2,
+            Margin = new Thickness(0, 4, 0, 4),
+            Children =
+            {
+                _textIncludeHeaders,
+                _textIncludeQuery,
+                _textScrollAsReceived,
+                _textRightAlignNumeric,
+                _textDiscardResults,
+                _textSeparateMessagesTab,
+                _textSeparateTab,
+                _textSwitchToResultsTab
+            }
+        };
+        stack.Children.Add(checks);
+
+        stack.Children.Add(CreateRightAlignedRow("QueryOptionsTextMaxCharsLabel", _textMaxCharsPerColumn));
+
+        return stack;
+    }
+
+    private Grid CreateRightAlignedRow(string labelKey, Control input)
+    {
+        var label = new TextBlock
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 12, 0)
+        };
+        label.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, labelKey));
+        input.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, labelKey));
+
+        var row = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto")
+        };
+        Grid.SetColumn(label, 0);
+        Grid.SetColumn(input, 1);
+        row.Children.Add(label);
+        row.Children.Add(input);
+        return row;
     }
 
     private CheckBox CreateCheckBox(string name, string labelKey, bool isChecked)
@@ -588,6 +822,43 @@ internal sealed class QueryOptionsDialog : Window
     private DeadlockPriorityOption SelectedDeadlockPriority() =>
         _deadlockPriority.SelectedItem is DeadlockPriorityItem item ? item.Value : _defaults.DeadlockPriority;
 
+    private void SelectXmlSize(GridXmlSize size)
+    {
+        if (_gridMaxXmlSize.ItemsSource is XmlSizeItem[] items)
+            _gridMaxXmlSize.SelectedItem = items.FirstOrDefault(item => item.Value == size) ?? items[0];
+    }
+
+    private GridXmlSize SelectedXmlSize() =>
+        _gridMaxXmlSize.SelectedItem is XmlSizeItem item ? item.Value : _defaults.Grid.MaxXmlSize;
+
+    private void SelectTextOutputFormat(QueryTextOutputFormat format)
+    {
+        if (_textOutputFormat.ItemsSource is TextOutputFormatItem[] items)
+            _textOutputFormat.SelectedItem = items.FirstOrDefault(item => item.Value == format) ?? items[0];
+    }
+
+    private QueryTextOutputFormat SelectedTextOutputFormat() =>
+        _textOutputFormat.SelectedItem is TextOutputFormatItem item ? item.Value : _defaults.Text.OutputFormat;
+
+    private static string XmlSizeLabelKey(GridXmlSize size) => size switch
+    {
+        GridXmlSize.OneMegabyte => "OptionsQueryGridXmlOneMegabyte",
+        GridXmlSize.TwoMegabytes => "OptionsQueryGridXmlTwoMegabytes",
+        GridXmlSize.FiveMegabytes => "OptionsQueryGridXmlFiveMegabytes",
+        GridXmlSize.Unlimited => "OptionsQueryGridXmlUnlimited",
+        _ => "OptionsQueryGridXmlTwoMegabytes"
+    };
+
+    private static string OutputFormatLabelKey(QueryTextOutputFormat format) => format switch
+    {
+        QueryTextOutputFormat.ColumnAligned => "OptionsQueryTextColumnAligned",
+        QueryTextOutputFormat.CommaDelimited => "OptionsQueryTextCommaDelimited",
+        QueryTextOutputFormat.TabDelimited => "OptionsQueryTextTabDelimited",
+        QueryTextOutputFormat.SpaceDelimited => "OptionsQueryTextSpaceDelimited",
+        QueryTextOutputFormat.CustomDelimiter => "OptionsQueryTextCustomDelimiter",
+        _ => "OptionsQueryTextColumnAligned"
+    };
+
     private TreeViewItem CreateBranch(string name, string headerKey, string defaultPageId, params TreeViewItem[] children)
     {
         var item = CreateNode(name, headerKey, defaultPageId);
@@ -704,6 +975,39 @@ internal sealed class QueryOptionsDialog : Window
                 }
                 SyncAnsiDefaultsCheckBox();
                 break;
+
+            case PageIdResultsGrid:
+                var grid = QueryExecutionOptions.Default.ResetResultsGridPage(_defaults).Grid;
+                _gridIncludeQuery.IsChecked = grid.IncludeQuery;
+                _gridIncludeHeadersWhenDragging.IsChecked = grid.IncludeHeadersWhenDragging;
+                _gridRetainCrLf.IsChecked = grid.RetainLineBreaksOnCopyOrSave;
+                _gridDiscardResults.IsChecked = grid.DiscardResultsAfterExecution;
+                _gridSeparateTab.IsChecked = grid.DisplayResultsInSeparateTab;
+                _gridSwitchToResultsTab.IsChecked = grid.SwitchToResultsTabAfterExecution;
+                _gridSwitchToResultsTab.IsEnabled = grid.DisplayResultsInSeparateTab;
+                _gridDisplayJsonAsHyperlink.IsChecked = grid.DisplayJsonAsHyperlink;
+                _gridQuoteCsv.IsChecked = grid.QuoteCsvStrings;
+                SetInteger(_gridMaxNonXmlChars, grid.MaxNonXmlCharacters);
+                SelectXmlSize(grid.MaxXmlSize);
+                break;
+
+            case PageIdResultsText:
+                var text = QueryExecutionOptions.Default.ResetResultsTextPage(_defaults).Text;
+                SelectTextOutputFormat(text.OutputFormat);
+                _textCustomDelimiter.Text = text.CustomDelimiter;
+                _textCustomDelimiter.IsEnabled = text.OutputFormat == QueryTextOutputFormat.CustomDelimiter;
+                ClearCustomDelimiterError();
+                _textIncludeHeaders.IsChecked = text.IncludeHeaders;
+                _textIncludeQuery.IsChecked = text.IncludeQuery;
+                _textScrollAsReceived.IsChecked = text.ScrollAsReceived;
+                _textRightAlignNumeric.IsChecked = text.RightAlignNumeric;
+                _textDiscardResults.IsChecked = text.DiscardResultsAfterExecution;
+                _textSeparateMessagesTab.IsChecked = text.DisplayStatusMessagesInSeparateTab;
+                _textSeparateTab.IsChecked = text.DisplayResultsInSeparateTab;
+                _textSwitchToResultsTab.IsChecked = text.SwitchToResultsTabAfterExecution;
+                _textSwitchToResultsTab.IsEnabled = text.DisplayResultsInSeparateTab;
+                SetInteger(_textMaxCharsPerColumn, text.MaxCharsPerColumn);
+                break;
         }
     }
 
@@ -716,6 +1020,17 @@ internal sealed class QueryOptionsDialog : Window
             _batchSeparatorError.Text = _language[errorKey];
             _batchSeparatorError.IsVisible = true;
             _batchSeparator.Focus();
+            return;
+        }
+
+        var textFormat = SelectedTextOutputFormat();
+        var customDelimiter = _textCustomDelimiter.Text ?? string.Empty;
+        if (QueryTextResultOptions.ValidateCustomDelimiter(textFormat, customDelimiter) is { } delimiterErrorKey)
+        {
+            _tree.SelectedItem = _resultsTextNode;
+            _textCustomDelimiterError.Text = _language[delimiterErrorKey];
+            _textCustomDelimiterError.IsVisible = true;
+            _textCustomDelimiter.Focus();
             return;
         }
 
@@ -756,7 +1071,37 @@ internal sealed class QueryOptionsDialog : Window
             SetCursorCloseOnCommit = _setCursorCloseOnCommit.IsChecked ?? _defaults.SetCursorCloseOnCommit,
             SetAnsiPadding = _setAnsiPadding.IsChecked ?? _defaults.SetAnsiPadding,
             SetAnsiWarnings = _setAnsiWarnings.IsChecked ?? _defaults.SetAnsiWarnings,
-            SetAnsiNulls = _setAnsiNulls.IsChecked ?? _defaults.SetAnsiNulls
+            SetAnsiNulls = _setAnsiNulls.IsChecked ?? _defaults.SetAnsiNulls,
+
+            Grid = new QueryGridResultOptions
+            {
+                IncludeQuery = _gridIncludeQuery.IsChecked ?? _defaults.Grid.IncludeQuery,
+                IncludeHeadersWhenDragging = _gridIncludeHeadersWhenDragging.IsChecked ?? _defaults.Grid.IncludeHeadersWhenDragging,
+                RetainLineBreaksOnCopyOrSave = _gridRetainCrLf.IsChecked ?? _defaults.Grid.RetainLineBreaksOnCopyOrSave,
+                DiscardResultsAfterExecution = _gridDiscardResults.IsChecked ?? _defaults.Grid.DiscardResultsAfterExecution,
+                DisplayResultsInSeparateTab = _gridSeparateTab.IsChecked ?? _defaults.Grid.DisplayResultsInSeparateTab,
+                SwitchToResultsTabAfterExecution = _gridSwitchToResultsTab.IsChecked ?? _defaults.Grid.SwitchToResultsTabAfterExecution,
+                DisplayJsonAsHyperlink = _gridDisplayJsonAsHyperlink.IsChecked ?? _defaults.Grid.DisplayJsonAsHyperlink,
+                QuoteCsvStrings = _gridQuoteCsv.IsChecked ?? _defaults.Grid.QuoteCsvStrings,
+                MaxNonXmlCharacters = ReadInteger(_gridMaxNonXmlChars, _defaults.Grid.MaxNonXmlCharacters,
+                    QueryGridResultOptions.MinimumMaxNonXmlCharacters, QueryGridResultOptions.MaximumMaxNonXmlCharacters),
+                MaxXmlSize = SelectedXmlSize()
+            },
+            Text = new QueryTextResultOptions
+            {
+                OutputFormat = textFormat,
+                CustomDelimiter = customDelimiter,
+                IncludeHeaders = _textIncludeHeaders.IsChecked ?? _defaults.Text.IncludeHeaders,
+                IncludeQuery = _textIncludeQuery.IsChecked ?? _defaults.Text.IncludeQuery,
+                ScrollAsReceived = _textScrollAsReceived.IsChecked ?? _defaults.Text.ScrollAsReceived,
+                RightAlignNumeric = _textRightAlignNumeric.IsChecked ?? _defaults.Text.RightAlignNumeric,
+                DiscardResultsAfterExecution = _textDiscardResults.IsChecked ?? _defaults.Text.DiscardResultsAfterExecution,
+                DisplayStatusMessagesInSeparateTab = _textSeparateMessagesTab.IsChecked ?? _defaults.Text.DisplayStatusMessagesInSeparateTab,
+                DisplayResultsInSeparateTab = _textSeparateTab.IsChecked ?? _defaults.Text.DisplayResultsInSeparateTab,
+                SwitchToResultsTabAfterExecution = _textSwitchToResultsTab.IsChecked ?? _defaults.Text.SwitchToResultsTabAfterExecution,
+                MaxCharsPerColumn = ReadInteger(_textMaxCharsPerColumn, _defaults.Text.MaxCharsPerColumn,
+                    QueryTextResultOptions.MinimumMaxCharsPerColumn, QueryTextResultOptions.MaximumMaxCharsPerColumn)
+            }
         });
         Close(result);
     }
@@ -767,12 +1112,28 @@ internal sealed class QueryOptionsDialog : Window
         _batchSeparatorError.Text = string.Empty;
     }
 
+    private void ClearCustomDelimiterError()
+    {
+        _textCustomDelimiterError.IsVisible = false;
+        _textCustomDelimiterError.Text = string.Empty;
+    }
+
     private sealed record IsolationLevelItem(TransactionIsolationLevelOption Value, string Label)
     {
         public override string ToString() => Label;
     }
 
     private sealed record DeadlockPriorityItem(DeadlockPriorityOption Value, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private sealed record XmlSizeItem(GridXmlSize Value, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private sealed record TextOutputFormatItem(QueryTextOutputFormat Value, string Label)
     {
         public override string ToString() => Label;
     }

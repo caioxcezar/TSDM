@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <!-- SH-001 §10: .sql files use the shared application/sql type; TSDM adds the plan type (†). -->
+  <mime-type type="application/x-sqlplan">
+    <comment>SQL execution plan</comment>
+    <sub-class-of type="application/xml"/>
+    <glob pattern="*.sqlplan"/>
+  </mime-type>
+</mime-info>

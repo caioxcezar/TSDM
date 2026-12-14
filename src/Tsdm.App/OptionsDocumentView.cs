@@ -487,6 +487,18 @@ internal sealed class OptionsDocumentView : UserControl
                 });
             }
 
+            if (section.Category.CaptionKey is { } captionKey && section.Settings.Count > 0)
+            {
+                sectionPanel.Children.Add(new TextBlock
+                {
+                    Name = $"Caption_{section.Category.Id}",
+                    Classes = { "optionsCaption" },
+                    Text = _language[captionKey],
+                    Margin = new Thickness(32, 4, 0, 0),
+                    TextWrapping = TextWrapping.Wrap
+                });
+            }
+
             if (string.Equals(section.Category.Id, OptionsCatalog.EnvironmentFontsAndColorsId, StringComparison.Ordinal))
             {
                 var fontsView = new FontsAndColorsView(_language, _settings, ex => _ = ShowWriteErrorAsync(ex));

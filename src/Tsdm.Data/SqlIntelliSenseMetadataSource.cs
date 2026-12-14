@@ -37,6 +37,7 @@ public sealed class SqlIntelliSenseMetadataSource : IIntelliSenseMetadataSource
         SELECT object_id, parameter_id, name, user_type_id, max_length, precision, scale, is_output
         FROM sys.all_parameters
         WHERE object_id >= 0;
+        SELECT SCHEMA_NAME();
         """;
 
     private readonly Func<CancellationToken, Task<SqlConnection>> _openConnection;
@@ -133,6 +134,12 @@ public sealed class SqlIntelliSenseMetadataSource : IIntelliSenseMetadataSource
         await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
         var dbParameters = await ReadParametersAsync(reader, typeNames, cancellationToken).ConfigureAwait(false);
 
+        // The caller's default schema, which unqualified EXEC names resolve against after sys.
+        string? defaultSchema = null;
+        if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false) &&
+            await reader.ReadAsync(cancellationToken).ConfigureAwait(false) && !reader.IsDBNull(0))
+            defaultSchema = reader.GetString(0);
+
         List<IntelliSenseObject> allObjects = new(dbObjects.Count + systemMetadata.Objects.Count);
         allObjects.AddRange(dbObjects);
         allObjects.AddRange(systemMetadata.Objects);
@@ -157,7 +164,8 @@ public sealed class SqlIntelliSenseMetadataSource : IIntelliSenseMetadataSource
             allObjects,
             new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseColumn>>(allColumns),
             new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseParameter>>(allParameters),
-            types);
+            types,
+            defaultSchema);
     }
 
     private static async Task<List<IntelliSenseSchema>> ReadSchemasAsync(

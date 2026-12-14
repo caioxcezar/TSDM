@@ -16,6 +16,24 @@ public class SqlTextTransformsTests
     }
 
     [Fact]
+    public void SH002_SetIndentationSpaces_ReplacesLeadingTabsKeepingColumns()
+    {
+        const string source = "SELECT 1\n\tFROM t\n  \tWHERE x = '\t'\n\t\n";
+        var converted = Apply(source, lines => SqlTextTransforms.ConvertIndentation(lines, useSpaces: true, tabSize: 4));
+        Assert.Equal("SELECT 1\n    FROM t\n    WHERE x = '\t'\n    \n", converted);
+    }
+
+    [Fact]
+    public void SH002_SetIndentationTabs_FillsTabStopsAndKeepsRemainderSpaces()
+    {
+        const string source = "SELECT 1\n    FROM t\n      WHERE x = 1\n  AND y = 2";
+        var converted = Apply(source, lines => SqlTextTransforms.ConvertIndentation(lines, useSpaces: false, tabSize: 4));
+        Assert.Equal("SELECT 1\n\tFROM t\n\t  WHERE x = 1\n  AND y = 2", converted);
+        Assert.Empty(SqlTextTransforms.ConvertIndentation(
+            [new TextLineSpan(0, "\tFROM t"), new TextLineSpan(8, "SELECT 1")], useSpaces: false, tabSize: 4));
+    }
+
+    [Fact]
     public void QE002_5_CommentAndUncommentPreserveCommonIndentAndRoundTrip()
     {
         const string source = "    SELECT 1\n        FROM dbo.Orders\n    WHERE id = 1";

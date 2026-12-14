@@ -1,6 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M2 3H14 M2 7H10 M2 11H7 M11 8L15 11L11 14Z" stroke="#e6edf2" stroke-width="2.8"/>
-  <path d="M2 3H14 M2 7H10 M2 11H7 M11 8L15 11L11 14Z" stroke="#33465a" stroke-width="1.45"/>
-  <rect x="8" y="8" width="8" height="8" rx="1.5" fill="#edf2f5"/>
-  <path d="M12 9V15 M9 12L12 15L15 12" stroke="#9d3137" stroke-width="1.15"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+  <clipPath id="badge-knockout"><path d="M0 0H16V7H7V16H0Z"/></clipPath>
+  <g clip-path="url(#badge-knockout)">
+    <path d="M1.5 3.5H10.5" fill="none" stroke="#3d4659" stroke-width="1"/>
+    <path d="M1.5 7.5H10.5 M1.5 11.5H10.5" fill="none" stroke="#3d4659" stroke-width="1"/>
+    <path d="M12.5 2.5V12.5 M10.5 10.5L12.5 12.5L14.5 10.5" fill="none" stroke="#1f5fb4" stroke-width="1"/>
+  </g>
+  <rect x="8.5" y="8.5" width="7" height="7" rx="1.5" fill="#c0272f" stroke="#c0272f" stroke-width="1" stroke-linecap="butt"/>
+  <path d="M12 10V13.5 M10.5 12.5L12 14L13.5 12.5" fill="none" stroke="#ffffff" stroke-width="1"/>
 </svg>

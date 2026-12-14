@@ -11,9 +11,9 @@ public sealed record TextResultColumn(
     int? NumericPrecision = null,
     int? NumericScale = null);
 
-/// <summary>Formats one result set in the column-aligned Results to Text layout (RS-003 §7):
-/// a header line, a dashed underline and one line per row. Column widths are fixed by the
-/// header, before the first row.</summary>
+/// <summary>Formats one result set in the Results to Text layout (RS-003 §7): column-aligned
+/// (header, dashed underline, padded rows, optional numeric right-alignment) or delimited
+/// (comma, tab, space, or custom delimiter without padding, underline, or quoting).</summary>
 public sealed class TextResultFormatter
 {
     /// <summary>"Maximum number of characters displayed in each column" default (RS-003 §5).</summary>
@@ -25,35 +25,82 @@ public sealed class TextResultFormatter
     /// <summary>Maximum allowed value in Tools ▸ Options / Query Options (QE-008 §5).</summary>
     public const int MaximumMaxCharsPerColumn = 8192;
 
+    private readonly QueryTextOutputFormat _outputFormat;
+    private readonly string _delimiter;
+    private readonly int _maxCharsPerColumn;
+    private readonly bool _rightAlignNumeric;
+    private readonly bool[] _isNumeric;
     private readonly int[] _widths;
 
     public TextResultFormatter(IReadOnlyList<TextResultColumn> columns, int maxCharsPerColumn = DefaultMaxCharsPerColumn)
+        : this(columns, QueryTextResultOptions.Default with { MaxCharsPerColumn = maxCharsPerColumn })
+    {
+    }
+
+    public TextResultFormatter(IReadOnlyList<TextResultColumn> columns, QueryTextResultOptions? options)
     {
         ArgumentNullException.ThrowIfNull(columns);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCharsPerColumn);
+        var effective = options ?? QueryTextResultOptions.Default;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(effective.MaxCharsPerColumn);
+
+        _outputFormat = Enum.IsDefined(effective.OutputFormat)
+            ? effective.OutputFormat
+            : QueryTextResultOptions.DefaultOutputFormat;
+        _maxCharsPerColumn = effective.MaxCharsPerColumn;
+        _delimiter = ResolveDelimiter(_outputFormat, effective.CustomDelimiter);
+        _rightAlignNumeric = _outputFormat == QueryTextOutputFormat.ColumnAligned && effective.RightAlignNumeric;
+        _isNumeric = [.. columns.Select(column => IsNumericType(column.SqlType))];
         _widths = [.. columns.Select(column =>
             Math.Max(1, Math.Min(
-                Math.Max(column.Name.Length, TypeWidth(column.SqlType, maxCharsPerColumn,
+                Math.Max(column.Name.Length, TypeWidth(column.SqlType, _maxCharsPerColumn,
                     column.ColumnSize, column.NumericPrecision, column.NumericScale)),
-                maxCharsPerColumn)))];
-        Header = Line([.. columns.Select(column => column.Name)]) + "\n"
-            + string.Join(' ', _widths.Select(width => new string('-', width))) + "\n";
+                _maxCharsPerColumn)))];
+
+        if (!effective.IncludeHeaders)
+        {
+            Header = string.Empty;
+        }
+        else if (_outputFormat == QueryTextOutputFormat.ColumnAligned)
+        {
+            Header = ColumnAlignedLine([.. columns.Select(column => column.Name)], isHeader: true) + "\n"
+                + string.Join(' ', _widths.Select(width => new string('-', width))) + "\n";
+        }
+        else
+        {
+            // RS-003 §7 Delimited formats †: header names separated by the delimiter, underline omitted.
+            Header = DelimitedLine([.. columns.Select(column => column.Name)]) + "\n";
+        }
     }
+
+    /// <summary>Output format used by this formatter (QE-008 §5, RS-003 §7).</summary>
+    public QueryTextOutputFormat OutputFormat => _outputFormat;
 
     /// <summary>Width of each column in characters.</summary>
     public IReadOnlyList<int> Widths => _widths;
 
-    /// <summary>Header and underline lines, each ending with a line break.</summary>
+    /// <summary>Formatted header text (empty when "Include column headers" is off).</summary>
     public string Header { get; }
 
     /// <summary>One data line ending with a line break. NULL prints as <c>NULL</c>; longer
-    /// values are cut at the column width; the last column is not padded.</summary>
+    /// values are cut without a marker; column-aligned mode pads values and skips trailing spaces
+    /// on the last column, while delimited modes write unpadded values separated by the delimiter.</summary>
     public string Row(IReadOnlyList<string?> cells)
     {
         ArgumentNullException.ThrowIfNull(cells);
         if (cells.Count != _widths.Length)
             throw new ArgumentException($"Expected {_widths.Length} cells, got {cells.Count}.", nameof(cells));
-        return Line(cells) + "\n";
+        return (_outputFormat == QueryTextOutputFormat.ColumnAligned
+            ? ColumnAlignedLine(cells, isHeader: false)
+            : DelimitedLine(cells)) + "\n";
+    }
+
+    /// <summary>True when <paramref name="sqlType"/> is a SQL Server numeric type subject to
+    /// "Right align numeric values" in column-aligned text results (RS-003 §7, QE-008 §5).</summary>
+    public static bool IsNumericType(string sqlType)
+    {
+        var (baseType, _, _, _) = ParseType(sqlType);
+        return baseType is "bigint" or "bit" or "decimal" or "float" or "int"
+            or "money" or "numeric" or "real" or "smallint" or "smallmoney" or "tinyint";
     }
 
     /// <summary>Display width of a type before the column name and the per-column maximum
@@ -136,7 +183,18 @@ public sealed class TextResultFormatter
         return (baseType, first, second, false);
     }
 
-    private string Line(IReadOnlyList<string?> cells)
+    private static string ResolveDelimiter(QueryTextOutputFormat format, string? customDelimiter) => format switch
+    {
+        QueryTextOutputFormat.CommaDelimited => ",",
+        QueryTextOutputFormat.TabDelimited => "\t",
+        QueryTextOutputFormat.SpaceDelimited => " ",
+        QueryTextOutputFormat.CustomDelimiter => customDelimiter is { Length: > 1 } trimmed
+            ? trimmed[..1]
+            : customDelimiter ?? string.Empty,
+        _ => " "
+    };
+
+    private string ColumnAlignedLine(IReadOnlyList<string?> cells, bool isHeader)
     {
         var line = new StringBuilder();
         for (int i = 0; i < cells.Count; i++)
@@ -146,9 +204,34 @@ public sealed class TextResultFormatter
             var text = Flatten(cells[i] ?? "NULL");
             if (text.Length > _widths[i])
                 text = text[.._widths[i]];
+            var padding = _widths[i] - text.Length;
+            if (!isHeader && _rightAlignNumeric && _isNumeric[i])
+            {
+                if (padding > 0)
+                    line.Append(' ', padding);
+                line.Append(text);
+            }
+            else
+            {
+                line.Append(text);
+                if (i < cells.Count - 1 && padding > 0)
+                    line.Append(' ', padding);
+            }
+        }
+        return line.ToString();
+    }
+
+    private string DelimitedLine(IReadOnlyList<string?> cells)
+    {
+        var line = new StringBuilder();
+        for (int i = 0; i < cells.Count; i++)
+        {
+            if (i > 0)
+                line.Append(_delimiter);
+            var text = Flatten(cells[i] ?? "NULL");
+            if (text.Length > _maxCharsPerColumn)
+                text = text[.._maxCharsPerColumn];
             line.Append(text);
-            if (i < cells.Count - 1)
-                line.Append(' ', _widths[i] - text.Length);
         }
         return line.ToString();
     }

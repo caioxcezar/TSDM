@@ -56,6 +56,16 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
     /// Defaults to closing on completion; Delete Object returns false when any row failed (DLG-011 §7.4).</summary>
     public Func<bool>? ShouldCloseAfterApply { get; set; }
 
+    /// <summary>Optional notice shown after Apply succeeds and before OK closes the dialog (for example,
+    /// the Server Properties restart notice, DLG-003 §7.4).</summary>
+    public Func<Task>? AfterApplyAsync { get; set; }
+
+    /// <summary>Optional refresh after an apply attempt leaves the dialog open and page actions are available again.</summary>
+    public Func<Task>? AfterIncompleteApplyAsync { get; set; }
+
+    /// <summary>Optional server-side validation shared by OK and Script.</summary>
+    public Func<TSession, CancellationToken, Task<TaskDialogValidation?>>? ValidateOnServerAsync { get; set; }
+
     /// <summary>Optional confirmation after validation and before any changes are applied.</summary>
     public Func<Task<bool>>? ConfirmApplyAsync { get; set; }
 
@@ -278,6 +288,7 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
 
         Action? focusInvalid = null;
         var loading = true;
+        var applyStarted = false;
         string? finalStatus = null;
         await RunAsync(async token =>
         {
@@ -299,6 +310,9 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
             // An unchanged dialog can validate initial values without fetching unvisited data.
             var invalid = _workflow.Validate(_pages.Select((page, index) =>
                 (_loaded[index] || page.Load is null ? page.Validate : null) ?? (() => null)));
+            if (invalid is null && hasChanges && ValidateOnServerAsync is { } validateOnServer)
+                invalid = await validateOnServer(session.Connection, token);
+            token.ThrowIfCancellationRequested();
             if (invalid is not null)
             {
                 _list.SelectedIndex = invalid.PageIndex;
@@ -329,8 +343,11 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
                 _progress.Value = Math.Clamp(percent, 0, 100);
                 _status.Text = _language.Format("TaskExecutingPercent", _progress.Value);
             });
+            applyStarted = true;
             await _workflow.ApplyAsync(session, progress, token);
             token.ThrowIfCancellationRequested();
+            if (AfterApplyAsync is { } afterApply)
+                await afterApply();
             if (ShouldCloseAfterApply is null || ShouldCloseAfterApply())
                 Close();
             else
@@ -338,7 +355,11 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
         }, closeOnError: () => loading, statusAfter: () => finalStatus);
 
         if (!_closed)
+        {
             focusInvalid?.Invoke();
+            if (applyStarted && AfterIncompleteApplyAsync is { } afterIncompleteApply)
+                await afterIncompleteApply();
+        }
     }
 
     private async Task ScriptAsync(TaskDialogScriptTarget target)
@@ -365,6 +386,9 @@ public sealed class TaskDialogWindow<TSession> : Window where TSession : IAsyncD
 
                 var invalid = _workflow.Validate(_pages.Select((page, index) =>
                     (_loaded[index] || page.Load is null ? page.Validate : null) ?? (() => null)));
+                if (invalid is null && ValidateOnServerAsync is { } validateOnServer)
+                    invalid = await validateOnServer(session.Connection, token);
+                token.ThrowIfCancellationRequested();
                 if (invalid is not null)
                 {
                     _list.SelectedIndex = invalid.PageIndex;

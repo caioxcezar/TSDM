@@ -44,6 +44,70 @@ public partial class TableDesignerTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SH006_RestoreClosedTableDesignerRequiresCurrentConnection(bool reconnect)
+    {
+        var connection = new TableDesignerFakeConnection();
+        var session = new ExistingDesignerSession();
+        var window = CreateWindow(connection);
+        window.Show();
+        try
+        {
+            var (tab, view) = await OpenExistingDesignerAsync(window, connection, session);
+            var originalRoot = Assert.Single(window.Explorer.Roots);
+            window.Commands["CloseDocument"].Execute(null);
+            window.Explorer.SelectedNode = originalRoot;
+            window.Commands["DisconnectObjectExplorer"].Execute(null);
+            Assert.Empty(window.Explorer.Roots);
+
+            var reconnectedRoot = reconnect
+                ? window.Explorer.ConnectServer(new TableDesignerFakeConnection()).Node
+                : null;
+            window.Explorer.SelectedNode = null;
+            var reconnectedSession = new ExistingDesignerSession();
+            var requestedRoots = new List<ObjectExplorerNode>();
+            window.OpenTableDesignerSession = (root, database, _) =>
+            {
+                Assert.Equal("Sales", database);
+                requestedRoots.Add(root);
+                return Task.FromResult<ITableDesignerSession>(reconnectedSession);
+            };
+            var restore = window.Commands["RestoreClosedTab"];
+            Assert.True(restore.CanExecute(null));
+            restore.Execute(null);
+
+            var dock = GetDocumentDock(window);
+            if (!reconnect)
+            {
+                Assert.Empty(requestedRoots);
+                Assert.False(reconnectedSession.LoadStarted);
+                Assert.Null(dock.ActiveDockable);
+                var dialog = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+                Assert.Equal("Restore Closed Tab", dialog.Title);
+                Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(), text =>
+                    text.Text == "Could not reopen this tab because the connection to srv01 is closed.");
+                dialog.Close();
+                await WaitUntilAsync(window, () => restore.CanExecute(null));
+                reconnectedRoot = window.Explorer.ConnectServer(new TableDesignerFakeConnection()).Node;
+                restore.Execute(null);
+            }
+
+            Assert.Same(reconnectedRoot, Assert.Single(requestedRoots));
+            await WaitUntilAsync(window, () => dock.ActiveDockable is Document current
+                && current.GetValue(TableDesignerDocument.StateProperty) != null);
+            Assert.True(reconnectedSession.LoadStarted);
+            var restored = Assert.IsType<Document>(dock.ActiveDockable);
+            var restoredView = Assert.IsType<TableDesignerDocument>(restored.GetValue(TableDesignerDocument.StateProperty)).View;
+            Assert.NotSame(view, restoredView);
+            Assert.Equal(tab.Title, restored.Title);
+            Assert.Equal("CustomerId", GetColumnNameBox(restoredView, 0).Text);
+            Assert.False(restore.CanExecute(null));
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaFact]
     public async Task DLG008_8_DesignLoadsColumnsAndCtrlSAppendsWithOneAlterTable()
     {

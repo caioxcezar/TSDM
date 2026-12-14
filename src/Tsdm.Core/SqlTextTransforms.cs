@@ -141,6 +141,27 @@ public static class SqlTextTransforms
         return edits;
     }
 
+    /// <summary>SH-002 §6 Edit ▸ Advanced ▸ Set Indentation: rewrites the leading whitespace of every line
+    /// as spaces, or as tabs followed by the spaces that do not fill a tab stop, keeping each
+    /// line's visual indent column.</summary>
+    public static IReadOnlyList<TextEdit> ConvertIndentation(
+        IReadOnlyList<TextLineSpan> lines, bool useSpaces, int tabSize)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        tabSize = Math.Max(1, tabSize);
+        var edits = new List<TextEdit>();
+        foreach (var line in lines)
+        {
+            var (wsLen, wsCols) = MeasureLeadingWhitespace(line.Text, tabSize);
+            if (wsLen == 0)
+                continue;
+            var replacement = BuildIndent(wsCols, tabSize, useSpaces);
+            if (!string.Equals(replacement, line.Text[..wsLen], StringComparison.Ordinal))
+                edits.Add(new TextEdit(line.Offset, wsLen, replacement));
+        }
+        return edits;
+    }
+
     /// <summary>QE-002 §7 Decrease Indent: removes up to one indent unit (<see cref="EditorOptions.IndentSize"/>)
     /// from the leading whitespace of each touched line.</summary>
     public static IReadOnlyList<TextEdit> DecreaseIndent(

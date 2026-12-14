@@ -98,4 +98,78 @@ public class ResultGridLayoutTests
         Assert.Equal(200, layout.ScrollColumnIntoView(2, 0, width));
         Assert.Equal(0, layout.ScrollColumnIntoView(0, 120, width));
     }
+
+    [Fact]
+    public void RS001_GridZoom_ClampsStepsAndFormatsWithin50To400Range()
+    {
+        Assert.Equal(100, GridZoom.DefaultPercent);
+        Assert.Equal(50, GridZoom.MinPercent);
+        Assert.Equal(400, GridZoom.MaxPercent);
+        Assert.Equal([50, 70, 100, 150, 200, 400], GridZoom.Presets);
+        Assert.Equal(12.0, GridZoom.DefaultFontSizeDip, precision: 5);
+
+        Assert.Equal(50, GridZoom.Clamp(10));
+        Assert.Equal(50, GridZoom.Clamp(50));
+        Assert.Equal(150, GridZoom.Clamp(150));
+        Assert.Equal(400, GridZoom.Clamp(500));
+
+        Assert.Equal(110, GridZoom.StepWheel(100, 1));
+        Assert.Equal(90, GridZoom.StepWheel(100, -1));
+        Assert.Equal(110, GridZoom.StepWheel(100, 0.25));
+        Assert.Equal(90, GridZoom.StepWheel(100, -0.25));
+        Assert.Equal(100, GridZoom.StepWheel(100, 0));
+        Assert.Equal(100, GridZoom.StepWheel(100, double.NaN));
+        Assert.Equal(100, GridZoom.StepWheel(100, double.PositiveInfinity));
+        Assert.Equal(50, GridZoom.StepWheel(50, -3));
+        Assert.Equal(400, GridZoom.StepWheel(390, 5));
+
+        Assert.Equal(6.0, GridZoom.ScaleFontSize(12.0, 50), precision: 5);
+        Assert.Equal(18.0, GridZoom.ScaleFontSize(12.0, 150), precision: 5);
+        Assert.Equal(48.0, GridZoom.ScaleFontSize(12.0, 400), precision: 5);
+
+        Assert.Equal("50 %", GridZoom.FormatPercent(20));
+        Assert.Equal("100 %", GridZoom.FormatPercent(100));
+        Assert.Equal("400 %", GridZoom.FormatPercent(999));
+    }
+
+    [Fact]
+    public void RS001_RowHeightForFont_ScalesWithFontSizeAndPreventsGlyphClipping()
+    {
+        Assert.Equal(19.0, ResultGridLayout.RowHeightForFont(12.0, measuredLineHeight: 16.0));
+        Assert.Equal(10.0, ResultGridLayout.RowHeightForFont(6.0, measuredLineHeight: 8.0));
+        Assert.Equal(29.0, ResultGridLayout.RowHeightForFont(18.0, measuredLineHeight: 24.0));
+        Assert.Equal(38.0, ResultGridLayout.RowHeightForFont(24.0, measuredLineHeight: 32.0));
+        Assert.Equal(76.0, ResultGridLayout.RowHeightForFont(48.0, measuredLineHeight: 64.0));
+
+        // Tall custom font glyphs force a taller row so single-line text is never clipped.
+        Assert.Equal(25.0, ResultGridLayout.RowHeightForFont(12.0, measuredLineHeight: 24.2));
+        // Minimum row height floor protects readability at smallest font + zoom.
+        Assert.Equal(ResultGridLayout.MinRowHeight, ResultGridLayout.RowHeightForFont(4.0, measuredLineHeight: 5.0));
+    }
+
+    [Fact]
+    public void RS001_LayoutScaling_ScalesCapsPaddingRowHeightAndAllowsRowHeaderShrink()
+    {
+        var layout = new ResultGridLayout([100, 100], Row);
+        layout.SetScale(2.0);
+        Assert.Equal(24.0, layout.EffectiveCellPadding);
+        Assert.Equal(520.0, layout.EffectiveMaxInitialColumnWidth);
+        Assert.Equal(1200.0, layout.EffectiveMaxAutoFitColumnWidth);
+        Assert.Equal(60.0, layout.EffectiveMinRowHeaderWidth);
+        Assert.Equal(48.0, layout.EffectiveMinColumnWidth);
+        Assert.Equal(520.0, layout.ScaledInitialColumnWidth(100, 600));
+
+        layout.SetRowHeight(38.0);
+        Assert.Equal(38.0, layout.RowHeight);
+        Assert.Equal(new GridCell(1, 0), layout.HitTest(layout.RowHeaderWidth + 10, 38.0 * 2 + 5, 0, 0, 5));
+
+        Assert.True(layout.FitRowHeader(100, 12.0, allowShrink: true));
+        Assert.Equal(60.0, layout.RowHeaderWidth);
+
+        layout.SetScale(1.0);
+        Assert.False(layout.FitRowHeader(100, 6.0, allowShrink: false));
+        Assert.Equal(60.0, layout.RowHeaderWidth);
+        Assert.True(layout.FitRowHeader(100, 6.0, allowShrink: true));
+        Assert.Equal(30.0, layout.RowHeaderWidth);
+    }
 }

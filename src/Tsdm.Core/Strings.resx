@@ -42,6 +42,18 @@
     <value>TSDM recovered its default layout. Saved {0}.bad. {1}</value>
     <comment>Layout recovery notice. {0}.bad is the backup path and {1} is the exception message.</comment>
   </data>
+  <data name="GridExportExcelSheetName" xml:space="preserve">
+    <value>Results</value>
+    <comment>Name of the worksheet in a results workbook. Use at most 31 characters and avoid brackets, colon, asterisk, question mark, and slashes.</comment>
+  </data>
+  <data name="GridExportExcelSheetLimit" xml:space="preserve">
+    <value>An Excel worksheet can contain up to {0:N0} rows (including the header) and {1:N0} columns.</value>
+    <comment>Error when the focused result set is too large for a single worksheet. {0} is the row limit, {1} the column limit.</comment>
+  </data>
+  <data name="GridExportExcelCellLimit" xml:space="preserve">
+    <value>An Excel cell can contain up to {0:N0} characters and {1:N0} line feeds.</value>
+    <comment>Error when a value is too large to save as an Excel cell. {0} is the character limit, {1} the line feed limit.</comment>
+  </data>
   <data name="GridExportRegularFileRequired" xml:space="preserve">
     <value>Choose a regular file. '{0}' cannot be used as a results file.</value>
     <comment>Grid export error for an existing special file. {0} is the destination path.</comment>
@@ -89,6 +101,10 @@
   <data name="ConnectionKerberosSpnLookupFailed" xml:space="preserve">
     <value>Kerberos service principal name (SPN) lookup failed. Use the server host name that matches the registered SPN {0}.</value>
     <comment>Connection error when Kerberos SPN lookup fails during integrated authentication (DLG-001). {0} is the expected MSSQLSvc/&lt;fqdn&gt;:&lt;port&gt; SPN.</comment>
+  </data>
+  <data name="ConnectionStrictRefused" xml:space="preserve">
+    <value>The server closed the connection when the Strict (TDS 8.0) encrypted session started. The server may not support Strict encryption: SQL Server 2022 on Linux and versions before SQL Server 2022 don't, and the server must have a certificate configured for TDS 8.0. Choose Mandatory encryption, or ask the server administrator to enable Strict connections.</value>
+    <comment>Connection error explanation when Encryption is Strict and the server closes the connection during the TDS 8.0 TLS handshake before certificate validation (DLG-001 §7, OQ-048).</comment>
   </data>
   <data name="ScriptFailedHeader" xml:space="preserve">
     <value>Script failed for {0} '{1}'.</value>
@@ -177,5 +193,285 @@
   <data name="SolutionItemNameInvalid" xml:space="preserve">
     <value>The name contains characters that are not allowed in file names.</value>
     <comment>Validation when renaming a project item.</comment>
+  </data>
+  <data name="StartupInvalidAuthentication" xml:space="preserve">
+    <value>Use SqlPassword, Kerberos or EntraInteractive with -A.</value>
+    <comment>Command-line error. Keep switch and authentication tokens unchanged.</comment>
+  </data>
+  <data name="StartupUnknownArgument" xml:space="preserve">
+    <value>Unrecognized command-line option. Use --help to see supported options.</value>
+    <comment>Command-line error. Keep --help unchanged.</comment>
+  </data>
+  <data name="StartupMissingArgumentValue" xml:space="preserve">
+    <value>Provide a value after {0}.</value>
+    <comment>Command-line error. {0} is the option name.</comment>
+  </data>
+  <data name="QueryPropertyCategoryAggregateStatus" xml:space="preserve">
+    <value>Aggregate Status</value>
+    <comment>Properties window category for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyCategoryConnection" xml:space="preserve">
+    <value>Connection</value>
+    <comment>Properties window category for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyCategoryConnectionDetails" xml:space="preserve">
+    <value>Connection Details</value>
+    <comment>Properties window category for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionFailures" xml:space="preserve">
+    <value>Connection failures</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionFailuresDescription" xml:space="preserve">
+    <value>Servers that could not be connected.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyElapsedTime" xml:space="preserve">
+    <value>Elapsed time</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyElapsedTimeDescription" xml:space="preserve">
+    <value>Time taken to run the command and process results from all servers.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyFinishTime" xml:space="preserve">
+    <value>Finish time</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyFinishTimeDescription" xml:space="preserve">
+    <value>Date and time the last result was returned.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyNameDescription" xml:space="preserve">
+    <value>Name of the connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyRowsReturned" xml:space="preserve">
+    <value>Rows returned</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyRowsReturnedDescription" xml:space="preserve">
+    <value>Total rows returned from all servers.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStartTime" xml:space="preserve">
+    <value>Start time</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStartTimeDescription" xml:space="preserve">
+    <value>Date and time the command started.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyState" xml:space="preserve">
+    <value>State</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStateDescription" xml:space="preserve">
+    <value>State of the connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionName" xml:space="preserve">
+    <value>Connection name</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionNameDescription" xml:space="preserve">
+    <value>List of server connections; select one to see its details.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionElapsedTime" xml:space="preserve">
+    <value>Connection elapsed time</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionElapsedTimeDescription" xml:space="preserve">
+    <value>Time taken to run the command and process results for the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionEncryption" xml:space="preserve">
+    <value>Connection encryption</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionEncryptionDescription" xml:space="preserve">
+    <value>Encryption status of the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionFinishTime" xml:space="preserve">
+    <value>Connection finish time</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionFinishTimeDescription" xml:space="preserve">
+    <value>Date and time results were returned for the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionRowsReturned" xml:space="preserve">
+    <value>Connection rows returned</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionRowsReturnedDescription" xml:space="preserve">
+    <value>Rows returned by the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionStartTime" xml:space="preserve">
+    <value>Connection start time</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionStartTimeDescription" xml:space="preserve">
+    <value>Date and time the command started for the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionState" xml:space="preserve">
+    <value>Connection state</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionStateDescription" xml:space="preserve">
+    <value>State of the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyDisplayName" xml:space="preserve">
+    <value>Display name</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyDisplayNameDescription" xml:space="preserve">
+    <value>Display name of the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyLoginName" xml:space="preserve">
+    <value>Login name</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyLoginNameDescription" xml:space="preserve">
+    <value>Login of the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyServerName" xml:space="preserve">
+    <value>Server name</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyServerNameDescription" xml:space="preserve">
+    <value>Server of the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyServerVersion" xml:space="preserve">
+    <value>Server version</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyServerVersionDescription" xml:space="preserve">
+    <value>Engine version of the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertySessionTracingId" xml:space="preserve">
+    <value>Session Tracing ID</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertySessionTracingIdDescription" xml:space="preserve">
+    <value>Tracing ID of the current session (Azure SQL Database only).</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertySpid" xml:space="preserve">
+    <value>SPID</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertySpidDescription" xml:space="preserve">
+    <value>Server process ID of the selected connection.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyTdsProtocolVersion" xml:space="preserve">
+    <value>TDS protocol version</value>
+    <comment>Properties window property name for a query connection (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyTdsProtocolVersionDescription" xml:space="preserve">
+    <value>TDS protocol version, in hexadecimal.</value>
+    <comment>Properties window description pane text for a query connection property (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStateOpen" xml:space="preserve">
+    <value>Open</value>
+    <comment>Properties window connection state value (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyStateClosed" xml:space="preserve">
+    <value>Closed</value>
+    <comment>Properties window connection state value (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyEncrypted" xml:space="preserve">
+    <value>Encrypted</value>
+    <comment>Properties window connection encryption value (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyNotEncrypted" xml:space="preserve">
+    <value>Not encrypted</value>
+    <comment>Properties window connection encryption value (SH-008).</comment>
+  </data>
+  <data name="QueryPropertyConnectionNameFormat" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>Properties window Connection name value (SH-008). {0} is the server, {1} is the login.</comment>
+  </data>
+  <data name="ParameterInfoParameterDateOrTime" xml:space="preserve">
+    <value>{0} (any date or time type)</value>
+    <comment>Parameter Info declaration of a built-in function parameter that accepts date, time, smalldatetime, datetime, datetime2 or datetimeoffset, such as the date of DATE_BUCKET (QE-004 §7). {0} is the SQL parameter name; keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoParameterDateOrTimeOrStringLiteral" xml:space="preserve">
+    <value>{0} (any date or time type, or a string literal)</value>
+    <comment>Parameter Info declaration of a built-in function parameter that accepts a date or time type or a string literal, such as the date of DATETRUNC (QE-004 §7). {0} is the SQL parameter name; keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoParameterSameTypeAs" xml:space="preserve">
+    <value>{0} (same type as {1})</value>
+    <comment>Parameter Info declaration of a built-in function parameter whose type must match another parameter, such as the origin of DATE_BUCKET (QE-004 §7). {0} and {1} are SQL parameter names; keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsTypeOf" xml:space="preserve">
+    <value>type of {0}</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name such as check_expression; keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsTypeOfOrForStringLiteral" xml:space="preserve">
+    <value>type of {0}, or {1} when {0} is a string literal</value>
+    <comment>Parameter Info return type of a built-in function such as DATEADD, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name (date) and {1} a SQL type (datetime); keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsTypeOfFirst" xml:space="preserve">
+    <value>type of the first {0}</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name (expression); keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsHighestPrecedenceOfExpressions" xml:space="preserve">
+    <value>highest-precedence type of the expressions</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7).</comment>
+  </data>
+  <data name="ParameterInfoReturnsHighestPrecedenceOfValues" xml:space="preserve">
+    <value>highest-precedence type of the values</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7).</comment>
+  </data>
+  <data name="ParameterInfoReturnsHighestPrecedenceOfPair" xml:space="preserve">
+    <value>highest-precedence type of {0} and {1}</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} and {1} are SQL parameter names (true_value, false_value); keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsLargeWhenMax" xml:space="preserve">
+    <value>{0}, or {1} when {2} is (max)</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} and {1} are SQL types (int, bigint), {2} is a SQL parameter name; keep them and (max) unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsUnicodeWhen" xml:space="preserve">
+    <value>{0}, or {1} when {2} is Unicode</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} and {1} are SQL types (varchar, nvarchar), {2} is a SQL parameter name; keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsUnicodeWhenAny" xml:space="preserve">
+    <value>{0}, or {1} when any argument is Unicode</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} and {1} are SQL types (varchar, nvarchar); keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsDependsOn" xml:space="preserve">
+    <value>depends on the type of {0}</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7). {0} is a SQL parameter name such as numeric_expression; keep it unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsIntForSmallIntegers" xml:space="preserve">
+    <value>int for tinyint, smallint or int; otherwise depends on the type of {0}</value>
+    <comment>Parameter Info return type of a numeric built-in function (ABS, CEILING, FLOOR, SIGN, DEGREES, RADIANS), shown after RETURNS (QE-004 §7). int, tinyint and smallint are SQL types, {0} is a SQL parameter name (numeric_expression); keep them unchanged.</comment>
+  </data>
+  <data name="ParameterInfoReturnsDependsOnArguments" xml:space="preserve">
+    <value>depends on the types of the arguments</value>
+    <comment>Parameter Info return type of a built-in function whose type depends on its arguments, shown after RETURNS (QE-004 §7).</comment>
+  </data>
+  <data name="LoginSecurablesChanged" xml:space="preserve">
+    <value>The login changed on the server. Reopen Login Properties to refresh its securables.</value>
+    <comment>SQL error raised when the login changed since its permissions were loaded.</comment>
+  </data>
+  <data name="LoginSecurableTargetChanged" xml:space="preserve">
+    <value>The selected securable changed on the server. Reopen Login Properties to refresh its securables.</value>
+    <comment>SQL error raised when a target securable changed since permissions were loaded.</comment>
   </data>
 </root>

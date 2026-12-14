@@ -169,8 +169,12 @@ public static class DocumentTabPolicy
     }
 }
 
-/// <summary>Process invocation specification for desktop file-manager launch attempts.</summary>
-public sealed record ProcessLaunchSpec(string FileName, IReadOnlyList<string> Arguments, bool WaitForExit);
+/// <summary>Process invocation specification for desktop file-manager launch attempts.
+/// <paramref name="RawArguments"/>, when set, is passed verbatim instead of <paramref name="Arguments"/>
+/// for programs that parse their own command line (Windows Explorer). <paramref name="IgnoreExitCode"/>
+/// treats a started process as success whatever its exit code.</summary>
+public sealed record ProcessLaunchSpec(string FileName, IReadOnlyList<string> Arguments, bool WaitForExit,
+    string? RawArguments = null, bool IgnoreExitCode = false);
 
 /// <summary>Plans and executes desktop file-manager launches via freedesktop FileManager1 with
 /// <c>xdg-open</c> fallback (SH-003 §10, SH-006 §6).</summary>
@@ -233,6 +237,33 @@ public static class ContainingFolderLauncher
                 ],
                 WaitForExit: true),
             new ProcessLaunchSpec("xdg-open", [folderPath], WaitForExit: false)
+        ];
+    }
+
+    /// <summary>Builds the commands for the current platform: Explorer on Windows, FileManager1 elsewhere.</summary>
+    public static IReadOnlyList<ProcessLaunchSpec> BuildCommands(bool windows, string filePath, bool fileExists) =>
+        windows ? BuildWindowsCommands(filePath, fileExists) : BuildLinuxCommands(filePath, fileExists);
+
+    /// <summary>Builds the Windows command that opens Explorer with <paramref name="filePath"/> selected
+    /// (when it exists) or opens its folder (S-37). <paramref name="filePath"/> must be a full Windows
+    /// path. Explorer parses its own command line, so the path is quoted after <c>/select,</c>;
+    /// Windows paths cannot contain quotes. Explorer often exits with 1 after opening the window,
+    /// so the exit code is ignored.</summary>
+    public static IReadOnlyList<ProcessLaunchSpec> BuildWindowsCommands(string filePath, bool fileExists)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        var fullPath = filePath.Trim();
+        var separator = fullPath.TrimEnd('\\', '/').LastIndexOfAny(['\\', '/']);
+        var folderPath = separator > 0 ? fullPath[..separator] : fullPath;
+        if (folderPath.Length == 2 && folderPath[1] == ':')
+            folderPath += '\\';
+        // A drive root ("C:\") is left unquoted: a backslash before a closing quote escapes it.
+        var arguments = fileExists ? $"/select,\"{fullPath}\""
+            : folderPath.EndsWith('\\') ? folderPath : $"\"{folderPath}\"";
+
+        return
+        [
+            new ProcessLaunchSpec("explorer.exe", [], WaitForExit: false, RawArguments: arguments, IgnoreExitCode: true)
         ];
     }
 

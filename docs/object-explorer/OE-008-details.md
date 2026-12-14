@@ -100,14 +100,23 @@ optional columns only when they are visible.
    node's children in OED. Selecting a leaf shows its parent folder with the leaf selected †.
 2. **Navigation.** Double-click (or Enter) on a folder or expandable object navigates into it
    and adds a history entry. On a leaf object it runs that object's default action (OE-004).
+   Back, Forward, Up and navigating into a row also select the shown folder in the Object
+   Explorer tree, expanding its ancestors, so the list keeps following the tree (TSDM behavior).
 3. **Sorting.** Click a header to sort ascending, again for descending; an arrow shows the
-   direction. Folders always sort before objects. Sort choice persists per folder type and
-   across restarts (documented).
+   direction. Clicking another header sorts by it ascending. Folders always sort before objects
+   and keep their tree order among themselves (TSDM behavior). Values sort by type (numbers and
+   dates numerically, text case-insensitively, empty first). Unticking the sort column returns
+   to Name ascending. Sort choice persists per folder type and across restarts (documented),
+   together with the column choice, in the `objectExplorer.details.<folder type>` setting;
+   Reset View removes it.
 4. **Selection.** Click, Ctrl+click, Shift+click, Ctrl+A. Ctrl+C copies the displayed text of
    selected rows (visible columns, tab-separated, one row per line).
-5. **Property pane.** One row selected → its details (a fixed set per type, superset of the
-   optional columns). Several rows → only the text `<n> items selected` (documented: only the
-   count). None → the current folder's summary (`<n> Items`).
+5. **Property pane.** One row selected → its details: the row's name as heading, then every
+   column of the folder type except Name, in check-list order, as `Name: value` (dates with the
+   time). Several rows → only the text `<n> items selected` (documented: only the count). None →
+   the current folder's summary (its name and `<n> Items`). Copy copies the selected property's
+   value; Copy with Names copies the name and value separated by a tab; Copy All and Copy All with
+   Names copy every property, one per line.
    Keyboard in the pane: Up/Down move between properties; typing a letter jumps to the next
    property starting with it; Left/Right move between property columns; long values show a
    tooltip.
@@ -125,7 +134,8 @@ optional columns only when they are visible.
    synchronizes the tree to it (TSDM behavior; the reference did nothing on double-click).
 7. **Multi-object actions.** Script As concatenates scripts (OE-006 §7.3). Delete opens DLG-011
    listing all selected objects.
-8. **Dates** are formatted with the locale in effect when TSDM started (documented behavior).
+8. **Dates** are formatted with the locale in effect when TSDM started (documented behavior);
+   list cells show the short date.
 9. **Refresh** reloads the current view and keeps the selection by object identity.
 10. **Limits.** Same handling as OE-001 for very large folders; the grid is virtualized.
 
@@ -145,9 +155,18 @@ optional columns only when they are visible.
 | Focus search box | Ctrl+E † |
 
 ## 9. SQL it runs
-- List queries: the OE-002 §9 folder queries extended with the visible optional columns (for
-  example table row counts from `sys.dm_db_partition_stats`, database sizes from
-  `sys.master_files`, last backup from `msdb.dbo.backupset`).
+- List queries: the OE-002 §9 folder queries supply the rows; one extra details query per folder
+  selects only the visible optional columns and is matched to rows by object or principal ID
+  (by name for databases and indexes). Examples: table row counts from `sys.partitions` (no
+  VIEW DATABASE STATE needed), database sizes from `sys.master_files`, last backup from
+  `msdb.dbo.backupset`. The database space columns (Data/Index Space Used, Space Available,
+  Default File Group) visit each accessible online database and run only when one of them is
+  visible. If the details query fails (for example for lack of permission), the cells stay
+  empty.
+- Property pane: the first time a single object row is selected in a folder, one details query
+  reads every column of the folder type for all its rows (including the database space columns
+  for Databases); the result is reused until the folder changes or is refreshed. Values the
+  query cannot read stay empty.
 - Search, per database in scope:
 ```sql
 SELECT o.name, SCHEMA_NAME(o.schema_id) AS schema_name, o.type_desc, DB_NAME() AS database_name

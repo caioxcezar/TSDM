@@ -4,6 +4,7 @@ using Xunit;
 
 namespace Tsdm.IntegrationTests;
 
+[Collection(nameof(DatabaseAccessScanCollection))]
 public class IntelliSenseMetadataTests
 {
     private static async Task<QuerySession> Open(int port)
@@ -78,6 +79,9 @@ public class IntelliSenseMetadataTests
             Assert.Equal(["@Id", "@Label"], parameters.Select(p => p.Name).ToArray());
             Assert.Equal(["int", "nvarchar(50)"], parameters.Select(p => p.FormatType()).ToArray());
             Assert.Equal([false, true], parameters.Select(p => p.IsOutput).ToArray());
+            // sa's default schema resolves unqualified EXEC names after sys.
+            Assert.Equal("dbo", tempdb.DefaultSchemaName);
+            Assert.Same(proc, tempdb.FindProcedure(procName));
 
             // Shared system objects are present.
             Assert.Contains(tempdb.Objects, o => o.IsSystem &&

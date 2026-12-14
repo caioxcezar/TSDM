@@ -16,6 +16,19 @@ should).
 - One icon left of the node text; state is shown by a small overlay badge in the bottom-right
   quadrant (8×8).
 - Light and dark theme variants. Shapes must be distinguishable without color.
+- Pixel grid: line art uses 1 px strokes on half-pixel coordinates and fills use whole-pixel
+  edges, so straight edges land on device pixels at 1× and 2× (at 1.5× one edge of a 1 px stroke
+  is always blended). Closed shapes use butt caps; square caps on a closed contour blur one edge
+  in the renderer.
+- Badges are solid plates or shapes in the 8×8 quadrant; the base glyph is clipped one pixel
+  short of the badge (`badge-knockout` clip path) so the two never touch.
+- One SVG per key holds the light artwork. The dark variant swaps each light color for its pair
+  in `Themes/ObjectExplorerIconPalette.cs`; custom themes use the variant of their base theme.
+  Line-art colors reach 3:1 against the tree's surface, hover and selection backgrounds in both
+  built-in themes.
+- Hue families: blue for data (databases, tables, indexes), tan for folders, gold for keys,
+  triggers and the padlock, purple for code, teal for security and types, green/red/amber for
+  running, stopped/offline/disabled and warning states.
 
 What the reference screenshots show (for orientation only): server = small tower/box with a
 green circular badge when running; folders = tan folder; database = cylinder (yellow in older

@@ -99,7 +99,7 @@ public class TablePropertiesIntegrationTests
         }
         finally
         {
-            await DropDatabaseQuietlyAsync(admin, dbName, token);
+            await DropDatabaseQuietlyAsync(admin, dbName);
         }
     }
 
@@ -152,7 +152,7 @@ public class TablePropertiesIntegrationTests
         }
         finally
         {
-            await DropDatabaseQuietlyAsync(admin, dbName, token);
+            await DropDatabaseQuietlyAsync(admin, dbName);
         }
     }
 
@@ -262,7 +262,7 @@ public class TablePropertiesIntegrationTests
         }
         finally
         {
-            await DropDatabaseQuietlyAsync(admin, dbName, token);
+            await DropDatabaseQuietlyAsync(admin, dbName);
         }
     }
 
@@ -384,7 +384,7 @@ public class TablePropertiesIntegrationTests
         }
         finally
         {
-            await DropDatabaseQuietlyAsync(admin, dbName, token);
+            await DropDatabaseQuietlyAsync(admin, dbName);
         }
     }
 
@@ -467,7 +467,7 @@ public class TablePropertiesIntegrationTests
         }
         finally
         {
-            await DropDatabaseQuietlyAsync(admin, dbName, token);
+            await DropDatabaseQuietlyAsync(admin, dbName);
             try
             {
                 await admin.ExecuteAsync($"""
@@ -515,10 +515,12 @@ public class TablePropertiesIntegrationTests
         return long.Parse(trimmed, CultureInfo.InvariantCulture);
     }
 
-    private static async Task DropDatabaseQuietlyAsync(IQuerySession admin, string dbName, CancellationToken token)
+    private static async Task DropDatabaseQuietlyAsync(IQuerySession admin, string dbName)
     {
         try
         {
+            await admin.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+            SqlPools.ClearBeforeRollbackImmediate();
             await admin.ExecuteAsync($"""
                 USE [master];
                 IF DB_ID(N'{dbName}') IS NOT NULL
@@ -526,7 +528,7 @@ public class TablePropertiesIntegrationTests
                     ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
                     DROP DATABASE [{dbName}];
                 END
-                """, _ => { }, token);
+                """, _ => { }, CancellationToken.None);
         }
         catch
         {

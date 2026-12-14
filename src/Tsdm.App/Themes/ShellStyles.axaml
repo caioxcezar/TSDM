@@ -194,6 +194,16 @@
     <Setter Property="LinkForeground" Value="{DynamicResource LinkCellBrush}" />
   </Style>
 
+  <Style Selector="Border.clientStatisticsCell">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,1,1" />
+    <Setter Property="Padding" Value="8,2" />
+  </Style>
+  <Style Selector="Border.clientStatisticsCell.clientStatisticsHeader">
+    <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
+  </Style>
+
   <Style Selector=":is(Control).sqlEditor, :is(Control).resultsGrid, :is(Control).resultsText, :is(Control).messagesText, :is(Control).valueViewer, :is(Control).settingsJsonEditor">
     <Setter Property="FlowDirection" Value="LeftToRight" />
   </Style>
@@ -261,6 +271,15 @@
     <Setter Property="FontSize" Value="{DynamicResource UiFontSize}" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
+  <Style Selector="ComboBox.availableDatabases /template/ TextBox#PART_EditableTextBox">
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ProgressBar.availableDatabasesLoading">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  </Style>
   <Style Selector="Border.explorerToolbar">
     <Setter Property="MinHeight" Value="26" />
     <Setter Property="Padding" Value="3,2" />
@@ -271,7 +290,7 @@
     <Setter Property="BorderThickness" Value="0,0,0,1" />
     <Setter Property="Padding" Value="8,6" />
   </Style>
-  <Style Selector="Button.explorerToolButton, DropDownButton.explorerToolButton">
+  <Style Selector="Button.explorerToolButton, DropDownButton.explorerToolButton, ToggleButton.explorerToolButton">
     <Setter Property="MinWidth" Value="24" />
     <Setter Property="MinHeight" Value="22" />
     <Setter Property="Height" Value="22" />
@@ -284,7 +303,7 @@
   <Style Selector="DropDownButton.explorerConnectDropDown">
     <Setter Property="Padding" Value="6,1" />
   </Style>
-  <Style Selector="Button.explorerToolButton:pointerover, DropDownButton.explorerToolButton:pointerover">
+  <Style Selector="Button.explorerToolButton:pointerover, DropDownButton.explorerToolButton:pointerover, ToggleButton.explorerToolButton:pointerover">
     <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
   </Style>
@@ -292,12 +311,16 @@
     <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
   </Style>
-  <Style Selector="Button.explorerToolButton:disabled">
+  <Style Selector="ToggleButton.explorerToolButton:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.explorerToolButton:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+  <Style Selector="Button.explorerToolButton:disabled, ToggleButton.explorerToolButton:disabled">
     <Setter Property="Opacity" Value="0.45" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
-  <Style Selector="Button.explorerToolButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.explorerToolButton:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.explorerToolButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
@@ -510,6 +533,10 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
+  <Style Selector="TextBlock.optionsCaption">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
   <Style Selector="TextBlock.optionsSettingDescription, TextBlock.optionsMuted">
     <Setter Property="Foreground" Value="{DynamicResource PropertyGridReadOnlyBrush}" />
   </Style>
@@ -592,6 +619,34 @@
     <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
   </Style>
   <Style Selector="Border.queryShortcutRow.selected">
+    <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
+  </Style>
+  <Style Selector="ListBox.objectExplorerDetailsPropertyList">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.modernConnectTab">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0,0,0,2" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="2,4,2,6" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Opacity" Value="0.72" />
+  </Style>
+  <Style Selector="Button.modernConnectTab.active">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Button.modernConnectGroupHeader, Button.modernConnectPinButton">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Border.modernConnectRow">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+  <Style Selector="Border.modernConnectRow.selected">
     <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
   </Style>
 </Styles>

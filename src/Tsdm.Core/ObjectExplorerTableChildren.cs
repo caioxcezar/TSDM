@@ -19,7 +19,8 @@ public sealed record ColumnCatalogEntry(
 public sealed record TriggerCatalogEntry(
     string Name,
     int ObjectId,
-    bool IsDisabled);
+    bool IsDisabled,
+    string? SchemaName = null);
 
 public sealed record IndexCatalogEntry(
     string Name,
@@ -52,7 +53,7 @@ public static class ObjectExplorerTableChildren
     public static IEnumerable<ObjectExplorerNodeDescriptor> CreateNamedNodes(
         IEnumerable<(string Name, ObjectExplorerNodeKind Kind)> entries) =>
         entries.OrderBy(entry => entry.Name, ObjectExplorerTablesAndViews.DisplayNameComparer)
-            .Select(entry => new ObjectExplorerNodeDescriptor(entry.Name, entry.Name, entry.Kind));
+            .Select(entry => new ObjectExplorerNodeDescriptor(entry.Name, entry.Name, entry.Kind, ObjectName: entry.Name));
 
     public static IEnumerable<ObjectExplorerNodeDescriptor> CreateTriggers(
         IEnumerable<TriggerCatalogEntry> triggers,
@@ -110,7 +111,7 @@ public static class ObjectExplorerTableChildren
             Text: trigger.Name,
             Kind: kind,
             DatabaseName: databaseName,
-            SchemaName: schemaName,
+            SchemaName: trigger.SchemaName ?? schemaName,
             ObjectName: trigger.Name,
             ObjectId: trigger.ObjectId);
     }

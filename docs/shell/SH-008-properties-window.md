@@ -55,7 +55,10 @@ Tool window, default docked right, 300 px wide, hidden until F4.
 Categories and rows for a query connection, observed on the reference (version 22.12,
 2026-11-19). The object-name drop-down was not shown with a single query connection; TSDM shows
 it only when the active document has more than one selectable object. Descriptions are TSDM's
-own wording of the same meaning:
+own wording of the same meaning. With a single query connection, TSDM fills the Connection Details
+timing and row values with the same values as Aggregate Status, because the selected connection is the
+only one. A disconnected editor that was connected before shows `Closed` with its last server and
+login; an editor that was never connected shows an empty grid.
 
 | Category | Property | Meaning (TSDM description) |
 | --- | --- | --- |
@@ -123,14 +126,18 @@ and value columns; Ctrl+C copies the value; Alt+Down opens a drop-down editor.
 
 ## 9. SQL it runs
 None. Connection properties come from client-side connection state and from values captured at
-connect time (`@@SPID`, `SERVERPROPERTY('ProductVersion')`).
+connect time: `@@SPID`, `SERVERPROPERTY('ProductVersion')` and `SERVERPROPERTY('EngineEdition')`
+(to show the Session Tracing ID, the client connection ID, only on Azure SQL Database) in the login
+query, then `encrypt_option` and `protocol_version` from `sys.dm_exec_connections` for the session's
+own connection. `CONNECTIONPROPERTY` does not expose either value. The DMV needs VIEW SERVER STATE
+(VIEW DATABASE STATE on Azure SQL Database); without it, Encrypted and TDS version stay empty.
 
 ## 10. Linux adaptation
 None.
 
 ## 11. Acceptance criteria
 - [ ] F4 opens the Properties window docked right.
-- [ ] With a connected query editor active, the grid shows the three categories and 18 rows of the §4 table in that order.
+- [ ] With a connected query editor active, the grid shows the three categories and 21 rows of the §4 table in that order.
 - [ ] After executing a query returning 4 rows, `Rows returned` shows 4 and `Elapsed time` is non-empty.
 - [ ] Switching between Categorized and Alphabetical re-sorts without losing the selected property.
 - [ ] Unchecking Description hides the description pane; the setting persists.

@@ -361,6 +361,58 @@ public partial class QueryDocumentTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public async Task QE004_543_TypingSelectInParenthesizedJoinAndExactAliasDot_CommitsExpectedText()
+    {
+        var (window, view, _) = await OpenConnectedCompletionEditorAsync();
+        try
+        {
+            const string joinPrefix = "SELECT *\nFROM TBpalete_usado palt (NOLOCK)\nINNER JOIN (\n    ";
+            view.Editor.Text = joinPrefix;
+            view.Editor.CaretOffset = joinPrefix.Length;
+            Update(window);
+
+            TypeText(window, "sele");
+            Update(window);
+
+            Assert.True(view.Editor.CompletionPopup.IsOpen);
+            Assert.Equal("SELECT", view.Editor.CompletionPopup.SelectedItem?.Label);
+
+            window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, "\t");
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(joinPrefix + "SELECT", view.Editor.Text);
+            Assert.False(view.Editor.CompletionPopup.IsOpen);
+
+            // Exact alias + '.' keeps the alias rather than replacing it with a prefix-matching column or function.
+            const string aliasPrefix = "SELECT *\nFROM dbo.Customers c\nINNER JOIN (SELECT 1 AS Id) sub ON ";
+            view.Editor.Text = aliasPrefix;
+            view.Editor.CaretOffset = aliasPrefix.Length;
+            Update(window);
+
+            TypeText(window, "c");
+            Update(window);
+            Assert.True(view.Editor.CompletionPopup.IsOpen);
+            Assert.Equal("c", view.Editor.CompletionPopup.SelectedItem?.Label);
+
+            TypeText(window, ".");
+            Update(window);
+            Assert.Equal(aliasPrefix + "c.", view.Editor.Text);
+            Assert.True(view.Editor.CompletionPopup.IsOpen);
+            Assert.Equal(["CustomerId", "Name"], view.Editor.CompletionPopup.Items.Select(i => i.Label).ToArray());
+
+            TypeText(window, "CustomerId = sub");
+            Update(window);
+            Assert.True(view.Editor.CompletionPopup.IsOpen);
+            Assert.Equal("sub", view.Editor.CompletionPopup.SelectedItem?.Label);
+
+            TypeText(window, ".");
+            Update(window);
+            Assert.Equal(aliasPrefix + "c.CustomerId = sub.", view.Editor.Text);
+        }
+        finally { window.Close(); }
+    }
+
     private static void CaptureCompletion(MainWindow window, string fileName)
     {
         if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_Q30_CONTEXTS_DIR") is not { Length: > 0 } directory)
@@ -422,6 +474,7 @@ public partial class QueryDocumentTests
                 new IntelliSenseObject(12, 1, "dbo", "Order Details", IntelliSenseObjectKind.UserTable),
                 new IntelliSenseObject(13, 1, "dbo", "ActiveCustomers", IntelliSenseObjectKind.View),
                 new IntelliSenseObject(14, 1, "dbo", "uspGetOrders", IntelliSenseObjectKind.StoredProcedure),
+                new IntelliSenseObject(15, 1, "dbo", "uspGetBillOfMaterials", IntelliSenseObjectKind.StoredProcedure),
                 new IntelliSenseObject(20, 2, "billing", "Invoices", IntelliSenseObjectKind.UserTable)
             ],
             new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseColumn>>(
@@ -434,6 +487,13 @@ public partial class QueryDocumentTests
                     ]
                 }),
             new ReadOnlyDictionary<int, IReadOnlyList<IntelliSenseParameter>>(
-                new Dictionary<int, IReadOnlyList<IntelliSenseParameter>>()),
+                new Dictionary<int, IReadOnlyList<IntelliSenseParameter>>
+                {
+                    [15] =
+                    [
+                        new IntelliSenseParameter(15, 1, "@StartProductID", 56, "int", 4, 10, 0, false),
+                        new IntelliSenseParameter(15, 2, "@CheckDate", 61, "datetime", 8, 23, 3, false)
+                    ]
+                }),
             []);
 }

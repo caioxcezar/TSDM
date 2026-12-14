@@ -36,6 +36,10 @@
       <!-- SH-004 §5: Execute green triangle and Cancel red square when enabled. -->
       <SolidColorBrush x:Key="ExecuteIconBrush" Color="#2E8B57" />
       <SolidColorBrush x:Key="CancelIconBrush" Color="#C42B1C" />
+      <!-- QE-004 §7 Quick info: pale-yellow pop-up (documented). -->
+      <SolidColorBrush x:Key="QuickInfoBackgroundBrush" Color="#FFFFE1" />
+      <SolidColorBrush x:Key="QuickInfoForegroundBrush" Color="#1F1F1F" />
+      <SolidColorBrush x:Key="QuickInfoBorderBrush" Color="#767676" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="ErrorIconBrush" Color="#FF8295" />
@@ -69,6 +73,10 @@
       <!-- SH-004 §5: Execute green triangle and Cancel red square when enabled. -->
       <SolidColorBrush x:Key="ExecuteIconBrush" Color="#5FB56D" />
       <SolidColorBrush x:Key="CancelIconBrush" Color="#F1707A" />
+      <!-- QE-004 §7 Quick info: dark olive counterpart of the pale-yellow pop-up † (OQ-048). -->
+      <SolidColorBrush x:Key="QuickInfoBackgroundBrush" Color="#3A3820" />
+      <SolidColorBrush x:Key="QuickInfoForegroundBrush" Color="#F5F5F5" />
+      <SolidColorBrush x:Key="QuickInfoBorderBrush" Color="#8A8A8A" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
   <Pen x:Key="EditorCurrentLineBorder" Brush="Transparent" Thickness="0" />

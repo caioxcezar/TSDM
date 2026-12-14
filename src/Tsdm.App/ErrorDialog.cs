@@ -18,12 +18,15 @@ public sealed class ErrorDialog : Window
         "https://learn.microsoft.com/sql/relational-databases/errors-events/database-engine-events-and-errors");
     private readonly Localizer _language;
     private readonly string _heading;
+    private readonly string? _detail;
     private readonly IReadOnlyList<OperationError> _errors;
 
-    public ErrorDialog(string? operationTitle, string heading, IReadOnlyList<OperationError> errors)
+    public ErrorDialog(string? operationTitle, string heading, IReadOnlyList<OperationError> errors,
+        string? detail = null)
     {
         _language = ((DesktopApp)Application.Current!).Language;
         _heading = heading;
+        _detail = string.IsNullOrWhiteSpace(detail) ? null : detail;
         _errors = errors.ToArray();
 
         if (string.IsNullOrWhiteSpace(operationTitle))
@@ -92,6 +95,8 @@ public sealed class ErrorDialog : Window
 
         var summary = new StackPanel { Spacing = 6 };
         summary.Children.Add(new TextBlock { Text = heading, TextWrapping = TextWrapping.Wrap });
+        if (_detail is not null)
+            summary.Children.Add(new TextBlock { Name = "HeadingDetail", Text = _detail, TextWrapping = TextWrapping.Wrap });
         if (_errors.Count > 0)
         {
             var label = new TextBlock { FontWeight = FontWeight.SemiBold };
@@ -151,7 +156,11 @@ public sealed class ErrorDialog : Window
     {
         var entries = new List<string>();
         if (includeHeading)
+        {
             entries.Add(_heading);
+            if (_detail is not null)
+                entries.Add(_detail);
+        }
 
         foreach (var error in _errors)
         {

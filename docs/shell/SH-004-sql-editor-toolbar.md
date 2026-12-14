@@ -30,7 +30,7 @@ overflow button `…`:
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Connect | button (plug icon) | Connect | — | editor is disconnected | Opens DLG-001; on success attaches the connection to this editor. |
 | 2 | Change Connection | button (plug with arrows) | Change Connection | — | editor exists and is not executing | Opens DLG-001; on success replaces the editor's connection (QE-005). |
-| 3 | Available Databases | drop-down list, 240 px | Available Databases | current database | connected and not executing | Lists databases; choosing one switches the session database (QE-005). |
+| 3 | Available Databases | editable combo box, 240 px | Available Databases | current database | connected and not executing | Lists databases; choosing one switches the session database (QE-005). |
 | 4 | Execute | button, icon (green triangle) + text `Execute` | Execute (F5) | — | not executing (a disconnected editor shows DLG-001 first) | QE-003. |
 | 5 | Cancel Executing Query | button (square) | Cancel Executing Query (Alt+Break) | disabled | executing | QE-003. Red while enabled. |
 | 6 | Parse | button (check mark) | Parse (Ctrl+F5) | — | connected and not executing | QE-003. |
@@ -74,8 +74,9 @@ Execution ▸ General); the toggle defaults above follow those settings.
 
 ## 8. Keyboard shortcuts
 F5 (Execute), Alt+Break (Cancel), Ctrl+F5 (Parse), Ctrl+L, Ctrl+M, Shift+Alt+S,
-Ctrl+T, Ctrl+D, Ctrl+Shift+F, Ctrl+K Ctrl+C, Ctrl+K Ctrl+U, Ctrl+B Ctrl+I, Ctrl+Shift+M. The
-database list has no default shortcut (none is documented).
+Ctrl+T, Ctrl+D, Ctrl+Shift+F, Ctrl+K Ctrl+C, Ctrl+K Ctrl+U, Ctrl+B Ctrl+I, Ctrl+Shift+M.
+Ctrl+U focuses the database input from the query editor. Alt+Down or F4 opens its list when
+the selector has focus (QE-005).
 
 ## 9. SQL it runs
 Populating the database list (QE-005):

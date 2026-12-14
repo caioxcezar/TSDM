@@ -31,6 +31,7 @@ internal static class LoginDialog
         var generalPage = new LoginGeneralPage(language, model);
         var rolesPage = new LoginServerRolesPage(language, model);
         var mappingPage = new LoginUserMappingPage(language, model);
+        var securablesPage = new LoginSecurablesPage(language, model);
         var statusPage = new LoginStatusPage(language, model);
         var catalogLoaded = false;
 
@@ -75,7 +76,7 @@ internal static class LoginDialog
                     generalPage.SyncFromModel();
                     // CREATE LOGIN can succeed even if a later mapping fails or is cancelled.
                     if (applied || (wasNew && !model.IsNew))
-                        onApplied?.Invoke(model.LoginName.Trim());
+                        onApplied?.Invoke(model.LoginName);
                 }
                 progress.Report(100);
             },
@@ -83,7 +84,8 @@ internal static class LoginDialog
             script: (_, cancellationToken) =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return Task.FromResult<string?>(model.BuildScript(language["LoginScriptPasswordWarning"]));
+                return Task.FromResult<string?>(model.BuildScript(language["LoginScriptPasswordWarning"],
+                    language["LoginPermissionCascadeWarning"]));
             });
 
         var pages = new TaskDialogPage<ILoginSession>[]
@@ -111,7 +113,14 @@ internal static class LoginDialog
                 HelpUri: CreateLoginHelpUri),
             new(
                 Title: language["LoginPageSecurables"],
-                Content: Placeholder(language, "LoginSecurablesPlaceholder"),
+                Content: securablesPage,
+                Load: async (session, token) =>
+                {
+                    await EnsureLoadedAsync(session, token);
+                    await securablesPage.EnsureLoadedAsync(session, token);
+                },
+                Validate: () => securablesPage.Validate(),
+                FocusInvalid: () => securablesPage.FocusPermissions(),
                 HelpUri: SecurablesHelpUri),
             new(
                 Title: language["LoginPageStatus"],
@@ -128,9 +137,25 @@ internal static class LoginDialog
             workflow: workflow,
             helpUri: CreateLoginHelpUri);
         mappingPage.RunPageAction = window.RunPageActionAsync;
-        window.ConfirmApplyAsync = () => ConfirmRemovedMappingsAsync(window, language, model.RemovedMappings);
+        securablesPage.RunPageAction = window.RunPageActionAsync;
+        window.AfterIncompleteApplyAsync = securablesPage.RefreshAfterApplyAsync;
+        window.ConfirmApplyAsync = async () =>
+            await ConfirmRemovedMappingsAsync(window, language, model.RemovedMappings) &&
+            await ConfirmPermissionCascadeAsync(window, language, model.SecurablePermissions);
         model.PropertyChanged += (_, _) => window.RefreshActionState();
         return window;
+    }
+
+    private static Task<bool> ConfirmPermissionCascadeAsync(Window owner, Localizer language, IReadOnlyList<LoginPermissionEdit> permissions)
+    {
+        if (!permissions.Any(edit => edit.RequiresCascade))
+            return Task.FromResult(true);
+
+        var dialog = CreatePicker(language, "LoginPermissionCascadeTitle", Label(language, "LoginPermissionCascadeWarning"),
+            "ErrorOk", "WizardCancel", "LoginConfirmPermissionCascade", out var accept);
+        accept.IsDefault = false;
+        accept.Click += (_, _) => dialog.Close(true);
+        return dialog.ShowDialog<bool>(owner);
     }
 
     private static Task<bool> ConfirmRemovedMappingsAsync(Window owner, Localizer language,
@@ -188,13 +213,6 @@ internal static class LoginDialog
         dialog.Bind(Window.TitleProperty, LocExtension.Bind(language, title));
         cancel.Click += (_, _) => dialog.Close();
         return dialog;
-    }
-
-    internal static TextBlock Placeholder(Localizer language, string resourceKey)
-    {
-        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4) };
-        text.Bind(TextBlock.TextProperty, LocExtension.Bind(language, resourceKey));
-        return text;
     }
 
     internal static TextBlock Label(Localizer language, string resourceKey)

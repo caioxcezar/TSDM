@@ -1,9 +1,7 @@
 using System.Windows.Input;
 using Avalonia;
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Layout;
 using Dock.Avalonia.Controls;
 using Dock.Model.Avalonia.Controls;
 using Dock.Model.Controls;
@@ -97,7 +95,7 @@ public sealed class DocumentTabMenu
         if (string.IsNullOrWhiteSpace(fileName))
             saveItem.Bind(MenuItem.HeaderProperty, factory.Localize("SaveDocument"));
         else
-            saveItem.Header = factory.FormatLocalized("SaveDocumentNamed", EscapeAccessKey(fileName));
+            saveItem.Header = factory.Language.Format("SaveDocumentNamed", EscapeAccessKey(fileName));
         items.Add(saveItem);
 
         if (document.GetValue(QueryDocument.StateProperty) is { HasFile: false })
@@ -106,7 +104,7 @@ public sealed class DocumentTabMenu
         var closeItem = Item("CloseTab", "Close", () => factory.CloseDockable(document), enabled: document.CanClose);
         var closeBinding = factory.KeyMap.GetBindingsForCommand("CloseDocument")
             .FirstOrDefault(binding => binding.Scope == KeyBindingScopes.Document);
-        SetShortcut(closeItem, "Close", closeBinding?.Chord);
+        MenuShortcut.Set(closeItem, factory.Language, "Close", closeBinding?.Chord);
         items.Add(closeItem);
 
         var otherIndices = DocumentTabPolicy.GetCloseOtherIndices(pinnedStates, index);
@@ -142,7 +140,8 @@ public sealed class DocumentTabMenu
         }, enabled: tabCount > 0));
 
         var restoreItem = DocumentAction("RestoreClosedTab");
-        SetShortcut(restoreItem, "RestoreClosedTab", factory.KeyMap.GetPrimaryBinding("RestoreClosedTab")?.Chord);
+        MenuShortcut.Set(restoreItem, factory.Language, "RestoreClosedTab",
+            factory.KeyMap.GetPrimaryBinding("RestoreClosedTab")?.Chord);
         items.Add(restoreItem);
 
         if (hasAnyPinned)
@@ -200,26 +199,6 @@ public sealed class DocumentTabMenu
         }
 
         return items;
-
-        void SetShortcut(MenuItem item, string resourceKey, KeyChord? shortcut)
-        {
-            item.InputGesture = KeyStrokeAdapter.ToKeyGesture(shortcut);
-            if (shortcut is not { } chord || item.InputGesture != null)
-                return;
-
-            var label = new TextBlock();
-            label.Bind(TextBlock.TextProperty, factory.Localize(resourceKey));
-            var shortcutText = chord.Second is { } second
-                ? factory.FormatLocalized("MenuShortcutChord", chord.First.Format(), second.Format())
-                : chord.First.Format();
-            item.Header = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Spacing = 16,
-                Children = { label, new TextBlock { Text = shortcutText } }
-            };
-            item.Bind(AutomationProperties.NameProperty, factory.Localize(resourceKey));
-        }
 
         MenuItem DocumentAction(string command) =>
             Item(command, command, () => factory.InvokeDocumentCommand(command, document),

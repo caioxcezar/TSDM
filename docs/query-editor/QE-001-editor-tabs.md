@@ -29,7 +29,7 @@ Phase 1. Priority: must.
 
 - Editor pane on top, results pane below, editor status bar at the bottom; taken from the
   reference screenshot.
-- The results pane is hidden until the first execution (or Parse) in that editor.
+- The results pane starts hidden. Execute, Parse or Show Results Pane can reveal it.
 - Default split after first execution: editor ≈ 45 %, results ≈ 55 % of the document height
   (G-Q1-RESULT-LEFT: editor 340 px, results 390 px).
 - Left margin, from left: indicator margin (bookmarks), line numbers (on by default, option),
@@ -80,7 +80,7 @@ keeps the custom name (22.8 fix).
 | Split handle | drag handle above the vertical scrollbar | tooltip `Split` † | unsplit | always | Drag down to split the editor pane into two synchronized views of the same text; drag to the top to remove. |
 | Margin bar | status strip | QE-002 §4.1 | visible | always | Zoom, issues, caret, whitespace, line endings, encoding. |
 | Splitter | horizontal drag bar | — | — | results pane visible | Double-click toggles between last position and 50/50 †. |
-| Results pane | tab control | QE-006 | hidden | after first run | Ctrl+R shows/hides. |
+| Results pane | tab control | QE-006 | hidden | after a run starts or when shown manually | Ctrl+R shows/hides. |
 | Editor status bar | status strip | QE-007 | visible | — | |
 
 ## 6. Menus & context menus
@@ -141,9 +141,19 @@ Discard all incoming results, messages and status updates for an execution as so
    and reused on save.
 4. A file already open is activated rather than opened twice.
 5. Files over 10 MB open with a warning that IntelliSense and outlining are off †.
-6. If the file changes on disk while open: on next activation, prompt "This file has been
-   modified outside of the source editor. Do you want to reload it?" Yes / Yes to All / No / No
-   to All †.
+6. If the file changes on disk while open (and DLG-010 "Detect when file is changed outside the
+   environment" is on): on next activation, a document without unsaved changes reloads silently
+   while "Reload modified files unless there are unsaved changes" is on; otherwise prompt "This
+   file has been modified outside of the source editor. Do you want to reload it?" Yes / Yes to
+   All / No / No to All †.
+7. File ▸ Open starts in the active document's folder when "Open file using directory of
+   currently active document" is on (otherwise the last folder used).
+8. When "Check for consistent line endings on load" is on and the file mixes line endings, a
+   prompt **Inconsistent Line Endings** † shows the path, a `Line endings:` drop-down (Windows
+   (CR LF), Macintosh (CR), Unix (LF); preselected to the first ending found) and Yes / No. Yes
+   converts the text and leaves the document modified; No keeps the file as it is.
+9. A read-only file (the user lacks write permission) opens editable while "Allow editing of
+   read-only files; warn when attempting to save" is on, and read-only otherwise.
 
 ### Saving
 1. Ctrl+S on an unsaved document opens **Save File As**: native file chooser, default name = tab
@@ -169,6 +179,13 @@ Discard all incoming results, messages and status updates for an execution as so
 4. Save failure (permissions, disk full): error box with the OS message; the document stays
    modified.
 5. Saving does not touch the connection or the results.
+6. DLG-010 Environment ▸ Documents on save †: saving over a read-only file shows **Save of
+   Read-Only File** with Save As... / Overwrite (adds the owner's write permission) / Cancel.
+   "Save files with a specific encoding" writes every saved file in the chosen `Save encoding`.
+   When the text has characters the target encoding cannot hold, the file is saved as Unicode
+   (UTF-8 with signature) if "Save documents as Unicode when data cannot be saved in codepage" is
+   on; otherwise a **Save as Unicode** prompt offers Yes (Unicode) / No (save anyway, characters
+   replaced) / Cancel.
 
 ### Closing
 1. Unmodified → closes immediately (after the transaction check below).
@@ -221,7 +238,7 @@ Shift+F6 (cycle panes), Shift+Alt+Enter (full screen), Ctrl+wheel (zoom), F4.
 - [ ] Ctrl+N with a connected server opens a tab titled `SQLQuery<n>.sql - <server>.<db> (<login> (<spid>))`.
 - [ ] Typing adds `*` to the title; saving removes it and replaces the file-name part with the saved name.
 - [ ] The second new query in a session is `SQLQuery2.sql` even if the first was closed.
-- [ ] The results pane is hidden until the first execution and toggles with Ctrl+R afterwards.
+- [ ] The results pane starts hidden, opens on execution and toggles with Ctrl+R.
 - [ ] The right-click menu shows the items of the table in order, with the dropped items absent.
 - [ ] Rename Tab on an unsaved tab changes its title; a name containing `?` is rejected; saving pre-fills the file name with the custom name and removes Rename Tab from the menu.
 - [ ] Opening a UTF-16 LE file and saving it unchanged leaves it byte-identical.

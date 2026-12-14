@@ -451,6 +451,110 @@ public class OptionsDocumentTests
     }
 
     [AvaloniaFact]
+    public void SH001_7_StartupPageShowsFourCheckBoxesAndActivityMonitorFollowsObjectExplorer()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var window = new MainWindow(settings: settings);
+        window.Show();
+        try
+        {
+            window.Commands["Options"].Execute(null);
+            Update(window);
+            var view = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(FindDock(window).ActiveDockable).Content);
+            view.SelectCategory(OptionsCatalog.EnvironmentStartupId);
+            Update(window);
+
+            var caption = Assert.Single(view.GetVisualDescendants().OfType<TextBlock>(),
+                block => block.Name == $"Caption_{OptionsCatalog.EnvironmentStartupId}");
+            Assert.Equal("On startup, open", caption.Text);
+
+            CheckBox Box(Setting<bool> setting) => Assert.Single(view.GetVisualDescendants().OfType<CheckBox>(),
+                box => box.Name == $"Setting_{setting.Key}");
+            var expected = new (Setting<bool> Setting, string Label, string Description, bool Checked, bool Indented)[]
+            {
+                (SettingsStore.StartupOpenMostRecentSolution, "Open most recent solution",
+                    "On startup, your most recent solution will be loaded in the solution explorer. If you had .sql files open in your previous session, they will be loaded and the connection dialog will open",
+                    false, false),
+                (SettingsStore.StartupOpenQueryWindow, "Open Query Window",
+                    "On startup, a new Query Window and the connection dialog will open", false, false),
+                (SettingsStore.StartupOpenObjectExplorer, "Open Object Explorer",
+                    "On startup, Object Explorer and the connection dialog will open", true, false),
+                (SettingsStore.StartupOpenActivityMonitor, "Open Activity Monitor",
+                    "On startup, the Activity Monitor and the connection dialog will open", false, true)
+            };
+            var boxes = expected.Select(item => Box(item.Setting)).ToArray();
+            for (var i = 0; i < expected.Length; i++)
+            {
+                var box = boxes[i];
+                Assert.Equal(expected[i].Label, box.Content);
+                Assert.Equal(expected[i].Checked, box.IsChecked);
+                var row = Assert.IsType<Border>(box.GetVisualAncestors().OfType<Border>().First(border => border.Classes.Contains("optionsSettingRow")));
+                Assert.Equal(expected[i].Indented ? 20 : 0, row.Margin.Left);
+                Assert.Contains(row.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == expected[i].Description);
+            }
+            // The check boxes appear in reference order.
+            var order = view.GetVisualDescendants().OfType<CheckBox>().Where(box => boxes.Contains(box)).ToArray();
+            Assert.Equal(boxes, order);
+
+            var objectExplorer = boxes[2];
+            var activityMonitor = boxes[3];
+            Assert.True(activityMonitor.IsEnabled);
+            objectExplorer.IsChecked = false;
+            Update(window);
+            Assert.False(settings.Get(SettingsStore.StartupOpenObjectExplorer));
+            Assert.False(activityMonitor.IsEnabled);
+            objectExplorer.IsChecked = true;
+            Update(window);
+            Assert.True(activityMonitor.IsEnabled);
+            activityMonitor.IsChecked = true;
+            Update(window);
+            Assert.True(settings.Get(SettingsStore.StartupOpenActivityMonitor));
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CaptureStartupPageScreenshots(bool dark)
+    {
+        var screenshots = Environment.GetEnvironmentVariable("TSDM_CAPTURE_S26_SCREENSHOTS");
+        if (string.IsNullOrWhiteSpace(screenshots))
+            return;
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var window = new MainWindow(settings: new SettingsStore(paths, _ => { }))
+        {
+            Width = 1280,
+            Height = 800,
+            RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light
+        };
+        window.Show();
+        try
+        {
+            window.Commands["Options"].Execute(null);
+            Update(window);
+            var view = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(FindDock(window).ActiveDockable).Content);
+            view.SelectCategory(OptionsCatalog.EnvironmentStartupId);
+            Update(window);
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+            bitmap.Render(window);
+            bitmap.Save(Path.Combine(screenshots, $"S-26-startup-{(dark ? "dark" : "light")}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
     public void DLG010_02_EnvironmentGeneralAndVisualExperienceShowVersion22Items()
     {
         var directory = Directory.CreateTempSubdirectory();
@@ -477,7 +581,11 @@ public class OptionsDocumentTests
             Assert.Contains($"Setting_{SettingsStore.ShowStatusBar.Key}", controlNames);
             Assert.Contains($"Setting_{SettingsStore.CloseAffectsActiveToolOnly.Key}", controlNames);
             Assert.Contains($"Setting_{SettingsStore.AutoHideAffectsActiveToolOnly.Key}", controlNames);
-            Assert.Contains($"Setting_{SettingsStore.Startup.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.StartupOpenMostRecentSolution.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.StartupOpenQueryWindow.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.StartupOpenObjectExplorer.Key}", controlNames);
+            Assert.Contains($"Setting_{SettingsStore.StartupOpenActivityMonitor.Key}", controlNames);
+            Assert.Contains($"Caption_{OptionsCatalog.EnvironmentStartupId}", controlNames);
             Assert.Contains($"Setting_{SettingsStore.Theme.Key}", controlNames);
             Assert.Contains($"Setting_{SettingsStore.SystemLightTheme.Key}", controlNames);
             Assert.Contains($"Setting_{SettingsStore.SystemDarkTheme.Key}", controlNames);

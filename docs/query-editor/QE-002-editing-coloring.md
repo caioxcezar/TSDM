@@ -129,7 +129,9 @@ Make Uppercase (Ctrl+Shift+U) and Make Lowercase (Ctrl+Shift+L) transform the se
    to the next or to the end); **blocks** `BEGIN … END`, `BEGIN TRY … END TRY`,
    `BEGIN CATCH … END CATCH`; **multi-line statements**. Single-line statements get no region.
 2. Clicking `⊟` collapses the region to its first line followed by a boxed `...`, and the box
-   changes to `⊞`; hovering the `...` box shows the hidden code in a tooltip.
+   changes to `⊞`; hovering the `...` box shows the hidden code in a tooltip. When regions start
+   on the same line, clicking the shared box opens a picker with a collapse or expand action
+   for each region, identified by its ending line.
 3. Commands: Toggle Outlining Expansion, Toggle All Outlining, Stop Outlining, Start Automatic
    Outlining (SH-002 Edit ▸ Outlining).
 4. Outlining is on by default (option Text Editor ▸ Transact-SQL ▸ IntelliSense ▸ "Outline

@@ -104,6 +104,49 @@ public interface IObjectExplorerConnection : IAsyncDisposable
             cancellationToken).ConfigureAwait(false);
         return columns;
     }
+
+    /// <summary>Loads a stored procedure's parameters in declaration order for the Execute Stored Procedure
+    /// dialog (OE-004 §6.8).</summary>
+    Task<IReadOnlyList<ExecuteProcedureParameter>> LoadProcedureParametersAsync(
+        ObjectExplorerNode procedure,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Reading procedure parameters is not supported by this connection.");
+
+    /// <summary>Reads the optional Object Explorer Details values in <paramref name="columnIds"/> for the
+    /// children of <paramref name="folder"/> (OE-008 §9). Columns the connection cannot read stay empty.</summary>
+    Task<IReadOnlyList<ObjectExplorerDetailsRow>> LoadDetailsAsync(
+        ObjectExplorerNode folder,
+        IReadOnlyCollection<string> columnIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ObjectExplorerDetailsRow>>([]);
+
+    /// <summary>Executes the server-side rename statement for <paramref name="target"/> (OE-004 §7.3, §9).</summary>
+    Task RenameObjectAsync(
+        ObjectExplorerRenameTarget target,
+        string newName,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Renaming objects is not supported by this connection.");
+
+    /// <summary>Runs an index or table-trigger maintenance operation in the target database (OE-004 §9).</summary>
+    Task MaintainObjectAsync(
+        ObjectExplorerMaintenanceTarget target,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Object maintenance is not supported by this connection.");
+
+    /// <summary>Takes <paramref name="databaseName"/> offline via <c>ALTER DATABASE ... SET OFFLINE</c>
+    /// (OE-004 §6.3.1, §9).</summary>
+    Task TakeDatabaseOfflineAsync(
+        string databaseName,
+        bool dropActiveConnections,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Taking databases offline is not supported by this connection.");
+
+    /// <summary>Brings <paramref name="databaseName"/> online via <c>ALTER DATABASE ... SET ONLINE</c>
+    /// (OE-004 §6.3.1, §9).</summary>
+    Task BringDatabaseOnlineAsync(
+        string databaseName,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Bringing databases online is not supported by this connection.");
 }
 
 public enum ObjectExplorerFolderKind
@@ -161,7 +204,26 @@ public enum ObjectExplorerFolderKind
     Roles,
     DatabaseRoles,
     ApplicationRoles,
-    Schemas
+    Schemas,
+    BackupDevices,
+    LinkedServers,
+    ServerTriggers,
+    ExtendedEvents,
+    EventSessions,
+    ErrorLogs,
+
+    /// <summary>Per-schema subfolder shown while Group by schema is on (OE-002 §7.5).</summary>
+    SchemaGroup,
+
+    SystemDataTypes,
+    UserDefinedDataTypes,
+    UserDefinedTableTypes,
+
+    /// <summary>Category folder of the static System Data Types list (OE-002 §7.6).</summary>
+    SystemDataTypeCategory,
+
+    /// <summary>Category folder of the static System Functions list (OE-002 §7.6).</summary>
+    SystemFunctionCategory
 }
 
 /// <summary>One node in the Object Explorer tree (OE-001, OE-002).</summary>
@@ -183,6 +245,7 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
     private ObjectExplorerModel.RefreshRestoreState? _pendingRestore;
     private bool _overflowed;
     private bool _isBelowMinimumSupportedVersion;
+    private bool _hideSystemObjects;
 
     internal ObjectExplorerNode(
         ObjectExplorerModel? owner,
@@ -204,7 +267,8 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         string? defaultLabelFormat = null,
         string? secondLabelFormatArgument = null,
         bool isFixedRole = false,
-        bool isIndexStatistic = false)
+        bool isIndexStatistic = false,
+        bool hideSystemObjects = false)
     {
         _owner = owner;
         Parent = parent;
@@ -227,6 +291,7 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
         ObjectName = objectName;
         ObjectId = objectId;
         _isBelowMinimumSupportedVersion = connection?.Facts.IsBelowMinimumSupportedVersion == true;
+        _hideSystemObjects = hideSystemObjects;
         Children.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowExpander));
     }
 
@@ -260,11 +325,11 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
 
     public ObjectExplorerFolderKind FolderKind { get; }
 
-    public string NodeKey { get; }
+    public string NodeKey { get; private set; }
 
     public string? LabelKey { get; }
 
-    public string? LabelFormatArgument { get; }
+    public string? LabelFormatArgument { get; private set; }
 
     private string? SecondLabelFormatArgument { get; }
 
@@ -274,11 +339,11 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
 
     public bool SupportsFiltering { get; }
 
-    public string? DatabaseName { get; }
+    public string? DatabaseName { get; private set; }
 
     public string? SchemaName { get; }
 
-    public string? ObjectName { get; }
+    public string? ObjectName { get; private set; }
 
     public int? ObjectId { get; }
 
@@ -436,6 +501,8 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
 
     internal bool NeedsLoadOnExpand => HasLazyChildren && !HasCompletedLoad && !HasPartialLoad && !IsLoading;
 
+    internal ObjectExplorerModel.RefreshRestoreState? PendingRestore => _pendingRestore;
+
     internal bool Overflowed
     {
         get => _overflowed;
@@ -443,6 +510,14 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
     }
 
     public bool IsBelowMinimumSupportedVersion => _isBelowMinimumSupportedVersion;
+
+    /// <summary>Snapshot of the "Hide system objects in Object Explorer" preference captured for this
+    /// server root on connect or root refresh (OE-001 §7, DLG-010 §5/§7).</summary>
+    public bool HideSystemObjects
+    {
+        get => _hideSystemObjects;
+        internal set => SetField(ref _hideSystemObjects, value);
+    }
 
     public void UpdateServerFacts(ServerFacts facts, string? serverNodeFormat = null)
     {
@@ -453,6 +528,45 @@ public sealed class ObjectExplorerNode : INotifyPropertyChanged
     }
 
     public void MarkDisconnected() => Kind = ObjectExplorerNodeKind.DisconnectedServer;
+
+    internal void ApplyRename(
+        ObjectExplorerRenameTarget target,
+        string newName,
+        Func<string, string>? localize)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentException.ThrowIfNullOrWhiteSpace(newName);
+
+        NodeKey = ObjectExplorerRenameModel.ComputeRenamedNodeKey(this, target, newName);
+        OnPropertyChanged(nameof(NodeKey));
+
+        ObjectName = newName;
+        OnPropertyChanged(nameof(ObjectName));
+
+        if (target.Kind == ObjectExplorerRenameKind.Database)
+        {
+            DatabaseName = newName;
+            OnPropertyChanged(nameof(DatabaseName));
+        }
+
+        if (LabelKey != null && LabelFormatArgument != null)
+        {
+            LabelFormatArgument = newName;
+            OnPropertyChanged(nameof(LabelFormatArgument));
+            var format = ObjectExplorerModel.ResolveText(localize, LabelKey, DefaultLabelFormat ?? "{0}");
+            BaseText = string.Format(CultureInfo.InvariantCulture, format, LabelFormatArgument, SecondLabelFormatArgument);
+        }
+        else if (target.IsSchemaScoped)
+        {
+            BaseText = Parent?.FolderKind == ObjectExplorerFolderKind.SchemaGroup
+                ? newName
+                : target.FormatDisplayName(newName);
+        }
+        else
+        {
+            BaseText = newName;
+        }
+    }
 
     internal void SetExpandedSilently(bool expanded)
     {
@@ -637,6 +751,12 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
     private bool _hasUnsupportedEngineVersion;
     private Func<string, string>? _localize;
     private string? _serverNodeFormat;
+    private bool _groupBySchema;
+
+    public ObjectExplorerModel()
+    {
+        Roots.CollectionChanged += (_, _) => OnPropertyChanged(nameof(CanGroupBySchema));
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -658,6 +778,142 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
     /// <summary>OE-001 §7 Lazy loading #5 († / OQ-048): maximum children displayed per folder.</summary>
     public int MaxChildrenPerFolder { get; set; } = DefaultMaxChildrenPerFolder;
 
+    /// <summary>OE-001 §7 Hide system objects / DLG-010 §5: removes System Databases, System Tables,
+    /// System Views, and System Stored Procedures folders on servers connected after the change or on
+    /// server root refresh.</summary>
+    public bool HideSystemObjects { get; set; }
+
+    /// <summary>Returns true for system object folders omitted when <see cref="HideSystemObjects"/> is enabled
+    /// (OE-001 §7).</summary>
+    public static bool IsSystemObjectFolder(ObjectExplorerFolderKind folderKind) => folderKind is
+        ObjectExplorerFolderKind.SystemDatabases
+        or ObjectExplorerFolderKind.SystemTables
+        or ObjectExplorerFolderKind.SystemViews
+        or ObjectExplorerFolderKind.SystemStoredProcedures;
+
+    /// <summary>OE-001 control 7 / OE-002 §7.5: Group by schema toolbar toggle. Setting it regroups the
+    /// loaded folders of every connected server; the initial value comes from DLG-010 ▸ Object Explorer ▸
+    /// General ▸ Group objects by schema.</summary>
+    public bool GroupBySchema
+    {
+        get => _groupBySchema;
+        set => _ = SetGroupBySchemaAsync(value);
+    }
+
+    /// <summary>OE-001 control 7: the toggle is enabled while a server is connected.</summary>
+    public bool CanGroupBySchema => Roots.Count > 0;
+
+    /// <summary>OE-002 §7.5: folders whose schema-scoped objects move into one subfolder per schema while
+    /// Group by schema is on. System and special subfolders (System Tables, FileTables, System Views, …)
+    /// keep a flat list (†).</summary>
+    public static bool IsSchemaGroupableFolder(ObjectExplorerFolderKind folderKind) => folderKind is
+        ObjectExplorerFolderKind.Tables
+        or ObjectExplorerFolderKind.Views
+        or ObjectExplorerFolderKind.Synonyms
+        or ObjectExplorerFolderKind.StoredProcedures
+        or ObjectExplorerFolderKind.TableValuedFunctions
+        or ObjectExplorerFolderKind.ScalarValuedFunctions
+        or ObjectExplorerFolderKind.AggregateFunctions;
+
+    /// <summary>Turns Group by schema on or off and reloads every loaded groupable folder: expanded folders
+    /// are re-queried in place, collapsed ones load again on next expand (OE-002 §7.5).</summary>
+    public Task SetGroupBySchemaAsync(bool value)
+    {
+        if (_groupBySchema == value)
+            return Task.CompletedTask;
+        _groupBySchema = value;
+        OnPropertyChanged(nameof(GroupBySchema));
+
+        var tasks = new List<Task>();
+        foreach (var root in Roots.ToArray())
+            RegroupLoadedFolders(root, tasks);
+        return tasks.Count == 0 ? Task.CompletedTask : Task.WhenAll(tasks);
+    }
+
+    private void RegroupLoadedFolders(ObjectExplorerNode node, List<Task> tasks)
+    {
+        foreach (var child in node.Children.ToArray())
+        {
+            if (!IsSchemaGroupableFolder(child.FolderKind) || !child.HasLazyChildren)
+            {
+                RegroupLoadedFolders(child, tasks);
+                continue;
+            }
+
+            if (child.IsExpanded || child.IsLoading)
+            {
+                tasks.Add(RefreshNodeAsync(child));
+            }
+            else if (child.HasCompletedLoad || child.HasPartialLoad || child.Children.Count > 0)
+            {
+                var selectionInside = _selectedNode != null && IsDescendantOf(_selectedNode, child);
+                foreach (var grandchild in child.Children.ToArray())
+                    CancelSubtreeLoads(grandchild);
+                child.ResetUnloaded();
+                if (selectionInside)
+                    SelectedNode = child;
+                NodeRefreshCompleted?.Invoke(this, child);
+            }
+        }
+    }
+
+    private static bool IsDescendantOf(ObjectExplorerNode node, ObjectExplorerNode ancestor)
+    {
+        for (var current = node.Parent; current != null; current = current.Parent)
+        {
+            if (ReferenceEquals(current, ancestor))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsSchemaScopedObject(ObjectExplorerNodeDescriptor descriptor) =>
+        descriptor.Kind is not (ObjectExplorerNodeKind.Folder or ObjectExplorerNodeKind.FilteredFolder) &&
+        !string.IsNullOrEmpty(descriptor.SchemaName) &&
+        !string.IsNullOrEmpty(descriptor.ObjectName);
+
+    private static string SchemaGroupKey(string schemaName) => "Schema:" + schemaName;
+
+    private ObjectExplorerNode GetOrAddSchemaGroup(ObjectExplorerNode parent, string schemaName)
+    {
+        var key = SchemaGroupKey(schemaName);
+        var insertAt = parent.Children.Count;
+        for (var i = 0; i < parent.Children.Count; i++)
+        {
+            var child = parent.Children[i];
+            if (child.FolderKind != ObjectExplorerFolderKind.SchemaGroup)
+                continue;
+            if (string.Equals(child.NodeKey, key, StringComparison.Ordinal))
+                return child;
+            if (insertAt == parent.Children.Count &&
+                ObjectExplorerTablesAndViews.DisplayNameComparer.Compare(child.BaseText, schemaName) > 0)
+                insertAt = i;
+        }
+
+        var group = new ObjectExplorerNode(
+            owner: this,
+            parent: parent,
+            connection: null,
+            kind: ObjectExplorerNodeKind.Folder,
+            folderKind: ObjectExplorerFolderKind.SchemaGroup,
+            nodeKey: key,
+            text: schemaName,
+            hasLazyChildren: false,
+            supportsFiltering: false,
+            isExpanded: false,
+            databaseName: parent.DatabaseName);
+        parent.Children.Insert(insertAt, group);
+        return group;
+    }
+
+    private static int CountDisplayedObjects(ObjectExplorerNode parent)
+    {
+        var count = 0;
+        foreach (var child in parent.Children)
+            count += child.FolderKind == ObjectExplorerFolderKind.SchemaGroup ? child.Children.Count : 1;
+        return count;
+    }
+
     internal string ExpandingFormat { get; private set; } = DefaultExpandingFormat;
 
     internal string FilteredFormat { get; private set; } = DefaultFilteredFormat;
@@ -665,6 +921,10 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
     internal string MoreItemsText { get; private set; } = DefaultMoreItemsText;
 
     public ObservableCollection<ObjectExplorerNode> Roots { get; } = [];
+
+    internal bool IsRestoringRefreshSelection { get; private set; }
+
+    internal event EventHandler<ObjectExplorerNode>? NodeRefreshCompleted;
 
     public ObjectExplorerNode? SelectedNode
     {
@@ -726,11 +986,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
         if (ReuseExistingServerConnection)
         {
-            var existing = Roots.FirstOrDefault(root =>
-                root.Connection is { } current &&
-                string.Equals(current.Facts.Server, connection.Facts.Server, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(current.Facts.Login, connection.Facts.Login, StringComparison.OrdinalIgnoreCase));
-            if (existing != null)
+            if (FindServerRoot(connection.Facts.Server, connection.Facts.Login) is { } existing)
             {
                 existing.IsExpanded = true;
                 SelectedNode = existing;
@@ -747,7 +1003,8 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             nodeKey: $"Server:{connection.Facts.Server}|{connection.Facts.Login}",
             text: connection.Facts.FormatRootLabel(serverNodeFormat ?? _serverNodeFormat),
             hasLazyChildren: false,
-            isExpanded: true);
+            isExpanded: true,
+            hideSystemObjects: HideSystemObjects);
 
         foreach (var folder in TopLevelFolders)
         {
@@ -819,11 +1076,15 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         if (node == node.ServerRoot)
             return RefreshServerRootAsync(node);
 
+        // OE-002 §7.5: a schema subfolder has no query of its own; Refresh reloads the folder it groups.
+        if (node.FolderKind == ObjectExplorerFolderKind.SchemaGroup && node.Parent is { } groupedFolder)
+            return RefreshNodeAsync(groupedFolder);
+
         if (node.HasLazyChildren)
         {
             var restore = CaptureRefreshState(node);
             if (restore.RestoreSelection)
-                SelectedNode = node;
+                SetSelectedNodeForRefresh(node);
             return StartFolderLoadAsync(node, isRefresh: true, restore: restore);
         }
 
@@ -836,7 +1097,10 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             if (child.IsExpanded || child.IsLoading)
                 tasks.Add(RefreshNodeAsync(child));
             else if (child.HasCompletedLoad || child.HasPartialLoad || child.Children.Count > 0)
+            {
                 child.ResetUnloaded();
+                NodeRefreshCompleted?.Invoke(this, child);
+            }
         }
 
         return tasks.Count == 0 ? Task.CompletedTask : Task.WhenAll(tasks);
@@ -920,6 +1184,114 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         });
     }
 
+    /// <summary>Returns the connected server root for <paramref name="server"/> + <paramref name="login"/>
+    /// (case-insensitive), or null when Object Explorer has none (QE-005 §7 Open Server in Object Explorer).</summary>
+    public ObjectExplorerNode? FindServerRoot(string server, string login) =>
+        Roots.FirstOrDefault(root =>
+            root.Connection is { } current &&
+            string.Equals(current.Facts.Server, server, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(current.Facts.Login, login, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Expands <paramref name="serverRoot"/> and its Databases folder, then selects the node for
+    /// <paramref name="databaseName"/> (QE-005 §7 Open Server in Object Explorer). User databases are
+    /// searched first, then System Databases and Database Snapshots; only the group that holds the
+    /// database is expanded. When the name is missing from an already loaded tree, the Databases folder
+    /// is refreshed once. Falls back to selecting the Databases folder. Returns the selected node.</summary>
+    public async Task<ObjectExplorerNode?> SelectDatabaseAsync(ObjectExplorerNode serverRoot, string? databaseName)
+    {
+        ArgumentNullException.ThrowIfNull(serverRoot);
+        if (!Contains(serverRoot))
+            return null;
+
+        serverRoot.SetExpandedSilently(true);
+        var databasesFolder = serverRoot.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+        if (databasesFolder == null)
+        {
+            SelectedNode = serverRoot;
+            return serverRoot;
+        }
+
+        databasesFolder.SetExpandedSilently(true);
+        var wasLoaded = databasesFolder.HasCompletedLoad;
+        await EnsureLoadedAsync(databasesFolder);
+        if (string.IsNullOrEmpty(databaseName))
+        {
+            SelectedNode = databasesFolder;
+            return databasesFolder;
+        }
+
+        var match = await FindDatabaseNodeAsync(databasesFolder, databaseName);
+        if (match == null && wasLoaded && Contains(databasesFolder))
+        {
+            await RefreshNodeAsync(databasesFolder);
+            match = await FindDatabaseNodeAsync(databasesFolder, databaseName);
+        }
+
+        if (match == null || !Contains(match))
+        {
+            SelectedNode = Contains(databasesFolder) ? databasesFolder : serverRoot;
+            return SelectedNode;
+        }
+
+        for (var parent = match.Parent; parent != null && parent != databasesFolder; parent = parent.Parent)
+            parent.SetExpandedSilently(true);
+        SelectedNode = match;
+        return match;
+    }
+
+    private async Task<ObjectExplorerNode?> FindDatabaseNodeAsync(ObjectExplorerNode databasesFolder, string databaseName)
+    {
+        if (FindDatabaseChild(databasesFolder, databaseName) is { } userDatabase)
+            return userDatabase;
+
+        foreach (var kind in DatabaseGroupFolders)
+        {
+            if (databasesFolder.Children.FirstOrDefault(child => child.FolderKind == kind) is not { } group)
+                continue;
+            await EnsureLoadedAsync(group);
+            if (FindDatabaseChild(group, databaseName) is { } found)
+                return found;
+        }
+        return null;
+    }
+
+    private static readonly ObjectExplorerFolderKind[] DatabaseGroupFolders =
+        [ObjectExplorerFolderKind.SystemDatabases, ObjectExplorerFolderKind.DatabaseSnapshots];
+
+    private static ObjectExplorerNode? FindDatabaseChild(ObjectExplorerNode folder, string databaseName) =>
+        folder.Children.FirstOrDefault(child =>
+            child.FolderKind == ObjectExplorerFolderKind.Database &&
+            string.Equals(child.DatabaseName, databaseName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Loads a lazy folder once, or waits for its in-flight load to finish.</summary>
+    private async Task EnsureLoadedAsync(ObjectExplorerNode node)
+    {
+        if (node.NeedsLoadOnExpand)
+        {
+            await StartFolderLoadAsync(node, isRefresh: false, restore: null);
+            return;
+        }
+        if (!node.IsLoading)
+            return;
+
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(ObjectExplorerNode.IsLoading) && !node.IsLoading)
+                finished.TrySetResult();
+        }
+        node.PropertyChanged += OnChanged;
+        try
+        {
+            if (node.IsLoading)
+                await finished.Task;
+        }
+        finally
+        {
+            node.PropertyChanged -= OnChanged;
+        }
+    }
+
     /// <summary>Applies a session-only filter to a filterable folder and reloads it from the server
     /// (OE-005 §7). Passing null or an empty filter removes the active filter and reloads unfiltered.</summary>
     public Task ApplyFilterAsync(ObjectExplorerNode node, ObjectExplorerFolderFilter? filter)
@@ -934,13 +1306,152 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
         var restore = CaptureRefreshState(node);
         if (restore.RestoreSelection)
-            SelectedNode = node;
+            SetSelectedNodeForRefresh(node);
         node.SetExpandedSilently(true);
         return StartFolderLoadAsync(node, isRefresh: true, restore: restore);
     }
 
     /// <summary>Removes any active filter from <paramref name="node"/> and reloads it unfiltered (OE-005 §7.4).</summary>
     public Task ClearFilterAsync(ObjectExplorerNode node) => ApplyFilterAsync(node, null);
+
+    /// <summary>Renames <paramref name="node"/> on the server and updates its displayed name and parent folder
+    /// once accepted (OE-004 §7.3, §7.6, §9). Empty or unchanged names cancel silently and return false.</summary>
+    public async Task<bool> RenameNodeAsync(
+        ObjectExplorerNode node,
+        string newName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!Contains(node) ||
+            node.ServerRoot.Connection is not { } connection ||
+            ObjectExplorerRenameModel.TryFromNode(node) is not { } target ||
+            !ObjectExplorerRenameModel.IsEffectiveRename(target, newName))
+        {
+            return false;
+        }
+
+        await connection.RenameObjectAsync(target, newName, cancellationToken).ConfigureAwait(false);
+
+        var refreshReady = new TaskCompletionSource<Task?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        RunOnModelThread(() =>
+        {
+            try
+            {
+                if (!Contains(node))
+                {
+                    refreshReady.TrySetResult(null);
+                    return;
+                }
+
+                node.ApplyRename(target, newName, _localize);
+                var parent = node.Parent?.FolderKind == ObjectExplorerFolderKind.SchemaGroup
+                    ? node.Parent.Parent
+                    : node.Parent;
+                refreshReady.TrySetResult(
+                    parent is { HasLazyChildren: true } && Contains(parent)
+                        ? RefreshNodeAsync(parent)
+                        : null);
+            }
+            catch (Exception error)
+            {
+                refreshReady.TrySetException(error);
+            }
+        });
+
+        var refreshTask = await refreshReady.Task.ConfigureAwait(false);
+        if (refreshTask != null)
+            await refreshTask.ConfigureAwait(false);
+
+        return true;
+    }
+
+    public async Task MaintainObjectAsync(
+        ObjectExplorerNode node,
+        ObjectExplorerMaintenanceAction action,
+        bool allIndexes = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!Contains(node) ||
+            node.ServerRoot.Connection is not { } connection ||
+            ObjectExplorerMaintenanceTarget.TryResolve(node, action, allIndexes) is not { } target)
+        {
+            return;
+        }
+
+        var folder = allIndexes ? node : node.Parent!;
+        try
+        {
+            await connection.MaintainObjectAsync(target, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // A canceled or failed statement can still leave catalog changes (e.g. REORGANIZE).
+            await RefreshFolderOnModelThreadAsync(() => folder).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Takes a user database offline and refreshes its parent <c>Databases</c> folder so
+    /// the tree reflects the resulting <c>(Offline)</c> state (OE-004 §6.3.1, §7.6, §9).</summary>
+    public async Task<bool> TakeDatabaseOfflineAsync(
+        ObjectExplorerNode node,
+        bool dropActiveConnections,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!Contains(node) ||
+            node.ServerRoot.Connection is not { } connection ||
+            !ObjectExplorerDatabaseAvailability.CanTakeOffline(node) ||
+            ObjectExplorerDatabaseAvailability.ResolveDatabaseName(node) is not { } databaseName)
+        {
+            return false;
+        }
+
+        await connection.TakeDatabaseOfflineAsync(databaseName, dropActiveConnections, cancellationToken)
+            .ConfigureAwait(false);
+        await RefreshFolderOnModelThreadAsync(() => Contains(node) ? node.Parent : null).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Brings an offline user database online and refreshes its parent <c>Databases</c> folder so
+    /// the tree reflects the resulting online state (OE-004 §6.3.1, §7.6, §9).</summary>
+    public async Task<bool> BringDatabaseOnlineAsync(
+        ObjectExplorerNode node,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (!Contains(node) ||
+            node.ServerRoot.Connection is not { } connection ||
+            !ObjectExplorerDatabaseAvailability.CanBringOnline(node) ||
+            ObjectExplorerDatabaseAvailability.ResolveDatabaseName(node) is not { } databaseName)
+        {
+            return false;
+        }
+
+        await connection.BringDatabaseOnlineAsync(databaseName, cancellationToken).ConfigureAwait(false);
+        await RefreshFolderOnModelThreadAsync(() => Contains(node) ? node.Parent : null).ConfigureAwait(false);
+        return true;
+    }
+
+    private async Task RefreshFolderOnModelThreadAsync(Func<ObjectExplorerNode?> resolveFolder)
+    {
+        var refreshReady = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        RunOnModelThread(() =>
+        {
+            try
+            {
+                var folder = resolveFolder();
+                refreshReady.SetResult(folder is { HasLazyChildren: true } ? RefreshNodeAsync(folder) : Task.CompletedTask);
+            }
+            catch (Exception error)
+            {
+                refreshReady.SetException(error);
+            }
+        });
+
+        var refresh = await refreshReady.Task.ConfigureAwait(false);
+        await refresh.ConfigureAwait(false);
+    }
 
     /// <summary>Stops and invalidates the active load for one node (OE-001 §7).</summary>
     public void Stop(ObjectExplorerNode node)
@@ -1002,18 +1513,36 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         if (!hadActiveLoad)
             ActiveLoadCount++;
 
+        var reloadReady = new TaskCompletionSource<Task?>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
             var facts = await server.RefreshFactsAsync(cts.Token).ConfigureAwait(false);
             RunOnModelThread(() =>
             {
                 if (!root.AcceptsLoad(loadId))
+                {
+                    reloadReady.TrySetResult(null);
                     return;
+                }
                 root.EndLoad(completed: true, partial: false);
                 ActiveLoadCount--;
                 root.UpdateServerFacts(facts, _serverNodeFormat);
                 UpdateUnsupportedEngineVersion();
+
+                var nextHideSystemObjects = HideSystemObjects;
+                if (root.HideSystemObjects != nextHideSystemObjects)
+                {
+                    root.HideSystemObjects = nextHideSystemObjects;
+                    reloadReady.TrySetResult(RefreshSystemObjectBranchesAsync(root));
+                }
+                else
+                {
+                    reloadReady.TrySetResult(null);
+                }
             });
+            var reloadTask = await reloadReady.Task.ConfigureAwait(false);
+            if (reloadTask != null)
+                await reloadTask.ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -1037,6 +1566,21 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
                 LoadFailed?.Invoke(root, error);
             });
         }
+    }
+
+    private Task RefreshSystemObjectBranchesAsync(ObjectExplorerNode root)
+    {
+        var databasesFolder = root.Children.FirstOrDefault(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+        if (databasesFolder == null)
+            return Task.CompletedTask;
+
+        if (databasesFolder.IsExpanded || databasesFolder.IsLoading)
+            return RefreshNodeAsync(databasesFolder);
+
+        if (databasesFolder.HasCompletedLoad || databasesFolder.HasPartialLoad || databasesFolder.Children.Count > 0)
+            databasesFolder.ResetUnloaded();
+
+        return Task.CompletedTask;
     }
 
     private async Task StartFolderLoadAsync(
@@ -1085,7 +1629,16 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             if (!parent.AcceptsLoad(loadId) || parent.Overflowed)
                 return;
 
-            if (parent.Children.Count >= MaxChildrenPerFolder)
+            if (parent.ServerRoot.HideSystemObjects && IsSystemObjectFolder(descriptor.FolderKind))
+                return;
+
+            var groupBySchema = _groupBySchema &&
+                IsSchemaGroupableFolder(parent.FolderKind) &&
+                IsSchemaScopedObject(descriptor);
+            var displayedCount = _groupBySchema && IsSchemaGroupableFolder(parent.FolderKind)
+                ? CountDisplayedObjects(parent)
+                : parent.Children.Count;
+            if (displayedCount >= MaxChildrenPerFolder)
             {
                 parent.Overflowed = true;
                 parent.Children.Add(new ObjectExplorerNode(
@@ -1104,6 +1657,13 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
                 return;
             }
 
+            if (groupBySchema)
+            {
+                var group = GetOrAddSchemaGroup(parent, descriptor.SchemaName!);
+                group.Children.Add(CreateNodeFromDescriptor(group, descriptor, textOverride: descriptor.ObjectName));
+                return;
+            }
+
             parent.Children.Add(CreateNodeFromDescriptor(parent, descriptor));
         });
     }
@@ -1114,18 +1674,25 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             return;
 
         var restore = node.EndLoad(completed: true, partial: false);
-        ActiveLoadCount--;
-
-        if (node.Children.Count == 0)
+        try
         {
-            node.SetExpandedSilently(false);
-            if (restore?.RestoreSelection == true && ReferenceEquals(SelectedNode, restore.FallbackSelectionNode))
-                SelectedNode = restore.FallbackSelectionNode;
-            return;
+            if (node.Children.Count == 0)
+            {
+                node.SetExpandedSilently(false);
+                if (restore?.RestoreSelection == true && ReferenceEquals(SelectedNode, restore.FallbackSelectionNode))
+                    SetSelectedNodeForRefresh(restore.FallbackSelectionNode);
+            }
+            else if (restore != null)
+            {
+                ApplyRefreshRestore(node, restore);
+            }
+        }
+        finally
+        {
+            ActiveLoadCount--;
         }
 
-        if (restore != null)
-            ApplyRefreshRestore(node, restore);
+        NodeRefreshCompleted?.Invoke(this, node);
     }
 
     private void CompleteFolderLoadCanceled(ObjectExplorerNode node, long loadId)
@@ -1144,6 +1711,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         ActiveLoadCount--;
         if (!partial)
             node.SetExpandedSilently(false);
+        NodeRefreshCompleted?.Invoke(this, node);
     }
 
     private void CompleteFolderLoadFailed(ObjectExplorerNode node, long loadId, Exception error)
@@ -1157,12 +1725,20 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         if (!partial)
             node.SetExpandedSilently(false);
         LoadFailed?.Invoke(node, error);
+        NodeRefreshCompleted?.Invoke(this, node);
     }
 
-    private ObjectExplorerNode CreateNodeFromDescriptor(ObjectExplorerNode parent, ObjectExplorerNodeDescriptor descriptor)
+    private ObjectExplorerNode CreateNodeFromDescriptor(
+        ObjectExplorerNode parent,
+        ObjectExplorerNodeDescriptor descriptor,
+        string? textOverride = null)
     {
         string text;
-        if (descriptor.LabelKey != null && descriptor.LabelFormatArgument != null)
+        if (textOverride != null)
+        {
+            text = textOverride;
+        }
+        else if (descriptor.LabelKey != null && descriptor.LabelFormatArgument != null)
         {
             var format = ResolveText(_localize, descriptor.LabelKey, descriptor.DefaultLabelFormat ?? "{0}");
             text = string.Format(CultureInfo.InvariantCulture, format, descriptor.LabelFormatArgument, descriptor.SecondLabelFormatArgument);
@@ -1200,8 +1776,13 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
         if (descriptor.StaticChildren != null)
         {
+            var hideSystemObjects = parent.ServerRoot.HideSystemObjects;
             foreach (var child in descriptor.StaticChildren)
+            {
+                if (hideSystemObjects && IsSystemObjectFolder(child.FolderKind))
+                    continue;
                 node.Children.Add(CreateNodeFromDescriptor(node, child));
+            }
         }
 
         return node;
@@ -1218,14 +1799,41 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
 
     private RefreshRestoreState CaptureRefreshState(ObjectExplorerNode node)
     {
+        var existing = node.IsLoading ? node.PendingRestore : null;
         var expanded = CaptureExpandedBranches(node);
+        if (expanded.Count == 0 && existing is { Expanded.Count: > 0 })
+            expanded = existing.Expanded;
+
         var selectedPath = CaptureRelativeSelectedPath(node);
+        if (selectedPath is { Count: > 0 })
+        {
+            return new RefreshRestoreState
+            {
+                Expanded = expanded,
+                SelectedPath = selectedPath,
+                FallbackSelectionNode = node,
+                RestoreSelection = true
+            };
+        }
+
+        if (existing is { RestoreSelection: true, SelectedPath.Count: > 0 } &&
+            ReferenceEquals(_selectedNode, existing.FallbackSelectionNode))
+        {
+            return new RefreshRestoreState
+            {
+                Expanded = expanded,
+                SelectedPath = existing.SelectedPath,
+                FallbackSelectionNode = existing.FallbackSelectionNode,
+                RestoreSelection = true
+            };
+        }
+
         return new RefreshRestoreState
         {
             Expanded = expanded,
-            SelectedPath = selectedPath,
+            SelectedPath = null,
             FallbackSelectionNode = node,
-            RestoreSelection = selectedPath is { Count: > 0 }
+            RestoreSelection = false
         };
     }
 
@@ -1282,7 +1890,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             {
                 matchedSelectionKey = true;
                 if (restore.SelectedPath!.Count == 1)
-                    SelectedNode = child;
+                    SetSelectedNodeForRefresh(child);
                 else
                     remainingSelectedPath = restore.SelectedPath.Skip(1).ToList();
             }
@@ -1314,7 +1922,21 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
         }
 
         if (canRestoreSelection && !matchedSelectionKey && restore.FallbackSelectionNode != null)
-            SelectedNode = restore.FallbackSelectionNode;
+            SetSelectedNodeForRefresh(restore.FallbackSelectionNode);
+    }
+
+    private void SetSelectedNodeForRefresh(ObjectExplorerNode? node)
+    {
+        var previous = IsRestoringRefreshSelection;
+        IsRestoringRefreshSelection = true;
+        try
+        {
+            SelectedNode = node;
+        }
+        finally
+        {
+            IsRestoringRefreshSelection = previous;
+        }
     }
 
     private void RunOnModelThread(Action action)
@@ -1325,7 +1947,7 @@ public sealed class ObjectExplorerModel : INotifyPropertyChanged
             action();
     }
 
-    private bool Contains(ObjectExplorerNode node)
+    internal bool Contains(ObjectExplorerNode node)
     {
         var current = node;
         while (current.Parent is { } parent)

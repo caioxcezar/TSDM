@@ -35,6 +35,9 @@ public abstract record BatchEvent
         string? Procedure, string Text) : BatchEvent;
     /// <summary>The session's current database changed during this batch (for example via <c>USE</c>).</summary>
     public sealed record DatabaseChanged(string Database) : BatchEvent;
+    /// <summary>The batch changed the session's database, but the connection closed before the new
+    /// database could be read, so the session's current database is not known.</summary>
+    public sealed record DatabaseUnknown : BatchEvent;
     public sealed record BatchEnd(bool Success) : BatchEvent;
     /// <summary>Before the first run of a <c>GO n</c> batch.</summary>
     public sealed record LoopStart(int Count) : BatchEvent;

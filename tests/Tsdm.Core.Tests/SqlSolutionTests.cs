@@ -162,6 +162,26 @@ public sealed class SqlSolutionTests : IDisposable
     }
 
     [Fact]
+    public void P2005_08_ProjectsFolderFor_IsTheFolderHoldingTheSolutionsOwnFolder()
+    {
+        Assert.Equal(_root, SqlSolutionFiles.ProjectsFolderFor(Path.Combine(_root, "Billing", "Billing.tsdmsln")));
+        Assert.Equal(_root, SqlSolutionFiles.ProjectsFolderFor(Path.Combine(_root, "Billing.tsdmsln")));
+        Assert.Equal(Path.Combine(_root, "Billing"),
+            SqlSolutionFiles.ProjectsFolderFor(Path.Combine(_root, "Billing", "Scripts", "Scripts.tsdmproj")));
+    }
+
+    [Fact]
+    public void P2005_08_ResolveProjectsLocation_FallsBackToDefaultWhenUnsetOrMissing()
+    {
+        Assert.Equal(_root, SqlSolutionFiles.ResolveProjectsLocation(_root));
+        Assert.Equal(SqlSolutionFiles.DefaultProjectsLocation(), SqlSolutionFiles.ResolveProjectsLocation(""));
+        Assert.Equal(SqlSolutionFiles.DefaultProjectsLocation(), SqlSolutionFiles.ResolveProjectsLocation(null));
+        Assert.Equal(SqlSolutionFiles.DefaultProjectsLocation(),
+            SqlSolutionFiles.ResolveProjectsLocation(Path.Combine(_root, "deleted")));
+        Assert.Equal(SqlSolutionFiles.DefaultProjectsLocation(), SqlSolutionFiles.ResolveProjectsLocation("relative"));
+    }
+
+    [Fact]
     public void P2005_OpenInvalidFile_ThrowsInvalidData()
     {
         var path = Path.Combine(_root, "broken.tsdmsln");

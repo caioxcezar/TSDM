@@ -28,6 +28,19 @@ gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
 cd "$profile"
 "$image" --appimage-extract >/dev/null
 
+# SH-001 §10: the bundle carries the desktop entry and the .sqlplan MIME package, and the
+# installer registers TSDM as a handler for .sql and .sqlplan files.
+desktop-file-validate squashfs-root/org.tsdm.TSDM.desktop squashfs-root/usr/share/applications/org.tsdm.TSDM.desktop
+cmp squashfs-root/usr/share/mime/packages/org.tsdm.TSDM.xml "$script_dir/org.tsdm.TSDM.xml"
+test -f squashfs-root/usr/share/icons/hicolor/scalable/apps/org.tsdm.TSDM.svg
+"$script_dir/install-desktop-integration.sh" "$profile/squashfs-root/AppRun" >/dev/null
+entry="$XDG_DATA_HOME/applications/org.tsdm.TSDM.desktop"
+desktop-file-validate "$entry"
+grep -Fx '50:application/x-sqlplan:*.sqlplan' "$XDG_DATA_HOME/mime/globs2" >/dev/null
+for type in application/sql text/x-sql application/x-sqlplan; do
+    grep -Ex "${type//./\\.}=([^;]*;)*org\.tsdm\.TSDM\.desktop;.*" "$XDG_DATA_HOME/applications/mimeinfo.cache" >/dev/null
+done
+
 expected="SELECT N'Olá 日本語';"
 printf '%s' "$expected" > expected.txt
 
@@ -107,4 +120,15 @@ for scale in 1.5 2; do
     wait "$launcher" 2>/dev/null || true
     launcher=
 done
-printf 'Packaged .NET and ICU loaded; Unicode clipboard round trip passed.\n'
+# Open a plan file through the installed entry, as a file manager would. The comma in the name
+# must not split the path (SH-001 Command line).
+printf '<?xml version="1.0" encoding="utf-8"?>\n<ShowPlanXML />\n' > 'plan, v2.sqlplan'
+gio launch "$entry" "$profile/plan, v2.sqlplan" >app.log 2>&1
+window=$(timeout 30 xdotool search --sync --onlyvisible --all --name '^plan, v2\.sqlplan - TSDM$')
+launcher=$(xdotool getwindowpid "$window")
+kill "$launcher"
+wait "$launcher" 2>/dev/null || true
+launcher=
+"$script_dir/install-desktop-integration.sh" --uninstall >/dev/null
+test ! -e "$entry"
+printf 'Packaged .NET and ICU loaded; Unicode clipboard round trip passed; .sql/.sqlplan registration opened a plan file.\n'

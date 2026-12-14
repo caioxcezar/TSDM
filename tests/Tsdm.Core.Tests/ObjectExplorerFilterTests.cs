@@ -9,12 +9,23 @@ public class ObjectExplorerFilterTests
     public void OE005_FolderProperties_ReturnsExpectedRowsPerFolderKind()
     {
         var tableProps = ObjectExplorerFolderFilter.GetPropertiesForFolder(ObjectExplorerFolderKind.Tables);
-        Assert.Equal([ObjectExplorerFilterProperty.Name, ObjectExplorerFilterProperty.Schema],
+        Assert.Equal(
+            [ObjectExplorerFilterProperty.Name, ObjectExplorerFilterProperty.Schema, ObjectExplorerFilterProperty.Owner, ObjectExplorerFilterProperty.CreationDate],
             tableProps.Select(p => p.Property));
-        Assert.All(tableProps, p => Assert.Equal(ObjectExplorerFilterOperator.Contains, p.DefaultOperator));
+        Assert.Equal(
+            [ObjectExplorerFilterOperator.Contains, ObjectExplorerFilterOperator.Contains, ObjectExplorerFilterOperator.Equals, ObjectExplorerFilterOperator.Equals],
+            tableProps.Select(p => p.DefaultOperator));
 
         var dbProps = ObjectExplorerFolderFilter.GetPropertiesForFolder(ObjectExplorerFolderKind.Databases);
-        Assert.Equal([ObjectExplorerFilterProperty.Name], dbProps.Select(p => p.Property));
+        Assert.Equal(
+            [ObjectExplorerFilterProperty.Name, ObjectExplorerFilterProperty.Owner, ObjectExplorerFilterProperty.CreationDate],
+            dbProps.Select(p => p.Property));
+        Assert.Equal(
+            [ObjectExplorerFilterProperty.Name, ObjectExplorerFilterProperty.CreationDate],
+            ObjectExplorerFolderFilter.GetPropertiesForFolder(ObjectExplorerFolderKind.Logins).Select(p => p.Property));
+        Assert.Equal(
+            [ObjectExplorerFilterProperty.Name, ObjectExplorerFilterProperty.Schema],
+            ObjectExplorerFolderFilter.GetPropertiesForFolder(ObjectExplorerFolderKind.SystemTables).Select(p => p.Property));
 
         var tableNodeProps = ObjectExplorerFolderFilter.GetPropertiesForFolder(ObjectExplorerFolderKind.Table);
         Assert.Empty(tableNodeProps);
@@ -60,6 +71,127 @@ public class ObjectExplorerFilterTests
     {
         Assert.Equal(@"50\%\_\[\\test", ObjectExplorerFolderFilter.EscapeLikeLiteral(@"50%_[\test"));
         Assert.Equal(@"50\%", ObjectExplorerFolderFilter.EscapeLikeLiteral("50%"));
+    }
+
+    [Fact]
+    public void OE005_OperatorListsPerPropertyMatchSpec()
+    {
+        var rows = ObjectExplorerFolderFilter.GetPropertiesForFolder(ObjectExplorerFolderKind.Tables)
+            .ToDictionary(p => p.Property);
+
+        Assert.Equal(
+            [ObjectExplorerFilterOperator.Equals, ObjectExplorerFilterOperator.Contains, ObjectExplorerFilterOperator.DoesNotContain],
+            rows[ObjectExplorerFilterProperty.Name].AllowedOperators);
+        Assert.Equal(
+            [ObjectExplorerFilterOperator.Equals, ObjectExplorerFilterOperator.DoesNotEqual],
+            rows[ObjectExplorerFilterProperty.Owner].AllowedOperators);
+        Assert.Equal(
+            [
+                ObjectExplorerFilterOperator.Equals,
+                ObjectExplorerFilterOperator.LessThan,
+                ObjectExplorerFilterOperator.LessThanOrEqual,
+                ObjectExplorerFilterOperator.GreaterThan,
+                ObjectExplorerFilterOperator.GreaterThanOrEqual,
+                ObjectExplorerFilterOperator.Between,
+                ObjectExplorerFilterOperator.NotBetween
+            ],
+            rows[ObjectExplorerFilterProperty.CreationDate].AllowedOperators);
+        Assert.Equal(ObjectExplorerFilterValueKind.Date, rows[ObjectExplorerFilterProperty.CreationDate].ValueKind);
+        Assert.Equal(
+            ["Equals", "Less than", "Less than or equal", "Greater than", "Greater than or equal", "Between", "Not between"],
+            rows[ObjectExplorerFilterProperty.CreationDate].AllowedOperators.Select(ObjectExplorerFolderFilter.GetDefaultOperatorLabel));
+        Assert.Equal("FilterOperatorDoesNotEqual", ObjectExplorerFolderFilter.GetOperatorLabelKey(ObjectExplorerFilterOperator.DoesNotEqual));
+    }
+
+    [Fact]
+    public void OE005_7_LiteralPercentMatchesOnlyNamesContainingIt()
+    {
+        var filter = ObjectExplorerFolderFilter.Create([
+            new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Name, ObjectExplorerFilterOperator.Contains, "50%")
+        ]);
+
+        Assert.True(filter.Matches("Discount50%Off"));
+        Assert.False(filter.Matches("Discount500"));
+        Assert.False(filter.Matches("Discount50"));
+    }
+
+    [Fact]
+    public void OE005_OwnerEqualsAndDoesNotEqual()
+    {
+        var equals = ObjectExplorerFolderFilter.Create([
+            new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Owner, ObjectExplorerFilterOperator.Equals, "DBO")
+        ]);
+        var notEquals = ObjectExplorerFolderFilter.Create([
+            new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Owner, ObjectExplorerFilterOperator.DoesNotEqual, "dbo")
+        ]);
+
+        Assert.True(equals.Matches("Customer", "dbo", owner: "dbo"));
+        Assert.False(equals.Matches("Customer", "dbo", owner: "app"));
+        Assert.True(notEquals.Matches("Customer", "dbo", owner: "app"));
+        Assert.True(notEquals.Matches("Customer", "dbo", owner: null));
+        Assert.False(notEquals.Matches("Customer", "dbo", owner: "dbo"));
+    }
+
+    [Theory]
+    [InlineData(ObjectExplorerFilterOperator.Equals, "2026-03-15", null, "2026-03-15T00:00:00", "2026-03-16T00:00:00", false)]
+    [InlineData(ObjectExplorerFilterOperator.LessThan, "2026-03-15", null, null, "2026-03-15T00:00:00", false)]
+    [InlineData(ObjectExplorerFilterOperator.LessThanOrEqual, "2026-03-15", null, null, "2026-03-16T00:00:00", false)]
+    [InlineData(ObjectExplorerFilterOperator.GreaterThan, "2026-03-15", null, "2026-03-16T00:00:00", null, false)]
+    [InlineData(ObjectExplorerFilterOperator.GreaterThanOrEqual, "2026-03-15", null, "2026-03-15T00:00:00", null, false)]
+    [InlineData(ObjectExplorerFilterOperator.Between, "2026-03-01", "2026-03-31", "2026-03-01T00:00:00", "2026-04-01T00:00:00", false)]
+    [InlineData(ObjectExplorerFilterOperator.Between, "2026-03-31", "2026-03-01", "2026-03-01T00:00:00", "2026-04-01T00:00:00", false)]
+    [InlineData(ObjectExplorerFilterOperator.NotBetween, "2026-03-01", "2026-03-31", "2026-03-01T00:00:00", "2026-04-01T00:00:00", true)]
+    public void OE005_DateOperatorsMapToWholeDayRanges(
+        ObjectExplorerFilterOperator op, string value, string? secondValue, string? from, string? before, bool negate)
+    {
+        var criterion = new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, op, value, secondValue);
+
+        Assert.True(ObjectExplorerFolderFilter.TryGetDateRange(criterion, out var range));
+        Assert.Equal(from is null ? null : DateTime.Parse(from, System.Globalization.CultureInfo.InvariantCulture), range.From);
+        Assert.Equal(before is null ? null : DateTime.Parse(before, System.Globalization.CultureInfo.InvariantCulture), range.Before);
+        Assert.Equal(negate, range.Negate);
+    }
+
+    [Fact]
+    public void OE005_8_CreationDateBetweenMatchesOnlyObjectsCreatedInRange()
+    {
+        var between = ObjectExplorerFolderFilter.Create([
+            new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, ObjectExplorerFilterOperator.Between, "2026-03-01", "2026-03-31")
+        ]);
+        var notBetween = ObjectExplorerFolderFilter.Create([
+            new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, ObjectExplorerFilterOperator.NotBetween, "2026-03-01", "2026-03-31")
+        ]);
+
+        Assert.False(between.Matches("a", createDate: new DateTime(2026, 2, 28, 23, 59, 59)));
+        Assert.True(between.Matches("b", createDate: new DateTime(2026, 3, 1)));
+        Assert.True(between.Matches("c", createDate: new DateTime(2026, 3, 31, 23, 59, 59)));
+        Assert.False(between.Matches("d", createDate: new DateTime(2026, 4, 1)));
+        Assert.False(between.Matches("e"));
+        Assert.True(notBetween.Matches("a", createDate: new DateTime(2026, 2, 28)));
+        Assert.False(notBetween.Matches("b", createDate: new DateTime(2026, 3, 15)));
+    }
+
+    [Theory]
+    [InlineData("2026-13-01", null, ObjectExplorerFilterOperator.Equals)]
+    [InlineData("not a date", null, ObjectExplorerFilterOperator.GreaterThan)]
+    [InlineData("2026-03-01", null, ObjectExplorerFilterOperator.Between)]
+    [InlineData("", "2026-03-01", ObjectExplorerFilterOperator.NotBetween)]
+    public void OE005_11_InvalidOrIncompleteDatesAreInvalid(string value, string? secondValue, ObjectExplorerFilterOperator op)
+    {
+        var criterion = new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, op, value, secondValue);
+
+        Assert.True(criterion.IsActive);
+        Assert.False(ObjectExplorerFolderFilter.IsValid(criterion));
+    }
+
+    [Fact]
+    public void OE005_DateValuesRoundTripInInvariantFormat()
+    {
+        Assert.True(ObjectExplorerFolderFilter.TryParseDate(" 2026-03-05 ", out var date));
+        Assert.Equal(new DateOnly(2026, 3, 5), date);
+        Assert.Equal("2026-03-05", ObjectExplorerFolderFilter.FormatDate(date));
+        Assert.True(ObjectExplorerFolderFilter.IsValid(
+            new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Name, ObjectExplorerFilterOperator.Contains, "x")));
     }
 
     [Fact]

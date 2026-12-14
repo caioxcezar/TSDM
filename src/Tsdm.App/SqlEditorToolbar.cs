@@ -238,8 +238,7 @@ internal sealed class SqlEditorToolbar : Border
                 "ResultsText" => hasQuery && destination == ResultDestination.Text,
                 "ResultsGrid" => hasQuery && destination == ResultDestination.Grid,
                 "ResultsFile" => hasQuery && destination == ResultDestination.File,
-                "IntelliSenseEnabled" => _document?.IsIntelliSenseEnabled == true,
-                _ => false
+                _ => _document?.IsToggled(entry.Spec.Command) == true
             };
         }
     }

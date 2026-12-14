@@ -23,6 +23,7 @@ public static class KeyBindingScopes
     public const string TextEditor = "TextEditor";
     public const string ResultsGrid = "ResultsGrid";
     public const string ObjectExplorer = "ObjectExplorer";
+    public const string ObjectExplorerDetails = "ObjectExplorerDetails";
 }
 
 /// <summary>A single keystroke (key plus modifiers) independent of UI toolkit types.</summary>
@@ -688,6 +689,9 @@ public static class DefaultKeyBindings
         Bind("CancelQuery", "Alt+End", KeyBindingScopes.QueryEditor);
         Bind("EstimatedPlan", "Ctrl+L", KeyBindingScopes.QueryEditor);
         Bind("ActualPlan", "Ctrl+M", KeyBindingScopes.QueryEditor);
+        Bind("ToggleOutlining", "Ctrl+M, Ctrl+M", KeyBindingScopes.QueryEditor);
+        Bind("ToggleAllOutlining", "Ctrl+M, Ctrl+L", KeyBindingScopes.QueryEditor);
+        Bind("StopOutlining", "Ctrl+M, Ctrl+P", KeyBindingScopes.QueryEditor);
         Bind("ClientStatistics", "Shift+Alt+S", KeyBindingScopes.QueryEditor);
         Bind("ResultsGrid", "Ctrl+D", KeyBindingScopes.QueryEditor);
         Bind("ResultsText", "Ctrl+T", KeyBindingScopes.QueryEditor);
@@ -697,9 +701,12 @@ public static class DefaultKeyBindings
         Bind("ListMembers", "Ctrl+J", KeyBindingScopes.QueryEditor);
         Bind("CompleteWord", "Ctrl+Space", KeyBindingScopes.QueryEditor);
         Bind("CompleteWord", "Alt+Right", KeyBindingScopes.QueryEditor);
+        Bind("QuickInfo", "Ctrl+K, Ctrl+I", KeyBindingScopes.QueryEditor);
+        Bind("ParameterInfo", "Ctrl+Shift+Space", KeyBindingScopes.QueryEditor);
         Bind("RefreshCache", "Ctrl+Shift+R", KeyBindingScopes.QueryEditor);
         Bind("TemplateParameters", "Ctrl+Shift+M", KeyBindingScopes.QueryEditor);
         Bind("OpenServerInExplorer", "Alt+F8", KeyBindingScopes.QueryEditor);
+        Bind("FocusAvailableDatabases", "Ctrl+U", KeyBindingScopes.QueryEditor);
         Bind("QueryShortcutSpHelp", "Alt+F1", KeyBindingScopes.QueryEditor);
         Bind("QueryShortcut1", "Ctrl+1", KeyBindingScopes.QueryEditor);
         Bind("QueryShortcut2", "Ctrl+2", KeyBindingScopes.QueryEditor);
@@ -859,6 +866,19 @@ public static class DefaultKeyBindings
         Bind("Refresh", "F5", KeyBindingScopes.ObjectExplorer);
         Bind("NodeProperties", "Alt+Enter", KeyBindingScopes.ObjectExplorer);
         Bind("DefaultAction", "Enter", KeyBindingScopes.ObjectExplorer);
+
+        // OE-008 §8 Object Explorer Details
+        Bind("ObjectExplorerDetailsBack", "Alt+Left", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("ObjectExplorerDetailsForward", "Alt+Right", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("ObjectExplorerDetailsUp", "Alt+Up", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("ObjectExplorerDetailsSynchronize", "Alt+Down", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("Refresh", "F5", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("DefaultAction", "Enter", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("Delete", "Del", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("Copy", "Ctrl+C", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("CopyWithNames", "Ctrl+Shift+C", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("NextPane", "F6", KeyBindingScopes.ObjectExplorerDetails);
+        Bind("PreviousPane", "Shift+F6", KeyBindingScopes.ObjectExplorerDetails);
 
         return entries;
     }

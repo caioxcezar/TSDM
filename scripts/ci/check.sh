@@ -142,7 +142,8 @@ run_integration() {
       if [ ! -x "$sqlcmd" ]; then
         sqlcmd=/opt/mssql-tools/bin/sqlcmd
       fi
-      SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" "$sqlcmd" -S 127.0.0.1 -U sa -C -l 2 -b -Q "SELECT 1" >/dev/null
+      SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" "$sqlcmd" -S 127.0.0.1 -U sa -C -l 2 -b -Q \
+        "IF EXISTS (SELECT 1 FROM sys.databases WHERE state IN (1, 2)) SELECT 1/0; SELECT 1" >/dev/null
     ' 2>/dev/null; do
       if (( SECONDS >= deadline )); then
         echo "$server did not accept an authenticated query." >&2

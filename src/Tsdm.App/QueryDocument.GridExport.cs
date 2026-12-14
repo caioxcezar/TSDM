@@ -10,8 +10,6 @@ internal sealed partial class QueryDocument
     private Task? _gridExportWrite;
     private readonly bool _gridExportIncludeHeaders =
         settings?.Get(SettingsStore.GridExportIncludeHeaders) ?? SettingsStore.GridExportIncludeHeaders.DefaultValue;
-    private readonly bool _gridExportRetainLineBreaks =
-        settings?.Get(SettingsStore.GridExportRetainLineBreaks) ?? SettingsStore.GridExportRetainLineBreaks.DefaultValue;
     internal Func<FilePickerSaveOptions, Task<string?>>? PickGridExportPath { get; set; }
 
     private bool CanSaveGridResults(ResultGrid grid) =>
@@ -51,9 +49,11 @@ internal sealed partial class QueryDocument
             try
             {
                 var culture = CultureInfo.CurrentCulture;
-                bool quote = settings?.Get(SettingsStore.GridExportQuoteCsv) ?? SettingsStore.GridExportQuoteCsv.DefaultValue;
+                var quote = grid.QuoteCsvOnSave;
+                var retainLineBreaks = grid.RetainLineBreaksOnCopy;
+                var sqlTypes = options.FileType == GridResultFileType.Excel ? grid.SqlTypes.ToArray() : null;
                 _gridExportWrite = Task.Run(() => GridResultExport.Save(path, grid.Store, grid.Columns,
-                    options, culture, quote, _gridExportRetainLineBreaks, cancellation.Token));
+                    options, culture, quote, retainLineBreaks, cancellation.Token, sqlTypes));
                 await _gridExportWrite;
             }
             finally
@@ -84,7 +84,7 @@ internal sealed partial class QueryDocument
         {
             return false;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             if (!IsClosed)
                 await ShowGridExportErrorAsync("SaveResultsFailed", ex.Message);

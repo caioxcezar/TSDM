@@ -11,7 +11,9 @@ query that populates each folder.
 Phase 1. Priority: must for the server ▸ Databases ▸ database ▸ Tables/Views/Programmability/
 Security branches and server ▸ Security ▸ Logins. Should for the remaining listed folders.
 Folders marked `(P2)` appear only when the named phase 2 spec is implemented. Folders marked
-`(list only)` show their children but offer only Refresh and Script As.
+`(list only)` show their children. Their actions are limited to Refresh and, for supported
+object types, Script As (OE-004 §6.11). Backup devices, linked servers and server DDL triggers
+offer Refresh only until scripting support is added for those object types.
 
 ## 4. Layout
 The source shows the top of this hierarchy in screenshots (server node; Databases with System
@@ -59,12 +61,12 @@ Columns, Keys, Constraints, Triggers, Indexes, Statistics. Node text formats and
 │     │  │  ├─ 📁 Scalar-valued Functions  └─ ƒ <schema>.<function> ▸ 📁 Parameters
 │     │  │  ├─ 📁 Aggregate Functions                       (list only)
 │     │  │  └─ 📁 System Functions                          (should; static list by category)
-│     │  ├─ 📁 Database Triggers
+│     │  ├─ 📁 Database Triggers   └─ ⚡ <trigger name>
 │     │  ├─ 📁 Types
 │     │  │  ├─ 📁 System Data Types                         (static list by category)
-│     │  │  ├─ 📁 User-Defined Data Types
-│     │  │  └─ 📁 User-Defined Table Types
-│     │  └─ 📁 Sequences
+│     │  │  ├─ 📁 User-Defined Data Types   └─ <schema>.<type>
+│     │  │  └─ 📁 User-Defined Table Types  └─ <schema>.<type>
+│     │  └─ 📁 Sequences           └─ <schema>.<sequence>
 │     ├─ 📁 Query Store                                       (P2-015)
 │     ├─ 📁 Storage                                           (list only)
 │     │  ├─ 📁 Filegroups  ├─ 📁 Partition Schemes  └─ 📁 Partition Functions
@@ -84,7 +86,7 @@ Columns, Keys, Constraints, Triggers, Indexes, Statistics. Node text formats and
 │  └─ 📁 Triggers                                             (server DDL triggers, list only)
 ├─ 📁 Management
 │  ├─ 📁 Extended Events ▸ 📁 Sessions ▸ ● <session>          (list only; start/stop in P2-014)
-│  └─ 📁 Error Logs ▸ 📄 Current / Archive #n                 (should; opens log text in a read-only tab)
+│  └─ 📁 Error Logs ▸ 📄 Current / Archive #n                 (should; read-only viewer in O-23)
 ├─ ⏱ SQL Server Agent                                         (P2-013)
 └─ 📁 XEvent Profiler                                         (P2-014)
 ```
@@ -143,9 +145,34 @@ Stop invalidates outstanding loads for the affected node. Refresh supersedes the
    Procedures and Functions folders show one subfolder per schema that has objects; object text
    drops the schema prefix. Default off; default configurable in DLG-010 (Object Explorer ▸
    General), as documented in the 22.4 release notes.
+   - Schema subfolders show the bare schema name with the plain folder icon. They come after the
+     fixed folders of their parent (System Tables, FileTables, …), sorted A–Z by the §5 comparer.
+     Objects inside them keep the §5 order †.
+   - The grouped folders are Tables, Views, Synonyms, Stored Procedures, and the Table-valued,
+     Scalar-valued and Aggregate Functions subfolders of Functions. System and special subfolders
+     (System Tables, FileTables, External Tables, Graph Tables, System Views, System Stored
+     Procedures) keep their flat `<schema>.<name>` lists †.
+   - The toggle covers every connected server. Changing it reloads each loaded grouped folder:
+     expanded folders reload in place and collapsed ones reload on the next expand. The toggle is
+     session state. The DLG-010 option sets its value at startup, and saving the option resets
+     the toggle to match it †.
+   - A schema subfolder's context menu has only Refresh, which reloads the folder it belongs to †.
+   - The per-folder child cap (OE-001 §7) counts grouped objects, not schema subfolders.
 6. **Static folders.** System Data Types and System Functions are built from a list shipped with
-   TSDM (grouped: Exact Numerics, Approximate Numerics, Date and Time, Character Strings, Unicode
-   Character Strings, Binary Strings, Other Data Types, Spatial †), filtered by engine version.
+   TSDM (`ObjectExplorerSystemCatalog`), filtered by engine version: an entry newer than the
+   connected engine is omitted (for example `json` and `vector` need 17.x, `GREATEST` and
+   `GENERATE_SERIES` need 16.x), and an unknown version uses the 14.x list. A category with no
+   entries for the engine is omitted.
+   - System Data Types categories, in order: Exact Numerics, Approximate Numerics, Date and Time,
+     Character Strings, Unicode Character Strings, Binary Strings, Other Data Types, Spatial †.
+     Entries are the built-in `sys.types` names (`bigint`, `nvarchar`, `geography`, …).
+   - System Functions categories, in order: Aggregate Functions, Configuration Functions, Cursor
+     Functions, Date and Time Functions, Logical Functions, Mathematical Functions, Metadata
+     Functions, Other Functions, Rowset Functions, Security Functions, String Functions, System
+     Statistical Functions, Text and Image Functions †. Entries are upper-case T-SQL names without
+     parentheses (`ABS`, `@@SPID`) †.
+   - Entries inside a category are sorted with the §5 comparer and have no children. Category
+     folders and entries offer Refresh only (OE-004 §6.11); they cannot be scripted or deleted.
 7. **Stale nodes.** If an action targets an object that no longer exists, show the server error
    and offer to refresh the parent folder.
 
@@ -188,8 +215,8 @@ names. Filters (OE-005) add predicates to the `WHERE` clause.
 | Backup Devices | `sys.backup_devices` |
 | Linked Servers | `sys.servers WHERE is_linked = 1` |
 | Server Triggers | `sys.server_triggers` |
-| Extended Events Sessions | `sys.server_event_sessions` left-joined to `sys.dm_xe_sessions` for running state |
-| Error Logs | `EXEC sys.xp_enumerrorlogs` |
+| Extended Events Sessions | `sys.server_event_sessions` left-joined to `sys.dm_xe_sessions` for running state when the login has permission to read the DMV. With catalog access alone, list the visible sessions without a state badge. |
+| Error Logs | `EXEC master.sys.xp_enumerrorlogs`; show the current log first and then archives in numeric order. |
 
 ## 10. Linux adaptation
 None beyond OE-001 §10.

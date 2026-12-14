@@ -133,6 +133,31 @@ public sealed class SolutionExplorerTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task SH001_Exit_RemembersOpenSolutionAndSqlFilesForTheNextStartup()
+    {
+        var solution = SqlSolutionFiles.CreateProject(new NewProjectRequest("BillingScripts", _root, "Billing", true));
+        var query = Path.Combine(solution.Projects[0].DirectoryPath, "monthly_close.sql");
+        await File.WriteAllTextAsync(query, "SELECT 1;");
+        var notes = Path.Combine(_root, "notes.txt");
+        await File.WriteAllTextAsync(notes, "notes");
+        var config = Directory.CreateDirectory(Path.Combine(_root, "config")).FullName;
+        var settings = new SettingsStore(new AppPaths(config, config, config, config), _ => { });
+
+        var window = new MainWindow(settings: settings);
+        window.Show();
+        try
+        {
+            await window.Solutions!.OpenAsync(solution.FilePath!);
+            await OpenFileAsync(window, query);
+            await OpenFileAsync(window, notes);
+        }
+        finally { window.Close(); }
+
+        Assert.Equal(solution.FilePath, settings.Get(SettingsStore.LastSessionSolution));
+        Assert.Equal([CanonicalFilePath.Resolve(query)], settings.Get(SettingsStore.LastSessionFiles));
+    }
+
+    [AvaloniaFact]
     public async Task P2005_06_CloseSolution_PromptsForModifiedItemsAndClosesThem()
     {
         var solution = SqlSolutionFiles.CreateProject(new NewProjectRequest("BillingScripts", _root, "Billing", true));
@@ -208,6 +233,84 @@ public sealed class SolutionExplorerTests : IDisposable
             await WaitUntilAsync(window, () => window.Solutions.Workspace.Current == null);
 
             Assert.Single(SqlSolutionFiles.Open(target).Projects);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task P2005_08_NewOpenAndSaveSolution_RememberTheLastProjectsFolderAcrossRestarts()
+    {
+        var config = Directory.CreateDirectory(Path.Combine(_root, "config")).FullName;
+        var paths = new AppPaths(config, config, config, config);
+        var first = Directory.CreateDirectory(Path.Combine(_root, "first")).FullName;
+        var second = Directory.CreateDirectory(Path.Combine(_root, "second")).FullName;
+        var other = SqlSolutionFiles.CreateProject(new NewProjectRequest("Reports", second, "Reports", true));
+        var standalone = SqlSolutionFiles.CreateProject(new NewProjectRequest("Loose", first, "Loose", true)).Projects[0];
+
+        var window = new MainWindow(settings: new SettingsStore(paths, _ => { }));
+        window.Show();
+        try
+        {
+            // New Project starts in ~/Documents/TSDM/Projects while nothing is stored, then stores its Location.
+            window.Commands["NewProject"].Execute(null);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<NewProjectDialog>().Any());
+            var dialog = Assert.Single(window.OwnedWindows.OfType<NewProjectDialog>());
+            Assert.Equal(SqlSolutionFiles.DefaultProjectsLocation(), dialog.LocationBox.Text);
+            dialog.LocationBox.Text = first;
+            dialog.NameBox.Text = "Billing";
+            Flush(window);
+            Click(dialog.OkButton);
+            await WaitUntilAsync(window, () => window.Solutions!.Workspace.Current != null);
+
+            // Open Project/Solution starts there and stores the opened solution's folder.
+            string? openStart = null;
+            var file = await window.StorageProvider.TryGetFileFromPathAsync(other.FilePath!);
+            window.PickOpenFiles = options =>
+            {
+                openStart = options.SuggestedStartLocation?.TryGetLocalPath();
+                return Task.FromResult<IReadOnlyList<IStorageFile>>([file!]);
+            };
+            await window.Solutions!.OpenAsync();
+            Assert.Equal(first, Path.TrimEndingDirectorySeparator(openStart!));
+            Assert.Equal("Reports", window.Solutions.Workspace.Current!.Name);
+        }
+        finally { window.Close(); }
+
+        // After a restart the stored folder is still used; saving a solution stores its folder.
+        var restarted = new SettingsStore(paths, _ => { });
+        restarted.Reload();
+        window = new MainWindow(settings: restarted);
+        window.Show();
+        try
+        {
+            window.Commands["NewProject"].Execute(null);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<NewProjectDialog>().Any());
+            var dialog = Assert.Single(window.OwnedWindows.OfType<NewProjectDialog>());
+            Assert.Equal(second, dialog.LocationBox.Text);
+            dialog.Close();
+            await WaitUntilAsync(window, () => !window.OwnedWindows.OfType<NewProjectDialog>().Any());
+
+            await window.Solutions!.OpenAsync(standalone.FilePath);
+            var savedFolder = Directory.CreateDirectory(Path.Combine(_root, "saved", "Loose")).FullName;
+            var target = Path.Combine(savedFolder, "Loose.tsdmsln");
+            await File.WriteAllTextAsync(target, "");
+            var storage = await window.StorageProvider.TryGetFileFromPathAsync(target);
+            string? saveStart = null;
+            window.PickSaveFile = options =>
+            {
+                saveStart = options.SuggestedStartLocation?.TryGetLocalPath();
+                return Task.FromResult(storage);
+            };
+            window.Commands["CloseSolution"].Execute(null);
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<SaveChangesDialog>().Any());
+            ClickDialogButton(Assert.Single(window.OwnedWindows.OfType<SaveChangesDialog>()), "Save");
+            await WaitUntilAsync(window, () => window.Solutions.Workspace.Current == null);
+
+            // Opening the standalone project stored its folder holding the project's own folder.
+            Assert.Equal(Path.Combine(first, "Loose"), Path.TrimEndingDirectorySeparator(saveStart!));
+            var reread = new SettingsStore(paths, _ => { });
+            reread.Reload();
+            Assert.Equal(Path.Combine(_root, "saved"), reread.Get(SettingsStore.ProjectsLocation));
         }
         finally { window.Close(); }
     }

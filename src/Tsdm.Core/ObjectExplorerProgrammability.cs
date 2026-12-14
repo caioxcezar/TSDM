@@ -53,6 +53,26 @@ public sealed record ParameterCatalogEntry(
     public bool IsReturnValue => ParameterId == 0;
 }
 
+/// <summary>Catalog row returned from <c>sys.triggers WHERE parent_class = 0</c> (OE-002 §9).</summary>
+public sealed record DatabaseTriggerCatalogEntry(
+    string Name,
+    int ObjectId,
+    bool IsDisabled);
+
+/// <summary>Catalog row returned from <c>sys.types</c> (user-defined data types) or <c>sys.table_types</c>,
+/// joined to <c>sys.schemas</c> (OE-002 §9).</summary>
+public sealed record UserDefinedTypeCatalogEntry(
+    string SchemaName,
+    string Name,
+    int UserTypeId);
+
+/// <summary>Catalog row returned from <c>sys.sequences</c> joined to <c>sys.schemas</c> (OE-002 §9).</summary>
+public sealed record SequenceCatalogEntry(
+    string SchemaName,
+    string Name,
+    int ObjectId,
+    DateTime CreateDate = default);
+
 /// <summary>Builds Programmability folders, stored procedures, functions, and parameter/return-value nodes
 /// (OE-002 §4, §5, §7, §9; OE-003 §5; OE-005 §5; OQ-010).</summary>
 public static class ObjectExplorerProgrammability
@@ -85,6 +105,13 @@ public static class ObjectExplorerProgrammability
         (ObjectExplorerFolderKind.Sequences, "Folder:Sequences", "ObjectExplorerSequences", "Sequences", true)
     ];
 
+    private static readonly (ObjectExplorerFolderKind Kind, string Key, string LabelKey, string DefaultLabel, bool SupportsFiltering)[] TypesFolders =
+    [
+        (ObjectExplorerFolderKind.SystemDataTypes, "Folder:SystemDataTypes", "ObjectExplorerSystemDataTypes", "System Data Types", false),
+        (ObjectExplorerFolderKind.UserDefinedDataTypes, "Folder:UserDefinedDataTypes", "ObjectExplorerUserDefinedDataTypes", "User-Defined Data Types", true),
+        (ObjectExplorerFolderKind.UserDefinedTableTypes, "Folder:UserDefinedTableTypes", "ObjectExplorerUserDefinedTableTypes", "User-Defined Table Types", true)
+    ];
+
     private static readonly (ObjectExplorerFolderKind Kind, string Key, string LabelKey, string DefaultLabel, bool SupportsFiltering)[] FunctionFolders =
     [
         (ObjectExplorerFolderKind.TableValuedFunctions, "Folder:TableValuedFunctions", "ObjectExplorerTableValuedFunctions", "Table-valued Functions", true),
@@ -107,6 +134,99 @@ public static class ObjectExplorerProgrammability
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
         return CreateDatabaseFolders(FunctionFolders, databaseName);
+    }
+
+    /// <summary>Returns the three Types child folders in OE-002 §4 order:
+    /// System Data Types, User-Defined Data Types, User-Defined Table Types.</summary>
+    public static IReadOnlyList<ObjectExplorerNodeDescriptor> CreateTypesChildFolders(string databaseName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        return CreateDatabaseFolders(TypesFolders, databaseName);
+    }
+
+    /// <summary>Returns database DDL triggers ordered by name; disabled triggers get the disabled badge
+    /// (OE-002 §4, §5; OE-003 §5).</summary>
+    public static IReadOnlyList<ObjectExplorerNodeDescriptor> CreateDatabaseTriggerNodes(
+        string databaseName,
+        IEnumerable<DatabaseTriggerCatalogEntry> entries)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentNullException.ThrowIfNull(entries);
+
+        return entries
+            .Select(entry => new ObjectExplorerNodeDescriptor(
+                Key: $"DatabaseTrigger:{entry.Name}",
+                Text: entry.Name,
+                Kind: ObjectExplorerIcons.ResolveKind(
+                    ObjectExplorerNodeKind.Trigger,
+                    entry.IsDisabled ? ObjectExplorerIconState.Disabled : ObjectExplorerIconState.None),
+                DatabaseName: databaseName,
+                ObjectName: entry.Name,
+                ObjectId: entry.ObjectId))
+            .OrderBy(node => node.Text, ObjectExplorerTablesAndViews.DisplayNameComparer)
+            .ToArray();
+    }
+
+    /// <summary>Returns user-defined data types as <c>&lt;schema&gt;.&lt;name&gt;</c> ordered A–Z (OE-002 §4, §5).</summary>
+    public static IReadOnlyList<ObjectExplorerNodeDescriptor> CreateUserDefinedDataTypeNodes(
+        string databaseName,
+        IEnumerable<UserDefinedTypeCatalogEntry> entries) =>
+        CreateTypeNodes(databaseName, entries, ObjectExplorerNodeKind.DataType, "UserDefinedDataType");
+
+    /// <summary>Returns user-defined table types as <c>&lt;schema&gt;.&lt;name&gt;</c> ordered A–Z (OE-002 §4, §5).</summary>
+    public static IReadOnlyList<ObjectExplorerNodeDescriptor> CreateUserDefinedTableTypeNodes(
+        string databaseName,
+        IEnumerable<UserDefinedTypeCatalogEntry> entries) =>
+        CreateTypeNodes(databaseName, entries, ObjectExplorerNodeKind.TableType, "UserDefinedTableType");
+
+    /// <summary>Returns sequences as <c>&lt;schema&gt;.&lt;name&gt;</c> ordered A–Z (OE-002 §4, §5).</summary>
+    public static IReadOnlyList<ObjectExplorerNodeDescriptor> CreateSequenceNodes(
+        string databaseName,
+        IEnumerable<SequenceCatalogEntry> entries)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentNullException.ThrowIfNull(entries);
+
+        return entries
+            .Select(entry =>
+            {
+                var displayName = ObjectExplorerTablesAndViews.FormatSchemaQualifiedName(entry.SchemaName, entry.Name);
+                return new ObjectExplorerNodeDescriptor(
+                    Key: $"Sequence:{displayName}",
+                    Text: displayName,
+                    Kind: ObjectExplorerNodeKind.Sequence,
+                    DatabaseName: databaseName,
+                    SchemaName: entry.SchemaName,
+                    ObjectName: entry.Name,
+                    ObjectId: entry.ObjectId);
+            })
+            .OrderBy(node => node.Text, ObjectExplorerTablesAndViews.DisplayNameComparer)
+            .ToArray();
+    }
+
+    private static ObjectExplorerNodeDescriptor[] CreateTypeNodes(
+        string databaseName,
+        IEnumerable<UserDefinedTypeCatalogEntry> entries,
+        ObjectExplorerNodeKind kind,
+        string keyPrefix)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentNullException.ThrowIfNull(entries);
+
+        return entries
+            .Select(entry =>
+            {
+                var displayName = ObjectExplorerTablesAndViews.FormatSchemaQualifiedName(entry.SchemaName, entry.Name);
+                return new ObjectExplorerNodeDescriptor(
+                    Key: $"{keyPrefix}:{displayName}",
+                    Text: displayName,
+                    Kind: kind,
+                    DatabaseName: databaseName,
+                    SchemaName: entry.SchemaName,
+                    ObjectName: entry.Name);
+            })
+            .OrderBy(node => node.Text, ObjectExplorerTablesAndViews.DisplayNameComparer)
+            .ToArray();
     }
 
     public static ObjectExplorerNodeDescriptor CreateSystemStoredProceduresFolder(string databaseName)

@@ -643,8 +643,8 @@ public sealed class DeleteObjectModel : INotifyPropertyChanged
                 SourceNode: node);
         }
 
-        // Reject all other container/folder nodes.
-        if (node.FolderKind != ObjectExplorerFolderKind.None)
+        // Reject all other container/folder nodes and the static system lists (OE-002 §7.6).
+        if (node.FolderKind != ObjectExplorerFolderKind.None || ObjectExplorerSystemCatalog.IsStaticSystemNode(node))
             return null;
 
         var objectName = FirstNonEmpty(node.ObjectName, node.BaseText);
@@ -665,6 +665,9 @@ public sealed class DeleteObjectModel : INotifyPropertyChanged
                 return SchemaScoped(DeleteObjectKind.UserDefinedType, "DeleteObjectTypeType", "User-Defined Type");
 
             case ObjectExplorerNodeKind.Trigger or ObjectExplorerNodeKind.DisabledTrigger:
+                if (node.Parent?.FolderKind == ObjectExplorerFolderKind.ServerTriggers)
+                    return null;
+
                 if (node.Parent?.FolderKind == ObjectExplorerFolderKind.DatabaseTriggers)
                 {
                     return new DeleteObjectTarget(
@@ -697,10 +700,14 @@ public sealed class DeleteObjectModel : INotifyPropertyChanged
                 or ObjectExplorerNodeKind.PrimaryKeyColumn
                 or ObjectExplorerNodeKind.ForeignKeyColumn
                 or ObjectExplorerNodeKind.ComputedColumn:
-                return TableChild(DeleteObjectKind.Column, "DeleteObjectTypeColumn", "Column");
+                return FindParentTableOrView(node)?.FolderKind == ObjectExplorerFolderKind.View
+                    ? null
+                    : TableChild(DeleteObjectKind.Column, "DeleteObjectTypeColumn", "Column");
 
             case ObjectExplorerNodeKind.Statistics:
-                return TableChild(DeleteObjectKind.Statistics, "DeleteObjectTypeStatistics", "Statistics");
+                return node.IsIndexStatistic
+                    ? null
+                    : TableChild(DeleteObjectKind.Statistics, "DeleteObjectTypeStatistics", "Statistics");
 
             case ObjectExplorerNodeKind.User or ObjectExplorerNodeKind.DisabledUser:
                 return new DeleteObjectTarget(
@@ -764,6 +771,9 @@ public sealed class DeleteObjectModel : INotifyPropertyChanged
                     SourceNode: node);
 
             case ObjectExplorerNodeKind.RunningEventSession or ObjectExplorerNodeKind.StoppedEventSession:
+                if (node.Parent?.FolderKind == ObjectExplorerFolderKind.EventSessions)
+                    return null;
+
                 return new DeleteObjectTarget(
                     Name: objectName,
                     Kind: DeleteObjectKind.XEventSession,

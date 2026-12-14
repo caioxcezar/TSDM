@@ -84,7 +84,9 @@ reference default Modern). TSDM default: Classic until this spec is implemented.
    the newest history entry.
 3. Connecting follows DLG-001 §7 (validation, progress, errors, certificate prompt).
 4. History and favorites share storage with the classic dialog's MRU list, so switching dialogs
-   keeps the history.
+   keeps the history. Each entry is identified by its server, authentication method, database,
+   and user. A successful connection updates the matching entry or adds a new recent entry.
+   Pinning, unpinning, and removing an entry apply to that connection.
 5. Import/Export writes a JSON file without passwords.
 
 ## 8. Keyboard shortcuts

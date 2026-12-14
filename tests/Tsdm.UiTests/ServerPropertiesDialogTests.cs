@@ -221,6 +221,420 @@ public class ServerPropertiesDialogTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task DLG003_4_ChangingMaximumServerMemoryAndScriptProducesSpConfigureFollowedByReconfigure()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        var dialog = Assert.IsType<TaskDialogWindow<IServerPropertiesSession>>(await harness.OpenDialogAsync());
+        string? captured = null;
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            captured = sql;
+            return Task.CompletedTask;
+        };
+
+        await SelectPageAsync(dialog, 1);
+        var page = Assert.IsType<ServerConfigurationPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+        Assert.Equal("ServerPropertiesMemoryPage", page.Name);
+        var maximum = Find<NumericUpDown>(dialog, "ServerMemoryMaximum");
+        Assert.Equal(2147483647m, maximum.Value);
+        Assert.Equal(1024m, Find<NumericUpDown>(dialog, "ServerMemoryPerQuery").Value);
+
+        maximum.Value = 8192;
+        await IdleAsync();
+        Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+        await IdleAsync();
+
+        Assert.NotNull(captured);
+        var configure = captured.IndexOf("EXEC sys.sp_configure N'max server memory (MB)', N'8192';", StringComparison.Ordinal);
+        Assert.True(configure >= 0, captured);
+        Assert.True(captured.IndexOf("RECONFIGURE", configure, StringComparison.Ordinal) > configure, captured);
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(harness.Session.AppliedBatches);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_5_OkAppliesTheChangeAndReopeningShowsTheNewConfiguredValue()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        harness.Session.OnApply = batch =>
+        {
+            if (batch.Contains("N'max server memory (MB)', N'8192'", StringComparison.Ordinal))
+                harness.Session.Configuration = SampleConfiguration(maxServerMemory: 8192);
+        };
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 1);
+        Find<NumericUpDown>(dialog, "ServerMemoryMaximum").Value = 8192;
+        await IdleAsync();
+
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+
+        Assert.False(dialog.IsVisible);
+        var applied = Assert.Single(harness.Session.AppliedBatches);
+        Assert.Contains("RECONFIGURE WITH OVERRIDE;", applied, StringComparison.Ordinal);
+
+        var reopened = await harness.OpenDialogAsync();
+        Assert.NotSame(dialog, reopened);
+        await SelectPageAsync(reopened, 1);
+        Assert.Equal(8192m, Find<NumericUpDown>(reopened, "ServerMemoryMaximum").Value);
+        reopened.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_6_RunningValuesShowsValuesInUseAndDisablesEditing()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 1);
+
+        var minimum = Find<NumericUpDown>(dialog, "ServerMemoryMinimum");
+        minimum.Value = 512;
+        await IdleAsync();
+
+        Find<RadioButton>(dialog, "ServerConfigurationRunning").IsChecked = true;
+        await IdleAsync();
+        Assert.Equal(16m, minimum.Value);
+        Assert.False(minimum.IsEnabled);
+        Assert.False(Find<NumericUpDown>(dialog, "ServerMemoryMaximum").IsEnabled);
+        Assert.True(Find<RadioButton>(dialog, "ServerConfigurationConfigured").IsEffectivelyEnabled);
+
+        Find<RadioButton>(dialog, "ServerConfigurationConfigured").IsChecked = true;
+        await IdleAsync();
+        Assert.Equal(512m, minimum.Value);
+        Assert.True(minimum.IsEnabled);
+
+        // Running values on the Connections and Database Settings pages are read-only too.
+        await SelectPageAsync(dialog, 4);
+        Find<RadioButton>(dialog, "ServerConfigurationRunning").IsChecked = true;
+        await IdleAsync();
+        Assert.False(Find<CheckBox>(dialog, "ServerAllowRemote").IsEnabled);
+        Assert.False(Find<CheckBox>(dialog, "ServerUserOption2").IsEnabled);
+
+        await SelectPageAsync(dialog, 5);
+        Find<RadioButton>(dialog, "ServerConfigurationRunning").IsChecked = true;
+        await IdleAsync();
+        Assert.False(Find<TextBox>(dialog, "ServerLocationData").IsEnabled);
+        Assert.False(Find<NumericUpDown>(dialog, "ServerFillFactor").IsEnabled);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_7_MinimumMemoryGreaterThanMaximumIsRejectedWithAMessage()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 1);
+        Find<NumericUpDown>(dialog, "ServerMemoryMinimum").Value = 4096;
+        Find<NumericUpDown>(dialog, "ServerMemoryMaximum").Value = 2048;
+        await IdleAsync();
+
+        await SelectPageAsync(dialog, 0);
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+
+        Assert.True(dialog.IsVisible);
+        Assert.Empty(harness.Session.AppliedBatches);
+        Assert.Equal(1, Find<ListBox>(dialog, "TaskPages").SelectedIndex);
+        var validation = Find<TextBlock>(dialog, "TaskValidation");
+        Assert.True(validation.IsVisible);
+        Assert.Equal("Minimum server memory (4096 MB) cannot be greater than maximum server memory (2048 MB).", validation.Text);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_9_ConnectionsAndDatabaseSettingsScriptUserOptionsMaskAndDefaults()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        var dialog = Assert.IsType<TaskDialogWindow<IServerPropertiesSession>>(await harness.OpenDialogAsync());
+        string? captured = null;
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            captured = sql;
+            return Task.CompletedTask;
+        };
+
+        await SelectPageAsync(dialog, 4);
+        var userOptions = Find<StackPanel>(dialog, "ServerDefaultConnectionOptions").Children.OfType<CheckBox>().ToArray();
+        Assert.Equal(15, userOptions.Length);
+        Assert.Equal("disable deferred constraint checking", userOptions[0].Content);
+        Assert.Equal("xact abort", userOptions[14].Content);
+        Assert.True(Find<CheckBox>(dialog, "ServerAllowRemote").IsChecked);
+        Assert.False(Find<NumericUpDown>(dialog, "ServerQueryGovernorLimit").IsEnabled);
+        Find<CheckBox>(dialog, "ServerUserOption2").IsChecked = true;
+        Find<CheckBox>(dialog, "ServerUserOption16384").IsChecked = true;
+        Find<CheckBox>(dialog, "ServerQueryGovernor").IsChecked = true;
+        Assert.True(Find<NumericUpDown>(dialog, "ServerQueryGovernorLimit").IsEnabled);
+        Find<NumericUpDown>(dialog, "ServerQueryGovernorLimit").Value = 300;
+
+        await SelectPageAsync(dialog, 5);
+        Assert.Equal("/var/opt/mssql/data/", Find<TextBox>(dialog, "ServerLocationData").Text);
+        Find<NumericUpDown>(dialog, "ServerFillFactor").Value = 80;
+        Find<CheckBox>(dialog, "ServerCompressBackup").IsChecked = true;
+        await IdleAsync();
+
+        Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+        await IdleAsync();
+
+        Assert.NotNull(captured);
+        Assert.Contains("EXEC sys.sp_configure N'user options', N'16386';", captured, StringComparison.Ordinal);
+        Assert.Contains("EXEC sys.sp_configure N'query governor cost limit', N'300';", captured, StringComparison.Ordinal);
+        Assert.Contains("EXEC sys.sp_configure N'fill factor (%)', N'80';", captured, StringComparison.Ordinal);
+        Assert.Contains("EXEC sys.sp_configure N'backup compression default', N'1';", captured, StringComparison.Ordinal);
+        dialog.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG003_CapturesConfigurationPagesInLightAndDark(bool dark)
+    {
+        var directory = Environment.GetEnvironmentVariable("TSDM_D07_CAPTURE_DIR");
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        try
+        {
+            using var harness = new MainWindowHarness(canAlter: true);
+            var dialog = await harness.OpenDialogAsync();
+            Directory.CreateDirectory(directory);
+            foreach (var (index, name) in new[] { (1, "memory"), (4, "connections"), (5, "database-settings") })
+            {
+                await SelectPageAsync(dialog, index);
+                dialog.UpdateLayout();
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(dialog);
+                bitmap.Save(Path.Combine(directory, $"D-07-{name}-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+            }
+
+            dialog.Close();
+        }
+        finally
+        {
+            app.RequestedThemeVariant = previousTheme;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_11_SecurityShowsAuthenticationAuditingProxyAndOptions()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 3);
+
+        var page = Assert.IsType<ServerConfigurationPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+        Assert.Equal("ServerPropertiesSecurityPage", page.Name);
+        var texts = page.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+        Assert.Contains("Server authentication", texts);
+        Assert.Contains("Login auditing", texts);
+        Assert.Contains("Server proxy account", texts);
+        Assert.Contains("Options", texts);
+
+        Assert.Equal("Windows Authentication mode", Find<RadioButton>(dialog, "ServerAuthenticationWindows").Content);
+        Assert.Equal("SQL Server and Windows Authentication mode", Find<RadioButton>(dialog, "ServerAuthenticationMixed").Content);
+        Assert.True(Find<RadioButton>(dialog, "ServerAuthenticationMixed").IsChecked);
+        Assert.Equal(
+            ["None", "Failed logins only", "Successful logins only", "Both failed and successful logins"],
+            Find<StackPanel>(dialog, "ServerLoginAuditing").Children.OfType<RadioButton>().Select(radio => radio.Content).ToArray());
+        Assert.True(Find<RadioButton>(dialog, "ServerLoginAuditingFailed").IsChecked);
+
+        Assert.Equal("Enable server proxy account", Find<CheckBox>(dialog, "ServerProxyEnabled").Content);
+        Assert.False(Find<TextBox>(dialog, "ServerProxyAccount").IsEnabled);
+        Assert.False(Find<TextBox>(dialog, "ServerProxyPassword").IsEnabled);
+        Find<CheckBox>(dialog, "ServerProxyEnabled").IsChecked = true;
+        await IdleAsync();
+        Assert.True(Find<TextBox>(dialog, "ServerProxyAccount").IsEnabled);
+        Assert.True(Find<TextBox>(dialog, "ServerProxyPassword").IsEnabled);
+        Find<CheckBox>(dialog, "ServerProxyEnabled").IsChecked = false;
+
+        Assert.Equal("Enable Common Criteria compliance", Find<CheckBox>(dialog, "ServerCommonCriteria").Content);
+        Assert.Equal("Enable C2 audit tracing", Find<CheckBox>(dialog, "ServerC2Audit").Content);
+        Assert.Equal("Cross database ownership chaining", Find<CheckBox>(dialog, "ServerCrossDbOwnershipChaining").Content);
+        // Security has no Configured / Running values radios (D-SRVPROPS).
+        Assert.False(Find<StackPanel>(dialog, "ServerConfigurationValueMode").IsVisible);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_9_ChangingTheAuthenticationModeShowsTheRestartNotice()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        harness.Session.OnApply = batch =>
+        {
+            if (batch.Contains("N'LoginMode', REG_DWORD, 1;", StringComparison.Ordinal))
+                harness.Session.Configuration = SampleConfiguration(authenticationMode: ServerAuthenticationMode.Windows);
+        };
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 3);
+        Find<RadioButton>(dialog, "ServerAuthenticationWindows").IsChecked = true;
+        await IdleAsync();
+
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+
+        Assert.Contains("N'LoginMode', REG_DWORD, 1;", Assert.Single(harness.Session.AppliedBatches), StringComparison.Ordinal);
+        var notice = Assert.Single(dialog.OwnedWindows);
+        Assert.Equal("ServerRestartNotice", notice.Name);
+        Assert.Equal("Some of your configuration changes will not take effect until the server is restarted.",
+            Find<TextBlock>(notice, "ServerRestartNoticeText").Text);
+        Assert.True(dialog.IsVisible);
+
+        Find<Button>(notice, "ServerRestartNoticeOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.False(notice.IsVisible);
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_11_ProxyValidationRejectsMissingAccountOrPasswordAndStaticOptionShowsRestartNotice()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 3);
+
+        Find<CheckBox>(dialog, "ServerProxyEnabled").IsChecked = true;
+        await IdleAsync();
+
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        var validation = Find<TextBlock>(dialog, "TaskValidation");
+        Assert.True(validation.IsVisible);
+        Assert.Equal("Enter the proxy account name.", validation.Text);
+        Assert.Empty(harness.Session.AppliedBatches);
+
+        Find<TextBox>(dialog, "ServerProxyAccount").Text = "svc_proxy";
+        await IdleAsync();
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.True(validation.IsVisible);
+        Assert.Equal("Enter the proxy account password.", validation.Text);
+        Assert.Empty(harness.Session.AppliedBatches);
+
+        Find<CheckBox>(dialog, "ServerProxyEnabled").IsChecked = false;
+        Find<CheckBox>(dialog, "ServerC2Audit").IsChecked = true;
+        await IdleAsync();
+
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.Contains("EXEC sys.sp_configure N'c2 audit mode', N'1';",
+            Assert.Single(harness.Session.AppliedBatches), StringComparison.Ordinal);
+        var notice = Assert.Single(dialog.OwnedWindows);
+        Assert.Equal("ServerRestartNotice", notice.Name);
+        Find<Button>(notice, "ServerRestartNoticeOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_7_5_ServerThatRejectsTheAuthenticationModeWriteExplainsToUseItsConfigurationUtility()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        // Linux-hosted engines fail the registry write without a message and keep the old value.
+        harness.Session.OnApply = _ => throw new InvalidOperationException("A severe error occurred on the current command.");
+        var dialog = await harness.OpenDialogAsync();
+        await SelectPageAsync(dialog, 3);
+        Find<RadioButton>(dialog, "ServerAuthenticationWindows").IsChecked = true;
+        await IdleAsync();
+
+        Find<Button>(dialog, "TaskOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await IdleAsync();
+
+        var error = Assert.IsType<ErrorDialog>(Assert.Single(dialog.OwnedWindows));
+        var texts = error.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? string.Empty)
+            .Concat(error.GetVisualDescendants().OfType<TextBox>().Select(text => text.Text ?? string.Empty));
+        Assert.Contains(texts, text => text.Contains("change it with the server's configuration utility", StringComparison.Ordinal));
+        error.Close();
+        await IdleAsync();
+        Assert.True(dialog.IsVisible);
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DLG003_4_AdvancedGridEditsScriptSpConfigureAndRunningValuesAreReadOnly()
+    {
+        using var harness = new MainWindowHarness(canAlter: true);
+        var dialog = Assert.IsType<TaskDialogWindow<IServerPropertiesSession>>(await harness.OpenDialogAsync());
+        string? captured = null;
+        dialog.OpenScriptInQueryWindow = (sql, _) =>
+        {
+            captured = sql;
+            return Task.CompletedTask;
+        };
+        await SelectPageAsync(dialog, 6);
+
+        var page = Assert.IsType<ServerConfigurationPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+        Assert.Equal("ServerPropertiesAdvancedPage", page.Name);
+        Assert.NotNull(Find<PropertyGrid>(dialog, "ServerPropertiesAdvancedGrid"));
+        Assert.Equal(
+            ["Containment", "FILESTREAM", "Miscellaneous", "Network", "Parallelism"],
+            page.AdvancedEntries.Select(entry => entry.Category.Label).Distinct().ToArray());
+        Assert.Equal("Cost Threshold for Parallelism", page.AdvancedEntries.Single(entry => entry.Id == "CostThresholdForParallelism").Label);
+        Assert.Equal("English", page.AdvancedEntries.Single(entry => entry.Id == "DefaultLanguage")
+            .Choices.Single(choice => choice.Value == "0").Label);
+
+        page.AdvancedEntries.Single(entry => entry.Id == "CostThresholdForParallelism").Value = "50";
+        await IdleAsync();
+        Find<SplitButton>(dialog, "TaskScript").RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+        await IdleAsync();
+        Assert.NotNull(captured);
+        Assert.Contains("EXEC sys.sp_configure N'cost threshold for parallelism', N'50';", captured, StringComparison.Ordinal);
+
+        Find<RadioButton>(dialog, "ServerConfigurationRunning").IsChecked = true;
+        await IdleAsync();
+        Assert.All(page.AdvancedEntries, entry => Assert.Equal(PropertyEditorKind.ReadOnly, entry.Editor));
+        Assert.Equal("2", page.AdvancedEntries.Single(entry => entry.Id == "MaxDegreeOfParallelism").Value);
+        Assert.Equal("5", page.AdvancedEntries.Single(entry => entry.Id == "CostThresholdForParallelism").Value);
+
+        Find<RadioButton>(dialog, "ServerConfigurationConfigured").IsChecked = true;
+        await IdleAsync();
+        Assert.Equal("50", page.AdvancedEntries.Single(entry => entry.Id == "CostThresholdForParallelism").Value);
+        dialog.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DLG003_CapturesSecurityAndAdvancedPagesInLightAndDark(bool dark)
+    {
+        var directory = Environment.GetEnvironmentVariable("TSDM_D08_CAPTURE_DIR");
+        if (string.IsNullOrWhiteSpace(directory))
+            return;
+
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        try
+        {
+            using var harness = new MainWindowHarness(canAlter: true);
+            var dialog = await harness.OpenDialogAsync();
+            Directory.CreateDirectory(directory);
+            foreach (var (index, name) in new[] { (3, "security"), (6, "advanced") })
+            {
+                await SelectPageAsync(dialog, index);
+                dialog.UpdateLayout();
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(dialog.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(dialog);
+                bitmap.Save(Path.Combine(directory, $"D-08-{name}-{(dark ? "dark" : "light")}.png"), new PngBitmapEncoderOptions());
+            }
+
+            dialog.Close();
+        }
+        finally
+        {
+            app.RequestedThemeVariant = previousTheme;
+        }
+    }
+
+    private static async Task SelectPageAsync(Window dialog, int index)
+    {
+        Find<ListBox>(dialog, "TaskPages").SelectedIndex = index;
+        await IdleAsync();
+    }
+
     private sealed class MainWindowHarness : IDisposable
     {
         public MainWindowHarness(bool canAlter, string login = "sa")
@@ -262,10 +676,74 @@ public class ServerPropertiesDialogTests
         public void Dispose() => Window.Close();
     }
 
+    private static ServerConfigurationSnapshot SampleConfiguration(long maxServerMemory = 2147483647,
+        ServerAuthenticationMode authenticationMode = ServerAuthenticationMode.Mixed) => new(
+    [
+        new("show advanced options", 0, 0, 0, 1, true, false),
+        new("min server memory (MB)", 0, 16, 0, 2147483647, true, true),
+        new("max server memory (MB)", maxServerMemory, 2147483647, 128, 2147483647, true, true),
+        new("index create memory (KB)", 0, 0, 704, 2147483647, true, true),
+        new("min memory per query (KB)", 1024, 1024, 512, 2147483647, true, true),
+        new("user connections", 0, 0, 0, 32767, false, true),
+        new("query governor cost limit", 0, 0, 0, 2147483647, true, true),
+        new("user options", 0, 0, 0, 32767, true, false),
+        new("remote access", 1, 1, 0, 1, false, false),
+        new("remote query timeout (s)", 600, 600, 0, 2147483647, true, false),
+        new("remote proc trans", 0, 0, 0, 1, true, false),
+        new("fill factor (%)", 0, 0, 0, 100, false, true),
+        new("media retention", 0, 0, 0, 365, false, true),
+        new("backup compression default", 0, 0, 0, 1, true, false),
+        new("backup checksum default", 0, 0, 0, 1, true, false),
+        new("recovery interval (min)", 0, 0, 0, 32767, true, true),
+        new("common criteria compliance enabled", 0, 0, 0, 1, false, true),
+        new("c2 audit mode", 0, 0, 0, 1, false, true),
+        new("cross db ownership chaining", 0, 0, 0, 1, true, false),
+        new("contained database authentication", 0, 0, 0, 1, true, false),
+        new("filestream access level", 0, 0, 0, 2, true, false),
+        new("nested triggers", 1, 1, 0, 1, true, false),
+        new("blocked process threshold (s)", 0, 0, 0, 86400, true, true),
+        new("priority boost", 0, 0, 0, 1, false, true),
+        new("cursor threshold", -1, -1, -1, 2147483647, true, true),
+        new("default full-text language", 1033, 1033, 0, 2147483647, true, true),
+        new("default language", 0, 0, 0, 9999, true, false),
+        new("max text repl size (B)", 65536, 65536, -1, 2147483647, true, false),
+        new("optimize for ad hoc workloads", 0, 0, 0, 1, true, true),
+        new("scan for startup procs", 0, 0, 0, 1, false, true),
+        new("two digit year cutoff", 2049, 2049, 1753, 9999, true, true),
+        new("lightweight pooling", 0, 0, 0, 1, false, true),
+        new("network packet size (B)", 4096, 4096, 512, 32767, true, true),
+        new("remote login timeout (s)", 10, 10, 0, 2147483647, true, false),
+        new("cost threshold for parallelism", 5, 5, 0, 32767, true, true),
+        new("locks", 0, 0, 5000, 2147483647, false, true),
+        new("max degree of parallelism", 0, 2, 0, 32767, true, true),
+        new("query wait (s)", -1, -1, -1, 2147483647, true, true)
+    ], new ServerDefaultLocations("/var/opt/mssql/data/", "/var/opt/mssql/data/", "/var/opt/mssql/data"),
+        new ServerSecuritySettings(authenticationMode, ServerLoginAuditing.FailedOnly, null),
+        new ServerAdvancedSettings("MSSQLSERVER", null, [new(0, "English"), new(1, "German"), new(2, "French")], []));
+
     private sealed class FakeServerPropertiesSession(ServerGeneralProperties general) : IServerPropertiesSession
     {
+        public ServerConfigurationSnapshot Configuration { get; set; } = SampleConfiguration();
+
+        public List<string> AppliedBatches { get; } = [];
+
+        public Action<string>? OnApply { get; set; }
+
         public Task<ServerGeneralProperties> LoadGeneralAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(general);
+
+        public Task<ServerConfigurationSnapshot> LoadConfigurationAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Configuration);
+
+        public Task ApplyAsync(string batch, CancellationToken cancellationToken = default)
+        {
+            AppliedBatches.Add(batch);
+            OnApply?.Invoke(batch);
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ServerFileSystemEntry>?>([]);
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

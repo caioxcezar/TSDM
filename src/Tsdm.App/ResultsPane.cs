@@ -4,6 +4,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -22,25 +23,34 @@ internal sealed class ResultsPane : DockPanel
     // Original icons: a 3×3 grid and a page with text lines, 12 px.
     private const string GridIcon = "M1,1 H11 V11 H1 Z M1,4.5 H11 M1,8 H11 M4.5,1 V11 M8,1 V11";
     private const string PageIcon = "M2,1 H8 L10,3 V11 H2 Z M4,5 H8 M4,7 H8 M4,9 H8";
+    private const string StatisticsIcon = "M1,11 H11 M3,11 V6 M6,11 V2 M9,11 V4";
     private const double DefaultMinimumGridHeight = 120;
     private const double GridSplitterHeight = 4;
 
     private readonly Localizer _language;
+    private readonly SettingsStore? _settings;
     private readonly Grid _grids = new() { Name = "ResultGrids" };
     private readonly ScrollViewer _gridScroll;
+    private readonly Border _gridZoomBar;
+    private readonly DropDownButton _gridZoomButton;
+    private readonly ClientStatisticsView _statistics;
     private readonly List<ResultGrid> _gridList = [];
     private readonly StringBuilder _messages = new();
     private readonly StringBuilder _pendingText = new();
     private readonly List<(int FirstLine, int LineCount, int? EditorLine)> _pendingMessageErrors = [];
     private readonly TextScrollFollowState _textScrollFollow = new();
     private ScrollViewer? _textScrollViewer;
+    private ResultGrid? _lastFocusedGrid;
+    private GridCell? _reportedGridCell;
     private DispatcherOperation? _pendingFlush;
+    private int _gridZoomPercent = GridZoom.DefaultPercent;
     private int _nextMessageLine = 1;
     private bool _programmaticTextScroll;
 
-    public ResultsPane(Localizer language)
+    public ResultsPane(Localizer language, SettingsStore? settings = null)
     {
         _language = language;
+        _settings = settings;
         Name = "ResultsPane";
         _gridScroll = new ScrollViewer
         {
@@ -55,6 +65,40 @@ internal sealed class ResultsPane : DockPanel
             if (args.NavigationMethod != NavigationMethod.Pointer && args.Source is Control control && control != _gridScroll)
                 control.BringIntoView();
         };
+
+        var zoomPresets = new MenuFlyout();
+        foreach (var percent in GridZoom.Presets)
+        {
+            var preset = new MenuItem { Header = GridZoom.FormatPercent(percent) };
+            preset.Click += (_, _) =>
+            {
+                GridZoomPercent = percent;
+                (_lastFocusedGrid ?? _gridList.FirstOrDefault())?.Surface.Focus();
+            };
+            zoomPresets.Items.Add(preset);
+        }
+
+        _gridZoomButton = new DropDownButton
+        {
+            Name = "ResultsGridZoom",
+            Classes = { "queryMarginButton" },
+            Flyout = zoomPresets,
+            Content = GridZoom.FormatPercent(_gridZoomPercent),
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        _gridZoomButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ResultsGridZoom"));
+
+        _gridZoomBar = new Border
+        {
+            Name = "ResultsGridZoomBar",
+            Classes = { "queryMarginBar" },
+            IsVisible = false,
+            Child = _gridZoomButton
+        };
+        _gridZoomBar.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ResultsGridMarginName"));
+        _gridZoomBar.AddHandler(PointerWheelChangedEvent, OnZoomBarPointerWheelChanged, RoutingStrategies.Tunnel);
+        SetDock(_gridZoomBar, Avalonia.Controls.Dock.Bottom);
+
         Messages = new MessageEditor();
         Messages.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "QueryOutputName"));
         TextView = new TextEditor
@@ -74,20 +118,34 @@ internal sealed class ResultsPane : DockPanel
         TextView.TextArea.TextView.ScrollOffsetChanged += OnTextScrollOffsetChanged;
         ResultsTab = new TabItem { Name = "ResultsTab", IsVisible = false };
         MessagesTab = new TabItem { Name = "MessagesTab", IsVisible = false, Content = Messages };
+        _statistics = new ClientStatisticsView(language);
+        ClientStatisticsTab = new TabItem
+        {
+            Name = "ClientStatisticsTab",
+            IsVisible = false,
+            Content = _statistics,
+            Header = Header(StatisticsIcon, "ClientStatisticsTab")
+        };
         ResultsTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ResultsTab"));
         MessagesTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "MessagesTab"));
+        ClientStatisticsTab.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ClientStatisticsTab"));
         Tabs = new TabControl
         {
             Name = "ResultTabs",
             TabStripPlacement = Avalonia.Controls.Dock.Top,
             Classes = { "resultTabs" },
-            Items = { ResultsTab, MessagesTab }
+            Items = { ResultsTab, MessagesTab, ClientStatisticsTab }
         };
+        Tabs.SelectionChanged += (_, _) => UpdateGridZoomBarVisibility();
+        Children.Add(_gridZoomBar);
         Children.Add(Tabs);
         language.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == "Item[]")
+            {
                 UpdateHeaders();
+                _statistics.Refresh();
+            }
         };
         UpdateHeaders();
     }
@@ -95,11 +153,40 @@ internal sealed class ResultsPane : DockPanel
     public TabControl Tabs { get; }
     public TabItem ResultsTab { get; }
     public TabItem MessagesTab { get; }
+    public TabItem ClientStatisticsTab { get; }
     public MessageEditor Messages { get; }
     public TextEditor TextView { get; }
+    public Border GridZoomBar => _gridZoomBar;
+    public DropDownButton GridZoomButton => _gridZoomButton;
 
     /// <summary>Grids of the current grid-mode run, top to bottom.</summary>
     public IReadOnlyList<ResultGrid> Grids => _gridList;
+
+    /// <summary>Per-editor zoom percentage applied to all results grids in this pane (RS-001 §6: 50–400 %).</summary>
+    public int GridZoomPercent
+    {
+        get => _gridZoomPercent;
+        set
+        {
+            var clamped = GridZoom.Clamp(value);
+            if (clamped == _gridZoomPercent)
+                return;
+            _gridZoomPercent = clamped;
+            _gridZoomButton.Content = GridZoom.FormatPercent(_gridZoomPercent);
+            foreach (var grid in _gridList)
+                grid.ZoomPercent = _gridZoomPercent;
+            GridZoomChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public void ZoomInGrid() => GridZoomPercent = GridZoom.StepWheel(GridZoomPercent, 1);
+
+    public void ZoomOutGrid() => GridZoomPercent = GridZoom.StepWheel(GridZoomPercent, -1);
+
+    public void ResetGridZoom() => GridZoomPercent = GridZoom.DefaultPercent;
+
+    /// <summary>Raised when <see cref="GridZoomPercent"/> changes.</summary>
+    public event EventHandler? GridZoomChanged;
 
     public Func<ResultGrid, Task<bool>>? ExportGrid { get; set; }
     public Func<ResultGrid, bool>? CanExportGrid { get; set; }
@@ -110,6 +197,10 @@ internal sealed class ResultsPane : DockPanel
 
     /// <summary>"Retain CR/LF on copy or save" for grids added from now on (RS-002 §7).</summary>
     public bool RetainLineBreaksOnCopy { get; set; } = SettingsStore.GridExportRetainLineBreaks.DefaultValue;
+
+    /// <summary>"Quote strings containing list separators when saving .csv results" for grids added
+    /// from now on (QE-008 §5, RS-002 §5).</summary>
+    public bool QuoteCsvOnSave { get; set; } = SettingsStore.GridExportQuoteCsv.DefaultValue;
 
     /// <summary>"Scroll as results are received" for Results to Text (RS-003 §5, §7).</summary>
     public bool ScrollTextAsReceived { get; set; } = SettingsStore.ResultsToTextScrollAsReceived.DefaultValue;
@@ -122,6 +213,29 @@ internal sealed class ResultsPane : DockPanel
 
     /// <summary>Raised when the selection of any results grid changes.</summary>
     public event EventHandler? GridSelectionChanged;
+
+    /// <summary>Current cell of the last focused results grid, or of the first grid with rows
+    /// before any grid has been focused; <see langword="null"/> when no grid cell is active
+    /// (QE-007 §5).</summary>
+    public GridCell? CurrentGridCell
+    {
+        get
+        {
+            if (Destination != ResultDestination.Grid)
+                return null;
+            if (_lastFocusedGrid is { } focused)
+                return focused.Surface.CurrentCell;
+            foreach (var grid in _gridList)
+            {
+                if (grid.Surface.CurrentCell is { } cell)
+                    return cell;
+            }
+            return null;
+        }
+    }
+
+    /// <summary>Raised when <see cref="CurrentGridCell"/> changes (QE-007 §5).</summary>
+    public event EventHandler<GridCell?>? GridPositionChanged;
 
     /// <summary>Raised when the user invokes Save Results As... from the text view context menu (RS-003 §6).</summary>
     public event EventHandler? SaveTextResultsRequested;
@@ -167,16 +281,28 @@ internal sealed class ResultsPane : DockPanel
         }
         ResultsTab.Content = destination == ResultDestination.Text ? TextView : _gridScroll;
         UpdateHeaders();
+        UpdateGridZoomBarVisibility();
     }
 
     /// <summary>Adds a grid below the existing ones, with a splitter between neighbors (QE-006 §7).</summary>
     public ResultGrid AddGrid(IReadOnlyList<ResultColumn> columns, ResultRowStore store)
     {
-        var grid = new ResultGrid(_language, columns, store, JsonInTextAsLink, RetainLineBreaksOnCopy);
+        var grid = new ResultGrid(_language, columns, store, JsonInTextAsLink, RetainLineBreaksOnCopy, QuoteCsvOnSave,
+            _settings, _gridZoomPercent);
         if (ExportGrid is { } export && CanExportGrid is { } canExport)
             grid.RegisterExport(export, canExport);
         grid.LinkActivated += (_, request) => LinkActivated?.Invoke(this, request);
-        grid.SelectionChanged += (_, _) => GridSelectionChanged?.Invoke(this, EventArgs.Empty);
+        grid.SelectionChanged += (_, _) =>
+        {
+            NotifyGridPositionChanged();
+            GridSelectionChanged?.Invoke(this, EventArgs.Empty);
+        };
+        grid.ZoomWheelRequested += (_, deltaY) => GridZoomPercent = GridZoom.StepWheel(GridZoomPercent, deltaY);
+        grid.Surface.GotFocus += (_, _) =>
+        {
+            _lastFocusedGrid = grid;
+            NotifyGridPositionChanged();
+        };
         double weight = 1;
         if (_gridList.Count > 0)
         {
@@ -267,6 +393,15 @@ internal sealed class ResultsPane : DockPanel
         ResultsTab.IsVisible = layout.Visible.HasFlag(ResultTab.Results);
         MessagesTab.IsVisible = layout.Visible.HasFlag(ResultTab.Messages);
         Tabs.SelectedItem = layout.Active == ResultTab.Results ? ResultsTab : MessagesTab;
+        UpdateGridZoomBarVisibility();
+    }
+
+    public void ShowClientStatistics(IReadOnlyList<ClientStatisticsTrial> trials)
+    {
+        _statistics.ShowTrials(trials);
+        if (trials.Count == 0 && Tabs.SelectedItem == ClientStatisticsTab)
+            Tabs.SelectedItem = ResultsTab.IsVisible ? ResultsTab : MessagesTab;
+        ClientStatisticsTab.IsVisible = trials.Count > 0;
     }
 
     public bool SelectAdjacentTab(int delta)
@@ -297,6 +432,10 @@ internal sealed class ResultsPane : DockPanel
         {
             return Messages.TextArea.Focus();
         }
+        else if (Tabs.SelectedItem == ClientStatisticsTab)
+        {
+            return _statistics.Focus();
+        }
 
         return Tabs.Focus();
     }
@@ -311,6 +450,7 @@ internal sealed class ResultsPane : DockPanel
 
     private void DiscardGrids()
     {
+        _lastFocusedGrid = null;
         foreach (var grid in _gridList)
             grid.Dispose();
         _gridList.Clear();
@@ -318,7 +458,30 @@ internal sealed class ResultsPane : DockPanel
         _grids.RowDefinitions.Clear();
         _grids.MinHeight = 0;
         _gridScroll.Offset = default;
+        NotifyGridPositionChanged();
     }
+
+    private void NotifyGridPositionChanged()
+    {
+        var current = CurrentGridCell;
+        if (current == _reportedGridCell)
+            return;
+        _reportedGridCell = current;
+        GridPositionChanged?.Invoke(this, current);
+    }
+
+    private void OnZoomBarPointerWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Delta.Y == 0)
+            return;
+        GridZoomPercent = GridZoom.StepWheel(GridZoomPercent, e.Delta.Y);
+        e.Handled = true;
+    }
+
+    private void UpdateGridZoomBarVisibility() =>
+        _gridZoomBar.IsVisible = Destination == ResultDestination.Grid
+            && ResultsTab.IsVisible
+            && ReferenceEquals(Tabs.SelectedItem, ResultsTab);
 
     private void ScheduleTextFlush() => _pendingFlush ??= Dispatcher.UIThread.InvokeAsync(() =>
     {
@@ -500,7 +663,14 @@ internal sealed class ResultsPane : DockPanel
                 StrokeThickness = 1,
                 Classes = { "resultTabIcon" }
             },
-            new TextBlock { Text = _language[key], VerticalAlignment = VerticalAlignment.Center }
+            HeaderText(key)
         }
     };
+
+    private TextBlock HeaderText(string key)
+    {
+        var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        text.Bind(TextBlock.TextProperty, LocExtension.Bind(_language, key));
+        return text;
+    }
 }

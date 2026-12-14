@@ -35,6 +35,8 @@ public sealed record ConnectionProfile(string Server, string Login)
     public int PacketSize { get; init; } = DefaultPacketSize;
     public int ConnectionTimeoutSeconds { get; init; } = DefaultConnectionTimeoutSeconds;
     public int ExecutionTimeoutSeconds { get; init; } = DefaultExecutionTimeoutSeconds;
+    /// <summary>Optional display name used in Object Explorer and modern connection history (P2-017 §5).</summary>
+    public string CustomName { get; init; } = "";
     /// <summary>Optional per-connection status bar color as <c>#RRGGBB</c> (DLG-001 §5, QE-007 §7).</summary>
     public string? CustomColor { get; init; }
     /// <summary>Additional Connection Parameters tab text: <c>key=value</c> pairs separated by <c>;</c> or line

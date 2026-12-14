@@ -20,6 +20,37 @@ public sealed class KerberosAuthenticationException(
 public interface IKerberosTicketCache
 {
     Task<KerberosTicketStatus> ReadAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>True when integrated sign-in uses the signed-in Windows account through SSPI instead
+    /// of a <c>kinit</c> ticket cache (DLG-001 §10, C-18).</summary>
+    bool UsesWindowsLogon => false;
+}
+
+/// <summary>Windows: SqlClient's integrated security signs in through SSPI with the signed-in
+/// account, so there is no ticket cache to check. The principal is that account (C-18).</summary>
+public sealed class WindowsLogonTicketCache : IKerberosTicketCache
+{
+    public static IKerberosTicketCache Default { get; } = new WindowsLogonTicketCache();
+
+    public bool UsesWindowsLogon => true;
+
+    public Task<KerberosTicketStatus> ReadAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(OperatingSystem.IsWindows() && !cancellationToken.IsCancellationRequested
+            ? new KerberosTicketStatus(true, AccountName(Environment.UserDomainName, Environment.UserName))
+            : KerberosTicketStatus.None);
+
+    /// <summary>Formats the account as <c>DOMAIN\user</c>, or just the user without a domain.</summary>
+    internal static string AccountName(string? domain, string user) =>
+        string.IsNullOrEmpty(domain) ? user : $"{domain}\\{user}";
+}
+
+/// <summary>Chooses how integrated sign-in finds its credentials on the current platform.</summary>
+public static class KerberosTicketCaches
+{
+    public static IKerberosTicketCache Default => Create(OperatingSystem.IsWindows());
+
+    internal static IKerberosTicketCache Create(bool windows) =>
+        windows ? WindowsLogonTicketCache.Default : GssApiKerberosTicketCache.Default;
 }
 
 public sealed class GssApiKerberosTicketCache : IKerberosTicketCache

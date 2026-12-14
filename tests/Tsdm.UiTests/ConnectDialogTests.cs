@@ -1052,7 +1052,7 @@ public class ConnectDialogTests
         using var config = new TemporaryHistory();
         var history = config.Open();
         history.Record(new ConnectionProfile("keep", "user"));
-        history.Record(new ConnectionProfile("remove", "user"));
+        history.Record(new ConnectionProfile("keep", "user") { Database = "TempDb" });
 
         var owner = new Window();
         owner.Show();
@@ -1062,7 +1062,8 @@ public class ConnectDialogTests
                 (_, _, _, _) => Task.FromResult(false), history: config.Open());
             var dismissed = dialog.ShowDialog(owner);
             var recent = await OpenRecentServers(dialog);
-            Assert.Equal("remove", Assert.IsType<ListBoxItem>(recent.SelectedItem).Content);
+            Assert.Equal(["keep, TempDb (user)", "keep, <default> (user)"], ServerNames(recent));
+            Assert.Equal("keep, TempDb (user)", Assert.IsType<ListBoxItem>(recent.SelectedItem).Content);
             dialog.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
             Assert.Equal(new[] { "keep" }, ServerNames(recent));
             dialog.Close();
@@ -1070,7 +1071,9 @@ public class ConnectDialogTests
 
             var reopened = config.Open();
             reopened.Reload();
-            Assert.Equal("keep", Assert.Single(reopened.Entries).Server);
+            var remaining = Assert.Single(reopened.Entries);
+            Assert.Equal("keep", remaining.Server);
+            Assert.Empty(remaining.Database);
         }
         finally
         {
@@ -1717,6 +1720,181 @@ public class ConnectDialogTests
         {
             owner.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public async Task C18_WindowsLogonShowsWindowsAuthenticationWithTheAccountAndNoRefresh()
+    {
+        using var config = new TemporaryHistory();
+        var history = config.Open();
+        history.Record(new ConnectionProfile("sql01.contoso.test", "")
+        {
+            Authentication = ConnectionAuthentication.Kerberos
+        });
+
+        var cache = new WindowsLogonCache(new KerberosTicketStatus(true, "CONTOSO\\alice"));
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+            (_, _, _, _) => Task.FromResult(false), history: config.Open(), kerberosTicketCache: cache);
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            var authentication = Find<ComboBox>(dialog, "Authentication");
+            var login = Find<TextBox>(dialog, "Login");
+            var refresh = Find<HyperlinkButton>(dialog, "RefreshKerberosTicket");
+
+            Assert.Equal(0, authentication.SelectedIndex);
+            Assert.Equal("Windows Authentication", ((ComboBoxItem)authentication.Items[0]!).Content);
+            Assert.Equal("CONTOSO\\alice", login.Text);
+            Assert.True(login.IsReadOnly);
+            Assert.False(refresh.IsVisible);
+
+            authentication.SelectedIndex = 1;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            authentication.SelectedIndex = 0;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.Equal("CONTOSO\\alice", login.Text);
+            Assert.False(refresh.IsVisible);
+
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C18_TicketCacheKeepsKerberosAuthenticationLabel()
+    {
+        var dialog = new ConnectDialog(((DesktopApp)Application.Current!).Language,
+            (_, _, _, _) => Task.FromResult(false),
+            kerberosTicketCache: new MutableKerberosTicketCache(KerberosTicketStatus.None));
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            var authentication = Find<ComboBox>(dialog, "Authentication");
+
+            Assert.Equal("Kerberos Authentication", ((ComboBoxItem)authentication.Items[0]!).Content);
+
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C16_StrictRefusalShowsExplanationAndKeepsStrictAfterOk()
+    {
+        const string providerMessage = "The client was unable to establish a connection because of an error during connection initialization process before login. (provider: SSL Provider, error: 31 - Encryption(ssl/tls) handshake failed)";
+        var expectedExplanation = Localizer.CoreText("ConnectionStrictRefused");
+        var dialog = CreateDialog((_, _, _, _) => Task.FromException<bool>(
+            new StrictEncryptionRefusedException(expectedExplanation, new InvalidOperationException(providerMessage))));
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dismissed = dialog.ShowDialog(owner);
+            await FillSqlLogin(dialog, "sql2022.example,1433", "sa", "secret");
+            var encryption = Find<ComboBox>(dialog, "Encryption");
+            encryption.SelectedIndex = 2;
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            Assert.Equal(ConnectionEncryption.Strict, Assert.IsType<ComboBoxItem>(encryption.SelectedItem).Tag);
+
+            Click(Find<Button>(dialog, "Connect"));
+
+            var error = await WaitForWindow<ErrorDialog>(dialog);
+            var textBlocks = error.GetLogicalDescendants().OfType<TextBlock>().Select(block => block.Text).ToList();
+            var headingIndex = textBlocks.IndexOf("Cannot connect to sql2022.example,1433.");
+            var detailIndex = textBlocks.IndexOf(expectedExplanation);
+            var additionalIndex = textBlocks.IndexOf("Additional information:");
+            var providerIndex = textBlocks.FindIndex(text => text?.Contains(providerMessage, StringComparison.Ordinal) == true);
+
+            Assert.True(headingIndex >= 0, "Expected standard connection failure heading.");
+            Assert.True(detailIndex > headingIndex, "Expected TSDM Strict explanation below heading.");
+            Assert.True(additionalIndex > detailIndex, "Expected TSDM Strict explanation above Additional information.");
+            Assert.True(providerIndex > additionalIndex, "Expected provider message under Additional information.");
+
+            Click(Find<Button>(error, "ErrorOk"));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+            Assert.True(dialog.IsVisible);
+            Assert.True(Find<Button>(dialog, "Connect").IsEnabled);
+            Assert.Equal(ConnectionEncryption.Strict, Assert.IsType<ComboBoxItem>(encryption.SelectedItem).Tag);
+            var trust = Find<CheckBox>(dialog, "TrustServerCertificate");
+            Assert.False(trust.IsChecked);
+            Assert.False(trust.IsEnabled);
+
+            dialog.Close();
+            await dismissed;
+        }
+        finally
+        {
+            owner.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task C16_CaptureScreenshotsWhenRequested()
+    {
+        var outputDir = Environment.GetEnvironmentVariable("TSDM_SCREENSHOT_DIR");
+        if (string.IsNullOrWhiteSpace(outputDir))
+            return;
+
+        Directory.CreateDirectory(outputDir);
+        var app = (DesktopApp)Application.Current!;
+        var originalTheme = app.RequestedThemeVariant;
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            const string providerMessage = "The client was unable to establish a connection because of an error during connection initialization process before login. Possible causes include the following: the client tried to connect to an unsupported version of SQL Server; the server was too busy to accept new connections; or there was a resource limitation (insufficient memory or maximum allowed connections) on the server. (provider: SSL Provider, error: 31 - Encryption(ssl/tls) handshake failed)";
+            var explanation = Localizer.CoreText("ConnectionStrictRefused");
+            foreach (var (variant, suffix) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+            {
+                app.RequestedThemeVariant = variant;
+                var dialog = CreateDialog((_, _, _, _) => Task.FromException<bool>(
+                    new StrictEncryptionRefusedException(explanation, new InvalidOperationException(providerMessage))));
+                var dismissed = dialog.ShowDialog(owner);
+                await FillSqlLogin(dialog, "127.0.0.1,15432", "sa", "secret");
+                Find<ComboBox>(dialog, "Encryption").SelectedIndex = 2;
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                Click(Find<Button>(dialog, "Connect"));
+
+                var error = await WaitForWindow<ErrorDialog>(dialog);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                var size = new PixelSize((int)Math.Ceiling(error.Bounds.Width), (int)Math.Ceiling(error.Bounds.Height));
+                using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+                bitmap.Render(error);
+                bitmap.Save(Path.Combine(outputDir, $"C-16-{suffix}.png"), new PngBitmapEncoderOptions());
+
+                Click(Find<Button>(error, "ErrorOk"));
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                dialog.Close();
+                await dismissed;
+            }
+        }
+        finally
+        {
+            owner.Close();
+            app.RequestedThemeVariant = originalTheme;
+        }
+    }
+
+    private sealed class WindowsLogonCache(KerberosTicketStatus status) : IKerberosTicketCache
+    {
+        public bool UsesWindowsLogon => true;
+
+        public Task<KerberosTicketStatus> ReadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(status);
     }
 
     private sealed class MutableKerberosTicketCache(KerberosTicketStatus initial) : IKerberosTicketCache

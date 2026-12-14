@@ -289,7 +289,7 @@ public class BatchTests
             }, TestContext.Current.CancellationToken);
         await waiting.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         await kill.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(new BatchResult(BatchOutcome.ConnectionLost, false), await execution);
+        Assert.Equal(new BatchResult(BatchOutcome.ConnectionLost, false, "master"), await execution);
         Assert.Equal(System.Data.ConnectionState.Closed, connection.State);
         Assert.Contains(events.OfType<Diagnostic>(), item => item.Severity >= 20);
         Assert.Equal(new BatchEnd(false), events[^1]);

@@ -70,6 +70,7 @@ public enum ObjectExplorerNodeKind
     PartitionScheme,
     PartitionFunction,
     AgentJob,
+    EventSession,
 }
 
 /// <summary>State flags used to resolve OE-003 node icons and overlay badges (OE-003 §5, §7; OQ-012).</summary>

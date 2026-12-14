@@ -95,6 +95,44 @@ public static class TextEncodingCatalog
         }
     }
 
+    /// <summary>Settings value of an encoding: the code page, with <c>-bom</c> when a UTF-8 signature is written
+    /// (DLG-010 Environment ▸ Documents "Save encoding").</summary>
+    public static string ToSettingValue(TextFileEncoding encoding) =>
+        encoding.CodePage == 65001 && encoding.HasBom
+            ? "65001-bom"
+            : encoding.CodePage.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Parses a value written by <see cref="ToSettingValue"/>; null when it names no offered encoding.</summary>
+    public static TextFileEncoding? FromSettingValue(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        foreach (var option in Options.Value)
+        {
+            if (string.Equals(ToSettingValue(option.Encoding), value.Trim(), StringComparison.OrdinalIgnoreCase))
+                return option.Encoding;
+        }
+        return null;
+    }
+
+    /// <summary>True when every character of <paramref name="text"/> round-trips through <paramref name="encoding"/>.</summary>
+    public static bool CanEncode(string text, TextFileEncoding encoding)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (encoding.CodePage is 65001 or 1200 or 1201)
+            return true;
+        try
+        {
+            var strict = Encoding.GetEncoding(encoding.CodePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+            strict.GetByteCount(text);
+            return true;
+        }
+        catch (EncoderFallbackException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Applies an Advanced Save Options selection to an existing file format.</summary>
     public static TextFileFormat Apply(TextFileFormat current, TextFileEncoding encoding, LineEndingOption lineEnding)
     {
@@ -315,6 +353,34 @@ public static class TextFileCodec
             stream.SetLength(0);
         await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
         await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Converts every CR LF, CR and LF in <paramref name="text"/> to <paramref name="style"/>,
+    /// leaving other separators untouched (DLG-010 "Check for consistent line endings on load").</summary>
+    public static string NormalizeLineEndings(string text, LineEndingStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var newLine = new TextFileFormat(TextFileEncoding.Utf8, style).NewLine;
+        var builder = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c == '\r')
+            {
+                if (i + 1 < text.Length && text[i + 1] == '\n')
+                    i++;
+                builder.Append(newLine);
+            }
+            else if (c == '\n')
+            {
+                builder.Append(newLine);
+            }
+            else
+            {
+                builder.Append(c);
+            }
+        }
+        return builder.ToString();
     }
 
     public static (LineEndingStyle Style, bool HasMixed) DetectLineEnding(

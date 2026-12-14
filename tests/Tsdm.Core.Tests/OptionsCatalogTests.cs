@@ -141,8 +141,23 @@ public sealed class OptionsCatalogTests : IDisposable
 
         var startup = OptionsCatalog.FindCategory(root, OptionsCatalog.EnvironmentStartupId)!;
         Assert.NotNull(startup);
-        Assert.Equal(SettingsStore.Startup.Key, Assert.Single(startup.Settings).Key);
-        Assert.Equal(StartupOption.OpenObjectExplorer, store.Get(SettingsStore.Startup));
+        Assert.Equal(
+            [
+                SettingsStore.StartupOpenMostRecentSolution.Key,
+                SettingsStore.StartupOpenQueryWindow.Key,
+                SettingsStore.StartupOpenObjectExplorer.Key,
+                SettingsStore.StartupOpenActivityMonitor.Key
+            ],
+            startup.Settings.Select(s => s.Key).ToArray());
+        Assert.Equal("OptionsStartupCaption", startup.CaptionKey);
+        Assert.All(startup.Settings, s => Assert.Equal(OptionsEditorKind.Boolean, s.Kind));
+        Assert.Equal([false, false, false, true], startup.Settings.Select(s => s.IsIndented).ToArray());
+        Assert.Equal([false, false, true, false], startup.Settings.Select(s => (bool)s.ReadValue(store)!).ToArray());
+        var monitor = startup.Settings[3];
+        Assert.True(monitor.IsEnabled(store));
+        store.Set(SettingsStore.StartupOpenObjectExplorer, false);
+        Assert.False(monitor.IsEnabled(store));
+        store.Set(SettingsStore.StartupOpenObjectExplorer, true);
 
         var visual = OptionsCatalog.FindCategory(root, OptionsCatalog.EnvironmentVisualExperienceId)!;
         Assert.NotNull(visual);

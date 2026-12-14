@@ -41,7 +41,8 @@ public class ObjectExplorerTests
                     "ObjectExplorerDisconnect",
                     "ObjectExplorerStop",
                     "ObjectExplorerFilter",
-                    "ObjectExplorerRefresh"
+                    "ObjectExplorerRefresh",
+                    "ObjectExplorerGroupBySchema"
                 ],
                 buttons.Select(control => control.Name));
 
@@ -78,8 +79,121 @@ public class ObjectExplorerTests
             Assert.Equal("Refresh (F5)", ToolTip.GetTip(refresh));
             Assert.Equal("Refresh (F5)", AutomationProperties.GetName(refresh));
             Assert.False(refresh.IsEffectivelyEnabled);
+
+            var groupBySchema = Assert.IsType<ToggleButton>(buttons[6]);
+            Assert.Equal("Group by schema", ToolTip.GetTip(groupBySchema));
+            Assert.Equal("Group by schema", AutomationProperties.GetName(groupBySchema));
+            Assert.False(groupBySchema.IsEffectivelyEnabled);
+            Assert.False(groupBySchema.IsChecked);
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task OE002_15_GroupBySchemaToggle_TablesShowsSchemaFoldersAndUnprefixedNames()
+    {
+        var tempDirectory = Path.Combine(Path.GetTempPath(), $"tsdm-o45-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDirectory);
+        var paths = new AppPaths(tempDirectory, tempDirectory, tempDirectory, tempDirectory);
+
+        try
+        {
+            var settings = new SettingsStore(paths, _ => { });
+            DatabaseCatalogEntry[] catalog = [new("Sales", 5, "ONLINE", false, "MULTI_USER")];
+            TableCatalogEntry[] tables =
+            [
+                new("dbo", "Orders", 101, IsMsShipped: false),
+                new("HR", "Employee", 102, IsMsShipped: false),
+                new("dbo", "Products", 103, IsMsShipped: false)
+            ];
+
+            var window = new MainWindow(settings: settings)
+            {
+                PasswordStore = new UnavailablePasswordStore(),
+                OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                    new DatabasesCatalogSession(profile, "16.0.4135.4", catalog, tables: tables))
+            };
+            window.Show();
+            try
+            {
+                Update(window);
+                var toggle = Assert.IsType<ToggleButton>(FindButton(window, "ObjectExplorerGroupBySchema"));
+                Assert.False(toggle.IsEffectivelyEnabled);
+
+                await ConnectViaButton(window, FindButton(window, "ObjectExplorerConnect"), "srv01", "sa", "secret");
+                Update(window);
+                Assert.True(toggle.IsEffectivelyEnabled);
+                Assert.False(toggle.IsChecked);
+
+                var root = Assert.Single(window.Explorer.Roots);
+                var databases = root.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+                await window.Explorer.ExpandNodeAsync(databases);
+                var sales = databases.Children.Single(child => child.DatabaseName == "Sales");
+                await window.Explorer.ExpandNodeAsync(sales);
+                var tablesFolder = sales.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+                await window.Explorer.ExpandNodeAsync(tablesFolder);
+                Update(window);
+                Assert.Contains(tablesFolder.Children, child => child.Text == "dbo.Orders");
+
+                PressButton(window, toggle);
+                await FlushAsync(window);
+                Update(window);
+
+                Assert.True(window.Explorer.GroupBySchema);
+                Assert.True(toggle.IsChecked);
+                var schemaFolders = tablesFolder.Children
+                    .Where(child => child.FolderKind == ObjectExplorerFolderKind.SchemaGroup)
+                    .ToArray();
+                Assert.Equal(["dbo", "HR"], schemaFolders.Select(folder => folder.Text));
+                Assert.Equal(["Orders", "Products"], schemaFolders[0].Children.Select(child => child.Text));
+                Assert.Equal(["Employee"], schemaFolders[1].Children.Select(child => child.Text));
+                Assert.DoesNotContain(tablesFolder.Children, child => child.Text.Contains('.', StringComparison.Ordinal));
+
+                // The toggle is session state; the saved default is unchanged.
+                Assert.False(settings.Get(SettingsStore.ObjectExplorerGroupBySchema));
+
+                PressButton(window, toggle);
+                await FlushAsync(window);
+                Update(window);
+                Assert.False(window.Explorer.GroupBySchema);
+                Assert.False(toggle.IsChecked);
+                Assert.Contains(tablesFolder.Children, child => child.Text == "HR.Employee");
+
+                // Saving the Options default (DLG-010 > Object Explorer > General) sets the toggle.
+                settings.Set(SettingsStore.ObjectExplorerGroupBySchema, true);
+                Update(window);
+                await FlushAsync(window);
+                Update(window);
+                Assert.True(toggle.IsChecked);
+                Assert.Contains(tablesFolder.Children, child => child.FolderKind == ObjectExplorerFolderKind.SchemaGroup);
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            // The saved default applies to a new Object Explorer view after restart.
+            var reloadedSettings = new SettingsStore(paths, _ => { });
+            reloadedSettings.Reload();
+            var restartedWindow = new MainWindow(settings: reloadedSettings);
+            restartedWindow.Show();
+            try
+            {
+                Update(restartedWindow);
+                Assert.True(restartedWindow.Explorer.GroupBySchema);
+                var toggle = Assert.IsType<ToggleButton>(FindButton(restartedWindow, "ObjectExplorerGroupBySchema"));
+                Assert.True(toggle.IsChecked);
+            }
+            finally
+            {
+                restartedWindow.Close();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDirectory))
+                Directory.Delete(tempDirectory, recursive: true);
+        }
     }
 
     [AvaloniaFact]
@@ -1297,6 +1411,124 @@ public class ObjectExplorerTests
     }
 
     [AvaloniaFact]
+    public async Task OE002_O08_DatabaseTriggersTypesAndSequencesRenderInTree()
+    {
+        DatabaseCatalogEntry[] catalog =
+        [
+            new("Sales", 5, "ONLINE", IsReadOnly: false, "MULTI_USER")
+        ];
+
+        var window = new MainWindow
+        {
+            OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                new DatabasesCatalogSession(profile, "16.0.4135", catalog)
+                {
+                    DatabaseTriggers =
+                    [
+                        new("trg_audit_ddl", 400, IsDisabled: false),
+                        new("trg_block_drop", 401, IsDisabled: true)
+                    ],
+                    UserDefinedDataTypes = [new("dbo", "Email", 257), new("Sales", "Phone", 258)],
+                    UserDefinedTableTypes = [new("dbo", "IdList", 259)],
+                    Sequences = [new("Sales", "OrderNumber", 300)]
+                })
+        };
+        window.Show();
+        try
+        {
+            Update(window);
+            var connectButton = FindButton(window, "ObjectExplorerConnect");
+            await ConnectViaButton(window, connectButton, "srv01", "sa", "secret");
+
+            var root = Assert.Single(window.Explorer.Roots);
+            var databases = root.Children[0];
+            await window.Explorer.ExpandNodeAsync(databases);
+            var sales = Assert.Single(databases.Children, child => child.DatabaseName == "Sales");
+            await window.Explorer.ExpandNodeAsync(sales);
+            var programmability = Assert.Single(sales.Children, child => child.FolderKind == ObjectExplorerFolderKind.Programmability);
+            await window.Explorer.ExpandNodeAsync(programmability);
+
+            var triggers = programmability.Children[2];
+            await window.Explorer.ExpandNodeAsync(triggers);
+            var types = programmability.Children[3];
+            await window.Explorer.ExpandNodeAsync(types);
+            var sequences = programmability.Children[4];
+            await window.Explorer.ExpandNodeAsync(sequences);
+            Update(window);
+
+            Assert.Equal(["trg_audit_ddl", "trg_block_drop"], triggers.Children.Select(child => child.Text));
+            Assert.Equal(ObjectExplorerNodeKind.DisabledTrigger, triggers.Children[1].Kind);
+            Assert.Equal(
+                ["System Data Types", "User-Defined Data Types", "User-Defined Table Types"],
+                types.Children.Select(child => child.Text));
+            Assert.Equal(["Sales.OrderNumber"], sequences.Children.Select(child => child.Text));
+
+            var systemTypes = types.Children[0];
+            await window.Explorer.ExpandNodeAsync(systemTypes);
+            var exact = systemTypes.Children[0];
+            await window.Explorer.ExpandNodeAsync(exact);
+            var dataTypes = types.Children[1];
+            await window.Explorer.ExpandNodeAsync(dataTypes);
+            Update(window);
+
+            Assert.Equal("Exact Numerics", exact.Text);
+            Assert.Contains(exact.Children, child => child.Text == "int");
+            Assert.Equal(["dbo.Email", "Sales.Phone"], dataTypes.Children.Select(child => child.Text));
+
+            var tree = FindTree(window);
+            Assert.NotNull(FindTreeItem(tree, triggers.Children[1]));
+            Assert.NotNull(FindTreeItem(tree, exact.Children[0]));
+            Assert.NotNull(FindTreeItem(tree, dataTypes.Children[1]));
+            Assert.NotNull(FindTreeItem(tree, sequences.Children[0]));
+
+            // OE-005: user-defined type and sequence folders filter; the static system list does not.
+            tree.SelectedItem = dataTypes;
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+            tree.SelectedItem = sequences;
+            Update(window);
+            Assert.True(window.Explorer.CanFilter);
+            tree.SelectedItem = systemTypes;
+            Update(window);
+            Assert.False(window.Explorer.CanFilter);
+            tree.SelectedItem = exact.Children[0];
+            Update(window);
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                Directory.CreateDirectory(captureDir);
+                window.Width = 960;
+                window.Height = 900;
+                var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+                if (host.Factory?.FindDockable(host.Layout!, item => item.Id == "explorer-dock") is ToolDock explorerDock &&
+                    host.Factory.FindDockable(host.Layout!, item => item.Id == "documents") is DocumentDock documents)
+                {
+                    explorerDock.Proportion = 0.45;
+                    documents.Proportion = 0.55;
+                }
+                foreach (var (variant, fileName) in new[]
+                         {
+                             (ThemeVariant.Light, "O-08-light.png"),
+                             (ThemeVariant.Dark, "O-08-dark.png")
+                         })
+                {
+                    window.RequestedThemeVariant = variant;
+                    Update(window);
+                    Update(window);
+                    using var bitmap = new RenderTargetBitmap(new PixelSize(960, 900), new Vector(96, 96));
+                    bitmap.Render(window);
+                    bitmap.Save(Path.Combine(captureDir, fileName), new PngBitmapEncoderOptions());
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task OE002_O09_DatabaseSecuritySynonymsAndStorageRenderInTree()
     {
         DatabaseCatalogEntry[] catalog =
@@ -1625,6 +1857,236 @@ public class ObjectExplorerTests
         finally
         {
             window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE002_11_ServerCatalogShowsOnlySupportedFolders()
+    {
+        var session = new ControlledServerSession(new ConnectionProfile("srv01", "sa"), "16.0.4135");
+        var window = new MainWindow();
+        window.Show();
+        try
+        {
+            var language = ((DesktopApp)Application.Current!).Language;
+            var (root, _) = window.Explorer.ConnectServer(session, key => language[key], language["ObjectExplorerServerNode"]);
+            Update(window);
+            var tree = FindTree(window);
+            var serverObjects = root.Children[2];
+            var management = root.Children[3];
+            Assert.True(serverObjects.ShowExpander);
+            Assert.True(management.ShowExpander);
+            Assert.Empty(session.Requests);
+
+            await ExpandAsync(serverObjects, ObjectExplorerServerCatalog.CreateServerObjectsFolders());
+            Assert.Equal(["Backup Devices", "Linked Servers", "Triggers"], serverObjects.Children.Select(node => node.Text));
+
+            await ExpandAsync(management, ObjectExplorerServerCatalog.CreateManagementFolders());
+            Assert.Equal(["Extended Events", "Error Logs"], management.Children.Select(node => node.Text));
+
+            var extendedEvents = management.Children[0];
+            await ExpandAsync(extendedEvents, ObjectExplorerServerCatalog.CreateExtendedEventsFolders());
+            var sessions = Assert.Single(extendedEvents.Children);
+            Assert.Equal("Sessions", sessions.Text);
+            await ExpandAsync(sessions,
+            [
+                ObjectExplorerServerCatalog.CreateObject("system_health", ObjectExplorerNodeKind.RunningEventSession),
+                ObjectExplorerServerCatalog.CreateObject("TSDM diagnostics", ObjectExplorerNodeKind.StoppedEventSession)
+            ]);
+
+            var errorLogs = management.Children[1];
+            await ExpandAsync(errorLogs, ObjectExplorerServerCatalog.CreateErrorLogNodes([10, 0, 2]));
+            Assert.Equal(["Current", "Archive #2", "Archive #10"], errorLogs.Children.Select(node => node.Text));
+            Update(window);
+            Assert.Equal("xesession.running", sessions.Children[0].IconKey);
+            Assert.NotNull(FindTreeItem(tree, sessions.Children[0]));
+            Assert.NotNull(FindTreeItem(tree, errorLogs.Children[0]));
+
+            var captureDir = Environment.GetEnvironmentVariable("TSDM_CAPTURE_DIR");
+            if (!string.IsNullOrWhiteSpace(captureDir))
+            {
+                Directory.CreateDirectory(captureDir);
+                window.Width = 960;
+                window.Height = 680;
+                var host = Assert.Single(window.GetVisualDescendants().OfType<DockControl>());
+                if (host.Factory?.FindDockable(host.Layout!, item => item.Id == "explorerDock") is ToolDock explorerDock)
+                    explorerDock.Proportion = 0.50;
+                foreach (var (variant, fileName) in new[]
+                         {
+                             (ThemeVariant.Light, "O-11-light.png"),
+                             (ThemeVariant.Dark, "O-11-dark.png")
+                         })
+                {
+                    window.RequestedThemeVariant = variant;
+                    Update(window);
+                    Update(window);
+                    using var bitmap = new RenderTargetBitmap(new PixelSize(960, 680), new Vector(96, 96));
+                    bitmap.Render(window);
+                    bitmap.Save(Path.Combine(captureDir, fileName), new PngBitmapEncoderOptions());
+                }
+            }
+
+            var serverTriggers = serverObjects.Children[2];
+            await ExpandAsync(serverTriggers,
+            [
+                ObjectExplorerServerCatalog.CreateObject("server_trigger", ObjectExplorerNodeKind.Trigger),
+                ObjectExplorerServerCatalog.CreateObject("disabled_server_trigger", ObjectExplorerNodeKind.DisabledTrigger)
+            ]);
+            var deleteCommand = window.Commands["DeleteObject"];
+            Assert.Equal(2, serverTriggers.Children.Count);
+            Assert.Equal(2, sessions.Children.Count);
+            foreach (var listOnlyNode in serverTriggers.Children.Concat(sessions.Children))
+            {
+                window.Explorer.SelectedNode = listOnlyNode;
+                Assert.False(deleteCommand.CanExecute(null));
+                Assert.Null(window.OpenDeleteObjectDialog([listOnlyNode]));
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        async Task ExpandAsync(ObjectExplorerNode node, IReadOnlyList<ObjectExplorerNodeDescriptor> descriptors)
+        {
+            var load = window.Explorer.ExpandNodeAsync(node);
+            var request = session.Requests[^1];
+            Assert.Same(node, request.Node);
+            foreach (var descriptor in descriptors)
+                request.Emit(descriptor);
+            request.Complete();
+            await load;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OE001_12_HideSystemObjectsOption_HidesSystemDatabasesOnNewConnectionAndRootRefresh()
+    {
+        var tempDirectory = Path.Combine(Path.GetTempPath(), $"tsdm-o39-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDirectory);
+        var paths = new AppPaths(tempDirectory, tempDirectory, tempDirectory, tempDirectory);
+
+        try
+        {
+            var settings = new SettingsStore(paths, _ => { });
+            DatabaseCatalogEntry[] catalog =
+            [
+                new("master", 1, "ONLINE", false, "MULTI_USER"),
+                new("model", 3, "ONLINE", false, "MULTI_USER"),
+                new("Sales", 5, "ONLINE", false, "MULTI_USER")
+            ];
+            TableCatalogEntry[] tables =
+            [
+                new("dbo", "Orders", 101, IsMsShipped: false, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false),
+                new("dbo", "spt_monitor", 102, IsMsShipped: true, IsFileTable: false, IsExternal: false, IsNode: false, IsEdge: false)
+            ];
+            ViewCatalogEntry[] views =
+            [
+                new("dbo", "ActiveOrders", 201, IsMsShipped: false),
+                new("sys", "tables", 202, IsMsShipped: true)
+            ];
+            StoredProcedureCatalogEntry[] procedures =
+            [
+                new("dbo", "GetOrders", 301, IsMsShipped: false),
+                new("sys", "sp_who", 302, IsMsShipped: true)
+            ];
+
+            var window = new MainWindow(settings: settings)
+            {
+                PasswordStore = new UnavailablePasswordStore(),
+                OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                    new DatabasesCatalogSession(profile, "16.0.4135.4", catalog, tables: tables, views: views, procedures: procedures))
+            };
+            window.Show();
+            try
+            {
+                Update(window);
+                var connectButton = FindButton(window, "ObjectExplorerConnect");
+
+                // Connect srv01 with default (HideSystemObjects = false): System Databases is visible.
+                await ConnectViaButton(window, connectButton, "srv01", "sa", "secret");
+                var root1 = Assert.Single(window.Explorer.Roots);
+                var databases1 = root1.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+                await window.Explorer.ExpandNodeAsync(databases1);
+                Update(window);
+                Assert.Contains(databases1.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+
+                // Enable "Hide system objects in Object Explorer" (DLG-010 -> Object Explorer -> General).
+                settings.Set(SettingsStore.ObjectExplorerHideSystemObjects, true);
+                Update(window);
+                Assert.True(window.Explorer.HideSystemObjects);
+
+                // Newly connected srv02 omits System Databases, System Tables, System Views, and System Stored Procedures.
+                await ConnectViaButton(window, connectButton, "srv02", "sa", "secret");
+                var root2 = window.Explorer.Roots[1];
+                var databases2 = root2.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+                await window.Explorer.ExpandNodeAsync(databases2);
+                Update(window);
+                Assert.DoesNotContain(databases2.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+                Assert.Contains(databases2.Children, child => child.FolderKind == ObjectExplorerFolderKind.DatabaseSnapshots);
+                var sales2 = Assert.Single(databases2.Children, child => child.DatabaseName == "Sales");
+
+                await window.Explorer.ExpandNodeAsync(sales2);
+                var tables2 = sales2.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Tables);
+                await window.Explorer.ExpandNodeAsync(tables2);
+                Assert.DoesNotContain(tables2.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemTables);
+                Assert.Contains(tables2.Children, child => child.Text == "dbo.Orders");
+
+                var views2 = sales2.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Views);
+                await window.Explorer.ExpandNodeAsync(views2);
+                Assert.DoesNotContain(views2.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemViews);
+                Assert.Contains(views2.Children, child => child.Text == "dbo.ActiveOrders");
+
+                var prog2 = sales2.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Programmability);
+                await window.Explorer.ExpandNodeAsync(prog2);
+                var procs2 = prog2.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.StoredProcedures);
+                await window.Explorer.ExpandNodeAsync(procs2);
+                Assert.DoesNotContain(procs2.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemStoredProcedures);
+                Assert.Contains(procs2.Children, child => child.Text == "dbo.GetOrders");
+
+                // srv01 still shows System Databases until root refresh.
+                Assert.Contains(databases1.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+                await window.Explorer.RefreshNodeAsync(root1);
+                Update(window);
+                Assert.DoesNotContain(databases1.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            // Saved setting persists across restarts and applies to new connections on startup.
+            var reloadedSettings = new SettingsStore(paths, _ => { });
+            reloadedSettings.Reload();
+            var restartedWindow = new MainWindow(settings: reloadedSettings)
+            {
+                PasswordStore = new UnavailablePasswordStore(),
+                OpenExplorerSession = (profile, _, _, _) => Task.FromResult<IServerSession>(
+                    new DatabasesCatalogSession(profile, "16.0.4135.4", catalog))
+            };
+            restartedWindow.Show();
+            try
+            {
+                Update(restartedWindow);
+                Assert.True(restartedWindow.Explorer.HideSystemObjects);
+
+                var connectButton = FindButton(restartedWindow, "ObjectExplorerConnect");
+                await ConnectViaButton(restartedWindow, connectButton, "srv03", "sa", "secret");
+                var root3 = Assert.Single(restartedWindow.Explorer.Roots);
+                var databases3 = root3.Children.Single(child => child.FolderKind == ObjectExplorerFolderKind.Databases);
+                await restartedWindow.Explorer.ExpandNodeAsync(databases3);
+                Update(restartedWindow);
+                Assert.DoesNotContain(databases3.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemDatabases);
+            }
+            finally
+            {
+                restartedWindow.Close();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDirectory))
+                Directory.Delete(tempDirectory, recursive: true);
         }
     }
 
@@ -1957,6 +2419,19 @@ public class ObjectExplorerTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
+    /// <summary>Keeps headless tests away from the desktop Secret Service when a real settings store is used.</summary>
+    private sealed class UnavailablePasswordStore : IConnectionPasswordStore
+    {
+        public Task<bool> IsAvailableAsync() => Task.FromResult(false);
+
+        public Task<string?> ReadAsync(ConnectionPasswordKey key, CancellationToken cancellationToken) =>
+            Task.FromResult<string?>(null);
+
+        public Task<bool> SaveAsync(ConnectionPasswordKey key, string? password, string label,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+    }
+
     private sealed class DatabasesCatalogSession : IServerSession
     {
         private readonly DatabaseCatalogEntry[] _catalog;
@@ -1981,6 +2456,11 @@ public class ObjectExplorerTests
         private readonly Dictionary<int, StatisticsCatalogEntry[]> _statistics;
         private readonly HashSet<string> _inaccessible;
         private int _nextSpid = 81;
+
+        public DatabaseTriggerCatalogEntry[] DatabaseTriggers { get; init; } = [];
+        public UserDefinedTypeCatalogEntry[] UserDefinedDataTypes { get; init; } = [];
+        public UserDefinedTypeCatalogEntry[] UserDefinedTableTypes { get; init; } = [];
+        public SequenceCatalogEntry[] Sequences { get; init; } = [];
 
         public DatabasesCatalogSession(
             ConnectionProfile profile,
@@ -2111,6 +2591,23 @@ public class ObjectExplorerTests
                     ObjectExplorerProgrammability.CreateRoutineChildFolders(db, node.SchemaName, node.ObjectName, node.ObjectId),
                 ObjectExplorerFolderKind.Parameters when node.ObjectId is { } id && _parameters.TryGetValue(id, out var paramData) =>
                     ObjectExplorerProgrammability.CreateParameters(paramData.Entries, node.Parent?.FolderKind ?? ObjectExplorerFolderKind.None, paramData.Definition),
+                ObjectExplorerFolderKind.SystemFunctions when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerSystemCatalog.CreateFunctionCategoryFolders(db, Facts.EngineMajorVersion),
+                ObjectExplorerFolderKind.DatabaseTriggers when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateDatabaseTriggerNodes(db, DatabaseTriggers),
+                ObjectExplorerFolderKind.Types when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateTypesChildFolders(db),
+                ObjectExplorerFolderKind.SystemDataTypes when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerSystemCatalog.CreateDataTypeCategoryFolders(db, Facts.EngineMajorVersion),
+                ObjectExplorerFolderKind.SystemDataTypeCategory or ObjectExplorerFolderKind.SystemFunctionCategory =>
+                    ObjectExplorerSystemCatalog.CreateCategoryEntries(
+                        node.FolderKind, ObjectExplorerSystemCatalog.GetCategoryId(node) ?? string.Empty, db, Facts.EngineMajorVersion),
+                ObjectExplorerFolderKind.UserDefinedDataTypes when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateUserDefinedDataTypeNodes(db, UserDefinedDataTypes),
+                ObjectExplorerFolderKind.UserDefinedTableTypes when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateUserDefinedTableTypeNodes(db, UserDefinedTableTypes),
+                ObjectExplorerFolderKind.Sequences when !string.IsNullOrEmpty(db) =>
+                    ObjectExplorerProgrammability.CreateSequenceNodes(db, Sequences),
                 ObjectExplorerFolderKind.Synonyms when !string.IsNullOrEmpty(db) =>
                     ObjectExplorerDatabaseSecuritySynonymsStorage.CreateSynonymNodes(db, _synonyms),
                 ObjectExplorerFolderKind.Storage when !string.IsNullOrEmpty(db) =>

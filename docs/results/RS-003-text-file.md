@@ -47,6 +47,12 @@ results directory** (documented). Fields (documented): **Save in** (folder), **F
 (`Report files (*.rpt)` default, `All files (*)`), and `Encoding...` (the reference's `Save` split
 button with a drop-down arrow).
 
+On Linux, because Avalonia's native file chooser cannot host a split-button encoding control, the
+TSDM **Save Results** dialog presents **Encoding** (UTF-8 with signature by default) and
+**Line endings** (platform default) first, and **Choose File…** opens the native **Save Results**
+file chooser with the proposed filename, filters and overwrite prompt. Cancelling either dialog
+aborts execution without changing previous results or the status bar.
+
 ## 5. Controls
 
 | Control | Type | Behavior |
@@ -121,8 +127,11 @@ Ctrl+T Results to Text · Ctrl+Shift+F Results to File · Ctrl+C / Ctrl+A in the
 None.
 
 ## 10. Linux adaptation
-Line endings in `.rpt` files: platform default (LF) unless the user picks another in
-Encoding... †. The `.rpt` extension is kept for compatibility; the file is plain text.
+Avalonia's native file chooser cannot host the reference's `Save` / `Encoding...` split button, so
+TSDM shows a compact **Save Results** dialog for encoding and line endings before opening the
+native **Save Results** file chooser. Line endings in `.rpt` files: platform default (LF on Linux)
+unless the user picks another in that dialog †. The `.rpt` extension is kept for compatibility; the
+file is plain text.
 
 ## 11. Acceptance criteria
 - [ ] In text mode a SELECT prints a header line, a dashed underline, data lines, a blank line and `(n rows affected)`.

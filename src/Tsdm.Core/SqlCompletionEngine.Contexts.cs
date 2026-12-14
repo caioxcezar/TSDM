@@ -503,7 +503,14 @@ public static partial class SqlCompletionEngine
             if (token.Kind == LexTokenKind.OpenParen)
             {
                 if (depth == 0)
+                {
+                    // OUTPUT expressions can wrap inserted./deleted. in function calls or grouping
+                    // parentheses; a subquery is a scope of its own.
+                    if (requireOutput && !sawOutput &&
+                        !(k + 1 < tokens.Count && IsWord(tokens[k + 1], "SELECT")))
+                        continue;
                     return null;
+                }
                 depth--;
                 continue;
             }
@@ -628,7 +635,7 @@ public static partial class SqlCompletionEngine
         var db = procedure.Value.Database == null
             ? effectiveDb
             : ResolveDatabaseMetadata(procedure.Value.Database, snapshot, effectiveDb);
-        var target = db?.FindObjects(name, procedure.Value.Schema).FirstOrDefault(obj => IsProcedureObject(obj.Kind));
+        var target = db?.FindProcedure(name, procedure.Value.Schema);
         if (db == null || target == null)
             return false;
 
@@ -657,8 +664,8 @@ public static partial class SqlCompletionEngine
 
     // ---- Expression columns ----
 
-    /// <summary>Adds the columns of the current query's sources (and an UPDATE or DELETE target) for an
-    /// unqualified expression position (QE-004 §7 Completion list 2).</summary>
+    /// <summary>Adds the columns of the enclosing query's sources (and an UPDATE or DELETE target) and all
+    /// visible table aliases / source qualifiers for an unqualified expression position (QE-004 §7 Completion list 2).</summary>
     private static void AddScopeColumns(
         List<LexToken> allTokens,
         int caretIndex,
@@ -668,25 +675,133 @@ public static partial class SqlCompletionEngine
         SqlVocabulary vocabulary,
         List<SqlCompletionItem> candidates)
     {
-        var scope = FindQueryScopes(allTokens, caretIndex).Peek();
-        if (scope.Start < 0)
-            return;
+        var lookupEnd = allTokens.Count;
+        var addedColumns = false;
+        var seenQualifiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // Inside a join's ON clause only the sources to its left are visible.
-        var lookupEnd = scope.InSourceList ? caretIndex : allTokens.Count;
-        foreach (var source in EnumerateSourcesInQuery(allTokens, scope.Start, lookupEnd))
-            AddSourceColumns(source, ctes, snapshot, effectiveDb, vocabulary, candidates);
+        foreach (var scope in FindQueryScopes(allTokens, caretIndex))
+        {
+            if (scope.Start >= 0)
+            {
+                // Inside a join's ON clause only the sources to its left are visible.
+                var scopeLookupEnd = scope.InSourceList ? Math.Min(lookupEnd, caretIndex) : lookupEnd;
+                if (scopeLookupEnd > scope.Start)
+                {
+                    // A lookup inside a source list (ON clause, APPLY body) sees only its own
+                    // comma-separated join group, matching SQL scoping and alias resolution.
+                    var withinSourceList = scope.InSourceList || scopeLookupEnd < allTokens.Count;
+                    var sources = EnumerateQualifiedSourcesInQuery(allTokens, scope.Start, scopeLookupEnd, withinSourceList);
+                    foreach (var (source, qualifier) in sources)
+                    {
+                        if (!addedColumns)
+                            AddSourceColumns(source, ctes, snapshot, effectiveDb, vocabulary, candidates);
+                        if (!string.IsNullOrEmpty(qualifier) && seenQualifiers.Add(qualifier))
+                            AddSourceQualifierItem(source, qualifier, ctes, snapshot, effectiveDb, vocabulary, candidates);
+                    }
 
-        var start = allTokens[scope.Start];
-        if ((IsWord(start, "UPDATE") || IsWord(start, "DELETE")) &&
-            TryReadDmlTarget(allTokens, scope.Start, out var target) && target is { } dmlTarget)
-            AddSourceColumns(dmlTarget, ctes, snapshot, effectiveDb, vocabulary, candidates);
+                    var start = allTokens[scope.Start];
+                    if (!withinSourceList && (IsWord(start, "UPDATE") || IsWord(start, "DELETE")) &&
+                        TryReadDmlTarget(allTokens, scope.Start, out var target) && target is { Name: { } targetName } dmlTarget)
+                    {
+                        var alreadyInSources = sources.Any(s =>
+                            string.Equals(s.Qualifier, targetName, StringComparison.OrdinalIgnoreCase));
+                        if (!alreadyInSources)
+                        {
+                            if (!addedColumns)
+                                AddSourceColumns(dmlTarget, ctes, snapshot, effectiveDb, vocabulary, candidates);
+                            if (seenQualifiers.Add(targetName))
+                                AddSourceQualifierItem(dmlTarget, targetName, ctes, snapshot, effectiveDb, vocabulary, candidates);
+                        }
+                    }
+
+                    addedColumns = true;
+                }
+
+                lookupEnd = allTokens.Count;
+            }
+
+            lookupEnd = Math.Min(lookupEnd, scope.OuterLookupEnd);
+        }
     }
 
-    /// <summary>Every named source in the FROM clause of the query starting at <paramref name="queryStart"/>.</summary>
-    private static List<TableSource> EnumerateSourcesInQuery(List<LexToken> tokens, int queryStart, int lookupEnd)
+    private static void AddSourceQualifierItem(
+        TableSource source,
+        string qualifier,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> ctes,
+        IntelliSenseCatalogSnapshot? snapshot,
+        IntelliSenseDatabaseMetadata? effectiveDb,
+        SqlVocabulary vocabulary,
+        List<SqlCompletionItem> candidates)
     {
-        var sources = new List<TableSource>();
+        var kind = SqlCompletionItemKind.Table;
+        var iconKey = ObjectExplorerIcons.KeyFor(ObjectExplorerNodeKind.Table);
+        string? detail = null;
+
+        if (source.Name is { } name && !TryGetCteColumns(source, ctes, out _))
+        {
+            var db = source.Database == null
+                ? effectiveDb
+                : ResolveDatabaseMetadata(source.Database, snapshot, effectiveDb);
+            var resolved = ResolveTableSourceObject(db, name, source.Schema);
+            if (resolved != null)
+            {
+                (kind, iconKey) = MapObjectKind(resolved.Kind);
+                detail = string.IsNullOrEmpty(resolved.SchemaName)
+                    ? resolved.Name
+                    : $"{resolved.SchemaName}.{resolved.Name}";
+            }
+            else
+            {
+                detail = string.IsNullOrEmpty(source.Schema) ? name : $"{source.Schema}.{name}";
+            }
+        }
+
+        candidates.Add(new SqlCompletionItem(
+            qualifier,
+            SqlIdentifierQuoting.FormatForInsertion(qualifier, isKeyword: false, vocabulary),
+            kind,
+            iconKey,
+            detail));
+    }
+
+    private static IntelliSenseObject? ResolveTableSourceObject(
+        IntelliSenseDatabaseMetadata? db,
+        string name,
+        string? schema)
+    {
+        if (db == null)
+            return null;
+        IntelliSenseObject? fallback = null;
+        foreach (var obj in db.FindObjects(name, schema))
+        {
+            if (!IsTableSourceObject(obj.Kind))
+                continue;
+            if (!string.IsNullOrEmpty(schema) || string.Equals(obj.SchemaName, "dbo", StringComparison.OrdinalIgnoreCase))
+                return obj;
+            fallback ??= obj;
+        }
+        return fallback;
+    }
+
+    /// <summary>Every named source and derived table in the FROM clause of the query starting at <paramref name="queryStart"/>.</summary>
+    /// <summary>With <paramref name="lastJoinGroup"/>, only the comma-separated join group that
+    /// <paramref name="lookupEnd"/> falls in (what a JOIN's ON clause or an APPLY body can see).</summary>
+    private static List<TableSource> EnumerateSourcesInQuery(
+        List<LexToken> tokens,
+        int queryStart,
+        int lookupEnd,
+        bool lastJoinGroup = false) =>
+        [.. EnumerateQualifiedSourcesInQuery(tokens, queryStart, lookupEnd, lastJoinGroup).Select(s => s.Source)];
+
+    /// <summary>The query's sources in order, each with the name that qualifies its columns (its alias, or its
+    /// own name when it has none). Two occurrences of the same table stay distinct through their qualifiers.</summary>
+    private static List<(TableSource Source, string? Qualifier)> EnumerateQualifiedSourcesInQuery(
+        List<LexToken> tokens,
+        int queryStart,
+        int lookupEnd,
+        bool lastJoinGroup = false)
+    {
+        var sources = new List<(TableSource Source, string? Qualifier)>();
         var depth = 0;
         var joinGroupDepth = 0;
         var caseDepth = 0;
@@ -726,16 +841,20 @@ public static partial class SqlCompletionEngine
                 inSourceList = false;
             }
 
-            if (StartsSourceList(token) || (inSourceList && token.Kind == LexTokenKind.Comma))
+            var nextSource = inSourceList && token.Kind == LexTokenKind.Comma;
+            if (StartsSourceList(token) || nextSource)
             {
                 inSourceList = true;
+                if (lastJoinGroup && nextSource)
+                    sources.Clear();
                 while (IsJoinGroupStart(tokens, i + 1))
                 {
                     joinGroupDepth++;
                     i++;
                 }
-                if (ReadTableSource(tokens, i + 1, out _) is { Name: not null } source)
-                    sources.Add(source);
+                if (ReadTableSource(tokens, i + 1, out var qualifier) is { } source &&
+                    (source.Name != null || source.DerivedOpen >= 0 || qualifier != null))
+                    sources.Add((source, qualifier));
             }
         }
         return sources;
@@ -932,11 +1051,28 @@ public static partial class SqlCompletionEngine
         IntelliSenseDatabaseMetadata? effectiveDb)
     {
         var columns = new List<string>();
-        var select = start;
+        if (!TryGetSelectItems(tokens, start, end, out var select, out var items))
+            return columns;
+        foreach (var (itemStart, itemEnd) in items)
+            AddSelectItemColumns(tokens, select, end, itemStart, itemEnd, visibleCtes, snapshot, effectiveDb, columns);
+        return columns;
+    }
+
+    /// <summary>Token ranges of the top-level select list items of the query body starting at
+    /// <paramref name="start"/> (a CTE body or derived table), and the index of its SELECT keyword.</summary>
+    private static bool TryGetSelectItems(
+        List<LexToken> tokens,
+        int start,
+        int end,
+        out int select,
+        out List<(int Start, int End)> items)
+    {
+        items = [];
+        select = start;
         while (select < end && tokens[select].Kind == LexTokenKind.OpenParen)
             select++;
         if (select >= end || !IsWord(tokens[select], "SELECT"))
-            return columns;
+            return false;
 
         var i = select + 1;
         if (i < end && (IsWord(tokens[i], "DISTINCT") || IsWord(tokens[i], "ALL")))
@@ -971,7 +1107,7 @@ public static partial class SqlCompletionEngine
                 continue;
             if (token.Kind == LexTokenKind.Comma)
             {
-                AddSelectItemColumns(tokens, select, end, itemStart, i, visibleCtes, snapshot, effectiveDb, columns);
+                items.Add((itemStart, i));
                 itemStart = i + 1;
             }
             else if (token.Kind == LexTokenKind.Word && SelectListTerminators.Contains(token.UnquotedText))
@@ -979,8 +1115,8 @@ public static partial class SqlCompletionEngine
                 break;
             }
         }
-        AddSelectItemColumns(tokens, select, end, itemStart, i, visibleCtes, snapshot, effectiveDb, columns);
-        return columns;
+        items.Add((itemStart, i));
+        return true;
     }
 
     private static void AddSelectItemColumns(
@@ -1025,11 +1161,17 @@ public static partial class SqlCompletionEngine
             var qualifier = itemEnd - itemStart == 3 && tokens[itemStart + 1].Kind == LexTokenKind.Dot
                 ? tokens[itemStart].UnquotedText
                 : null;
-            foreach (var source in EnumerateSourcesInQuery(tokens, select, end))
+            var sources = EnumerateQualifiedSourcesInQuery(tokens, select, end)
+                .Where(s => qualifier == null || string.Equals(s.Qualifier, qualifier, StringComparison.OrdinalIgnoreCase))
+                .Select(s => s.Source)
+                .ToList();
+            // q.* in an APPLY body can name a source to the APPLY's left.
+            if (sources.Count == 0 && qualifier != null &&
+                FindVisibleStarSource(tokens, select, new TableSource(qualifier, null, null)) is { } visible)
+                sources.Add(visible);
+            foreach (var source in sources)
             {
-                if (qualifier != null && FindAliasInQuery(tokens, select, end, qualifier) is { } aliased && aliased != source)
-                    continue;
-                foreach (var column in GetSourceColumnNames(source, visibleCtes, snapshot, effectiveDb))
+                foreach (var column in GetSourceColumnNames(tokens, source, visibleCtes, snapshot, effectiveDb))
                     AddDistinct(columns, column);
             }
             return;
@@ -1037,6 +1179,29 @@ public static partial class SqlCompletionEngine
 
         if (IsSourceIdentifier(last))
             AddDistinct(columns, last.UnquotedText);
+    }
+
+    /// <summary>The source an alias-qualified <c>q.*</c> names outside its own query, through the usual scope walk
+    /// (an <c>APPLY</c> body sees the sources to its left in its join group; a derived table sees none).</summary>
+    private static TableSource? FindVisibleStarSource(List<LexToken> tokens, int select, TableSource? qualifier) =>
+        qualifier is { Schema: null, Database: null, Name: { } alias }
+            ? FindAliasSource([.. tokens], select + 1, string.Empty, alias)
+            : null;
+
+    /// <summary>Output column names of a source, in order: a derived table's inferred or listed columns, CTE
+    /// columns, or catalog columns by column id (the catalog reader keeps row order, which is unspecified).</summary>
+    private static IEnumerable<string> GetSourceColumnNames(
+        List<LexToken> tokens,
+        TableSource source,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> ctes,
+        IntelliSenseCatalogSnapshot? snapshot,
+        IntelliSenseDatabaseMetadata? effectiveDb)
+    {
+        if (source.DerivedOpen < 0)
+            return GetSourceColumnNames(source, ctes, snapshot, effectiveDb);
+        return TryGetDerivedBody(tokens, source.DerivedOpen, out var bodyStart, out var bodyEnd, out var explicitColumns)
+            ? explicitColumns ?? InferSelectColumns(tokens, bodyStart, bodyEnd, ctes, snapshot, effectiveDb)
+            : [];
     }
 
     private static IEnumerable<string> GetSourceColumnNames(
@@ -1050,7 +1215,7 @@ public static partial class SqlCompletionEngine
         if (TryGetCteColumns(source, ctes, out var cteColumns))
             return cteColumns;
         var db = source.Database == null ? effectiveDb : ResolveDatabaseMetadata(source.Database, snapshot, effectiveDb);
-        return db?.GetColumns(name, source.Schema).Select(column => column.Name) ?? [];
+        return db?.GetColumns(name, source.Schema).OrderBy(column => column.ColumnId).Select(column => column.Name) ?? [];
     }
 
     private static void AddDistinct(List<string> names, string name)
@@ -1100,14 +1265,20 @@ public static partial class SqlCompletionEngine
     private static TableSource? ReadNameChain(List<LexToken> tokens, int start, out int next)
     {
         next = start;
-        var parts = new List<string>(3);
+        var parts = new List<string?>(3);
         while (next < tokens.Count && IsSourceIdentifier(tokens[next]))
         {
             parts.Add(tokens[next++].UnquotedText);
-            if (next + 1 < tokens.Count && tokens[next].Kind == LexTokenKind.Dot && IsSourceIdentifier(tokens[next + 1]))
-                next++;
-            else
+            // Consecutive dots omit a part, as in Sample..p (database, default schema, name).
+            var dots = 0;
+            while (next + dots < tokens.Count && tokens[next + dots].Kind == LexTokenKind.Dot)
+                dots++;
+            if (dots == 0 || parts.Count + dots > 4 || next + dots >= tokens.Count ||
+                !IsSourceIdentifier(tokens[next + dots]))
                 break;
+            for (var omitted = 1; omitted < dots; omitted++)
+                parts.Add(null);
+            next += dots;
         }
         return parts.Count switch
         {

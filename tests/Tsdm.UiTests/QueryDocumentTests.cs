@@ -131,7 +131,7 @@ public partial class QueryDocumentTests
     }
 
     [AvaloniaFact]
-    public void QE001_ResultsPaneHiddenUntilFirstExecutionThenCtrlRToggles()
+    public void QE001_ResultsPaneStartsHiddenAndCtrlRTogglesBeforeAndAfterExecution()
     {
         var window = new MainWindow
         {
@@ -145,6 +145,9 @@ public partial class QueryDocumentTests
             Assert.True(view.Editor.TextArea.IsFocused);
             Assert.False(view.ResultsPane.IsVisible);
 
+            Press(window, Key.R, RawInputModifiers.Control, PhysicalKey.R, "r");
+            Assert.True(view.ResultsPane.IsVisible);
+            Assert.False(window.Commands["NextPane"].CanExecute(null));
             Press(window, Key.R, RawInputModifiers.Control, PhysicalKey.R, "r");
             Assert.False(view.ResultsPane.IsVisible);
 
@@ -420,14 +423,14 @@ public partial class QueryDocumentTests
 
             secondRelease.SetResult();
             await Task.Run(() => second.Executed);
-            Update(window);
+            await WaitUntilAsync(window, () => !State(secondTab).IsExecuting);
             Assert.False(State(secondTab).IsExecuting);
             Assert.True(State(firstTab).IsExecuting);
             Assert.StartsWith("second started\nsecond done\n\nCompletion time: ", State(secondTab).Output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
 
             firstRelease.SetResult();
             await Task.Run(() => first.Executed);
-            Update(window);
+            await WaitUntilAsync(window, () => !State(firstTab).IsExecuting);
             Assert.False(State(firstTab).IsExecuting);
             Assert.StartsWith("first started\nfirst done\n\nCompletion time: ", State(firstTab).Output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         }
@@ -543,8 +546,12 @@ public partial class QueryDocumentTests
         public string Database { get; set; } = "Sales";
         public string? EngineVersion { get; init; }
         public string? EngineProductLevel { get; init; }
+        public bool? IsEncrypted { get; init; }
+        public ConnectionProfile? Profile { get; init; }
+        public int? TdsProtocolVersion { get; init; }
         public Func<Action<BatchEvent>, Task>? OnExecute { get; set; }
         public Func<Action<BatchEvent>, CancellationToken, Task<BatchResult>>? RunBatch { get; init; }
+        public Func<ClientStatistics>? CaptureStatistics { get; init; }
         public Func<IReadOnlyList<ScriptBatch>, Action<BatchEvent>, int, CancellationToken, Task<BatchResult>>? RunParse { get; init; }
         public string? LastSql { get; private set; }
         public List<string> Sent { get; } = [];
@@ -559,19 +566,61 @@ public partial class QueryDocumentTests
 
         public FakeQuerySession? Sibling { get; set; }
 
-        public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IQuerySession>(Sibling ?? new FakeQuerySession { Spid = Spid + 1, Database = Database });
+        public Exception? SiblingError { get; set; }
+        public List<string> DatabaseChanges { get; } = [];
+
+        public Exception? ChangeDatabaseError { get; set; }
+        public bool? SiblingOpenedWithInteractionSuppressed { get; private set; }
+
+        public Task<IQuerySession> OpenSiblingAsync(CancellationToken cancellationToken = default)
+        {
+            SiblingOpenedWithInteractionSuppressed = EntraSignIn.IsInteractionSuppressed;
+            return SiblingError is { } error
+                ? Task.FromException<IQuerySession>(error)
+                : Task.FromResult<IQuerySession>(Sibling ?? new FakeQuerySession { Spid = Spid + 1, Database = Database });
+        }
 
         public IIntelliSenseMetadataSource? CreateMetadataSource() => MetadataSource;
 
         public Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken = default)
         {
+            if (ChangeDatabaseError is { } error)
+                return Task.FromException(error);
+            DatabaseChanges.Add(database);
             Database = database;
             return Task.CompletedTask;
         }
 
+        public bool IsOpen { get; set; } = true;
+
+        /// <summary>Replaces the Available Databases fetch; may close the session or throw.</summary>
+        public Func<FakeQuerySession, IReadOnlyList<string>>? OnListDatabases { get; init; }
+
+        public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return Task.FromResult(OnListDatabases?.Invoke(this) ?? [Database]);
+            }
+            catch (Exception error)
+            {
+                return Task.FromException<IReadOnlyList<string>>(error);
+            }
+        }
+
+        /// <summary>Runs before an options batch is recorded; may close the session or throw.</summary>
+        public Action<FakeQuerySession, string>? OnApplyOptions { get; set; }
+
         public Task ApplyOptionsAsync(string sql, CancellationToken cancellationToken = default)
         {
+            try
+            {
+                OnApplyOptions?.Invoke(this, sql);
+            }
+            catch (Exception error)
+            {
+                return Task.FromException(error);
+            }
             if (!string.IsNullOrWhiteSpace(sql))
                 AppliedOptionsSql.Add(sql);
             return Task.CompletedTask;
@@ -594,6 +643,13 @@ public partial class QueryDocumentTests
         public Task<BatchResult> ParseAsync(IReadOnlyList<ScriptBatch> batches, Action<BatchEvent> receive,
             int firstLine = 1, CancellationToken cancellationToken = default) =>
             RunParse!(batches, receive, firstLine, cancellationToken);
+
+        public async Task<BatchResult> ExecuteWithStatisticsAsync(IReadOnlyList<ScriptBatch> batches,
+            Action<BatchEvent> receive, int firstLine = 1, CancellationToken cancellationToken = default)
+        {
+            var result = await BatchScriptRunner.RunAsync(this, batches, receive, firstLine, cancellationToken);
+            return result with { Statistics = CaptureStatistics?.Invoke() };
+        }
 
         public Task<int?> GetOpenTransactionCountAsync(CancellationToken cancellationToken = default)
         {

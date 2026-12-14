@@ -6,6 +6,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Tsdm.Core;
 using Tsdm.Data;
@@ -23,7 +25,7 @@ internal sealed record CellLinkRequest(string ColumnName, CellLinkKind Kind, str
 internal sealed class ResultGrid : Grid, IDisposable
 {
     // RS-001 §4: row height ≈ 19 px at 100 % scaling, header row the same.
-    private const double RowHeight = 19;
+    private const double RowHeight = ResultGridLayout.DefaultRowHeight;
     // Leave space for the headers and a data row or horizontal scrollbar after resizing.
     internal const double MinimumResizableHeight = 2 * RowHeight;
     // Characters of JSON-shaped values whose parse result is kept, so a frame does not parse
@@ -31,6 +33,7 @@ internal sealed class ResultGrid : Grid, IDisposable
     private const int JsonCacheChars = 1 << 20;
 
     private readonly Localizer _language;
+    private readonly SettingsStore? _settings;
     private readonly ResultGridLayout _layout;
     private readonly IReadOnlyList<ResultColumn> _columns;
     private readonly double[] _headerWidths;
@@ -38,39 +41,49 @@ internal sealed class ResultGrid : Grid, IDisposable
     private readonly bool[] _widthsOverridden;
     private readonly int[] _resizeVersions;
     private readonly bool _jsonInTextAsLink;
+    private readonly bool _editRows;
     private readonly Dictionary<string, bool> _jsonValues = new(StringComparer.Ordinal);
     private Func<ResultGrid, Task<bool>>? _saveExport;
     private Func<ResultGrid, bool>? _canSaveExport;
     private long _jsonCachedChars;
     private int _fittedRows;
+    private int _zoomPercent;
     private bool _syncing;
+    private bool _suppressSurfaceRefit;
     private bool _disposed;
 
     public ResultGrid(Localizer language, IReadOnlyList<ResultColumn> columns, ResultRowStore store,
-        bool jsonInTextAsLink = true, bool retainLineBreaksOnCopy = false)
+        bool jsonInTextAsLink = true, bool retainLineBreaksOnCopy = false, bool quoteCsvOnSave = true,
+        SettingsStore? settings = null, int zoomPercent = GridZoom.DefaultPercent, bool editRows = false)
     {
         _language = language;
+        _settings = settings;
+        _zoomPercent = GridZoom.Clamp(zoomPercent);
         Store = store;
         _columns = columns;
         Columns = [.. columns.Select(column => column.Name)];
         _jsonInTextAsLink = jsonInTextAsLink;
+        _editRows = editRows;
         RetainLineBreaksOnCopy = retainLineBreaksOnCopy;
+        QuoteCsvOnSave = quoteCsvOnSave;
         Classes.Add("resultsGrid");
         SetValue(MainWindow.KeyScopeProperty, KeyBindingScopes.ResultsGrid);
         _headerWidths = new double[columns.Count];
         _valueWidths = new double[columns.Count];
         _widthsOverridden = new bool[columns.Count];
         _resizeVersions = new int[columns.Count];
-        _layout = new ResultGridLayout(new double[columns.Count], RowHeight);
+        _layout = new ResultGridLayout(new double[columns.Count], RowHeight, editRows ? 24 : null);
+        _layout.SetScale(GridZoom.ScaleFactor(_zoomPercent));
         Selection = new ResultGridSelection();
         Selection.SetDimensions(0, columns.Count);
         Surface = new ResultGridSurface(_layout, Selection, HeaderTexts(), store.Read,
-            (column, value) => LinkKind(column, value) != CellLinkKind.None, HeaderTip)
+            (column, value) => LinkKind(column, value) != CellLinkKind.None, HeaderTip, editRows)
         {
             Name = "ResultCells",
             Classes = { "resultGridSurface" }
         };
-        Surface.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ResultsGridName"));
+        Surface.Bind(AutomationProperties.NameProperty,
+            LocExtension.Bind(language, editRows ? "EditRowsGridName" : "ResultsGridName"));
         VerticalBar = new ScrollBar { Orientation = Orientation.Vertical, SmallChange = 1, IsVisible = false };
         HorizontalBar = new ScrollBar { Orientation = Orientation.Horizontal, SmallChange = 16, IsVisible = false };
 
@@ -96,14 +109,30 @@ internal sealed class ResultGrid : Grid, IDisposable
         };
         Surface.SelectionChanged += (_, _) => SelectionChanged?.Invoke(this, EventArgs.Empty);
         Surface.CopyRequested += (_, includeHeaders) => _ = CopySelectionAsync(includeHeaders);
+        Surface.ZoomWheelRequested += (_, deltaY) =>
+        {
+            if (ZoomWheelRequested is { } handler)
+                handler(this, deltaY);
+            else
+                ZoomPercent = GridZoom.StepWheel(ZoomPercent, deltaY);
+        };
         Surface.ContextMenu = BuildContextMenu();
         Surface.SizeChanged += (_, _) => SyncBars();
         Surface.PropertyChanged += (_, args) =>
         {
-            // Text widths depend on the font, which the style sets after construction.
-            if (args.Property == ResultGridSurface.FontFamilyProperty || args.Property == ResultGridSurface.FontSizeProperty)
-                FitColumns(remeasure: true);
+            // Text widths and row height depend on the font, which styles or settings may set after construction.
+            if (!_suppressSurfaceRefit && (args.Property == ResultGridSurface.FontFamilyProperty
+                || args.Property == ResultGridSurface.FontSizeProperty
+                || args.Property == ResultGridSurface.PlainTextFontWeightProperty
+                || args.Property == ResultGridSurface.NullFontWeightProperty))
+            {
+                UpdateLayoutForCurrentFont();
+            }
         };
+        Surface.ActualThemeVariantChanged += (_, _) => ApplyFontsAndColors();
+        AttachedToVisualTree += (_, _) => ApplyFontsAndColors();
+        if (_settings != null)
+            _settings.Changed += OnSettingsChanged;
         VerticalBar.PropertyChanged += (_, args) =>
         {
             if (!_syncing && args.Property == RangeBase.ValueProperty)
@@ -115,7 +144,7 @@ internal sealed class ResultGrid : Grid, IDisposable
                 Surface.HorizontalOffset = HorizontalBar.Value;
         };
         language.PropertyChanged += OnLanguageChanged;
-        FitColumns(remeasure: true);
+        ApplyFontsAndColors();
         RegisterCommands();
     }
 
@@ -211,11 +240,14 @@ internal sealed class ResultGrid : Grid, IDisposable
             {
                 copy,
                 copyWithHeaders,
-                selectAll,
-                new Separator(),
-                save
+                selectAll
             }
         };
+        if (!_editRows)
+        {
+            menu.Items.Add(new Separator());
+            menu.Items.Add(save);
+        }
 
         void SyncEnabled()
         {
@@ -244,6 +276,10 @@ internal sealed class ResultGrid : Grid, IDisposable
     /// <summary>Whether "Retain CR/LF on copy or save" is enabled for this grid (RS-002 §7).</summary>
     public bool RetainLineBreaksOnCopy { get; set; }
 
+    /// <summary>Whether "Quote strings containing list separators when saving .csv results" is enabled
+    /// for this grid (QE-008 §5, RS-002 §5).</summary>
+    public bool QuoteCsvOnSave { get; set; }
+
     /// <summary>Current cell and rectangular selection ranges for this grid (RS-001 §7).</summary>
     public ResultGridSelection Selection { get; }
 
@@ -253,8 +289,40 @@ internal sealed class ResultGrid : Grid, IDisposable
     /// <summary>Raised when the user opens a hyperlink cell (RS-001 §5).</summary>
     public event EventHandler<CellLinkRequest>? LinkActivated;
 
+    /// <summary>Raised when Ctrl+wheel is rolled over the grid surface (RS-001 §6).</summary>
+    public event EventHandler<double>? ZoomWheelRequested;
+
+    /// <summary>Raised when <see cref="ZoomPercent"/> changes.</summary>
+    public event EventHandler? ZoomPercentChanged;
+
+    /// <summary>Zoom percentage for this grid (RS-001 §6: 50–400 %, default 100 %).</summary>
+    public int ZoomPercent
+    {
+        get => _zoomPercent;
+        set
+        {
+            var clamped = GridZoom.Clamp(value);
+            if (clamped == _zoomPercent)
+                return;
+            double ratio = (double)clamped / _zoomPercent;
+            _zoomPercent = clamped;
+            _layout.SetScale(GridZoom.ScaleFactor(_zoomPercent));
+            for (int i = 0; i < _widthsOverridden.Length; i++)
+            {
+                if (_widthsOverridden[i])
+                {
+                    double scaled = Math.Max(_layout.EffectiveMinColumnWidth, _layout.ColumnWidths[i] * ratio);
+                    _layout.SetColumnWidth(i, scaled);
+                }
+            }
+            ApplyFontsAndColors();
+            ZoomPercentChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     /// <summary>Column names as returned by the server; empty for an unnamed expression.</summary>
     public IReadOnlyList<string> Columns { get; }
+    internal IEnumerable<string> SqlTypes => _columns.Select(column => column.SqlType);
 
     public ResultGridSurface Surface { get; }
 
@@ -262,20 +330,20 @@ internal sealed class ResultGrid : Grid, IDisposable
 
     public ScrollBar HorizontalBar { get; }
 
-    /// <summary>Rows the grid shows; rows still in the store but not yet refreshed are not counted.</summary>
+    /// <summary>Data rows currently shown by the grid.</summary>
     public int RowCount => Surface.RowCount;
 
-    /// <summary>Shows rows appended to the store since the last refresh.</summary>
-    public void Refresh()
+    /// <summary>Shows rows appended to the store and optionally displays the Edit Rows placeholder.</summary>
+    public void Refresh(bool showPlaceholder = false)
     {
         if (_disposed)
             return;
         int count = Store.Count;
-        if (count == Surface.RowCount)
+        if (count == Surface.RowCount && showPlaceholder == Surface.PlaceholderRow.HasValue)
             return;
         FitColumns(remeasure: false, count);
         _layout.FitRowHeader(count, Surface.MeasureText("0"));
-        Surface.SetRowCount(count);
+        Surface.SetRowCount(count, showPlaceholder);
         SyncBars();
     }
 
@@ -283,13 +351,15 @@ internal sealed class ResultGrid : Grid, IDisposable
     {
         _disposed = true;
         _language.PropertyChanged -= OnLanguageChanged;
+        if (_settings != null)
+            _settings.Changed -= OnSettingsChanged;
         Store.Dispose();
     }
 
     /// <summary>RS-001 §5 Hyperlink cell for a value of <paramref name="column"/>.</summary>
     public CellLinkKind LinkKind(int column, string? value)
     {
-        if (value is null)
+        if (_editRows || value is null)
             return CellLinkKind.None;
         var type = _columns[column].SqlType;
         // Parse a JSON-shaped character value once; the frame asks again for every visible cell.
@@ -337,6 +407,135 @@ internal sealed class ResultGrid : Grid, IDisposable
         FitColumns(remeasure: true);
     }
 
+    private void OnSettingsChanged(object? sender, string? key)
+    {
+        if (_disposed)
+            return;
+        if (key != null && !key.StartsWith(FontsAndColorsCatalog.SettingPrefix, StringComparison.Ordinal))
+            return;
+
+        if (Dispatcher.UIThread.CheckAccess())
+            ApplyFontsAndColors();
+        else
+            Dispatcher.UIThread.Post(ApplyFontsAndColors);
+    }
+
+    internal void ApplyFontsAndColors()
+    {
+        if (_disposed)
+            return;
+
+        var category = FontsAndColorsCatalog.GridResults;
+        _suppressSurfaceRefit = true;
+        try
+        {
+            if (_settings != null && FontsAndColorsCatalog.GetCustomFontFamily(_settings, category) is { } customFamily)
+                Surface.FontFamily = ResolveFontFamily(customFamily);
+            else
+                Surface.ClearValue(ResultGridSurface.FontFamilyProperty);
+
+            double baseFontSize = _settings != null
+                ? FontsAndColorsCatalog.PointsToDips(FontsAndColorsCatalog.GetEffectiveFontSize(_settings, category))
+                : ResolveDefaultGridFontSize();
+            if (_settings == null && _zoomPercent == GridZoom.DefaultPercent)
+                Surface.ClearValue(ResultGridSurface.FontSizeProperty);
+            else
+                Surface.FontSize = GridZoom.ScaleFontSize(baseFontSize, _zoomPercent);
+
+            if (_settings != null)
+            {
+                var themeName = ActualThemeVariant == ThemeVariant.Dark ? "Dark" : "Light";
+                ApplyColorOverride(
+                    FontsAndColorsCatalog.GetColorOverride(_settings, category.Id, themeName, "PlainText"),
+                    ResultGridSurface.ForegroundProperty,
+                    ResultGridSurface.CellBackgroundProperty,
+                    ResultGridSurface.PlainTextFontWeightProperty);
+                ApplyColorOverride(
+                    FontsAndColorsCatalog.GetColorOverride(_settings, category.Id, themeName, "NullCell"),
+                    ResultGridSurface.NullForegroundProperty,
+                    ResultGridSurface.NullBackgroundProperty,
+                    ResultGridSurface.NullFontWeightProperty);
+                ApplyColorOverride(
+                    FontsAndColorsCatalog.GetColorOverride(_settings, category.Id, themeName, "Hyperlink"),
+                    ResultGridSurface.LinkForegroundProperty,
+                    ResultGridSurface.LinkBackgroundProperty,
+                    ResultGridSurface.LinkFontWeightProperty);
+            }
+        }
+        finally
+        {
+            _suppressSurfaceRefit = false;
+        }
+
+        UpdateLayoutForCurrentFont();
+    }
+
+    private FontFamily ResolveFontFamily(string familyName)
+    {
+        if (string.Equals(familyName, FontsAndColorsCatalog.DefaultMonospaceFontFamily, StringComparison.OrdinalIgnoreCase) &&
+            Application.Current?.TryGetResource("EditorFont", ActualThemeVariant, out var editorFont) == true &&
+            editorFont is FontFamily embeddedMono)
+        {
+            return embeddedMono;
+        }
+        if (string.Equals(familyName, FontsAndColorsCatalog.DefaultUiFontFamily, StringComparison.OrdinalIgnoreCase) &&
+            Application.Current?.TryGetResource("UiFont", ActualThemeVariant, out var uiFont) == true &&
+            uiFont is FontFamily embeddedUi)
+        {
+            return embeddedUi;
+        }
+        return new FontFamily(familyName);
+    }
+
+    private double ResolveDefaultGridFontSize() =>
+        Application.Current?.TryGetResource("UiFontSize", ActualThemeVariant, out var resource) == true &&
+        resource is double configured && configured > 0
+            ? configured
+            : GridZoom.DefaultFontSizeDip;
+
+    private void ApplyColorOverride(
+        SyntaxColorOverride? colorOverride,
+        StyledProperty<IBrush?> foregroundProperty,
+        StyledProperty<IBrush?> backgroundProperty,
+        StyledProperty<FontWeight> weightProperty)
+    {
+        if (TryParseBrush(colorOverride?.Foreground, out var fg))
+            Surface.SetValue(foregroundProperty, fg);
+        else
+            Surface.ClearValue(foregroundProperty);
+
+        if (TryParseBrush(colorOverride?.Background, out var bg))
+            Surface.SetValue(backgroundProperty, bg);
+        else
+            Surface.ClearValue(backgroundProperty);
+
+        Surface.SetValue(weightProperty, colorOverride?.Bold == true ? FontWeight.Bold : FontWeight.Normal);
+    }
+
+    private static bool TryParseBrush(string? hex, out IBrush brush)
+    {
+        if (!string.IsNullOrWhiteSpace(hex) && Color.TryParse(hex, out var color))
+        {
+            brush = new SolidColorBrush(color).ToImmutable();
+            return true;
+        }
+        brush = null!;
+        return false;
+    }
+
+    private void UpdateLayoutForCurrentFont()
+    {
+        if (_disposed)
+            return;
+        _layout.SetScale(GridZoom.ScaleFactor(_zoomPercent));
+        double effectiveFontSize = Surface.FontSize > 0
+            ? Surface.FontSize
+            : GridZoom.ScaleFontSize(GridZoom.DefaultFontSizeDip, _zoomPercent);
+        _layout.SetRowHeight(ResultGridLayout.RowHeightForFont(effectiveFontSize, Surface.MeasureLineHeight()));
+        _layout.FitRowHeader(RowCount, Surface.MeasureText("0"), allowShrink: true);
+        FitColumns(remeasure: true);
+    }
+
     /// <summary>RS-001 §4 Initial column width from the header and the values of the first
     /// <see cref="ResultGridLayout.FitRows"/> rows. Rows that stream in after the first refresh
     /// still count until that many have been seen; widths only grow meanwhile.</summary>
@@ -358,12 +557,13 @@ internal sealed class ResultGrid : Grid, IDisposable
             Array.Clear(_valueWidths);
             _fittedRows = 0;
         }
+        double maxTextWidth = _layout.EffectiveMaxInitialColumnWidth - _layout.EffectiveCellPadding;
         int rows = Math.Min(rowCount, ResultGridLayout.FitRows);
         for (int row = _fittedRows; row < rows; row++)
         {
             var cells = Store.Read(row);
             for (int i = 0; i < cells.Count; i++)
-                if (!_widthsOverridden[i] && _valueWidths[i] < ResultGridLayout.MaxInitialColumnWidth - ResultGridLayout.CellPadding)
+                if (!_widthsOverridden[i] && _valueWidths[i] < maxTextWidth)
                     _valueWidths[i] = Math.Max(_valueWidths[i], Surface.MeasureCell(cells[i]));
         }
         if (!remeasure && rows == _fittedRows)
@@ -371,7 +571,7 @@ internal sealed class ResultGrid : Grid, IDisposable
         _fittedRows = rows;
         for (int i = 0; i < _headerWidths.Length; i++)
             if (!_widthsOverridden[i])
-                _layout.SetColumnWidth(i, ResultGridLayout.InitialColumnWidth(_headerWidths[i], _valueWidths[i]));
+                _layout.SetColumnWidth(i, _layout.ScaledInitialColumnWidth(_headerWidths[i], _valueWidths[i]));
         Surface.RefreshColumnLayout();
         SyncBars();
     }
@@ -379,9 +579,11 @@ internal sealed class ResultGrid : Grid, IDisposable
     private async Task AutoFitColumnAsync(int column)
     {
         int version = ++_resizeVersions[column];
-        double width = _headerWidths[column] + ResultGridLayout.CellPadding;
+        double padding = _layout.EffectiveCellPadding;
+        double maxWidth = _layout.EffectiveMaxAutoFitColumnWidth;
+        double width = _headerWidths[column] + padding;
         int rows = RowCount;
-        for (int row = 0; row < rows && width < ResultGridLayout.MaxAutoFitColumnWidth; row++)
+        for (int row = 0; row < rows && width < maxWidth; row++)
         {
             // A fit can scan a large disk-backed result. Let input and rendering run between slices.
             if (row > 0 && row % 128 == 0)
@@ -390,9 +592,9 @@ internal sealed class ResultGrid : Grid, IDisposable
                 if (_disposed || version != _resizeVersions[column])
                     return;
             }
-            width = Math.Max(width, Surface.MeasureCell(Store.Read(row)[column]) + ResultGridLayout.CellPadding);
+            width = Math.Max(width, Surface.MeasureCell(Store.Read(row)[column]) + padding);
         }
-        ApplyColumnWidth(column, Math.Min(width, ResultGridLayout.MaxAutoFitColumnWidth));
+        ApplyColumnWidth(column, Math.Min(width, maxWidth));
     }
 
     private void ApplyColumnWidth(int column, double width)

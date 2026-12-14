@@ -41,8 +41,28 @@ public sealed class SettingsStore
     /// <summary>DLG-010 Environment ▸ General "Auto Hide button affects active tool window only" (SH-006 §7, default off).</summary>
     public static readonly Setting<bool> AutoHideAffectsActiveToolOnly = new("environment.general.autoHideAffectsActiveToolOnly", false);
 
-    /// <summary>SH-001 §7 Startup preference ("On startup, open", default Open Object Explorer).</summary>
-    public static readonly Setting<StartupOption> Startup = new("environment.startup", StartupOption.OpenObjectExplorer);
+    /// <summary>The legacy single-choice startup key; <see cref="MigrateLegacyStartup"/> maps it to the
+    /// four "On startup, open" check boxes.</summary>
+    internal const string LegacyStartupKey = "environment.startup";
+
+    /// <summary>DLG-010 Environment ▸ General ▸ Startup "Open most recent solution" (SH-001 §7, default off).</summary>
+    public static readonly Setting<bool> StartupOpenMostRecentSolution = new("environment.startup.openMostRecentSolution", false);
+
+    /// <summary>DLG-010 Environment ▸ General ▸ Startup "Open Query Window" (SH-001 §7, default off).</summary>
+    public static readonly Setting<bool> StartupOpenQueryWindow = new("environment.startup.openQueryWindow", false);
+
+    /// <summary>DLG-010 Environment ▸ General ▸ Startup "Open Object Explorer" (SH-001 §7, default on).</summary>
+    public static readonly Setting<bool> StartupOpenObjectExplorer = new("environment.startup.openObjectExplorer", true);
+
+    /// <summary>DLG-010 Environment ▸ General ▸ Startup "Open Activity Monitor", under Open Object Explorer
+    /// (SH-001 §7, default off).</summary>
+    public static readonly Setting<bool> StartupOpenActivityMonitor = new("environment.startup.openActivityMonitor", false);
+
+    /// <summary>The solution or project file open when TSDM last exited (SH-001 §7, Open most recent solution).</summary>
+    public static readonly Setting<string> LastSessionSolution = new("session.lastSolution", string.Empty);
+
+    /// <summary>The <c>.sql</c> files open when TSDM last exited (SH-001 §7, Open most recent solution).</summary>
+    public static readonly Setting<string[]> LastSessionFiles = new("session.lastFiles", []);
 
     public static readonly Setting<bool> ShowStatusBar = new("environment.showStatusBar", true);
 
@@ -188,7 +208,8 @@ public sealed class SettingsStore
     public static readonly Setting<bool> GridExportQuoteCsv = new("queryResults.grid.quoteCsv", true);
     public static readonly Setting<ResultDestination> QueryResultsDestination = new("queryResults.destination", ResultDestination.Grid);
 
-    /// <summary>Default location for new projects (P2-005 §7.8); empty means <c>~/Documents/TSDM/Projects</c>.</summary>
+    /// <summary>Folder of the last created, opened or saved solution or project (P2-005 §7.8); empty means
+    /// <c>~/Documents/TSDM/Projects</c>. Not shown in Options: the reference has no such setting.</summary>
     public static readonly Setting<string> ProjectsLocation = new("environment.projects.location", string.Empty);
 
     public static readonly Setting<string> QueryResultsDirectory = new("queryResults.directory", GetDefaultQueryResultsDirectory());
@@ -327,6 +348,11 @@ public sealed class SettingsStore
     public static readonly Setting<bool> PropertyGridDescription = new("propertyGrid.showDescription", true);
 
     public static readonly Setting<bool> PropertyGridCategorized = new("propertyGrid.categorized", true);
+
+    /// <summary>Object Explorer Details columns and sort for one folder type (OE-008 §5 Columns, §7.3).
+    /// Null means the default view.</summary>
+    public static Setting<ObjectExplorerDetailsViewState?> ObjectExplorerDetailsView(ObjectExplorerDetailsFolderType type) =>
+        new("objectExplorer.details." + ObjectExplorerDetailsColumns.SettingsKey(type), null);
 
     public static Setting<string[]> CollapsedPropertyCategories(string scope) =>
         new("propertyGrid." + scope + ".collapsedCategories", []);
@@ -468,6 +494,38 @@ public sealed class SettingsStore
         new("textEditor.fileDefaults.defaultLineEndings", DefaultLineEndingOption.Lf);
     public static readonly Setting<FallbackFileEncodingOption> EditorFallbackFileEncoding =
         new("textEditor.fileDefaults.fallbackEncoding", FallbackFileEncodingOption.Windows1252);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Detect when file is changed outside the environment" (default on).</summary>
+    public static readonly Setting<bool> DocumentsDetectExternalChanges =
+        new("environment.documents.detectExternalChanges", true);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Reload modified files unless there are unsaved changes" (default on).</summary>
+    public static readonly Setting<bool> DocumentsAutoReloadUnmodified =
+        new("environment.documents.autoReloadUnmodified", true);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Allow editing of read-only files; warn when attempting to save" (default on).</summary>
+    public static readonly Setting<bool> DocumentsAllowEditingReadOnly =
+        new("environment.documents.allowEditingReadOnly", true);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Open file using directory of currently active document" (default on).</summary>
+    public static readonly Setting<bool> DocumentsOpenUsingActiveDirectory =
+        new("environment.documents.openUsingActiveDirectory", true);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Check for consistent line endings on load" (default on).</summary>
+    public static readonly Setting<bool> DocumentsCheckLineEndings =
+        new("environment.documents.checkLineEndings", true);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Save documents as Unicode when data cannot be saved in codepage" (default off).</summary>
+    public static readonly Setting<bool> DocumentsSaveAsUnicodeWhenNeeded =
+        new("environment.documents.saveAsUnicodeWhenNeeded", false);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Save files with a specific encoding" (default off).</summary>
+    public static readonly Setting<bool> DocumentsSaveWithSpecificEncoding =
+        new("environment.documents.saveWithSpecificEncoding", false);
+
+    /// <summary>DLG-010 Environment ▸ Documents "Save encoding" (default Windows-1252; see <see cref="TextEncodingCatalog.ToSettingValue"/>).</summary>
+    public static readonly Setting<string> DocumentsSaveEncoding =
+        new("environment.documents.saveEncoding", "1252");
 
     /// <summary>DLG-010 Object Explorer ▸ General "Group objects by schema" (default off).</summary>
     public static readonly Setting<bool> ObjectExplorerGroupBySchema =
@@ -631,7 +689,7 @@ public sealed class SettingsStore
             File.Delete(temporary);
         }
 
-        _values = parsed;
+        _values = MigrateLegacyStartup(parsed);
         Changed?.Invoke(this, null);
     }
 
@@ -682,6 +740,14 @@ public sealed class SettingsStore
     internal void Update<T>(Setting<T> setting, Func<T, T> update) =>
         UpdateOverrides(overrides => WriteOverride(overrides, setting, update(Get(overrides, setting))), setting.Key);
 
+    internal void Update<T>(Setting<T> first, Setting<T> second, Func<T, T, (T First, T Second)> update) =>
+        UpdateOverrides(overrides =>
+        {
+            var (firstValue, secondValue) = update(Get(overrides, first), Get(overrides, second));
+            WriteOverride(overrides, first, firstValue);
+            WriteOverride(overrides, second, secondValue);
+        }, changedKey: null);
+
     internal void SetBooleans(IReadOnlyList<Setting<bool>> settings, bool? value) =>
         UpdateOverrides(overrides =>
         {
@@ -730,8 +796,8 @@ public sealed class SettingsStore
         try
         {
             using var input = File.OpenRead(_file);
-            return JsonNode.Parse(input, documentOptions: new() { AllowDuplicateProperties = false }) as JsonObject
-                ?? throw new JsonException(Localizer.CoreText("SettingsObject"));
+            return MigrateLegacyStartup(JsonNode.Parse(input, documentOptions: new() { AllowDuplicateProperties = false }) as JsonObject
+                ?? throw new JsonException(Localizer.CoreText("SettingsObject")));
         }
         catch (FileNotFoundException)
         {
@@ -746,5 +812,39 @@ public sealed class SettingsStore
             _reportRecovery(Localizer.CoreText("SettingsRecovery", backup));
             return new JsonObject();
         }
+    }
+
+    /// <summary>Replaces a legacy <c>environment.startup</c> value with the equivalent check boxes
+    /// (<c>EmptyEnvironment</c> → all unchecked). A check box already present in
+    /// <paramref name="values"/> wins; an unrecognized legacy value is dropped.</summary>
+    private static JsonObject MigrateLegacyStartup(JsonObject values)
+    {
+        if (!values.TryGetPropertyValue(LegacyStartupKey, out var node))
+            return values;
+        values.Remove(LegacyStartupKey);
+        StartupPlan plan;
+        try
+        {
+            if (node is null)
+                return values;
+            plan = StartupPlan.FromLegacy(node.Deserialize<StartupOption>());
+        }
+        catch (JsonException)
+        {
+            return values;
+        }
+
+        foreach (var (setting, value) in new[]
+        {
+            (StartupOpenMostRecentSolution, plan.OpenMostRecentSolution),
+            (StartupOpenQueryWindow, plan.OpenQueryWindow),
+            (StartupOpenObjectExplorer, plan.OpenObjectExplorer),
+            (StartupOpenActivityMonitor, plan.OpenActivityMonitor)
+        })
+        {
+            if (!values.ContainsKey(setting.Key))
+                WriteOverride(values, setting, value);
+        }
+        return values;
     }
 }

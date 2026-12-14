@@ -18,6 +18,10 @@ dotnet publish "$repo/src/Tsdm.App/Tsdm.App.csproj" -c Release -r linux-x64 \
 install -m 755 "$repo/packaging/linux/AppRun" "$appdir/AppRun"
 install -m 644 "$repo/packaging/linux/org.tsdm.TSDM."{desktop,svg} "$appdir/"
 ln -s org.tsdm.TSDM.svg "$appdir/.DirIcon"
+# SH-001 §10: AppImage integrators register these copies, including the .sqlplan MIME type.
+install -D -m 644 "$repo/packaging/linux/org.tsdm.TSDM.desktop" "$appdir/usr/share/applications/org.tsdm.TSDM.desktop"
+install -D -m 644 "$repo/packaging/linux/org.tsdm.TSDM.svg" "$appdir/usr/share/icons/hicolor/scalable/apps/org.tsdm.TSDM.svg"
+install -D -m 644 "$repo/packaging/linux/org.tsdm.TSDM.xml" "$appdir/usr/share/mime/packages/org.tsdm.TSDM.xml"
 
 mkdir -p -- "$(dirname -- "$output")"
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" "$appdir" "$staging/TSDM.AppImage"

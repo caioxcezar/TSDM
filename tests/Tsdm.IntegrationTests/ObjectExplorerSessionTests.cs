@@ -209,7 +209,9 @@ public class ObjectExplorerSessionTests
         {
             await ExecuteOkAsync(querySession, $"CREATE DATABASE [{zetaDb}];");
             await ExecuteOkAsync(querySession, $"CREATE DATABASE [{alphaDb}];");
+            SqlPools.ClearBeforeRollbackImmediate();
             await ExecuteOkAsync(querySession, $"CREATE DATABASE [{readOnlyDb}]; ALTER DATABASE [{readOnlyDb}] SET READ_ONLY WITH ROLLBACK IMMEDIATE;");
+            SqlPools.ClearBeforeRollbackImmediate();
             await ExecuteOkAsync(querySession, $"CREATE DATABASE [{offlineDb}]; ALTER DATABASE [{offlineDb}] SET OFFLINE WITH ROLLBACK IMMEDIATE;");
 
             var snapshotSql = $"""
@@ -663,6 +665,73 @@ public class ObjectExplorerSessionTests
         }
     }
 
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task O20_IndexAndTriggerMaintenanceExecutesInTargetDatabaseAndRefreshesNodes(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(token);
+        var database = $"TsdmO20_{Guid.NewGuid():N}";
+
+        try
+        {
+            await ExecuteOkAsync(query, $"CREATE DATABASE [{database}];");
+            await ExecuteOkAsync(query, $"""
+                USE [{database}];
+                EXEC(N'CREATE SCHEMA [sales]]ops];');
+                CREATE TABLE [sales]]ops].[Order]]History] (Id int NOT NULL, Total int NOT NULL);
+                CREATE INDEX [ALL] ON [sales]]ops].[Order]]History] (Id);
+                CREATE INDEX [IX_Total] ON [sales]]ops].[Order]]History] (Total);
+                EXEC(N'CREATE TRIGGER [sales]]ops].[TR]]Orders] ON [sales]]ops].[Order]]History]
+                    AFTER INSERT AS BEGIN SET NOCOUNT ON; END;');
+                """);
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var databases = root.Children[0];
+            await model.ExpandNodeAsync(databases);
+            var db = Assert.Single(databases.Children, node => node.DatabaseName == database);
+            await model.ExpandNodeAsync(db);
+            var tables = Assert.Single(db.Children, node => node.FolderKind == ObjectExplorerFolderKind.Tables);
+            await model.ExpandNodeAsync(tables);
+            var table = Assert.Single(tables.Children, node => node.ObjectName == "Order]History");
+            await model.ExpandNodeAsync(table);
+            var indexes = Assert.Single(table.Children, node => node.FolderKind == ObjectExplorerFolderKind.Indexes);
+            var triggers = Assert.Single(table.Children, node => node.FolderKind == ObjectExplorerFolderKind.Triggers);
+            await model.ExpandNodeAsync(indexes);
+            await model.ExpandNodeAsync(triggers);
+
+            ObjectExplorerNode FirstIndex() => Assert.Single(indexes.Children, node => node.ObjectName == "ALL");
+            await model.MaintainObjectAsync(FirstIndex(), ObjectExplorerMaintenanceAction.ReorganizeIndex, cancellationToken: token);
+            await model.MaintainObjectAsync(FirstIndex(), ObjectExplorerMaintenanceAction.DisableIndex, cancellationToken: token);
+            Assert.Equal(ObjectExplorerNodeKind.DisabledIndex, FirstIndex().Kind);
+            Assert.Equal(ObjectExplorerNodeKind.Index, Assert.Single(indexes.Children, node => node.ObjectName == "IX_Total").Kind);
+            await model.MaintainObjectAsync(FirstIndex(), ObjectExplorerMaintenanceAction.RebuildIndex, cancellationToken: token);
+            Assert.Equal(ObjectExplorerNodeKind.Index, FirstIndex().Kind);
+
+            await model.MaintainObjectAsync(indexes, ObjectExplorerMaintenanceAction.ReorganizeIndex, allIndexes: true, cancellationToken: token);
+            await model.MaintainObjectAsync(indexes, ObjectExplorerMaintenanceAction.DisableIndex, allIndexes: true, cancellationToken: token);
+            Assert.Equal(2, indexes.Children.Count);
+            Assert.All(indexes.Children, node => Assert.Equal(ObjectExplorerNodeKind.DisabledIndex, node.Kind));
+            await model.MaintainObjectAsync(indexes, ObjectExplorerMaintenanceAction.RebuildIndex, allIndexes: true, cancellationToken: token);
+            Assert.Equal(2, indexes.Children.Count);
+            Assert.All(indexes.Children, node => Assert.Equal(ObjectExplorerNodeKind.Index, node.Kind));
+
+            await model.MaintainObjectAsync(Assert.Single(triggers.Children), ObjectExplorerMaintenanceAction.DisableTrigger, cancellationToken: token);
+            Assert.Equal(ObjectExplorerNodeKind.DisabledTrigger, Assert.Single(triggers.Children).Kind);
+            await model.MaintainObjectAsync(Assert.Single(triggers.Children), ObjectExplorerMaintenanceAction.EnableTrigger, cancellationToken: token);
+            Assert.Equal(ObjectExplorerNodeKind.Trigger, Assert.Single(triggers.Children).Kind);
+        }
+        finally
+        {
+            await query.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+            await DropDatabaseQuietlyAsync(query, database);
+        }
+    }
+
     private static async Task ExecuteOkAsync(IQuerySession session, string sql)
     {
         var result = await session.ExecuteAsync(sql, _ => { }, TestContext.Current.CancellationToken);
@@ -676,6 +745,8 @@ public class ObjectExplorerSessionTests
         var onlineClause = bringOnlineFirst
             ? $"IF EXISTS (SELECT 1 FROM sys.databases WHERE name = N'{escapedLiteral}' AND state_desc = N'OFFLINE') ALTER DATABASE {quotedIdentifier} SET ONLINE;"
             : string.Empty;
+        await session.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+        SqlPools.ClearBeforeRollbackImmediate();
         var sql = $"""
             IF DB_ID(N'{escapedLiteral}') IS NOT NULL
             BEGIN
@@ -752,10 +823,119 @@ public class ObjectExplorerSessionTests
         }
         finally
         {
+            SqlPools.ClearBeforeRollbackImmediate();
             await querySession.ExecuteAsync(
                 $"IF DB_ID(N'{dbName}') IS NOT NULL BEGIN ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{dbName}]; END;",
                 _ => { },
                 CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE004_ViewLog_ReadsCurrentAndArchivedErrorLogs(int port)
+    {
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(TestContext.Current.CancellationToken);
+        var marker = $"tsdm_errorlog_{Guid.NewGuid():N}";
+        await ExecuteOkAsync(query, $"RAISERROR(N'{marker}', 10, 1) WITH LOG;");
+
+        var current = await session.ReadErrorLogAsync(0, TestContext.Current.CancellationToken);
+        Assert.NotEmpty(current);
+        Assert.All(current, entry => Assert.NotEqual(default, entry.LogDate));
+        var match = Assert.Single(ErrorLogViewer.Filter(current, marker.ToUpperInvariant()));
+        Assert.Contains(marker, match.Text, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrEmpty(match.ProcessInfo));
+
+        var model = new ObjectExplorerModel();
+        var (root, _) = model.ConnectServer(session);
+        var management = root.Children[3];
+        await model.ExpandNodeAsync(management);
+        var logs = management.Children[1];
+        await model.ExpandNodeAsync(logs);
+        foreach (var log in logs.Children)
+        {
+            var archive = Assert.IsType<int>(ErrorLogViewer.GetArchiveNumber(log));
+            var entries = await session.ReadErrorLogAsync(archive, TestContext.Current.CancellationToken);
+            if (archive == 0)
+                Assert.Contains(entries, entry => entry.Text.Contains(marker, StringComparison.Ordinal));
+            else
+                Assert.DoesNotContain(entries, entry => entry.Text.Contains(marker, StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE002_11_ServerCatalogLoadsSupportedObjectsAndLogs(int port)
+    {
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(TestContext.Current.CancellationToken);
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var device = $"tsdm_device_{suffix}";
+        var trigger = $"tsdm_trigger_{suffix}";
+        var eventSession = $"tsdm_xe_{suffix}";
+
+        try
+        {
+            await ExecuteOkAsync(query, $"EXEC master.sys.sp_addumpdevice 'disk', '{device}', '/var/opt/mssql/data/{device}.bak';");
+            await ExecuteOkAsync(query, $"CREATE TRIGGER [{trigger}] ON ALL SERVER FOR CREATE_DATABASE AS RETURN;");
+            await ExecuteOkAsync(query, $"DISABLE TRIGGER [{trigger}] ON ALL SERVER;");
+            await ExecuteOkAsync(query, $"CREATE EVENT SESSION [{eventSession}] ON SERVER ADD EVENT sqlserver.error_reported;");
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var serverObjects = root.Children[2];
+            await model.ExpandNodeAsync(serverObjects);
+            Assert.Equal(["Backup Devices", "Linked Servers", "Triggers"], serverObjects.Children.Select(node => node.Text));
+
+            await model.ExpandNodeAsync(serverObjects.Children[0]);
+            Assert.Contains(serverObjects.Children[0].Children,
+                node => node.Text == device && node.Kind == ObjectExplorerNodeKind.BackupDevice);
+            await model.ExpandNodeAsync(serverObjects.Children[1]);
+            Assert.True(serverObjects.Children[1].HasCompletedLoad);
+            Assert.All(serverObjects.Children[1].Children, node =>
+            {
+                Assert.Equal(ObjectExplorerNodeKind.LinkedServer, node.Kind);
+                Assert.NotEqual(0, node.ObjectId);
+            });
+            await model.ExpandNodeAsync(serverObjects.Children[2]);
+            Assert.Contains(serverObjects.Children[2].Children,
+                node => node.Text == trigger && node.Kind == ObjectExplorerNodeKind.DisabledTrigger);
+
+            var management = root.Children[3];
+            await model.ExpandNodeAsync(management);
+            Assert.Equal(["Extended Events", "Error Logs"], management.Children.Select(node => node.Text));
+            var extendedEvents = management.Children[0];
+            await model.ExpandNodeAsync(extendedEvents);
+            var sessions = Assert.Single(extendedEvents.Children);
+            Assert.Equal("Sessions", sessions.Text);
+            await model.ExpandNodeAsync(sessions);
+            Assert.Contains(sessions.Children, node => node.Text == eventSession && node.Kind == ObjectExplorerNodeKind.StoppedEventSession);
+
+            await ExecuteOkAsync(query, $"ALTER EVENT SESSION [{eventSession}] ON SERVER STATE = START;");
+            await model.RefreshNodeAsync(sessions);
+            Assert.Contains(sessions.Children, node => node.Text == eventSession && node.Kind == ObjectExplorerNodeKind.RunningEventSession);
+
+            var logs = management.Children[1];
+            await model.ExpandNodeAsync(logs);
+            Assert.NotEmpty(logs.Children);
+            Assert.Equal("Current", logs.Children[0].Text);
+            Assert.All(logs.Children, node => Assert.Equal(ObjectExplorerNodeKind.ErrorLog, node.Kind));
+        }
+        finally
+        {
+            await query.ExecuteAsync($"""
+                IF EXISTS (SELECT 1 FROM sys.server_event_sessions WHERE name = N'{eventSession}')
+                    DROP EVENT SESSION [{eventSession}] ON SERVER;
+                IF EXISTS (SELECT 1 FROM sys.server_triggers WHERE name = N'{trigger}')
+                    DROP TRIGGER [{trigger}] ON ALL SERVER;
+                IF EXISTS (SELECT 1 FROM sys.backup_devices WHERE name = N'{device}')
+                    EXEC master.sys.sp_dropdevice '{device}';
+                """, _ => { }, CancellationToken.None);
         }
     }
 
@@ -1033,6 +1213,119 @@ public class ObjectExplorerSessionTests
     [InlineData(15417)]
     [InlineData(15422)]
     [InlineData(15425)]
+    public async Task OE002_O08_DatabaseTriggersTypesAndSequencesLoadFromSqlServer(int port)
+    {
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(TestContext.Current.CancellationToken);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var database = $"TsdmO08_{suffix}";
+
+        try
+        {
+            await ExecuteOkAsync(query, $"CREATE DATABASE [{database}];");
+            await ExecuteOkAsync(query, $"""
+                USE [{database}];
+                EXEC(N'CREATE SCHEMA [Sales];');
+                EXEC(N'CREATE TYPE [Sales].[Phone] FROM varchar(20) NOT NULL;');
+                EXEC(N'CREATE TYPE dbo.Email FROM nvarchar(256) NULL;');
+                EXEC(N'CREATE TYPE dbo.OrderLines AS TABLE (LineId int NOT NULL, Qty int NOT NULL);');
+                EXEC(N'CREATE TYPE dbo.IdList AS TABLE (Id int NOT NULL);');
+                EXEC(N'CREATE SEQUENCE [Sales].[OrderNumber] AS int START WITH 1;');
+                EXEC(N'CREATE SEQUENCE dbo.TicketNumber AS bigint START WITH 100;');
+                EXEC(N'CREATE TRIGGER trg_zeta ON DATABASE FOR CREATE_TABLE AS BEGIN SET NOCOUNT ON; END;');
+                EXEC(N'CREATE TRIGGER TRG_Alpha ON DATABASE FOR DROP_TABLE AS BEGIN SET NOCOUNT ON; END;');
+                EXEC(N'DISABLE TRIGGER TRG_Alpha ON DATABASE;');
+                """);
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var databases = root.Children[0];
+            await model.ExpandNodeAsync(databases);
+            var dbNode = Assert.Single(databases.Children, child => child.DatabaseName == database);
+            await model.ExpandNodeAsync(dbNode);
+            var programmability = Assert.Single(dbNode.Children, child => child.FolderKind == ObjectExplorerFolderKind.Programmability);
+            await model.ExpandNodeAsync(programmability);
+
+            // Database Triggers: sys.triggers WHERE parent_class = 0, bare names, disabled badge.
+            var triggers = Assert.Single(programmability.Children, child => child.FolderKind == ObjectExplorerFolderKind.DatabaseTriggers);
+            await model.ExpandNodeAsync(triggers);
+            Assert.Equal(["TRG_Alpha", "trg_zeta"], triggers.Children.Select(child => child.Text));
+            Assert.Equal(
+                [ObjectExplorerNodeKind.DisabledTrigger, ObjectExplorerNodeKind.Trigger],
+                triggers.Children.Select(child => child.Kind));
+
+            // Types: System Data Types, User-Defined Data Types, User-Defined Table Types.
+            var types = Assert.Single(programmability.Children, child => child.FolderKind == ObjectExplorerFolderKind.Types);
+            await model.ExpandNodeAsync(types);
+            Assert.Equal(
+                ["System Data Types", "User-Defined Data Types", "User-Defined Table Types"],
+                types.Children.Select(child => child.Text));
+
+            var dataTypes = types.Children[1];
+            await model.ExpandNodeAsync(dataTypes);
+            Assert.Equal(["dbo.Email", "Sales.Phone"], dataTypes.Children.Select(child => child.Text));
+            Assert.All(dataTypes.Children, child => Assert.Equal(ObjectExplorerNodeKind.DataType, child.Kind));
+
+            var tableTypes = types.Children[2];
+            await model.ExpandNodeAsync(tableTypes);
+            Assert.Equal(["dbo.IdList", "dbo.OrderLines"], tableTypes.Children.Select(child => child.Text));
+            Assert.All(tableTypes.Children, child => Assert.Equal(ObjectExplorerNodeKind.TableType, child.Kind));
+
+            // Filter (OE-005): Name contains "Pho" keeps Sales.Phone only.
+            await model.ApplyFilterAsync(dataTypes, ObjectExplorerFolderFilter.Create(
+                [new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Name, ObjectExplorerFilterOperator.Contains, "Pho")]));
+            Assert.Equal(["Sales.Phone"], dataTypes.Children.Select(child => child.Text));
+
+            // System Data Types: static list; every shipped built-in type exists in sys.types on this engine.
+            var systemTypes = types.Children[0];
+            await model.ExpandNodeAsync(systemTypes);
+            Assert.Equal("Exact Numerics", systemTypes.Children[0].Text);
+            var shipped = new List<string>();
+            foreach (var category in systemTypes.Children)
+            {
+                await model.ExpandNodeAsync(category);
+                shipped.AddRange(category.Children.Select(child => child.Text));
+            }
+            var builtIn = new List<string>();
+            await query.ExecuteAsync(
+                $"SELECT name FROM [{database}].sys.types WHERE is_user_defined = 0;",
+                batchEvent =>
+                {
+                    if (batchEvent is BatchEvent.Row row && row.Cells[0] is { } name)
+                        builtIn.Add(name);
+                },
+                CancellationToken.None);
+            Assert.NotEmpty(builtIn);
+            Assert.All(shipped, name => Assert.Contains(name, builtIn, StringComparer.OrdinalIgnoreCase));
+            Assert.Equal(session.Facts.EngineMajorVersion >= 17, shipped.Contains("json"));
+
+            // Sequences: sys.sequences, schema-qualified, A-Z.
+            var sequences = Assert.Single(programmability.Children, child => child.FolderKind == ObjectExplorerFolderKind.Sequences);
+            await model.ExpandNodeAsync(sequences);
+            Assert.Equal(["dbo.TicketNumber", "Sales.OrderNumber"], sequences.Children.Select(child => child.Text));
+            Assert.All(sequences.Children, child => Assert.Equal(ObjectExplorerNodeKind.Sequence, child.Kind));
+
+            // System Functions: static categories.
+            var functions = Assert.Single(programmability.Children, child => child.FolderKind == ObjectExplorerFolderKind.Functions);
+            await model.ExpandNodeAsync(functions);
+            var systemFunctions = Assert.Single(functions.Children, child => child.FolderKind == ObjectExplorerFolderKind.SystemFunctions);
+            await model.ExpandNodeAsync(systemFunctions);
+            var stringFunctions = Assert.Single(systemFunctions.Children, child => child.Text == "String Functions");
+            await model.ExpandNodeAsync(stringFunctions);
+            Assert.Contains(stringFunctions.Children, child => child.Text == "SUBSTRING");
+        }
+        finally
+        {
+            await query.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+            await DropDatabaseQuietlyAsync(query, database);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
     public async Task OE002_O09_DatabaseSecuritySynonymsAndStorageLoadFromSqlServer(int port)
     {
         await using var session = await Open(port);
@@ -1214,6 +1507,102 @@ public class ObjectExplorerSessionTests
             Assert.Equal(
                 ["System Tables", "FileTables", "External Tables", "Graph Tables", "dbo.AuditLog", "dbo.Customer", "Sales.CustomerOrder", "Sales.Invoice"],
                 tablesFolder.Children.Select(c => c.Text).ToArray());
+        }
+        finally
+        {
+            await query.ExecuteAsync("USE [master];", _ => { }, CancellationToken.None);
+            await DropDatabaseQuietlyAsync(query, database);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task OE005_7_8_TablesFilterLiteralWildcardOwnerAndCreationDateSqlServer(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var session = await Open(port);
+        await using var query = await session.OpenQuerySessionAsync(token);
+        var database = $"tsdm_filter_{Guid.NewGuid():N}";
+
+        try
+        {
+            await ExecuteOkAsync(query, $"CREATE DATABASE [{database}];");
+            await ExecuteOkAsync(query, $"""
+                USE [{database}];
+                CREATE USER [filter_owner] WITHOUT LOGIN;
+                CREATE TABLE [dbo].[Discount50%Off] (Id int NOT NULL PRIMARY KEY);
+                CREATE TABLE [dbo].[Discount500] (Id int NOT NULL PRIMARY KEY);
+                CREATE TABLE [dbo].[Discount5_0] (Id int NOT NULL PRIMARY KEY);
+                ALTER AUTHORIZATION ON OBJECT::[dbo].[Discount500] TO [filter_owner];
+                """);
+
+            var model = new ObjectExplorerModel();
+            var (root, _) = model.ConnectServer(session);
+            var databases = root.Children[0];
+            await model.ExpandNodeAsync(databases);
+            var dbNode = Assert.Single(databases.Children, c => c.DatabaseName == database);
+            await model.ExpandNodeAsync(dbNode);
+            var tablesFolder = Assert.Single(dbNode.Children, c => c.FolderKind == ObjectExplorerFolderKind.Tables);
+            await model.ExpandNodeAsync(tablesFolder);
+
+            string[] ObjectNames() => tablesFolder.Children
+                .Where(c => c.FolderKind != ObjectExplorerFolderKind.SystemTables && c.Text.StartsWith("dbo.", StringComparison.Ordinal))
+                .Select(c => c.Text)
+                .ToArray();
+
+            Assert.Equal(["dbo.Discount50%Off", "dbo.Discount500", "dbo.Discount5_0"], ObjectNames().Order(StringComparer.Ordinal));
+
+            // OE-005 #7: "50%" is literal, so Discount500 does not match.
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Name, ObjectExplorerFilterOperator.Contains, "50%")
+            ]));
+            Assert.Equal(["dbo.Discount50%Off"], ObjectNames());
+
+            // "_" is literal too.
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Name, ObjectExplorerFilterOperator.Contains, "5_0")
+            ]));
+            Assert.Equal(["dbo.Discount5_0"], ObjectNames());
+
+            // Owner Equals / Does not equal resolve the object owner (schema owner when unset).
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Owner, ObjectExplorerFilterOperator.Equals, "filter_owner")
+            ]));
+            Assert.Equal(["dbo.Discount500"], ObjectNames());
+
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.Owner, ObjectExplorerFilterOperator.DoesNotEqual, "filter_owner")
+            ]));
+            Assert.Equal(["dbo.Discount50%Off", "dbo.Discount5_0"], ObjectNames().Order(StringComparer.Ordinal));
+
+            // OE-005 #8: Creation Date Between lists only objects created in the range. The window
+            // brackets today on both sides so container and host clock offsets do not matter.
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, ObjectExplorerFilterOperator.Between,
+                    ObjectExplorerFolderFilter.FormatDate(today.AddDays(-2)), ObjectExplorerFolderFilter.FormatDate(today.AddDays(2)))
+            ]));
+            Assert.Equal("Tables (filtered)", tablesFolder.Text);
+            Assert.Equal(3, ObjectNames().Length);
+
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, ObjectExplorerFilterOperator.Between, "2000-01-01", "2000-12-31")
+            ]));
+            Assert.Empty(ObjectNames());
+
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, ObjectExplorerFilterOperator.NotBetween, "2000-01-01", "2000-12-31"),
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, ObjectExplorerFilterOperator.GreaterThanOrEqual, "2001-01-01")
+            ]));
+            Assert.Equal(3, ObjectNames().Length);
+
+            await model.ApplyFilterAsync(tablesFolder, ObjectExplorerFolderFilter.Create([
+                new ObjectExplorerFilterCriterion(ObjectExplorerFilterProperty.CreationDate, ObjectExplorerFilterOperator.LessThan,
+                    ObjectExplorerFolderFilter.FormatDate(today.AddDays(-2)))
+            ]));
+            Assert.Empty(ObjectNames());
         }
         finally
         {

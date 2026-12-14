@@ -81,7 +81,9 @@ public sealed record DatabaseOptionsSnapshot(
     bool ContainmentSupported,
     IReadOnlyDictionary<string, string> Options,
     IReadOnlyList<PropertyChoice> Languages,
-    bool FilestreamEnabled);
+    bool FilestreamEnabled,
+    int? InheritedCompatibilityLevel = null,
+    bool IsNewDatabase = false);
 
 /// <summary>Validation errors for the Options page grid (DLG-004 §5).</summary>
 public sealed record DatabaseOptionsValidationError(string OptionId, long Minimum, long Maximum, bool AllowsPrimary);
@@ -151,8 +153,8 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
     [
         // Automatic
         Bool(DatabaseOptionIds.AutoClose, "Automatic", v => $"AUTO_CLOSE {OnOff(v)}"),
-        Bool(DatabaseOptionIds.AutoCreateIncrementalStatistics, "Automatic", v => $"AUTO_CREATE_STATISTICS ON(INCREMENTAL = {OnOff(v)})"),
-        Bool(DatabaseOptionIds.AutoCreateStatistics, "Automatic", v => $"AUTO_CREATE_STATISTICS {OnOff(v)}"),
+        new(DatabaseOptionIds.AutoCreateIncrementalStatistics, "Automatic", PropertyEditorKind.Boolean, OptionStage.Set, null),
+        new(DatabaseOptionIds.AutoCreateStatistics, "Automatic", PropertyEditorKind.Boolean, OptionStage.Set, null),
         Bool(DatabaseOptionIds.AutoShrink, "Automatic", v => $"AUTO_SHRINK {OnOff(v)}"),
         Bool(DatabaseOptionIds.AutoUpdateStatistics, "Automatic", v => $"AUTO_UPDATE_STATISTICS {OnOff(v)}"),
         Bool(DatabaseOptionIds.AutoUpdateStatisticsAsync, "Automatic", v => $"AUTO_UPDATE_STATISTICS_ASYNC {OnOff(v)}"),
@@ -222,7 +224,7 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
         // State
         Bool(DatabaseOptionIds.DatabaseReadOnly, "State", v => v == True ? "READ_ONLY" : "READ_WRITE"),
         ReadOnly(DatabaseOptionIds.DatabaseState, "State"),
-        Bool(DatabaseOptionIds.EncryptionEnabled, "State", v => $"ENCRYPTION {OnOff(v)}") with { NoTermination = true },
+        Bool(DatabaseOptionIds.EncryptionEnabled, "State", v => $"ENCRYPTION {OnOff(v)}") with { NoTermination = true, ExistingDatabaseOnly = true },
         Choice(DatabaseOptionIds.RestrictAccess, "State",
             [new("MULTI_USER", "DatabaseOptionsValueMultiUser"), new(SingleUser, "DatabaseOptionsValueSingleUser"), new("RESTRICTED_USER", "DatabaseOptionsValueRestrictedUser")],
             v => v)
@@ -361,6 +363,7 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
          !string.Equals(_recoveryModel, s.RecoveryModel, StringComparison.Ordinal) ||
          _compatibilityLevel != s.CompatibilityLevel ||
          ContainmentChanged ||
+         AutoCreateStatisticsChanged ||
          Definitions.Any(definition => IsScripted(definition)));
 
     private bool ContainmentChanged =>
@@ -407,13 +410,33 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
         var next = value ?? string.Empty;
         if (string.Equals(_values[optionId], next, StringComparison.Ordinal) || !IsAllowedValue(optionId, next))
             return;
+        var coupledOption = (optionId, next) switch
+        {
+            (DatabaseOptionIds.AutoCreateIncrementalStatistics, True) => DatabaseOptionIds.AutoCreateStatistics,
+            (DatabaseOptionIds.AutoCreateStatistics, False) => DatabaseOptionIds.AutoCreateIncrementalStatistics,
+            _ => null
+        };
         _values[optionId] = next;
-        if (_entries.FirstOrDefault(entry => entry.Id == optionId) is { } entry && entry.Editor != PropertyEditorKind.ReadOnly)
-            entry.Value = next;
+        if (coupledOption is not null)
+        {
+            _values[coupledOption] = next;
+            UpdateEntryValue(coupledOption, next);
+        }
+
+        UpdateEntryValue(optionId, next);
         OnPropertyChanged(nameof(HasChanges));
         if (optionId == DatabaseOptionIds.RestrictAccess)
             OnPropertyChanged(nameof(SingleUserSelected));
     }
+
+    private void UpdateEntryValue(string optionId, string value)
+    {
+        if (_entries.FirstOrDefault(entry => entry.Id == optionId) is { } entry && entry.Editor != PropertyEditorKind.ReadOnly)
+            entry.Value = value;
+    }
+
+    private bool AutoCreateStatisticsChanged =>
+        IsChanged(DatabaseOptionIds.AutoCreateStatistics) || IsChanged(DatabaseOptionIds.AutoCreateIncrementalStatistics);
 
     public DatabaseOptionsValidationError? Validate()
     {
@@ -441,22 +464,82 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
     {
         if (!HasChanges || _snapshot is not { } snapshot)
             return [];
+        return BuildBatchesCore(snapshot.DatabaseName, includeContainment: true, includeCollation: true, snapshot.CompatibilityLevel,
+            deferReadOnly: false, emitDeferredReadOnly: false);
+    }
+
+    /// <summary>Builds post-<c>CREATE DATABASE</c> batches for a new database (DLG-005 §7.4, §9).
+    /// Containment and collation are emitted in <c>CREATE DATABASE</c> itself and are excluded here.</summary>
+    public IReadOnlyList<string> BuildPostCreateBatches(string databaseName) =>
+        BuildPostCreateBatches(databaseName, emitDeferredReadOnly: true);
+
+    internal IReadOnlyList<string> BuildPostCreateBatches(string databaseName, bool emitDeferredReadOnly)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        if (_isOffline || _snapshot is not { } snapshot)
+            return [];
+        var inheritedCompatibility = snapshot.InheritedCompatibilityLevel ?? snapshot.CompatibilityLevel;
+        if (!HasChanges && _compatibilityLevel == inheritedCompatibility)
+            return [];
+        return BuildBatchesCore(databaseName.Trim(), includeContainment: false, includeCollation: false, inheritedCompatibility,
+            deferReadOnly: true, emitDeferredReadOnly);
+    }
+
+    public bool SetsReadOnly =>
+        !_isOffline && _snapshot is not null &&
+        Value(DatabaseOptionIds.DatabaseReadOnly) == True && IsChanged(DatabaseOptionIds.DatabaseReadOnly);
+
+    internal string? BuildDeferredReadOnlyBatch(string databaseName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        if (!SetsReadOnly)
+            return null;
+
+        return "USE [master];" + Environment.NewLine +
+               $"ALTER DATABASE {QuoteIdentifier(databaseName.Trim())} SET READ_ONLY WITH NO_WAIT;";
+    }
+
+    private IReadOnlyList<string> BuildBatchesCore(
+        string databaseName,
+        bool includeContainment,
+        bool includeCollation,
+        int baselineCompatibilityLevel,
+        bool deferReadOnly,
+        bool emitDeferredReadOnly)
+    {
+        if (_snapshot is not { } snapshot)
+            return [];
         if (Validate() is not null)
             throw new InvalidOperationException("Database options must be validated before scripting.");
 
-        var db = QuoteIdentifier(snapshot.DatabaseName);
+        var db = QuoteIdentifier(databaseName);
         var batches = new List<string>();
 
         // Containment first so that the containment rows that follow are valid.
-        if (ContainmentChanged)
+        if (includeContainment && ContainmentChanged)
             batches.Add($"ALTER DATABASE {db} SET CONTAINMENT = {_containmentType} WITH NO_WAIT;");
         if (!string.Equals(_recoveryModel, snapshot.RecoveryModel, StringComparison.Ordinal))
             batches.Add($"ALTER DATABASE {db} SET RECOVERY {_recoveryModel} WITH NO_WAIT;");
-        if (_compatibilityLevel != snapshot.CompatibilityLevel)
+        if (_compatibilityLevel != baselineCompatibilityLevel)
             batches.Add(string.Create(CultureInfo.InvariantCulture, $"ALTER DATABASE {db} SET COMPATIBILITY_LEVEL = {_compatibilityLevel};"));
+
+        if (AutoCreateStatisticsChanged)
+        {
+            var setting = Value(DatabaseOptionIds.AutoCreateStatistics) == True
+                ? $"ON (INCREMENTAL = {OnOff(Value(DatabaseOptionIds.AutoCreateIncrementalStatistics))})"
+                : "OFF";
+            batches.Add($"ALTER DATABASE {db} SET AUTO_CREATE_STATISTICS {setting} WITH NO_WAIT;");
+        }
 
         foreach (var definition in Definitions.Where(d => d.Stage == OptionStage.Set && IsScripted(d)))
         {
+            if (deferReadOnly &&
+                definition.Id == DatabaseOptionIds.DatabaseReadOnly &&
+                ScriptValue(definition) == True)
+            {
+                continue;
+            }
+
             var clause = definition.Script!(ScriptValue(definition));
             if (definition.NoTermination)
             {
@@ -470,7 +553,7 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
             batches.Add($"ALTER DATABASE {db} SET {clause} {termination};");
         }
 
-        if (CollationChanged)
+        if (includeCollation && CollationChanged)
             batches.Add($"ALTER DATABASE {db} COLLATE {_collation};");
 
         var scoped = Definitions.Where(d => d.Stage == OptionStage.Scoped && IsScripted(d)).ToArray();
@@ -482,6 +565,9 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
                 sb.AppendLine().Append("ALTER DATABASE SCOPED CONFIGURATION ").Append(definition.Script!(ScriptValue(definition))).Append(';');
             batches.Add(sb.ToString());
         }
+
+        if (deferReadOnly && emitDeferredReadOnly && BuildDeferredReadOnlyBatch(databaseName) is { } readOnlyBatch)
+            batches.Add(readOnlyBatch);
 
         return batches;
     }
@@ -512,7 +598,8 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
 
     private bool IsApplicable(OptionDefinition definition) =>
         (!definition.ContainmentOnly || IsPartial(_containmentType)) &&
-        (!definition.FilestreamOnly || _snapshot?.FilestreamEnabled == true);
+        (!definition.FilestreamOnly || _snapshot?.FilestreamEnabled == true) &&
+        (!definition.ExistingDatabaseOnly || _snapshot?.IsNewDatabase != true);
 
     private string ScriptValue(OptionDefinition definition) =>
         NormalizeValue(definition, Value(definition.Id));
@@ -537,7 +624,7 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
             if (definition.FilestreamOnly && _snapshot?.FilestreamEnabled != true)
                 continue;
 
-            var editable = definition.Script is not null && IsApplicable(definition);
+            var editable = definition.Editor != PropertyEditorKind.ReadOnly && IsApplicable(definition);
             var editor = editable ? definition.Editor : PropertyEditorKind.ReadOnly;
             var value = Value(definition.Id);
             if (!editable)
@@ -649,6 +736,7 @@ public sealed class DatabasePropertiesOptionsModel : INotifyPropertyChanged
         public IReadOnlyList<PropertyChoice>? Choices { get; init; }
         public bool ContainmentOnly { get; init; }
         public bool FilestreamOnly { get; init; }
+        public bool ExistingDatabaseOnly { get; init; }
         public bool UsesLanguages { get; init; }
         public bool IsBooleanDisplay { get; init; }
         public bool AllowsPrimary { get; init; }

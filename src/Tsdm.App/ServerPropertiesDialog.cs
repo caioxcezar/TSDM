@@ -50,11 +50,63 @@ internal static class ServerPropertiesDialog
         ArgumentNullException.ThrowIfNull(openSession);
 
         var generalPage = new ServerPropertiesGeneralPage(language, settings);
+        var configuration = new ServerConfigurationModel();
+        var memoryPage = ServerConfigurationPage.CreateMemory(language, configuration);
+        var securityPage = ServerConfigurationPage.CreateSecurity(language, configuration);
+        var advancedPage = ServerConfigurationPage.CreateAdvanced(language, configuration, settings);
+        var connectionsPage = ServerConfigurationPage.CreateConnections(language, configuration);
+        var databaseSettingsPage = ServerConfigurationPage.CreateDatabaseSettings(language, configuration);
+        databaseSettingsPage.Server = server;
 
+        // DLG-003 §7.3: one sp_configure batch for every changed option, then RECONFIGURE.
         var workflow = new TaskDialogWorkflow<IServerPropertiesSession>(
             open: openSession,
-            apply: (_, _, _) => Task.CompletedTask,
-            hasChanges: () => false);
+            apply: async (session, progress, cancellationToken) =>
+            {
+                if (configuration.BuildScript(includeSecrets: true) is not { } batch)
+                    return;
+                progress.Report(10);
+                if (!configuration.ChangesStartupSecurity)
+                {
+                    await session.ApplyAsync(batch, cancellationToken);
+                    progress.Report(100);
+                    return;
+                }
+
+                // DLG-003 §7.5: Linux-hosted engines reject the registry write (the extended procedure
+                // fails without a message) but still run the rest of the batch. Re-read the values and
+                // explain the failure instead of showing the provider's generic error.
+                Exception? failure = null;
+                try
+                {
+                    await session.ApplyAsync(batch, cancellationToken);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    failure = error;
+                }
+                progress.Report(90);
+                var reloaded = await session.LoadConfigurationAsync(cancellationToken);
+                if (!configuration.IsStartupSecurityKept(reloaded.Security))
+                    throw new InvalidOperationException(language["ServerPropertiesSecurityNotKept"], failure);
+                if (failure is not null)
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+                progress.Report(100);
+            },
+            hasChanges: () => configuration.HasChanges,
+            script: (_, cancellationToken) =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return Task.FromResult(configuration.BuildScript());
+            });
+
+        async Task LoadConfigurationAsync(IServerPropertiesSession session, ServerConfigurationPage page,
+            CancellationToken cancellationToken)
+        {
+            if (!configuration.IsLoaded)
+                configuration.Load(await session.LoadConfigurationAsync(cancellationToken));
+            page.Refresh();
+        }
 
         var pages = new TaskDialogPage<IServerPropertiesSession>[]
         {
@@ -69,7 +121,10 @@ internal static class ServerPropertiesDialog
                 HelpUri: GeneralHelpUri),
             new(
                 Title: language["ServerPropertiesPageMemory"],
-                Content: CreatePlaceholderPage(language, "ServerPropertiesMemoryPlaceholder"),
+                Content: memoryPage,
+                Load: (session, cancellationToken) => LoadConfigurationAsync(session, memoryPage, cancellationToken),
+                Validate: memoryPage.Validate,
+                FocusInvalid: memoryPage.FocusInvalidControl,
                 HelpUri: MemoryHelpUri),
             new(
                 Title: language["ServerPropertiesPageProcessors"],
@@ -77,19 +132,31 @@ internal static class ServerPropertiesDialog
                 HelpUri: ProcessorsHelpUri),
             new(
                 Title: language["ServerPropertiesPageSecurity"],
-                Content: CreatePlaceholderPage(language, "ServerPropertiesSecurityPlaceholder"),
+                Content: securityPage,
+                Load: (session, cancellationToken) => LoadConfigurationAsync(session, securityPage, cancellationToken),
+                Validate: securityPage.Validate,
+                FocusInvalid: securityPage.FocusInvalidControl,
                 HelpUri: SecurityHelpUri),
             new(
                 Title: language["ServerPropertiesPageConnections"],
-                Content: CreatePlaceholderPage(language, "ServerPropertiesConnectionsPlaceholder"),
+                Content: connectionsPage,
+                Load: (session, cancellationToken) => LoadConfigurationAsync(session, connectionsPage, cancellationToken),
+                Validate: connectionsPage.Validate,
+                FocusInvalid: connectionsPage.FocusInvalidControl,
                 HelpUri: ConnectionsHelpUri),
             new(
                 Title: language["ServerPropertiesPageDatabaseSettings"],
-                Content: CreatePlaceholderPage(language, "ServerPropertiesDatabaseSettingsPlaceholder"),
+                Content: databaseSettingsPage,
+                Load: (session, cancellationToken) => LoadConfigurationAsync(session, databaseSettingsPage, cancellationToken),
+                Validate: databaseSettingsPage.Validate,
+                FocusInvalid: databaseSettingsPage.FocusInvalidControl,
                 HelpUri: DatabaseSettingsHelpUri),
             new(
                 Title: language["ServerPropertiesPageAdvanced"],
-                Content: CreatePlaceholderPage(language, "ServerPropertiesAdvancedPlaceholder"),
+                Content: advancedPage,
+                Load: (session, cancellationToken) => LoadConfigurationAsync(session, advancedPage, cancellationToken),
+                Validate: advancedPage.Validate,
+                FocusInvalid: advancedPage.FocusInvalidControl,
                 HelpUri: AdvancedHelpUri),
             new(
                 Title: language["ServerPropertiesPagePermissions"],
@@ -97,13 +164,48 @@ internal static class ServerPropertiesDialog
                 HelpUri: PermissionsHelpUri)
         };
 
-        return new TaskDialogWindow<IServerPropertiesSession>(
+        var window = new TaskDialogWindow<IServerPropertiesSession>(
             title: language.Format("ServerPropertiesTitleFormat", server),
             server: server,
             login: login,
             pages: pages,
             workflow: workflow,
             helpUri: ServerPropertiesHelpUri);
+        databaseSettingsPage.RunPageAction = window.RunPageActionAsync;
+        // DLG-003 §7.4, §7.5: restart notice after OK when a change takes effect only at startup.
+        window.AfterApplyAsync = () => configuration.RequiresRestart && window.IsVisible
+            ? ShowRestartNoticeAsync(window, language)
+            : Task.CompletedTask;
+        return window;
+    }
+
+    /// <summary>Shows "Some of your configuration changes will not take effect until the server is restarted." (DLG-003 §7.4).</summary>
+    internal static Task ShowRestartNoticeAsync(Window owner, Localizer language)
+    {
+        var message = new TextBlock { Name = "ServerRestartNoticeText", TextWrapping = TextWrapping.Wrap };
+        message.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "ServerPropertiesRestartNotice"));
+        var ok = new Button { Name = "ServerRestartNoticeOK", IsDefault = true, IsCancel = true, MinWidth = 80, HorizontalAlignment = HorizontalAlignment.Right };
+        ok.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "ErrorOk"));
+
+        var notice = new Window
+        {
+            Name = "ServerRestartNotice",
+            Title = owner.Title,
+            Width = 420,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(16),
+                Spacing = 12,
+                Children = { message, ok }
+            }
+        };
+        notice.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ServerPropertiesRestartNotice"));
+        ok.Click += (_, _) => notice.Close();
+        return notice.ShowDialog(owner);
     }
 
     private static Control CreatePlaceholderPage(Localizer language, string resourceKey)

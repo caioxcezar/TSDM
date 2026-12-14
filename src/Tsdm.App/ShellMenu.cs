@@ -34,6 +34,7 @@ internal sealed partial class ShellMenu : Border
     private readonly MenuItem _query;
     private readonly MenuItem _resultsTo;
     private readonly List<MenuItem> _toggleItems = [];
+    private readonly List<MenuItem> _formatItems = [];
     private readonly MenuItem _designer;
     private readonly MenuItem _primaryKey;
     private bool _primaryKeyRemoves;
@@ -49,6 +50,8 @@ internal sealed partial class ShellMenu : Border
     private readonly Separator _recentSeparator;
     private readonly MenuItem _editorAppearanceMenu;
     private readonly MenuItem _windowMenu;
+    private readonly Control[] _windowPaneItems;
+    private readonly MenuItem _restoreClosedTab;
     private readonly MenuItem _pinTab;
     private readonly MenuItem _windowsItem;
     private readonly List<MenuItem> _windowDocumentItems = [];
@@ -164,18 +167,10 @@ internal sealed partial class ShellMenu : Border
                 Action("UncommentSelection"),
                 Action("IncreaseIndent"),
                 Action("DecreaseIndent"),
-                Branch("EndOfLineMenu",
-                    Action("CrLf"),
-                    Action("Lf")),
-                Branch("IndentationMenu",
-                    Action("Tabs"),
-                    Action("Spaces")),
-                Branch("EncodingMenu",
-                    Action("Utf8Bom"),
-                    Action("Utf8"),
-                    Action("Utf16Le"),
-                    Action("Utf16Be"),
-                    Action("Windows1252"))),
+                FormatBranch("EndOfLineMenu", FileFormatCommands.CrLf, FileFormatCommands.Lf),
+                FormatBranch("IndentationMenu", FileFormatCommands.Tabs, FileFormatCommands.Spaces),
+                FormatBranch("EncodingMenu", FileFormatCommands.Utf8Bom, FileFormatCommands.Utf8,
+                    FileFormatCommands.Utf16Le, FileFormatCommands.Utf16Be, FileFormatCommands.Windows1252)),
             Branch("BookmarksMenu",
                 Action("ToggleBookmark"),
                 Action("EnableAllBookmarks"),
@@ -191,6 +186,7 @@ internal sealed partial class ShellMenu : Border
                 Action("ToggleOutlining"),
                 Action("ToggleAllOutlining"),
                 Action("StopOutlining"),
+                Action("StartOutlining"),
                 Action("StopHiding")),
             Branch("IntelliSenseMenu",
                 Action("ListMembers", "Ctrl+J"),
@@ -298,11 +294,19 @@ internal sealed partial class ShellMenu : Border
             Action("Options"));
         var windowsItem = Action("Windows");
         var pinTab = Action("PinTab");
+        var nextPane = Action("NextPane", "F6");
+        var previousPane = Action("PreviousPane", "Shift+F6");
+        var showResultsPane = Action("ShowResultsPane", "Ctrl+R");
+        var paneSeparator = new Separator();
+        _windowPaneItems = [nextPane, previousPane, showResultsPane, paneSeparator];
+        foreach (var item in _windowPaneItems)
+            item.IsVisible = false;
+        _restoreClosedTab = new MenuItem { Name = "RestoreClosedTab", Command = commands["RestoreClosedTab"] };
         var windowMenu = Branch("WindowMenu",
-            Action("NextPane", "F6"),
-            Action("PreviousPane", "Shift+F6"),
-            Action("ShowResultsPane", "Ctrl+R"),
-            new Separator(),
+            nextPane,
+            previousPane,
+            showResultsPane,
+            paneSeparator,
             Action("SplitTab"),
             new Separator(),
             Action("Dock"),
@@ -320,7 +324,7 @@ internal sealed partial class ShellMenu : Border
             new Separator(),
             Action("AutoHideAll"),
             Action("CloseAllTabs"),
-            Action("RestoreClosedTab"),
+            _restoreClosedTab,
             new Separator(),
             Action("ResetExplorerDetails"),
             new Separator(),
@@ -403,6 +407,22 @@ internal sealed partial class ShellMenu : Border
             return item;
         }
 
+        // SH-002 §6: Set End of Line Sequence, Set Indentation and Set Encoding mark the active document's choice.
+        MenuItem FormatBranch(string key, params string[] commandKeys)
+        {
+            var branch = Branch(key);
+            foreach (var commandKey in commandKeys)
+            {
+                var item = Action(commandKey);
+                item.ToggleType = MenuItemToggleType.Radio;
+                item.GroupName = key;
+                _formatItems.Add(item);
+                branch.Items.Add(item);
+            }
+            branch.SubmenuOpened += (_, _) => SyncFormatState();
+            return branch;
+        }
+
         MenuItem Destination(string key, string gesture, ResultDestination destination)
         {
             var item = Action(key, gesture);
@@ -441,6 +461,10 @@ internal sealed partial class ShellMenu : Border
     /// <summary>Synchronizes menu item shortcut displays with the current <see cref="KeyBindingMap"/> (SH-007 #7).</summary>
     internal void SyncShortcuts()
     {
+        var restoreShortcut = _keyMap == null
+            ? KeyChord.Parse("Ctrl+K, Ctrl+Z")
+            : _keyMap.GetPrimaryBinding("RestoreClosedTab")?.Chord;
+        MenuShortcut.Set(_restoreClosedTab, _language, "RestoreClosedTab", restoreShortcut);
         if (_keyMap == null)
             return;
         foreach (var (item, command, fallback) in _shortcutItems)
@@ -493,6 +517,18 @@ internal sealed partial class ShellMenu : Border
         }
     }
 
+    /// <summary>Whether the active document's line endings, indentation or encoding match a
+    /// <see cref="FileFormatCommands"/> item; false without a text document.</summary>
+    internal Func<string, bool> ActiveFormatState { get; set; } = _ => false;
+
+    /// <summary>Marks the active document's choice in Edit ▸ Advanced ▸ Set End of Line Sequence,
+    /// Set Indentation and Set Encoding (SH-002 §6).</summary>
+    internal void SyncFormatState()
+    {
+        foreach (var item in _formatItems)
+            item.IsChecked = item.Name is { } name && ActiveFormatState(name);
+    }
+
     /// <summary>True when the active Table Designer row is part of the key (DLG-008 §6 item 1).</summary>
     internal Func<bool> ActivePrimaryKeyRemoves { get; set; } = () => false;
 
@@ -511,6 +547,8 @@ internal sealed partial class ShellMenu : Border
         bool gridFocused = false)
     {
         _query.IsVisible = query;
+        foreach (var item in _windowPaneItems)
+            item.IsVisible = query;
         _designer.IsVisible = designer;
         SyncDesignerState();
         _refresh.IsVisible = _refreshSeparator.IsVisible = !editorFocused;

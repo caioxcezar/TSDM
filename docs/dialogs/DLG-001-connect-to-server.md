@@ -162,8 +162,8 @@ the Login tab in version 20 and are not duplicated here.)
 2. Fields are pre-filled from the most recent successful connection (server, auth, login;
    password only if remembered). Version 22.4 added an option to auto-select the most recent
    connection; TSDM always does.
-3. Selecting an MRU server restores the auth, login, encryption, trust and connection properties
-   last used with it.
+3. Selecting an MRU entry restores its auth, login, encryption, trust and connection properties.
+   When entries share a server, the drop-down includes their database and user.
 4. Focus starts in Server name with its text selected; if a server is pre-filled and the auth
    needs a password that is empty, focus starts in Password.
 
@@ -219,6 +219,18 @@ the Login tab in version 20 and are not duplicated here.)
     words its own messages for TCP and Kerberos (no named pipes on Linux) but keeps the
     `(… Error: <n>)` suffix and the Connection Id line.
 9. Cancel during an attempt aborts it within 1 s and re-enables the form.
+11. **Strict refused by the server.** When Encryption is Strict, the TCP connection was
+    established and the server closed the connection during the TDS 8.0 TLS handshake before
+    certificate validation (for example SQL Server 2022 on Linux, versions before SQL Server 2022,
+    or a server without a TDS 8.0-capable certificate), the DLG-002 error box (Connecting 5) shows
+    a TSDM explanation as the heading detail while keeping the original provider message under
+    **Additional information:** "The server closed the connection when the Strict (TDS 8.0)
+    encrypted session started. The server may not support Strict encryption: SQL Server 2022 on
+    Linux and versions before SQL Server 2022 don't, and the server must have a certificate
+    configured for TDS 8.0. Choose Mandatory encryption, or ask the server administrator to enable
+    Strict connections." † Certificate validation failures, timeouts and unreachable servers keep
+    their existing messages. TSDM never falls back to Mandatory automatically; after OK the dialog
+    keeps Encryption at Strict.
 
 ### Duplicate connections
 Connecting Object Explorer to a server + login pair that is already connected selects the
@@ -267,6 +279,10 @@ Connection-level `SET` options are applied by QE-008, not here.
   link button `Refresh` re-reads the cache. The server name must be the host name that matches
   the service principal name `MSSQLSvc/<fqdn>:<port>`; when the SPN lookup fails the error text
   says so. TSDM never runs `kinit` itself.
+- **Windows test builds** (not a supported platform). Method 1 is labeled `Windows Authentication`
+  and signs in through SSPI with the signed-in Windows account; there is no ticket check. The
+  read-only User name box shows the account (`DOMAIN\user`) and `Refresh` is hidden. A failed
+  sign-in shows SqlClient's message, plus the SPN hint when the SPN cannot be used. (C-18)
 - **Default method.** Because most Linux desktops are not domain-joined, the first-run default
   is SQL Server Authentication.
 - **Entra MFA.** TSDM opens the
@@ -274,7 +290,8 @@ Connection-level `SET` options are applied by QE-008, not here.
   back to device-code sign-in when no browser can be opened. The dialog shows the sign-in URL
   and code while waiting. Cancel stops the attempt and restores the form. With a user name, TSDM tries silent
   sign-in when exactly one cached account matches. Leaving the user name empty opens the account
-  picker. Tokens are cached in the keyring when available, with a process-local cache otherwise.
+  picker. Tokens are cached in the keyring when available (on Windows test builds, in a
+  DPAPI-encrypted file), with a process-local cache otherwise.
   Help ▸ Clear Entra ID Token Cache deletes them. TSDM uses the F-14 public client by default.
   To use another tenant, set both `TSDM_ENTRA_CLIENT_ID` and `TSDM_ENTRA_TENANT`.
   Register `http://127.0.0.1/callback` as a desktop redirect, enable public-client flows for device code,
@@ -289,6 +306,9 @@ Connection-level `SET` options are applied by QE-008, not here.
 - **Remember password.** Uses the Secret Service API (libsecret). If no keyring service is
   running, the check box is disabled with tooltip "No keyring service available"; passwords are
   never written to disk in plain text.
+  Windows test builds (not a supported platform) keep the password in the Windows Credential
+  Manager instead, as a generic credential named
+  `TSDM/ConnectionPassword/<authentication>/<server>/<login>` with each part URI-escaped. (C-17)
 - **Protocols.** Only TCP. A server name starting with `np:` or `lpc:` is rejected with
   "Named pipes and shared memory are not available on this platform."
 - **Certificates.** Validation uses the system trust store (`/etc/ssl/certs`).

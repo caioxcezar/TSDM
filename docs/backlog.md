@@ -42,6 +42,8 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | F-24 | <a id="f-24"></a>Visual theme foundation: modern VS-style shell theme (Fluent base, shared light/dark resources, typography, control styles) | SH-001, SH-006, QE-002, RS-001 | 1 | must | F-02 | L |
 | F-25 | <a id="f-25"></a>Localization foundation: resx string resources, runtime UI-language switching, culture-aware formatting and RTL | SH-001, DLG-010, RS-001 | 1 | must | F-02, F-03, F-07 | L |
 | F-26 | <a id="f-26"></a>Run the editor latency check in an isolated CI step | QE-002 | 1 | must | F-12 | S |
+| F-27 | <a id="f-27"></a>Stop native-Wayland key repeat when a modal dialog opens and report upstream with a minimal repro | SH-007 | 1 | must | F-02 | M |
+| F-28 | Windows: start without a console window while keeping --help and startup errors in a terminal | SH-001 | 1 | could | F-02 | S |
 
 ## Epic 1: Shell
 
@@ -83,6 +85,7 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | S-34 | Window menu pane commands: Next Pane, Previous Pane, Show Results Pane, Restore Closed Tab | SH-002, SH-006 | 1 | should | S-05, Q-17 | S |
 | S-35 | Named window layouts: Save, Apply, Manage Window Layouts | SH-002, SH-006 | 1 | could | S-18 | M |
 | S-36 | Additional color themes from the Theme menu | SH-001 | 1 | should | F-24, S-28 | M |
+| S-37 | Windows: Open Containing Folder reveals the file in Explorer | SH-006, SH-003 | 1 | could | S-17 | S |
 
 ## Epic 2: Connection
 
@@ -103,6 +106,8 @@ Proposed issues, grouped by epic. Nothing here has been created on GitHub.
 | C-13 | Entra interactive (MFA) sign-in: browser and device code, token cache | DLG-001 | 1 | should | C-01 | L |
 | C-15 | Untrusted-certificate prompt with Trust and retry | DLG-001 | 1 | should | C-03 | S |
 | C-16 | Explain a Strict (TDS 8.0) refusal by the server in the connection error | DLG-001 | 1 | should | C-03, F-21 | S |
+| C-17 | Windows: remember connection passwords in the Windows Credential Manager | DLG-001 | 1 | could | C-05 | M |
+| C-18 | Windows: sign in with the Windows account (SSPI) instead of failing the Kerberos ticket check | DLG-001 | 1 | could | C-09 | M |
 
 ## Epic 3: Object Explorer
 

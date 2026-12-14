@@ -8,19 +8,6 @@ using Tsdm.Core;
 
 namespace Tsdm.App;
 
-/// <summary>A fixed-width strip in the editor's left margin (QE-002 §4). The outlining strip
-/// holds the outline boxes (Q-22).</summary>
-internal sealed class EditorStripMargin : AbstractMargin
-{
-    public EditorStripMargin(string name, double width)
-    {
-        Name = name;
-        Width = width;
-    }
-
-    protected override Size MeasureOverride(Size availableSize) => new(Width, 0);
-}
-
 /// <summary>Indicator margin (QE-002 §4, 16 px wide) rendering bookmark glyphs (Q-24) and
 /// keeping bookmark line numbers synchronized as lines are inserted or removed.</summary>
 internal sealed class BookmarkIndicatorMargin : AbstractMargin

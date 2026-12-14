@@ -31,6 +31,19 @@ public class ShellStatusTests
     }
 
     [Fact]
+    public void P2018_5_FormatSqlSyntaxErrorMessageRevertsToReady()
+    {
+        var time = new ManualTimeProvider();
+        using var status = new ShellStatus(time);
+
+        status.ShowFormatSqlSyntaxErrors();
+        Assert.Equal(ShellStatusKind.FormatSqlSyntaxErrors, status.Message.Kind);
+        Assert.Equal(ShellStatus.SavedMessageDuration, time.LastDue);
+        time.Fire();
+        Assert.Equal(ShellStatusMessage.Ready, status.Message);
+    }
+
+    [Fact]
     public void SH005_ItemsSavedRevertsToReadyAfterFiveSeconds()
     {
         var time = new ManualTimeProvider();

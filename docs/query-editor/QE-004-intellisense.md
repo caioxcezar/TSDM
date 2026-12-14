@@ -109,12 +109,21 @@ syntax error above the caret †, and for encrypted or not-yet-cached objects.
    elsewhere → keywords valid at that point. TSDM adds these contexts from the T-SQL grammar of
    the statements in *Syntax and reference errors* 5 †:
    - after `USE` → databases only;
+   - inside a parenthesized table source (`FROM (`, `JOIN (`, `APPLY (`, `FROM t, (`, nested `((`)
+     → `SELECT` and `VALUES` alongside tables, views, table-valued functions, schemas and
+     databases; after a closed parenthesized table source (`FROM (SELECT …) `, grouped join `) `) →
+     follow-up keywords (`AS`, `WHERE`, `JOIN`, …);
    - after `INSERT` (without `INTO`), `REFERENCES` and `DROP TABLE IF EXISTS` → tables and views;
      after `ALTER`/`DROP PROCEDURE` → user procedures; after `ALTER`/`DROP VIEW` → views;
      after `EXEC @rc =` → procedures;
    - in expressions of `SELECT`, `WHERE`, `ON`, `GROUP BY`, `HAVING`, `ORDER BY`, and of
-     `UPDATE`/`DELETE` → also the `UPDATE`/`DELETE` target's columns; inside a join's `ON`, only
-     the sources to its left;
+     `UPDATE`/`DELETE` (including inside grouping parentheses and function arguments) → columns of
+     the enclosing query's sources and the `UPDATE`/`DELETE` target's columns, plus the visible
+     table aliases and source qualifiers (including derived tables, CTEs and unaliased tables)
+     ranked after columns and variables and ahead of functions, schemas and keywords (exact alias
+     matches rank first so typing `.` keeps the alias); inside a join's `ON`, only sources to its
+     left in the same comma-separated join group; `APPLY` bodies and correlated subqueries also see
+     outer visible aliases, while derived tables do not see sibling outer aliases;
    - in a column list → that table's columns only: `INSERT [INTO] t (`, `REFERENCES t (`,
      `CREATE INDEX … ON t (`, `INCLUDE (`, and `PRIMARY KEY`/`UNIQUE`/`FOREIGN KEY`/`INDEX ix`
      lists of the table being created (columns defined in the script) or altered;
@@ -143,6 +152,29 @@ IntelliSense does not support, the pop-up says the type is not supported. Hoveri
 `column Name(nvarchar(50), not null)`, `function DATEADD(...) RETURNS datetime`, variable type,
 or the error message when hovering a squiggle.
 
+TSDM details: the pop-up opens 500 ms after the pointer rests on an identifier (when *Show Quick Info
+on hover* is on) or for the identifier at or just before the caret with Ctrl+K, Ctrl+I, and closes
+on any key, a click, scrolling or moving off the identifier. It resolves the same names the
+completion list offers: columns via aliases, table names and the statement's sources (including
+`INSERT` column lists, `UPDATE … SET` and `OUTPUT inserted.`/`deleted.`, also inside `OUTPUT`
+expressions; unqualified columns inside function arguments or parentheses use the enclosing query, a
+correlated subquery also sees its outer queries, and a derived table does not see the sources beside
+it; a table-valued function's result columns resolve from the catalog like a table's; a CTE, derived-table
+or `APPLY` column that its first `SELECT` projects directly from a table, aliased or through `*`, shows that
+column's type and nullability (an `APPLY` body also sees the sources to its left in its own comma-separated join
+group, including for `q.*`; an explicit column list
+matches the projection by position, with `*` expanded in source column order, catalog columns by
+column id, `q.*` expanding only the source whose alias is `q` even in a self-join, and `*` over a derived table expanding its output columns), while a computed
+column shows only its name;
+a bare `ORDER BY` item that names a select-list alias resolves to that select item first, and after
+`UNION`, `EXCEPT` or `INTERSECT`, or after a parenthesized query or operand, to the set result's column as the first operand projects it), tables,
+views, synonyms,
+procedures and functions with their parameter list (`procedure dbo.uspGetOrders(@CustomerId int)`,
+`function dbo.fnTotal(@OrderId int) RETURNS decimal(10, 2)`), schemas, databases, and variables and
+parameters with their declared type (`variable @n int`); objects created earlier in the script
+use their script definition. Built-in function signatures arrive with parameter info (Q-34). The
+dark theme uses a dark olive background † (OQ-048).
+
 ### Parameter info (documented)
 Opens after typing `(` following a function name, or a space following a stored procedure name,
 or with Ctrl+Shift+Space. Shows the full declaration with the next required parameter in bold;
@@ -150,6 +182,25 @@ the bold moves as parameters are typed; for a function nested inside another fun
 arguments it shows the inner function and reverts to the outer one when the inner call is
 complete; closes at `)` (functions) or Esc. Up/Down switch overloads (TSDM addition). Not
 available for extended stored procedures and CLR user-defined types (documented).
+
+TSDM details: with *Parameter information* on, typing `(` or `,` in a call, or a space after the
+procedure name of an `EXEC`/`EXECUTE` (also `EXEC @rc =`), opens the tooltip; a space typed after an argument
+or inside a comment does not, so a tooltip dismissed with Esc stays closed. A typed space first reads back only over the name and `EXEC` before the caret (delimited parts may hold doubled closing delimiters, as in `"p""q"`, or an opening bracket, as in `[p[q]`; a comment between `EXEC` and the name or between name parts, as in `EXEC dbo /* c */ .p`, is left to the full resolver), so a space elsewhere (after `SELECT`, in a large batch) never scans the batch. Ctrl+Shift+Space opens it regardless of that option.
+An `EXEC` argument list ends at a semicolon or at the next statement keyword (`SELECT`, `WAITFOR`, `THROW`, `ENABLE TRIGGER`, …); such a word only ends it in statement position, so a procedure named `Send`, `Receive`, `Enable` or `Disable` (`EXEC dbo.Send `, `EXEC Enable `) is still a call. It sits above the caret line, aligned with the called name, follows the caret
+(grouping parentheses, string literals and comments inside the call keep it open) and closes when the caret
+leaves the call; while it follows the caret through an open call, only the text from the called name to the caret is tokenized (and objects defined earlier in the script are not parsed again) unless the text before the call changes. The bold follows the comma count; for a procedure, an argument written as `@name =` bolds
+that parameter, and a variadic function (`CONCAT`, `COALESCE`) keeps its repeating last parameter bold.
+Several overloads show an `n of m` counter, and the first overload that accepts the current argument is
+shown unless Up/Down picked another. Built-in function signatures come from a shipped table
+(`SqlVocabulary/function-signatures.json`, with a minimum or maximum engine version per overload where it differs, such as `DATEADD(datepart, number bigint, date)` from SQL Server 2025 and `number int` before it; with the engine version unknown the latest engine's overloads are shown; a
+function that the versioned vocabulary first lists for a later engine, such as `DATETRUNC` on SQL Server 2022,
+shows nothing on older engines; a return type that depends on the arguments states the documented rule, such as `CHARINDEX … RETURNS int, or bigint when expressionToSearch is (max)`, `ISNULL … RETURNS type of check_expression`, `DATEADD(datepart, number int, date) RETURNS type of date, or datetime when date is a string literal`, `CEILING … RETURNS int for tinyint, smallint or int; otherwise depends on the type of numeric_expression` or `LEFT … RETURNS varchar, or nvarchar when character_expression is Unicode`; a parameter whose accepted types a single SQL type cannot state names a rule the same way, such as `DATETRUNC(datepart, date (any date or time type, or a string literal)) RETURNS type of date, or datetime2(7) when date is a string literal` or `DATE_BUCKET(…, date (any date or time type), origin (same type as date))`; the table names the rule and its SQL tokens, and the wording comes from localized resources);
+user and system functions and procedures use the catalog parameters, including functions and procedures
+created earlier in the script. A procedure name may omit its schema (`EXEC Sales..p`); an unqualified one resolves as SQL Server does in a batch: the `sys` schema, the connected user's default schema (`SCHEMA_NAME()`, loaded with the catalog), then `dbo`. After `FROM`, `JOIN` or `APPLY` (including comma-separated table sources in a `FROM` clause) only a table-valued function opens it; a table
+name followed by `(` is a table hint list. A name followed by `(` after `INSERT` (with or without `INTO`) or
+after a DDL `ON` (`CREATE INDEX … ON t (`) or a common table expression name (`WITH c (`, `WITH c AS (…), d (`) is a column list, while a join or `MERGE` `ON` condition shows
+function calls as usual. One Esc closes Parameter Info together with an open completion list or Quick Info tooltip.
+Built-in functions missing from the shipped table show no Parameter Info.
 
 ### Syntax and reference errors
 1. A background parser checks the script 500 ms after the last keystroke.
@@ -168,6 +219,12 @@ available for extended stored procedures and CLR user-defined types (documented)
    CREATE/ALTER PROCEDURE, USE. TSDM targets at least this set. Outside covered
    syntax, TSDM shows no squiggles rather than false errors.
 6. Squiggles never block execution.
+
+TSDM uses ScriptDom for syntax diagnostics, with the connected engine version, query
+batch separator, and quoted identifier setting. The Error List combines live syntax
+errors from open query editors. Search matches the description or file name. Turning
+off underlines hides the marks and their hover messages while keeping the Error List
+available. Turning off IntelliSense clears that editor's entries.
 
 ### Encrypted and inaccessible objects
 Objects without VIEW DEFINITION appear by name only if visible in the catalog; no column lists.

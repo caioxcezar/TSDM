@@ -462,6 +462,10 @@
     <value>Kerberos Authentication</value>
     <comment>Authentication method using the Kerberos credential cache.</comment>
   </data>
+  <data name="ConnectionWindowsAuthentication" xml:space="preserve">
+    <value>Windows Authentication</value>
+    <comment>Windows test builds: label of the integrated sign-in method, which uses the signed-in Windows account (DLG-001 §10, C-18).</comment>
+  </data>
   <data name="ConnectionKerberosNoTicketDisplay" xml:space="preserve">
     <value>(no ticket)</value>
     <comment>Displayed in the read-only User name box when Kerberos Authentication is selected and no valid ticket is present (DLG-001).</comment>
@@ -1290,6 +1294,18 @@
     <value>Outlining</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="ChooseOutlineRegion" xml:space="preserve">
+    <value>Choose outlining region</value>
+    <comment>Accessible name of an outlining marker shared by multiple regions.</comment>
+  </data>
+  <data name="CollapseOutlineRegion" xml:space="preserve">
+    <value>Collapse through line {0}</value>
+    <comment>Outline picker action. {0} is the last line number of the region.</comment>
+  </data>
+  <data name="ExpandOutlineRegion" xml:space="preserve">
+    <value>Expand through line {0}</value>
+    <comment>Outline picker action. {0} is the last line number of the region.</comment>
+  </data>
   <data name="ToggleOutlining" xml:space="preserve">
     <value>Toggle Outlining Expansion</value>
     <comment>Main menu label.</comment>
@@ -1297,6 +1313,10 @@
   <data name="ToggleAllOutlining" xml:space="preserve">
     <value>Toggle All Outlining</value>
     <comment>Main menu label.</comment>
+  </data>
+  <data name="StartOutlining" xml:space="preserve">
+    <value>Start Automatic Outlining</value>
+    <comment>Edit menu command to resume automatically detecting SQL outline regions.</comment>
   </data>
   <data name="StopOutlining" xml:space="preserve">
     <value>Stop Outlining</value>
@@ -1378,6 +1398,370 @@
     <value>Object Explorer Details</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="ObjectExplorerDetailsTabTitle" xml:space="preserve">
+    <value>Object Explorer Details</value>
+    <comment>Document tab title of Object Explorer Details (OE-008 §4).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsBack" xml:space="preserve">
+    <value>Back</value>
+    <comment>Text, tooltip and accessible name of the Back button in Object Explorer Details (OE-008 §5).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsForward" xml:space="preserve">
+    <value>Forward</value>
+    <comment>Text, tooltip and accessible name of the Forward button in Object Explorer Details (OE-008 §5).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsUp" xml:space="preserve">
+    <value>Up (Alt+Up Arrow)</value>
+    <comment>Tooltip and accessible name of the Up button in Object Explorer Details (OE-008 §5).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSynchronize" xml:space="preserve">
+    <value>Synchronize (Alt+Down Arrow)</value>
+    <comment>Tooltip and accessible name of the Synchronize button in Object Explorer Details (OE-008 §5).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsToolbar" xml:space="preserve">
+    <value>Object Explorer Details toolbar</value>
+    <comment>Accessible name of the Object Explorer Details toolbar.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPathName" xml:space="preserve">
+    <value>Object Explorer Details path</value>
+    <comment>Accessible name of the read-only path bar in Object Explorer Details (OE-008 §5).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPathLoading" xml:space="preserve">
+    <value>{0} - Loading items ...</value>
+    <comment>Path bar text while the current folder loads (W-OED). {0} is the folder path.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Header of the Name column in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAnsiNullDefault" xml:space="preserve">
+    <value>ANSI NULL Default</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAnsiNullEnabled" xml:space="preserve">
+    <value>ANSI NULL Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAnsiPaddingEnabled" xml:space="preserve">
+    <value>ANSI Padding Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAnsiWarningsEnabled" xml:space="preserve">
+    <value>ANSI Warnings Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnArithabortEnabled" xml:space="preserve">
+    <value>Arithabort Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAssemblyName" xml:space="preserve">
+    <value>Assembly Name</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAutoCloseEnabled" xml:space="preserve">
+    <value>Auto Close Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAutoCreateStatisticsEnabled" xml:space="preserve">
+    <value>Auto Create Statistics Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAutoShrinkEnabled" xml:space="preserve">
+    <value>Auto Shrink Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnAutoUpdateStatisticsEnabled" xml:space="preserve">
+    <value>Auto Update Statistics Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnBrokerEnabled" xml:space="preserve">
+    <value>Broker Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnCaseSensitive" xml:space="preserve">
+    <value>Case Sensitive</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnClassName" xml:space="preserve">
+    <value>Class Name</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnCollation" xml:space="preserve">
+    <value>Collation</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnCompatibilityLevel" xml:space="preserve">
+    <value>Compatibility Level</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnCompressionDelay" xml:space="preserve">
+    <value>Compression Delay</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnContainmentType" xml:space="preserve">
+    <value>Containment Type</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnCreateDate" xml:space="preserve">
+    <value>Create Date</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDataSpaceUsedKb" xml:space="preserve">
+    <value>Data Space Used (KB)</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDateCreated" xml:space="preserve">
+    <value>Date Created</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDateLastModified" xml:space="preserve">
+    <value>Date Last Modified</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDefaultDatabase" xml:space="preserve">
+    <value>Default Database</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDefaultFileGroup" xml:space="preserve">
+    <value>Default File Group</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDefaultSchema" xml:space="preserve">
+    <value>Default Schema</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDisabled" xml:space="preserve">
+    <value>Disabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnDurability" xml:space="preserve">
+    <value>Durability</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnEncrypted" xml:space="preserve">
+    <value>Encrypted</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnFileGroup" xml:space="preserve">
+    <value>File Group</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnFillFactor" xml:space="preserve">
+    <value>Fill Factor</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnFullTextEnabled" xml:space="preserve">
+    <value>Full Text Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnGuid" xml:space="preserve">
+    <value>GUID</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnHasCompressedPartitions" xml:space="preserve">
+    <value>Has Compressed Partitions</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnId" xml:space="preserve">
+    <value>ID</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnIndexSpaceUsedKb" xml:space="preserve">
+    <value>Index Space Used (KB)</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnIndexType" xml:space="preserve">
+    <value>Index Type</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnIsPartitioned" xml:space="preserve">
+    <value>Is Partitioned</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnLastBackupDate" xml:space="preserve">
+    <value>Last Backup Date</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnLastLogBackupDate" xml:space="preserve">
+    <value>Last Log Backup Date</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnLocked" xml:space="preserve">
+    <value>Locked</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnLogin" xml:space="preserve">
+    <value>Login</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnLoginType" xml:space="preserve">
+    <value>Login Type</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnMarkedForReplication" xml:space="preserve">
+    <value>Marked For Replication</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnMemoryOptimized" xml:space="preserve">
+    <value>Memory Optimized</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnNativelyCompiled" xml:space="preserve">
+    <value>Natively Compiled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnOwner" xml:space="preserve">
+    <value>Owner</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnOwnershipChaining" xml:space="preserve">
+    <value>Ownership Chaining</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnPasswordExpired" xml:space="preserve">
+    <value>Password Expired</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnPrimaryFilePath" xml:space="preserve">
+    <value>Primary File Path</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnQuotedIdentifiers" xml:space="preserve">
+    <value>Quoted Identifiers</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnReadOnly" xml:space="preserve">
+    <value>Read Only</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnRecompile" xml:space="preserve">
+    <value>Recompile</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnRecoveryModel" xml:space="preserve">
+    <value>Recovery Model</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnReplicated" xml:space="preserve">
+    <value>Replicated</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnRowCount" xml:space="preserve">
+    <value>Row Count</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSchema" xml:space="preserve">
+    <value>Schema</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSchemaBound" xml:space="preserve">
+    <value>Schema Bound</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSizeMb" xml:space="preserve">
+    <value>Size (MB)</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSpaceAvailableKb" xml:space="preserve">
+    <value>Space Available (KB)</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSpaceUsedKb" xml:space="preserve">
+    <value>Space Used (KB)</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSystemDatabase" xml:space="preserve">
+    <value>System Database</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSystemNamed" xml:space="preserve">
+    <value>System Named</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnSystemObject" xml:space="preserve">
+    <value>System Object</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnTrustworthyEnabled" xml:space="preserve">
+    <value>Trustworthy Enabled</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnUnique" xml:space="preserve">
+    <value>Unique</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsColumnWindowsLoginAccessType" xml:space="preserve">
+    <value>Windows Login Access Type</value>
+    <comment>Column header and header check list item in Object Explorer Details (OE-008 §5 Columns).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSortAscending" xml:space="preserve">
+    <value>Sort Ascending</value>
+    <comment>Column header context menu item in Object Explorer Details (OE-008 §6).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsSortDescending" xml:space="preserve">
+    <value>Sort Descending</value>
+    <comment>Column header context menu item in Object Explorer Details (OE-008 §6).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsResetView" xml:space="preserve">
+    <value>Reset View</value>
+    <comment>Column header context menu item that restores the default columns and sort (OE-008 §6).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsHeaderSortedAscending" xml:space="preserve">
+    <value>{0}, sorted ascending</value>
+    <comment>Accessible name of the sorted column header in Object Explorer Details. {0} is the column name.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsHeaderSortedDescending" xml:space="preserve">
+    <value>{0}, sorted descending</value>
+    <comment>Accessible name of the sorted column header in Object Explorer Details. {0} is the column name.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsListName" xml:space="preserve">
+    <value>Object Explorer Details list</value>
+    <comment>Accessible name of the item list in Object Explorer Details.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPropertyPaneName" xml:space="preserve">
+    <value>Properties</value>
+    <comment>Accessible name of the property pane below the list in Object Explorer Details (OE-008 §4).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPropertyListName" xml:space="preserve">
+    <value>Properties of the selected item</value>
+    <comment>Accessible name of the property list in the Object Explorer Details property pane.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPaneSplitterName" xml:space="preserve">
+    <value>Property pane splitter</value>
+    <comment>Accessible name of the splitter between the list and the property pane in Object Explorer Details.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPaneCopyTooltip" xml:space="preserve">
+    <value>Copy</value>
+    <comment>Tooltip and accessible name of the Copy button in the Object Explorer Details property pane (OE-008 §5).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsItemsSelected" xml:space="preserve">
+    <value>{0} items selected</value>
+    <comment>Property pane text when several rows are selected in Object Explorer Details (OE-008 §7.5). {0} is the number of selected rows.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsItemCount" xml:space="preserve">
+    <value>{0} Items</value>
+    <comment>Property pane summary when no row is selected in Object Explorer Details (OE-008 §7.5). {0} is the number of items in the folder.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPropertyLabel" xml:space="preserve">
+    <value>{0}:</value>
+    <comment>Property name in the Object Explorer Details property pane. {0} is the property name.</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPropertyCopy" xml:space="preserve">
+    <value>Copy</value>
+    <comment>Property pane context menu: copies the selected property value (OE-008 §6).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPropertyCopyWithNames" xml:space="preserve">
+    <value>Copy with Names</value>
+    <comment>Property pane context menu: copies the selected property name and value separated by a tab (OE-008 §6).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPropertyCopyAll" xml:space="preserve">
+    <value>Copy All</value>
+    <comment>Property pane context menu: copies every property value, one per line (OE-008 §6).</comment>
+  </data>
+  <data name="ObjectExplorerDetailsPropertyCopyAllWithNames" xml:space="preserve">
+    <value>Copy All with Names</value>
+    <comment>Property pane context menu: copies every property name and value, one per line (OE-008 §6).</comment>
+  </data>
   <data name="RegisteredServers" xml:space="preserve">
     <value>Registered Servers</value>
     <comment>Main menu label.</comment>
@@ -1397,6 +1781,42 @@
   <data name="ErrorList" xml:space="preserve">
     <value>Error List</value>
     <comment>Main menu label.</comment>
+  </data>
+  <data name="ErrorListSearch" xml:space="preserve">
+    <value>Search Error List</value>
+    <comment>Accessible name and placeholder of the Error List search field.</comment>
+  </data>
+  <data name="ErrorListDescription" xml:space="preserve">
+    <value>Description</value>
+    <comment>Error List column heading.</comment>
+  </data>
+  <data name="ErrorListFile" xml:space="preserve">
+    <value>File</value>
+    <comment>Error List source file column heading.</comment>
+  </data>
+  <data name="ErrorListLine" xml:space="preserve">
+    <value>Line</value>
+    <comment>Error List source line column heading.</comment>
+  </data>
+  <data name="ErrorListColumn" xml:space="preserve">
+    <value>Col</value>
+    <comment>Error List source column heading.</comment>
+  </data>
+  <data name="ErrorListErrorCount" xml:space="preserve">
+    <value>Errors ({0})</value>
+    <comment>Error List filter and editor issue count. {0} is the number of errors.</comment>
+  </data>
+  <data name="ErrorListWarningCount" xml:space="preserve">
+    <value>Warnings ({0})</value>
+    <comment>Error List filter. {0} is the number of warnings.</comment>
+  </data>
+  <data name="ErrorListEntryName" xml:space="preserve">
+    <value>{0} — {1}, line {2}, column {3}</value>
+    <comment>Accessible diagnostic row. {0} is the message, {1} the file, {2} the line, and {3} the column.</comment>
+  </data>
+  <data name="EditorMarginNoIssues" xml:space="preserve">
+    <value>No issues found</value>
+    <comment>Query editor margin status after analysis finds no errors.</comment>
   </data>
   <data name="Output" xml:space="preserve">
     <value>Output</value>
@@ -1533,6 +1953,106 @@
   <data name="ResetClientStatistics" xml:space="preserve">
     <value>Reset Client Statistics</value>
     <comment>Main menu label.</comment>
+  </data>
+  <data name="ClientStatisticsTab" xml:space="preserve">
+    <value>Client Statistics</value>
+    <comment>Query results tab showing client statistics trials.</comment>
+  </data>
+  <data name="StatisticsTrial" xml:space="preserve">
+    <value>Trial {0}</value>
+    <comment>Client Statistics column header. {0} is the run number.</comment>
+  </data>
+  <data name="StatisticsAverage" xml:space="preserve">
+    <value>Average</value>
+    <comment>Client Statistics column header for the mean of visible trials.</comment>
+  </data>
+  <data name="StatisticsQueryProfile" xml:space="preserve">
+    <value>Query Profile Statistics</value>
+    <comment>Client Statistics section for query and transaction counters.</comment>
+  </data>
+  <data name="StatisticsNetwork" xml:space="preserve">
+    <value>Network Statistics</value>
+    <comment>Client Statistics section for network counters.</comment>
+  </data>
+  <data name="StatisticsTime" xml:space="preserve">
+    <value>Time Statistics</value>
+    <comment>Client Statistics section for driver timing counters.</comment>
+  </data>
+  <data name="StatisticsIduStatements" xml:space="preserve">
+    <value>Number of INSERT, DELETE and UPDATE statements</value>
+    <comment>Client Statistics row label. Keep SQL keywords in English.</comment>
+  </data>
+  <data name="StatisticsIduRows" xml:space="preserve">
+    <value>Rows affected by INSERT, DELETE, or UPDATE statements</value>
+    <comment>Client Statistics row label. Keep SQL keywords in English.</comment>
+  </data>
+  <data name="StatisticsSelectStatements" xml:space="preserve">
+    <value>Number of SELECT statements</value>
+    <comment>Client Statistics row label. Keep the SQL keyword in English.</comment>
+  </data>
+  <data name="StatisticsSelectRows" xml:space="preserve">
+    <value>Rows returned by SELECT statements</value>
+    <comment>Client Statistics row label. Keep the SQL keyword in English.</comment>
+  </data>
+  <data name="StatisticsTransactions" xml:space="preserve">
+    <value>Number of transactions</value>
+    <comment>Client Statistics row label for user transactions.</comment>
+  </data>
+  <data name="StatisticsRoundTrips" xml:space="preserve">
+    <value>Number of server roundtrips</value>
+    <comment>Client Statistics row label for trips to the server and back.</comment>
+  </data>
+  <data name="StatisticsPacketsSent" xml:space="preserve">
+    <value>TDS packets sent from client</value>
+    <comment>Client Statistics row label for outgoing protocol packets.</comment>
+  </data>
+  <data name="StatisticsPacketsReceived" xml:space="preserve">
+    <value>TDS packets received from server</value>
+    <comment>Client Statistics row label for incoming protocol packets.</comment>
+  </data>
+  <data name="StatisticsBytesSent" xml:space="preserve">
+    <value>Bytes sent from client</value>
+    <comment>Client Statistics row label for outgoing bytes.</comment>
+  </data>
+  <data name="StatisticsBytesReceived" xml:space="preserve">
+    <value>Bytes received from server</value>
+    <comment>Client Statistics row label for incoming bytes.</comment>
+  </data>
+  <data name="StatisticsClientTime" xml:space="preserve">
+    <value>Client processing time</value>
+    <comment>Client Statistics row label for time spent in the driver outside server waits.</comment>
+  </data>
+  <data name="StatisticsExecutionTime" xml:space="preserve">
+    <value>Total execution time</value>
+    <comment>Client Statistics row label for the driver's total processing and wait time.</comment>
+  </data>
+  <data name="StatisticsServerWait" xml:space="preserve">
+    <value>Wait time on server replies</value>
+    <comment>Client Statistics row label for time waiting for server replies.</comment>
+  </data>
+  <data name="StatisticsMilliseconds" xml:space="preserve">
+    <value>{0} ms</value>
+    <comment>Client Statistics time value. {0} is a formatted number of milliseconds.</comment>
+  </data>
+  <data name="StatisticsIncrease" xml:space="preserve">
+    <value>{0} ↑</value>
+    <comment>Measured value {0} with an indicator that it increased from the preceding trial.</comment>
+  </data>
+  <data name="StatisticsDecrease" xml:space="preserve">
+    <value>{0} ↓</value>
+    <comment>Measured value {0} with an indicator that it decreased from the preceding trial.</comment>
+  </data>
+  <data name="StatisticsIncreaseAccessible" xml:space="preserve">
+    <value>{0}, increased from the previous trial</value>
+    <comment>Screen-reader text for an increase. {0} is the measured value.</comment>
+  </data>
+  <data name="StatisticsDecreaseAccessible" xml:space="preserve">
+    <value>{0}, decreased from the previous trial</value>
+    <comment>Screen-reader text for a decrease. {0} is the measured value.</comment>
+  </data>
+  <data name="StatisticsCellAccessible" xml:space="preserve">
+    <value>{0}, {1}, {2}</value>
+    <comment>Screen-reader name for a cell. {0} is the metric, {1} the column (trial or average), {2} the value and any trend.</comment>
   </data>
   <data name="SqlCmdMode" xml:space="preserve">
     <value>SQLCMD Mode</value>
@@ -1726,6 +2246,10 @@
     <value>Restore Closed Tab</value>
     <comment>Main menu label.</comment>
   </data>
+  <data name="RestoreTabDisconnected" xml:space="preserve">
+    <value>Could not reopen this tab because the connection to {0} is closed.</value>
+    <comment>Shown when a closed server-backed tab cannot reopen. {0} is the server name.</comment>
+  </data>
   <data name="ResetExplorerDetails" xml:space="preserve">
     <value>Reset Current Object Explorer Details View</value>
     <comment>Main menu label.</comment>
@@ -1833,6 +2357,14 @@
   <data name="EditorMarginZoom" xml:space="preserve">
     <value>Editor zoom</value>
     <comment>Accessible name of the editor zoom menu.</comment>
+  </data>
+  <data name="ResultsGridMarginName" xml:space="preserve">
+    <value>Results grid margin bar</value>
+    <comment>Accessible name of the strip below the results grid (RS-001 §6).</comment>
+  </data>
+  <data name="ResultsGridZoom" xml:space="preserve">
+    <value>Results grid zoom</value>
+    <comment>Accessible name of the results grid zoom menu (RS-001 §6).</comment>
   </data>
   <data name="EditorMarginIssuesUnavailable" xml:space="preserve">
     <value>Analysis unavailable</value>
@@ -2114,6 +2646,10 @@
     <value>Commands completed successfully.</value>
     <comment>Successful batch with no other output.</comment>
   </data>
+  <data name="ConnectionReestablishedMessage" xml:space="preserve">
+    <value>Connection was re-established.</value>
+    <comment>First Messages line when Execute silently reconnected after a lost connection; session state such as temp tables is gone (QE-003 §7, OQ-005).</comment>
+  </data>
   <data name="QueryCanceledMessage" xml:space="preserve">
     <value>Query was canceled by user.</value>
     <comment>Final message after cancellation.</comment>
@@ -2137,6 +2673,10 @@
   <data name="ExecutionLoopEndMessage" xml:space="preserve">
     <value>Batch execution completed {0} times.</value>
     <comment>Query message after the last run of a repeated batch. {0} is the repeat count.</comment>
+  </data>
+  <data name="OpenServerInExplorerConnectError" xml:space="preserve">
+    <value>Could not connect Object Explorer to the query's server.</value>
+    <comment>Error box text when Open Server in Object Explorer (Alt+F8) cannot connect the editor's server.</comment>
   </data>
   <data name="NewQueryConnectError" xml:space="preserve">
     <value>Could not connect the new query.</value>
@@ -2189,6 +2729,14 @@
   <data name="ResultsFileFailed" xml:space="preserve">
     <value>Could not open the results file.</value>
     <comment>Heading of the error box when the Results to File target cannot be opened.</comment>
+  </data>
+  <data name="ResultsFileWriteFailed" xml:space="preserve">
+    <value>Could not write to the results file.</value>
+    <comment>Heading of the error box when writing or closing the Results to File output fails (RS-003 §7).</comment>
+  </data>
+  <data name="ResultsFileSavedMessage" xml:space="preserve">
+    <value>Results saved to: {0}</value>
+    <comment>Final line added to the Messages tab after Results to File writes the report (RS-003 §7). {0} is the destination path.</comment>
   </data>
   <data name="SaveResultsAs" xml:space="preserve">
     <value>Save Results As...</value>
@@ -2334,6 +2882,10 @@
     <value>Refresh (F5)</value>
     <comment>Tooltip and accessible name of the Refresh button in Object Explorer (OE-001).</comment>
   </data>
+  <data name="ObjectExplorerGroupBySchema" xml:space="preserve">
+    <value>Group by schema</value>
+    <comment>Tooltip and accessible name of the Group by schema toggle in the Object Explorer toolbar (OE-001 control 7).</comment>
+  </data>
   <data name="ObjectExplorerServerNode" xml:space="preserve">
     <value>{0} (SQL Server {1} - {2})</value>
     <comment>Object Explorer server root node text (OE-001). Arguments: typed server name, product version, login. Preserve SQL Server.</comment>
@@ -2345,6 +2897,38 @@
   <data name="ObjectExplorerSecurity" xml:space="preserve">
     <value>Security</value>
     <comment>Top-level Security folder under an Object Explorer server node (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerBackupDevices" xml:space="preserve">
+    <value>Backup Devices</value>
+    <comment>Folder for server backup devices.</comment>
+  </data>
+  <data name="ObjectExplorerLinkedServers" xml:space="preserve">
+    <value>Linked Servers</value>
+    <comment>Folder for linked servers.</comment>
+  </data>
+  <data name="ObjectExplorerServerTriggers" xml:space="preserve">
+    <value>Triggers</value>
+    <comment>Folder for server-level DDL triggers.</comment>
+  </data>
+  <data name="ObjectExplorerExtendedEvents" xml:space="preserve">
+    <value>Extended Events</value>
+    <comment>Extended Events folder under Management.</comment>
+  </data>
+  <data name="ObjectExplorerEventSessions" xml:space="preserve">
+    <value>Sessions</value>
+    <comment>Folder for Extended Events sessions.</comment>
+  </data>
+  <data name="ObjectExplorerErrorLogs" xml:space="preserve">
+    <value>Error Logs</value>
+    <comment>Database engine error logs folder under Management.</comment>
+  </data>
+  <data name="ObjectExplorerCurrentErrorLog" xml:space="preserve">
+    <value>Current</value>
+    <comment>The active database engine error log.</comment>
+  </data>
+  <data name="ObjectExplorerArchivedErrorLog" xml:space="preserve">
+    <value>Archive #{0}</value>
+    <comment>An archived database engine error log. {0} is the archive number.</comment>
   </data>
   <data name="ObjectExplorerServerObjects" xml:space="preserve">
     <value>Server Objects</value>
@@ -2589,6 +3173,102 @@
   <data name="ObjectExplorerSequences" xml:space="preserve">
     <value>Sequences</value>
     <comment>Sequences folder under Programmability in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerSystemDataTypes" xml:space="preserve">
+    <value>System Data Types</value>
+    <comment>System Data Types folder under Programmability ▸ Types in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerUserDefinedDataTypes" xml:space="preserve">
+    <value>User-Defined Data Types</value>
+    <comment>User-Defined Data Types folder under Programmability ▸ Types in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerUserDefinedTableTypes" xml:space="preserve">
+    <value>User-Defined Table Types</value>
+    <comment>User-Defined Table Types folder under Programmability ▸ Types in Object Explorer (OE-002).</comment>
+  </data>
+  <data name="ObjectExplorerExactNumerics" xml:space="preserve">
+    <value>Exact Numerics</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerApproximateNumerics" xml:space="preserve">
+    <value>Approximate Numerics</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerDateAndTime" xml:space="preserve">
+    <value>Date and Time</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerCharacterStrings" xml:space="preserve">
+    <value>Character Strings</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerUnicodeCharacterStrings" xml:space="preserve">
+    <value>Unicode Character Strings</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerBinaryStrings" xml:space="preserve">
+    <value>Binary Strings</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerOtherDataTypes" xml:space="preserve">
+    <value>Other Data Types</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerSpatialDataTypes" xml:space="preserve">
+    <value>Spatial</value>
+    <comment>Category folder under System Data Types in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerSystemAggregateFunctions" xml:space="preserve">
+    <value>Aggregate Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerConfigurationFunctions" xml:space="preserve">
+    <value>Configuration Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerCursorFunctions" xml:space="preserve">
+    <value>Cursor Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerDateAndTimeFunctions" xml:space="preserve">
+    <value>Date and Time Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerLogicalFunctions" xml:space="preserve">
+    <value>Logical Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerMathematicalFunctions" xml:space="preserve">
+    <value>Mathematical Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerMetadataFunctions" xml:space="preserve">
+    <value>Metadata Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerOtherFunctions" xml:space="preserve">
+    <value>Other Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerRowsetFunctions" xml:space="preserve">
+    <value>Rowset Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerSecurityFunctions" xml:space="preserve">
+    <value>Security Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerStringFunctions" xml:space="preserve">
+    <value>String Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerSystemStatisticalFunctions" xml:space="preserve">
+    <value>System Statistical Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
+  </data>
+  <data name="ObjectExplorerTextAndImageFunctions" xml:space="preserve">
+    <value>Text and Image Functions</value>
+    <comment>Category folder under System Functions in Object Explorer (OE-002 §7.6).</comment>
   </data>
   <data name="ObjectExplorerParameters" xml:space="preserve">
     <value>Parameters</value>
@@ -2874,6 +3554,26 @@
     <value>Rename</value>
     <comment>Object Explorer context menu item that renames the selected object (OE-004).</comment>
   </data>
+  <data name="ObjectExplorerRenameInput" xml:space="preserve">
+    <value>New object name</value>
+    <comment>Accessible name for the inline rename text box in Object Explorer (OE-004 §7.3).</comment>
+  </data>
+  <data name="ObjectExplorerRenameConfirmTitle" xml:space="preserve">
+    <value>Confirm Rename</value>
+    <comment>Title of the confirmation dialog shown before renaming an Object Explorer object (OE-004 §7.3).</comment>
+  </data>
+  <data name="ObjectExplorerRenameConfirmMessage" xml:space="preserve">
+    <value>Are you sure you want to rename '{0}' to '{1}'?</value>
+    <comment>Confirmation message before renaming an Object Explorer object. {0} is the current name; {1} is the new name (OE-004 §7.3).</comment>
+  </data>
+  <data name="ObjectExplorerRenameErrorTitle" xml:space="preserve">
+    <value>Rename Object</value>
+    <comment>Title of the error dialog shown when an Object Explorer rename fails on the server (OE-004 §7.3).</comment>
+  </data>
+  <data name="ObjectExplorerRenameErrorHeading" xml:space="preserve">
+    <value>Unable to rename '{0}'.</value>
+    <comment>Heading in the error dialog shown when an Object Explorer rename fails. {0} is the object name (OE-004 §7.3).</comment>
+  </data>
   <data name="ObjectExplorerDelete" xml:space="preserve">
     <value>Delete</value>
     <comment>Object Explorer context menu item that deletes the selected object (OE-004).</comment>
@@ -3090,6 +3790,242 @@
     <value>Spacing</value>
     <comment>Options subcategory title (DLG-010).</comment>
   </data>
+  <data name="OptionsFormatterAlignClauseBodies" xml:space="preserve">
+    <value>Align clause bodies</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterAlignClauseBodiesDescription" xml:space="preserve">
+    <value>Align the bodies of clauses.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterFormatOnSave" xml:space="preserve">
+    <value>Format on save</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterFormatOnSaveDescription" xml:space="preserve">
+    <value>Format the document on save.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterAsKeywordOnOwnLine" xml:space="preserve">
+    <value>AS keyword on own line</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterAsKeywordOnOwnLineDescription" xml:space="preserve">
+    <value>Place the AS keyword on its own line.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterKeywordCasing" xml:space="preserve">
+    <value>Keyword casing</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterKeywordCasingDescription" xml:space="preserve">
+    <value>Set the casing for keywords.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterCasingUppercase" xml:space="preserve">
+    <value>UPPERCASE</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterCasingLowercase" xml:space="preserve">
+    <value>lowercase</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterCasingPascalCase" xml:space="preserve">
+    <value>PascalCase</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterCommaPlacement" xml:space="preserve">
+    <value>Comma placement</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterCommaPlacementDescription" xml:space="preserve">
+    <value>Place commas at the end of the line (trailing) or at the start of the next line (leading) in multiline lists. Leading commas use spaces for indentation.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterCommaTrailing" xml:space="preserve">
+    <value>Trailing</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterCommaLeading" xml:space="preserve">
+    <value>Leading</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterLeadingCommaSpaceCount" xml:space="preserve">
+    <value>Leading comma space count</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterLeadingCommaSpaceCountDescription" xml:space="preserve">
+    <value>Set the number of spaces after a leading comma.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSqlVersion" xml:space="preserve">
+    <value>SQL version</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSqlVersionDescription" xml:space="preserve">
+    <value>Determines the version of the T-SQL language to use.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql170" xml:space="preserve">
+    <value>SQL Server 2025 (170)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql160" xml:space="preserve">
+    <value>SQL Server 2022 (160)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql150" xml:space="preserve">
+    <value>SQL Server 2019 (150)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql140" xml:space="preserve">
+    <value>SQL Server 2017 (140)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql130" xml:space="preserve">
+    <value>SQL Server 2016 (130)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql120" xml:space="preserve">
+    <value>SQL Server 2014 (120)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql110" xml:space="preserve">
+    <value>SQL Server 2012 (110)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql100" xml:space="preserve">
+    <value>SQL Server 2008 (100)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql90" xml:space="preserve">
+    <value>SQL Server 2005 (90)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSql80" xml:space="preserve">
+    <value>SQL Server 2000 (80)</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterIndentationSize" xml:space="preserve">
+    <value>Indentation size</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterIndentationSizeDescription" xml:space="preserve">
+    <value>Set the size of indentation.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterIndentationMode" xml:space="preserve">
+    <value>Indentation mode</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterIndentationModeDescription" xml:space="preserve">
+    <value>Choose spaces or tabs for indentation. Leading commas always use spaces.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterIndentationSpaces" xml:space="preserve">
+    <value>Spaces</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterIndentationTabs" xml:space="preserve">
+    <value>Tabs</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineSelectElements" xml:space="preserve">
+    <value>Multiline select elements list</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineSelectElementsDescription" xml:space="preserve">
+    <value>Format the select elements list as multiline.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineSetClauseItems" xml:space="preserve">
+    <value>Multiline set clause items</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineSetClauseItemsDescription" xml:space="preserve">
+    <value>Format the set clause items list as multiline.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineWherePredicates" xml:space="preserve">
+    <value>Multiline where predicates list</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineWherePredicatesDescription" xml:space="preserve">
+    <value>Format the where predicates list as multiline.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineGroupByElements" xml:space="preserve">
+    <value>Multiline GROUP BY elements list</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineGroupByElementsDescription" xml:space="preserve">
+    <value>Format the GROUP BY elements list as multiline.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineHavingPredicates" xml:space="preserve">
+    <value>Multiline HAVING predicates list</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineHavingPredicatesDescription" xml:space="preserve">
+    <value>Format the HAVING predicates list as multiline.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineOrderByElements" xml:space="preserve">
+    <value>Multiline ORDER BY elements list</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterMultilineOrderByElementsDescription" xml:space="preserve">
+    <value>Format the ORDER BY elements list as multiline.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeFrom" xml:space="preserve">
+    <value>New line before from clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeGroupBy" xml:space="preserve">
+    <value>New line before group by clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeHaving" xml:space="preserve">
+    <value>New line before having clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeJoin" xml:space="preserve">
+    <value>New line before join clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeOn" xml:space="preserve">
+    <value>New line before ON clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeOffset" xml:space="preserve">
+    <value>New line before offset clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeOrderBy" xml:space="preserve">
+    <value>New line before order by clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterNewLineBeforeWhere" xml:space="preserve">
+    <value>New line before where clause</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSpaceDataTypeParameters" xml:space="preserve">
+    <value>Space between data type and parameters</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSpaceDataTypeParametersDescription" xml:space="preserve">
+    <value>Insert a space between data type and parameters.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSpaceParametersInDataType" xml:space="preserve">
+    <value>Space between parameters in data type</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
+  <data name="OptionsFormatterSpaceParametersInDataTypeDescription" xml:space="preserve">
+    <value>Insert a space between parameters in data type.</value>
+    <comment>SQL Formatter options setting (DLG-010, P2-018 §5).</comment>
+  </data>
   <data name="OptionsSearchResultsHeading" xml:space="preserve">
     <value>Search results for '{0}'</value>
     <comment>Heading in the Options right pane when searching (DLG-010). {0} is the search query.</comment>
@@ -3134,33 +4070,41 @@
     <value>When enabled, Auto Hide pins or unpins only the active tool window instead of its entire tab group.</value>
     <comment>Environment -&gt; General setting description (DLG-010).</comment>
   </data>
-  <data name="OptionsSettingStartup" xml:space="preserve">
+  <data name="OptionsStartupCaption" xml:space="preserve">
     <value>On startup, open</value>
-    <comment>Environment -&gt; General -&gt; Startup setting label (DLG-010).</comment>
+    <comment>Environment -&gt; General -&gt; Startup caption above the check boxes (DLG-010).</comment>
   </data>
-  <data name="OptionsSettingStartupDescription" xml:space="preserve">
-    <value>Choose what TSDM opens automatically when the application starts.</value>
-    <comment>Environment -&gt; General -&gt; Startup setting description (DLG-010).</comment>
+  <data name="OptionsStartupOpenMostRecentSolution" xml:space="preserve">
+    <value>Open most recent solution</value>
+    <comment>Environment -&gt; General -&gt; Startup check box (DLG-010, SH-001 §7).</comment>
+  </data>
+  <data name="OptionsStartupOpenMostRecentSolutionDescription" xml:space="preserve">
+    <value>On startup, your most recent solution will be loaded in the solution explorer. If you had .sql files open in your previous session, they will be loaded and the connection dialog will open</value>
+    <comment>Environment -&gt; General -&gt; Startup check box description (DLG-010, SH-001 §7).</comment>
+  </data>
+  <data name="OptionsStartupOpenQueryWindow" xml:space="preserve">
+    <value>Open Query Window</value>
+    <comment>Environment -&gt; General -&gt; Startup check box (DLG-010, SH-001 §7).</comment>
+  </data>
+  <data name="OptionsStartupOpenQueryWindowDescription" xml:space="preserve">
+    <value>On startup, a new Query Window and the connection dialog will open</value>
+    <comment>Environment -&gt; General -&gt; Startup check box description (DLG-010, SH-001 §7).</comment>
   </data>
   <data name="OptionsStartupOpenObjectExplorer" xml:space="preserve">
     <value>Open Object Explorer</value>
-    <comment>Startup option choice (DLG-010).</comment>
+    <comment>Environment -&gt; General -&gt; Startup check box (DLG-010, SH-001 §7).</comment>
   </data>
-  <data name="OptionsStartupOpenNewQueryWindow" xml:space="preserve">
-    <value>Open Query Window</value>
-    <comment>Startup option choice (DLG-010).</comment>
+  <data name="OptionsStartupOpenObjectExplorerDescription" xml:space="preserve">
+    <value>On startup, Object Explorer and the connection dialog will open</value>
+    <comment>Environment -&gt; General -&gt; Startup check box description (DLG-010, SH-001 §7).</comment>
   </data>
-  <data name="OptionsStartupOpenObjectExplorerAndQueryWindow" xml:space="preserve">
-    <value>Open Object Explorer and Query Window</value>
-    <comment>Startup option choice (DLG-010).</comment>
+  <data name="OptionsStartupOpenActivityMonitor" xml:space="preserve">
+    <value>Open Activity Monitor</value>
+    <comment>Environment -&gt; General -&gt; Startup check box (DLG-010, SH-001 §7). Indented under Open Object Explorer.</comment>
   </data>
-  <data name="OptionsStartupOpenObjectExplorerAndActivityMonitor" xml:space="preserve">
-    <value>Open Object Explorer and Activity Monitor</value>
-    <comment>Startup option choice (DLG-010).</comment>
-  </data>
-  <data name="OptionsStartupEmptyEnvironment" xml:space="preserve">
-    <value>Open empty environment</value>
-    <comment>Startup option choice (DLG-010).</comment>
+  <data name="OptionsStartupOpenActivityMonitorDescription" xml:space="preserve">
+    <value>On startup, the Activity Monitor and the connection dialog will open</value>
+    <comment>Environment -&gt; General -&gt; Startup check box description (DLG-010, SH-001 §7).</comment>
   </data>
   <data name="OptionsSettingInsertNewTabsToRight" xml:space="preserve">
     <value>Insert new tabs to the right of existing tabs</value>
@@ -3301,6 +4245,14 @@
   <data name="QueryStatusRowsFormat" xml:space="preserve">
     <value>{0} rows</value>
     <comment>Total result rows returned, including zero and one. {0} is the count formatted with regional digit grouping.</comment>
+  </data>
+  <data name="QueryStatusGridPositionFormat" xml:space="preserve">
+    <value>Row: {0}, Col: {1}</value>
+    <comment>Query editor status bar grid position panel (QE-007 §5). {0} is the 1-based row and {1} is the 1-based column, or 0 before any result.</comment>
+  </data>
+  <data name="QueryStatusEncryptedConnectionName" xml:space="preserve">
+    <value>Encrypted connection</value>
+    <comment>Accessible name and tooltip for the query editor status bar encryption lock icon (QE-007 §5).</comment>
   </data>
   <data name="UncommittedTransactionsPrompt" xml:space="preserve">
     <value>There are uncommitted transactions. Do you wish to commit these transactions before closing the window?</value>
@@ -3886,6 +4838,10 @@
     <value>Object Explorer</value>
     <comment>Keyboard binding scope label for Object Explorer shortcuts (DLG-010).</comment>
   </data>
+  <data name="KeyboardScopeObjectExplorerDetails" xml:space="preserve">
+    <value>Object Explorer Details</value>
+    <comment>Keyboard binding scope label for Object Explorer Details shortcuts (OE-008, SH-007).</comment>
+  </data>
   <data name="KeyboardScopeDocument" xml:space="preserve">
     <value>Document</value>
     <comment>Keyboard binding scope label for document-level shortcuts (SH-007).</comment>
@@ -4003,7 +4959,7 @@
     <comment>Options setting under Object Explorer &gt; General (DLG-010).</comment>
   </data>
   <data name="OptionsSettingOeHideSystemObjectsDescription" xml:space="preserve">
-    <value>Hides system databases, system tables, and system views on the next Object Explorer connection.</value>
+    <value>Hides system databases, system tables, system views, and system stored procedures on the next Object Explorer connection or server root refresh.</value>
     <comment>Description for Hide system objects in Object Explorer (DLG-010).</comment>
   </data>
   <data name="OptionsSettingOeDragPrependSchema" xml:space="preserve">
@@ -4514,6 +5470,10 @@
     <value>Script copied to clipboard</value>
     <comment>Status bar message after copying a generated script to the clipboard (OE-006).</comment>
   </data>
+  <data name="FormatSqlSyntaxErrorsStatus" xml:space="preserve">
+    <value>Format SQL: the script contains syntax errors</value>
+    <comment>Status bar message when Format SQL leaves the text unchanged because it does not parse (P2-018 §7.2).</comment>
+  </data>
   <data name="ScriptAsSaveTitle" xml:space="preserve">
     <value>Save Script</value>
     <comment>Save file dialog title for Script As to File (OE-006).</comment>
@@ -4677,6 +5637,14 @@
   <data name="AvailableDatabases" xml:space="preserve">
     <value>Available Databases</value>
     <comment>Tooltip and accessible name for the SQL Editor toolbar database selector (SH-004, QE-005).</comment>
+  </data>
+  <data name="FocusAvailableDatabases" xml:space="preserve">
+    <value>Focus Available Databases</value>
+    <comment>Name of the command that moves focus to the SQL toolbar database input (QE-005 §7.6).</comment>
+  </data>
+  <data name="AvailableDatabasesLoading" xml:space="preserve">
+    <value>Loading databases</value>
+    <comment>Accessible name of the loading bar shown on the Available Databases selector while the database list is fetched (QE-005 §7.1).</comment>
   </data>
   <data name="ChangeDatabaseFailed" xml:space="preserve">
     <value>Could not change the database.</value>
@@ -5010,10 +5978,6 @@
     <value>Batch separator cannot contain spaces.</value>
     <comment>Validation message when Batch separator contains whitespace in Query Options (QE-008).</comment>
   </data>
-  <data name="QueryOptionsPageUnavailable" xml:space="preserve">
-    <value>Settings on this page are not yet configurable.</value>
-    <comment>Placeholder caption for Query Options pages scheduled for follow-up issues (QE-008).</comment>
-  </data>
   <data name="QueryOptionsApplyFailed" xml:space="preserve">
     <value>Could not apply the selected query options to the active session.</value>
     <comment>Error dialog heading when sending SET statements for Query Options fails (QE-008).</comment>
@@ -5133,6 +6097,46 @@
   <data name="QueryOptionsSetAnsiNulls" xml:space="preserve">
     <value>SET ANSI_NULLS</value>
     <comment>Check box label in Query Options Execution &gt; ANSI (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsGridCaption" xml:space="preserve">
+    <value>Specify the options for displaying the result set in grid format.</value>
+    <comment>Introductory caption in Query Options Results &gt; Grid (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsGridDisplayJsonAsHyperlink" xml:space="preserve">
+    <value>Display JSON in text columns as Hyperlink</value>
+    <comment>Check box label in Query Options Results &gt; Grid (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsGridQuoteCsv" xml:space="preserve">
+    <value>Quote strings containing list separators when saving .csv results</value>
+    <comment>TSDM CSV quoting check box label in Query Options Results &gt; Grid and Tools &gt; Options (QE-008, RS-002).</comment>
+  </data>
+  <data name="QueryOptionsGridMaxCharsGroup" xml:space="preserve">
+    <value>Maximum Characters Retrieved</value>
+    <comment>Group heading in Query Options Results &gt; Grid (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsGridNonXmlLabel" xml:space="preserve">
+    <value>Non XML data:</value>
+    <comment>Spin box label in Query Options Results &gt; Grid (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsGridXmlLabel" xml:space="preserve">
+    <value>XML data:</value>
+    <comment>Drop-down label in Query Options Results &gt; Grid (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsTextOutputFormatLabel" xml:space="preserve">
+    <value>Output format:</value>
+    <comment>Drop-down label in Query Options Results &gt; Text (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsTextCustomDelimiterLabel" xml:space="preserve">
+    <value>Custom delimiter:</value>
+    <comment>Text box label in Query Options Results &gt; Text (QE-008).</comment>
+  </data>
+  <data name="QueryOptionsTextMaxCharsLabel" xml:space="preserve">
+    <value>Maximum number of characters displayed in each column:</value>
+    <comment>Spin box label in Query Options Results &gt; Text (QE-008).</comment>
+  </data>
+  <data name="SeparateQueryTab" xml:space="preserve">
+    <value>Query</value>
+    <comment>Tab header for the query editor when Display results in a separate tab is enabled (QE-008).</comment>
   </data>
   <data name="NewDatabaseTitle" xml:space="preserve">
     <value>New Database</value>
@@ -5262,9 +6266,65 @@
     <value>Initial size must be at least {0} MB.</value>
     <comment>Validation message when a file row's initial size is below its minimum (DLG-005). {0} is the minimum size in MB.</comment>
   </data>
+  <data name="NewDatabaseValidationInitialSizeExceedsLimit" xml:space="preserve">
+    <value>Initial size for '{0}' cannot exceed {1} MB.</value>
+    <comment>Validation message when a file row's initial size exceeds the SQL Server maximum for its file type (DLG-005). {0} is the logical file name and {1} is the maximum size in MB.</comment>
+  </data>
+  <data name="NewDatabaseValidationMaxSizeLessThanInitialSize" xml:space="preserve">
+    <value>Maximum file size for '{0}' must be at least its initial size ({1} MB).</value>
+    <comment>Validation message when a file row's finite maximum size is smaller than its initial size (DLG-005). {0} is the logical file name and {1} is the initial size in MB.</comment>
+  </data>
+  <data name="NewDatabaseValidationMaxSizeExceedsLimit" xml:space="preserve">
+    <value>Maximum file size for '{0}' cannot exceed {1} MB.</value>
+    <comment>Validation message when a file row's finite maximum size exceeds the SQL Server maximum for its file type (DLG-005). {0} is the logical file name and {1} is the maximum size in MB.</comment>
+  </data>
+  <data name="NewDatabaseValidationGrowthPercentOutOfRange" xml:space="preserve">
+    <value>File growth percentage for '{0}' must be between {1} and {2} percent.</value>
+    <comment>Validation message when a file row's percentage growth is outside the allowed range (DLG-005). {0} is the logical file name, {1} is the minimum percent, and {2} is the maximum percent.</comment>
+  </data>
+  <data name="NewDatabaseValidationGrowthLessThanMinimum" xml:space="preserve">
+    <value>File growth for '{0}' must be at least {1} MB.</value>
+    <comment>Validation message when a file row's fixed MB growth is below the minimum (DLG-005). {0} is the logical file name and {1} is the minimum size in MB.</comment>
+  </data>
+  <data name="NewDatabaseValidationGrowthExceedsMaxSize" xml:space="preserve">
+    <value>File growth for '{0}' cannot exceed its maximum file size ({1} MB).</value>
+    <comment>Validation message when a file row's fixed MB growth exceeds its finite maximum size (DLG-005). {0} is the logical file name and {1} is the maximum file size in MB.</comment>
+  </data>
+  <data name="NewDatabaseValidationGrowthExceedsLimit" xml:space="preserve">
+    <value>File growth for '{0}' cannot exceed {1} MB.</value>
+    <comment>Validation message when a file row's fixed MB growth exceeds the SQL Server maximum for its file type (DLG-005). {0} is the logical file name and {1} is the maximum size in MB.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationMaxSize" xml:space="preserve">
+    <value>Maximum file size must be at least the initial file size ({0} MB).</value>
+    <comment>Validation message in Change Autogrowth when Limited to (MB) is smaller than the file's initial size (DLG-005). {0} is the initial size in MB.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationMaxSizeExceedsLimit" xml:space="preserve">
+    <value>Maximum file size cannot exceed {0} MB.</value>
+    <comment>Validation message in Change Autogrowth when Limited to (MB) exceeds the SQL Server maximum for the file type (DLG-005). {0} is the maximum size in MB.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationGrowthPercentOutOfRange" xml:space="preserve">
+    <value>File growth percentage must be between {0} and {1} percent.</value>
+    <comment>Validation message in Change Autogrowth when percentage growth is outside the allowed range (DLG-005). {0} is the minimum percent and {1} is the maximum percent.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationGrowthLessThanMinimum" xml:space="preserve">
+    <value>File growth must be at least {0} MB.</value>
+    <comment>Validation message in Change Autogrowth when fixed MB growth is below the minimum (DLG-005). {0} is the minimum size in MB.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationGrowthExceedsMaxSize" xml:space="preserve">
+    <value>File growth cannot exceed the maximum file size ({0} MB).</value>
+    <comment>Validation message in Change Autogrowth when fixed MB growth exceeds Limited to (MB) (DLG-005). {0} is the maximum file size in MB.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationGrowthExceedsLimit" xml:space="preserve">
+    <value>File growth cannot exceed {0} MB.</value>
+    <comment>Validation message in Change Autogrowth when fixed MB growth exceeds the SQL Server maximum for the file type (DLG-005). {0} is the maximum size in MB.</comment>
+  </data>
   <data name="NewDatabaseValidationEmptyPath" xml:space="preserve">
     <value>Every database file must specify a server folder path.</value>
     <comment>Validation message when a file row has an empty server path (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseValidationUnsupportedFileType" xml:space="preserve">
+    <value>Creating FILESTREAM files is not supported in New Database.</value>
+    <comment>Validation message when a file row uses the deferred Filestream Data file type in New Database (DLG-005).</comment>
   </data>
   <data name="NewDatabaseOptionsPlaceholder" xml:space="preserve">
     <value>Database options inherit defaults from the model database. Configuring collation, recovery model, compatibility level, and database options will be added in a follow-up update.</value>
@@ -5298,9 +6358,37 @@
     <value>Take Offline</value>
     <comment>Object Explorer Database -&gt; Tasks menu item that takes a database offline (OE-004, C-DATABASE-TASKS).</comment>
   </data>
+  <data name="ObjectExplorerTakeOfflineConfirmTitle" xml:space="preserve">
+    <value>Take Database Offline</value>
+    <comment>Title of the confirmation dialog shown before taking a database offline (OE-004 §6.3.1).</comment>
+  </data>
+  <data name="ObjectExplorerTakeOfflineConfirmMessage" xml:space="preserve">
+    <value>Are you sure you want to take database '{0}' offline?</value>
+    <comment>Confirmation message shown before taking a database offline. {0} is the database name (OE-004 §6.3.1).</comment>
+  </data>
+  <data name="ObjectExplorerTakeOfflineDropConnections" xml:space="preserve">
+    <value>Drop all active connections</value>
+    <comment>Check box label in the Take Offline confirmation dialog that appends WITH ROLLBACK IMMEDIATE (OE-004 §6.3.1).</comment>
+  </data>
+  <data name="ObjectExplorerTakeOfflineErrorTitle" xml:space="preserve">
+    <value>Take Offline</value>
+    <comment>Title of the error dialog shown when taking a database offline fails (OE-004 §6.3.1).</comment>
+  </data>
+  <data name="ObjectExplorerTakeOfflineErrorHeading" xml:space="preserve">
+    <value>Unable to take database '{0}' offline.</value>
+    <comment>Heading in the error dialog shown when taking a database offline fails. {0} is the database name (OE-004 §6.3.1).</comment>
+  </data>
   <data name="ObjectExplorerBringOnline" xml:space="preserve">
     <value>Bring Online</value>
     <comment>Object Explorer Database -&gt; Tasks menu item that brings an offline database online (OE-004, C-DATABASE-TASKS).</comment>
+  </data>
+  <data name="ObjectExplorerBringOnlineErrorTitle" xml:space="preserve">
+    <value>Bring Online</value>
+    <comment>Title of the error dialog shown when bringing a database online fails (OE-004 §6.3.1).</comment>
+  </data>
+  <data name="ObjectExplorerBringOnlineErrorHeading" xml:space="preserve">
+    <value>Unable to bring database '{0}' online.</value>
+    <comment>Heading in the error dialog shown when bringing a database online fails. {0} is the database name (OE-004 §6.3.1).</comment>
   </data>
   <data name="ObjectExplorerShrink" xml:space="preserve">
     <value>Shrink</value>
@@ -5354,6 +6442,38 @@
     <value>Modify</value>
     <comment>Object Explorer context menu item that modifies the selected object (OE-004).</comment>
   </data>
+  <data name="ErrorLogTabTitle" xml:space="preserve">
+    <value>{0} - Error Log - {1}</value>
+    <comment>Error log viewer tab title (OE-004 §6.11). {0} is the server name; {1} is the log node text (Current or Archive #n).</comment>
+  </data>
+  <data name="ErrorLogFilterLabel" xml:space="preserve">
+    <value>_Filter:</value>
+    <comment>Label of the filter box in the error log viewer tab.</comment>
+  </data>
+  <data name="ErrorLogFilterName" xml:space="preserve">
+    <value>Filter log entries</value>
+    <comment>Accessible name of the error log viewer filter box.</comment>
+  </data>
+  <data name="ErrorLogFilterPlaceholder" xml:space="preserve">
+    <value>Text in date, source or message</value>
+    <comment>Placeholder of the error log viewer filter box.</comment>
+  </data>
+  <data name="ErrorLogTextName" xml:space="preserve">
+    <value>Error log text</value>
+    <comment>Accessible name of the read-only error log text.</comment>
+  </data>
+  <data name="ErrorLogLoading" xml:space="preserve">
+    <value>Reading log...</value>
+    <comment>Error log viewer status while the log is being read.</comment>
+  </data>
+  <data name="ErrorLogEntryCount" xml:space="preserve">
+    <value>{0} of {1} entries</value>
+    <comment>Error log viewer status. {0} is the number of entries shown after filtering; {1} is the total.</comment>
+  </data>
+  <data name="ErrorLogLoadFailed" xml:space="preserve">
+    <value>The log could not be read: {0}</value>
+    <comment>Error log viewer status when reading the log fails. {0} is the server error message.</comment>
+  </data>
   <data name="ObjectExplorerViewLog" xml:space="preserve">
     <value>View Log</value>
     <comment>Object Explorer context menu default item for an error log entry (OE-004).</comment>
@@ -5397,6 +6517,70 @@
   <data name="CompletionListName" xml:space="preserve">
     <value>IntelliSense completion list</value>
     <comment>Accessible name for the IntelliSense completion list popup (QE-004 §4).</comment>
+  </data>
+  <data name="ParameterInfoPopupName" xml:space="preserve">
+    <value>IntelliSense Parameter Info</value>
+    <comment>Accessible name for the Parameter Info tooltip in the query editor (QE-004 §4).</comment>
+  </data>
+  <data name="ParameterInfoOverload" xml:space="preserve">
+    <value>{0} of {1}</value>
+    <comment>Parameter Info overload counter. {0} the overload on display, {1} the number of overloads.</comment>
+  </data>
+  <data name="QuickInfoPopupName" xml:space="preserve">
+    <value>IntelliSense Quick Info</value>
+    <comment>Accessible name for the Quick Info tooltip in the query editor (QE-004 §4).</comment>
+  </data>
+  <data name="QuickInfoColumnTyped" xml:space="preserve">
+    <value>column {0}({1}, {2})</value>
+    <comment>Quick Info for a column (QE-004 §7). {0} column name, {1} SQL data type such as nvarchar(50), {2} QuickInfoNull or QuickInfoNotNull. Keep the SQL type untranslated.</comment>
+  </data>
+  <data name="QuickInfoColumnTypeOnly" xml:space="preserve">
+    <value>column {0}({1})</value>
+    <comment>Quick Info for a column whose nullability is unknown. {0} column name, {1} SQL data type.</comment>
+  </data>
+  <data name="QuickInfoColumn" xml:space="preserve">
+    <value>column {0}</value>
+    <comment>Quick Info for a column whose type is unknown (for example a common table expression column). {0} column name.</comment>
+  </data>
+  <data name="QuickInfoNull" xml:space="preserve">
+    <value>null</value>
+    <comment>Nullability word inside a column's Quick Info: the column allows NULL.</comment>
+  </data>
+  <data name="QuickInfoNotNull" xml:space="preserve">
+    <value>not null</value>
+    <comment>Nullability word inside a column's Quick Info: the column does not allow NULL.</comment>
+  </data>
+  <data name="QuickInfoTable" xml:space="preserve">
+    <value>table {0}</value>
+    <comment>Quick Info for a table. {0} schema-qualified table name, for example Sales.Customer.</comment>
+  </data>
+  <data name="QuickInfoView" xml:space="preserve">
+    <value>view {0}</value>
+    <comment>Quick Info for a view. {0} schema-qualified view name.</comment>
+  </data>
+  <data name="QuickInfoSynonym" xml:space="preserve">
+    <value>synonym {0}</value>
+    <comment>Quick Info for a synonym. {0} schema-qualified synonym name.</comment>
+  </data>
+  <data name="QuickInfoProcedure" xml:space="preserve">
+    <value>procedure {0}</value>
+    <comment>Quick Info for a stored procedure. {0} schema-qualified name followed by its T-SQL parameter list.</comment>
+  </data>
+  <data name="QuickInfoFunction" xml:space="preserve">
+    <value>function {0}</value>
+    <comment>Quick Info for a function. {0} schema-qualified name followed by its T-SQL parameter list and RETURNS type.</comment>
+  </data>
+  <data name="QuickInfoSchema" xml:space="preserve">
+    <value>schema {0}</value>
+    <comment>Quick Info for a schema name. {0} schema name.</comment>
+  </data>
+  <data name="QuickInfoDatabase" xml:space="preserve">
+    <value>database {0}</value>
+    <comment>Quick Info for a database name. {0} database name.</comment>
+  </data>
+  <data name="QuickInfoVariable" xml:space="preserve">
+    <value>variable {0} {1}</value>
+    <comment>Quick Info for a T-SQL variable or parameter. {0} variable name such as @Total, {1} its declared SQL type.</comment>
   </data>
   <data name="FilterSettingsServerLabel" xml:space="preserve">
     <value>Server:</value>
@@ -5469,6 +6653,62 @@
   <data name="FilterOperatorDoesNotContain" xml:space="preserve">
     <value>Does not contain</value>
     <comment>Does not contain filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterPropertyOwner" xml:space="preserve">
+    <value>Owner</value>
+    <comment>Owner property row in the Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterPropertyOwnerDescription" xml:space="preserve">
+    <value>Include or exclude objects based on the name of their owner.</value>
+    <comment>Description for the Owner row in the Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterPropertyCreationDate" xml:space="preserve">
+    <value>Creation Date</value>
+    <comment>Creation Date property row in the Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterPropertyCreationDateDescription" xml:space="preserve">
+    <value>Include or exclude objects based on the date they were created.</value>
+    <comment>Description for the Creation Date row in the Filter Settings dialog (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorDoesNotEqual" xml:space="preserve">
+    <value>Does not equal</value>
+    <comment>Does not equal filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorLessThan" xml:space="preserve">
+    <value>Less than</value>
+    <comment>Less than date filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorLessThanOrEqual" xml:space="preserve">
+    <value>Less than or equal</value>
+    <comment>Less than or equal date filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorGreaterThan" xml:space="preserve">
+    <value>Greater than</value>
+    <comment>Greater than date filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorGreaterThanOrEqual" xml:space="preserve">
+    <value>Greater than or equal</value>
+    <comment>Greater than or equal date filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorBetween" xml:space="preserve">
+    <value>Between</value>
+    <comment>Between date filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterOperatorNotBetween" xml:space="preserve">
+    <value>Not between</value>
+    <comment>Not between date filter operator in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterSettingsBetweenAnd" xml:space="preserve">
+    <value>and</value>
+    <comment>Text between the two date editors for Between and Not between in Filter Settings (OE-005 §5).</comment>
+  </data>
+  <data name="FilterSettingsSecondValueFor" xml:space="preserve">
+    <value>Second value for {0}</value>
+    <comment>Accessible name for the second date editor of Between and Not between in Filter Settings (OE-005 §5). {0} is the property name.</comment>
+  </data>
+  <data name="FilterSettingsInvalidDate" xml:space="preserve">
+    <value>Enter a valid date.</value>
+    <comment>Message shown when OK is pressed with an invalid date in Filter Settings (OE-005 §7.11).</comment>
   </data>
   <data name="ObjectExplorerNew" xml:space="preserve">
     <value>New</value>
@@ -5762,29 +7002,505 @@
     <value>Changes to server properties and settings may affect the performance, security, and availability of this SQL Server instance. Before making any such changes, consult the product documentation.</value>
     <comment>Warning strip at the bottom of the Server Properties General page (DLG-003 §4).</comment>
   </data>
-  <data name="ServerPropertiesMemoryPlaceholder" xml:space="preserve">
-    <value>Memory settings will be available in a future update.</value>
-    <comment>Placeholder shown on the Server Properties Memory page before D-07 lands.</comment>
+  <data name="ServerPropertiesConfiguredValues" xml:space="preserve">
+    <value>Configured values</value>
+    <comment>Radio button at the bottom of the Server Properties configuration pages that shows the configured values (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesRunningValues" xml:space="preserve">
+    <value>Running values</value>
+    <comment>Radio button at the bottom of the Server Properties configuration pages that shows the values in use, read-only (DLG-003 §4, §7).</comment>
+  </data>
+  <data name="ServerPropertiesMemoryServerGroup" xml:space="preserve">
+    <value>Server memory options</value>
+    <comment>Group heading on the Server Properties Memory page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMemoryMinimum" xml:space="preserve">
+    <value>Minimum server memory (in MB):</value>
+    <comment>Spin box label on the Server Properties Memory page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMemoryMaximum" xml:space="preserve">
+    <value>Maximum server memory (in MB):</value>
+    <comment>Spin box label on the Server Properties Memory page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMemoryOtherGroup" xml:space="preserve">
+    <value>Other memory options</value>
+    <comment>Group heading on the Server Properties Memory page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMemoryIndexCreation" xml:space="preserve">
+    <value>Index creation memory (in KB, 0 = dynamic memory):</value>
+    <comment>Spin box label on the Server Properties Memory page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMemoryMinimumPerQuery" xml:space="preserve">
+    <value>Minimum memory per query (in KB):</value>
+    <comment>Spin box label on the Server Properties Memory page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesConnectionsGroup" xml:space="preserve">
+    <value>Connections</value>
+    <comment>Group heading on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMaxConnections" xml:space="preserve">
+    <value>Maximum number of concurrent connections (0 = unlimited):</value>
+    <comment>Spin box label on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesQueryGovernor" xml:space="preserve">
+    <value>Use query governor to prevent long-running queries</value>
+    <comment>Check box on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesQueryGovernorLimit" xml:space="preserve">
+    <value>Query governor cost limit</value>
+    <comment>Accessible name of the query governor spin box on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesDefaultConnectionOptions" xml:space="preserve">
+    <value>Default connection options:</value>
+    <comment>Label of the check list on the Server Properties Connections page (DLG-003 §4, §5).</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionDisableDeferredConstraintChecking" xml:space="preserve">
+    <value>disable deferred constraint checking</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionImplicitTransactions" xml:space="preserve">
+    <value>implicit transactions</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionCursorCloseOnCommit" xml:space="preserve">
+    <value>cursor close on commit</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionAnsiWarnings" xml:space="preserve">
+    <value>ansi warnings</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionAnsiPadding" xml:space="preserve">
+    <value>ansi padding</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionAnsiNulls" xml:space="preserve">
+    <value>ansi nulls</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionArithmeticAbort" xml:space="preserve">
+    <value>arithmetic abort</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionArithmeticIgnore" xml:space="preserve">
+    <value>arithmetic ignore</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionQuotedIdentifier" xml:space="preserve">
+    <value>quoted identifier</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionNoCount" xml:space="preserve">
+    <value>no count</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionAnsiNullDefaultOn" xml:space="preserve">
+    <value>ansi null default on</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionAnsiNullDefaultOff" xml:space="preserve">
+    <value>ansi null default off</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionConcatNullYieldsNull" xml:space="preserve">
+    <value>concat null yields null</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionNumericRoundAbort" xml:space="preserve">
+    <value>numeric round abort</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesUserOptionXactAbort" xml:space="preserve">
+    <value>xact abort</value>
+    <comment>Default connection option (DLG-003 §5). Keep the documented lowercase option name.</comment>
+  </data>
+  <data name="ServerPropertiesRemoteGroup" xml:space="preserve">
+    <value>Remote server connections</value>
+    <comment>Group heading on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesAllowRemote" xml:space="preserve">
+    <value>Allow remote connections to this server</value>
+    <comment>Check box on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesRemoteQueryTimeout" xml:space="preserve">
+    <value>Remote query timeout (in seconds, 0 = no timeout):</value>
+    <comment>Spin box label on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesRemoteProcTrans" xml:space="preserve">
+    <value>Require distributed transactions for server-to-server communication</value>
+    <comment>Check box on the Server Properties Connections page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesFillFactor" xml:space="preserve">
+    <value>Default index fill factor:</value>
+    <comment>Spin box label on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesBackupGroup" xml:space="preserve">
+    <value>Backup and restore</value>
+    <comment>Group heading on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesMediaRetention" xml:space="preserve">
+    <value>Default backup media retention (in days):</value>
+    <comment>Spin box label on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesCompressBackup" xml:space="preserve">
+    <value>Compress backup</value>
+    <comment>Check box on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesBackupChecksum" xml:space="preserve">
+    <value>Backup checksum</value>
+    <comment>Check box on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesRecoveryGroup" xml:space="preserve">
+    <value>Recovery</value>
+    <comment>Group heading on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesRecoveryInterval" xml:space="preserve">
+    <value>Recovery interval (minutes):</value>
+    <comment>Spin box label on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLocationsGroup" xml:space="preserve">
+    <value>Database default locations</value>
+    <comment>Group heading on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLocationData" xml:space="preserve">
+    <value>Data:</value>
+    <comment>Label of the default data folder box on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLocationLog" xml:space="preserve">
+    <value>Log:</value>
+    <comment>Label of the default log folder box on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLocationBackup" xml:space="preserve">
+    <value>Backup:</value>
+    <comment>Label of the default backup folder box on the Server Properties Database Settings page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesBrowseData" xml:space="preserve">
+    <value>Browse for the default data folder</value>
+    <comment>Accessible name of the ... button that opens the server folder picker (DLG-003 §5).</comment>
+  </data>
+  <data name="ServerPropertiesBrowseLog" xml:space="preserve">
+    <value>Browse for the default log folder</value>
+    <comment>Accessible name of the ... button that opens the server folder picker (DLG-003 §5).</comment>
+  </data>
+  <data name="ServerPropertiesBrowseBackup" xml:space="preserve">
+    <value>Browse for the default backup folder</value>
+    <comment>Accessible name of the ... button that opens the server folder picker (DLG-003 §5).</comment>
+  </data>
+  <data name="ServerPropertiesValueOutOfRange" xml:space="preserve">
+    <value>The value {0} for '{1}' must be between {2} and {3}.</value>
+    <comment>Validation message for a server configuration value outside its sys.configurations range (DLG-003 §5). {0} value, {1} server option name, {2} minimum, {3} maximum.</comment>
+  </data>
+  <data name="ServerPropertiesMinMemoryGreaterThanMax" xml:space="preserve">
+    <value>Minimum server memory ({0} MB) cannot be greater than maximum server memory ({1} MB).</value>
+    <comment>Validation message on the Server Properties Memory page (DLG-003 §5). {0} minimum, {1} maximum.</comment>
+  </data>
+  <data name="ServerPropertiesAnsiNullDefaultConflict" xml:space="preserve">
+    <value>The ansi null default on and ansi null default off options cannot both be selected.</value>
+    <comment>Validation message on the Server Properties Connections page (DLG-003 §5).</comment>
+  </data>
+  <data name="ServerPropertiesDefaultLocationRequired" xml:space="preserve">
+    <value>Enter a folder for each database default location.</value>
+    <comment>Validation message on the Server Properties Database Settings page (DLG-003 §5).</comment>
   </data>
   <data name="ServerPropertiesProcessorsPlaceholder" xml:space="preserve">
     <value>Processor affinity and thread settings will be available in a future update.</value>
     <comment>Placeholder shown on the Server Properties Processors page before D-08 lands.</comment>
   </data>
-  <data name="ServerPropertiesSecurityPlaceholder" xml:space="preserve">
-    <value>Security settings will be available in a future update.</value>
-    <comment>Placeholder shown on the Server Properties Security page before D-08 lands.</comment>
+  <data name="ServerPropertiesAuthenticationGroup" xml:space="preserve">
+    <value>Server authentication</value>
+    <comment>Group header and radio group name on the Server Properties Security page (DLG-003 §4).</comment>
   </data>
-  <data name="ServerPropertiesConnectionsPlaceholder" xml:space="preserve">
-    <value>Connection settings will be available in a future update.</value>
-    <comment>Placeholder shown on the Server Properties Connections page before D-07 lands.</comment>
+  <data name="ServerPropertiesAuthenticationWindows" xml:space="preserve">
+    <value>Windows Authentication mode</value>
+    <comment>Radio button on the Server Properties Security page (DLG-003 §4).</comment>
   </data>
-  <data name="ServerPropertiesDatabaseSettingsPlaceholder" xml:space="preserve">
-    <value>Database default settings will be available in a future update.</value>
-    <comment>Placeholder shown on the Server Properties Database Settings page before D-07 lands.</comment>
+  <data name="ServerPropertiesAuthenticationMixed" xml:space="preserve">
+    <value>SQL Server and Windows Authentication mode</value>
+    <comment>Radio button on the Server Properties Security page (DLG-003 §4); names the engine's mixed mode.</comment>
   </data>
-  <data name="ServerPropertiesAdvancedPlaceholder" xml:space="preserve">
-    <value>Advanced server settings will be available in a future update.</value>
-    <comment>Placeholder shown on the Server Properties Advanced page before D-08 lands.</comment>
+  <data name="ServerPropertiesLoginAuditingGroup" xml:space="preserve">
+    <value>Login auditing</value>
+    <comment>Group header and radio group name on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLoginAuditingNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Login auditing radio button on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLoginAuditingFailed" xml:space="preserve">
+    <value>Failed logins only</value>
+    <comment>Login auditing radio button on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLoginAuditingSuccessful" xml:space="preserve">
+    <value>Successful logins only</value>
+    <comment>Login auditing radio button on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesLoginAuditingBoth" xml:space="preserve">
+    <value>Both failed and successful logins</value>
+    <comment>Login auditing radio button on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesProxyGroup" xml:space="preserve">
+    <value>Server proxy account</value>
+    <comment>Group header on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesProxyEnable" xml:space="preserve">
+    <value>Enable server proxy account</value>
+    <comment>Check box on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesProxyAccount" xml:space="preserve">
+    <value>Proxy account:</value>
+    <comment>Label and accessible name of the proxy account box on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesProxyPassword" xml:space="preserve">
+    <value>Password:</value>
+    <comment>Label and accessible name of the proxy password box on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesSecurityOptionsGroup" xml:space="preserve">
+    <value>Options</value>
+    <comment>Group header on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesCommonCriteria" xml:space="preserve">
+    <value>Enable Common Criteria compliance</value>
+    <comment>Check box on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesC2Audit" xml:space="preserve">
+    <value>Enable C2 audit tracing</value>
+    <comment>Check box on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesCrossDbOwnershipChaining" xml:space="preserve">
+    <value>Cross database ownership chaining</value>
+    <comment>Check box on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesProxyAccountRequired" xml:space="preserve">
+    <value>Enter the proxy account name.</value>
+    <comment>Validation message on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesProxyPasswordRequired" xml:space="preserve">
+    <value>Enter the proxy account password.</value>
+    <comment>Validation message on the Server Properties Security page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerPropertiesRestartNotice" xml:space="preserve">
+    <value>Some of your configuration changes will not take effect until the server is restarted.</value>
+    <comment>Notice after OK in Server Properties when a change needs a restart (DLG-003 §7.4, §7.5).</comment>
+  </data>
+  <data name="ServerPropertiesSecurityNotKept" xml:space="preserve">
+    <value>The server did not keep the new authentication mode or login auditing level. Servers hosted on Linux ignore this setting; change it with the server's configuration utility.</value>
+    <comment>Error after OK in Server Properties when the registry write was not kept (DLG-003 §7.5).</comment>
+  </data>
+  <data name="ServerPropertiesValueNotNumber" xml:space="preserve">
+    <value>'{0}' is not a valid number for {1}.</value>
+    <comment>Validation message on the Server Properties Advanced page (DLG-003 §4). {0} is the typed text, {1} the property name.</comment>
+  </data>
+  <data name="ServerAdvancedCategoryContainment" xml:space="preserve">
+    <value>Containment</value>
+    <comment>Category on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCategoryFilestream" xml:space="preserve">
+    <value>FILESTREAM</value>
+    <comment>Category on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCategoryMiscellaneous" xml:space="preserve">
+    <value>Miscellaneous</value>
+    <comment>Category on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCategoryNetwork" xml:space="preserve">
+    <value>Network</value>
+    <comment>Category on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCategoryParallelism" xml:space="preserve">
+    <value>Parallelism</value>
+    <comment>Category on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFilestreamDisabled" xml:space="preserve">
+    <value>Disabled</value>
+    <comment>FILESTREAM Access Level choice on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFilestreamTransactSql" xml:space="preserve">
+    <value>Transact-SQL access enabled</value>
+    <comment>FILESTREAM Access Level choice on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFilestreamFull" xml:space="preserve">
+    <value>Full access enabled</value>
+    <comment>FILESTREAM Access Level choice on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFullTextImport" xml:space="preserve">
+    <value>Import</value>
+    <comment>Full-Text Upgrade Option choice on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFullTextRebuild" xml:space="preserve">
+    <value>Rebuild</value>
+    <comment>Full-Text Upgrade Option choice on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFullTextReset" xml:space="preserve">
+    <value>Reset</value>
+    <comment>Full-Text Upgrade Option choice on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedEnableContainedDatabases" xml:space="preserve">
+    <value>Enable Contained Databases</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedEnableContainedDatabasesDescription" xml:space="preserve">
+    <value>Allows databases to authenticate their own users without server logins.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFilestreamAccessLevel" xml:space="preserve">
+    <value>FILESTREAM Access Level</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFilestreamAccessLevelDescription" xml:space="preserve">
+    <value>Level of FILESTREAM access the instance allows.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFilestreamShareName" xml:space="preserve">
+    <value>FILESTREAM Share Name</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFilestreamShareNameDescription" xml:space="preserve">
+    <value>Name of the network share used for FILESTREAM file access. Read-only.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedAllowTriggersToFireOthers" xml:space="preserve">
+    <value>Allow Triggers to Fire Others</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedAllowTriggersToFireOthersDescription" xml:space="preserve">
+    <value>Allows a trigger action to fire other triggers (nested triggers).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedBlockedProcessThreshold" xml:space="preserve">
+    <value>Blocked Process Threshold</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedBlockedProcessThresholdDescription" xml:space="preserve">
+    <value>Seconds a process can be blocked before a blocked process report is generated (0 to 86,400; 0 turns reports off).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedBoostPriority" xml:space="preserve">
+    <value>Boost SQL Server Priority</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedBoostPriorityDescription" xml:space="preserve">
+    <value>Runs the engine at a higher scheduling priority on the host.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCursorThreshold" xml:space="preserve">
+    <value>Cursor Threshold</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCursorThresholdDescription" xml:space="preserve">
+    <value>Number of rows above which cursor keysets are generated asynchronously (-1 generates all keysets synchronously).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedDefaultFullTextLanguage" xml:space="preserve">
+    <value>Default Full-Text Language</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedDefaultFullTextLanguageDescription" xml:space="preserve">
+    <value>Default language for full-text indexed columns.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedDefaultLanguage" xml:space="preserve">
+    <value>Default Language</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedDefaultLanguageDescription" xml:space="preserve">
+    <value>Default language for newly created logins.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFullTextUpgradeOption" xml:space="preserve">
+    <value>Full-Text Upgrade Option</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedFullTextUpgradeOptionDescription" xml:space="preserve">
+    <value>How full-text indexes are handled when a database is upgraded. Read-only when full-text search is not installed.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedMaxTextReplicationSize" xml:space="preserve">
+    <value>Max Text Replication Size</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedMaxTextReplicationSizeDescription" xml:space="preserve">
+    <value>Maximum size in bytes of large-value data added to a replicated column in one statement (-1 means no limit).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedOptimizeForAdHocWorkloads" xml:space="preserve">
+    <value>Optimize for Ad hoc Workloads</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedOptimizeForAdHocWorkloadsDescription" xml:space="preserve">
+    <value>Caches a small plan stub the first time an ad hoc batch is compiled.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedScanForStartupProcs" xml:space="preserve">
+    <value>Scan for Startup Procs</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedScanForStartupProcsDescription" xml:space="preserve">
+    <value>Runs stored procedures marked for automatic execution when the engine starts.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedTwoDigitYearCutoff" xml:space="preserve">
+    <value>Two Digit Year Cutoff</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedTwoDigitYearCutoffDescription" xml:space="preserve">
+    <value>Latest year that a two-digit year is interpreted as.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedLightweightPooling" xml:space="preserve">
+    <value>Use Windows fibers (lightweight pooling)</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedLightweightPoolingDescription" xml:space="preserve">
+    <value>Uses fiber mode scheduling to reduce context switching.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedNetworkPacketSize" xml:space="preserve">
+    <value>Network Packet Size</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedNetworkPacketSizeDescription" xml:space="preserve">
+    <value>Default packet size in bytes used across the network.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedRemoteLoginTimeout" xml:space="preserve">
+    <value>Remote Login Timeout</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedRemoteLoginTimeoutDescription" xml:space="preserve">
+    <value>Seconds to wait before a remote login attempt fails (0 waits indefinitely).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCostThresholdForParallelism" xml:space="preserve">
+    <value>Cost Threshold for Parallelism</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedCostThresholdForParallelismDescription" xml:space="preserve">
+    <value>Estimated cost above which the optimizer considers a parallel plan.</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedLocks" xml:space="preserve">
+    <value>Locks</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedLocksDescription" xml:space="preserve">
+    <value>Maximum number of locks (0 lets the engine allocate locks dynamically).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedMaxDegreeOfParallelism" xml:space="preserve">
+    <value>Max Degree of Parallelism</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedMaxDegreeOfParallelismDescription" xml:space="preserve">
+    <value>Maximum number of processors used by one parallel plan (0 uses all available).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedQueryWait" xml:space="preserve">
+    <value>Query Wait</value>
+    <comment>Property name on the Server Properties Advanced page (DLG-003 §4).</comment>
+  </data>
+  <data name="ServerAdvancedQueryWaitDescription" xml:space="preserve">
+    <value>Seconds a query waits for memory before timing out (-1 uses 25 times the estimated cost).</value>
+    <comment>Description pane text on the Server Properties Advanced page (DLG-003 §4).</comment>
   </data>
   <data name="ServerPropertiesPermissionsPlaceholder" xml:space="preserve">
     <value>Server permissions will be available in a future update.</value>
@@ -5934,9 +7650,61 @@
     <value>File size cannot be smaller than the current size ({0} MB). Use Shrink to reduce a file's size.</value>
     <comment>Validation message when shrinking an existing file on the Database Properties Files page (DLG-004 §5, †). {0} is the current size in MB.</comment>
   </data>
-  <data name="DatabasePropertiesFilegroupsPlaceholder" xml:space="preserve">
-    <value>Filegroup settings will be available in a future update.</value>
-    <comment>Placeholder shown on the Database Properties Filegroups page before D-11 lands.</comment>
+  <data name="DatabasePropertiesFilegroupsRowsHeader" xml:space="preserve">
+    <value>Rows</value>
+    <comment>Section header for row-store filegroups on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsFilestreamHeader" xml:space="preserve">
+    <value>FILESTREAM</value>
+    <comment>Read-only section header for FILESTREAM filegroups on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsMemoryOptimizedHeader" xml:space="preserve">
+    <value>MEMORY OPTIMIZED DATA</value>
+    <comment>Read-only section header for memory-optimized filegroups on the Database Properties Filegroups page (DLG-004 §4, D-DBPROPS).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsColName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Column header for filegroup name on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsColFiles" xml:space="preserve">
+    <value>Files</value>
+    <comment>Column header for file count on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsColReadOnly" xml:space="preserve">
+    <value>Read-Only</value>
+    <comment>Column header for the Read-Only check box on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsColDefault" xml:space="preserve">
+    <value>Default</value>
+    <comment>Column header for the Default check box on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsColAutogrowAllFiles" xml:space="preserve">
+    <value>Autogrow All Files</value>
+    <comment>Column header for the Autogrow All Files check box on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesFilegroupsAdd" xml:space="preserve">
+    <value>Add Filegroup</value>
+    <comment>Button that adds a new Rows filegroup row on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesValidationEmptyFilegroupName" xml:space="preserve">
+    <value>Enter a name for each filegroup.</value>
+    <comment>Validation message when a filegroup row has an empty name on the Database Properties Filegroups page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesValidationFilegroupNameTooLong" xml:space="preserve">
+    <value>Filegroup name must be at most {0} characters.</value>
+    <comment>Validation message when a filegroup name exceeds 128 characters on the Filegroups page (DLG-004 §4, DLG-005 §4). {0} is the max length.</comment>
+  </data>
+  <data name="DatabasePropertiesValidationReservedFilegroupName" xml:space="preserve">
+    <value>'{0}' is a reserved filegroup name and cannot be used.</value>
+    <comment>Validation message when a filegroup uses a SQL Server reserved name such as DEFAULT or PRIMARY_LOG (DLG-004 §4, DLG-005 §5). {0} is the filegroup name.</comment>
+  </data>
+  <data name="DatabasePropertiesValidationDuplicateFilegroupName" xml:space="preserve">
+    <value>A filegroup named '{0}' already exists.</value>
+    <comment>Validation message when two filegroups have the same name on the Database Properties Filegroups page (DLG-004 §4). {0} is the duplicate filegroup name.</comment>
+  </data>
+  <data name="DatabasePropertiesValidationEmptyFilegroupProperties" xml:space="preserve">
+    <value>Filegroup '{0}' must contain at least one file before setting Read-Only, Default, or Autogrow All Files.</value>
+    <comment>Validation message when a New Database filegroup has no assigned files and sets properties SQL Server rejects on empty filegroups (DLG-005). {0} is the filegroup name.</comment>
   </data>
   <data name="DatabasePropertiesChangeTrackingPlaceholder" xml:space="preserve">
     <value>Change tracking settings will be available in a future update.</value>
@@ -5946,9 +7714,53 @@
     <value>Database permissions will be available in a future update.</value>
     <comment>Placeholder shown on the Database Properties Permissions page before a future update lands.</comment>
   </data>
-  <data name="DatabasePropertiesExtendedPropertiesPlaceholder" xml:space="preserve">
-    <value>Extended properties will be available in a future update.</value>
-    <comment>Placeholder shown on the Database Properties Extended Properties page before D-11 lands.</comment>
+  <data name="DatabasePropertiesExtendedDatabaseLabel" xml:space="preserve">
+    <value>Database:</value>
+    <comment>Read-only database name label on the Database Properties Extended Properties page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedCollationLabel" xml:space="preserve">
+    <value>Collation:</value>
+    <comment>Read-only collation label on the Database Properties Extended Properties page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedPropertiesLabel" xml:space="preserve">
+    <value>Properties:</value>
+    <comment>Grid caption on the Database Properties Extended Properties page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedColName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Column header for extended property name on the Database Properties Extended Properties page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedColValue" xml:space="preserve">
+    <value>Value</value>
+    <comment>Column header for extended property value on the Database Properties Extended Properties page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Button that deletes the selected row on the Database Properties Extended Properties page (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedEditValue" xml:space="preserve">
+    <value>Edit extended property value</value>
+    <comment>Accessible name for the ellipsis button next to an extended property value (DLG-004 §4, D-DBPROPS).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedValueDialogTitle" xml:space="preserve">
+    <value>Extended Property Value</value>
+    <comment>Window title of the multi-line value editor dialog opened from the Extended Properties grid (DLG-004 §4, D-DBPROPS).</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedValuePrompt" xml:space="preserve">
+    <value>Value:</value>
+    <comment>Prompt label in the Extended Property Value dialog when the property name is blank.</comment>
+  </data>
+  <data name="DatabasePropertiesExtendedValuePromptNamed" xml:space="preserve">
+    <value>Value for '{0}':</value>
+    <comment>Prompt label in the Extended Property Value dialog. {0} is the extended property name.</comment>
+  </data>
+  <data name="DatabasePropertiesValidationEmptyExtendedPropertyName" xml:space="preserve">
+    <value>Enter a name for each extended property.</value>
+    <comment>Validation message when an extended property row has an empty name (DLG-004 §4).</comment>
+  </data>
+  <data name="DatabasePropertiesValidationDuplicateExtendedPropertyName" xml:space="preserve">
+    <value>An extended property named '{0}' already exists.</value>
+    <comment>Validation message when two extended properties have the same name (DLG-004 §4). {0} is the duplicate property name.</comment>
   </data>
   <data name="DeleteObjectTitle" xml:space="preserve">
     <value>Delete Object</value>
@@ -6886,6 +8698,22 @@
     <value>Non-Clustered Columnstore Index...</value>
     <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
   </data>
+  <data name="ObjectExplorerMaintenanceItem" xml:space="preserve">
+    <value>{0} on {1}.{2}.{3}</value>
+    <comment>Maintenance task target. {0} is the index or trigger name. {1}, {2}, and {3} are the database, schema, and table.</comment>
+  </data>
+  <data name="ObjectExplorerMaintenanceAll" xml:space="preserve">
+    <value>All indexes on {0}.{1}.{2}</value>
+    <comment>Maintenance task target. {0}, {1}, and {2} are the database, schema, and table.</comment>
+  </data>
+  <data name="ObjectExplorerMaintenanceProgress" xml:space="preserve">
+    <value>Object maintenance in progress</value>
+    <comment>Accessible name for the maintenance dialog’s indeterminate progress bar.</comment>
+  </data>
+  <data name="ObjectExplorerMaintenanceError" xml:space="preserve">
+    <value>The maintenance operation failed.</value>
+    <comment>Heading shown with the database engine’s error details.</comment>
+  </data>
   <data name="ObjectExplorerRebuildAll" xml:space="preserve">
     <value>Rebuild All</value>
     <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
@@ -6909,6 +8737,26 @@
   <data name="ObjectExplorerNewStatistics" xml:space="preserve">
     <value>New Statistics...</value>
     <comment>Object Explorer context menu item (OE-004 §6.4–§6.7).</comment>
+  </data>
+  <data name="ObjectExplorerNewSynonym" xml:space="preserve">
+    <value>New Synonym...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4, §6.11).</comment>
+  </data>
+  <data name="ObjectExplorerNewDatabaseTrigger" xml:space="preserve">
+    <value>New Database Trigger...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4, §6.11).</comment>
+  </data>
+  <data name="ObjectExplorerNewUserDefinedDataType" xml:space="preserve">
+    <value>New User-Defined Data Type...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4, §6.11).</comment>
+  </data>
+  <data name="ObjectExplorerNewUserDefinedTableType" xml:space="preserve">
+    <value>New User-Defined Table Type...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4, §6.11).</comment>
+  </data>
+  <data name="ObjectExplorerNewSequence" xml:space="preserve">
+    <value>New Sequence...</value>
+    <comment>Object Explorer context menu item (OE-004 §6.4, §6.11).</comment>
   </data>
   <data name="LoginNewTitle" xml:space="preserve">
     <value>Login - New</value>
@@ -6941,10 +8789,6 @@
   <data name="LoginPageStatus" xml:space="preserve">
     <value>Status</value>
     <comment>Login dialog page name (DLG-007 §4).</comment>
-  </data>
-  <data name="LoginSecurablesPlaceholder" xml:space="preserve">
-    <value>Securables are not available yet in TSDM.</value>
-    <comment>Placeholder on the Login dialog Securables page until it is implemented (DLG-007 §4).</comment>
   </data>
   <data name="LoginNameLabel" xml:space="preserve">
     <value>Login name:</value>
@@ -7069,6 +8913,14 @@
   <data name="LoginDatabaseGuestFor" xml:space="preserve">
     <value>Guest account enabled for: {0}</value>
     <comment>Read-only checkbox label. {0} is a database name.</comment>
+  </data>
+  <data name="LoginPermissionCascadeTitle" xml:space="preserve">
+    <value>Confirm cascading permission changes</value>
+    <comment>Title of the confirmation dialog for DENY or REVOKE statements that use CASCADE.</comment>
+  </data>
+  <data name="LoginPermissionCascadeWarning" xml:space="preserve">
+    <value>Denying or revoking a permission held with grant option can remove grants or denials this login issued to other principals.</value>
+    <comment>Warning shown in the cascade confirmation and as a comment in the generated SQL script. Keep on one line.</comment>
   </data>
   <data name="LoginDropMappedUsersTitle" xml:space="preserve">
     <value>Drop mapped users</value>
@@ -9327,5 +11179,758 @@
   <data name="OptionsLineEndingWindowsCrLf" xml:space="preserve">
     <value>Windows (CR LF)</value>
     <comment>File default line ending choice (DLG-010 §5).</comment>
+  </data>
+  <data name="StartupUsage" xml:space="preserve">
+    <value>Usage: tsdm [-S server] [-d database] [-U username] [-A SqlPassword|Kerberos|EntraInteractive] [-nosplash] [file ...] [-log [filename]]
+Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help to show this message.</value>
+    <comment>Command-line usage. Keep executable, switch and authentication tokens unchanged.</comment>
+  </data>
+  <data name="OptionsSettingDetectExternalChanges" xml:space="preserve">
+    <value>Detect when file is changed outside the environment</value>
+    <comment>Environment &gt; Documents setting label (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingAutoReloadUnmodified" xml:space="preserve">
+    <value>Reload modified files unless there are unsaved changes</value>
+    <comment>Environment &gt; Documents setting label, indented under change detection (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingAllowEditingReadOnly" xml:space="preserve">
+    <value>Allow editing of read-only files; warn when attempting to save</value>
+    <comment>Environment &gt; Documents setting label (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingOpenUsingActiveDirectory" xml:space="preserve">
+    <value>Open file using directory of currently active document</value>
+    <comment>Environment &gt; Documents setting label (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingCheckLineEndings" xml:space="preserve">
+    <value>Check for consistent line endings on load</value>
+    <comment>Environment &gt; Documents setting label (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingSaveAsUnicodeWhenNeeded" xml:space="preserve">
+    <value>Save documents as Unicode when data cannot be saved in codepage</value>
+    <comment>Environment &gt; Documents setting label (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingSaveWithSpecificEncoding" xml:space="preserve">
+    <value>Save files with a specific encoding</value>
+    <comment>Environment &gt; Documents setting label (DLG-010 §5).</comment>
+  </data>
+  <data name="OptionsSettingSaveEncoding" xml:space="preserve">
+    <value>Save encoding</value>
+    <comment>Environment &gt; Documents drop-down label, indented under the specific-encoding check box (DLG-010 §5).</comment>
+  </data>
+  <data name="LineEndingsDialogTitle" xml:space="preserve">
+    <value>Inconsistent Line Endings</value>
+    <comment>Title of the prompt shown when a file with mixed line endings is opened (QE-001 §7).</comment>
+  </data>
+  <data name="LineEndingsPrompt" xml:space="preserve">
+    <value>This file mixes different line endings. Do you want to convert them all to one style?</value>
+    <comment>Message of the mixed line endings prompt (QE-001 §7).</comment>
+  </data>
+  <data name="LineEndingsChoiceName" xml:space="preserve">
+    <value>Line endings to use</value>
+    <comment>Accessible name of the line endings drop-down in the mixed line endings prompt.</comment>
+  </data>
+  <data name="ReadOnlySaveTitle" xml:space="preserve">
+    <value>Save of Read-Only File</value>
+    <comment>Title of the warning shown when saving over a read-only file (QE-001 §7).</comment>
+  </data>
+  <data name="ReadOnlySavePrompt" xml:space="preserve">
+    <value>The file is read-only. Save it under a different name, or overwrite it?</value>
+    <comment>Message of the read-only save warning (QE-001 §7).</comment>
+  </data>
+  <data name="ReadOnlySaveAs" xml:space="preserve">
+    <value>Save As...</value>
+    <comment>Read-only save warning button that opens the Save File As chooser.</comment>
+  </data>
+  <data name="ReadOnlySaveOverwrite" xml:space="preserve">
+    <value>Overwrite</value>
+    <comment>Read-only save warning button that makes the file writable and saves it.</comment>
+  </data>
+  <data name="UnicodeSaveTitle" xml:space="preserve">
+    <value>Save as Unicode</value>
+    <comment>Title of the prompt shown when text cannot be saved in the document's encoding (QE-001 §7).</comment>
+  </data>
+  <data name="UnicodeSavePrompt" xml:space="preserve">
+    <value>Some characters cannot be saved in the {0} encoding. Save the file as Unicode (UTF-8 with signature) to keep them? Choose No to save anyway with those characters replaced.</value>
+    <comment>Message of the Unicode save prompt. {0} is the encoding name.</comment>
+  </data>
+  <data name="PropertiesToolTitle" xml:space="preserve">
+    <value>Properties</value>
+    <comment>Title of the Properties tool window (SH-008).</comment>
+  </data>
+  <data name="ExecuteProcedureTitle" xml:space="preserve">
+    <value>Execute Procedure - {0}</value>
+    <comment>Title of the Execute Stored Procedure dialog. {0} is the schema-qualified procedure name (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureParametersLabel" xml:space="preserve">
+    <value>Parameters</value>
+    <comment>Label above the parameter grid of the Execute Stored Procedure dialog (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureParameterHeader" xml:space="preserve">
+    <value>Parameter</value>
+    <comment>Parameter grid column header: parameter name (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureDataTypeHeader" xml:space="preserve">
+    <value>Data Type</value>
+    <comment>Parameter grid column header: parameter data type (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureOutputHeader" xml:space="preserve">
+    <value>Output Parameter</value>
+    <comment>Parameter grid column header: whether the parameter is an output parameter (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedurePassNullHeader" xml:space="preserve">
+    <value>Pass Null Value</value>
+    <comment>Parameter grid column header: check box that passes NULL (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureValueHeader" xml:space="preserve">
+    <value>Value</value>
+    <comment>Parameter grid column header: value typed for the parameter (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureOutputYes" xml:space="preserve">
+    <value>Yes</value>
+    <comment>Output Parameter cell for an output parameter (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureOutputNo" xml:space="preserve">
+    <value>No</value>
+    <comment>Output Parameter cell for an input parameter (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureNoParameters" xml:space="preserve">
+    <value>This procedure has no parameters.</value>
+    <comment>Shown in the Execute Stored Procedure dialog when the procedure takes no parameters (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedurePassNullName" xml:space="preserve">
+    <value>Pass null value for {0}</value>
+    <comment>Accessible name of the Pass Null Value check box. {0} is the parameter name (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureValueName" xml:space="preserve">
+    <value>Value for {0}</value>
+    <comment>Accessible name of the Value text box. {0} is the parameter name (OE-004 §6.8).</comment>
+  </data>
+  <data name="ExecuteProcedureLoadError" xml:space="preserve">
+    <value>The parameters of '{0}' could not be read.</value>
+    <comment>Error shown when the Execute Stored Procedure dialog cannot read the procedure's parameters. {0} is the procedure name (OE-004 §6.8).</comment>
+  </data>
+  <data name="ModernConnectTitle" xml:space="preserve">
+    <value>Connect</value>
+    <comment>Window title and heading of the modern connection dialog (P2-017 §4).</comment>
+  </data>
+  <data name="ModernConnectTabHistory" xml:space="preserve">
+    <value>History</value>
+    <comment>Upper tab showing Favorites and Recent Connections in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectTabBrowse" xml:space="preserve">
+    <value>Browse</value>
+    <comment>Upper tab showing Local, Network, and Registered Servers roots in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectTabProperties" xml:space="preserve">
+    <value>Connection Properties</value>
+    <comment>Form tab heading in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectFilterPlaceholder" xml:space="preserve">
+    <value>Type here to filter the list</value>
+    <comment>Placeholder text in the modern connection dialog filter box (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectFilterName" xml:space="preserve">
+    <value>Filter connections</value>
+    <comment>Accessible name of the modern connection dialog filter text box (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectLayoutToggleName" xml:space="preserve">
+    <value>Switch layout</value>
+    <comment>Accessible name of the horizontal/vertical layout toggle button in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectLayoutSwitchToHorizontal" xml:space="preserve">
+    <value>Switch to horizontal layout</value>
+    <comment>Tooltip for the layout toggle button when the modern connection dialog is in vertical layout (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectLayoutSwitchToVertical" xml:space="preserve">
+    <value>Switch to vertical layout</value>
+    <comment>Tooltip for the layout toggle button when the modern connection dialog is in horizontal layout (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectMoreOptionsName" xml:space="preserve">
+    <value>More options</value>
+    <comment>Accessible name of the '...' menu button next to the filter box in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectFavorites" xml:space="preserve">
+    <value>Favorites</value>
+    <comment>Collapsible group header for pinned connections when empty (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectFavoritesWithCount" xml:space="preserve">
+    <value>Favorites ({0})</value>
+    <comment>Collapsible group header for pinned connections with count. {0} is the number of visible favorites (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectNoFavorites" xml:space="preserve">
+    <value>No favorite connections</value>
+    <comment>Empty state text inside the Favorites group in the modern connection dialog (P2-017 §4, §5).</comment>
+  </data>
+  <data name="ModernConnectRecentConnections" xml:space="preserve">
+    <value>Recent Connections</value>
+    <comment>Collapsible group header for recent connections when empty (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectRecentConnectionsWithCount" xml:space="preserve">
+    <value>Recent Connections ({0})</value>
+    <comment>Collapsible group header for recent connections with count. {0} is the number of visible recent entries (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectNoRecentConnections" xml:space="preserve">
+    <value>No recent connections</value>
+    <comment>Empty state text inside the Recent Connections group in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectPin" xml:space="preserve">
+    <value>Pin</value>
+    <comment>Button tooltip, accessible name, and context menu item to pin a recent connection to Favorites (P2-017 §5, §6).</comment>
+  </data>
+  <data name="ModernConnectUnpin" xml:space="preserve">
+    <value>Unpin</value>
+    <comment>Button tooltip, accessible name, and context menu item to unpin a favorite connection back to Recent Connections (P2-017 §5, §6).</comment>
+  </data>
+  <data name="ModernConnectRemoveFromHistory" xml:space="preserve">
+    <value>Remove from History</value>
+    <comment>Context menu item to remove an entry from connection history (P2-017 §6).</comment>
+  </data>
+  <data name="ModernConnectClearFavorites" xml:space="preserve">
+    <value>Clear Favorite Connections</value>
+    <comment>Menu item to remove all pinned favorite connections (P2-017 §5, §6).</comment>
+  </data>
+  <data name="ModernConnectClearRecent" xml:space="preserve">
+    <value>Clear Recent Connections</value>
+    <comment>Menu item to remove all non-favorite recent connections (P2-017 §5, §6).</comment>
+  </data>
+  <data name="ModernConnectSortBy" xml:space="preserve">
+    <value>Sort By</value>
+    <comment>Submenu label for sorting connection history entries (P2-017 §5, §6).</comment>
+  </data>
+  <data name="ModernConnectSortDateAdded" xml:space="preserve">
+    <value>Date Added</value>
+    <comment>Sort order option: most recently added/connected first (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectSortName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Sort order option: alphabetical by entry text (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectImport" xml:space="preserve">
+    <value>Import...</value>
+    <comment>Menu item to import connection history (P2-017 §5, §6).</comment>
+  </data>
+  <data name="ModernConnectExport" xml:space="preserve">
+    <value>Export...</value>
+    <comment>Menu item to export connection history (P2-017 §5, §6).</comment>
+  </data>
+  <data name="ModernConnectBrowseLocal" xml:space="preserve">
+    <value>Local</value>
+    <comment>Browse tab root node for local SQL Server instances (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectBrowseNetwork" xml:space="preserve">
+    <value>Network</value>
+    <comment>Browse tab root node for network-discovered SQL Server instances (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectBrowseRegisteredServers" xml:space="preserve">
+    <value>Registered Servers</value>
+    <comment>Browse tab root node for Registered Servers (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectServerName" xml:space="preserve">
+    <value>Server Name</value>
+    <comment>Label for the Server Name field in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectAuthentication" xml:space="preserve">
+    <value>Authentication</value>
+    <comment>Label for the Authentication field in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectUserName" xml:space="preserve">
+    <value>User Name</value>
+    <comment>Label for the User Name field in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectPassword" xml:space="preserve">
+    <value>Password</value>
+    <comment>Label for the Password field in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectRememberPassword" xml:space="preserve">
+    <value>Remember Password</value>
+    <comment>Label for the Remember Password check box in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectDatabaseName" xml:space="preserve">
+    <value>Database Name</value>
+    <comment>Label for the Database Name field in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectEncrypt" xml:space="preserve">
+    <value>Encrypt</value>
+    <comment>Label for the Encrypt drop-down in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectTrustServerCertificate" xml:space="preserve">
+    <value>Trust Server Certificate</value>
+    <comment>Label for the Trust Server Certificate check box in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectHostNameInCertificate" xml:space="preserve">
+    <value>Host Name In Certificate</value>
+    <comment>Label for the Host Name In Certificate field in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectTabConnectionString" xml:space="preserve">
+    <value>Connection String</value>
+    <comment>Form tab heading for viewing and editing the ADO.NET connection string (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectConnectionStringCaption" xml:space="preserve">
+    <value>Connection string (Note: Only ADO.NET connection strings are supported.)</value>
+    <comment>Caption above the connection string text box in the modern connection dialog (P2-017 §5, D-CONNECT-CONNSTR).</comment>
+  </data>
+  <data name="ModernConnectConnectionStringName" xml:space="preserve">
+    <value>Connection string</value>
+    <comment>Accessible name of the multi-line connection string text box (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectCopy" xml:space="preserve">
+    <value>Copy</value>
+    <comment>Button to copy the connection string to the clipboard (P2-017 §5, D-CONNECT-CONNSTR).</comment>
+  </data>
+  <data name="ModernConnectPaste" xml:space="preserve">
+    <value>Paste</value>
+    <comment>Button to paste a connection string from the clipboard (P2-017 §5, D-CONNECT-CONNSTR).</comment>
+  </data>
+  <data name="ModernConnectApply" xml:space="preserve">
+    <value>Apply</value>
+    <comment>Button to apply an edited connection string to the form properties (P2-017 §5, D-CONNECT-CONNSTR).</comment>
+  </data>
+  <data name="ModernConnectReset" xml:space="preserve">
+    <value>Reset</value>
+    <comment>Button to reset the connection form or connection string (P2-017 §5, D-CONNECT-HISTORY, D-CONNECT-CONNSTR).</comment>
+  </data>
+  <data name="ModernConnectAdvancedButton" xml:space="preserve">
+    <value>Advanced...</value>
+    <comment>Button that opens the Advanced Properties dialog (P2-017 §5, D-CONNECT-HISTORY).</comment>
+  </data>
+  <data name="ModernConnectCustomProperties" xml:space="preserve">
+    <value>Custom Properties</value>
+    <comment>Section header for custom Name and Color in the modern connection dialog (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectCustomName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Label for the custom connection display name field (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectColor" xml:space="preserve">
+    <value>Color</value>
+    <comment>Label for the custom connection color drop-down (P2-017 §5).</comment>
+  </data>
+  <data name="ModernConnectColorCustom" xml:space="preserve">
+    <value>Custom...</value>
+    <comment>Button that opens the color picker for a custom connection status bar color (P2-017 §5, D-CONNECT-HISTORY).</comment>
+  </data>
+  <data name="ModernConnectColorRed" xml:space="preserve">
+    <value>Red</value>
+    <comment>Preset connection color choice (P2-017 §5, D-CONNECT-COLOR).</comment>
+  </data>
+  <data name="ModernConnectColorGreen" xml:space="preserve">
+    <value>Green</value>
+    <comment>Preset connection color choice (P2-017 §5, D-CONNECT-COLOR).</comment>
+  </data>
+  <data name="ModernConnectColorBlue" xml:space="preserve">
+    <value>Blue</value>
+    <comment>Preset connection color choice (P2-017 §5, D-CONNECT-COLOR).</comment>
+  </data>
+  <data name="ModernConnectColorYellow" xml:space="preserve">
+    <value>Yellow</value>
+    <comment>Preset connection color choice (P2-017 §5, D-CONNECT-COLOR).</comment>
+  </data>
+  <data name="ModernConnectColorOrange" xml:space="preserve">
+    <value>Orange</value>
+    <comment>Preset connection color choice (P2-017 §5, D-CONNECT-COLOR).</comment>
+  </data>
+  <data name="ModernConnectAdvancedTitle" xml:space="preserve">
+    <value>Advanced Properties</value>
+    <comment>Title and heading of the Advanced Properties modal dialog (P2-017 §5, D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupCommon" xml:space="preserve">
+    <value>Common</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupAdvanced" xml:space="preserve">
+    <value>Advanced</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupResiliency" xml:space="preserve">
+    <value>Connection Resiliency</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupContext" xml:space="preserve">
+    <value>Context</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupInitialization" xml:space="preserve">
+    <value>Initialization</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupReplication" xml:space="preserve">
+    <value>Replication</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupSecurity" xml:space="preserve">
+    <value>Security</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvancedGroupSource" xml:space="preserve">
+    <value>Source</value>
+    <comment>Group header in Advanced Properties (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvCommandTimeout" xml:space="preserve">
+    <value>Command Timeout</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvConnectTimeout" xml:space="preserve">
+    <value>Connect Timeout</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvMars" xml:space="preserve">
+    <value>Multiple Active Result Sets</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvNetworkLibrary" xml:space="preserve">
+    <value>Network Library</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvPacketSize" xml:space="preserve">
+    <value>Packet Size</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvTypeSystemVersion" xml:space="preserve">
+    <value>Type System Version</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvConnectRetryCount" xml:space="preserve">
+    <value>Connect Retry Count</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvConnectRetryInterval" xml:space="preserve">
+    <value>Connect Retry Interval</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvApplicationName" xml:space="preserve">
+    <value>Application Name</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvWorkstationId" xml:space="preserve">
+    <value>Workstation ID</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvApplicationIntent" xml:space="preserve">
+    <value>Application Intent</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvCurrentLanguage" xml:space="preserve">
+    <value>Current Language</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvReplication" xml:space="preserve">
+    <value>Replication</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvIpPreference" xml:space="preserve">
+    <value>IP Address Preference</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvAttachDbFileName" xml:space="preserve">
+    <value>Attach DB File Name</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvFailoverPartner" xml:space="preserve">
+    <value>Failover Partner</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvFailoverPartnerSpn" xml:space="preserve">
+    <value>Failover Partner SPN</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvMultiSubnetFailover" xml:space="preserve">
+    <value>Multi Subnet Failover</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectAdvServerSpn" xml:space="preserve">
+    <value>Server SPN</value>
+    <comment>Advanced Properties row label (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectBooleanFalse" xml:space="preserve">
+    <value>False</value>
+    <comment>Boolean false choice in Advanced Properties drop-downs (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectBooleanTrue" xml:space="preserve">
+    <value>True</value>
+    <comment>Boolean true choice in Advanced Properties drop-downs (D-CONNECT-ADVANCED).</comment>
+  </data>
+  <data name="ModernConnectImportTitle" xml:space="preserve">
+    <value>Import Connection History</value>
+    <comment>File picker title when importing connection history JSON in the modern connection dialog (P2-017 §7.5).</comment>
+  </data>
+  <data name="ModernConnectExportTitle" xml:space="preserve">
+    <value>Export Connection History</value>
+    <comment>File picker title when exporting connection history JSON in the modern connection dialog (P2-017 §7.5).</comment>
+  </data>
+  <data name="ModernConnectJsonFileType" xml:space="preserve">
+    <value>JSON Files (*.json)</value>
+    <comment>File type filter label for connection history import/export dialogs (P2-017 §7.5).</comment>
+  </data>
+  <data name="ModernConnectImportFailed" xml:space="preserve">
+    <value>Cannot import connection history.</value>
+    <comment>Error dialog heading when importing connection history JSON fails (P2-017 §7.5).</comment>
+  </data>
+  <data name="ModernConnectExportFailed" xml:space="preserve">
+    <value>Cannot export connection history.</value>
+    <comment>Error dialog heading when exporting connection history JSON fails (P2-017 §7.5).</comment>
+  </data>
+  <data name="EditRowsTabTitle" xml:space="preserve">
+    <value>{0}.{1} - {2}.{3}</value>
+    <comment>Edit Top Rows tab title. Arguments are server, database, schema, and object.</comment>
+  </data>
+  <data name="EditRowsGridName" xml:space="preserve">
+    <value>Edit Top Rows grid</value>
+    <comment>Accessible name for the read-only row browsing grid.</comment>
+  </data>
+  <data name="EditRowsFirst" xml:space="preserve">
+    <value>First row</value>
+    <comment>Accessible name and tooltip for the first row button.</comment>
+  </data>
+  <data name="EditRowsPrevious" xml:space="preserve">
+    <value>Previous row</value>
+    <comment>Accessible name and tooltip for the previous row button.</comment>
+  </data>
+  <data name="EditRowsPosition" xml:space="preserve">
+    <value>Current row number</value>
+    <comment>Accessible name for the row position textbox.</comment>
+  </data>
+  <data name="EditRowsCount" xml:space="preserve">
+    <value>of {0}</value>
+    <comment>Follows the current row number. Argument is the number of loaded data rows.</comment>
+  </data>
+  <data name="EditRowsNext" xml:space="preserve">
+    <value>Next row</value>
+    <comment>Accessible name and tooltip for the next row button.</comment>
+  </data>
+  <data name="EditRowsLast" xml:space="preserve">
+    <value>Last row</value>
+    <comment>Accessible name and tooltip for the last row button.</comment>
+  </data>
+  <data name="EditRowsStop" xml:space="preserve">
+    <value>Stop loading rows</value>
+    <comment>Accessible name and tooltip for the stop button.</comment>
+  </data>
+  <data name="EditRowsLoading" xml:space="preserve">
+    <value>Loading rows…</value>
+    <comment>Shown while a connection is opening or rows are loading.</comment>
+  </data>
+  <data name="EditRowsStopped" xml:space="preserve">
+    <value>Row loading stopped.</value>
+    <comment>Shown when the user stops loading rows.</comment>
+  </data>
+  <data name="EditRowsLoadFailed" xml:space="preserve">
+    <value>Could not load rows.</value>
+    <comment>Shown when row loading fails without a diagnostic.</comment>
+  </data>
+  <data name="EditRowsLoadError" xml:space="preserve">
+    <value>Could not load rows. {0}</value>
+    <comment>Shown when row loading fails. Argument is the diagnostic.</comment>
+  </data>
+  <data name="EditRowsBinary" xml:space="preserve">
+    <value>&lt;Binary data&gt;</value>
+    <comment>Placeholder displayed in non-null binary cells in the Edit Top Rows grid.</comment>
+  </data>
+  <data name="LoginSecurableLoginName" xml:space="preserve">
+    <value>Login name: {0}</value>
+    <comment>{0} is the name of the SQL Server login whose permissions are being viewed.</comment>
+  </data>
+  <data name="LoginSecurablesLabel" xml:space="preserve">
+    <value>Securables:</value>
+    <comment>Caption above the list of server objects available for permission editing.</comment>
+  </data>
+  <data name="LoginSecurablesSearch" xml:space="preserve">
+    <value>Search...</value>
+    <comment>Opens the picker for servers, logins, endpoints, availability groups, and server roles.</comment>
+  </data>
+  <data name="LoginSecurableName" xml:space="preserve">
+    <value>Name</value>
+    <comment>Column showing the name of a securable.</comment>
+  </data>
+  <data name="LoginSecurableType" xml:space="preserve">
+    <value>Type</value>
+    <comment>Column showing the type of a securable.</comment>
+  </data>
+  <data name="LoginSecurablePermission" xml:space="preserve">
+    <value>Permission</value>
+    <comment>Column showing a SQL Server permission name.</comment>
+  </data>
+  <data name="LoginSecurableGrantor" xml:space="preserve">
+    <value>Grantor</value>
+    <comment>Column showing the principal that assigned the explicit permission.</comment>
+  </data>
+  <data name="LoginSecurableWithGrant" xml:space="preserve">
+    <value>With Grant</value>
+    <comment>Read-only column indicating that the permission was granted with grant option.</comment>
+  </data>
+  <data name="LoginSecurablesExplicit" xml:space="preserve">
+    <value>Explicit</value>
+    <comment>Tab for permissions directly assigned to this login.</comment>
+  </data>
+  <data name="LoginSecurablesEffective" xml:space="preserve">
+    <value>Effective</value>
+    <comment>Tab for permissions the login actually has on the server.</comment>
+  </data>
+  <data name="LoginSecurablesEffectiveSnapshot" xml:space="preserve">
+    <value>Shows effective permissions on the server. Pending changes are excluded.</value>
+    <comment>Notice on the read-only Effective permissions tab.</comment>
+  </data>
+  <data name="LoginSecurablesEffectiveNew" xml:space="preserve">
+    <value>Save the login to view its effective permissions.</value>
+    <comment>Notice on the Effective permissions tab for a new login.</comment>
+  </data>
+  <data name="LoginSecurablePermissionsFor" xml:space="preserve">
+    <value>Permissions for {0}:</value>
+    <comment>{0} is the name of the selected securable.</comment>
+  </data>
+  <data name="LoginSecurablePermissionAction" xml:space="preserve">
+    <value>{0} {1}</value>
+    <comment>Accessible checkbox label. {0} is Grant, Deny, or With Grant. {1} is the permission name.</comment>
+  </data>
+  <data name="LoginSecurableSpecific" xml:space="preserve">
+    <value>Specific objects...</value>
+    <comment>Picker option to add individually named securables.</comment>
+  </data>
+  <data name="LoginSecurableAllTypes" xml:space="preserve">
+    <value>All objects of the types...</value>
+    <comment>Picker option to add all securables of the selected types.</comment>
+  </data>
+  <data name="LoginSecurableEntireServer" xml:space="preserve">
+    <value>The server '{0}'</value>
+    <comment>{0} is the server name. Picker option that adds all visible securables.</comment>
+  </data>
+  <data name="LoginSecurableAddTitle" xml:space="preserve">
+    <value>Add Objects</value>
+    <comment>Title of the login securables picker.</comment>
+  </data>
+  <data name="LoginSecurableTypeTitle" xml:space="preserve">
+    <value>Select Object Types</value>
+    <comment>Title of the picker for types of server securables.</comment>
+  </data>
+  <data name="LoginSecurableSelectTitle" xml:space="preserve">
+    <value>Select Objects</value>
+    <comment>Title of the picker for specific server securables.</comment>
+  </data>
+  <data name="LoginSecurableObjectTypesLabel" xml:space="preserve">
+    <value>Select these object types:</value>
+    <comment>Label for the object type selection in the login securables picker.</comment>
+  </data>
+  <data name="LoginSecurableObjectTypes" xml:space="preserve">
+    <value>Object Types...</value>
+    <comment>Opens the securable type picker.</comment>
+  </data>
+  <data name="LoginSecurableObjectNamesLabel" xml:space="preserve">
+    <value>Enter the object names to select (one per line):</value>
+    <comment>Label above the manual securable name entry.</comment>
+  </data>
+  <data name="LoginSecurableCheckNames" xml:space="preserve">
+    <value>Check Names</value>
+    <comment>Resolves typed securable names.</comment>
+  </data>
+  <data name="LoginSecurableBrowse" xml:space="preserve">
+    <value>Browse...</value>
+    <comment>Opens the visible server objects list.</comment>
+  </data>
+  <data name="LoginSecurableBrowseTitle" xml:space="preserve">
+    <value>Browse for Objects</value>
+    <comment>Title of the list of visible server objects.</comment>
+  </data>
+  <data name="LoginSecurableObjectAndType" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>{0} is the name and {1} is the type of a securable in the object browser.</comment>
+  </data>
+  <data name="LoginSecurableCheckedCount" xml:space="preserve">
+    <value>Objects selected: {0}</value>
+    <comment>{0} is the number of selected securables.</comment>
+  </data>
+  <data name="LoginSecurableUnresolvedName" xml:space="preserve">
+    <value>Select “{0}” in Browse or narrow the object types.</value>
+    <comment>{0} is a name that matched no securable or more than one type.</comment>
+  </data>
+  <data name="LoginSecurableKindServer" xml:space="preserve">
+    <value>Server</value>
+    <comment>Type of the whole SQL Server instance.</comment>
+  </data>
+  <data name="LoginSecurableKindEndpoint" xml:space="preserve">
+    <value>Endpoint</value>
+    <comment>Type of a SQL Server endpoint securable.</comment>
+  </data>
+  <data name="LoginSecurableKindLogin" xml:space="preserve">
+    <value>Login</value>
+    <comment>Type of a SQL Server login securable.</comment>
+  </data>
+  <data name="LoginSecurableKindAvailabilityGroup" xml:space="preserve">
+    <value>Availability Group</value>
+    <comment>Type of a SQL Server availability group securable.</comment>
+  </data>
+  <data name="LoginSecurableKindServerRole" xml:space="preserve">
+    <value>Server Role</value>
+    <comment>Type of a SQL Server role securable.</comment>
+  </data>
+  <data name="LoginSecurableGrantorConflict" xml:space="preserve">
+    <value>Permission “{0}” on “{1}” changed on the server with a different grantor. Review the explicit permissions before applying.</value>
+    <comment>Validation message shown when a pending securable edit cannot be reconciled unambiguously after a refresh. {0} is the permission name and {1} is the securable name.</comment>
+  </data>
+  <data name="NewDatabaseAutogrowthBrowseName" xml:space="preserve">
+    <value>Change autogrowth</value>
+    <comment>Accessible name of the Autogrowth browse button in the New Database files grid (DLG-005 §5).</comment>
+  </data>
+  <data name="ChangeAutogrowthTitleFormat" xml:space="preserve">
+    <value>Change Autogrowth for {0}</value>
+    <comment>Title of the Change Autogrowth sub-dialog; {0} is the file logical name (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthTitleDefault" xml:space="preserve">
+    <value>Change Autogrowth</value>
+    <comment>Fallback title of the Change Autogrowth sub-dialog when logical name is empty (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthEnable" xml:space="preserve">
+    <value>Enable Autogrowth</value>
+    <comment>Check box label in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthFileGrowth" xml:space="preserve">
+    <value>File Growth</value>
+    <comment>Section header in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthInPercent" xml:space="preserve">
+    <value>In Percent</value>
+    <comment>Radio button label for percentage growth in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthInMegabytes" xml:space="preserve">
+    <value>In Megabytes</value>
+    <comment>Radio button label for megabyte growth in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthMaxFileSize" xml:space="preserve">
+    <value>Maximum File Size</value>
+    <comment>Section header in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthLimitedToMb" xml:space="preserve">
+    <value>Limited to (MB)</value>
+    <comment>Radio button label for bounded maximum file size in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthUnlimited" xml:space="preserve">
+    <value>Unlimited</value>
+    <comment>Radio button label for unlimited maximum file size in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="NewDatabaseNewFilegroupItem" xml:space="preserve">
+    <value>&lt;new filegroup&gt;</value>
+    <comment>Action entry in the Filegroup drop-down that opens the New Filegroup dialog (DLG-005 §5).</comment>
+  </data>
+  <data name="NewFilegroupDialogTitle" xml:space="preserve">
+    <value>New Filegroup</value>
+    <comment>Title of the New Filegroup sub-dialog (DLG-005 §5).</comment>
+  </data>
+  <data name="NewFilegroupNameLabel" xml:space="preserve">
+    <value>Name:</value>
+    <comment>Label for filegroup name in the New Filegroup sub-dialog (DLG-005 §5).</comment>
+  </data>
+  <data name="NewFilegroupReadOnly" xml:space="preserve">
+    <value>Read-only</value>
+    <comment>Check box label in the New Filegroup sub-dialog (DLG-005 §5).</comment>
+  </data>
+  <data name="NewFilegroupDefault" xml:space="preserve">
+    <value>Default</value>
+    <comment>Check box label in the New Filegroup sub-dialog (DLG-005 §5).</comment>
+  </data>
+  <data name="NewDatabaseValidationReadOnlyOwner" xml:space="preserve">
+    <value>Your login cannot set the database to read-only after transferring ownership. Keep the default owner or set Database Read Only to False.</value>
+    <comment>New Database validation. Database Read Only is the name of the option on the Options page.</comment>
+  </data>
+  <data name="NewDatabasePartialCreateError" xml:space="preserve">
+    <value>The database was created, but some options could not be applied.</value>
+    <comment>Error dialog heading when CREATE DATABASE succeeds but a post-create ALTER DATABASE statement fails (DLG-005 §7.4).</comment>
   </data>
 </root>

@@ -1,6 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M1.5 4H6L8 6H14.5V13H1.5Z" stroke="#e6edf2" stroke-width="2.8"/>
-  <path d="M1.5 4H6L8 6H14.5V13H1.5Z" stroke="#33465a" stroke-width="1.45"/>
-  <rect x="8" y="8" width="8" height="8" rx="1.5" fill="#edf2f5"/>
-  <path d="M9 9H15L13 12V15L11 14V12Z" stroke="#33465a" stroke-width="1.15"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+  <clipPath id="badge-knockout"><path d="M0 0H16V7H7V16H0Z"/></clipPath>
+  <g clip-path="url(#badge-knockout)">
+    <path d="M1.5 3.5H6.5L8 5H14.5V13.5H1.5Z" fill="#f3d9a4" stroke="#8a5a12" stroke-width="1" stroke-linecap="butt"/>
+    <path d="M1.5 6.5H14.5" fill="none" stroke="#8a5a12" stroke-width="1"/>
+  </g>
+  <path d="M8.5 8.5H15.5L13 11.5V15.5L11 14.5V11.5Z" fill="#1f5fb4" stroke="#1f5fb4" stroke-width="1" stroke-linecap="butt"/>
 </svg>

@@ -7,9 +7,12 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Dock.Model.Avalonia.Controls;
 using Tsdm.Core;
 using Tsdm.Data;
@@ -35,6 +38,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private readonly DispatcherTimer _gridRefresh = new() { Interval = GridRefreshInterval };
     private readonly Stopwatch _elapsed = new();
     private DateTimeOffset? _lastCompletedAt;
+    private DateTimeOffset? _lastStartedAt;
     private long _returnedRows;
     private string _savedText = string.Empty;
     private IStorageFile? _file;
@@ -52,28 +56,40 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private bool _runErrors;
     private bool _userCancellationRequested;
     private bool _reportFailed;
+    private Exception? _reportError;
+    private string? _reportDisplayPath;
     private bool _afterResultSet;
+    private bool _resultSetHasText;
     private bool _batchHasOutput;
     private bool _showCompletionTime;
     private bool _suppressProviderHeaders;
-    private readonly int _textMaxCharsPerColumn =
-        settings?.Get(SettingsStore.ResultsToTextMaxCharsPerColumn) ?? SettingsStore.ResultsToTextMaxCharsPerColumn.DefaultValue;
-    private readonly bool _scrollTextAsReceived =
-        settings?.Get(SettingsStore.ResultsToTextScrollAsReceived) ?? SettingsStore.ResultsToTextScrollAsReceived.DefaultValue;
-    private readonly string? _queryResultsDirectory = settings?.Get(SettingsStore.QueryResultsDirectory);
+    private QueryGridResultOptions _runGridOptions = QueryGridResultOptions.Default;
+    private QueryTextResultOptions _runTextOptions = QueryTextResultOptions.Default;
+    private string[] _gridColumnTypes = [];
     private readonly bool _promptToSaveUnsavedQueries =
         settings?.Get(SettingsStore.PromptToSaveUnsavedQueries) ?? SettingsStore.PromptToSaveUnsavedQueries.DefaultValue;
     private int _rowsSinceRefresh;
     private int _textTrailingBreaks;
     private ResultGrid? _grid;
     private TextResultFormatter? _formatter;
-    private StreamWriter? _report;
+    private ResultsFileWriter? _report;
     private Func<ConnectionProfile?, Task<IQuerySession?>> _connect = _ => Task.FromResult<IQuerySession?>(null);
     private ConnectionProfile? _lastProfile;
     private readonly AvailableDatabaseCache _databaseCache = new();
     private Task? _databaseRefresh;
     private IQuerySession? _databaseRefreshSession;
     private string? _lastObservedDatabase;
+    // QE-003 §7 Connection loss during execution: the lost session's stored parameters and the
+    // database it was using, kept so the next Execute can reconnect without DLG-001.
+    private IQuerySession? _reconnectSource;
+    private string? _reconnectDatabase;
+    // The run's session switched databases but closed before reporting which one, so a silent
+    // reconnect cannot restore it and Execute falls back to DLG-001 (QE-003 §7).
+    private bool _runDatabaseUnknown;
+    private bool _reconnectDatabaseUnknown;
+    // The silently reopened session whose first run has not yet written the
+    // `Connection was re-established.` notice. Canceling the Save Results chooser keeps it pending.
+    private IQuerySession? _reestablishedSession;
     private bool _isChangingDatabase;
     private CancellationTokenSource? _execution;
     private Task? _cancelRequest;
@@ -93,6 +109,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     // P-23 owns SQLCMD behavior; this editor only tracks the mode so IntelliSense can respect it (QE-004 §7).
     private bool _sqlCmdMode =
         settings?.Get(SettingsStore.QueryOpenSqlCmdMode) ?? SettingsStore.QueryOpenSqlCmdMode.DefaultValue;
+    private bool _includeClientStatistics = settings?.Get(SettingsStore.QueryIncludeClientStatistics)
+        ?? SettingsStore.QueryIncludeClientStatistics.DefaultValue;
+    private readonly ClientStatisticsHistory _clientStatistics = new();
     internal bool IsSaving { get; private set; }
 
     internal static readonly AttachedProperty<QueryDocument?> StateProperty =
@@ -104,12 +123,17 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     internal Func<Task<IStorageFolder?>> GetInitialFolder { get; set; } =
         () => Task.FromResult<IStorageFolder?>(null);
     internal Action<string>? FileSaved { get; set; }
+
+    /// <summary>DLG-010 Environment ▸ Documents preferences, read at each open and save.</summary>
+    internal Func<DocumentFileOptions> DocumentOptions { get; set; } = () => DocumentFileOptions.FromSettings(settings);
     internal Action<Func<Task>> PostRunCompletion { get; set; } =
         static complete => Dispatcher.UIThread.Post(async () => await complete());
 
     internal TextFileFormat FileFormat => _format;
     internal bool HasFile => _file != null;
     internal string? FilePath => _filePath;
+    internal ClosedEditorTab CaptureClosedTab() => new(_file, IsQuery: true, _number, _customName,
+        InitialText: _file == null ? _savedText : null);
     internal bool HasExternalFileChange => !IsClosed && !IsSaving && _fileWatcher.HasExternalChange();
     internal string ExternalFileDisplayPath => _filePath ?? FileName;
 
@@ -165,17 +189,24 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         editor.Text,
         settings?.Get(SettingsStore.IntelliSenseMaxScriptSize) ?? SettingsStore.IntelliSenseMaxScriptSize.DefaultValue);
 
+    /// <summary>Whether Edit ▸ Advanced marks <paramref name="command"/> for this document (SH-002 §6).</summary>
+    internal bool IsFormatChecked(string command) =>
+        FileFormatCommands.IsChecked(command, _format, ActiveEditor.UsesSpaceIndentation);
+
     /// <summary>Reports the toggle state shown by menus and toolbars for <paramref name="command"/>.</summary>
     internal bool IsToggled(string command) => command switch
     {
         "IntelliSenseEnabled" => _intelliSenseEnabled,
         "SqlCmdMode" => _sqlCmdMode,
+        "ClientStatistics" => _includeClientStatistics,
         "WordWrap" => ActiveEditor.WordWrap,
         _ => false
     };
     internal ConnectionProfile? LastProfile => _lastProfile;
     internal bool IsExecuting { get; private set; }
     internal bool IsPreparing => _preparing;
+    /// <summary>The last run lost the connection; the next Execute reconnects silently (QE-003 §7).</summary>
+    internal bool HasLostConnection => _reconnectSource != null;
     internal bool IsClosed => _gate.IsClosed;
     /// <summary>True when the Available Databases selector may fetch or change databases (QE-005 §5, §7.4).</summary>
     internal bool CanSelectDatabase => Session != null && !IsExecuting && !_preparing && !_isChangingDatabase && !IsClosed;
@@ -183,11 +214,17 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     internal string? SelectedDatabase => Session?.Database;
     /// <summary>Databases cached for this editor's Available Databases selector; empty when disconnected (QE-005 §7).</summary>
     internal IReadOnlyList<string> AvailableDatabases => _databaseCache.Items;
+
+    /// <summary>True while the Available Databases list is being fetched from the server
+    /// (QE-005 §7 Available Databases 1 †: drives the selector's loading bar).</summary>
+    internal bool IsLoadingDatabases => _databaseRefresh is { IsCompleted: false } && ReferenceEquals(_databaseRefreshSession, Session);
     /// <summary>Messages tab text.</summary>
     internal string Output => _pane.MessagesText;
 
     internal event EventHandler? DestinationChanged;
     internal event EventHandler? ConnectionChanged;
+    /// <summary>Raised when connection or execution values shown by the Properties window change.</summary>
+    internal event EventHandler? PropertiesChanged;
     /// <summary>Raised when the IntelliSense Enabled or SQLCMD Mode toggle changes.</summary>
     internal event EventHandler? ToggleStateChanged;
     internal event EventHandler? DatabaseSelectorRequested;
@@ -273,9 +310,18 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         language.PropertyChanged += LanguageChanged;
         UpdateTitle();
         UpdateConnectionStatusBar(Session != null ? "QueryConnectedStatus" : "QueryDisconnectedStatus");
-        editor.TextChanged += (_, _) => UpdateModified();
+        editor.TextChanged += (_, _) =>
+        {
+            UpdateModified();
+            ScheduleDiagnostics();
+        };
         editor.PropertyChanged += OnEditorPropertyChanged;
         editor.CompletionProvider = ProvideCompletion;
+        editor.QuickInfoProvider = ProvideQuickInfo;
+        editor.ParameterInfoProvider = ProvideParameterInfo;
+        editor.ParameterInfoRefreshProvider = TryRefreshParameterInfo;
+        editor.FormatsSql = true;
+        editor.FormatterOptionsProvider = ResolveFormatterOptions;
         editor.RegisterCommands(new CommandScope(), commands, registry.Refresh);
         _contextMenu = new QueryEditorContextMenu(language, registry, editor, () => Destination, keyMap, IsToggled);
         editor.ContextMenu = _contextMenu;
@@ -291,11 +337,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             CanChangeFormat);
         commands.Register("Lf", () => ApplyFormat(TextEncodingCatalog.Apply(_format, _format.Encoding, LineEndingOption.Lf)),
             CanChangeFormat);
-        commands.Register("Utf8Bom", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf8Bom }));
-        commands.Register("Utf8", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf8 }));
-        commands.Register("Utf16Le", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf16Le }));
-        commands.Register("Utf16Be", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf16Be }));
-        commands.Register("Windows1252", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Windows1252 }));
+        commands.Register("Utf8Bom", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf8Bom }), CanChangeFormat);
+        commands.Register("Utf8", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf8 }), CanChangeFormat);
+        commands.Register("Utf16Le", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf16Le }), CanChangeFormat);
+        commands.Register("Utf16Be", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Utf16Be }), CanChangeFormat);
+        commands.Register("Windows1252", () => ApplyFormat(_format with { Encoding = TextFileEncoding.Windows1252 }), CanChangeFormat);
         view.MarginBar.BindFileCommands(registry);
         commands.Register("ConnectQuery", async () => await ConnectFromMenuAsync(),
             () => Session == null && !IsExecuting && !_preparing && !IsClosed);
@@ -308,9 +354,22 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             () => Session != null && !IsExecuting && !_preparing && !IsClosed);
         commands.Register("ListMembers", () => ActiveEditor.TriggerCompletion(), () => IsIntelliSenseActive);
         commands.Register("CompleteWord", () => ActiveEditor.TriggerCompletion(completeWord: true), () => IsIntelliSenseActive);
+        commands.Register("QuickInfo", () => ActiveEditor.ShowQuickInfoAtCaret(), () => IsIntelliSenseActive);
+        commands.Register("ParameterInfo", () => ActiveEditor.ShowParameterInfo(), () => IsIntelliSenseActive);
         commands.Register("RefreshCache", RefreshLocalCache, () => IsIntelliSenseActive && _metadataCache != null);
         commands.Register("IntelliSenseEnabled", () => IsIntelliSenseEnabled = !IsIntelliSenseEnabled, () => !IsClosed);
         commands.Register("SqlCmdMode", () => IsSqlCmdMode = !IsSqlCmdMode, () => !IsExecuting && !_preparing && !IsClosed);
+        commands.Register("ClientStatistics", () =>
+        {
+            _includeClientStatistics = !_includeClientStatistics;
+            ToggleStateChanged?.Invoke(this, EventArgs.Empty);
+        }, () => !IsExecuting && !_preparing && !IsClosed);
+        commands.Register("ResetClientStatistics", () =>
+        {
+            _clientStatistics.Reset();
+            _pane.ShowClientStatistics(_clientStatistics.Trials);
+            _refreshCommands();
+        }, () => !IsExecuting && !_preparing && !IsClosed);
         commands.Register("QueryOptions", async () => await ShowQueryOptionsAsync(),
             () => !IsExecuting && !_preparing && !IsClosed);
         foreach (var slot in QueryShortcutCatalog.Slots)
@@ -320,7 +379,12 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 () => !IsExecuting && !_preparing && !IsClosed &&
                       !string.IsNullOrWhiteSpace(_queryShortcuts.GetValueOrDefault(commandName)));
         }
-        commands.Register("ShowResultsPane", () => view.ResultsVisible = !view.ResultsVisible, () => _hasRun);
+        var resultsLastFocused = false;
+        view.AddHandler(InputElement.GotFocusEvent, (_, args) =>
+            resultsLastFocused = args.Source is Visual source &&
+                source.FindAncestorOfType<ResultsPane>(includeSelf: true) == _pane,
+            RoutingStrategies.Bubble, handledEventsToo: true);
+        commands.Register("ShowResultsPane", ToggleResultsPane, () => !IsClosed);
         commands.Register("SplitTab", () => view.ToggleSplit(), () => !IsClosed);
         commands.Register("NextPane", () => CyclePane(1), CanCyclePane);
         commands.Register("PreviousPane", () => CyclePane(-1), CanCyclePane);
@@ -334,7 +398,10 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _pane.SaveTextResultsRequested += OnSaveTextResultsRequested;
         _pane.ExportGrid = SaveGridResultsAsAsync;
         _pane.CanExportGrid = CanSaveGridResults;
-        _pane.RetainLineBreaksOnCopy = _gridExportRetainLineBreaks;
+        _pane.JsonInTextAsLink = _queryOptions.Grid.DisplayJsonAsHyperlink;
+        _pane.RetainLineBreaksOnCopy = _queryOptions.Grid.RetainLineBreaksOnCopyOrSave;
+        _pane.QuoteCsvOnSave = _queryOptions.Grid.QuoteCsvStrings;
+        _pane.ScrollTextAsReceived = _queryOptions.Text.ScrollAsReceived;
         _pane.GridSelectionChanged += (_, _) => _refreshCommands();
         commands.Register("CancelQuery", CancelExecution,
             () => _execution != null && !_userCancellationRequested && !IsClosed);
@@ -348,11 +415,30 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         void RegisterDestination(string name, ResultDestination destination) =>
             commands.Register(name, () => Destination = destination, () => !IsExecuting && !_preparing && !IsClosed);
 
-        bool CanCyclePane() => view.IsSplit || view.ResultsVisible;
+        void ToggleResultsPane()
+        {
+            var show = !view.ResultsVisible;
+            if (!show && (_pane.IsKeyboardFocusWithin || resultsLastFocused))
+            {
+                view.SelectQueryTab();
+                ActiveEditor.TextArea.Focus();
+            }
+            view.ResultsVisible = show;
+            _refreshCommands();
+        }
+
+        bool CanCyclePane() => !IsClosed && (view.IsSplit || _hasRun && view.ResultsVisible);
 
         void CyclePane(int delta)
         {
-            var panes = new List<Action>(3) { () => editor.TextArea.Focus() };
+            var panes = new List<Action>(3)
+            {
+                () =>
+                {
+                    view.SelectQueryTab();
+                    editor.TextArea.Focus();
+                }
+            };
             var current = -1;
 
             if (editor.IsKeyboardFocusWithin || editor.TextArea.IsFocused)
@@ -362,14 +448,22 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             {
                 if (secondary.IsKeyboardFocusWithin || secondary.TextArea.IsFocused)
                     current = panes.Count;
-                panes.Add(() => secondary.TextArea.Focus());
+                panes.Add(() =>
+                {
+                    view.SelectQueryTab();
+                    secondary.TextArea.Focus();
+                });
             }
 
-            if (view.ResultsVisible)
+            if (_hasRun && view.ResultsVisible)
             {
-                if (_pane.IsKeyboardFocusWithin)
+                if (_pane.IsKeyboardFocusWithin || current < 0 && resultsLastFocused)
                     current = panes.Count;
-                panes.Add(() => _pane.FocusActiveTabContent());
+                panes.Add(() =>
+                {
+                    view.SelectResultsTab();
+                    _pane.FocusActiveTabContent();
+                });
             }
 
             if (panes.Count < 2)
@@ -396,9 +490,15 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         secondary.EngineMajorVersion = Session?.EngineMajorVersion;
         secondary.BatchSeparator = _queryOptions.BatchSeparator;
         secondary.CompletionProvider = ProvideCompletion;
+        secondary.QuickInfoProvider = ProvideQuickInfo;
+        secondary.ShowDiagnostics(ShowSquiggles ? Diagnostics : []);
+        secondary.ParameterInfoProvider = ProvideParameterInfo;
+        secondary.ParameterInfoRefreshProvider = TryRefreshParameterInfo;
         secondary.PropertyChanged += OnEditorPropertyChanged;
         if (_documentCommands != null && _commandRegistry != null)
         {
+            secondary.FormatsSql = true;
+            secondary.FormatterOptionsProvider = ResolveFormatterOptions;
             secondary.RegisterCommands(new CommandScope(), _documentCommands, _commandRegistry.Refresh,
                 registerDocumentCommands: false);
             _secondaryContextMenu = new QueryEditorContextMenu(
@@ -412,6 +512,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         editor.EngineMajorVersion = version;
         if (view.SecondaryEditor is { } secondary)
             secondary.EngineMajorVersion = version;
+        ScheduleDiagnostics();
     }
 
     private void SetBatchSeparator(string separator)
@@ -424,7 +525,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private void DismissCompletionAll()
     {
         editor.DismissCompletion();
+        editor.DismissQuickInfo();
+        editor.DismissParameterInfo();
         view.SecondaryEditor?.DismissCompletion();
+        view.SecondaryEditor?.DismissQuickInfo();
+        view.SecondaryEditor?.DismissParameterInfo();
     }
 
     /// <summary>Runs the selection, or the whole text when nothing is selected, batch by batch
@@ -465,15 +570,53 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         if (IsExecuting || _preparing || IsClosed)
             return;
-        if (Session == null && (parseOnly || !await ConnectAsync()))
-            return;
         var destination = parseOnly ? ResultDestination.Grid : Destination;
-        StreamWriter? report = null;
-        if (destination == ResultDestination.File && (report = await OpenReportAsync()) == null)
-            return;
+        ReportTarget? reportTarget = null;
+        if (Session == null && !parseOnly && _reconnectSource != null)
+        {
+            // A pending silent reconnect waits for the Save Results chooser, so canceling it leaves
+            // the editor, its status bar and the previous results unchanged (RS-003 §7, QE-003 §7).
+            if (destination == ResultDestination.File && (reportTarget = await PickReportTargetAsync()) == null)
+                return;
+            if (IsClosed)
+            {
+                reportTarget?.File.Dispose();
+                return;
+            }
+            await ReconnectAsync();
+        }
         if (IsClosed)
         {
-            await (report?.DisposeAsync() ?? ValueTask.CompletedTask);
+            reportTarget?.File.Dispose();
+            return;
+        }
+        if (Session == null && (parseOnly || !await ConnectAsync()))
+        {
+            reportTarget?.File.Dispose();
+            return;
+        }
+        ResultsFileWriter? report = null;
+        string? reportDisplayPath = null;
+        if (destination == ResultDestination.File)
+        {
+            reportTarget ??= await PickReportTargetAsync();
+            if (reportTarget == null)
+                return;
+            try
+            {
+                reportDisplayPath = reportTarget.File.TryGetLocalPath() ?? reportTarget.File.Name;
+                report = await OpenReportAsync(reportTarget);
+            }
+            finally
+            {
+                reportTarget.File.Dispose();
+            }
+            if (report == null)
+                return;
+        }
+        if (IsClosed)
+        {
+            report?.Dispose();
             return;
         }
         var run = _gate.Begin();
@@ -486,21 +629,46 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _runErrors = false;
         _userCancellationRequested = false;
         _reportFailed = false;
+        _reportError = null;
+        _reportDisplayPath = reportDisplayPath;
         _batchHasOutput = false;
+        _runDatabaseUnknown = false;
         _showCompletionTime = _queryOptions.ShowCompletionTime;
         _suppressProviderHeaders = _queryOptions.SuppressProviderMessageHeaders;
-        _pane.ScrollTextAsReceived = _scrollTextAsReceived;
+        _runGridOptions = _queryOptions.Grid;
+        _runTextOptions = _queryOptions.Text;
+        _gridColumnTypes = [];
+        _pane.JsonInTextAsLink = _runGridOptions.DisplayJsonAsHyperlink;
+        _pane.RetainLineBreaksOnCopy = _runGridOptions.RetainLineBreaksOnCopyOrSave;
+        _pane.QuoteCsvOnSave = _runGridOptions.QuoteCsvStrings;
+        _pane.ScrollTextAsReceived = _runTextOptions.ScrollAsReceived;
         _afterResultSet = false;
+        _resultSetHasText = false;
         _rowsSinceRefresh = 0;
         _textTrailingBreaks = 3;
         _grid = null;
         _formatter = null;
         _report = report;
         _pane.Clear(destination);
-        _pane.ShowTabs(ResultTabs.For(destination, ResultRunState.Executing, 0));
+        var separateTab = destination == ResultDestination.Grid
+            ? _runGridOptions.DisplayResultsInSeparateTab
+            : destination == ResultDestination.Text && _runTextOptions.DisplayResultsInSeparateTab;
+        view.SetResultsPresentation(separateTab);
+        _pane.ShowTabs(ResultTabs.For(destination, ResultRunState.Executing, 0, TextMessagesSeparated));
         view.ResultsVisible = true;
+        if (_reestablishedSession != null && ReferenceEquals(_reestablishedSession, Session))
+            Message(language["ConnectionReestablishedMessage"]);
+        _reestablishedSession = null;
+        if (!parseOnly && !string.IsNullOrEmpty(sql))
+        {
+            if (destination == ResultDestination.Grid && _runGridOptions.IncludeQuery)
+                _pane.AppendMessage(sql);
+            else if (destination != ResultDestination.Grid && _runTextOptions.IncludeQuery)
+                WriteText(sql.ReplaceLineEndings("\n") + "\n");
+        }
         _returnedRows = 0;
         _lastCompletedAt = null;
+        _lastStartedAt = DateTimeOffset.Now;
         _elapsed.Restart();
         RefreshStatusMetrics();
         view.SetStatus("QueryExecutingStatus");
@@ -548,25 +716,36 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
 
         _databaseRefreshSession = current;
-        await (_databaseRefresh = RefreshAvailableDatabasesCoreAsync(current));
+        var fetch = FetchAvailableDatabasesAsync(current);
+        _databaseRefresh = fetch;
+        // The selector shows its loading bar while the fetch is pending (QE-005 §7.1 †).
+        if (!fetch.IsCompleted)
+            ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        var error = await fetch;
+        if (IsClosed || !ReferenceEquals(Session, current))
+            return;
+        ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        if (error != null)
+        {
+            await new ErrorDialog(language["AvailableDatabases"], language["ListDatabasesFailed"],
+                OperationErrors.Capture(error)).ShowDialog(owner);
+        }
     }
 
-    private async Task RefreshAvailableDatabasesCoreAsync(IQuerySession current)
+    /// <summary>Fetches the list and updates the cache. Returns the failure instead of showing it,
+    /// so the loading state ends before any error dialog opens.</summary>
+    private async Task<Exception?> FetchAvailableDatabasesAsync(IQuerySession current)
     {
         try
         {
             var databases = await current.ListDatabasesAsync();
-            if (IsClosed || !ReferenceEquals(Session, current))
-                return;
-            _databaseCache.Update(databases, current.Database);
-            ConnectionChanged?.Invoke(this, EventArgs.Empty);
+            if (!IsClosed && ReferenceEquals(Session, current))
+                _databaseCache.Update(databases, current.Database);
+            return null;
         }
         catch (Exception ex) when (ex is DbException or InvalidOperationException or IOException)
         {
-            if (IsClosed || !ReferenceEquals(Session, current))
-                return;
-            await new ErrorDialog(language["AvailableDatabases"], language["ListDatabasesFailed"],
-                OperationErrors.Capture(ex)).ShowDialog(owner);
+            return ex;
         }
     }
 
@@ -640,7 +819,11 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     /// <c>@@TRANCOUNT &gt; 0</c> and leaves the editor connected if the user cancels.</summary>
     internal async Task<bool> DisconnectAsync()
     {
-        if (Session is not { } current || IsExecuting || _preparing || IsClosed)
+        if (IsExecuting || _preparing || IsClosed)
+            return false;
+        // A user disconnect also forgets a lost connection, so the next Execute shows DLG-001.
+        ForgetLostConnection();
+        if (Session is not { } current)
             return false;
 
         _preparing = true;
@@ -712,8 +895,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
         finally
         {
-            _preparing = false;
-            _refreshCommands();
+            EndConnectionPreparation();
         }
     }
 
@@ -739,13 +921,103 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         {
             if (!IsClosed && Session == null)
                 view.SetStatus("QueryDisconnectedStatus");
-            _preparing = false;
-            _refreshCommands();
+            EndConnectionPreparation();
         }
     }
 
-    private async Task AttachSessionAsync(IQuerySession connected)
+    /// <summary>Ends a Connect, Change Connection or reconnect: the editor is idle again, so commands
+    /// and the Available Databases selector re-evaluate their state. <see cref="AttachSessionAsync"/>
+    /// raised <see cref="ConnectionChanged"/> while the editor was still preparing, which left the
+    /// selector disabled (QE-005 §5, §7).</summary>
+    private void EndConnectionPreparation()
     {
+        _preparing = false;
+        _refreshCommands();
+        ConnectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Reopens a session with the lost connection's stored parameters and restores its
+    /// database and Query Options, without showing DLG-001 (QE-003 §7 Connection loss during
+    /// execution). Returns false when that fails, so the caller falls back to DLG-001.</summary>
+    private async Task<bool> ReconnectAsync()
+    {
+        if (_reconnectSource is not { } source)
+            return false;
+        var database = _reconnectDatabase;
+        var databaseUnknown = _reconnectDatabaseUnknown;
+        ForgetLostConnection();
+        // The lost session changed databases before it could report which one; never guess.
+        if (databaseUnknown)
+            return false;
+        _preparing = true;
+        _refreshCommands();
+        view.SetStatus("QueryConnectingStatus");
+        IQuerySession? reopened = null;
+        try
+        {
+            // A silent reconnect never prompts; Entra sign-in that needs interaction falls back to DLG-001.
+            using (EntraSignIn.SuppressInteraction())
+                reopened = await source.OpenSiblingAsync();
+            // Run in the database the lost session was using, never silently in another one. Names
+            // compare ordinally: on a case-sensitive instance, Sales and sales are different databases.
+            if (!string.IsNullOrEmpty(database) &&
+                !string.Equals(reopened.Database, database, StringComparison.Ordinal))
+                await reopened.ChangeDatabaseAsync(database);
+            // Restore Query Options before attaching. A replacement that drops here counts as a
+            // failed reconnect; an option the server rejects stays pending and the run reports it.
+            reopened.CommandTimeoutSeconds = _queryOptions.ExecutionTimeoutSeconds;
+            var optionsApplied = false;
+            try
+            {
+                await ApplySessionOptionBatchesAsync(reopened, _queryOptions.BuildFullSessionBatches(),
+                    _queryOptions.SuppressUnsupportedSettingErrors);
+                optionsApplied = true;
+            }
+            catch (Exception error) when ((error is DbException or InvalidOperationException or IOException) &&
+                reopened.IsOpen)
+            {
+                // Still connected: keep the options pending so the run retries and reports them.
+            }
+            // Suppressed option errors can hide a drop, so check the connection itself.
+            if (IsClosed || !reopened.IsOpen)
+            {
+                await DisposeSessionQuietlyAsync(reopened);
+                return false;
+            }
+            await AttachSessionAsync(reopened, optionsPending: !optionsApplied);
+            _reestablishedSession = reopened;
+            return true;
+        }
+        catch (Exception error) when (error is DbException or CertificateValidationException
+            or EntraSignInException or KerberosAuthenticationException or InvalidOperationException
+            or IOException or NotSupportedException or TimeoutException)
+        {
+            if (reopened != null)
+                await DisposeSessionQuietlyAsync(reopened);
+            return false;
+        }
+        finally
+        {
+            if (!IsClosed && Session == null)
+                view.SetStatus("QueryDisconnectedStatus");
+            EndConnectionPreparation();
+        }
+    }
+
+    private void ForgetLostConnection()
+    {
+        _reconnectSource = null;
+        _reconnectDatabase = null;
+        _reconnectDatabaseUnknown = false;
+    }
+
+    /// <summary>Makes <paramref name="connected"/> the editor's session. Without
+    /// <paramref name="optionsPending"/> the Query Options are applied quietly here; otherwise the
+    /// caller already tried and reports whether they still need to be applied.</summary>
+    private async Task AttachSessionAsync(IQuerySession connected, bool? optionsPending = null)
+    {
+        ForgetLostConnection();
+        _reestablishedSession = null;
         await DisposeMetadataCacheAsync();
         Session = connected;
         RememberProfile(connected);
@@ -758,9 +1030,15 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         UpdateTitle();
         _elapsed.Reset();
         _lastCompletedAt = null;
+        _lastStartedAt = null;
         _returnedRows = 0;
         UpdateConnectionStatusBar("QueryConnectedStatus");
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        if (optionsPending is { } pending)
+        {
+            _sessionOptionsPending = pending;
+            return;
+        }
         await ApplySessionOptionsQuietlyAsync(connected, _queryOptions.BuildFullSessionBatches(),
             _queryOptions.SuppressUnsupportedSettingErrors);
     }
@@ -786,6 +1064,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     {
         if (!IsIntelliSenseActive)
             DismissCompletionAll();
+        ScheduleDiagnostics();
         ToggleStateChanged?.Invoke(this, EventArgs.Empty);
         _refreshCommands();
     }
@@ -801,6 +1080,57 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             _metadataCache?.Snapshot,
             SqlVocabulary.ForEngineVersion(session.EngineMajorVersion),
             editor.CompletionPolicy,
+            _queryOptions.BatchSeparator,
+            session.EngineMajorVersion);
+    }
+
+    private SqlParameterInfo? ProvideParameterInfo(string text, int offset, bool proceduresOnly)
+    {
+        if (Session is not { } session || !IsIntelliSenseActive)
+            return null;
+
+        return SqlCompletionEngine.GetParameterInfo(
+            text,
+            offset,
+            _metadataCache?.Snapshot,
+            _queryOptions.BatchSeparator,
+            session.EngineMajorVersion,
+            proceduresOnly);
+    }
+
+    private bool TryRefreshParameterInfo(
+        SqlParameterInfo current,
+        string callText,
+        int caretOffset,
+        Func<string> fullScriptProvider,
+        out SqlParameterInfo? refreshed)
+    {
+        if (Session is not { } session || !IsIntelliSenseActive)
+        {
+            refreshed = null;
+            return true;
+        }
+
+        return SqlCompletionEngine.TryRefreshParameterInfo(
+            current,
+            callText,
+            caretOffset,
+            _metadataCache?.Snapshot,
+            out refreshed,
+            fullScriptProvider,
+            _queryOptions.BatchSeparator,
+            session.EngineMajorVersion);
+    }
+
+    private SqlQuickInfo? ProvideQuickInfo(string text, int offset)
+    {
+        if (Session is not { } session || !IsIntelliSenseActive)
+            return null;
+
+        return SqlCompletionEngine.GetQuickInfo(
+            text,
+            offset,
+            _metadataCache?.Snapshot,
             _queryOptions.BatchSeparator,
             session.EngineMajorVersion);
     }
@@ -868,6 +1198,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
         _queryOptions = normalized;
         SetBatchSeparator(normalized.BatchSeparator);
+        ScheduleDiagnostics();
         return true;
     }
 
@@ -957,18 +1288,56 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (Session is { } current)
         {
             var loginDisplay = language.Format("QueryStatusLoginFormat", current.Login, current.Spid);
+            var isEncrypted = EditorStatusBarOptions.IsConnectionEncrypted(current.IsEncrypted, current.Profile?.Encryption);
             view.UpdateConnectionStatus(current.Server, current.EngineVersion, current.EngineProductLevel,
-                loginDisplay, _lastObservedDatabase, current.CustomColor);
+                loginDisplay, _lastObservedDatabase, current.CustomColor, isEncrypted);
         }
         else
         {
-            view.UpdateConnectionStatus(null, null, null, null, null, null);
+            view.UpdateConnectionStatus(null, null, null, null, null, null, isEncrypted: false);
         }
         RefreshStatusMetrics();
     }
 
-    private void RefreshStatusMetrics() =>
+    private void RefreshStatusMetrics()
+    {
         view.UpdateStatusMetrics(Session != null, _elapsed.Elapsed, _returnedRows, _lastCompletedAt);
+        PropertiesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Connection and last-run state for the Properties window (SH-008 §4, §7), or null when the
+    /// editor has never been connected.</summary>
+    internal QueryConnectionSnapshot? GetPropertiesSnapshot()
+    {
+        if (IsClosed)
+            return null;
+        var started = _lastStartedAt;
+        if (Session is { } current)
+        {
+            return new QueryConnectionSnapshot(current.Server, current.Login)
+            {
+                IsOpen = true,
+                Spid = current.Spid,
+                ServerVersion = current.EngineVersion,
+                IsEncrypted = current.IsEncrypted,
+                TdsProtocolVersion = current.TdsProtocolVersion,
+                SessionTracingId = current.SessionTracingId,
+                StartTime = started,
+                FinishTime = _lastCompletedAt,
+                Elapsed = started is null ? null : _elapsed.Elapsed,
+                RowsReturned = _returnedRows
+            };
+        }
+        return _lastProfile is { } profile
+            ? new QueryConnectionSnapshot(profile.Server, profile.Login)
+            {
+                StartTime = started,
+                FinishTime = _lastCompletedAt,
+                Elapsed = started is null ? null : _elapsed.Elapsed,
+                RowsReturned = _returnedRows
+            }
+            : null;
+    }
 
     private async Task<bool> ResolveOpenTransactionsAsync(IQuerySession current, Action? beforePrompt = null)
     {
@@ -1089,9 +1458,12 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             }
             current.CommandTimeoutSeconds = _queryOptions.ExecutionTimeoutSeconds;
             var batches = BatchSplitter.Split(sql, _queryOptions.BatchSeparator);
-            result = parseOnly
-                ? await current.ParseAsync(batches, PostEvent, firstLine, cancellationToken)
-                : await BatchScriptRunner.RunAsync(current, batches, PostEvent, firstLine, cancellationToken);
+            if (parseOnly)
+                result = await current.ParseAsync(batches, PostEvent, firstLine, cancellationToken);
+            else if (_includeClientStatistics)
+                result = await current.ExecuteWithStatisticsAsync(batches, PostEvent, firstLine, cancellationToken);
+            else
+                result = await BatchScriptRunner.RunAsync(current, batches, PostEvent, firstLine, cancellationToken);
 
             void PostEvent(BatchEvent item) =>
                 Dispatcher.UIThread.Post(() => Receive(run, item, cancellationToken));
@@ -1110,7 +1482,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 _runErrors = true;
                 Message(ex.Message, isError: true);
             });
-            result = new BatchResult(BatchOutcome.Failed, !parseOnly);
+            // A session whose connection closed under it is lost, not reusable (QE-003 §7).
+            result = new BatchResult(BatchOutcome.Failed, !parseOnly && current.IsOpen);
         }
         // Posted after every event of this run, so the status is applied last.
         PostRunCompletion(() => FinishRunAsync(run, execution, result, parseOnly));
@@ -1134,39 +1507,31 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
     private Task RequestExecutionStop(CancellationTokenSource execution) =>
         _cancelRequest ??= execution.CancelAsync();
 
-    /// <summary>Shows the Save Results chooser and opens the chosen file (RS-003 §4, §7).
-    /// Returns null when the user cancels or the file cannot be opened.</summary>
-    private async Task<StreamWriter?> OpenReportAsync()
+    private sealed record ReportTarget(IStorageFile File, ResultsFileOptions Options);
+
+    /// <summary>Shows the Save Results encoding/line-ending dialog and native chooser (RS-003 §4, §7).
+    /// Returns null when the user cancels either dialog.</summary>
+    private async Task<ReportTarget?> PickReportTargetAsync()
     {
         _preparing = true;
         _refreshCommands();
         try
         {
-            using var startFolder = await GetResultsFolderAsync();
-            var file = await PickFile(new FilePickerSaveOptions
-            {
-                Title = language["SaveResultsTitle"],
-                SuggestedFileName = language.Format("ResultsFileName", _number),
-                SuggestedStartLocation = startFolder,
-                DefaultExtension = "rpt",
-                FileTypeChoices =
-                [
-                    new FilePickerFileType(language["ReportFiles"]) { Patterns = ["*.rpt"] },
-                    new FilePickerFileType(language["AllFiles"]) { Patterns = ["*"] }
-                ]
-            });
-            if (file == null)
+            var dialog = new ResultsFileSaveDialog(language, ResultsFileOptions.Default);
+            var options = await dialog.ShowDialog<ResultsFileOptions?>(owner);
+            if (options == null || IsClosed)
                 return null;
-            var stream = await OpenReportStream(file);
-            if (stream.CanSeek)
-                stream.SetLength(0);
-            // RS-003 §7 Results to File 4 †: UTF-8 with signature, LF line ends.
-            return new StreamWriter(stream, new UTF8Encoding(true));
+
+            using var startFolder = await GetResultsFolderAsync();
+            var file = await PickFile(ResultsFileSaveDialog.PickerOptions(language, _number, startFolder));
+            if (file == null || IsClosed)
+                return null;
+
+            return new ReportTarget(file, options);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            await new ErrorDialog(language["ResultsFile"], language["ResultsFileFailed"],
-                [new OperationError(ex.Message)]).ShowDialog(owner);
+            await ShowReportFileErrorAsync(ex);
             return null;
         }
         finally
@@ -1176,11 +1541,48 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
     }
 
+    private async Task<ResultsFileWriter?> OpenReportAsync(ReportTarget target)
+    {
+        _preparing = true;
+        _refreshCommands();
+        try
+        {
+            var stream = await OpenReportStream(target.File);
+            try
+            {
+                return new ResultsFileWriter(stream, target.Options);
+            }
+            catch
+            {
+                await stream.DisposeAsync();
+                throw;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await ShowReportFileErrorAsync(ex);
+            return null;
+        }
+        finally
+        {
+            _preparing = false;
+            _refreshCommands();
+        }
+    }
+
+    private Task ShowReportFileErrorAsync(Exception error) =>
+        new ErrorDialog(language["ResultsFile"], language["ResultsFileFailed"],
+            [new OperationError(error.Message)]).ShowDialog(owner);
+
+    private Task ShowReportWriteErrorAsync(Exception error) =>
+        new ErrorDialog(language["ResultsFile"], language["ResultsFileWriteFailed"],
+            [new OperationError(error.Message)]).ShowDialog(owner);
+
     private async Task<IStorageFolder?> GetResultsFolderAsync(string? lastFolder = null)
     {
-        var configured = string.IsNullOrWhiteSpace(_queryResultsDirectory)
-            ? SettingsStore.QueryResultsDirectory.DefaultValue
-            : _queryResultsDirectory;
+        var configured = settings?.Get(SettingsStore.QueryResultsDirectory);
+        if (string.IsNullOrWhiteSpace(configured))
+            configured = SettingsStore.QueryResultsDirectory.DefaultValue;
         foreach (var folder in new[] { lastFolder, configured })
         {
             if (Path.IsPathFullyQualified(folder ?? string.Empty) && Directory.Exists(folder) &&
@@ -1204,29 +1606,38 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 _returnedRows++;
                 if (_grid == null)
                     break;
-                _grid.Store.Append(row.Cells);
+                _grid.Store.Append(_runGridOptions.ApplyRowLimits(row.Cells, _gridColumnTypes));
                 if (++_rowsSinceRefresh >= GridRefreshRows)
                     RefreshGrids();
                 break;
             case BatchEvent.Row row:
                 _returnedRows++;
-                WriteText(_formatter?.Row(row.Cells) ?? string.Empty);
+                if (_formatter != null)
+                {
+                    WriteText(_formatter.Row(row.Cells));
+                    _resultSetHasText = true;
+                }
                 break;
             case BatchEvent.SetEnd:
                 if (_runDestination == ResultDestination.Grid)
-                    RefreshGrids();
-                else
+                {
+                    if (_grid != null)
+                        RefreshGrids();
+                }
+                else if (_formatter != null && _resultSetHasText)
+                {
                     WriteText("\n");
+                }
                 RefreshStatusMetrics();
-                _afterResultSet = true;
+                _afterResultSet = _grid != null || _formatter != null;
                 break;
             case BatchEvent.RowCount { Count: >= 0 } count:
                 _batchHasOutput = true;
                 var rows = language.Format(count.Count == 1 ? "RowAffectedMessage" : "RowsAffectedMessage",
                     count.Count.ToString(CultureInfo.InvariantCulture));
-                if (_runDestination != ResultDestination.Text)
+                if (WritesToMessagesPane)
                     _pane.AppendMessage(rows, surroundWithBlankLines: true);
-                if (_runDestination != ResultDestination.Grid)
+                if (WritesMessagesToTextStream)
                     WriteText(_afterResultSet ? rows + "\n\n" : rows + "\n");
                 _afterResultSet = false;
                 break;
@@ -1235,13 +1646,20 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 ReportDiagnostic(message);
                 break;
             case BatchEvent.DatabaseChanged changed:
+                _runDatabaseUnknown = false;
                 SyncDatabaseFromSession(changed.Database);
+                break;
+            case BatchEvent.DatabaseUnknown:
+                _runDatabaseUnknown = true;
                 break;
             case BatchEvent.BatchEnd end:
                 if (end.Success && !_batchHasOutput)
                     Message(language["CommandsCompletedMessage"]);
                 _batchHasOutput = false;
-                SyncDatabaseFromSession(Session?.Database);
+                // A lost connection is already closed here and reports its initial catalog, not the
+                // database it last used; keep the last live value so a reconnect restores it (QE-003 §7).
+                if (Session is { IsOpen: true } open)
+                    SyncDatabaseFromSession(open.Database);
                 break;
             case BatchEvent.LoopStart:
                 Message(language["ExecutionLoopStartMessage"]);
@@ -1322,6 +1740,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
     private void NavigateToEditor(int? lineNumber)
     {
+        view.SelectQueryTab();
         var active = ActiveEditor;
         if (lineNumber is int target)
         {
@@ -1332,12 +1751,26 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         active.TextArea.Focus();
     }
 
+    private bool TextMessagesSeparated =>
+        _runDestination == ResultDestination.Text && _runTextOptions.DisplayStatusMessagesInSeparateTab;
+
+    private bool WritesToMessagesPane => _runDestination != ResultDestination.Text || TextMessagesSeparated;
+
+    private bool WritesMessagesToTextStream =>
+        _runDestination == ResultDestination.File || (_runDestination == ResultDestination.Text && !TextMessagesSeparated);
+
     private void StartResultSet(IReadOnlyList<ResultColumn> columns)
     {
-        _resultSets++;
-        _afterResultSet = false;
         if (_runDestination != ResultDestination.Grid)
         {
+            if (_runDestination == ResultDestination.Text && _runTextOptions.DiscardResultsAfterExecution)
+            {
+                _formatter = null;
+                return;
+            }
+            _resultSets++;
+            _afterResultSet = false;
+            _resultSetHasText = false;
             _formatter = new TextResultFormatter(
                 [.. columns.Select(column => new TextResultColumn(
                     column.Name,
@@ -1345,10 +1778,23 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                     column.ColumnSize,
                     column.NumericPrecision,
                     column.NumericScale))],
-                Math.Max(1, _textMaxCharsPerColumn));
-            WriteText(_formatter.Header);
+                _runTextOptions with { MaxCharsPerColumn = Math.Max(1, _runTextOptions.MaxCharsPerColumn) });
+            if (_formatter.Header.Length > 0)
+            {
+                WriteText(_formatter.Header);
+                _resultSetHasText = true;
+            }
             return;
         }
+        if (_runGridOptions.DiscardResultsAfterExecution)
+        {
+            _grid = null;
+            _gridColumnTypes = [];
+            return;
+        }
+        _resultSets++;
+        _afterResultSet = false;
+        _gridColumnTypes = [.. columns.Select(column => column.SqlType)];
         RefreshGrids();
         try
         {
@@ -1362,13 +1808,14 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _pane.ShowTabs(ResultTabs.For(_runDestination, ResultRunState.Executing, _resultSets));
     }
 
-    /// <summary>Messages go to the Messages tab in grid and file mode and into the text
-    /// stream in text and file mode (RS-003 §7 Messages placement).</summary>
+    /// <summary>Messages go to the Messages tab in grid and file mode (and in text mode when
+    /// "Display status messages in a separate tab" is on) and into the text stream in inline text
+    /// and file mode (RS-003 §7 Messages placement, QE-008 §5).</summary>
     private void Message(string line, bool isError = false, int? editorLine = null)
     {
-        if (_runDestination != ResultDestination.Text)
+        if (WritesToMessagesPane)
             _pane.AppendMessage(line, isError, editorLine);
-        if (_runDestination != ResultDestination.Grid)
+        if (WritesMessagesToTextStream)
             WriteText(line + "\n");
     }
 
@@ -1390,13 +1837,21 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // RS-003 §7 Results to File 5: a write error stops the execution.
-            _reportFailed = true;
-            _pane.AppendMessage(ex.Message);
+            // RS-003 §7 Results to File 5: write errors abort the execution with an error box and cancel the query.
+            RecordReportFailure(ex);
             CloseReport();
             if (_execution is { } execution)
                 RequestExecutionStop(execution);
         }
+    }
+
+    private void RecordReportFailure(Exception ex)
+    {
+        if (_reportFailed)
+            return;
+        _reportFailed = true;
+        _reportError = ex;
+        _pane.AppendMessage(ex.Message, isError: true);
     }
 
     private void RefreshGrids()
@@ -1415,8 +1870,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _reportFailed = true;
-            _pane.AppendMessage(ex.Message);
+            RecordReportFailure(ex);
         }
     }
 
@@ -1436,8 +1890,18 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _gate.Cancel();
         _execution = null;
         execution.Dispose();
-        if (!result.CanReuseConnection && Session is { } disconnected)
+        // A run that finds its connection closed loses the session even when it sent nothing, for
+        // example a run with no batches after a failed Available Databases refresh (QE-003 §7).
+        if (Session is { } disconnected && (!result.CanReuseConnection || !disconnected.IsOpen))
         {
+            // The result carries the database state even when Cancel discarded the run's queued
+            // events, so a canceled run that loses its session never resumes in a stale database.
+            var lastDatabase = string.IsNullOrEmpty(result.Database) ? _lastObservedDatabase : result.Database;
+            _reconnectSource = disconnected;
+            _reconnectDatabase = lastDatabase;
+            _reconnectDatabaseUnknown = result.DatabaseUnknown || (result.Database is null && _runDatabaseUnknown);
+            if (_lastProfile is { } lastProfile && !string.IsNullOrEmpty(lastDatabase))
+                _lastProfile = lastProfile with { Database = lastDatabase };
             Session = null;
             SetEngineMajorVersion(null);
             DismissCompletionAll();
@@ -1469,16 +1933,21 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             if (result.Outcome == BatchOutcome.Succeeded && !_runErrors)
                 Message(language["CommandsCompletedMessage"]);
         }
-        else if (_showCompletionTime)
+        else if (_showCompletionTime && !_reportFailed)
         {
             var completion = language.Format("QueryCompletionTimeMessage",
                 DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture));
-            if (_runDestination != ResultDestination.Text)
+            if (WritesToMessagesPane)
                 _pane.AppendMessage(completion, separate: true);
-            if (_runDestination != ResultDestination.Grid)
+            if (WritesMessagesToTextStream)
                 WriteText(new string('\n', Math.Max(0, 3 - _textTrailingBreaks)) + completion + "\n");
         }
         CloseReport();
+        if (_runDestination == ResultDestination.File && !_reportFailed && !string.IsNullOrEmpty(_reportDisplayPath))
+            _pane.AppendMessage(language.Format("ResultsFileSavedMessage", _reportDisplayPath));
+        _reportDisplayPath = null;
+        var reportError = _reportError;
+        _reportError = null;
         _pane.FlushTextOutput();
         // The canceled run keeps the grid's last published row count until its store is disposed.
         if (!_userCancellationRequested)
@@ -1491,7 +1960,20 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             else if (result.Outcome == BatchOutcome.Succeeded && !_runErrors)
                 state = ResultRunState.Succeeded;
         }
-        _pane.ShowTabs(ResultTabs.For(_runDestination, state, _resultSets));
+        if (!_userCancellationRequested && !parseOnly && result.Statistics is { } statistics)
+        {
+            _clientStatistics.Record(statistics);
+            _pane.ShowClientStatistics(_clientStatistics.Trials);
+        }
+        _pane.ShowTabs(ResultTabs.For(_runDestination, state, _resultSets, TextMessagesSeparated));
+        if (view.ResultsInSeparateTab)
+        {
+            var switchToResults = _runDestination == ResultDestination.Grid
+                ? _runGridOptions.SwitchToResultsTabAfterExecution
+                : _runDestination == ResultDestination.Text && _runTextOptions.SwitchToResultsTabAfterExecution;
+            if (switchToResults)
+                view.SelectResultsTab();
+        }
         var completionStatusKey = state switch
         {
             ResultRunState.Canceled => "QueryCanceledStatus",
@@ -1499,8 +1981,14 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             ResultRunState.Succeeded => "QuerySucceededStatus",
             _ => "QueryErrorsStatus"
         };
+        // Cancel discards the run's queued DatabaseChanged; a reusable session still reports its database.
+        if (_userCancellationRequested && Session is { IsOpen: true } reused)
+            SyncDatabaseFromSession(reused.Database);
         if (Session is { } activeSession)
             RememberProfile(activeSession);
+        // QE-008 Disconnect after the query executes: the next Execute shows DLG-001 even after a loss.
+        if (!parseOnly && _queryOptions.DisconnectAfterExecution)
+            ForgetLostConnection();
         if (!parseOnly && _queryOptions.DisconnectAfterExecution && Session is { } toDisconnect)
         {
             Session = null;
@@ -1518,6 +2006,20 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         UpdateTitle();
         SyncDatabaseFromSession(Session?.Database, notifyEvenIfUnchanged: true);
         _refreshCommands();
+        if (reportError != null && !IsClosed)
+        {
+            _preparing = true;
+            _refreshCommands();
+            try
+            {
+                await ShowReportWriteErrorAsync(reportError);
+            }
+            finally
+            {
+                _preparing = false;
+                _refreshCommands();
+            }
+        }
     }
 
     /// <summary>Drops pending output, cancels a running batch and closes the editor's
@@ -1527,6 +2029,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         if (IsClosed)
             return;
         _gate.Close();
+        ScheduleDiagnostics();
+        ForgetLostConnection();
         _gridExportCancellation?.Cancel();
         if (_gridExportWrite is { } exportWrite)
             await Task.WhenAny(exportWrite);
@@ -1554,6 +2058,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         _execution = null;
         execution?.Dispose();
         CloseReport();
+        _reportDisplayPath = null;
+        _reportError = null;
         _pane.Close();
         await DisposeMetadataCacheAsync();
         if (Session is { } current)
@@ -1584,7 +2090,9 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
             return;
         var refreshTitle = EditorTabTextOptions.IsTabTextSettingKey(key);
         var refreshIntelliSense = key == null || key == SettingsStore.IntelliSenseBuiltInFunctionCasing.Key;
-        if (!refreshTitle && !refreshIntelliSense)
+        var refreshDiagnostics = key == null || key == SettingsStore.IntelliSenseMaxScriptSize.Key ||
+            key == SettingsStore.IntelliSenseUnderlineErrors.Key || key == SettingsStore.EditorShowErrorSquiggles.Key;
+        if (!refreshTitle && !refreshIntelliSense && !refreshDiagnostics)
             return;
 
         void Apply()
@@ -1595,6 +2103,12 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 UpdateTitle();
             if (refreshIntelliSense)
                 ApplyIntelliSenseOptions();
+            if (refreshDiagnostics)
+            {
+                if (key == null || key == SettingsStore.IntelliSenseMaxScriptSize.Key)
+                    ScheduleDiagnostics();
+                ApplyDiagnosticDecorations();
+            }
         }
 
         if (Dispatcher.UIThread.CheckAccess())
@@ -1624,6 +2138,8 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 current.Login, current.Spid, tabOptions, language.Format);
         else
             tab.Title = QueryTabTitleFormatter.FormatDisconnected(name, tabOptions, k => language[k], language.Format);
+        if (Diagnostics.Count != 0)
+            DiagnosticsChanged?.Invoke(this, EventArgs.Empty);
         tab.SetValue(MainWindow.QueryTitleProperty, Session is { } connected
             ? new QueryWindowTitle(connected.Server, connected.Database, false, name)
             : null);
@@ -1631,15 +2147,20 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
 
     /// <summary>Loads an opened file into this query editor, preserving its detected encoding
     /// and line endings (QE-001 §7 Opening files 3).</summary>
-    internal void LoadFile(IStorageFile file, DecodedTextFile decoded)
+    internal void LoadFile(IStorageFile file, DecodedTextFile decoded, LineEndingStyle? normalizeLineEndings = null)
     {
         _file = file;
         _filePath = file.TryGetLocalPath();
         _customName = null;
-        SetFileFormat(decoded.Format);
-        _savedFormat = _format;
-        editor.Text = decoded.Text;
-        _savedText = editor.Text;
+        _savedFormat = decoded.Format;
+        SetFileFormat(normalizeLineEndings is { } style
+            ? new TextFileFormat(decoded.Format.Encoding, style)
+            : decoded.Format);
+        editor.Text = normalizeLineEndings is not null
+            ? TextFileCodec.NormalizeLineEndings(decoded.Text, _format.LineEnding)
+            : decoded.Text;
+        _savedText = normalizeLineEndings is not null ? decoded.Text : editor.Text;
+        editor.IsReadOnly = DocumentOptions().ShouldOpenReadOnly(_filePath);
         editor.ChangeBar.Reset();
         editor.Document.UndoStack.ClearAll();
         _fileWatcher.Watch(_filePath);
@@ -1718,6 +2239,21 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         }
     }
 
+    /// <summary>P2-018 §7.5: SQL Formatter settings with the <c>.editorconfig</c> overrides for this file.</summary>
+    private SqlFormatterOptions ResolveFormatterOptions() => SqlFormatterSettings.Resolve(settings, _filePath);
+
+    /// <summary>P2-018 §7.4: with Format on save on (or <c>format_on_save = true</c>), a <c>.sql</c>
+    /// file is formatted as one undo step before it is written. Text that does not parse is saved
+    /// as it is.</summary>
+    private void FormatBeforeSave(string targetPath)
+    {
+        if (!SqlFormatterSettings.IsFormatOnSaveTarget(targetPath))
+            return;
+        var options = SqlFormatterSettings.Resolve(settings, Path.IsPathRooted(targetPath) ? targetPath : null);
+        if (options.FormatOnSave)
+            editor.FormatDocument(options);
+    }
+
     internal async Task<bool> SaveAsync(bool saveAs = false)
     {
         if (IsSaving)
@@ -1729,6 +2265,17 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
         try
         {
             var file = _file;
+            if (!saveAs && file != null)
+            {
+                switch (await DocumentSaveGuard.CheckReadOnlyAsync(owner, language, _filePath))
+                {
+                    case ReadOnlySaveOutcome.Cancel:
+                        return false;
+                    case ReadOnlySaveOutcome.SaveAs:
+                        saveAs = true;
+                        break;
+                }
+            }
             if (saveAs || file == null)
             {
                 file = await PickFile(new FilePickerSaveOptions
@@ -1747,8 +2294,14 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                     return false;
             }
 
+            var targetPath = file.TryGetLocalPath() ?? file.Name;
             var text = editor.Text;
-            var format = _format;
+            var currentFormat = _format;
+            if (await DocumentSaveGuard.ResolveFormatAsync(owner, language, DocumentOptions(), currentFormat, text,
+                    targetPath) is not { } format)
+                return false;
+            FormatBeforeSave(targetPath);
+            text = editor.Text;
             var preserveLineEndings = format.HasMixedLineEndings
                 && string.Equals(text, _savedText, StringComparison.Ordinal);
             _fileWatcher.BeginSelfWrite();
@@ -1764,7 +2317,7 @@ internal sealed partial class QueryDocument(Window owner, Localizer language, Do
                 FileSaved?.Invoke(_filePath);
             _savedText = text;
             _savedFormat = format with { HasMixedLineEndings = preserveLineEndings };
-            if (_format == format)
+            if (_format == currentFormat)
                 SetFileFormat(_savedFormat);
             editor.ChangeBar.MarkSaved();
             UpdateFileMetadata();

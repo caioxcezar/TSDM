@@ -6,7 +6,9 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
@@ -133,7 +135,7 @@ public partial class QueryDocumentTests
 
             var pane = Pane(tab);
             Assert.Equal(Avalonia.Controls.Dock.Top, pane.Tabs.TabStripPlacement);
-            Assert.Equal([pane.ResultsTab, pane.MessagesTab], pane.Tabs.Items.Cast<TabItem>());
+            Assert.Equal([pane.ResultsTab, pane.MessagesTab], pane.Tabs.Items.OfType<TabItem>().Where(item => item.IsVisible));
             Assert.True(pane.ResultsTab.IsVisible);
             Assert.True(pane.MessagesTab.IsVisible);
             Assert.Same(pane.ResultsTab, pane.Tabs.SelectedItem);
@@ -585,6 +587,27 @@ public partial class QueryDocumentTests
         finally { window.Close(); }
     }
 
+    private static async Task<ResultsFileSaveDialog> WaitForResultsFileDialogAsync(MainWindow window)
+    {
+        await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ResultsFileSaveDialog>().Any());
+        return Assert.Single(window.OwnedWindows.OfType<ResultsFileSaveDialog>());
+    }
+
+    private static T ResultsFileControl<T>(ResultsFileSaveDialog dialog, string name) where T : Control =>
+        Assert.Single(dialog.GetVisualDescendants().OfType<T>(), control => control.Name == name);
+
+    private static void ChooseResultsFile(ResultsFileSaveDialog dialog) =>
+        ResultsFileControl<Button>(dialog, "ResultsFileChooseFile").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static void CancelResultsFile(ResultsFileSaveDialog dialog) =>
+        ResultsFileControl<Button>(dialog, "ResultsFileCancel").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static string NormalizeCompletionTimestamps(string text) =>
+        System.Text.RegularExpressions.Regex.Replace(
+            text.ReplaceLineEndings("\n"),
+            @"Completion time: [^\n]+",
+            "Completion time: <timestamp>");
+
     [AvaloniaFact]
     public async Task QE006_ResultsToFilePromptsAtExecutionAndWritesTextOutput()
     {
@@ -607,13 +630,25 @@ public partial class QueryDocumentTests
             };
             Press(window, Key.F, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.F, "F");
             Assert.Equal(ResultDestination.File, query.Destination);
-            await query.ExecuteAsync();
+            var execution = query.ExecuteAsync();
+            var dialog = await WaitForResultsFileDialogAsync(window);
+            Assert.Equal("Save Results", dialog.Title);
+            Assert.Equal("Unicode (UTF-8 with signature) - Codepage 65001",
+                ResultsFileControl<ComboBox>(dialog, "ResultsFileEncoding").SelectedItem?.ToString());
+            ChooseResultsFile(dialog);
+            await execution;
             Update(window);
 
             Assert.Equal("Save Results", asked?.Title);
             Assert.Equal("SQLQuery1.rpt", asked?.SuggestedFileName);
+            Assert.Equal("rpt", asked?.DefaultExtension);
+            Assert.True(asked?.ShowOverwritePrompt);
             Assert.Equal("*.rpt", asked?.FileTypeChoices?[0].Patterns?[0]);
+            Assert.Equal("*", asked?.FileTypeChoices?[1].Patterns?[0]);
             Assert.Single(session.Sent);
+            var rawBytes = File.ReadAllBytes(path);
+            Assert.True(rawBytes.AsSpan().StartsWith(Encoding.UTF8.GetPreamble()));
+            var expectedNewLine = ResultsFileOptions.Default.NewLine;
             Assert.StartsWith("""
                 CustomerId  Day
                 ----------- ----------
@@ -623,26 +658,238 @@ public partial class QueryDocumentTests
                 (2 rows affected)
 
 
-                """.ReplaceLineEndings("\n").TrimEnd() + "\n\n\nCompletion time: ", File.ReadAllText(path, Encoding.UTF8), StringComparison.Ordinal);
+                """.ReplaceLineEndings(expectedNewLine).TrimEnd('\r', '\n') + expectedNewLine + expectedNewLine + expectedNewLine + "Completion time: ",
+                File.ReadAllText(path, Encoding.UTF8), StringComparison.Ordinal);
             var pane = Pane(tab);
             Assert.False(pane.ResultsTab.IsVisible);
             Assert.True(pane.MessagesTab.IsVisible);
             Assert.Same(pane.MessagesTab, pane.Tabs.SelectedItem);
             Assert.Empty(pane.Grids);
             Assert.StartsWith("\n(2 rows affected)\n\nCompletion time: ", query.Output, StringComparison.Ordinal);
+            Assert.EndsWith($"Results saved to: {path}\n", query.Output, StringComparison.Ordinal);
 
-            // Canceling the chooser runs nothing and keeps the previous results.
-            query.PickFile = _ => Task.FromResult<IStorageFile?>(null);
-            await query.ExecuteAsync();
+            // Canceling the options dialog runs nothing and keeps the previous results.
+            var canceledOptions = query.ExecuteAsync();
+            CancelResultsFile(await WaitForResultsFileDialogAsync(window));
+            await canceledOptions;
             Update(window);
             Assert.Single(session.Sent);
-            Assert.StartsWith("\n(2 rows affected)\n\nCompletion time: ", query.Output, StringComparison.Ordinal);
+            Assert.EndsWith($"Results saved to: {path}\n", query.Output, StringComparison.Ordinal);
+            Assert.Equal("Query executed successfully.", query.Status);
+
+            // Canceling the native chooser runs nothing and keeps the previous results.
+            query.PickFile = _ => Task.FromResult<IStorageFile?>(null);
+            var canceledPicker = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await canceledPicker;
+            Update(window);
+            Assert.Single(session.Sent);
+            Assert.EndsWith($"Results saved to: {path}\n", query.Output, StringComparison.Ordinal);
             Assert.Equal("Query executed successfully.", query.Status);
         }
         finally
         {
             window.Close();
             directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RS003_8_ResultsToFilePromptsBeforeRunningWritesIdenticalTextAndCancelRunsNothing()
+    {
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 1, null, "Starting report"));
+                receive(new BatchEvent.Columns(0,
+                [
+                    new ResultColumn("Id", "int", false, ColumnSize: 4),
+                    new ResultColumn("Code", "varchar", true, ColumnSize: 8)
+                ]));
+                receive(new BatchEvent.Row(0, ["7", "ABC"]));
+                receive(new BatchEvent.Row(0, ["8", null]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 2));
+                receive(new BatchEvent.Diagnostic(0, 0, 1, 3, null, "Done"));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            view.Editor.Text = "PRINT 'Starting report';\nSELECT Id, Code FROM Items;\nPRINT 'Done';";
+            var query = State(tab);
+            Assert.True(await query.ApplyQueryOptionsAsync(query.QueryOptions with
+            {
+                Text = query.QueryOptions.Text with { IncludeQuery = true }
+            }));
+
+            // First run in Results to Text to capture the reference output.
+            query.Destination = ResultDestination.Text;
+            await query.ExecuteAsync();
+            Update(window);
+            var textModeOutput = Pane(tab).TextView.Text;
+            Assert.Single(session.Sent);
+
+            // Switch to Results to File; previous text view stays intact until a run starts.
+            Press(window, Key.F, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.F, "F");
+            Assert.Equal(ResultDestination.File, query.Destination);
+            Assert.Equal(textModeOutput, Pane(tab).TextView.Text);
+
+            // Cancel in Save Results options dialog: runs nothing, keeps previous text and status.
+            var cancelOptions = query.ExecuteAsync();
+            CancelResultsFile(await WaitForResultsFileDialogAsync(window));
+            await cancelOptions;
+            Update(window);
+            Assert.Single(session.Sent);
+            Assert.Equal(textModeOutput, Pane(tab).TextView.Text);
+            Assert.Equal("Query executed successfully.", query.Status);
+
+            // Cancel in native file chooser: runs nothing, keeps previous text and status.
+            query.PickFile = _ => Task.FromResult<IStorageFile?>(null);
+            var cancelNative = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await cancelNative;
+            Update(window);
+            Assert.Single(session.Sent);
+            Assert.Equal(textModeOutput, Pane(tab).TextView.Text);
+            Assert.Equal("Query executed successfully.", query.Status);
+
+            // Confirm both dialogs: asks before running and writes identical text to the file.
+            var reportPath = Path.Combine(directory.FullName, "identical.rpt");
+            File.WriteAllText(reportPath, string.Empty);
+            var pickerSawNoSecondExecution = false;
+            query.PickFile = async _ =>
+            {
+                pickerSawNoSecondExecution = session.Sent.Count == 1;
+                return Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(reportPath));
+            };
+            var runToFile = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await runToFile;
+            Update(window);
+
+            Assert.True(pickerSawNoSecondExecution);
+            Assert.Equal(2, session.Sent.Count);
+            var fileText = File.ReadAllText(reportPath, Encoding.UTF8);
+            Assert.Equal(NormalizeCompletionTimestamps(textModeOutput), NormalizeCompletionTimestamps(fileText));
+            Assert.False(Pane(tab).ResultsTab.IsVisible);
+            Assert.True(Pane(tab).MessagesTab.IsVisible);
+            Assert.EndsWith($"Results saved to: {reportPath}\n", query.Output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RS003_ResultsToFileRespectsEncodingLineEndingsAndQueryResultsDirectory(bool dark)
+    {
+        using var paths = new TemporaryMessageSettings();
+        var resultsDir = Directory.CreateTempSubdirectory();
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0, [new ResultColumn("Name", "nvarchar", false, ColumnSize: 16)]));
+                receive(new BatchEvent.Row(0, ["Café"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 1));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow(settings: paths.Store)
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var query = State(tab);
+            // Updating Query results directory after the editor opens takes effect on the next run.
+            paths.Store.Set(SettingsStore.QueryResultsDirectory, resultsDir.FullName);
+
+            var firstPath = Path.Combine(resultsDir.FullName, "utf16-crlf.rpt");
+            File.WriteAllText(firstPath, string.Empty);
+            FilePickerSaveOptions? firstAsked = null;
+            query.PickFile = async options =>
+            {
+                firstAsked = options;
+                return Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(firstPath));
+            };
+            query.Destination = ResultDestination.File;
+
+            var firstRun = query.ExecuteAsync();
+            var dialog = await WaitForResultsFileDialogAsync(window);
+            var encodingBox = ResultsFileControl<ComboBox>(dialog, "ResultsFileEncoding");
+            var lineEndingBox = ResultsFileControl<ComboBox>(dialog, "ResultsFileLineEndings");
+            Assert.Equal("Unicode (UTF-8 with signature) - Codepage 65001", encodingBox.SelectedItem?.ToString());
+            var expectedLineEndingIndex = OperatingSystem.IsWindows() ? 1 : 0;
+            Assert.Equal(expectedLineEndingIndex, lineEndingBox.SelectedIndex);
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_R13_SCREENSHOTS") is { Length: > 0 } captureDir)
+            {
+                Directory.CreateDirectory(captureDir);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                dialog.UpdateLayout();
+                var size = new PixelSize((int)Math.Ceiling(dialog.Bounds.Width), (int)Math.Ceiling(dialog.Bounds.Height));
+                using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+                bitmap.Render(dialog);
+                bitmap.Save(Path.Combine(captureDir, $"R-13-{(dark ? "dark" : "light")}.png"),
+                    new PngBitmapEncoderOptions());
+            }
+
+            // Pick UTF-16 LE and Windows (CR LF).
+            encodingBox.SelectedIndex = 2;
+            lineEndingBox.SelectedIndex = 1;
+            ChooseResultsFile(dialog);
+            await firstRun;
+            Update(window);
+
+            Assert.Equal(resultsDir.FullName, firstAsked?.SuggestedStartLocation?.TryGetLocalPath());
+            var bytes = File.ReadAllBytes(firstPath);
+            Assert.True(bytes.AsSpan().StartsWith(Encoding.Unicode.GetPreamble()));
+            var decoded = Encoding.Unicode.GetString(bytes.AsSpan(Encoding.Unicode.GetPreamble().Length));
+            Assert.Contains("Café\r\n", decoded, StringComparison.Ordinal);
+            Assert.DoesNotContain("\n", decoded.Replace("\r\n", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+            Assert.EndsWith($"Results saved to: {firstPath}\n", query.Output, StringComparison.Ordinal);
+
+            // Second execution asks for a file again (RS-003 §7.3).
+            var secondPath = Path.Combine(resultsDir.FullName, "second.rpt");
+            File.WriteAllText(secondPath, string.Empty);
+            var secondPickerCalled = false;
+            query.PickFile = async _ =>
+            {
+                secondPickerCalled = true;
+                return Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(secondPath));
+            };
+            var secondRun = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await secondRun;
+            Update(window);
+
+            Assert.True(secondPickerCalled);
+            Assert.True(File.ReadAllBytes(secondPath).AsSpan().StartsWith(Encoding.UTF8.GetPreamble()));
+            Assert.EndsWith($"Results saved to: {secondPath}\n", query.Output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+            app.RequestedThemeVariant = previousTheme;
+            resultsDir.Delete(recursive: true);
         }
     }
 
@@ -674,12 +921,65 @@ public partial class QueryDocumentTests
             Press(window, Key.F, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.F, "F");
 
             var execution = query.ExecuteAsync();
-            Update(window);
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ErrorDialog>().Any());
+            var errorDialog = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+            Assert.Contains(errorDialog.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text == "Could not write to the results file.");
+            Assert.Contains(errorDialog.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text == "↳  " + FailingReportStream.WriteError);
+            errorDialog.Close();
             await execution.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             Update(window);
+
             Assert.Equal("Query completed with errors.", query.Status);
-            Assert.Contains(FailingReportStream.WriteError, query.Output, StringComparison.Ordinal);
+            var firstIndex = query.Output.IndexOf(FailingReportStream.WriteError, StringComparison.Ordinal);
+            Assert.True(firstIndex >= 0);
+            Assert.Equal(-1, query.Output.IndexOf(FailingReportStream.WriteError, firstIndex + 1, StringComparison.Ordinal));
             Assert.DoesNotContain("Query was canceled by user.", query.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Completion time:", query.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Results saved to:", query.Output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RS003_ReportCloseFlushFailureShowsErrorDialogAndOmitsSavedPath()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var reportPath = Path.Combine(directory.FullName, "out.rpt");
+        File.WriteAllText(reportPath, string.Empty);
+        var session = new FakeQuerySession { OnExecute = SelectTwoCustomers };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        try
+        {
+            var tab = OpenSelect(window);
+            var query = State(tab);
+            query.PickFile = async _ => Assert.IsAssignableFrom<IStorageFile>(
+                await window.StorageProvider.TryGetFileFromPathAsync(reportPath));
+            query.OpenReportStream = _ => Task.FromResult<Stream>(new FailingFlushReportStream());
+            query.Destination = ResultDestination.File;
+
+            var execution = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await WaitUntilAsync(window, () => window.OwnedWindows.OfType<ErrorDialog>().Any());
+            var errorDialog = Assert.Single(window.OwnedWindows.OfType<ErrorDialog>());
+            Assert.Contains(errorDialog.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text == "Could not write to the results file.");
+            Assert.Contains(errorDialog.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text == "↳  " + FailingFlushReportStream.FlushError);
+            errorDialog.Close();
+            await execution.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Update(window);
+
+            Assert.Equal("Query completed with errors.", query.Status);
+            Assert.Contains(FailingFlushReportStream.FlushError, query.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Results saved to:", query.Output, StringComparison.Ordinal);
         }
         finally
         {
@@ -694,6 +994,13 @@ public partial class QueryDocumentTests
 
         public override void Write(byte[] buffer, int offset, int count) => throw new IOException(WriteError);
         public override void Write(ReadOnlySpan<byte> buffer) => throw new IOException(WriteError);
+    }
+
+    private sealed class FailingFlushReportStream : MemoryStream
+    {
+        public const string FlushError = "Disk quota exceeded while flushing report.";
+
+        public override void Flush() => throw new IOException(FlushError);
     }
 
     [AvaloniaFact]
@@ -1110,6 +1417,597 @@ public partial class QueryDocumentTests
         {
             window.Close();
             app.RequestedThemeVariant = previousTheme;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RS001_14_NewEditorGridFollowsGridResultsFontAndColorSettings()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        FontsAndColorsCatalog.SetFontFamily(settings, FontsAndColorsCatalog.GridResults,
+            FontsAndColorsCatalog.DefaultMonospaceFontFamily);
+        FontsAndColorsCatalog.SetFontSize(settings, FontsAndColorsCatalog.GridResults, 14);
+        FontsAndColorsCatalog.SetColorOverride(settings, FontsAndColorsCatalog.GridResultsId, "Light", "PlainText",
+            new SyntaxColorOverride(Foreground: "#112233", Background: "#F8F9FA", Bold: true));
+        FontsAndColorsCatalog.SetColorOverride(settings, FontsAndColorsCatalog.GridResultsId, "Light", "NullCell",
+            new SyntaxColorOverride(Foreground: "#665500", Background: "#FFEEAA", Bold: true));
+        FontsAndColorsCatalog.SetColorOverride(settings, FontsAndColorsCatalog.GridResultsId, "Light", "Hyperlink",
+            new SyntaxColorOverride(Foreground: "#0055AA", Background: "#EEF6FF", Bold: true));
+
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0,
+                [
+                    new ResultColumn("Name", "nvarchar", false, 50),
+                    new ResultColumn("Notes", "nvarchar", true, 50),
+                    new ResultColumn("Profile", "xml", true)
+                ]));
+                receive(new BatchEvent.Row(0, ["Ana Souza", null, "<profile tier=\"gold\" />"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 1));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow(settings: settings)
+        {
+            RequestedThemeVariant = ThemeVariant.Light,
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var tab = OpenQuery(window, FindDock(window));
+            Assert.IsType<QueryDocumentView>(tab.Content).Editor.Text = "SELECT Name, Notes, Profile FROM dbo.Customer;";
+            await State(tab).ExecuteAsync();
+            Update(window);
+
+            var grid = Assert.Single(Pane(tab).Grids);
+            ResultGridTests.Draw(grid);
+            var surface = grid.Surface;
+
+            Assert.Equal(FontsAndColorsCatalog.DefaultMonospaceFontFamily, surface.FontFamily.Name);
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(14), surface.FontSize, precision: 3);
+            Assert.True(surface.Layout.RowHeight > ResultGridLayout.DefaultRowHeight);
+            Assert.Equal(FontWeight.Bold, surface.PlainTextFontWeight);
+            Assert.Equal(FontWeight.Bold, surface.NullFontWeight);
+            Assert.Equal(FontWeight.Bold, surface.LinkFontWeight);
+            Assert.Equal(Color.Parse("#112233"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.Foreground).Color);
+            Assert.Equal(Color.Parse("#F8F9FA"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.CellBackground).Color);
+            Assert.Equal(Color.Parse("#665500"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.NullForeground).Color);
+            Assert.Equal(Color.Parse("#FFEEAA"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.NullBackground).Color);
+            Assert.Equal(Color.Parse("#0055AA"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.LinkForeground).Color);
+            Assert.Equal(Color.Parse("#EEF6FF"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.LinkBackground).Color);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RS001_14_ChangingGridResultsFontInOptionsUpdatesOpenAndNewlyOpenedEditors()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var session = new FakeQuerySession { OnExecute = SelectTwoCustomers };
+        var window = new MainWindow(settings: settings)
+        {
+            RequestedThemeVariant = ThemeVariant.Light,
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var firstTab = OpenQuery(window, dock);
+            Assert.IsType<QueryDocumentView>(firstTab.Content).Editor.Text = "SELECT CustomerId, Day FROM Customers;";
+            await State(firstTab).ExecuteAsync();
+            Update(window);
+
+            var firstGrid = Assert.Single(Pane(firstTab).Grids);
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(9), firstGrid.Surface.FontSize, precision: 3);
+            Assert.Equal(ResultGridLayout.DefaultRowHeight, firstGrid.Surface.Layout.RowHeight);
+
+            window.Commands["Options"].Execute(null);
+            Update(window);
+            var optionsView = Assert.IsType<OptionsDocumentView>(Assert.IsType<Document>(dock.ActiveDockable).Content);
+            optionsView.SelectCategory(OptionsCatalog.EnvironmentFontsAndColorsId);
+            Update(window);
+
+            var fontsView = Assert.Single(optionsView.GetVisualDescendants().OfType<FontsAndColorsView>());
+            var gridResultsIndex = FontsAndColorsCatalog.Categories
+                .Select((category, index) => (category, index))
+                .Single(entry => entry.category.Id == FontsAndColorsCatalog.GridResultsId).index;
+            fontsView.CategoryCombo.SelectedIndex = gridResultsIndex;
+            Update(window);
+
+            Assert.Equal(9, fontsView.SizeCombo.SelectedItem);
+            fontsView.SizeCombo.SelectedItem = 16;
+            var monoItem = fontsView.FontCombo.ItemsSource!.Cast<object>()
+                .First(item => string.Equals(item.ToString(), FontsAndColorsCatalog.DefaultMonospaceFontFamily, StringComparison.OrdinalIgnoreCase)
+                    || item.GetType().GetProperty("FamilyName")?.GetValue(item)?.ToString() == FontsAndColorsCatalog.DefaultMonospaceFontFamily);
+            fontsView.FontCombo.SelectedItem = monoItem;
+            Update(window);
+
+            // Already-open grid updates immediately.
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(16), firstGrid.Surface.FontSize, precision: 3);
+            Assert.Equal(FontsAndColorsCatalog.DefaultMonospaceFontFamily, firstGrid.Surface.FontFamily.Name);
+            Assert.True(firstGrid.Surface.Layout.RowHeight > ResultGridLayout.DefaultRowHeight);
+
+            // An editor opened after the change follows the Grid Results font setting (RS-001 #14).
+            var secondTab = OpenQuery(window, dock);
+            Assert.IsType<QueryDocumentView>(secondTab.Content).Editor.Text = "SELECT CustomerId, Day FROM Customers;";
+            await State(secondTab).ExecuteAsync();
+            Update(window);
+
+            var secondGrid = Assert.Single(Pane(secondTab).Grids);
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(16), secondGrid.Surface.FontSize, precision: 3);
+            Assert.Equal(FontsAndColorsCatalog.DefaultMonospaceFontFamily, secondGrid.Surface.FontFamily.Name);
+
+            // Resetting the category restores defaults immediately on open grids.
+            fontsView.ResetCategoryButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Update(window);
+
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(9), firstGrid.Surface.FontSize, precision: 3);
+            Assert.Equal(FontsAndColorsCatalog.PointsToDips(9), secondGrid.Surface.FontSize, precision: 3);
+            Assert.Equal(ResultGridLayout.DefaultRowHeight, secondGrid.Surface.Layout.RowHeight);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RS001_GridZoom_DropDownAndCtrlWheelScalePerEditorAndPersistAcrossRuns(bool dark)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var paths = new AppPaths(directory.FullName, directory.FullName, directory.FullName, directory.FullName);
+        var settings = new SettingsStore(paths, _ => { });
+        var app = Application.Current!;
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var session = new FakeQuerySession
+        {
+            OnExecute = async receive =>
+            {
+                await SelectTwoCustomers(receive);
+                receive(new BatchEvent.Columns(0, [new ResultColumn("Total", "int", false)]));
+                receive(new BatchEvent.Row(0, ["2"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 1));
+            }
+        };
+        var window = new MainWindow(settings: settings)
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(session)
+        };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var firstTab = OpenQuery(window, dock);
+            var firstView = Assert.IsType<QueryDocumentView>(firstTab.Content);
+            firstView.Editor.Text = "SELECT CustomerId, Day FROM Customers;\nSELECT COUNT(*) AS Total FROM Customers;";
+            await State(firstTab).ExecuteAsync();
+            Update(window);
+
+            var secondTab = OpenQuery(window, dock);
+            var secondView = Assert.IsType<QueryDocumentView>(secondTab.Content);
+            secondView.Editor.Text = "SELECT CustomerId, Day FROM Customers;";
+            await State(secondTab).ExecuteAsync();
+            Update(window);
+
+            dock.ActiveDockable = firstTab;
+            Update(window);
+
+            var firstPane = firstView.ResultsPane;
+            var secondPane = secondView.ResultsPane;
+
+            Assert.True(firstPane.GridZoomBar.IsVisible);
+            Assert.Equal("100 %", firstPane.GridZoomButton.Content);
+            var presets = Assert.IsType<MenuFlyout>(firstPane.GridZoomButton.Flyout).Items.OfType<MenuItem>().ToList();
+            Assert.Equal(GridZoom.Presets.Select(GridZoom.FormatPercent), presets.Select(item => item.Header));
+
+            // Selecting 150 % from the results-pane zoom drop-down scales every grid in editor 1 only.
+            presets.Single(item => Equals(item.Header, "150 %")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Update(window);
+
+            Assert.Equal(150, firstPane.GridZoomPercent);
+            Assert.Equal("150 %", firstPane.GridZoomButton.Content);
+            Assert.Equal(100, firstView.Editor.ZoomPercent);
+            Assert.Equal(100, secondPane.GridZoomPercent);
+            Assert.All(firstPane.Grids, grid =>
+            {
+                Assert.Equal(150, grid.ZoomPercent);
+                Assert.Equal(GridZoom.ScaleFontSize(GridZoom.DefaultFontSizeDip, 150), grid.Surface.FontSize, precision: 3);
+                Assert.Equal(29.0, grid.Surface.Layout.RowHeight);
+            });
+            Assert.All(secondPane.Grids, grid =>
+            {
+                Assert.Equal(100, grid.ZoomPercent);
+                Assert.Equal(GridZoom.DefaultFontSizeDip, grid.Surface.FontSize, precision: 3);
+                Assert.Equal(ResultGridLayout.DefaultRowHeight, grid.Surface.Layout.RowHeight);
+            });
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_R14_SCREENSHOTS") is { Length: > 0 } captureDir)
+            {
+                Directory.CreateDirectory(captureDir);
+                window.UpdateLayout();
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(Path.Combine(captureDir, $"R-14-{(dark ? "dark" : "light")}.png"),
+                    new PngBitmapEncoderOptions());
+            }
+
+            // Ctrl+wheel over a grid scales all grids in the editor without scrolling.
+            var secondGridSurface = firstPane.Grids[1].Surface;
+            var gridPoint = secondGridSurface.TranslatePoint(new Point(20, 20), window)!.Value;
+            window.MouseWheel(gridPoint, new Vector(0, 1), RawInputModifiers.Control);
+            Update(window);
+            Assert.Equal(160, firstPane.GridZoomPercent);
+            Assert.Equal("160 %", firstPane.GridZoomButton.Content);
+            Assert.All(firstPane.Grids, grid => Assert.Equal(160, grid.ZoomPercent));
+
+            // Ctrl+wheel over the zoom box also changes the grid zoom.
+            var zoomPoint = firstPane.GridZoomButton.TranslatePoint(
+                new Point(firstPane.GridZoomButton.Bounds.Width / 2, firstPane.GridZoomButton.Bounds.Height / 2), window)!.Value;
+            window.MouseWheel(zoomPoint, new Vector(0, -1), RawInputModifiers.Control);
+            Update(window);
+            Assert.Equal(150, firstPane.GridZoomPercent);
+            Assert.Equal("150 %", firstPane.GridZoomButton.Content);
+
+            // Re-executing preserves the editor's grid zoom for the newly created grids.
+            await State(firstTab).ExecuteAsync();
+            Update(window);
+            Assert.Equal(150, firstPane.GridZoomPercent);
+            Assert.All(firstPane.Grids, grid =>
+            {
+                Assert.Equal(150, grid.ZoomPercent);
+                Assert.Equal(GridZoom.ScaleFontSize(GridZoom.DefaultFontSizeDip, 150), grid.Surface.FontSize, precision: 3);
+            });
+
+            // Switching to Messages hides the grid zoom bar; switching back restores it.
+            firstPane.Tabs.SelectedItem = firstPane.MessagesTab;
+            Update(window);
+            Assert.False(firstPane.GridZoomBar.IsVisible);
+
+            firstPane.Tabs.SelectedItem = firstPane.ResultsTab;
+            Update(window);
+            Assert.True(firstPane.GridZoomBar.IsVisible);
+
+            // Results to Text hides the grid zoom bar.
+            State(firstTab).Destination = ResultDestination.Text;
+            await State(firstTab).ExecuteAsync();
+            Update(window);
+            Assert.False(firstPane.GridZoomBar.IsVisible);
+        }
+        finally
+        {
+            window.Close();
+            app.RequestedThemeVariant = previousTheme;
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RS003_6_TurningOffIncludeColumnHeadersRemovesHeaderAndUnderlineInActiveEditorOnly()
+    {
+        var emptyMode = false;
+        var firstSession = new FakeQuerySession
+        {
+            Spid = 71,
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0,
+                [
+                    new ResultColumn("CustomerId", "int", false, ColumnSize: 4),
+                    new ResultColumn("Name", "varchar", true, ColumnSize: 8)
+                ]));
+                if (!emptyMode)
+                {
+                    receive(new BatchEvent.Row(0, ["1", "Alice"]));
+                    receive(new BatchEvent.Row(0, ["2", null]));
+                    receive(new BatchEvent.SetEnd(0));
+                    receive(new BatchEvent.RowCount(0, 2));
+                }
+                else
+                {
+                    receive(new BatchEvent.SetEnd(0));
+                    receive(new BatchEvent.RowCount(0, 0));
+                }
+                return Task.CompletedTask;
+            }
+        };
+        var secondSession = new FakeQuerySession
+        {
+            Spid = 72,
+            OnExecute = firstSession.OnExecute
+        };
+        firstSession.Sibling = secondSession;
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(firstSession) };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var editor1 = OpenQuery(window, dock);
+            var editor2 = OpenQuery(window, dock);
+
+            Assert.IsType<QueryDocumentView>(editor1.Content).Editor.Text = "SELECT CustomerId, Name FROM Customers;";
+            Assert.IsType<QueryDocumentView>(editor2.Content).Editor.Text = "SELECT CustomerId, Name FROM Customers;";
+            State(editor1).Destination = ResultDestination.Text;
+            State(editor2).Destination = ResultDestination.Text;
+
+            dock.ActiveDockable = editor1;
+            Update(window);
+
+            // Turn off "Include column headers in the result set" via Query Options for editor1 only.
+            window.Commands["QueryOptions"].Execute(null);
+            await WaitUntilAsync(window, () => window.OwnedWindows.Any(child => child is QueryOptionsDialog));
+            var dialog = Assert.IsType<QueryOptionsDialog>(Assert.Single(window.OwnedWindows, child => child is QueryOptionsDialog));
+            SelectQueryOptionsNode(dialog, "QueryOptionsResultsTextNode");
+            Update(window);
+            Find<CheckBox>(dialog, "TextIncludeHeaders").IsChecked = false;
+            Click(Find<Button>(dialog, "OkButton"));
+            await WaitUntilAsync(window, () => window.OwnedWindows.Count == 0);
+
+            await State(editor1).ExecuteAsync();
+            Update(window);
+            var editor1Text = Pane(editor1).TextView.Text;
+            Assert.StartsWith("""
+                1           Alice
+                2           NULL
+
+                (2 rows affected)
+                """.ReplaceLineEndings("\n"), editor1Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("CustomerId", editor1Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("-----------", editor1Text, StringComparison.Ordinal);
+
+            // Empty result set with headers off produces no leading blank line before the row count.
+            emptyMode = true;
+            await State(editor1).ExecuteAsync();
+            Update(window);
+            Assert.StartsWith("(0 rows affected)\n", Pane(editor1).TextView.Text, StringComparison.Ordinal);
+
+            // editor2 keeps default headers and dashed underline.
+            emptyMode = false;
+            dock.ActiveDockable = editor2;
+            Update(window);
+            await State(editor2).ExecuteAsync();
+            Update(window);
+            Assert.StartsWith("""
+                CustomerId  Name
+                ----------- --------
+                1           Alice
+                2           NULL
+
+                (2 rows affected)
+                """.ReplaceLineEndings("\n"), Pane(editor2).TextView.Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RS003_7_CommaDelimitedAndTextFormattingOptionsRenderPerActiveEditorAndFile(bool dark)
+    {
+        var app = Assert.IsType<DesktopApp>(Application.Current);
+        var previousTheme = app.RequestedThemeVariant;
+        app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        var session = new FakeQuerySession
+        {
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0,
+                [
+                    new ResultColumn("a", "int", false, ColumnSize: 4),
+                    new ResultColumn("b", "varchar", true, ColumnSize: 12),
+                    new ResultColumn("c", "decimal", false, NumericPrecision: 6, NumericScale: 2)
+                ]));
+                receive(new BatchEvent.Row(0, ["1", "Alice", "12.50"]));
+                receive(new BatchEvent.Row(0, ["2", null, "0.00"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 2));
+                return Task.CompletedTask;
+            }
+        };
+        var window = new MainWindow { ServerConnection = _ => Task.FromResult<IQuerySession>(session) };
+        window.Show();
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var dock = FindDock(window);
+            var tab = OpenQuery(window, dock);
+            var view = Assert.IsType<QueryDocumentView>(tab.Content);
+            view.Editor.Text = "SELECT a, b, c FROM Sample;";
+            var query = State(tab);
+            query.Destination = ResultDestination.Text;
+
+            // Choose "Comma delimited" through Query Options ▸ Results ▸ Text.
+            window.Commands["QueryOptions"].Execute(null);
+            await WaitUntilAsync(window, () => window.OwnedWindows.Any(child => child is QueryOptionsDialog));
+            var dialog = Assert.IsType<QueryOptionsDialog>(Assert.Single(window.OwnedWindows, child => child is QueryOptionsDialog));
+            SelectQueryOptionsNode(dialog, "QueryOptionsResultsTextNode");
+            Update(window);
+            Find<ComboBox>(dialog, "TextOutputFormat").SelectedIndex = 1; // Comma delimited
+            Click(Find<Button>(dialog, "OkButton"));
+            await WaitUntilAsync(window, () => window.OwnedWindows.Count == 0);
+
+            await query.ExecuteAsync();
+            Update(window);
+
+            var commaText = Pane(tab).TextView.Text;
+            Assert.StartsWith("""
+                a,b,c
+                1,Alice,12.50
+                2,NULL,0.00
+
+                (2 rows affected)
+                """.ReplaceLineEndings("\n"), commaText, StringComparison.Ordinal);
+            Assert.DoesNotContain("---", commaText, StringComparison.Ordinal);
+
+            if (Environment.GetEnvironmentVariable("TSDM_CAPTURE_R12_SCREENSHOTS") is { Length: > 0 } captureDir)
+            {
+                Directory.CreateDirectory(captureDir);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                window.UpdateLayout();
+                using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.ClientSize, 1), new Vector(96, 96));
+                bitmap.Render(window);
+                bitmap.Save(Path.Combine(captureDir, $"R-12-{(dark ? "dark" : "light")}.png"),
+                    new PngBitmapEncoderOptions());
+            }
+
+            // Tab delimited
+            await query.ApplyQueryOptionsAsync(query.QueryOptions with
+            {
+                Text = query.QueryOptions.Text with { OutputFormat = QueryTextOutputFormat.TabDelimited }
+            });
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.StartsWith("a\tb\tc\n1\tAlice\t12.50\n2\tNULL\t0.00\n\n(2 rows affected)",
+                Pane(tab).TextView.Text, StringComparison.Ordinal);
+
+            // Space delimited
+            await query.ApplyQueryOptionsAsync(query.QueryOptions with
+            {
+                Text = query.QueryOptions.Text with { OutputFormat = QueryTextOutputFormat.SpaceDelimited }
+            });
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.StartsWith("a b c\n1 Alice 12.50\n2 NULL 0.00\n\n(2 rows affected)",
+                Pane(tab).TextView.Text, StringComparison.Ordinal);
+
+            // Custom delimiter without headers
+            await query.ApplyQueryOptionsAsync(query.QueryOptions with
+            {
+                Text = query.QueryOptions.Text with
+                {
+                    OutputFormat = QueryTextOutputFormat.CustomDelimiter,
+                    CustomDelimiter = "|",
+                    IncludeHeaders = false
+                }
+            });
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.StartsWith("1|Alice|12.50\n2|NULL|0.00\n\n(2 rows affected)",
+                Pane(tab).TextView.Text, StringComparison.Ordinal);
+
+            // Results to File uses the same active editor text-result settings.
+            var reportPath = Path.Combine(directory.FullName, "delimited.rpt");
+            File.WriteAllText(reportPath, string.Empty);
+            query.PickFile = async _ =>
+                Assert.IsAssignableFrom<IStorageFile>(await window.StorageProvider.TryGetFileFromPathAsync(reportPath));
+            query.Destination = ResultDestination.File;
+            var fileRun = query.ExecuteAsync();
+            ChooseResultsFile(await WaitForResultsFileDialogAsync(window));
+            await fileRun;
+            Update(window);
+            var expectedNewLine = ResultsFileOptions.Default.NewLine;
+            Assert.StartsWith(
+                $"1|Alice|12.50{expectedNewLine}2|NULL|0.00{expectedNewLine}{expectedNewLine}(2 rows affected)",
+                File.ReadAllText(reportPath, Encoding.UTF8), StringComparison.Ordinal);
+
+            // Column aligned with Right align numeric values on
+            query.Destination = ResultDestination.Text;
+            await query.ApplyQueryOptionsAsync(query.QueryOptions with
+            {
+                Text = query.QueryOptions.Text with
+                {
+                    OutputFormat = QueryTextOutputFormat.ColumnAligned,
+                    IncludeHeaders = true,
+                    RightAlignNumeric = true
+                }
+            });
+            await query.ExecuteAsync();
+            Update(window);
+            Assert.StartsWith("""
+                a           b            c
+                ----------- ------------ --------
+                          1 Alice           12.50
+                          2 NULL             0.00
+
+                (2 rows affected)
+                """.ReplaceLineEndings("\n"), Pane(tab).TextView.Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
+            app.RequestedThemeVariant = previousTheme;
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task RS003_ToolsOptionsTextFormattingDefaultsApplyToNewEditorsOnly()
+    {
+        using var paths = new TemporaryMessageSettings();
+        var firstSession = new FakeQuerySession
+        {
+            Spid = 73,
+            OnExecute = receive =>
+            {
+                receive(new BatchEvent.Columns(0,
+                [
+                    new ResultColumn("a", "int", false, ColumnSize: 4),
+                    new ResultColumn("b", "varchar", true, ColumnSize: 6)
+                ]));
+                receive(new BatchEvent.Row(0, ["1", "ok"]));
+                receive(new BatchEvent.SetEnd(0));
+                receive(new BatchEvent.RowCount(0, 1));
+                return Task.CompletedTask;
+            }
+        };
+        var secondSession = new FakeQuerySession
+        {
+            Spid = 74,
+            OnExecute = firstSession.OnExecute
+        };
+        firstSession.Sibling = secondSession;
+        var window = new MainWindow(settings: paths.Store)
+        {
+            ServerConnection = _ => Task.FromResult<IQuerySession>(firstSession)
+        };
+        window.Show();
+        try
+        {
+            var dock = FindDock(window);
+            var openedBefore = OpenQuery(window, dock);
+
+            paths.Store.Set(SettingsStore.QueryResultsTextOutputFormat, QueryTextOutputFormat.CommaDelimited);
+            paths.Store.Set(SettingsStore.QueryResultsTextIncludeHeaders, false);
+
+            var openedAfter = OpenQuery(window, dock);
+
+            Assert.IsType<QueryDocumentView>(openedBefore.Content).Editor.Text = "SELECT 1 AS a, 'ok' AS b;";
+            Assert.IsType<QueryDocumentView>(openedAfter.Content).Editor.Text = "SELECT 1 AS a, 'ok' AS b;";
+            State(openedBefore).Destination = ResultDestination.Text;
+            State(openedAfter).Destination = ResultDestination.Text;
+
+            await State(openedBefore).ExecuteAsync();
+            await State(openedAfter).ExecuteAsync();
+            Update(window);
+
+            Assert.StartsWith("a           b\n----------- ------\n1           ok\n",
+                Pane(openedBefore).TextView.Text, StringComparison.Ordinal);
+            Assert.StartsWith("1,ok\n\n(1 row affected)",
+                Pane(openedAfter).TextView.Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            window.Close();
         }
     }
 }

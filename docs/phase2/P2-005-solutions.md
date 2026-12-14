@@ -50,7 +50,9 @@ project structure.
   Solutions; Project menu items of SH-002.
 
 ## 7. Behavior
-1. Creating a project creates a solution if none is open. One solution at a time.
+1. Creating a project creates a solution if none is open. One solution at a time. With
+   Options ▸ Startup **Open most recent solution** checked, startup reloads the solution open at
+   the previous exit and its `.sql` files (SH-001 §7 Startup).
 2. New Item adds a `SQLQuery<n>.sql` under Queries and opens it; it is associated with the
    connection selected in the Add dialog (or prompts).
 3. A query opened from the project connects with its associated connection (directly when the
@@ -80,8 +82,17 @@ project structure.
    both files under `Location/<solution name>/`, with each project in its own subfolder.
    Opening a `.tsdmproj` on its own creates an unsaved solution named after the project; closing
    it asks to save that solution.
-8. Default location: `~/Documents/TSDM/Projects` (changeable; documented option "default
-   location for projects").
+8. **Projects location.** The reference has no "projects location" option. It remembers where a
+   project was last opened or saved and starts there next time (documented task "Change the
+   default location for projects"). TSDM does the same: creating a project through New Project,
+   opening a solution or project, or saving a solution stores the folder that holds the
+   solution's or project's own folder (`<Location>/Billing/Billing.tsdmsln` → `<Location>`), or
+   the file's folder when the file doesn't sit in a folder named after it. New Project's
+   `Location:`, the Open Project/Solution chooser and the Save Solution chooser start in the
+   stored folder. When nothing is stored or the folder no longer exists, they use
+   `~/Documents/TSDM/Projects`. The folder is kept in `settings.json`
+   (`environment.projects.location`) so it survives a restart. Options doesn't show it; DLG-010
+   leaves the reference's Projects and Solutions page out of scope.
 
 ## 8. Keyboard shortcuts
 Ctrl+Alt+L show · Ctrl+Shift+N new project · Ctrl+Shift+O open solution · Ctrl+Shift+A /
@@ -101,6 +112,7 @@ are never stored in project files.
 - [ ] Items can be renamed, removed, moved and copied between projects.
 - [ ] Project files contain no passwords.
 - [ ] Closing the solution prompts for unsaved items.
+- [ ] New Project, Open Project/Solution and Save Solution start in the folder of the last created, opened or saved solution or project, falling back to `~/Documents/TSDM/Projects`.
 
 ## 12. Dependencies
 SH-002, SH-006, SH-008, QE-001, QE-005, DLG-001.

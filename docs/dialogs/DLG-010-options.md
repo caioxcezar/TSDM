@@ -86,7 +86,9 @@ not visible in the captures and belong to OQ-048.
 
 **Startup** sub-page, caption `On startup, open`, check boxes with descriptions:
 `Open most recent solution` (off; P2-005), `Open Query Window` (off), `Open Object Explorer`
-(on), and indented under it `Open Activity Monitor` (off; P2-002). TSDM keeps the same four.
+(on), and indented under it `Open Activity Monitor` (off; P2-002), available only while Open
+Object Explorer is checked. TSDM keeps the same four, with the reference descriptions
+(`docs/reference-captures/options.md`); SH-001 §7 Startup describes what each one does.
 
 **Visual Experience**: `Color theme` (TSDM: Use system setting plus the 13 named themes of SH-001;
 default Use system setting), `System light theme` (Light) and `System dark theme` (Dark), each
@@ -111,6 +113,12 @@ information lifetime (days)` 7.
 | Check for consistent line endings on load | on |
 | Save documents as Unicode when data cannot be saved in codepage | off |
 | Save files with a specific encoding (+ `Save encoding` drop-down) | off |
+
+The reload row and `Save encoding` are indented and enabled only while their parent check box is
+on. `Save encoding` lists the Advanced Save Options encodings (QE-001 §7 Saving 2) and defaults to
+Western European (Windows) - Codepage 1252. The rows the reference shows for features TSDM does not
+have (global undo, Miscellaneous files, saving in the background) are dropped. Behavior: QE-001 §7
+Opening files 6–9 and Saving 6.
 
 ### Connection Dialog (top-level node in version 22)
 | Setting | Type | Default |
@@ -191,7 +199,10 @@ General in TSDM.
 | | Tab colorization method | None |
 | Pinned Tabs | Show Pin button on unpinned tabs | on |
 | | Maintain pin status if document is removed from well | off |
-| Preview Tab | Allow new files to be opened in the preview tab (+ three children) | on (dropped: no Solution Explorer) |
+| Preview Tab | Allow new files to be opened in the preview tab | on |
+| | ↳ Preview selected files in Solution Explorer (Alt+click to avoid previewing) | on (P2-005) |
+| | ↳ Preview selected files in Find Results | on (P2-006) |
+| | ↳ Preview selected files in Navigate To | on (dropped: TSDM has no Navigate To) |
 | Tool Window Tabs | Minimum tab width / Maximum tab width | 60 / 215 |
 
 ### Environment ▸ Windows (SH-006)
@@ -287,8 +298,8 @@ saving the results grid` (off) and the long labels `Display JSON as hyperlink` (
 `Display JSON in text columns as a hyperlink that will open in a new editor when clicked`),
 `Maximum characters retrieved Non XML Data` (65535), `Maximum characters retrieved XML Data`
 (2 MB). Multiserver Results here are check boxes: `Add login name to the results` (off), `Add
-server name to the results` (on), `Merge results` (on). Defaults for additional Grid, Text,
-and Multiserver behaviors are saved for the features that consume them (Q-21, R-12, P-65).
+server name to the results` (on), `Merge results` (on). Defaults for remaining unimplemented Grid drag-and-drop
+and Multiserver behaviors are saved for the features that consume them (P-65).
 
 ### Object Explorer ▸ General
 | Setting | Default |
@@ -298,7 +309,9 @@ and Multiserver behaviors are saved for the features that consume them (Q-21, R-
 
 ### SQL Formatter (version 22.7+, P2-018)
 Subcategories as captured in 22.12: Alignment, Formatting, General, Indentation, Multiline,
-New Line, Spacing (no Paths page). Detailed settings in P2-018.
+New Line, Spacing (no Paths page). Detailed settings in P2-018 §5, which lists the settings TSDM
+shows on each page. They apply at the next format. `.editorconfig` files can override them per
+folder (P2-018 §7.5).
 
 ### Object Explorer ▸ Commands (documented)
 Property grid:

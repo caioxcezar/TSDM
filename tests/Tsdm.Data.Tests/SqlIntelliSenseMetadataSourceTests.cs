@@ -19,6 +19,7 @@ public class SqlIntelliSenseMetadataSourceTests
         Assert.Contains("sys.schemas", SqlIntelliSenseMetadataSource.DatabaseCatalogSql, StringComparison.Ordinal);
         Assert.Contains("sys.types", SqlIntelliSenseMetadataSource.DatabaseCatalogSql, StringComparison.Ordinal);
         Assert.Contains("object_id >= 0", SqlIntelliSenseMetadataSource.DatabaseCatalogSql, StringComparison.Ordinal);
+        Assert.EndsWith("SELECT SCHEMA_NAME();", SqlIntelliSenseMetadataSource.DatabaseCatalogSql.TrimEnd(), StringComparison.Ordinal);
         foreach (var code in new[] { "'U'", "'V'", "'P'", "'FN'", "'IF'", "'TF'", "'SN'", "'S'", "'PC'", "'FS'", "'FT'", "'X'" })
             Assert.Contains(code, SqlIntelliSenseMetadataSource.DatabaseCatalogSql, StringComparison.Ordinal);
     }

@@ -34,6 +34,7 @@ public class DatabaseAndSecurityScriptingTests
             created = true;
             await ExecuteAsync(sql, $"ALTER DATABASE [{dbName}] SET RECOVERY SIMPLE WITH NO_WAIT", cancellation);
             await ExecuteAsync(sql, $"ALTER DATABASE [{dbName}] SET ALLOW_SNAPSHOT_ISOLATION ON", cancellation);
+            SqlPools.ClearBeforeRollbackImmediate();
             await ExecuteAsync(sql, $"ALTER DATABASE [{dbName}] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE", cancellation);
             await ExecuteAsync(sql, $"ALTER DATABASE [{dbName}] SET PAGE_VERIFY CHECKSUM WITH NO_WAIT", cancellation);
 
@@ -88,6 +89,7 @@ public class DatabaseAndSecurityScriptingTests
             Assert.True(dropIdx >= 0 && createIdx > dropIdx, "Expected DROP DATABASE before CREATE DATABASE.");
 
             // Drop the source database using the scripted DROP, then replay CREATE and verify catalog equivalence.
+            SqlPools.ClearBeforeRollbackImmediate();
             await ExecuteAsync(sql, $"ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE", cancellation);
             await ExecuteScriptAsync(sql, dropScript, cancellation);
             Assert.Equal(DBNull.Value, await ScalarAsync(sql, $"SELECT DB_ID(N'{dbName}')", cancellation));
@@ -100,6 +102,7 @@ public class DatabaseAndSecurityScriptingTests
             Assert.Equal(DBNull.Value, await ScalarAsync(sql, $"SELECT OBJECT_ID(N'[{dbName}].dbo.ShouldNotAppearInDbScript')", cancellation));
 
             // Drop via scripted DROP and verify guarded DROP is idempotent.
+            SqlPools.ClearBeforeRollbackImmediate();
             await ExecuteAsync(sql, $"ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE", cancellation);
             await ExecuteScriptAsync(sql, dropScript, cancellation);
             created = false;
@@ -436,6 +439,7 @@ public class DatabaseAndSecurityScriptingTests
         sql.ChangeDatabase("master");
         foreach (string name in created)
         {
+            SqlPools.ClearBeforeRollbackImmediate();
             await ExecuteAsync(sql, $"""
                 IF DB_ID(N'{name}') IS NOT NULL
                 BEGIN

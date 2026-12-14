@@ -27,9 +27,9 @@ Connection ▸  Connect...
 | --- | --- | --- | --- | --- |
 | Connect | menu item / toolbar button | `Connect...` | editor disconnected | DLG-001 → attach. |
 | Disconnect | menu item | `Disconnect` | editor connected and idle | Closes this editor's connection. |
-| Disconnect All Queries | menu item | `Disconnect All Queries` | any editor connected | Closes the connections of all query editors (not Object Explorer). Executing editors are skipped †. |
+| Disconnect All Queries | menu item | `Disconnect All Queries` | any editor connected or holding a lost connection (QE-003 §7) | Closes the connections of all query editors (not Object Explorer). Executing editors are skipped †. |
 | Change Connection | menu item / toolbar button | `Change Connection...` | editor idle | DLG-001 → replace. |
-| Available Databases | drop-down in toolbar | — | connected and idle | Section 7. |
+| Available Databases | editable combo box in toolbar | — | connected and idle | Section 7. |
 | Open Server in Object Explorer | menu item | `Open Server in Object Explorer` (Alt+F8) | connected | Section 7. |
 
 ## 6. Menus & context menus
@@ -61,9 +61,13 @@ Closes the connection without prompts except the uncommitted-transaction prompt.
 Execute opens DLG-001.
 
 ### Available Databases
-1. Shows the session's current database. The list is fetched when the drop-down opens (and
-   cached for 30 s †): accessible, online databases sorted by name, system databases included.
+1. Shows the session's current database. Focusing the input or opening the drop-down fetches the
+   accessible, online databases, sorted by name, including system databases. The list is cached
+   for 30 s †.
    Version 22.4 of the reference lists all databases available to the login.
+   While the list is being fetched, a thin indeterminate progress bar runs along the selector's
+   bottom edge (accent color, left to right) so a short list is not mistaken for the full one †.
+   It hides when the fetch succeeds or fails, and does not appear when the cached list is fresh.
 2. Selecting a name runs `USE [name]` on the editor connection. Success: selector, tab title,
    status bar update; IntelliSense loads that database. Failure (no access, offline): error box
    with the server message; selector reverts.
@@ -72,13 +76,25 @@ Execute opens DLG-001.
 4. Disabled while executing.
 5. When connected to a single-database endpoint that forbids `USE` (some cloud databases),
    selecting another name reconnects with that database as initial catalog †.
-6. Type-ahead: with the list focused (Ctrl+U †), typing letters selects the first matching name;
-   Enter applies; Esc returns focus to the editor without changing.
+6. Clicking the editable text area or pressing Ctrl+U in the editor focuses the input and
+   selects the current name. Typing shows the first case-insensitive prefix match from the
+   sorted list, with the suggested suffix selected so the next character replaces it.
+   Backspace edits the typed prefix. An unmatched prefix stays editable. Enter applies the
+   match, if any, and returns focus to the editor. Esc restores the current database and
+   returns focus to the editor. Leaving the input without committing restores the current
+   database. The drop-down button, Alt+Down and F4 open the full list. Picking a list item
+   applies it immediately.
 
 ### Open Server in Object Explorer (Alt+F8)
 If Object Explorer has no node for the editor's server+login, connect one (no dialog, same
 parameters; password prompt only if not available). Then expand Databases and select the
 editor's current database node; focus moves to Object Explorer.
+- The new Object Explorer node reuses the editor's in-memory credentials, so no dialog appears.
+  DLG-001 opens pre-filled with the editor's parameters only when they cannot be reused.
+- System databases and snapshots are found under System Databases and Database Snapshots. Only
+  the group that holds the database is expanded †.
+- If an already loaded tree lacks the database (created later), Databases is refreshed once.
+  If it is still missing, the Databases folder is selected †.
 
 ### Connection loss
 Detected on the next round trip. Status `Disconnected.`; QE-003 describes reconnect on Execute.
@@ -88,8 +104,8 @@ No fixed limit on editors/connections. Each new connection appears as a separate
 server; the SPID in the title identifies it.
 
 ## 8. Keyboard shortcuts
-Alt+F8 Open Server in Object Explorer · Ctrl+U † focus database list · Ctrl+N new editor on the
-same connection parameters.
+Alt+F8 Open Server in Object Explorer · Ctrl+U focus the database input ·
+Alt+Down or F4 open its drop-down when focused · Ctrl+N new editor on the same connection parameters.
 
 ## 9. SQL it runs
 ```sql
@@ -111,6 +127,7 @@ produces the `kinit` guidance of DLG-001 §10.
 - [ ] Choosing another database in the selector changes the session database; `SELECT DB_NAME()` confirms it, and the tab title and status bar show it.
 - [ ] Executing `USE msdb` updates the selector to msdb.
 - [ ] Selecting an inaccessible database shows the server error and the selector reverts.
+- [ ] While the database list is being fetched, a loading bar runs along the selector's bottom edge; it hides on success or failure.
 - [ ] Disconnect changes the title to `… - not connected` and empties the selector; Execute then opens the Connect dialog.
 - [ ] Change Connection to another server keeps the editor text and updates title, status bar and color.
 - [ ] Disconnect All Queries disconnects every idle query editor and leaves Object Explorer connected.

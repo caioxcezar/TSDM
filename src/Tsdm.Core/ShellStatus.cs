@@ -9,7 +9,8 @@ public enum ShellStatusKind
     ItemsSaved,
     ScriptingObject,
     ScriptCopied,
-    SavingGridResults
+    SavingGridResults,
+    FormatSqlSyntaxErrors
 }
 
 /// <summary>Structured application state text (SH-005 §7). Formatting into localized text
@@ -70,6 +71,14 @@ public sealed class ShellStatus : IDisposable
         _revert = _time.CreateTimer(_ => RevertTransient(), null, SavedMessageDuration, Timeout.InfiniteTimeSpan);
     }
 
+    /// <summary>Shows <c>Format SQL: the script contains syntax errors</c> for
+    /// <see cref="SavedMessageDuration"/> when Format SQL leaves the text unchanged (P2-018 §7.2 †).</summary>
+    public void ShowFormatSqlSyntaxErrors()
+    {
+        Set(new ShellStatusMessage(ShellStatusKind.FormatSqlSyntaxErrors));
+        _revert = _time.CreateTimer(_ => RevertTransient(), null, SavedMessageDuration, Timeout.InfiniteTimeSpan);
+    }
+
     public void Reset() => Set(ShellStatusMessage.Ready);
 
     public void ShowSavingGridResults() => Set(new ShellStatusMessage(ShellStatusKind.SavingGridResults));
@@ -90,7 +99,7 @@ public sealed class ShellStatus : IDisposable
 
     private void RevertTransient()
     {
-        if (Message.Kind == ShellStatusKind.ScriptCopied)
+        if (Message.Kind is ShellStatusKind.ScriptCopied or ShellStatusKind.FormatSqlSyntaxErrors)
             Set(ShellStatusMessage.Ready);
     }
 

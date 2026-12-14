@@ -123,4 +123,155 @@ public class TextResultFormatterTests
         follow.OnUserScroll(800, viewportHeight: 200, extentHeight: 1000);
         Assert.False(follow.IsFollowing);
     }
+
+    [Fact]
+    public void RS003_6_IncludeHeadersOffOmitsHeaderAndUnderlineInColumnAlignedAndDelimitedFormats()
+    {
+        var columns = new[]
+        {
+            new TextResultColumn("Id", "int"),
+            new TextResultColumn("Name", "varchar", ColumnSize: 8)
+        };
+
+        var aligned = new TextResultFormatter(columns, QueryTextResultOptions.Default with
+        {
+            OutputFormat = QueryTextOutputFormat.ColumnAligned,
+            IncludeHeaders = false
+        });
+        Assert.Equal(string.Empty, aligned.Header);
+        Assert.Equal("1           Alice\n", aligned.Row(["1", "Alice"]));
+
+        var comma = new TextResultFormatter(columns, QueryTextResultOptions.Default with
+        {
+            OutputFormat = QueryTextOutputFormat.CommaDelimited,
+            IncludeHeaders = false
+        });
+        Assert.Equal(string.Empty, comma.Header);
+        Assert.Equal("1,Alice\n", comma.Row(["1", "Alice"]));
+    }
+
+    [Fact]
+    public void RS003_7_CommaDelimitedPrintsUnpaddedCommaSeparatedRowsWithoutUnderlineOrQuoting()
+    {
+        var columns = new[]
+        {
+            new TextResultColumn("a", "int"),
+            new TextResultColumn("b", "varchar", ColumnSize: 20),
+            new TextResultColumn("c", "tinyint")
+        };
+
+        var formatter = new TextResultFormatter(columns, QueryTextResultOptions.Default with
+        {
+            OutputFormat = QueryTextOutputFormat.CommaDelimited,
+            IncludeHeaders = true
+        });
+
+        Assert.Equal(QueryTextOutputFormat.CommaDelimited, formatter.OutputFormat);
+        Assert.Equal("a,b,c\n", formatter.Header);
+        Assert.Equal("1,hello,world,NULL\n", formatter.Row(["1", "hello,world", null]));
+        Assert.Equal("2,line1 line2,255\n", formatter.Row(["2", "line1\r\nline2", "255"]));
+    }
+
+    [Theory]
+    [InlineData(QueryTextOutputFormat.TabDelimited, "", "Id\tName\tNote\n", "7\tAlice\tNULL\n")]
+    [InlineData(QueryTextOutputFormat.SpaceDelimited, "", "Id Name Note\n", "7 Alice NULL\n")]
+    [InlineData(QueryTextOutputFormat.CustomDelimiter, "|", "Id|Name|Note\n", "7|Alice|NULL\n")]
+    [InlineData(QueryTextOutputFormat.CustomDelimiter, ";", "Id;Name;Note\n", "7;Alice;NULL\n")]
+    [InlineData(QueryTextOutputFormat.CustomDelimiter, "", "IdNameNote\n", "7AliceNULL\n")]
+    [InlineData(QueryTextOutputFormat.CustomDelimiter, "||", "Id|Name|Note\n", "7|Alice|NULL\n")]
+    public void RS003_DelimitedFormatsUseSelectedDelimiterWithoutPaddingOrUnderline(
+        QueryTextOutputFormat format, string customDelimiter, string expectedHeader, string expectedRow)
+    {
+        var formatter = new TextResultFormatter(
+            [
+                new TextResultColumn("Id", "int"),
+                new TextResultColumn("Name", "varchar", ColumnSize: 20),
+                new TextResultColumn("Note", "tinyint")
+            ],
+            QueryTextResultOptions.Default with
+            {
+                OutputFormat = format,
+                CustomDelimiter = customDelimiter,
+                IncludeHeaders = true
+            });
+
+        Assert.Equal(expectedHeader, formatter.Header);
+        Assert.Equal(expectedRow, formatter.Row(["7", "Alice", null]));
+    }
+
+    [Fact]
+    public void RS003_DelimitedFormatsTruncateOnlyAtMaxCharsPerColumn()
+    {
+        var formatter = new TextResultFormatter(
+            [
+                new TextResultColumn("Tiny", "tinyint"),
+                new TextResultColumn("Payload", "varchar", ColumnSize: null)
+            ],
+            QueryTextResultOptions.Default with
+            {
+                OutputFormat = QueryTextOutputFormat.CommaDelimited,
+                MaxCharsPerColumn = 10
+            });
+
+        Assert.Equal("Tiny,Payload\n", formatter.Header);
+        Assert.Equal("NULL,0123456789\n", formatter.Row([null, "0123456789ABCDEF"]));
+    }
+
+    [Fact]
+    public void RS003_RightAlignNumericAlignsNumericColumnsOnlyInColumnAlignedFormat()
+    {
+        var columns = new[]
+        {
+            new TextResultColumn("Id", "int"),
+            new TextResultColumn("Name", "varchar", ColumnSize: 8),
+            new TextResultColumn("Active", "bit"),
+            new TextResultColumn("Rate", "decimal(9,4)")
+        };
+
+        var aligned = new TextResultFormatter(columns, QueryTextResultOptions.Default with
+        {
+            OutputFormat = QueryTextOutputFormat.ColumnAligned,
+            RightAlignNumeric = true
+        });
+        Assert.Equal(
+            "Id          Name     Active Rate\n" +
+            "----------- -------- ------ -----------\n",
+            aligned.Header);
+        Assert.Equal(
+            "          1 Alice         1      0.1250\n",
+            aligned.Row(["1", "Alice", "1", "0.1250"]));
+        Assert.Equal(
+            "       NULL NULL       NULL        NULL\n",
+            aligned.Row([null, null, null, null]));
+
+        var comma = new TextResultFormatter(columns, QueryTextResultOptions.Default with
+        {
+            OutputFormat = QueryTextOutputFormat.CommaDelimited,
+            RightAlignNumeric = true
+        });
+        Assert.Equal("1,Alice,1,0.1250\n", comma.Row(["1", "Alice", "1", "0.1250"]));
+    }
+
+    [Theory]
+    [InlineData("int", true)]
+    [InlineData("bigint", true)]
+    [InlineData("smallint", true)]
+    [InlineData("tinyint", true)]
+    [InlineData("bit", true)]
+    [InlineData("decimal(18,2)", true)]
+    [InlineData("numeric(9,4)", true)]
+    [InlineData("money", true)]
+    [InlineData("smallmoney", true)]
+    [InlineData("float", true)]
+    [InlineData("real", true)]
+    [InlineData("master.sys.int", true)]
+    [InlineData("varchar(20)", false)]
+    [InlineData("nvarchar(max)", false)]
+    [InlineData("date", false)]
+    [InlineData("datetime2(7)", false)]
+    [InlineData("uniqueidentifier", false)]
+    [InlineData("varbinary(16)", false)]
+    [InlineData("xml", false)]
+    public void RS003_IsNumericTypeRecognizesSqlNumericTypes(string sqlType, bool expected) =>
+        Assert.Equal(expected, TextResultFormatter.IsNumericType(sqlType));
 }

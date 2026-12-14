@@ -10,6 +10,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // The Windows build has no console window; write to the terminal that started it, if any.
+        ParentConsole.Attach();
         // Money and float results use the numeric locale's decimal separator (RS-001 §10).
         var culture = RegionalCulture.Apply(CultureInfo.CurrentCulture, Environment.GetEnvironmentVariable);
         CultureInfo.CurrentCulture = culture;
@@ -19,9 +21,25 @@ internal static class Program
         StreamWriter? file;
         TextWriter log = Console.Error;
         var language = new Localizer(CultureInfo.CurrentUICulture, message => log.WriteLine(message), DesktopApp.AppStrings);
+        StartupArguments startup;
         try
         {
-            file = ActivityLog.Open(args, paths);
+            startup = StartupArguments.Parse(args);
+        }
+        catch (ArgumentException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+        if (startup.ShowHelp)
+        {
+            Console.WriteLine(language["StartupUsage"]);
+            return 0;
+        }
+
+        try
+        {
+            file = ActivityLog.Open(startup.LogArguments, paths);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -43,16 +61,19 @@ internal static class Program
                 log.WriteLine(language.Format("SettingsReadError", ex.Message));
             }
             var history = new ConnectionHistory(paths, log.WriteLine);
-            var builder = AppBuilder.Configure(() => new DesktopApp(settings, new WindowLayoutStore(paths, log.WriteLine), language, history)).UsePlatformDetect()
+            var builder = AppBuilder.Configure(() => new DesktopApp(settings, new WindowLayoutStore(paths, log.WriteLine), language, history, startup)).UsePlatformDetect()
                 .With(new X11PlatformOptions { WmClass = "TSDM" })
                 .With(new FontManagerOptions
                 {
                     FontFallbacks = [new FontFallback { FontFamily = FontFamily.Default }]
                 });
             if (Environment.GetEnvironmentVariable("TSDM_NATIVE_WAYLAND") == "1")
+            {
                 builder.UseWayland().With(new WaylandPlatformOptions { AppId = "org.tsdm.TSDM" });
+                _ = NativeWaylandKeyRepeat.Install();
+            }
 
-            var result = builder.StartWithClassicDesktopLifetime(args);
+            var result = builder.StartWithClassicDesktopLifetime([]);
             log.WriteLine(language.Format("Exited", DateTimeOffset.Now, result));
             return result;
         }

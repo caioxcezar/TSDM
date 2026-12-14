@@ -56,6 +56,57 @@ public sealed class SqlServerPropertiesSession(SqlConnection connection) : IServ
         SELECT @sqlPath;
         """;
 
+    internal const string ConfigurationSql = """
+        SELECT name, CONVERT(bigint, value), CONVERT(bigint, value_in_use), CONVERT(bigint, minimum),
+               CONVERT(bigint, maximum), CONVERT(bit, is_dynamic), CONVERT(bit, is_advanced)
+        FROM sys.configurations;
+
+        DECLARE @data nvarchar(512) = NULL, @log nvarchar(512) = NULL, @backup nvarchar(512) = NULL;
+        IF IS_SRVROLEMEMBER('sysadmin') = 1
+        BEGIN
+            BEGIN TRY
+                EXEC master.dbo.xp_instance_regread N'HKEY_LOCAL_MACHINE',
+                    N'Software\Microsoft\MSSQLServer\MSSQLServer', N'DefaultData', @data OUTPUT;
+                EXEC master.dbo.xp_instance_regread N'HKEY_LOCAL_MACHINE',
+                    N'Software\Microsoft\MSSQLServer\MSSQLServer', N'DefaultLog', @log OUTPUT;
+                EXEC master.dbo.xp_instance_regread N'HKEY_LOCAL_MACHINE',
+                    N'Software\Microsoft\MSSQLServer\MSSQLServer', N'BackupDirectory', @backup OUTPUT;
+            END TRY
+            BEGIN CATCH
+            END CATCH
+        END
+        SELECT COALESCE(NULLIF(@data, N''), CONVERT(nvarchar(512), SERVERPROPERTY('InstanceDefaultDataPath'))),
+               COALESCE(NULLIF(@log, N''), CONVERT(nvarchar(512), SERVERPROPERTY('InstanceDefaultLogPath'))),
+               COALESCE(NULLIF(@backup, N''), CONVERT(nvarchar(512), SERVERPROPERTY('InstanceDefaultBackupPath')));
+
+        DECLARE @loginMode int = NULL, @auditLevel int = NULL;
+        IF IS_SRVROLEMEMBER('sysadmin') = 1
+        BEGIN
+            BEGIN TRY
+                EXEC master.dbo.xp_instance_regread N'HKEY_LOCAL_MACHINE',
+                    N'Software\Microsoft\MSSQLServer\MSSQLServer', N'LoginMode', @loginMode OUTPUT;
+            END TRY
+            BEGIN CATCH
+            END CATCH
+            BEGIN TRY
+                EXEC master.dbo.xp_instance_regread N'HKEY_LOCAL_MACHINE',
+                    N'Software\Microsoft\MSSQLServer\MSSQLServer', N'AuditLevel', @auditLevel OUTPUT;
+            END TRY
+            BEGIN CATCH
+            END CATCH
+        END
+        SELECT COALESCE(@loginMode, CASE CONVERT(int, SERVERPROPERTY('IsIntegratedSecurityOnly')) WHEN 1 THEN 1 WHEN 0 THEN 2 END),
+               @auditLevel,
+               (SELECT credential_identity FROM sys.credentials WHERE name = N'##xp_cmdshell_proxy_account##'),
+               CONVERT(nvarchar(256), SERVERPROPERTY('FilestreamShareName')),
+               CASE WHEN FULLTEXTSERVICEPROPERTY('IsFulltextInstalled') = 1
+                    THEN CONVERT(int, FULLTEXTSERVICEPROPERTY('UpgradeOption')) END;
+
+        SELECT langid, COALESCE(NULLIF(alias, N''), name) FROM sys.syslanguages ORDER BY langid;
+
+        SELECT CONVERT(int, lcid), name FROM sys.fulltext_languages ORDER BY name;
+        """;
+
     private readonly SqlConnection _connection = connection ?? throw new ArgumentNullException(nameof(connection));
 
     public static async Task<bool> CanAlterServerAsync(SqlConnection connection, CancellationToken cancellationToken = default)
@@ -144,6 +195,80 @@ public sealed class SqlServerPropertiesSession(SqlConnection connection) : IServ
             IsClustered: isClustered,
             IsHadrEnabled: isHadrEnabled);
     }
+
+    public async Task<ServerConfigurationSnapshot> LoadConfigurationAsync(CancellationToken cancellationToken = default)
+    {
+        await using var command = _connection.CreateCommand();
+        command.CommandText = ConfigurationSql;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+        var options = new List<ServerConfigurationOption>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            options.Add(new ServerConfigurationOption(
+                Name: ReadString(reader, 0),
+                Value: ReadNullableInt64(reader, 1) ?? 0,
+                ValueInUse: ReadNullableInt64(reader, 2) ?? 0,
+                Minimum: ReadNullableInt64(reader, 3) ?? 0,
+                Maximum: ReadNullableInt64(reader, 4) ?? 0,
+                IsDynamic: !reader.IsDBNull(5) && reader.GetBoolean(5),
+                IsAdvanced: !reader.IsDBNull(6) && reader.GetBoolean(6)));
+        }
+
+        var locations = new ServerDefaultLocations(null, null, null);
+        if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false) &&
+            await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            locations = new ServerDefaultLocations(
+                ReadNullableString(reader, 0),
+                ReadNullableString(reader, 1),
+                ReadNullableString(reader, 2));
+        }
+
+        var security = ServerSecuritySettings.Unknown;
+        string? shareName = null;
+        int? fullTextUpgrade = null;
+        if (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false) &&
+            await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            security = new ServerSecuritySettings(
+                ReadNullableInt32(reader, 0) is { } mode && Enum.IsDefined((ServerAuthenticationMode)mode) ? (ServerAuthenticationMode)mode : null,
+                ReadNullableInt32(reader, 1) is { } audit && Enum.IsDefined((ServerLoginAuditing)audit) ? (ServerLoginAuditing)audit : null,
+                ReadNullableString(reader, 2) is { Length: > 0 } proxy ? proxy : null);
+            shareName = ReadNullableString(reader, 3);
+            fullTextUpgrade = ReadNullableInt32(reader, 4);
+        }
+
+        var languages = await ReadLanguagesAsync(reader, cancellationToken).ConfigureAwait(false);
+        var fullTextLanguages = await ReadLanguagesAsync(reader, cancellationToken).ConfigureAwait(false);
+        return new ServerConfigurationSnapshot(options, locations, security,
+            new ServerAdvancedSettings(shareName, fullTextUpgrade, languages, fullTextLanguages));
+    }
+
+    private static async Task<IReadOnlyList<ServerLanguage>> ReadLanguagesAsync(SqlDataReader reader, CancellationToken cancellationToken)
+    {
+        var languages = new List<ServerLanguage>();
+        if (!await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+            return languages;
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (ReadNullableInt32(reader, 0) is { } id)
+                languages.Add(new ServerLanguage(id, ReadString(reader, 1)));
+        }
+        return languages;
+    }
+
+    public async Task ApplyAsync(string batch, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(batch))
+            return;
+        await using var command = _connection.CreateCommand();
+        command.CommandText = batch;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default) =>
+        SqlServerDirectory.ListAsync(_connection, path, cancellationToken);
 
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
 

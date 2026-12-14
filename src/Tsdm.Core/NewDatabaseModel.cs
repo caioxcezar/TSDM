@@ -14,6 +14,22 @@ public enum DatabaseFileType
     FilestreamData
 }
 
+/// <summary>Validation error kinds for a file's autogrowth and maximum size settings (DLG-005 §4, §5).</summary>
+public enum DatabaseFileAutogrowthValidationErrorKind
+{
+    MaxSizeLessThanInitialSize,
+    MaxSizeExceedsFileTypeLimit,
+    GrowthPercentOutOfRange,
+    GrowthLessThanMinimum,
+    GrowthExceedsMaxSize,
+    GrowthExceedsFileTypeLimit
+}
+
+/// <summary>Structured validation error returned by <see cref="DatabaseFileAutogrowth.Validate"/>.</summary>
+public sealed record DatabaseFileAutogrowthValidationError(
+    DatabaseFileAutogrowthValidationErrorKind Kind,
+    int Limit);
+
 /// <summary>Autogrowth and maximum size configuration for a database file (DLG-005 §4, §5).</summary>
 public sealed record DatabaseFileAutogrowth(
     bool Enabled,
@@ -21,9 +37,78 @@ public sealed record DatabaseFileAutogrowth(
     int GrowthValue,
     int? MaxSizeMb)
 {
+    /// <summary>Largest whole-MB size for a single SQL Server data file that fits within the
+    /// 2,147,483,647 8 KB page limit (16,777,215 MB = 2,147,483,520 pages; 16,777,216 MB triggers error 1842).</summary>
+    public const int MaxDataFileSizeMb = int.MaxValue / 128;
+
+    /// <summary>SQL Server maximum size for a single transaction log file (2 TB in MB).</summary>
+    public const int MaxLogFileSizeMb = 2_097_152;
+
+    /// <summary>Minimum percentage growth accepted by Change Autogrowth.</summary>
+    public const int MinGrowthPercent = 1;
+
+    /// <summary>Maximum percentage growth accepted by Change Autogrowth.</summary>
+    public const int MaxGrowthPercent = 1000;
+
     public static readonly DatabaseFileAutogrowth DefaultData = new(Enabled: true, IsPercent: false, GrowthValue: 64, MaxSizeMb: null);
 
-    public static readonly DatabaseFileAutogrowth DefaultLog = new(Enabled: true, IsPercent: false, GrowthValue: 64, MaxSizeMb: 2_097_152);
+    public static readonly DatabaseFileAutogrowth DefaultLog = new(Enabled: true, IsPercent: false, GrowthValue: 64, MaxSizeMb: MaxLogFileSizeMb);
+
+    /// <summary>Returns the SQL Server maximum file size in MB for the given file type (16 TB data, 2 TB log).</summary>
+    public static int GetMaxFileSizeMb(DatabaseFileType fileType) =>
+        fileType == DatabaseFileType.Log ? MaxLogFileSizeMb : MaxDataFileSizeMb;
+
+    /// <summary>Validates this autogrowth configuration against SQL Server limits for <paramref name="fileType"/> and <paramref name="initialSizeMb"/>.</summary>
+    public DatabaseFileAutogrowthValidationError? Validate(DatabaseFileType fileType, int initialSizeMb)
+    {
+        if (Enabled && IsPercent && (GrowthValue < MinGrowthPercent || GrowthValue > MaxGrowthPercent))
+        {
+            return new DatabaseFileAutogrowthValidationError(
+                DatabaseFileAutogrowthValidationErrorKind.GrowthPercentOutOfRange,
+                MaxGrowthPercent);
+        }
+
+        if (Enabled && !IsPercent && GrowthValue < 1)
+        {
+            return new DatabaseFileAutogrowthValidationError(
+                DatabaseFileAutogrowthValidationErrorKind.GrowthLessThanMinimum,
+                1);
+        }
+
+        var fileTypeLimitMb = GetMaxFileSizeMb(fileType);
+        if (MaxSizeMb is { } maxSizeMb)
+        {
+            if (maxSizeMb < initialSizeMb)
+            {
+                return new DatabaseFileAutogrowthValidationError(
+                    DatabaseFileAutogrowthValidationErrorKind.MaxSizeLessThanInitialSize,
+                    initialSizeMb);
+            }
+
+            if (maxSizeMb > fileTypeLimitMb)
+            {
+                return new DatabaseFileAutogrowthValidationError(
+                    DatabaseFileAutogrowthValidationErrorKind.MaxSizeExceedsFileTypeLimit,
+                    fileTypeLimitMb);
+            }
+
+            if (Enabled && !IsPercent && GrowthValue > maxSizeMb)
+            {
+                return new DatabaseFileAutogrowthValidationError(
+                    DatabaseFileAutogrowthValidationErrorKind.GrowthExceedsMaxSize,
+                    maxSizeMb);
+            }
+        }
+
+        if (Enabled && !IsPercent && GrowthValue > fileTypeLimitMb)
+        {
+            return new DatabaseFileAutogrowthValidationError(
+                DatabaseFileAutogrowthValidationErrorKind.GrowthExceedsFileTypeLimit,
+                fileTypeLimitMb);
+        }
+
+        return null;
+    }
 
     /// <summary>Formats the cell summary string per DLG-005 §5 (e.g., <c>By 64 MB, Unlimited</c>).</summary>
     public string FormatDisplay(Func<string, string>? localize = null)
@@ -95,11 +180,25 @@ public interface INewDatabaseSession : IAsyncDisposable
 {
     Task<NewDatabaseDefaults> LoadDefaultsAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Loads <c>model</c> database options, server collations, compatibility levels and languages for the Options page (DLG-005 §4, §9).</summary>
+    Task<DatabaseOptionsSnapshot> LoadOptionsAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Lists immediate entries on the server, or returns null when browsing is unavailable.</summary>
     Task<IReadOnlyList<ServerFileSystemEntry>?> ListDirectoryAsync(string path, CancellationToken cancellationToken = default);
 
+    Task<DatabaseFilegroupsValidationError?> ValidateFilegroupNamesAsync(
+        string? collation, bool isContained, IReadOnlyList<string> names, int firstIndexToValidate,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> CanSetReadOnlyAfterOwnerChangeAsync(string owner, CancellationToken cancellationToken = default);
+
     Task CreateDatabaseAsync(IReadOnlyList<string> batches, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Thrown when <c>CREATE DATABASE</c> succeeded but a subsequent <c>ALTER DATABASE</c> or
+/// <c>ALTER AUTHORIZATION</c> batch failed (DLG-005 §7.4).</summary>
+public sealed class NewDatabasePartialCreateException(Exception innerException)
+    : Exception(innerException?.Message ?? "The database was created, but some options could not be applied.", innerException);
 
 /// <summary>Validation error kinds for the New Database General page (DLG-005 §7.3).</summary>
 public enum NewDatabaseValidationErrorKind
@@ -109,7 +208,15 @@ public enum NewDatabaseValidationErrorKind
     EmptyLogicalName,
     DuplicateLogicalName,
     InvalidInitialSize,
-    EmptyPath
+    InitialSizeExceedsFileTypeLimit,
+    MaxSizeLessThanInitialSize,
+    MaxSizeExceedsFileTypeLimit,
+    GrowthPercentOutOfRange,
+    GrowthLessThanMinimum,
+    GrowthExceedsMaxSize,
+    GrowthExceedsFileTypeLimit,
+    EmptyPath,
+    UnsupportedFileType
 }
 
 /// <summary>Structured validation error returned by <see cref="NewDatabaseModel.Validate"/>.</summary>
@@ -117,7 +224,8 @@ public sealed record NewDatabaseValidationError(
     NewDatabaseValidationErrorKind Kind,
     int? RowIndex = null,
     string? Detail = null,
-    int? MinSizeMb = null);
+    int? MinSizeMb = null,
+    int? MaxSizeMb = null);
 
 /// <summary>One row in the Database files grid on the New Database General page (DLG-005 §4, §5).</summary>
 public sealed class DatabaseFileRow : INotifyPropertyChanged
@@ -152,7 +260,7 @@ public sealed class DatabaseFileRow : INotifyPropertyChanged
         IsInitialLogRow = isInitialLogRow;
         _logicalName = logicalName;
         _fileType = fileType;
-        _filegroup = fileType == DatabaseFileType.Log ? null : (filegroup ?? "PRIMARY");
+        _filegroup = fileType == DatabaseFileType.Data ? (filegroup ?? "PRIMARY") : null;
         _initialSizeMb = initialSizeMb;
         MinInitialSizeMb = Math.Max(1, minInitialSizeMb);
         _autogrowth = autogrowth;
@@ -172,7 +280,15 @@ public sealed class DatabaseFileRow : INotifyPropertyChanged
 
     public bool CanEditFileType => !IsInitialRow;
 
-    public bool CanEditFilegroup => _fileType != DatabaseFileType.Log;
+    public bool HasFilegroup => _fileType == DatabaseFileType.Data;
+
+    public bool CanEditFilegroup => _fileType == DatabaseFileType.Data && !IsPrimaryDataRow;
+
+    public bool CanEditInitialSize => _fileType != DatabaseFileType.FilestreamData;
+
+    public bool CanEditAutogrowth => _fileType != DatabaseFileType.FilestreamData;
+
+    internal Guid? FilegroupId { get; set; }
 
     public int MinInitialSizeMb { get; }
 
@@ -202,24 +318,36 @@ public sealed class DatabaseFileRow : INotifyPropertyChanged
             if (IsInitialRow || _fileType == value)
                 return;
 
+            var hadFilegroup = _fileType == DatabaseFileType.Data;
+            var hasFilegroup = value == DatabaseFileType.Data;
             var wasLog = _fileType == DatabaseFileType.Log;
             var isLog = value == DatabaseFileType.Log;
             _fileType = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(HasFilegroup));
             OnPropertyChanged(nameof(CanEditFilegroup));
+            OnPropertyChanged(nameof(CanEditInitialSize));
+            OnPropertyChanged(nameof(CanEditAutogrowth));
             OnPropertyChanged(nameof(DefaultExtension));
             OnPropertyChanged(nameof(EffectiveFileName));
             OnPropertyChanged(nameof(PlaceholderFileName));
 
-            if (isLog)
+            if (!hasFilegroup)
             {
                 Filegroup = null;
+            }
+            else if (!hadFilegroup)
+            {
+                Filegroup = "PRIMARY";
+            }
+
+            if (isLog)
+            {
                 if (string.Equals(_path, _defaultDataPath, StringComparison.Ordinal))
                     Path = _defaultLogPath;
             }
             else if (wasLog)
             {
-                Filegroup = "PRIMARY";
                 if (string.Equals(_path, _defaultLogPath, StringComparison.Ordinal))
                     Path = _defaultDataPath;
             }
@@ -231,7 +359,11 @@ public sealed class DatabaseFileRow : INotifyPropertyChanged
         get => _filegroup;
         set
         {
-            var next = _fileType == DatabaseFileType.Log ? null : (string.IsNullOrWhiteSpace(value) ? "PRIMARY" : value);
+            var next = _fileType != DatabaseFileType.Data
+                ? null
+                : IsPrimaryDataRow
+                    ? "PRIMARY"
+                    : (string.IsNullOrWhiteSpace(value) ? "PRIMARY" : value);
             if (string.Equals(_filegroup, next, StringComparison.Ordinal))
                 return;
             _filegroup = next;
@@ -334,10 +466,14 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
 {
     public const int MaxDatabaseNameLength = 128;
     public const string DefaultOwnerToken = "<default>";
+    public const string DefaultCollationToken = "<default>";
 
     private NewDatabaseDefaults _defaults = NewDatabaseDefaults.Fallback;
     private string _databaseName = string.Empty;
     private string _owner = DefaultOwnerToken;
+    private IReadOnlyList<string> _filegroups = ["PRIMARY"];
+    private DatabasePropertiesFilegroupsModel? _boundFilegroups;
+    private bool _syncingFilegroups;
     private DatabaseFileRow? _selectedFile;
     private bool _hasEdits;
 
@@ -348,7 +484,12 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    /// <summary>Raised when file rows are added, removed, or reassigned to a different filegroup/type.</summary>
+    public event EventHandler? FileAssignmentsChanged;
+
     public NewDatabaseDefaults Defaults => _defaults;
+
+    public IReadOnlyList<string> Filegroups => _filegroups;
 
     /// <summary>Where the server folder picker starts for a row: its typed path when it is absolute,
     /// otherwise the server's default path for the file type.</summary>
@@ -460,10 +601,130 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         Files.Add(primaryRow);
         Files.Add(logRow);
         SelectedFile = primaryRow;
+        if (_boundFilegroups is not null)
+        {
+            primaryRow.FilegroupId = ResolveFilegroupId("PRIMARY");
+            UpdateBoundFileCounts();
+        }
         _hasEdits = !string.IsNullOrWhiteSpace(_databaseName) || !IsDefaultOwner;
         OnPropertyChanged(nameof(Defaults));
         OnPropertyChanged(nameof(HasChanges));
+        FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>Binds this model to the Filegroups page model so file assignments track filegroup row identity
+    /// across renames, temporary blanks, duplicates, swaps, and removals.</summary>
+    public void BindFilegroups(DatabasePropertiesFilegroupsModel filegroups)
+    {
+        ArgumentNullException.ThrowIfNull(filegroups);
+        if (_boundFilegroups is not null)
+            _boundFilegroups.FilegroupNamesChanged -= OnBoundFilegroupsChanged;
+
+        _boundFilegroups = filegroups;
+        _boundFilegroups.IsNewDatabase = true;
+        _boundFilegroups.FilegroupNamesChanged += OnBoundFilegroupsChanged;
+
+        foreach (var file in Files)
+        {
+            file.FilegroupId = file.HasFilegroup
+                ? ResolveFilegroupId(file.Filegroup)
+                : null;
+        }
+
+        SyncFromBoundFilegroups();
+    }
+
+    /// <summary>Refreshes available Rows filegroups when the Filegroups page adds, renames, or removes one.</summary>
+    public void UpdateFilegroups(IReadOnlyList<string> filegroups)
+    {
+        ArgumentNullException.ThrowIfNull(filegroups);
+        var next = filegroups.Where(fg => !string.IsNullOrWhiteSpace(fg)).Distinct(StringComparer.Ordinal).ToArray();
+        _filegroups = next.Length > 0 ? next : ["PRIMARY"];
+
+        var fallback = _filegroups.FirstOrDefault(fg => string.Equals(fg, "PRIMARY", StringComparison.Ordinal))
+            ?? _filegroups[0];
+        foreach (var row in Files.Where(file => file.CanEditFilegroup))
+        {
+            if (string.IsNullOrWhiteSpace(row.Filegroup) ||
+                !_filegroups.Contains(row.Filegroup, StringComparer.Ordinal))
+            {
+                row.Filegroup = fallback;
+            }
+        }
+
+        OnPropertyChanged(nameof(Filegroups));
+        FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Counts how many non-log files are currently assigned to the given filegroup.</summary>
+    public int CountFilesInFilegroup(string filegroup)
+    {
+        if (string.IsNullOrWhiteSpace(filegroup))
+            return 0;
+        var target = filegroup.Trim();
+        return Files.Count(row =>
+            row.HasFilegroup &&
+            string.Equals((row.Filegroup ?? "PRIMARY").Trim(), target, StringComparison.Ordinal));
+    }
+
+    /// <summary>Normalizes a <c>model</c> options snapshot to New Database defaults (DLG-005 §4):
+    /// Collation = <c>&lt;default&gt;</c>, Recovery model = model's, Compatibility level = server's highest,
+    /// Containment = <c>NONE</c>, and Broker Enabled = <c>True</c> (SQL Server enables Service Broker on new
+    /// user databases even though <c>model</c> has <c>is_broker_enabled = 0</c>).</summary>
+    public static DatabaseOptionsSnapshot CreateInitialOptionsSnapshot(DatabaseOptionsSnapshot modelSnapshot)
+    {
+        ArgumentNullException.ThrowIfNull(modelSnapshot);
+
+        var collations = new List<string>(modelSnapshot.Collations.Count + 1) { DefaultCollationToken };
+        foreach (var collation in modelSnapshot.Collations)
+        {
+            if (!string.IsNullOrWhiteSpace(collation) &&
+                !string.Equals(collation, DefaultCollationToken, StringComparison.Ordinal))
+            {
+                collations.Add(collation);
+            }
+        }
+
+        var highestCompatibility = modelSnapshot.CompatibilityLevels.Count > 0
+            ? modelSnapshot.CompatibilityLevels.Max()
+            : modelSnapshot.CompatibilityLevel;
+        var inheritedCompatibility = modelSnapshot.InheritedCompatibilityLevel
+            ?? (modelSnapshot.CompatibilityLevel > 0 ? modelSnapshot.CompatibilityLevel : highestCompatibility);
+
+        var options = new Dictionary<string, string>(modelSnapshot.Options, StringComparer.Ordinal)
+        {
+            [DatabaseOptionIds.BrokerEnabled] = "True",
+            [DatabaseOptionIds.EncryptionEnabled] = "False"
+        };
+
+        return modelSnapshot with
+        {
+            Collation = DefaultCollationToken,
+            Collations = collations,
+            CompatibilityLevel = highestCompatibility,
+            ContainmentType = DatabasePropertiesOptionsModel.ContainmentNone,
+            Options = options,
+            InheritedCompatibilityLevel = inheritedCompatibility,
+            IsNewDatabase = true
+        };
+    }
+
+    /// <summary>Creates the initial Filegroups snapshot containing only PRIMARY (DLG-005 §4).</summary>
+    public DatabaseFilegroupsSnapshot CreateInitialFilegroupsSnapshot() =>
+        new(
+            DatabaseName: _databaseName,
+            Filegroups:
+            [
+                new DatabaseFilegroupSnapshot(
+                    DataSpaceId: 1,
+                    Name: "PRIMARY",
+                    Kind: DatabaseFilegroupKind.Rows,
+                    FileCount: CountFilesInFilegroup("PRIMARY"),
+                    IsReadOnly: false,
+                    IsDefault: true,
+                    AutogrowAllFiles: false,
+                    IsPrimary: true)
+            ]);
 
     /// <summary>Appends a user-added Data file row with server defaults and selects it (DLG-005 §5).</summary>
     public DatabaseFileRow AddFile()
@@ -485,8 +746,14 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         AttachRow(row);
         Files.Add(row);
         SelectedFile = row;
+        if (_boundFilegroups is not null)
+        {
+            row.FilegroupId = ResolveFilegroupId(row.Filegroup);
+            UpdateBoundFileCounts();
+        }
         _hasEdits = true;
         OnPropertyChanged(nameof(HasChanges));
+        FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
         return row;
     }
 
@@ -504,8 +771,10 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         SelectedFile = index < Files.Count
             ? Files[index]
             : (Files.Count > 0 ? Files[^1] : null);
+        UpdateBoundFileCounts();
         _hasEdits = true;
         OnPropertyChanged(nameof(HasChanges));
+        FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
@@ -524,6 +793,14 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         {
             var row = Files[i];
             var logical = row.LogicalName.Trim();
+            if (row.FileType == DatabaseFileType.FilestreamData)
+            {
+                return new NewDatabaseValidationError(
+                    NewDatabaseValidationErrorKind.UnsupportedFileType,
+                    RowIndex: i,
+                    Detail: logical.Length > 0 ? logical : null);
+            }
+
             if (logical.Length == 0)
                 return new NewDatabaseValidationError(NewDatabaseValidationErrorKind.EmptyLogicalName, RowIndex: i);
 
@@ -533,6 +810,61 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             if (row.InitialSizeMb < row.MinInitialSizeMb)
                 return new NewDatabaseValidationError(NewDatabaseValidationErrorKind.InvalidInitialSize, RowIndex: i, MinSizeMb: row.MinInitialSizeMb);
 
+            var maxFileSizeMb = DatabaseFileAutogrowth.GetMaxFileSizeMb(row.FileType);
+            if (row.InitialSizeMb > maxFileSizeMb)
+            {
+                return new NewDatabaseValidationError(
+                    NewDatabaseValidationErrorKind.InitialSizeExceedsFileTypeLimit,
+                    RowIndex: i,
+                    Detail: logical,
+                    MaxSizeMb: maxFileSizeMb);
+            }
+
+            if (row.Autogrowth.Validate(row.FileType, row.InitialSizeMb) is { } autogrowthError)
+            {
+                return autogrowthError.Kind switch
+                {
+                    DatabaseFileAutogrowthValidationErrorKind.MaxSizeLessThanInitialSize =>
+                        new NewDatabaseValidationError(
+                            NewDatabaseValidationErrorKind.MaxSizeLessThanInitialSize,
+                            RowIndex: i,
+                            Detail: logical,
+                            MinSizeMb: autogrowthError.Limit),
+                    DatabaseFileAutogrowthValidationErrorKind.MaxSizeExceedsFileTypeLimit =>
+                        new NewDatabaseValidationError(
+                            NewDatabaseValidationErrorKind.MaxSizeExceedsFileTypeLimit,
+                            RowIndex: i,
+                            Detail: logical,
+                            MaxSizeMb: autogrowthError.Limit),
+                    DatabaseFileAutogrowthValidationErrorKind.GrowthPercentOutOfRange =>
+                        new NewDatabaseValidationError(
+                            NewDatabaseValidationErrorKind.GrowthPercentOutOfRange,
+                            RowIndex: i,
+                            Detail: logical,
+                            MinSizeMb: DatabaseFileAutogrowth.MinGrowthPercent,
+                            MaxSizeMb: autogrowthError.Limit),
+                    DatabaseFileAutogrowthValidationErrorKind.GrowthLessThanMinimum =>
+                        new NewDatabaseValidationError(
+                            NewDatabaseValidationErrorKind.GrowthLessThanMinimum,
+                            RowIndex: i,
+                            Detail: logical,
+                            MinSizeMb: autogrowthError.Limit),
+                    DatabaseFileAutogrowthValidationErrorKind.GrowthExceedsMaxSize =>
+                        new NewDatabaseValidationError(
+                            NewDatabaseValidationErrorKind.GrowthExceedsMaxSize,
+                            RowIndex: i,
+                            Detail: logical,
+                            MaxSizeMb: autogrowthError.Limit),
+                    DatabaseFileAutogrowthValidationErrorKind.GrowthExceedsFileTypeLimit =>
+                        new NewDatabaseValidationError(
+                            NewDatabaseValidationErrorKind.GrowthExceedsFileTypeLimit,
+                            RowIndex: i,
+                            Detail: logical,
+                            MaxSizeMb: autogrowthError.Limit),
+                    _ => throw new InvalidOperationException($"Unexpected autogrowth validation error: {autogrowthError.Kind}.")
+                };
+            }
+
             if (string.IsNullOrWhiteSpace(row.Path))
                 return new NewDatabaseValidationError(NewDatabaseValidationErrorKind.EmptyPath, RowIndex: i);
         }
@@ -541,16 +873,22 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
     }
 
     /// <summary>Builds the ordered T-SQL batches to execute on OK (DLG-005 §7.4, §9).</summary>
-    public IReadOnlyList<string> BuildBatches()
+    public IReadOnlyList<string> BuildBatches(
+        DatabasePropertiesOptionsModel? options = null,
+        DatabasePropertiesFilegroupsModel? filegroups = null)
     {
         var dbName = _databaseName.Trim();
         if (dbName.Length == 0)
             throw new InvalidOperationException("Database name is required.");
 
-        var batches = new List<string>
-        {
-            BuildCreateDatabaseBatch(dbName)
-        };
+        var (createBatch, inlineFilegroups) = BuildCreateDatabaseBatch(dbName, options);
+        var batches = new List<string> { createBatch };
+
+        if (filegroups is { IsLoaded: true })
+            batches.AddRange(filegroups.BuildPostCreateBatches(dbName, inlineFilegroups));
+
+        if (options is { IsLoaded: true })
+            batches.AddRange(options.BuildPostCreateBatches(dbName, emitDeferredReadOnly: false));
 
         if (!IsDefaultOwner)
         {
@@ -558,13 +896,18 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             batches.Add($"ALTER AUTHORIZATION ON DATABASE::{QuoteIdentifier(dbName)} TO {QuoteIdentifier(ownerName)};");
         }
 
+        if (options is { IsLoaded: true } && options.BuildDeferredReadOnlyBatch(dbName) is { } readOnlyBatch)
+            batches.Add(readOnlyBatch);
+
         return batches;
     }
 
     /// <summary>Builds the runnable T-SQL script separated by <c>GO</c> (DLG-005 §7.6, §9).</summary>
-    public string BuildScript()
+    public string BuildScript(
+        DatabasePropertiesOptionsModel? options = null,
+        DatabasePropertiesFilegroupsModel? filegroups = null)
     {
-        var batches = BuildBatches();
+        var batches = BuildBatches(options, filegroups);
         var sb = new StringBuilder();
         for (var i = 0; i < batches.Count; i++)
         {
@@ -596,32 +939,45 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         return dir + separator + file;
     }
 
-    private string BuildCreateDatabaseBatch(string dbName)
+    private (string Batch, HashSet<string> InlineFilegroups) BuildCreateDatabaseBatch(
+        string dbName,
+        DatabasePropertiesOptionsModel? options)
     {
+        if (Files.Any(row => row.FileType == DatabaseFileType.FilestreamData))
+            throw new NotSupportedException("Creating FILESTREAM files is not supported in New Database.");
+
+        var containment = options is { IsLoaded: true } && !string.IsNullOrWhiteSpace(options.ContainmentType)
+            ? options.ContainmentType
+            : DatabasePropertiesOptionsModel.ContainmentNone;
+
         var sb = new StringBuilder();
         sb.Append("CREATE DATABASE ");
         sb.AppendLine(QuoteIdentifier(dbName));
-        sb.AppendLine(" CONTAINMENT = NONE");
+        sb.Append(" CONTAINMENT = ");
+        sb.AppendLine(containment);
 
-        var dataRows = Files.Where(row => row.FileType != DatabaseFileType.Log).ToList();
+        var dataRows = Files.Where(row => row.FileType == DatabaseFileType.Data).ToList();
         var logRows = Files.Where(row => row.FileType == DatabaseFileType.Log).ToList();
+        var inlineFilegroups = new HashSet<string>(StringComparer.Ordinal);
 
         var primaryRows = dataRows
-            .Where(row => string.Equals(row.Filegroup ?? "PRIMARY", "PRIMARY", StringComparison.OrdinalIgnoreCase))
+            .Where(row => string.Equals(row.Filegroup ?? "PRIMARY", "PRIMARY", StringComparison.Ordinal))
             .ToList();
         var otherGroups = dataRows
-            .Where(row => !string.Equals(row.Filegroup ?? "PRIMARY", "PRIMARY", StringComparison.OrdinalIgnoreCase))
-            .GroupBy(row => row.Filegroup!, StringComparer.OrdinalIgnoreCase)
+            .Where(row => !string.Equals(row.Filegroup ?? "PRIMARY", "PRIMARY", StringComparison.Ordinal))
+            .GroupBy(row => row.Filegroup!.Trim(), StringComparer.Ordinal)
             .ToList();
 
         if (primaryRows.Count > 0)
         {
+            inlineFilegroups.Add("PRIMARY");
             sb.AppendLine(" ON  PRIMARY");
             AppendFileSpecs(sb, primaryRows);
         }
 
         foreach (var group in otherGroups)
         {
+            inlineFilegroups.Add(group.Key);
             sb.Append(", FILEGROUP ");
             sb.AppendLine(QuoteIdentifier(group.Key));
             AppendFileSpecs(sb, group.ToList());
@@ -633,8 +989,16 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             AppendFileSpecs(sb, logRows);
         }
 
+        if (options is { IsLoaded: true, CollationChanged: true } &&
+            !string.IsNullOrWhiteSpace(options.Collation) &&
+            !string.Equals(options.Collation, DefaultCollationToken, StringComparison.Ordinal))
+        {
+            sb.Append(" COLLATE ");
+            sb.Append(options.Collation);
+        }
+
         sb.Append(';');
-        return sb.ToString();
+        return (sb.ToString(), inlineFilegroups);
     }
 
     private void AppendFileSpecs(StringBuilder sb, IReadOnlyList<DatabaseFileRow> rows)
@@ -650,22 +1014,30 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             sb.Append(", FILENAME = N");
             sb.Append(QuoteString(fullPath));
 
-            if (row.FileType != DatabaseFileType.FilestreamData)
-            {
-                var sizeKb = (long)row.InitialSizeMb * 1024L;
-                sb.Append(" , SIZE = ");
-                sb.Append(sizeKb.ToString(CultureInfo.InvariantCulture));
-                sb.Append("KB , MAXSIZE = ");
-                sb.Append(FormatMaxSize(row.Autogrowth.MaxSizeMb));
-                sb.Append(", FILEGROWTH = ");
-                sb.Append(FormatFileGrowth(row.Autogrowth));
-            }
+            sb.Append(" , SIZE = ");
+            sb.Append(FormatSizeInExactSqlUnit(row.InitialSizeMb));
+            sb.Append(" , MAXSIZE = ");
+            sb.Append(FormatMaxSize(row.Autogrowth.MaxSizeMb));
+            sb.Append(", FILEGROWTH = ");
+            sb.Append(FormatFileGrowth(row.Autogrowth));
 
             sb.Append(" )");
             if (i < rows.Count - 1)
                 sb.Append(',');
             sb.AppendLine();
         }
+    }
+
+    /// <summary>Largest whole-MB value whose KB representation fits in SQL Server's 32-bit signed integer limit (2,147,483,647 KB).</summary>
+    private const int MaxSizeInKbUnitMb = int.MaxValue / 1024;
+
+    private static string FormatSizeInExactSqlUnit(int sizeMb)
+    {
+        if (sizeMb <= MaxSizeInKbUnitMb)
+            return FormattableString.Invariant($"{(long)sizeMb * 1024L}KB");
+        if (sizeMb % 1024 == 0)
+            return FormattableString.Invariant($"{sizeMb / 1024}GB");
+        return FormattableString.Invariant($"{sizeMb}MB");
     }
 
     private static string FormatMaxSize(int? maxSizeMb)
@@ -683,7 +1055,7 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
             return "0";
         if (autogrowth.IsPercent)
             return FormattableString.Invariant($"{autogrowth.GrowthValue}%");
-        return FormattableString.Invariant($"{(long)autogrowth.GrowthValue * 1024L}KB");
+        return FormatSizeInExactSqlUnit(autogrowth.GrowthValue);
     }
 
     private static string QuoteIdentifier(string identifier) =>
@@ -703,12 +1075,131 @@ public sealed class NewDatabaseModel : INotifyPropertyChanged
         }
     }
 
+    private void OnBoundFilegroupsChanged(object? sender, EventArgs e) => SyncFromBoundFilegroups();
+
+    private Guid? ResolveFilegroupId(string? filegroupName)
+    {
+        if (_boundFilegroups is null || string.IsNullOrWhiteSpace(filegroupName))
+            return null;
+
+        var target = filegroupName.Trim();
+        return _boundFilegroups.RowsFilegroups
+            .FirstOrDefault(r => string.Equals(r.Name.Trim(), target, StringComparison.Ordinal))
+            ?.Id;
+    }
+
+    private void SyncFromBoundFilegroups()
+    {
+        if (_boundFilegroups is null)
+            return;
+
+        var rows = _boundFilegroups.RowsFilegroups;
+        var nextNames = _boundFilegroups.GetRowsFilegroupNames();
+        _filegroups = nextNames.Count > 0 ? nextNames : ["PRIMARY"];
+
+        var rowsById = new Dictionary<Guid, DatabasePropertiesFilegroupRow>(rows.Count);
+        var nameCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        DatabasePropertiesFilegroupRow? primaryRow = null;
+
+        foreach (var fgRow in rows)
+        {
+            rowsById[fgRow.Id] = fgRow;
+            if (fgRow.IsPrimary && primaryRow is null)
+                primaryRow = fgRow;
+
+            var trimmed = fgRow.Name.Trim();
+            if (trimmed.Length > 0)
+                nameCounts[trimmed] = nameCounts.TryGetValue(trimmed, out var count) ? count + 1 : 1;
+        }
+
+        primaryRow ??= rows.FirstOrDefault();
+        var fallbackName = primaryRow is not null && !string.IsNullOrWhiteSpace(primaryRow.Name)
+            ? primaryRow.Name.Trim()
+            : _filegroups[0];
+
+        var assignmentsChanged = false;
+        _syncingFilegroups = true;
+        try
+        {
+            foreach (var file in Files)
+            {
+                if (!file.HasFilegroup)
+                {
+                    file.FilegroupId = null;
+                    continue;
+                }
+
+                if (!file.CanEditFilegroup)
+                {
+                    file.FilegroupId = primaryRow?.Id;
+                    continue;
+                }
+
+                if (file.FilegroupId is null && !string.IsNullOrWhiteSpace(file.Filegroup))
+                    file.FilegroupId = ResolveFilegroupId(file.Filegroup);
+
+                if (file.FilegroupId is { } fgId && rowsById.TryGetValue(fgId, out var fgRow))
+                {
+                    var trimmed = fgRow.Name.Trim();
+                    if (trimmed.Length > 0 && nameCounts.GetValueOrDefault(trimmed) == 1)
+                    {
+                        if (!string.Equals(file.Filegroup, trimmed, StringComparison.Ordinal))
+                        {
+                            file.Filegroup = trimmed;
+                            assignmentsChanged = true;
+                        }
+                    }
+                }
+                else
+                {
+                    file.FilegroupId = primaryRow?.Id;
+                    if (!string.Equals(file.Filegroup, fallbackName, StringComparison.Ordinal))
+                    {
+                        file.Filegroup = fallbackName;
+                        assignmentsChanged = true;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _syncingFilegroups = false;
+        }
+
+        UpdateBoundFileCounts();
+        OnPropertyChanged(nameof(Filegroups));
+        if (assignmentsChanged)
+            FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void UpdateBoundFileCounts()
+    {
+        if (_boundFilegroups is null)
+            return;
+
+        _boundFilegroups.UpdateFileCounts(fgRow =>
+            Files.Count(file => file.HasFilegroup && file.FilegroupId == fgRow.Id));
+    }
+
     private void AttachRow(DatabaseFileRow row)
     {
-        row.PropertyChanged += (_, _) =>
+        row.PropertyChanged += (_, args) =>
         {
             _hasEdits = true;
             OnPropertyChanged(nameof(HasChanges));
+            if (args.PropertyName is nameof(DatabaseFileRow.FileType) or nameof(DatabaseFileRow.Filegroup))
+            {
+                if (!_syncingFilegroups && _boundFilegroups is not null)
+                {
+                    row.FilegroupId = row.HasFilegroup
+                        ? ResolveFilegroupId(row.Filegroup)
+                        : null;
+                    UpdateBoundFileCounts();
+                }
+
+                if (!_syncingFilegroups)
+                    FileAssignmentsChanged?.Invoke(this, EventArgs.Empty);
+            }
         };
     }
 

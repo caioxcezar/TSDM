@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 
@@ -70,6 +71,11 @@ public interface ILoginSession : IAsyncDisposable
     /// <summary>Loads an existing login, or returns <see langword="null"/> when it no longer exists.</summary>
     Task<LoginSnapshot?> LoadLoginAsync(string loginName, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<LoginSecurablePermissions>> LoadSecurablesAsync(string? loginName, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<string>> LoadEffectivePermissionsAsync(string loginName, LoginSecurable securable,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Runs the statements one at a time in order; a failure stops at the failing statement (DLG-007 §7.5).</summary>
     Task ApplyAsync(IReadOnlyList<string> statements, CancellationToken cancellationToken = default);
 }
@@ -131,6 +137,8 @@ public sealed class LoginModel : INotifyPropertyChanged
     private IReadOnlyList<LoginUserMapping> _mappings = [];
     private HashSet<string> _inaccessibleDatabases = new(StringComparer.Ordinal);
     private bool _isConnectDenied;
+    private LoginPermissionEdit[] _securablePermissions = [];
+    private LoginSecurableConflict[] _securableConflicts = [];
     private bool _isDisabled;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -142,7 +150,7 @@ public sealed class LoginModel : INotifyPropertyChanged
 
     public string LoginName
     {
-        get => _loginName;
+        get => _original?.Name ?? _loginName;
         set
         {
             if (!IsNew)
@@ -418,7 +426,163 @@ public sealed class LoginModel : INotifyPropertyChanged
     public bool IsConnectDenied
     {
         get => _isConnectDenied;
-        set => Set(ref _isConnectDenied, value);
+        set
+        {
+            if (_isConnectDenied == value)
+                return;
+
+            EditConnectPermissions(value);
+            Set(ref _isConnectDenied, value);
+        }
+    }
+
+    public IReadOnlyList<LoginPermissionEdit> SecurablePermissions => _securablePermissions;
+
+    public IReadOnlyList<LoginSecurableConflict> SecurableConflicts => _securableConflicts;
+
+    public void LoadSecurables(IReadOnlyList<LoginSecurablePermissions> catalog)
+    {
+        var connectChanged = _isConnectDenied != (_original?.IsConnectDenied ?? false);
+        _securablePermissions = CreatePermissionEdits(catalog).ToArray();
+        _securableConflicts = [];
+        if (connectChanged)
+            EditConnectPermissions(_isConnectDenied);
+        OnPropertyChanged(nameof(SecurableConflicts));
+    }
+
+    public void RefreshSecurables(IReadOnlyList<LoginSecurablePermissions> catalog)
+    {
+        var pending = _securablePermissions.Where(edit => edit.HasChanged).ToList();
+        var refreshed = CreatePermissionEdits(catalog).ToArray();
+        var merged = new List<LoginPermissionEdit>(refreshed.Length);
+        foreach (var edit in refreshed)
+        {
+            // A permission can have separate rows for different grantors.
+            var index = pending.FindIndex(change => change.Securable == edit.Securable &&
+                change.Original.Name == edit.Original.Name && change.Original.Grantor == edit.Original.Grantor);
+            if (index < 0)
+            {
+                merged.Add(edit);
+                continue;
+            }
+
+            edit.Set(pending[index].State);
+            merged.Add(edit);
+            pending.RemoveAt(index);
+        }
+
+        var conflicts = new List<LoginSecurableConflict>();
+        var retained = new List<LoginPermissionEdit>();
+        foreach (var change in pending)
+        {
+            var matches = merged.Where(edit => edit.Securable == change.Securable &&
+                edit.Original.Name == change.Original.Name).ToArray();
+            if (matches.Length == 0)
+            {
+                // Keep unmatched edits when the connection can no longer read their original rows.
+                retained.Add(change);
+                continue;
+            }
+
+            if (change.State == LoginPermissionState.None)
+            {
+                // Drop pending revokes whose original grant/deny is already absent from the refreshed catalog.
+                continue;
+            }
+
+            var competing = pending.Count(other => other.Securable == change.Securable &&
+                other.Original.Name == change.Original.Name && other.State != LoginPermissionState.None);
+            if (change.Original.Grantor is null &&
+                change.State == LoginPermissionState.Deny &&
+                matches.Length == 1 &&
+                matches[0].Original.State == LoginPermissionState.GrantWithOption &&
+                !matches[0].HasChanged &&
+                competing == 1)
+            {
+                matches[0].Set(change.State);
+                continue;
+            }
+
+            var conflict = new LoginSecurableConflict(change.Securable, change.Original.Name, change.State);
+            if (!conflicts.Contains(conflict))
+                conflicts.Add(conflict);
+        }
+
+        merged.AddRange(retained);
+        _securablePermissions = merged.ToArray();
+        _securableConflicts = conflicts.ToArray();
+        if (_original is { } original && refreshed.Any(edit => edit.IsConnectSql))
+        {
+            _original = original with
+            {
+                IsConnectDenied = refreshed.Any(edit => edit.IsConnectSql && edit.Original.State == LoginPermissionState.Deny)
+            };
+            _isConnectDenied = merged.Any(edit => edit.IsConnectSql && edit.State == LoginPermissionState.Deny);
+        }
+        OnPropertyChanged(nameof(SecurablePermissions));
+        OnPropertyChanged(nameof(SecurableConflicts));
+    }
+
+    private static IEnumerable<LoginPermissionEdit> CreatePermissionEdits(IReadOnlyList<LoginSecurablePermissions> catalog) =>
+        catalog.SelectMany(entry => entry.Permissions, (entry, permission) => new LoginPermissionEdit(entry.Object, permission));
+
+    public void SetSecurablePermission(LoginPermissionEdit permission, LoginPermissionState state)
+    {
+        if (!_securablePermissions.Contains(permission))
+            throw new ArgumentException(null, nameof(permission));
+
+        permission.Set(state);
+        ClearSecurableConflict(permission.Securable, permission.Original.Name);
+        if (permission.IsConnectSql)
+            _isConnectDenied = _securablePermissions.Any(edit => edit.IsConnectSql && edit.State == LoginPermissionState.Deny);
+        OnPropertyChanged(nameof(SecurablePermissions));
+    }
+
+    private void ClearSecurableConflict(LoginSecurable securable, string permissionName)
+    {
+        if (_securableConflicts.Length == 0)
+            return;
+
+        var remaining = _securableConflicts.Where(conflict =>
+            conflict.Securable != securable || conflict.PermissionName != permissionName).ToArray();
+        if (remaining.Length == _securableConflicts.Length)
+            return;
+
+        _securableConflicts = remaining;
+        OnPropertyChanged(nameof(SecurableConflicts));
+    }
+
+    private void EditConnectPermissions(bool deny)
+    {
+        var connect = _securablePermissions.Where(edit => edit.IsConnectSql).ToArray();
+        if (connect.Length == 0)
+            return;
+        ClearSecurableConflict(connect[0].Securable, connect[0].Original.Name);
+        if (deny)
+        {
+            var originalDenials = connect.Where(edit => edit.Original.State == LoginPermissionState.Deny).ToArray();
+            if (originalDenials.Length > 0)
+            {
+                foreach (var originalDeny in originalDenials)
+                    originalDeny.Set(LoginPermissionState.Deny);
+                return;
+            }
+
+            var edit = connect.FirstOrDefault(edit => edit.Original.State == LoginPermissionState.GrantWithOption)
+                ?? connect[0];
+            edit.Set(LoginPermissionState.Deny);
+            return;
+        }
+
+        var denials = connect.Where(edit => edit.State == LoginPermissionState.Deny).ToArray();
+        for (var index = 0; index < denials.Length; index++)
+        {
+            var edit = denials[index];
+            var state = edit.Original.State == LoginPermissionState.None && _original?.IsConnectDenied != true
+                ? LoginPermissionState.None
+                : index == 0 ? LoginPermissionState.Grant : LoginPermissionState.None;
+            edit.Set(state);
+        }
     }
 
     /// <summary>Status page: Login is Disabled.</summary>
@@ -459,6 +623,8 @@ public sealed class LoginModel : INotifyPropertyChanged
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         _original = snapshot;
+        _securablePermissions = [];
+        _securableConflicts = [];
         _loginName = snapshot.Name;
         _authentication = snapshot.Authentication;
         var isSql = snapshot.Authentication == LoginAuthentication.SqlServer;
@@ -486,7 +652,7 @@ public sealed class LoginModel : INotifyPropertyChanged
     }
 
     /// <summary>True when OK has something to execute.</summary>
-    public bool HasChanges => IsNew || BuildStatements(revealPasswords: true).Count > 0;
+    public bool HasChanges => IsNew || _securableConflicts.Length > 0 || BuildStatements(revealPasswords: true).Count > 0;
 
     /// <summary>DLG-007 §7.2: name required; passwords match; old password required when specified.</summary>
     public LoginValidationErrorKind? Validate()
@@ -516,7 +682,7 @@ public sealed class LoginModel : INotifyPropertyChanged
 
     /// <summary>Script text for the Script button (DLG-002 §6). A new login's script carries the typed password,
     /// preceded by <paramref name="passwordWarning"/> as a comment; an existing login's script masks it (DLG-007 §7.6 †).</summary>
-    public string BuildScript(string? passwordWarning = null)
+    public string BuildScript(string? passwordWarning = null, string? cascadeWarning = null)
     {
         var statements = BuildStatements(revealPasswords: IsNew);
         if (statements.Count == 0)
@@ -525,6 +691,8 @@ public sealed class LoginModel : INotifyPropertyChanged
         var sb = new StringBuilder();
         if (IsNew && IsSqlAuthentication && !string.IsNullOrWhiteSpace(passwordWarning))
             sb.Append("-- ").AppendLine(passwordWarning.Trim());
+        if (_securablePermissions.Any(edit => edit.RequiresCascade) && !string.IsNullOrWhiteSpace(cascadeWarning))
+            sb.Append("-- ").AppendLine(cascadeWarning.Trim());
         foreach (var statement in statements)
             sb.AppendLine(statement);
         return sb.ToString();
@@ -582,12 +750,12 @@ public sealed class LoginModel : INotifyPropertyChanged
     private List<LoginChange> BuildChanges(bool revealPasswords)
     {
         var changes = new List<LoginChange>();
-        var name = _loginName.Trim();
+        var original = _original;
+        var name = original?.Name ?? _loginName.Trim();
         if (name.Length == 0)
             return changes;
 
         var login = Quote(name);
-        var original = _original;
         if (original is null)
         {
             changes.Add(new(BuildCreateLogin(login, revealPasswords), () =>
@@ -639,7 +807,22 @@ public sealed class LoginModel : INotifyPropertyChanged
                 () => RecordMapping(removed.Database, null), removed.Database));
         }
 
-        if (_isConnectDenied != (original?.IsConnectDenied ?? false))
+        foreach (var edit in _securablePermissions.Where(edit => edit.HasChanged))
+        {
+            changes.Add(new(GuardSecurableChange(edit.BuildStatement(login), edit.Securable, name, original?.Sid ?? default), () =>
+            {
+                edit.MarkApplied();
+                if (edit.IsConnectSql)
+                {
+                    var denied = _securablePermissions.Any(permission =>
+                        permission.IsConnectSql && permission.Original.State == LoginPermissionState.Deny);
+                    _original = _original! with { IsConnectDenied = denied };
+                }
+            }));
+        }
+
+        if (!_securablePermissions.Any(edit => edit.IsConnectSql) &&
+            _isConnectDenied != (original?.IsConnectDenied ?? false))
         {
             changes.Add(new(_isConnectDenied ? $"DENY CONNECT SQL TO {login};" : $"GRANT CONNECT SQL TO {login};",
                 () => _original = _original! with { IsConnectDenied = _isConnectDenied }));
@@ -651,6 +834,62 @@ public sealed class LoginModel : INotifyPropertyChanged
         }
 
         return changes;
+    }
+
+    private static string GuardSecurableChange(string statement, LoginSecurable securable, string loginName, ReadOnlyMemory<byte> sid)
+    {
+        var guards = new List<string>(2);
+        if (!sid.IsEmpty)
+        {
+            var conflict = Literal(Localizer.CoreText("LoginSecurablesChanged").Replace("%", "%%", StringComparison.Ordinal));
+            guards.Add($"""
+                IF NOT EXISTS (SELECT 1 FROM sys.server_principals
+                    WHERE name = {Literal(loginName)} AND sid = 0x{Convert.ToHexString(sid.Span)})
+                    THROW 50000, {conflict}, 1;
+                """);
+        }
+
+        if (BuildTargetGuard(securable) is { } targetGuard)
+            guards.Add(targetGuard);
+
+        if (guards.Count == 0)
+            return statement;
+
+        guards.Add(statement);
+        return string.Join(Environment.NewLine, guards);
+    }
+
+    private static string? BuildTargetGuard(LoginSecurable securable)
+    {
+        if (string.IsNullOrWhiteSpace(securable.Identity))
+            return null;
+
+        var identity = securable.Identity.Trim();
+        var targetName = Literal(securable.Name);
+        var conflict = Literal(Localizer.CoreText("LoginSecurableTargetChanged").Replace("%", "%%", StringComparison.Ordinal));
+        var predicate = securable.Kind switch
+        {
+            LoginSecurableKind.Server => null,
+            LoginSecurableKind.Login =>
+                $"SELECT 1 FROM sys.server_principals WHERE name = {targetName} AND type IN ('S','U','G','E','X','C','K') AND sid = 0x{NormalizeHex(identity)}",
+            LoginSecurableKind.ServerRole =>
+                $"SELECT 1 FROM sys.server_principals WHERE name = {targetName} AND type = 'R' AND sid = 0x{NormalizeHex(identity)}",
+            LoginSecurableKind.Endpoint =>
+                $"SELECT 1 FROM sys.endpoints WHERE name = {targetName} AND endpoint_id = {int.Parse(identity, CultureInfo.InvariantCulture)}",
+            LoginSecurableKind.AvailabilityGroup =>
+                $"SELECT 1 FROM sys.availability_groups WHERE name = {targetName} AND group_id = '{Guid.Parse(identity):D}'",
+            _ => throw new ArgumentOutOfRangeException(nameof(securable))
+        };
+        return predicate is null ? null : $"""
+            IF NOT EXISTS ({predicate})
+                THROW 50000, {conflict}, 1;
+            """;
+    }
+
+    private static string NormalizeHex(string value)
+    {
+        var hex = value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? value[2..] : value;
+        return Convert.ToHexString(Convert.FromHexString(hex));
     }
 
     private static string GuardMappingChange(string statement, string loginName, string userName, ReadOnlyMemory<byte> originalSid)

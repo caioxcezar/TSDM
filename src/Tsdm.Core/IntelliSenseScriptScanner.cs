@@ -5,7 +5,7 @@ using Microsoft.SqlServer.TransactSql.ScriptDom;
 namespace Tsdm.Core;
 
 /// <summary>Extracts in-script object definitions (<c>CREATE TABLE</c>, <c>CREATE/ALTER PROCEDURE</c>,
-/// <c>CREATE/ALTER VIEW</c>) declared earlier than the caret using ScriptDom (ADR-0003, QE-004 §7).</summary>
+/// <c>CREATE/ALTER FUNCTION</c>, <c>CREATE/ALTER VIEW</c>) declared earlier than the caret using ScriptDom (ADR-0003, QE-004 §7).</summary>
 public static class IntelliSenseScriptScanner
 {
     private const int FirstSyntheticObjectId = -1_000_000;
@@ -47,12 +47,12 @@ public static class IntelliSenseScriptScanner
         return collector.BuildOverlay();
     }
 
-    private static TSqlParser CreateParser(int? engineMajorVersion) => engineMajorVersion switch
+    internal static TSqlParser CreateParser(int? engineMajorVersion, bool quotedIdentifiers = true) => engineMajorVersion switch
     {
-        14 => new TSql140Parser(initialQuotedIdentifiers: true),
-        15 => new TSql150Parser(initialQuotedIdentifiers: true),
-        16 => new TSql160Parser(initialQuotedIdentifiers: true),
-        _ => new TSql170Parser(initialQuotedIdentifiers: true)
+        14 => new TSql140Parser(initialQuotedIdentifiers: quotedIdentifiers),
+        15 => new TSql150Parser(initialQuotedIdentifiers: quotedIdentifiers),
+        16 => new TSql160Parser(initialQuotedIdentifiers: quotedIdentifiers),
+        _ => new TSql170Parser(initialQuotedIdentifiers: quotedIdentifiers)
     };
 
     private static void ParseBatchSlice(TSqlParser parser, string sql, ScriptObjectCollector collector)
@@ -149,6 +149,10 @@ public static class IntelliSenseScriptScanner
         public override void ExplicitVisit(AlterProcedureStatement node) => VisitProcedure(node);
         public override void ExplicitVisit(CreateOrAlterProcedureStatement node) => VisitProcedure(node);
 
+        public override void ExplicitVisit(CreateFunctionStatement node) => VisitFunction(node);
+        public override void ExplicitVisit(AlterFunctionStatement node) => VisitFunction(node);
+        public override void ExplicitVisit(CreateOrAlterFunctionStatement node) => VisitFunction(node);
+
         public override void ExplicitVisit(CreateViewStatement node) => VisitView(node);
         public override void ExplicitVisit(AlterViewStatement node) => VisitView(node);
         public override void ExplicitVisit(CreateOrAlterViewStatement node) => VisitView(node);
@@ -161,32 +165,66 @@ public static class IntelliSenseScriptScanner
             var schema = node.ProcedureReference.Name.SchemaIdentifier?.Value ?? "dbo";
             var objectId = RegisterObject(schema, name, IntelliSenseObjectKind.StoredProcedure);
             List<IntelliSenseParameter> parameters = [];
-
-            if (node.Parameters != null)
-            {
-                var parameterId = 1;
-                foreach (var parameter in node.Parameters)
-                {
-                    var paramName = parameter.VariableName?.Value;
-                    if (string.IsNullOrWhiteSpace(paramName))
-                        continue;
-
-                    var typeName = FormatDataType(parameter.DataType);
-                    var isOutput = parameter.Modifier == ParameterModifier.Output;
-                    parameters.Add(new IntelliSenseParameter(
-                        objectId,
-                        parameterId++,
-                        paramName,
-                        UserTypeId: 0,
-                        TypeName: typeName,
-                        MaxLength: 0,
-                        Precision: 0,
-                        Scale: 0,
-                        IsOutput: isOutput));
-                }
-            }
-
+            AddParameters(objectId, node.Parameters, parameters);
             _parametersByObjectId[objectId] = parameters;
+        }
+
+        private void VisitFunction(FunctionStatementBody node)
+        {
+            if (node.Name?.BaseIdentifier?.Value is not { Length: > 0 } name)
+                return;
+
+            var schema = node.Name.SchemaIdentifier?.Value ?? "dbo";
+            var kind = node.ReturnType switch
+            {
+                ScalarFunctionReturnType => IntelliSenseObjectKind.ScalarFunction,
+                SelectFunctionReturnType => IntelliSenseObjectKind.InlineTableValuedFunction,
+                _ => IntelliSenseObjectKind.TableValuedFunction
+            };
+            var objectId = RegisterObject(schema, name, kind);
+            List<IntelliSenseParameter> parameters = [];
+            // Parameter 0 carries a scalar function's return type, as in sys.parameters.
+            if (node.ReturnType is ScalarFunctionReturnType { DataType: { } returnType })
+                parameters.Add(new IntelliSenseParameter(
+                    objectId,
+                    ParameterId: 0,
+                    Name: string.Empty,
+                    UserTypeId: 0,
+                    TypeName: FormatDataType(returnType),
+                    MaxLength: 0,
+                    Precision: 0,
+                    Scale: 0,
+                    IsOutput: false));
+            AddParameters(objectId, node.Parameters, parameters);
+            _parametersByObjectId[objectId] = parameters;
+        }
+
+        private static void AddParameters(
+            int objectId,
+            IList<ProcedureParameter>? declared,
+            List<IntelliSenseParameter> parameters)
+        {
+            if (declared == null)
+                return;
+
+            var parameterId = 1;
+            foreach (var parameter in declared)
+            {
+                var paramName = parameter.VariableName?.Value;
+                if (string.IsNullOrWhiteSpace(paramName))
+                    continue;
+
+                parameters.Add(new IntelliSenseParameter(
+                    objectId,
+                    parameterId++,
+                    paramName,
+                    UserTypeId: 0,
+                    TypeName: FormatDataType(parameter.DataType),
+                    MaxLength: 0,
+                    Precision: 0,
+                    Scale: 0,
+                    IsOutput: parameter.Modifier == ParameterModifier.Output));
+            }
         }
 
         private void VisitView(ViewStatementBody node)

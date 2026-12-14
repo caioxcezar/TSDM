@@ -44,6 +44,7 @@ internal sealed class GridResultSaveDialog : Window
 
         var headers = new CheckBox { Name = "GridExportHeaders", IsChecked = includeHeaders };
         headers.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "GridExportHeaders"));
+
         var encodings = new ComboBox { Name = "GridExportEncoding", HorizontalAlignment = HorizontalAlignment.Stretch };
         foreach (var (encoding, label) in new (GridResultEncoding, string)[]
         {
@@ -58,6 +59,15 @@ internal sealed class GridResultSaveDialog : Window
             encodings.Items.Add(item);
         }
         encodings.SelectedIndex = 0;
+        formats.SelectionChanged += (_, _) => UpdateOptions();
+        UpdateOptions();
+
+        void UpdateOptions()
+        {
+            var type = (formats.SelectedItem as ComboBoxItem)?.Tag;
+            headers.IsEnabled = type is not (GridResultFileType.Json or GridResultFileType.Xml);
+            encodings.IsEnabled = type is not GridResultFileType.Excel;
+        }
 
         var next = new Button { Name = "GridExportChooseFile", IsDefault = true, Classes = { "accent" } };
         next.Bind(ContentControl.ContentProperty, LocExtension.Bind(language, "GridExportChooseFile"));

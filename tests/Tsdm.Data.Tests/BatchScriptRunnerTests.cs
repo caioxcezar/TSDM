@@ -89,8 +89,108 @@ public class BatchScriptRunnerTests
         Assert.Single(session.Sent);
     }
 
+    [Theory]
+    [InlineData("tempdb", false)]
+    [InlineData(null, true)]
+    public async Task QE003_LostBatchDatabaseStateReachesTheCaller(string? database, bool unknown)
+    {
+        // A canceled run discards its queued events, so the lost session's database travels in the result.
+        var session = new FakeSession
+        {
+            Respond = sql => (sql.StartsWith("USE", StringComparison.Ordinal) ? BatchOutcome.Canceled : BatchOutcome.Succeeded, []),
+            Result = sql => sql.StartsWith("USE", StringComparison.Ordinal)
+                ? new BatchResult(BatchOutcome.Canceled, false, database, unknown)
+                : null
+        };
+        var outcome = await BatchScriptRunner.RunAsync(session,
+            BatchSplitter.Split("SELECT 1\nGO\nUSE tempdb; WAITFOR DELAY '00:00:10'\nGO\nSELECT 2"),
+            _ => { }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(new BatchResult(BatchOutcome.Canceled, false, database, unknown), outcome);
+        Assert.Equal(2, session.Sent.Count);
+    }
+
+    [Theory]
+    [InlineData(BatchOutcome.Canceled)]
+    [InlineData(BatchOutcome.ConnectionLost)]
+    public async Task QE003_EarlierBatchDatabaseChangeReachesTheCallerWhenALaterBatchReportsNone(BatchOutcome lost)
+    {
+        // A reusable batch reports USE only as an event; a later batch that starts on a closed
+        // connection reports no database. The result still carries tempdb for a caller that discards events.
+        var session = new FakeSession
+        {
+            Respond = sql => sql.StartsWith("USE", StringComparison.Ordinal)
+                ? (BatchOutcome.Succeeded, [new DatabaseChanged("tempdb")])
+                : (lost, []),
+            Result = sql => sql.StartsWith("USE", StringComparison.Ordinal) ? null : new BatchResult(lost, false)
+        };
+        var outcome = await BatchScriptRunner.RunAsync(session, BatchSplitter.Split("USE tempdb;\nGO\nSELECT 1;"),
+            _ => { }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(new BatchResult(lost, false, "tempdb"), outcome);
+    }
+
+    [Fact]
+    public async Task QE003_CancelAtTheSessionLockStillCarriesTheEarlierBatchDatabase()
+    {
+        // QuerySession waits on its command lock with the execution token. Cancel that arrives after
+        // the runner's own check throws from that wait before the executor can return a result.
+        using var execution = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var sessionLock = new SemaphoreSlim(0, 1);
+        int runs = 0;
+        var outcome = await BatchScriptRunner.RunAsync(async (sql, receive, token) =>
+        {
+            if (++runs == 1)
+            {
+                receive(new DatabaseChanged("tempdb"));
+                receive(new BatchEnd(true));
+                return new BatchResult(BatchOutcome.Succeeded, true);
+            }
+            await execution.CancelAsync();
+            await sessionLock.WaitAsync(token);
+            throw new InvalidOperationException("The session lock must not be acquired.");
+        }, BatchSplitter.Split("USE tempdb;\nGO\nSELECT 1;"), _ => { }, 1, repeatBatches: true, execution.Token);
+        Assert.Equal(2, runs);
+        Assert.Equal(new BatchResult(BatchOutcome.Canceled, false, "tempdb"), outcome);
+    }
+
+    [Fact]
+    public async Task QE003_CancelAtTheSessionLockKeepsAnEarlierUnknownDatabase()
+    {
+        using var execution = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var sessionLock = new SemaphoreSlim(0, 1);
+        int runs = 0;
+        var outcome = await BatchScriptRunner.RunAsync(async (sql, receive, token) =>
+        {
+            if (++runs == 1)
+            {
+                receive(new BatchEvent.DatabaseUnknown());
+                receive(new BatchEnd(true));
+                return new BatchResult(BatchOutcome.Succeeded, true);
+            }
+            await execution.CancelAsync();
+            await sessionLock.WaitAsync(token);
+            throw new InvalidOperationException("The session lock must not be acquired.");
+        }, BatchSplitter.Split("USE tempdb;\nGO\nSELECT 1;"), _ => { }, 1, repeatBatches: true, execution.Token);
+        Assert.Equal(new BatchResult(BatchOutcome.Canceled, false, null, true), outcome);
+    }
+
+    [Fact]
+    public async Task QE003_EarlierUnknownDatabaseIsNotReplacedByAnOlderConfirmedOne()
+    {
+        var session = new FakeSession
+        {
+            Respond = sql => sql.StartsWith("USE", StringComparison.Ordinal)
+                ? (BatchOutcome.Succeeded, [new DatabaseChanged("tempdb"), new BatchEvent.DatabaseUnknown()])
+                : (BatchOutcome.ConnectionLost, []),
+            Result = sql => sql.StartsWith("USE", StringComparison.Ordinal) ? null : new BatchResult(BatchOutcome.ConnectionLost, false)
+        };
+        var outcome = await BatchScriptRunner.RunAsync(session, BatchSplitter.Split("USE tempdb;\nGO\nSELECT 1;"),
+            _ => { }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(new BatchResult(BatchOutcome.ConnectionLost, false, null, true), outcome);
+    }
+
     private sealed class FakeSession : IQuerySession
     {
+        public Func<string, BatchResult?> Result { get; init; } = _ => null;
         public List<string> Sent { get; } = [];
         public Func<string, (BatchOutcome, BatchEvent[])> Respond { get; init; } = _ => (BatchOutcome.Succeeded, []);
         public bool Reusable { get; init; } = true;
@@ -110,7 +210,7 @@ public class BatchScriptRunnerTests
             foreach (var item in events)
                 receive(item);
             receive(new BatchEnd(outcome == BatchOutcome.Succeeded));
-            return Task.FromResult(new BatchResult(outcome, Reusable));
+            return Task.FromResult(Result(sql) ?? new BatchResult(outcome, Reusable));
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

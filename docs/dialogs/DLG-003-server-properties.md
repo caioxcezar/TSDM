@@ -19,8 +19,7 @@ on Connections and Advanced.
 ## 4. Layout
 Task dialog (DLG-002), title `Server Properties - <server>`. Pages, in order: **General**,
 **Memory**, **Processors**, **Security**, **Connections**, **Database Settings**, **Advanced**,
-**Permissions**. (The reference also has Misc Server Settings/FILESTREAM items inside these
-pages; FILESTREAM settings are omitted.)
+**Permissions**. (The version 22 FILESTREAM rows live on **Advanced**.)
 
 The Memory, Processors, Connections, Database Settings and Advanced pages have, at the bottom,
 two radio buttons: `(•) Configured values` `( ) Running values` (Security and Permissions do not;
@@ -106,6 +105,7 @@ changes, consult the product documentation.`
 | Database default locations                                      |
 |   Data:   [/var/opt/mssql/data              ] [...]             |
 |   Log:    [/var/opt/mssql/data              ] [...]             |
+|   Backup: [/var/opt/mssql/data              ] [...]             |
 ```
 (The reference's tape wait options — wait indefinitely, try once, try for minutes — are dropped
 with tape support.)

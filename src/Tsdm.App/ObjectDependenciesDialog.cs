@@ -104,6 +104,12 @@ internal sealed class ObjectDependenciesDialog : Window
                 item => item.ChildItems)
         };
         _tree.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "ObjectDependenciesTreeLabel"));
+        _tree.ContainerPrepared += (_, args) =>
+        {
+            // The root container can be realized after the load has already completed.
+            if (args.Container is TreeViewItem rootContainer)
+                rootContainer.IsExpanded = true;
+        };
         _tree.SelectionChanged += (_, _) => UpdateSelectedDetails(_tree.SelectedItem as ObjectDependencyItem);
 
         var treeBorder = new Border
@@ -207,6 +213,7 @@ internal sealed class ObjectDependenciesDialog : Window
         _loadCts = cts;
 
         _statusText.IsVisible = true;
+        RootItem = null;
         _tree.ItemsSource = Array.Empty<ObjectDependencyItem>();
         UpdateSelectedDetails(null);
 
@@ -220,16 +227,13 @@ internal sealed class ObjectDependenciesDialog : Window
             _tree.ItemsSource = new[] { root };
             _tree.SelectedItem = root;
             UpdateSelectedDetails(root);
-
-            if (_tree.ContainerFromIndex(0) is TreeViewItem rootContainer)
-                rootContainer.IsExpanded = true;
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
         }
         catch (Exception ex)
         {
-            if (!_closed)
+            if (!cts.IsCancellationRequested && !_closed)
             {
                 await new ErrorDialog(Title, _language["TaskError"], OperationErrors.Capture(ex)).ShowDialog(this);
             }
@@ -258,12 +262,7 @@ internal sealed class ObjectDependenciesDialog : Window
 
     private static Control BuildTreeRow(ObjectDependencyItem item)
     {
-        var icon = new Image
-        {
-            Width = 16,
-            Height = 16,
-            Source = ObjectExplorerIconAssets.ImageFor(item.NodeKind)
-        };
+        var icon = new ObjectExplorerIconImage { IconKey = ObjectExplorerIcons.KeyFor(item.NodeKind) };
         var text = new TextBlock
         {
             Text = item.DisplayName,

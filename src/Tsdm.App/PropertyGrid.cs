@@ -120,6 +120,9 @@ public sealed class PropertyGrid : UserControl
 
     public PropertyGridEntry? SelectedProperty => _rows.SelectedItem as PropertyGridEntry;
 
+    /// <summary>The properties currently shown, in the order the host supplied them.</summary>
+    internal IReadOnlyList<PropertyGridEntry> Properties => _entries;
+
     /// <summary>Opens the host's editor and returns a replacement value or null to cancel.</summary>
     public Func<PropertyGridEntry, Task<string?>>? EditInDialog { get; init; }
 

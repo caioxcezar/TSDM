@@ -66,8 +66,8 @@ Regions, top to bottom:
 ### Empty state
 With no documents open the document well shows a plain background in the theme's well color (dark
 slate in the default theme, as in the reference screenshots) and no start page. Version 22 offers
-a "Start window" startup choice (settings screenshot); it is a launcher dialog and is out of
-scope for TSDM (see out-of-scope.md).
+a "Start window" startup choice (older documentation screenshot; 22.12 has none); it is a launcher
+dialog and is out of scope for TSDM (see out-of-scope.md).
 
 ## 5. Controls
 
@@ -89,24 +89,41 @@ scope for TSDM (see out-of-scope.md).
 ## 7. Behavior
 
 ### Startup
-1. Read settings (DLG-010, Environment ▸ General ▸ **On startup, open** in version 22; the
-   version 21 page calls it **At startup**). TSDM offers the five documented values below.
-   Version 22 screenshots also show `Start window` and `Empty environment` as labels; TSDM
-   uses `Empty environment` as the label of the last row and omits `Start window`.
+1. Read settings (DLG-010, Environment ▸ General ▸ Startup, caption **On startup, open**; the
+   version 21 page called it **At startup** and offered one choice). Version 22.12 shows four
+   check boxes; the last one is indented under Open Object Explorer and is available only
+   while that box is checked:
 
-   | Value | Result |
-   | --- | --- |
-   | Open Object Explorer (default) | Shows the Connect to Server dialog (DLG-001); on success OE shows the server. |
-   | Open new query window | Connect dialog, then one query editor on that connection. |
-   | Open Object Explorer and query window | Connect dialog, then both. |
-   | Open Object Explorer and Activity Monitor | Connect dialog, then OE and Activity Monitor (falls back to OE only until P2-002 exists). |
-   | Empty environment (v21 label: Open empty environment) | No dialog, no connection, empty document well. |
+   | Check box | Default | Result |
+   | --- | --- | --- |
+   | Open most recent solution | off | Loads the solution that was open when TSDM last exited into Solution Explorer (P2-005), then reopens the `.sql` files that were open then. Each file asks for its connection (DLG-001; a project query with a remembered password connects directly, P2-005 §7.3). If the solution file no longer exists, startup continues without an error dialog †. |
+   | Open Query Window | off | Connect dialog, then one query editor on that connection. |
+   | Open Object Explorer | on | Connect dialog (DLG-001); on success OE shows the server. |
+   | ↳ Open Activity Monitor | off | Connect dialog, then OE and Activity Monitor (falls back to OE only until P2-002 exists). |
+
+   Combinations † (OQ-048): the recent solution loads first. Then one Connect dialog opens when
+   Open Query Window or Open Object Explorer is checked, and its connection serves every checked
+   surface: with both checked, OE shows the server and a query editor opens. The previous
+   session's `.sql` files reopen last. With every box unchecked, startup shows no dialog and
+   leaves an empty environment. When connection arguments are given (see Command line) and no
+   Connect dialog is checked, a query editor opens on that connection.
+
+   At exit TSDM remembers the open solution (or the single project opened on its own) and the
+   open `.sql` files, whatever the check boxes say, so the option works from the next start.
+
+   Settings written by earlier TSDM versions kept one value, `environment.startup`. It maps to
+   the check boxes when settings are read: Open Object Explorer → Open Object Explorer; Open
+   new query window → Open Query Window only; Open Object Explorer and query window → both;
+   Open Object Explorer and Activity Monitor → Open Object Explorer and Open Activity Monitor;
+   Empty environment → all unchecked. The next settings write drops the old key.
 
 2. Restore the saved window layout (SH-006). If the layout file is missing or corrupt, use the
    default layout and continue without an error dialog.
 3. If the Connect dialog is canceled at startup, the main window stays open in the empty state.
-4. Files passed on the command line are opened as query editors after startup; each asks for a
-   connection unless connection arguments were given (see Command line).
+4. When file paths are supplied, restore the window layout and open those files in order in place
+   of the configured startup action. Each SQL file asks for its own connection unless connection
+   arguments were given (see Command line). Canceling a file's connection dialog leaves its editor
+   disconnected and continues opening the remaining files.
 
 ### Command line
 Documented by the reference's command-line utility page; version 22 replaced `-E` and `-G` with
@@ -114,7 +131,7 @@ Documented by the reference's command-line utility page; version 22 replaced `-E
 
 | Argument | Meaning |
 | --- | --- |
-| `scriptfile ...` | Files to open (`.sql`, `.sqlplan`), separated by spaces or commas. |
+| `scriptfile ...` | Files to open, separated by spaces or commas (an existing file's name is never split). SQL scripts open in the query editor. Plan files open as text pending graphical plan support (P-05). |
 | `projectfile`, `solutionfile` | Project or solution to open (P2-005). |
 | `-S servername` | Server to connect to. |
 | `-d databasename` | Initial database. |
@@ -221,14 +238,26 @@ None.
 - " (Administrator)" is shown when the effective uid is 0.
 - Settings and layout live in `$XDG_CONFIG_HOME/tsdm/` (default `~/.config/tsdm/`); caches in
   `$XDG_CACHE_HOME/tsdm/`.
-- A `.desktop` file registers TSDM for `.sql` and `.sqlplan` MIME types instead of the reference
-  app's file-association options page.
+- A `.desktop` file (`org.tsdm.TSDM.desktop`, `Exec=Tsdm.App %F`) registers TSDM for `.sql` and
+  `.sqlplan` MIME types instead of the reference app's file-association options page. `.sql` uses
+  the shared `application/sql` type (alias `text/x-sql`). TSDM's shared-mime-info package
+  `org.tsdm.TSDM.xml` defines `application/x-sqlplan` for `*.sqlplan`, a subclass of
+  `application/xml`. The AppImage carries both files under `usr/share/` for AppImage integrators.
+  `packaging/linux/install-desktop-integration.sh` installs them into `$XDG_DATA_HOME` for the
+  current user. TSDM registers as a handler and leaves the default application to the user.
+- A launcher passes each selected file as its own argument, so a startup argument that names an
+  existing file opens that file even if its name contains commas.
+- Windows test builds (not a supported platform) start without a console window. When started
+  from a terminal, TSDM attaches to that terminal's console, so `--help`, startup errors and
+  standard error messages print there. The terminal does not wait for TSDM to exit. (F-28)
 
 ## 11. Acceptance criteria
 - [ ] First launch shows the main window at 1280×800 with the menu bar, Standard toolbar, Object Explorer docked left and the application status bar reading `Ready`.
 - [ ] With the default startup option, the Connect to Server dialog opens on top of the main window at launch.
 - [ ] Canceling the startup Connect dialog leaves an empty main window with title `TSDM`.
-- [ ] With "Open empty environment" selected, no dialog appears at launch.
+- [ ] With every "On startup, open" box unchecked, no dialog appears at launch.
+- [ ] With Open Query Window and Open Object Explorer checked, one Connect dialog opens, then OE shows the server and a query editor opens.
+- [ ] With Open most recent solution checked, the last solution reloads in Solution Explorer and each `.sql` file from the previous session reopens after asking for its connection; a missing solution file causes no error dialog.
 - [ ] Activating a query editor sets the title bar to `<file> - <server>.<database> - TSDM`, with `*` after the database while the editor has unsaved changes; closing all documents resets it to `TSDM`.
 - [ ] `tsdm -S srv01 -U sa -d Sales q.sql` opens `q.sql` connected to srv01/Sales after a password prompt (or keyring).
 - [ ] Tools ▸ Theme ▸ Dark switches the shell and editor to the dark theme without restart.

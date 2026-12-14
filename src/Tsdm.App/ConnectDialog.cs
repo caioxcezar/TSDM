@@ -32,7 +32,7 @@ internal sealed class ConnectDialog : Window
         ConnectionProfile? initialProfile = null,
         Func<ConnectionProfile, string, string, CancellationToken, Task>? changePassword = null)
     {
-        var ticketCache = kerberosTicketCache ?? GssApiKerberosTicketCache.Default;
+        var ticketCache = kerberosTicketCache ?? KerberosTicketCaches.Default;
         changePassword ??= SqlConnections.ChangePasswordAsync;
         Bind(TitleProperty, LocExtension.Bind(language, "ConnectDialogTitle"));
         Width = 520;
@@ -77,7 +77,8 @@ internal sealed class ConnectDialog : Window
         historyButton.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "ConnectionServerHistory"));
         server.InnerRightContent = new Panel { Children = { historyButton, serverDropDown } };
         var authentication = new ComboBox { Name = "Authentication" };
-        var kerberosChoice = AddChoice(authentication, "ConnectionKerberos");
+        var kerberosChoice = AddChoice(authentication,
+            ticketCache.UsesWindowsLogon ? "ConnectionWindowsAuthentication" : "ConnectionKerberos");
         kerberosChoice.Tag = ConnectionAuthentication.Kerberos;
         var sqlChoice = AddChoice(authentication, "ConnectionSqlAuthentication");
         sqlChoice.Tag = ConnectionAuthentication.SqlLogin;
@@ -811,7 +812,7 @@ internal sealed class ConnectDialog : Window
             login.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, loginKey));
             login.IsEnabled = mode.HasValue && !isKerberos;
             login.IsReadOnly = isKerberos;
-            refreshTicket.IsVisible = isKerberos;
+            refreshTicket.IsVisible = isKerberos && !ticketCache.UsesWindowsLogon;
             password.IsEnabled = AcceptsPassword(mode);
             updatingIdentity = recalling;
             if (isKerberos)
@@ -890,7 +891,7 @@ internal sealed class ConnectDialog : Window
                 case Key.Delete when (recentServers.Items.OfType<ListBoxItem>().FirstOrDefault(item => item.IsPointerOver)
                     ?? recentServers.SelectedItem) is ListBoxItem { Tag: ConnectionProfile entry }:
                     var index = recentServers.SelectedIndex;
-                    history!.Remove(entry.Server);
+                    history!.Remove(entry);
                     RefreshHistory(index);
                     if (recentServers.Items.Count == 0)
                         CloseServerHistory();
@@ -927,9 +928,16 @@ internal sealed class ConnectDialog : Window
         void RefreshHistory(int index)
         {
             recentServers.Items.Clear();
-            foreach (var profile in history?.Entries ?? [])
+            var profiles = history?.Entries ?? [];
+            var sharedServers = profiles.GroupBy(profile => profile.Server.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Skip(1).Any()).Select(group => group.Key)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var profile in profiles)
             {
-                var item = new ListBoxItem { Content = profile.Server, Tag = profile };
+                var label = sharedServers.Contains(profile.Server.Trim())
+                    ? ModernConnectionListModel.FormatEntryText(profile, language["ConnectionDefaultValue"])
+                    : profile.Server;
+                var item = new ListBoxItem { Content = label, Tag = profile };
                 item.Tapped += (_, _) =>
                 {
                     Recall(profile);
@@ -1180,11 +1188,13 @@ internal sealed class ConnectDialog : Window
                             _ => "ConnectionEntraSignInError"
                         }]
                         : language.Format("ConnectionFailed", candidate.Server);
-                    var errors = OperationErrors.Capture(error is CertificateValidationException { InnerException: { } provider }
+                    var detail = error is StrictEncryptionRefusedException ? error.Message : null;
+                    var errors = OperationErrors.Capture(error is (CertificateValidationException or StrictEncryptionRefusedException)
+                        && error.InnerException is { } provider
                         ? provider : error);
                     focusAfterAttempt = errors.Any(entry => entry.Server?.Number == 18456) ? password : server;
                     SetBusy(false);
-                    var failure = new ErrorDialog(language["ConnectDialogTitle"], heading, errors);
+                    var failure = new ErrorDialog(language["ConnectDialogTitle"], heading, errors, detail);
                     await failure.ShowDialog(this);
 
                     if (allowTrustPrompt && IsVisible && !cancellation.IsCancellationRequested &&
@@ -1231,8 +1241,10 @@ internal sealed class ConnectDialog : Window
                         SetBusy(false);
                         await new ErrorDialog(language["ConnectDialogTitle"],
                             language.Format("ChangePasswordFailed", candidate.Login),
-                            OperationErrors.Capture(error is CertificateValidationException { InnerException: { } provider }
-                                ? provider : error)).ShowDialog(this);
+                            OperationErrors.Capture(error is (CertificateValidationException or StrictEncryptionRefusedException)
+                                && error.InnerException is { } provider
+                                ? provider : error),
+                            error is StrictEncryptionRefusedException ? error.Message : null).ShowDialog(this);
                         if (!IsVisible || cancellation.IsCancellationRequested)
                             return false;
                         continue;

@@ -49,7 +49,7 @@ Policy Health icons"), activity monitor (pulse line).
 | 4 | Stop | button | `Stop` | disabled | a tree load is in progress | Cancels the running population query (documented). Drawn red while enabled (TB-OE). |
 | 5 | Filter | button | `Filter` | disabled | selected folder supports filtering | Opens Filter Settings (OE-005). Shows a highlighted state when the selected folder has an active filter †. |
 | 6 | Refresh | button | `Refresh (F5)` | disabled | a node is selected | Reloads the selected node's children (F5). |
-| 7 | Group by Schema | toggle | `Group by schema` (tooltip, lower-case s) | off (default set in DLG-010 ▸ Object Explorer ▸ General) | a server is connected | OE-002 §7. `should`. |
+| 7 | Group by Schema | toggle | `Group by schema` (tooltip, lower-case s) | off (default set in DLG-010 ▸ Object Explorer ▸ General) | a server is connected | Toggle button; OE-002 §7.5. Placed after Refresh; Activity Monitor follows once P2-002 lands. `should`. |
 | 8 | Activity Monitor | button | `Activity Monitor` | hidden until P2-002 | server node context | Opens Activity Monitor for the selected node's server. |
 | 9 | Tree | tree view, single selection | — | empty | — | OE-002. |
 

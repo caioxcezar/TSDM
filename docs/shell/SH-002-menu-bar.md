@@ -180,7 +180,15 @@ Find in Files (no default binding: Ctrl+Shift+F is Results to File), Replace in 
 | Decrease Line Indent | |
 | Set End of Line Sequence ▸ | CRLF / LF (QE-001) |
 | Set Indentation ▸ | Tabs / Spaces |
-| Set Encoding ▸ | QE-001 encodings |
+| Set Encoding ▸ | UTF-8 with signature, UTF-8 without signature, UTF-16 LE, UTF-16 BE, Western European (Windows 1252) (QE-001) |
+
+The three file-format submenus are radio groups that mark the active document's choice, matching
+the margin bar (QE-002 §4.1); a mixed or CR-only file leaves Set End of Line Sequence unmarked.
+Set End of Line Sequence and Set Encoding change the format written on the next save and mark the
+document modified, like Advanced Save Options (QE-001 §7), which keeps the full code-page list.
+Set Indentation converts the leading whitespace of every line to tabs or spaces at the current tab
+size as one undo step and makes Tab and new indents use that choice for the document until it
+closes, overriding the Tabs option †.
 
 Shortcuts with punctuation keys are given for a US layout; the capture machine's ABNT2 layout
 displayed `Ctrl+]` and `Ctrl+;` for the same physical keys.
@@ -192,7 +200,7 @@ Clear All Bookmarks In Document. The folder rows and Add Task List Shortcut are 
 
 **Edit ▸ Outlining** (M-EDIT-OUTLINING-QE): Toggle Outlining Expansion (Ctrl+M, Ctrl+M),
 Toggle All Outlining (Ctrl+M, Ctrl+L), Stop Outlining (Ctrl+M, Ctrl+P), Stop Hiding Current
-(Ctrl+M, Ctrl+U).
+(Ctrl+M, Ctrl+U). Start Automatic Outlining resumes region detection after Stop Outlining.
 
 **Edit ▸ IntelliSense** (M-EDIT-INTELLISENSE-QE)
 | Item | Shortcut |
@@ -293,7 +301,7 @@ TSDM keeps:
 ### Window (`&Window`) — M-WINDOW-NC, M-WINDOW-QE
 | # | Item | Shortcut | Enabled when | Behavior |
 | --- | --- | --- | --- | --- |
-| 1 | Next Pane | F6 | QE with a results pane | Moves focus editor → results tabs. |
+| 1 | Next Pane | F6 | QE with visible results or a split editor | Cycles focus through the editor pane(s) and visible results. |
 | 2 | Previous Pane | Shift+F6 | same | Reverse. |
 | 3 | Show Results Pane | Ctrl+R | QE | Toggles the results pane (QE-006). |
 | --- | | | | |
@@ -313,7 +321,7 @@ TSDM keeps:
 | --- | | | | |
 | 14 | Auto Hide All | | any docked tool window | SH-006. |
 | 15 | Close All Tabs | | any document | Save prompt, then closes all. |
-| 16 | Restore Closed Tab | Ctrl+K, Ctrl+Z | a tab was closed this session | Reopens the last closed document. |
+| 16 | Restore Closed Tab | Ctrl+K, Ctrl+Z | a document tab was closed this session | Reopens the last closed document tab (SH-006). |
 | --- | | | | |
 | 17 | Reset Current Object Explorer Details View | | OED active | Restores OE-008 default columns. |
 | --- | | | | |

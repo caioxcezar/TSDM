@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -36,7 +37,16 @@ internal sealed class SqlEditor : TextEditor
     private ScrollBarVisibility _unwrappedScrollBarVisibility;
     private readonly SqlHighlightingColorizer _colorizer;
     private readonly SqlDelimiterHighlight _delimiterHighlight;
+    private readonly SqlDiagnosticUnderlines _diagnosticUnderlines;
     private readonly CompletionListPopup _completionPopup;
+    private readonly QuickInfoPopup _quickInfoPopup;
+    private readonly ParameterInfoPopup _parameterInfoPopup;
+    private readonly Stack<SqlParameterInfo> _parameterInfoOuterCalls = new();
+    private bool _parameterInfoCurrentValid;
+    private TextDocument? _parameterInfoDocument;
+    private bool _parameterInfoOverloadChosen;
+    private readonly DispatcherTimer _quickInfoHoverTimer;
+    private Point? _quickInfoHoverPoint;
     private readonly TypingUndoGrouping _typing = new();
     private SqlCompletionPolicy _completionPolicy = SqlCompletionPolicy.Default;
     private SqlCompletionResult? _activeCompletion;
@@ -45,6 +55,8 @@ internal sealed class SqlEditor : TextEditor
     private bool _typingGroupOpen;
     private bool _arrangingMargins;
     private bool _applyingOptions;
+    // SH-002 §6 Set Indentation: the per-document choice, keyed by the buffer both split panes share.
+    private static readonly ConditionalWeakTable<TextDocument, StrongBox<bool>> IndentationChoices = new();
     private int? _engineMajorVersion;
     private string _batchSeparator = BatchSplitter.DefaultSeparator;
 
@@ -64,7 +76,7 @@ internal sealed class SqlEditor : TextEditor
         IndicatorMargin.Bind(BookmarkIndicatorMargin.BookmarkBrushProperty, IndicatorMargin.GetResourceObservable("BookmarkBrush"));
         IndicatorMargin.Bind(BookmarkIndicatorMargin.BookmarkBorderBrushProperty, IndicatorMargin.GetResourceObservable("BookmarkBorderBrush"));
         IndicatorMargin.Bind(BookmarkIndicatorMargin.BookmarkDisabledBrushProperty, IndicatorMargin.GetResourceObservable("BookmarkDisabledBrush"));
-        OutliningMargin = new EditorStripMargin("OutliningMargin", OutliningMarginWidth);
+        Outlining = new EditorOutlining(this, language, _settings);
         ChangeBar = new ChangeBarMargin(changeBarTracker);
         ChangeBar.Bind(ChangeBarMargin.UnsavedBrushProperty, ChangeBar.GetResourceObservable("ChangeBarUnsavedBrush"));
         ChangeBar.Bind(ChangeBarMargin.SavedBrushProperty, ChangeBar.GetResourceObservable("ChangeBarSavedBrush"));
@@ -80,23 +92,52 @@ internal sealed class SqlEditor : TextEditor
 
         _delimiterHighlight = new SqlDelimiterHighlight(TextArea.TextView);
         TextArea.TextView.BackgroundRenderers.Add(_delimiterHighlight);
+        _diagnosticUnderlines = new SqlDiagnosticUnderlines(TextArea.TextView);
+        TextArea.TextView.BackgroundRenderers.Add(_diagnosticUnderlines);
         _completionPopup = new CompletionListPopup(language, TextArea.TextView, _completionPolicy);
         _completionPopup.ItemCommitted += (_, item) => CommitCompletionItem(item);
+        _quickInfoPopup = new QuickInfoPopup(language, TextArea.TextView);
+        _quickInfoHoverTimer = new DispatcherTimer { Interval = _completionPolicy.QuickInfoHoverDelay };
+        _quickInfoHoverTimer.Tick += (_, _) => OnQuickInfoHoverElapsed();
+        TextArea.TextView.PointerMoved += OnTextViewPointerMoved;
+        TextArea.TextView.PointerExited += (_, _) => CancelQuickInfoHover(hide: true);
+        TextArea.TextView.PointerPressed += (_, _) => CancelQuickInfoHover(hide: true);
+        TextArea.TextView.ScrollOffsetChanged += (_, _) => CancelQuickInfoHover(hide: true);
+        _parameterInfoPopup = new ParameterInfoPopup(language, TextArea.TextView);
+        AttachParameterInfoDocument();
         TextArea.Caret.PositionChanged += (_, _) =>
         {
             _delimiterHighlight.Show(null);
             OnCaretPositionChangedForCompletion();
+            RefreshParameterInfo();
         };
-        TextChanged += (_, _) => _delimiterHighlight.Show(null);
+        TextChanged += (_, _) =>
+        {
+            _delimiterHighlight.Show(null);
+            DismissQuickInfo();
+        };
         DocumentChanged += (_, _) =>
         {
             _delimiterHighlight.Show(null);
             DismissCompletion();
+            DismissQuickInfo();
+            DismissParameterInfo();
+            AttachParameterInfoDocument();
         };
-        TextArea.LostFocus += (_, _) => DismissCompletion();
+        TextArea.LostFocus += (_, _) =>
+        {
+            DismissCompletion();
+            DismissParameterInfo();
+        };
         AddHandler(KeyDownEvent, HandleEditorKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, HandleEditorKeyUp, RoutingStrategies.Tunnel);
         AddHandler(PointerWheelChangedEvent, HandlePointerWheelChanged, RoutingStrategies.Tunnel);
+        DragDrop.SetAllowDrop(this, true);
+        DragDrop.SetAllowDrop(TextArea.TextView, true);
+        TextArea.TextView.AddHandler(DragDrop.DragOverEvent, OnObjectExplorerDragOver, RoutingStrategies.Bubble);
+        TextArea.TextView.AddHandler(DragDrop.DropEvent, OnObjectExplorerDrop, RoutingStrategies.Bubble);
+        AddHandler(DragDrop.DragOverEvent, OnObjectExplorerDragOver, RoutingStrategies.Bubble);
+        AddHandler(DragDrop.DropEvent, OnObjectExplorerDrop, RoutingStrategies.Bubble);
         RemoveConflictingKeyBindings();
         EditorRectangularSelection.InstallClipboardHandlers(this);
         IncrementalSearch = new EditorIncrementalSearch(this);
@@ -112,7 +153,8 @@ internal sealed class SqlEditor : TextEditor
 
     public BookmarkIndicatorMargin IndicatorMargin { get; }
     public ChangeBarMargin ChangeBar { get; }
-    public EditorStripMargin OutliningMargin { get; }
+    public Control OutliningMargin => Outlining.Margin;
+    internal EditorOutlining Outlining { get; }
     internal EditorIncrementalSearch IncrementalSearch { get; }
 
     internal void AttachBookmarks(BookmarkStore? store, Func<string?>? documentKeyProvider) =>
@@ -153,6 +195,44 @@ internal sealed class SqlEditor : TextEditor
     /// <summary>Delegate supplying completion results for the current text and caret offset.</summary>
     internal Func<string, int, SqlCompletionResult>? CompletionProvider { get; set; }
 
+    /// <summary>QE-004 §4 Quick info tooltip hosted in the editor's container.</summary>
+    internal IReadOnlyList<SqlSyntaxDiagnostic> VisibleDiagnostics => _diagnosticUnderlines.Diagnostics;
+
+    internal void ShowDiagnostics(IReadOnlyList<SqlSyntaxDiagnostic> diagnostics)
+    {
+        if (_quickInfoPopup.Diagnostic is not null)
+            DismissQuickInfo();
+        _diagnosticUnderlines.Show(diagnostics);
+    }
+
+    internal QuickInfoPopup QuickInfoPopup => _quickInfoPopup;
+
+    /// <summary>Delegate resolving the declaration under a script offset for Quick Info (QE-004 §7); null
+    /// when nothing resolves or IntelliSense is inactive for the editor.</summary>
+    internal Func<string, int, SqlQuickInfo?>? QuickInfoProvider { get; set; }
+
+    /// <summary>QE-004 §4 Parameter info tooltip hosted in the editor's container.</summary>
+    internal ParameterInfoPopup ParameterInfoPopup => _parameterInfoPopup;
+
+    /// <summary>Delegate resolving the call around a caret offset for Parameter Info (QE-004 §7); null when the
+    /// caret is not in a known call or IntelliSense is inactive for the editor.</summary>
+    internal Func<string, int, bool, SqlParameterInfo?>? ParameterInfoProvider { get; set; }
+
+    /// <summary>Delegate refreshing an already-open Parameter Info call from only the text starting at its
+    /// <see cref="SqlParameterInfo.CallStart"/>; returns false when a full resolve is needed.</summary>
+    internal delegate bool TryRefreshParameterInfoDelegate(
+        SqlParameterInfo current,
+        string callText,
+        int caretOffset,
+        Func<string> fullScriptProvider,
+        out SqlParameterInfo? refreshed);
+
+    /// <summary>Fast-path refresh delegate for an open Parameter Info tooltip (QE-004 §7).</summary>
+    internal TryRefreshParameterInfoDelegate? ParameterInfoRefreshProvider { get; set; }
+
+    /// <summary>True while a hover is waiting for the Quick Info delay to elapse.</summary>
+    internal bool IsQuickInfoHoverPending => _quickInfoHoverTimer.IsEnabled;
+
     /// <summary>Configurable completion policy (OQ-022 triggers, filtering, layout).</summary>
     internal SqlCompletionPolicy CompletionPolicy
     {
@@ -161,6 +241,7 @@ internal sealed class SqlEditor : TextEditor
         {
             _completionPolicy = value ?? SqlCompletionPolicy.Default;
             _completionPopup.UpdatePolicy(_completionPolicy);
+            _quickInfoHoverTimer.Interval = _completionPolicy.QuickInfoHoverDelay;
         }
     }
 
@@ -191,6 +272,7 @@ internal sealed class SqlEditor : TextEditor
             if (string.Equals(_batchSeparator, value, StringComparison.Ordinal))
                 return;
             _batchSeparator = value;
+            Outlining.Schedule();
             _colorizer.UpdateVocabulary(SqlVocabulary.ForEngineVersion(_engineMajorVersion), _batchSeparator);
         }
     }
@@ -329,6 +411,11 @@ internal sealed class SqlEditor : TextEditor
             _delimiterHighlight.Brush = brush as IBrush;
             TextArea.TextView.InvalidateLayer(_delimiterHighlight.Layer);
         }
+        if (Application.Current.TryGetResource("ErrorIconBrush", ActualThemeVariant, out var diagnosticBrush))
+        {
+            _diagnosticUnderlines.Brush = diagnosticBrush as IBrush;
+            TextArea.TextView.InvalidateLayer(_diagnosticUnderlines.Layer);
+        }
     }
 
     /// <summary>Undo steps available, for the Standard toolbar Undo drop-down.</summary>
@@ -389,13 +476,21 @@ internal sealed class SqlEditor : TextEditor
         focus.Register("ExpandToLine", ExpandSelectionToLine, () => Document != null);
         focus.Register("IncreaseIndent", IncreaseIndent, () => CanEdit);
         focus.Register("DecreaseIndent", DecreaseIndent, () => CanEdit);
+        focus.Register(FileFormatCommands.Tabs, () => SetIndentation(useSpaces: false), () => CanEdit);
+        focus.Register(FileFormatCommands.Spaces, () => SetIndentation(useSpaces: true), () => CanEdit);
+        focus.Register("FormatSql", FormatSql, () => CanEdit && FormatsSql);
         focus.Register("Uppercase", MakeUppercase, () => CanEdit);
         focus.Register("Lowercase", MakeLowercase, () => CanEdit);
+        focus.Register("ToggleOutlining", Outlining.Toggle, () => Outlining.CanToggle);
+        focus.Register("ToggleAllOutlining", Outlining.ToggleAll, () => Outlining.CanToggleAll);
+        focus.Register("StopOutlining", () => Outlining.SetStopped(true), () => Outlining.CanStop);
+        focus.Register("StartOutlining", () => Outlining.SetStopped(false), () => Outlining.CanStart);
         focus.Register("WordWrap", ToggleWordWrap, () => Document != null);
         focus.Register("ViewWhitespace", ToggleWhitespace, () => Document != null);
         focus.RegisterParameterized("GoToLine", ExecuteGoToLine, _ => Document != null);
         focus.Register("IncrementalSearch", () => IncrementalSearch.StartOrFindNext(IncrementalSearchDirection.Forward), () => Document != null);
         focus.Register("ReverseIncrementalSearch", () => IncrementalSearch.StartOrFindNext(IncrementalSearchDirection.Reverse), () => Document != null);
+        Outlining.Changed += refresh;
         TextArea.SelectionChanged += (_, _) => refresh();
         TextChanged += (_, _) => refresh();
         DocumentChanged += (_, _) => refresh();
@@ -628,18 +723,27 @@ internal sealed class SqlEditor : TextEditor
     {
         var refreshColors = key == null || key.StartsWith(EditorColorsSettingPrefix, StringComparison.Ordinal);
         var refreshOptions = _settings != null && EditorOptions.IsEditorSettingKey(key);
-        if (!refreshColors && !refreshOptions)
+        var refreshOutlining = key == null || key == SettingsStore.IntelliSenseOutlineStatements.Key ||
+            key == SettingsStore.IntelliSenseMaxScriptSize.Key;
+        if (!refreshColors && !refreshOptions && !refreshOutlining)
             return;
 
         void Apply()
         {
+            if (refreshOutlining)
+                Outlining.Schedule();
             if (refreshColors)
             {
                 RefreshTypography();
                 RefreshHighlighting();
             }
             if (refreshOptions && _settings != null)
-                ApplyOptions(EditorOptions.WithSettings(_settings));
+            {
+                var next = EditorOptions.WithSettings(_settings);
+                if (Document is { } document && IndentationChoices.TryGetValue(document, out var choice))
+                    next = next with { InsertSpaces = choice.Value };
+                ApplyOptions(next);
+            }
         }
 
         if (Dispatcher.UIThread.CheckAccess())
@@ -773,6 +877,12 @@ internal sealed class SqlEditor : TextEditor
             return;
         }
 
+        if (!string.IsNullOrEmpty(e.Text) && e.Text.Length == 1 && !_parameterInfoPopup.IsOpen &&
+            EditorOptions.ParameterInformation && e.Text[0] is '(' or ',' or ' ' &&
+            // A space reads only the characters before it, so it never copies or scans a large document.
+            (e.Text[0] != ' ' || SqlCompletionEngine.MayFollowExecProcedureName(Document.GetCharAt, CaretOffset)))
+            ShowParameterInfo(proceduresOnly: e.Text[0] == ' ');
+
         if (CompletionProvider != null && !string.IsNullOrEmpty(e.Text) && e.Text.Length == 1)
         {
             if (_completionPopup.IsOpen)
@@ -805,6 +915,262 @@ internal sealed class SqlEditor : TextEditor
 
         _completionPopup.Show(result, GetCaretVisualRect());
         return true;
+    }
+
+    /// <summary>Edit ▸ IntelliSense ▸ Parameter Info (Ctrl+Shift+Space), or typing <c>(</c>, <c>,</c> or a space after
+    /// a procedure name: shows the declaration of the call around the caret (QE-004 §7 Parameter info).</summary>
+    internal bool ShowParameterInfo(bool proceduresOnly = false)
+    {
+        var info = ParameterInfoProvider?.Invoke(Text, CaretOffset, proceduresOnly);
+        if (info == null || (proceduresOnly && !info.Signatures[0].IsProcedure))
+        {
+            if (!proceduresOnly)
+                DismissParameterInfo();
+            return false;
+        }
+
+        _parameterInfoOuterCalls.Clear();
+        _parameterInfoCurrentValid = true;
+        _parameterInfoOverloadChosen = false;
+        _parameterInfoPopup.Show(info, info.SelectedSignature, GetParameterInfoAnchor(info));
+        return true;
+    }
+
+    /// <summary>Closes the Parameter Info tooltip.</summary>
+    internal void DismissParameterInfo()
+    {
+        _parameterInfoOuterCalls.Clear();
+        _parameterInfoCurrentValid = false;
+        _parameterInfoOverloadChosen = false;
+        _parameterInfoPopup.Hide();
+    }
+
+    /// <summary>Moves the open tooltip to the previous or next overload (Up/Down, a TSDM addition).</summary>
+    internal bool SwitchParameterInfoOverload(int delta)
+    {
+        if (!_parameterInfoPopup.IsOpen || _parameterInfoPopup.Info is not { Signatures.Count: > 1 } info)
+            return false;
+        var count = info.Signatures.Count;
+        _parameterInfoOverloadChosen = true;
+        _parameterInfoPopup.Show(info, ((_parameterInfoPopup.SignatureIndex + delta) % count + count) % count,
+            GetParameterInfoAnchor(info));
+        return true;
+    }
+
+    private void AttachParameterInfoDocument()
+    {
+        if (_parameterInfoDocument != null)
+            _parameterInfoDocument.Changed -= OnParameterInfoDocumentChanged;
+        _parameterInfoDocument = Document;
+        if (_parameterInfoDocument != null)
+            _parameterInfoDocument.Changed += OnParameterInfoDocumentChanged;
+    }
+
+    private void OnParameterInfoDocumentChanged(object? sender, DocumentChangeEventArgs e)
+    {
+        if (!_parameterInfoPopup.IsOpen || _parameterInfoPopup.Info is not { } shown)
+            return;
+        var headerEnd = shown.ArgumentListStart >= shown.CallStart ? shown.ArgumentListStart : shown.CallStart;
+        if (e.Offset < headerEnd)
+            _parameterInfoCurrentValid = false;
+        while (_parameterInfoOuterCalls.Count > 0)
+        {
+            var outer = _parameterInfoOuterCalls.Peek();
+            var outerEnd = outer.ArgumentListStart >= outer.CallStart ? outer.ArgumentListStart : outer.CallStart;
+            if (e.Offset < outerEnd)
+                _parameterInfoOuterCalls.Pop();
+            else
+                break;
+        }
+    }
+
+    /// <summary>Follows the caret while the tooltip is open: the bold moves with the argument, a nested call takes
+    /// over until it is complete, and leaving the call closes the tooltip. While the edit stays inside the open
+    /// call, only the text from <see cref="SqlParameterInfo.CallStart"/> to the caret is tokenized.</summary>
+    private void RefreshParameterInfo()
+    {
+        if (!_parameterInfoPopup.IsOpen || _parameterInfoPopup.Info is not { } shown)
+            return;
+
+        SqlParameterInfo? info = null;
+        var resolved = false;
+
+        if (ParameterInfoRefreshProvider is { } tryRefresh && Document is { } document)
+        {
+            if (_parameterInfoCurrentValid && TryRefreshCall(tryRefresh, document, shown, out info))
+            {
+                resolved = true;
+                if (info != null && info.CallStart > shown.CallStart)
+                    _parameterInfoOuterCalls.Push(shown);
+            }
+            else
+            {
+                while (_parameterInfoOuterCalls.Count > 0)
+                {
+                    var outer = _parameterInfoOuterCalls.Pop();
+                    if (TryRefreshCall(tryRefresh, document, outer, out info))
+                    {
+                        resolved = true;
+                        if (info != null && info.CallStart > outer.CallStart)
+                            _parameterInfoOuterCalls.Push(outer);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!resolved)
+        {
+            _parameterInfoOuterCalls.Clear();
+            info = ParameterInfoProvider?.Invoke(Text, CaretOffset, false);
+        }
+
+        if (info is null)
+        {
+            DismissParameterInfo();
+            return;
+        }
+
+        _parameterInfoCurrentValid = true;
+        var sameCall = info.CallStart == shown.CallStart && info.Signatures.Count == shown.Signatures.Count;
+        if (!sameCall)
+            _parameterInfoOverloadChosen = false;
+        var index = _parameterInfoOverloadChosen ? _parameterInfoPopup.SignatureIndex : info.SelectedSignature;
+        _parameterInfoPopup.Show(info, index, GetParameterInfoAnchor(info));
+    }
+
+    private bool TryRefreshCall(
+        TryRefreshParameterInfoDelegate tryRefresh,
+        TextDocument document,
+        SqlParameterInfo call,
+        out SqlParameterInfo? refreshed)
+    {
+        refreshed = null;
+        var minCaret = call.ArgumentListStart >= call.CallStart ? call.ArgumentListStart : call.CallStart + 1;
+        if (CaretOffset < minCaret || CaretOffset > document.TextLength || call.CallStart < 0)
+            return false;
+        var callText = document.GetText(call.CallStart, CaretOffset - call.CallStart);
+        return tryRefresh(call, callText, CaretOffset, () => Text, out refreshed);
+    }
+
+    /// <summary>Anchors the tooltip above the caret line, aligned with the called name when it is on that line.</summary>
+    private Rect GetParameterInfoAnchor(SqlParameterInfo info)
+    {
+        var caret = GetCaretVisualRect();
+        if (Document is { } document && info.CallStart >= 0 && info.CallStart <= document.TextLength &&
+            document.GetLineByOffset(info.CallStart).LineNumber == TextArea.Caret.Line)
+            return caret.WithX(GetOffsetVisualRect(info.CallStart).X);
+        return caret;
+    }
+
+    /// <summary>Edit ▸ IntelliSense ▸ Quick Info (Ctrl+K, Ctrl+I): shows Quick Info for the identifier at or
+    /// just before the caret (QE-004 §5).</summary>
+    internal bool ShowQuickInfoAtCaret()
+    {
+        CancelQuickInfoHover(hide: true);
+        var offset = CaretOffset;
+        return ShowQuickInfoAt(offset) || (offset > 0 && ShowQuickInfoAt(offset - 1));
+    }
+
+    /// <summary>Resolves and shows Quick Info for the character at <paramref name="offset"/>.</summary>
+    internal bool ShowQuickInfoAt(int offset)
+    {
+        if (FindDiagnosticAt(offset) is { } diagnostic)
+        {
+            _quickInfoPopup.ShowDiagnostic(diagnostic, GetOffsetVisualRect(diagnostic.Start));
+            return true;
+        }
+
+        if (QuickInfoProvider == null || Document is not { } document || offset < 0 || offset >= document.TextLength ||
+            QuickInfoProvider(Text, offset) is not { } info)
+        {
+            DismissQuickInfo();
+            return false;
+        }
+
+        _quickInfoPopup.Show(info, GetOffsetVisualRect(info.Start));
+        return true;
+    }
+
+    private SqlSyntaxDiagnostic? FindDiagnosticAt(int offset) =>
+        VisibleDiagnostics.FirstOrDefault(item => offset >= item.Start && offset < item.Start + item.Length);
+
+    /// <summary>Closes the Quick Info tooltip.</summary>
+    internal void DismissQuickInfo() => CancelQuickInfoHover(hide: true);
+
+    private void CancelQuickInfoHover(bool hide)
+    {
+        _quickInfoHoverTimer.Stop();
+        _quickInfoHoverPoint = null;
+        if (hide)
+            _quickInfoPopup.Hide();
+    }
+
+    private void OnTextViewPointerMoved(object? sender, PointerEventArgs e)
+    {
+        var showQuickInfo = EditorOptions.ShowQuickInfoOnHover && QuickInfoProvider != null;
+        if ((!showQuickInfo && VisibleDiagnostics.Count == 0) ||
+            e.GetCurrentPoint(TextArea.TextView).Properties.IsLeftButtonPressed)
+        {
+            CancelQuickInfoHover(hide: true);
+            return;
+        }
+
+        var point = e.GetPosition(TextArea.TextView);
+        var offset = GetOffsetAtPoint(point);
+        if (_quickInfoPopup.ContainsOffset(offset))
+            return;
+
+        _quickInfoPopup.Hide();
+        _quickInfoHoverTimer.Stop();
+        if (offset < 0)
+        {
+            _quickInfoHoverPoint = null;
+            return;
+        }
+        _quickInfoHoverPoint = point;
+        _quickInfoHoverTimer.Start();
+    }
+
+    /// <summary>QE-004 §5: the pointer rested on the text for the hover delay.</summary>
+    internal void OnQuickInfoHoverElapsed()
+    {
+        _quickInfoHoverTimer.Stop();
+        if (_quickInfoHoverPoint is not { } point)
+            return;
+        _quickInfoHoverPoint = null;
+        var offset = GetOffsetAtPoint(point);
+        if (offset >= 0 && (EditorOptions.ShowQuickInfoOnHover || FindDiagnosticAt(offset) is not null))
+            ShowQuickInfoAt(offset);
+    }
+
+    /// <summary>Document offset of the character under <paramref name="point"/> (TextView coordinates), or -1
+    /// when the point is past the end of a line or below the text.</summary>
+    internal int GetOffsetAtPoint(Point point)
+    {
+        if (Document is not { } document)
+            return -1;
+        var textView = TextArea.TextView;
+        textView.EnsureVisualLines();
+        if (textView.GetPositionFloor(point + textView.ScrollOffset) is not { } position || position.IsAtEndOfLine)
+            return -1;
+        var line = textView.GetVisualLineFromVisualTop(point.Y + textView.ScrollOffset.Y);
+        if (line == null)
+            return -1;
+        var offset = document.GetOffset(position.Location);
+        return offset < document.TextLength && document.GetCharAt(offset) is not ('\r' or '\n') ? offset : -1;
+    }
+
+    private Rect GetOffsetVisualRect(int offset)
+    {
+        var textView = TextArea.TextView;
+        textView.EnsureVisualLines();
+        var location = Document.GetLocation(Math.Clamp(offset, 0, Document.TextLength));
+        var visualPosition = textView.GetVisualPosition(new TextViewPosition(location), VisualYPosition.LineTop);
+        var lineHeight = textView.DefaultLineHeight > 0 ? textView.DefaultLineHeight : FontSize * 1.3;
+        var x = Math.Max(0, visualPosition.X - textView.ScrollOffset.X);
+        var y = Math.Max(0, visualPosition.Y - textView.ScrollOffset.Y);
+        return new Rect(x, y, 1, lineHeight);
     }
 
     /// <summary>Closes the completion list without inserting text (QE-004 §7.4, #3).</summary>
@@ -868,6 +1234,72 @@ internal sealed class SqlEditor : TextEditor
     }
 
     private bool CanEdit => !IsReadOnly && Document != null;
+
+    /// <summary>True on query editors, where Format SQL applies (P2-018 §6).</summary>
+    internal bool FormatsSql { get; set; }
+
+    /// <summary>Formatter style at the time of a format: the SQL Formatter settings and the
+    /// <c>.editorconfig</c> overrides for the document's file (P2-018 §7.5).</summary>
+    internal Func<SqlFormatterOptions>? FormatterOptionsProvider { get; set; }
+
+    /// <summary>The application status bar that reports a format refused for syntax errors.</summary>
+    internal ShellStatus? ShellStatus { get; set; }
+
+    /// <summary>P2-018 §7: formats the selection, or the whole document when nothing is selected,
+    /// as one undo step. Text that does not parse is left unchanged and the status bar says why.</summary>
+    internal void FormatSql()
+    {
+        if (!CanEdit || !FormatsSql)
+            return;
+        Format(FormatterOptionsProvider?.Invoke() ?? SqlFormatterOptions.Default, wholeDocument: false);
+    }
+
+    /// <summary>P2-018 §7.4: formats the whole document before a save, as one undo step. Returns
+    /// false when the text does not parse; it is then left unchanged and the status bar says why.</summary>
+    internal bool FormatDocument(SqlFormatterOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return !CanEdit || Format(options, wholeDocument: true);
+    }
+
+    private bool Format(SqlFormatterOptions options, bool wholeDocument)
+    {
+        if (Document is not { } document)
+            return false;
+
+        var selection = TextArea.Selection;
+        var text = document.Text;
+        var formatAll = wholeDocument || selection.IsEmpty;
+        int start, length;
+        var reversed = false;
+        if (formatAll)
+        {
+            (start, length) = (0, text.Length);
+        }
+        else
+        {
+            var segment = selection.SurroundingSegment;
+            (start, length) = (segment.Offset, segment.Length);
+            reversed = selection.StartPosition.Location > selection.EndPosition.Location;
+        }
+
+        var result = SqlFormatter.FormatRange(text, start, length, options);
+        if (!result.Succeeded)
+        {
+            ShellStatus?.ShowFormatSqlSyntaxErrors();
+            return false;
+        }
+
+        if (!result.Changed)
+            return true;
+
+        var edits = new[] { new TextEdit(start, length, result.Text) };
+        var transform = formatAll
+            ? new TextTransformResult(edits, null, start + result.MapOffset(CaretOffset - start))
+            : new TextTransformResult(edits, new TextSelectionSpan(start, start + result.Text.Length), null);
+        ApplyTransformResult(transform, reversed);
+        return true;
+    }
 
     /// <summary>QE-002 §7: comments every line touched by the selection (or the caret line) as one undo step.</summary>
     internal void CommentSelection() =>
@@ -1115,6 +1547,28 @@ internal sealed class SqlEditor : TextEditor
         }
     }
 
+    /// <summary>True when the margin's whitespace cell reads <c>SPC</c> (QE-002 §4.1).</summary>
+    internal bool UsesSpaceIndentation => EditorOptions.UsesSpaceIndentation(Text);
+
+    /// <summary>SH-002 §6 Edit ▸ Advanced ▸ Set Indentation: converts the leading whitespace of every line
+    /// to tabs or spaces as one undo step, and makes Tab and new indents use that choice for this
+    /// document (shared by split panes and kept when editor settings change) †.</summary>
+    internal void SetIndentation(bool useSpaces)
+    {
+        if (!CanEdit || Document is not { } document)
+            return;
+
+        IndentationChoices.AddOrUpdate(document, new StrongBox<bool>(useSpaces));
+        var lines = new List<TextLineSpan>(document.LineCount);
+        foreach (var line in document.Lines)
+            lines.Add(new TextLineSpan(line.Offset, document.GetText(line.Offset, line.Length)));
+        var edits = SqlTextTransforms.ConvertIndentation(lines, useSpaces, EditorOptions.TabSize);
+        if (edits.Count > 0)
+            ApplyEdits(edits, TextArea.Selection);
+        if (EditorOptions.InsertSpaces != useSpaces)
+            ApplyOptions(EditorOptions with { InsertSpaces = useSpaces });
+    }
+
     /// <summary>QE-002 §7: shifts every touched line right by one indent unit as one undo step.</summary>
     internal void IncreaseIndent() =>
         ApplyLineTransform(lines => SqlTextTransforms.IncreaseIndent(lines, EditorOptions));
@@ -1270,6 +1724,24 @@ internal sealed class SqlEditor : TextEditor
             bindings.Remove(binding);
     }
 
+    private bool TryHandleParameterInfoKeyDown(KeyEventArgs e)
+    {
+        if (!_parameterInfoPopup.IsOpen || e.KeyModifiers != KeyModifiers.None)
+            return false;
+        switch (e.Key)
+        {
+            case Key.Escape:
+                DismissParameterInfo();
+                e.Handled = true;
+                return true;
+            case Key.Up or Key.Down when SwitchParameterInfoOverload(e.Key == Key.Up ? -1 : 1):
+                e.Handled = true;
+                return true;
+            default:
+                return false;
+        }
+    }
+
     internal bool TryHandleCompletionKeyDown(KeyEventArgs e)
     {
         if (!_completionPopup.IsOpen)
@@ -1283,7 +1755,9 @@ internal sealed class SqlEditor : TextEditor
 
         if (e.Key == Key.Escape)
         {
+            // One Esc closes every IntelliSense popup, including Parameter Info under the list (QE-004 §7).
             DismissCompletion();
+            DismissParameterInfo();
             e.Handled = true;
             return true;
         }
@@ -1333,7 +1807,27 @@ internal sealed class SqlEditor : TextEditor
 
     private void HandleEditorKeyDown(object? sender, KeyEventArgs e)
     {
+        if (_quickInfoPopup.IsOpen && e.Key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift
+                or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin))
+        {
+            var escape = e.Key == Key.Escape && !_completionPopup.IsOpen;
+            DismissQuickInfo();
+            if (escape)
+            {
+                // One Esc closes both tooltips, as it does with an open completion list (QE-004 §7).
+                if (_parameterInfoPopup.IsOpen && e.KeyModifiers == KeyModifiers.None)
+                    DismissParameterInfo();
+                e.Handled = true;
+                return;
+            }
+        }
+        else
+            CancelQuickInfoHover(hide: false);
+
         if (TryHandleCompletionKeyDown(e))
+            return;
+
+        if (TryHandleParameterInfoKeyDown(e))
             return;
 
         if (IncrementalSearch.TryHandleKeyDown(e))
@@ -1389,6 +1883,106 @@ internal sealed class SqlEditor : TextEditor
             return;
         _typingGroupOpen = false;
         Document?.UndoStack.EndUndoGroup();
+    }
+
+    private void OnObjectExplorerDragOver(object? sender, DragEventArgs e)
+    {
+        if (!ObjectExplorerDragDrop.CanAcceptDrop(e.DataTransfer))
+            return;
+
+        if (IsReadOnly || Document == null)
+        {
+            e.DragEffects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        var dropOffset = GetDropOffset(e.GetPosition(TextArea.TextView));
+        TextArea.ClearSelection();
+        TextArea.Caret.Offset = dropOffset;
+        e.DragEffects = DragDropEffects.Copy;
+        e.Handled = true;
+    }
+
+    private void OnObjectExplorerDrop(object? sender, DragEventArgs e)
+    {
+        if (!ObjectExplorerDragDrop.CanAcceptDrop(e.DataTransfer))
+            return;
+
+        if (IsReadOnly || Document == null)
+        {
+            e.DragEffects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        e.DragEffects = DragDropEffects.Copy;
+        e.Handled = true;
+
+        var targetDocument = Document;
+        var dropOffset = GetDropOffset(e.GetPosition(TextArea.TextView));
+        if (ObjectExplorerDragDrop.TryGetImmediateDropText(e.DataTransfer, out var text))
+        {
+            InsertDroppedObjectName(targetDocument, dropOffset, text);
+            return;
+        }
+
+        if (ObjectExplorerDragDrop.TryBeginDeferredDropAsync(e.DataTransfer) is { } deferredTask)
+        {
+            // Track the drop point through edits made while the column lookup is pending.
+            var dropAnchor = targetDocument.CreateAnchor(Math.Clamp(dropOffset, 0, targetDocument.TextLength));
+            dropAnchor.SurviveDeletion = true;
+            _ = InsertDeferredDroppedObjectNameAsync(deferredTask, targetDocument, dropAnchor);
+        }
+    }
+
+    private async Task InsertDeferredDroppedObjectNameAsync(
+        Task<string?> deferredTask,
+        TextDocument targetDocument,
+        TextAnchor dropAnchor)
+    {
+        try
+        {
+            var text = await deferredTask.ConfigureAwait(true);
+            if (string.IsNullOrEmpty(text) || IsReadOnly || !ReferenceEquals(Document, targetDocument))
+                return;
+
+            InsertDroppedObjectName(targetDocument, dropAnchor.Offset, text);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception)
+        {
+            // Ignore failed lazy column fetch on drop so an unhandled async void / fire-and-forget exception never crashes the UI.
+        }
+    }
+
+    private void InsertDroppedObjectName(TextDocument document, int offset, string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+
+        EndTyping();
+        var clampedOffset = Math.Clamp(offset, 0, document.TextLength);
+        document.Replace(clampedOffset, 0, text);
+        TextArea.ClearSelection();
+        TextArea.Caret.Offset = clampedOffset + text.Length;
+        TextArea.Caret.BringCaretToView();
+        TextArea.Focus();
+    }
+
+    private int GetDropOffset(Point textViewPoint)
+    {
+        if (Document == null)
+            return 0;
+
+        var textView = TextArea.TextView;
+        textView.EnsureVisualLines();
+        if (textView.GetPosition(textViewPoint + textView.ScrollOffset) is { } position)
+            return Document.GetOffset(position.Location);
+
+        return textViewPoint.Y < 0 ? 0 : Document.TextLength;
     }
 
     private sealed class SqlSmartIndentationStrategy(SqlEditor editor) : IIndentationStrategy

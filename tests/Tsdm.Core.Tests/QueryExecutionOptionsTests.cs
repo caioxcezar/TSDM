@@ -285,4 +285,217 @@ public class QueryExecutionOptionsTests
                 Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public void QE008_ResultsGridAndTextDefaultsMatchSpec()
+    {
+        var grid = QueryExecutionOptions.Default.Grid;
+        Assert.False(grid.IncludeQuery);
+        Assert.False(grid.IncludeHeadersWhenDragging);
+        Assert.False(grid.RetainLineBreaksOnCopyOrSave);
+        Assert.False(grid.DiscardResultsAfterExecution);
+        Assert.False(grid.DisplayResultsInSeparateTab);
+        Assert.False(grid.SwitchToResultsTabAfterExecution);
+        Assert.True(grid.DisplayJsonAsHyperlink);
+        Assert.True(grid.QuoteCsvStrings);
+        Assert.Equal(65535, grid.MaxNonXmlCharacters);
+        Assert.Equal(GridXmlSize.TwoMegabytes, grid.MaxXmlSize);
+
+        var text = QueryExecutionOptions.Default.Text;
+        Assert.Equal(QueryTextOutputFormat.ColumnAligned, text.OutputFormat);
+        Assert.Equal(string.Empty, text.CustomDelimiter);
+        Assert.True(text.IncludeHeaders);
+        Assert.False(text.IncludeQuery);
+        Assert.True(text.ScrollAsReceived);
+        Assert.False(text.RightAlignNumeric);
+        Assert.False(text.DiscardResultsAfterExecution);
+        Assert.False(text.DisplayStatusMessagesInSeparateTab);
+        Assert.False(text.DisplayResultsInSeparateTab);
+        Assert.False(text.SwitchToResultsTabAfterExecution);
+        Assert.Equal(256, text.MaxCharsPerColumn);
+    }
+
+    [Fact]
+    public void QE008_ResultsOptionsNormalizationValidationAndGridTruncation()
+    {
+        var normalized = QueryExecutionOptions.Normalize(new QueryExecutionOptions
+        {
+            Grid = new QueryGridResultOptions
+            {
+                MaxNonXmlCharacters = 0,
+                MaxXmlSize = (GridXmlSize)99
+            },
+            Text = new QueryTextResultOptions
+            {
+                OutputFormat = (QueryTextOutputFormat)99,
+                CustomDelimiter = "||",
+                MaxCharsPerColumn = 5
+            }
+        });
+
+        Assert.Equal(1, normalized.Grid.MaxNonXmlCharacters);
+        Assert.Equal(GridXmlSize.TwoMegabytes, normalized.Grid.MaxXmlSize);
+        Assert.Equal(QueryTextOutputFormat.ColumnAligned, normalized.Text.OutputFormat);
+        Assert.Equal("|", normalized.Text.CustomDelimiter);
+        Assert.Equal(30, normalized.Text.MaxCharsPerColumn);
+
+        var clampedHigh = QueryExecutionOptions.Normalize(new QueryExecutionOptions
+        {
+            Grid = new QueryGridResultOptions { MaxNonXmlCharacters = 999999 },
+            Text = new QueryTextResultOptions { MaxCharsPerColumn = 99999 }
+        });
+        Assert.Equal(65535, clampedHigh.Grid.MaxNonXmlCharacters);
+        Assert.Equal(8192, clampedHigh.Text.MaxCharsPerColumn);
+
+        Assert.Null(QueryTextResultOptions.ValidateCustomDelimiter(QueryTextOutputFormat.ColumnAligned, "too long"));
+        Assert.Null(QueryTextResultOptions.ValidateCustomDelimiter(QueryTextOutputFormat.CustomDelimiter, string.Empty));
+        Assert.Null(QueryTextResultOptions.ValidateCustomDelimiter(QueryTextOutputFormat.CustomDelimiter, ";"));
+        Assert.Equal("OptionsQueryTextCustomDelimiterInvalid",
+            QueryTextResultOptions.ValidateCustomDelimiter(QueryTextOutputFormat.CustomDelimiter, ";;"));
+
+        Assert.Equal(1 * 1024 * 1024, QueryGridResultOptions.MaxXmlCharacterLimit(GridXmlSize.OneMegabyte));
+        Assert.Equal(2 * 1024 * 1024, QueryGridResultOptions.MaxXmlCharacterLimit(GridXmlSize.TwoMegabytes));
+        Assert.Equal(5 * 1024 * 1024, QueryGridResultOptions.MaxXmlCharacterLimit(GridXmlSize.FiveMegabytes));
+        Assert.Null(QueryGridResultOptions.MaxXmlCharacterLimit(GridXmlSize.Unlimited));
+
+        var limits = new QueryGridResultOptions
+        {
+            MaxNonXmlCharacters = 5,
+            MaxXmlSize = GridXmlSize.OneMegabyte
+        };
+        string?[] shortRow = ["abc", null, "<x/>"];
+        string[] sqlTypes = ["nvarchar", "varchar", "xml"];
+        Assert.Same(shortRow, limits.ApplyRowLimits(shortRow, sqlTypes));
+
+        var longXml = new string('a', (1 * 1024 * 1024) + 10);
+        var limitedRow = limits.ApplyRowLimits(["123456789", null, longXml], sqlTypes);
+        Assert.Equal("12345", limitedRow[0]);
+        Assert.Null(limitedRow[1]);
+        Assert.Equal(1 * 1024 * 1024, limitedRow[2]!.Length);
+
+        var unlimitedXml = limits with { MaxXmlSize = GridXmlSize.Unlimited };
+        Assert.Equal(longXml.Length, unlimitedXml.TruncateValue(longXml, "xml")!.Length);
+    }
+
+    [Fact]
+    public void QE008_7_ResetResultsPagesRestoresOnlyTargetPage()
+    {
+        var defaults = new QueryExecutionOptions
+        {
+            Grid = new QueryGridResultOptions
+            {
+                IncludeQuery = true,
+                RetainLineBreaksOnCopyOrSave = true,
+                DisplayJsonAsHyperlink = false,
+                QuoteCsvStrings = false,
+                MaxNonXmlCharacters = 120,
+                MaxXmlSize = GridXmlSize.FiveMegabytes
+            },
+            Text = new QueryTextResultOptions
+            {
+                OutputFormat = QueryTextOutputFormat.TabDelimited,
+                IncludeHeaders = false,
+                ScrollAsReceived = false,
+                DisplayStatusMessagesInSeparateTab = true,
+                MaxCharsPerColumn = 512
+            }
+        };
+        var edited = new QueryExecutionOptions
+        {
+            BatchSeparator = "RUN",
+            Grid = new QueryGridResultOptions
+            {
+                IncludeQuery = false,
+                RetainLineBreaksOnCopyOrSave = false,
+                DisplayJsonAsHyperlink = true,
+                QuoteCsvStrings = true,
+                MaxNonXmlCharacters = 400,
+                MaxXmlSize = GridXmlSize.Unlimited
+            },
+            Text = new QueryTextResultOptions
+            {
+                OutputFormat = QueryTextOutputFormat.CustomDelimiter,
+                CustomDelimiter = ";",
+                IncludeHeaders = true,
+                ScrollAsReceived = true,
+                DisplayStatusMessagesInSeparateTab = false,
+                MaxCharsPerColumn = 64
+            }
+        };
+
+        var resetGrid = edited.ResetResultsGridPage(defaults);
+        Assert.Equal("RUN", resetGrid.BatchSeparator);
+        Assert.Equal(defaults.Grid, resetGrid.Grid);
+        Assert.Equal(edited.Text, resetGrid.Text);
+
+        var resetText = edited.ResetResultsTextPage(defaults);
+        Assert.Equal("RUN", resetText.BatchSeparator);
+        Assert.Equal(edited.Grid, resetText.Grid);
+        Assert.Equal(defaults.Text, resetText.Text);
+    }
+
+    [Fact]
+    public void QE008_FromDefaultsReadsResultsGridAndTextAndEmitsNoSetSql()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "tsdm-query-results-options-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var paths = new AppPaths(dir, dir, dir, dir);
+            var store = new SettingsStore(paths, _ => { });
+            store.Set(SettingsStore.QueryResultsGridIncludeQuery, true);
+            store.Set(SettingsStore.QueryResultsGridIncludeHeadersWhenDragging, true);
+            store.Set(SettingsStore.GridExportRetainLineBreaks, true);
+            store.Set(SettingsStore.QueryResultsGridDiscardResults, true);
+            store.Set(SettingsStore.QueryResultsGridSeparateTab, true);
+            store.Set(SettingsStore.QueryResultsGridSwitchToResultsTab, true);
+            store.Set(SettingsStore.DisplayJsonAsHyperlink, false);
+            store.Set(SettingsStore.GridExportQuoteCsv, false);
+            store.Set(SettingsStore.QueryResultsGridMaxNonXmlCharacters, 2048);
+            store.Set(SettingsStore.QueryResultsGridMaxXmlSize, GridXmlSize.FiveMegabytes);
+
+            store.Set(SettingsStore.QueryResultsTextOutputFormat, QueryTextOutputFormat.CustomDelimiter);
+            store.Set(SettingsStore.QueryResultsTextCustomDelimiter, "|");
+            store.Set(SettingsStore.QueryResultsTextIncludeHeaders, false);
+            store.Set(SettingsStore.QueryResultsTextIncludeQuery, true);
+            store.Set(SettingsStore.ResultsToTextScrollAsReceived, false);
+            store.Set(SettingsStore.QueryResultsTextRightAlignNumeric, true);
+            store.Set(SettingsStore.QueryResultsTextDiscardResults, true);
+            store.Set(SettingsStore.QueryResultsTextSeparateMessagesTab, true);
+            store.Set(SettingsStore.QueryResultsTextSeparateTab, true);
+            store.Set(SettingsStore.QueryResultsTextSwitchToResultsTab, true);
+            store.Set(SettingsStore.ResultsToTextMaxCharsPerColumn, 1024);
+
+            var snapshot = QueryExecutionOptions.FromDefaults(store);
+
+            Assert.True(snapshot.Grid.IncludeQuery);
+            Assert.True(snapshot.Grid.IncludeHeadersWhenDragging);
+            Assert.True(snapshot.Grid.RetainLineBreaksOnCopyOrSave);
+            Assert.True(snapshot.Grid.DiscardResultsAfterExecution);
+            Assert.True(snapshot.Grid.DisplayResultsInSeparateTab);
+            Assert.True(snapshot.Grid.SwitchToResultsTabAfterExecution);
+            Assert.False(snapshot.Grid.DisplayJsonAsHyperlink);
+            Assert.False(snapshot.Grid.QuoteCsvStrings);
+            Assert.Equal(2048, snapshot.Grid.MaxNonXmlCharacters);
+            Assert.Equal(GridXmlSize.FiveMegabytes, snapshot.Grid.MaxXmlSize);
+
+            Assert.Equal(QueryTextOutputFormat.CustomDelimiter, snapshot.Text.OutputFormat);
+            Assert.Equal("|", snapshot.Text.CustomDelimiter);
+            Assert.False(snapshot.Text.IncludeHeaders);
+            Assert.True(snapshot.Text.IncludeQuery);
+            Assert.False(snapshot.Text.ScrollAsReceived);
+            Assert.True(snapshot.Text.RightAlignNumeric);
+            Assert.True(snapshot.Text.DiscardResultsAfterExecution);
+            Assert.True(snapshot.Text.DisplayStatusMessagesInSeparateTab);
+            Assert.True(snapshot.Text.DisplayResultsInSeparateTab);
+            Assert.True(snapshot.Text.SwitchToResultsTabAfterExecution);
+            Assert.Equal(1024, snapshot.Text.MaxCharsPerColumn);
+
+            Assert.Empty(snapshot.BuildChangedSessionBatches(QueryExecutionOptions.Default));
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+    }
 }

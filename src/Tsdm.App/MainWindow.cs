@@ -51,6 +51,10 @@ public sealed class MainWindow : Window
     /// a session without a server.</summary>
     internal OpenQuerySessionHandler? OpenQuerySession { get; set; }
 
+    /// <summary>Opens the Object Explorer session for Open Server in Object Explorer from an editor's
+    /// session (QE-005 §7). Replaceable so tests can connect without a live SQL Server instance.</summary>
+    internal Func<IQuerySession, CancellationToken, Task<IServerSession>>? OpenExplorerSessionFromQuery { get; set; }
+
     internal delegate Task<IQuerySession> OpenQuerySessionHandler(ConnectionProfile profile, string password,
         Func<EntraDeviceCode, Task> showDeviceCode, CancellationToken cancellationToken);
 
@@ -151,6 +155,10 @@ public sealed class MainWindow : Window
     private Func<bool>? _handleUserClosing;
     private bool _closingInProgress;
     private bool _closeApproved;
+    private bool _changingDatabaseAvailability;
+
+    /// <summary>True while a Take Offline or Bring Online operation is running from Object Explorer.</summary>
+    internal bool IsChangingDatabaseAvailability => _changingDatabaseAvailability;
 
     /// <summary>Runs the coordinated shell close flow (SH-001 §7 Closing) and closes the window
     /// if the user does not cancel.</summary>
@@ -206,6 +214,12 @@ public sealed class MainWindow : Window
     internal static readonly AttachedProperty<CommandScope?> CommandScopeProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, AvaloniaObject, CommandScope?>("CommandScope");
 
+    // Take the snapshot at close so it reflects successful saves and holds no editor or live session.
+    internal const string ObjectExplorerDetailsDocumentId = "object-explorer-details";
+
+    private static readonly AttachedProperty<Func<Func<Task<bool>>>?> CaptureTabReopenProperty =
+        AvaloniaProperty.RegisterAttached<MainWindow, Document, Func<Func<Task<bool>>>?>("CaptureTabReopen");
+
     internal static readonly AttachedProperty<string?> KeyScopeProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, AvaloniaObject, string?>("KeyScope");
 
@@ -214,20 +228,21 @@ public sealed class MainWindow : Window
     internal static readonly AttachedProperty<bool> IsShortcutCaptureProperty =
         AvaloniaProperty.RegisterAttached<MainWindow, Control, bool>("IsShortcutCapture");
 
-    /// <summary>Keyring for remembered passwords (DLG-001); replaceable in tests.</summary>
-    internal IConnectionPasswordStore PasswordStore { get; set; } = new SecretServicePasswordStore();
+    /// <summary>Keyring (Linux) or Credential Manager (Windows) for remembered passwords (DLG-001);
+    /// replaceable in tests.</summary>
+    internal IConnectionPasswordStore PasswordStore { get; set; } = ConnectionPasswordStores.CreateDefault();
     private Func<string, IQuerySession?, Task>? _openScriptQuery;
     private string _statusText = string.Empty;
     private bool _suppressNextTextInput;
     private string? _suppressedTextSymbol;
-    internal IKerberosTicketCache KerberosTicketCache { get; set; } = GssApiKerberosTicketCache.Default;
+    internal IKerberosTicketCache KerberosTicketCache { get; set; } = KerberosTicketCaches.Default;
 
     /// <summary>Opens a new unsaved query editor pre-populated with generated SQL text (DLG-002 §7.4, OE-006 §6).</summary>
     internal Task OpenScriptQueryAsync(string sql, IQuerySession? session = null) =>
         _openScriptQuery?.Invoke(sql, session) ?? Task.CompletedTask;
 
     public MainWindow(WindowLayoutStore? store = null, SettingsStore? settings = null,
-        ConnectionHistory? history = null, bool runStartup = false)
+        ConnectionHistory? history = null, bool runStartup = false, StartupArguments? startupArguments = null)
     {
         PickOpenFiles = StorageProvider.OpenFilePickerAsync;
         KeyEngine = new KeyBindingEngine(KeyMap, Commands);
@@ -261,6 +276,7 @@ public sealed class MainWindow : Window
 
         OutputLog = new OutputLogStore(optionsSettings);
         var navigator = new DocumentNavigator(language);
+        var databaseSelector = new AvailableDatabasesSelector(language);
         var shortcutUsesControl = false;
         var factory = new ShellDockFactory(language, Commands, Explorer, Bookmarks, OutputLog, KeyMap, HandleShortcutKeyDown)
         {
@@ -296,12 +312,26 @@ public sealed class MainWindow : Window
         Commands.Global.Register("FilterObjectExplorer", OpenFilterSettingsDialog, () => Explorer.CanFilter);
         Commands.Global.Register("RemoveObjectExplorerFilter", RemoveExplorerFilter, () => Explorer.CanRemoveFilter);
         Commands.Global.Register("RefreshObjectExplorer", RefreshExplorerNode, () => Explorer.CanRefresh);
+        Commands.Global.Register("GroupObjectExplorerBySchema",
+            () => Explorer.GroupBySchema = !Explorer.GroupBySchema,
+            () => Explorer.CanGroupBySchema);
         Commands.Global.Register("NewDatabase", OpenNewDatabaseDialog, CanOpenNewDatabase);
         Commands.Global.Register("NewLogin", () => OpenLoginDialog(null), CanOpenNewLogin);
+        Commands.Global.Register("TakeDatabaseOffline", () => _ = TakeSelectedDatabaseOfflineAsync(), CanTakeSelectedDatabaseOffline);
+        Commands.Global.Register("BringDatabaseOnline", () => _ = BringSelectedDatabaseOnlineAsync(), CanBringSelectedDatabaseOnline);
         Commands.Global.Register("GenerateScripts", OpenGenerateScriptsWizard, CanGenerateScripts);
         Commands.Global.Register("NodeProperties", OpenNodePropertiesDialog, CanOpenNodeProperties);
         Commands.Global.Register("DeleteObject", OpenDeleteObjectDialogForSelectedNode, CanDeleteSelectedNode);
         Commands.Global.Register("ViewDependencies", OpenViewDependenciesForSelectedNode, CanViewDependenciesForSelectedNode);
+        var maintenanceDialogOpen = false;
+        RegisterMaintenance("RebuildAllIndexes", "ObjectExplorerRebuildAll", ObjectExplorerMaintenanceAction.RebuildIndex, allIndexes: true);
+        RegisterMaintenance("ReorganizeAllIndexes", "ObjectExplorerReorganizeAll", ObjectExplorerMaintenanceAction.ReorganizeIndex, allIndexes: true);
+        RegisterMaintenance("DisableAllIndexes", "ObjectExplorerDisableAll", ObjectExplorerMaintenanceAction.DisableIndex, allIndexes: true);
+        RegisterMaintenance("RebuildIndex", "ObjectExplorerRebuild", ObjectExplorerMaintenanceAction.RebuildIndex);
+        RegisterMaintenance("ReorganizeIndex", "ObjectExplorerReorganize", ObjectExplorerMaintenanceAction.ReorganizeIndex);
+        RegisterMaintenance("DisableIndex", "ObjectExplorerDisable", ObjectExplorerMaintenanceAction.DisableIndex);
+        RegisterMaintenance("EnableTrigger", "ObjectExplorerEnable", ObjectExplorerMaintenanceAction.EnableTrigger);
+        RegisterMaintenance("DisableTrigger", "ObjectExplorerDisable", ObjectExplorerMaintenanceAction.DisableTrigger);
         Explorer.PropertyChanged += ExplorerStateChanged;
         Commands.Global.Register("ClearEntraCache", ClearEntraCache);
         Commands.Global.Register("Exit", () => _ = RequestCloseAsync());
@@ -313,6 +343,9 @@ public sealed class MainWindow : Window
         solutionCommands.Workspace.Changed += (_, _) => Commands.Refresh();
         Solutions = solutionCommands;
         Commands.Global.Register("Output", () => factory.ShowOutput(layout));
+        IReadOnlyList<ErrorListEntry> errorEntries = [];
+        Commands.Global.Register("ErrorList", () => factory.ShowErrorList(layout)?.SetEntries(errorEntries));
+        Commands.Global.Register("PropertiesWindow", () => factory.ShowProperties(layout, host.Bounds.Width));
         AddHandler(KeyDownEvent, (_, e) =>
         {
             if (HandleShortcutKeyDown(e) || (!e.Handled && ToolPositionMenu.HandleShortcut(e)))
@@ -405,7 +438,6 @@ public sealed class MainWindow : Window
         shell.Children.Add(toolbar);
 
         // SH-004: SQL Editor toolbar on the second toolbar row, hosting AvailableDatabasesSelector (control 3).
-        var databaseSelector = new AvailableDatabasesSelector(language);
         databaseSelector.ReturnFocusToEditor = () =>
         {
             if (activeDocument is Document { Content: QueryDocumentView { ActiveEditor: var sqlEditor } })
@@ -465,6 +497,11 @@ public sealed class MainWindow : Window
                 Classes.Set("hideTabCloseButton", !optionsSettings.Get(SettingsStore.ShowCloseButtonOnTabs));
             if (key is null || key == SettingsStore.ShowPinButtonOnUnpinnedTabs.Key)
                 Classes.Set("hideUnpinnedTabPinButton", !optionsSettings.Get(SettingsStore.ShowPinButtonOnUnpinnedTabs));
+            if (key is null || key == SettingsStore.ObjectExplorerHideSystemObjects.Key)
+                Explorer.HideSystemObjects = optionsSettings.Get(SettingsStore.ObjectExplorerHideSystemObjects);
+            // OE-002 §7.5: the option is the default for the toolbar toggle; saving it resets the toggle.
+            if (key is null || key == SettingsStore.ObjectExplorerGroupBySchema.Key)
+                Explorer.GroupBySchema = optionsSettings.Get(SettingsStore.ObjectExplorerGroupBySchema);
             if ((key == SettingsStore.Theme.Key || key == SettingsStore.SystemLightTheme.Key || key == SettingsStore.SystemDarkTheme.Key ||
                 (key is null && !string.IsNullOrEmpty(optionsSettings.Get(SettingsStore.Theme)))) &&
                 (app == null || !ReferenceEquals(optionsSettings, app.Settings)))
@@ -524,10 +561,13 @@ public sealed class MainWindow : Window
         Commands.Global.Register("ResetWindowLayout", async () => await ResetWindowLayoutAsync());
         var queryNumber = 0;
         var tableDesignerNumber = 0;
+        var errorLogNumber = 0;
         var newTableNumber = 0;
         var textFileNumber = 0;
         var openedFileNumber = 0;
         var viewerNumber = 0;
+        var closedTabs = new LinkedList<Func<Task<bool>>>();
+        var restoringClosedTab = false;
         var lastFileDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "TSDM");
         var lastOptionsCategoryId = OptionsCatalog.EnvironmentGeneralId;
@@ -622,6 +662,7 @@ public sealed class MainWindow : Window
         if (documents != null)
         {
             Commands.Global.Register("Options", OpenOptions);
+            Commands.Global.Register("ObjectExplorerDetails", OpenObjectExplorerDetails);
             Commands.Global.Register("NewQuery", async () => await OpenNewQueryAsync());
             Commands.Global.Register(
                 ObjectExplorerContextMenuBuilder.NewQueryCommandName,
@@ -635,8 +676,9 @@ public sealed class MainWindow : Window
                 ObjectExplorerContextMenuBuilder.DesignTableCommandName,
                 async () => await OpenExistingTableDesignerAsync(),
                 CanOpenExistingTableDesigner);
+            Commands.Global.Register("ViewErrorLog", () => _ = ViewSelectedErrorLogAsync(), CanViewSelectedErrorLog);
             Commands.Global.Register("DisconnectAllQueries", async () => await DisconnectAllQueriesAsync(),
-                HasConnectedQueryEditor);
+                HasDisconnectableQueryEditor);
             // SH-003 control 7: always asks for the connection; Cancel opens no editor †.
             Commands.Global.Register("DatabaseEngineQuery", async () =>
             {
@@ -722,6 +764,8 @@ public sealed class MainWindow : Window
             Commands.Global.Register("CloseAllTabs",
                 () => _ = factory.CloseDocumentsAsync(factory.GetOpenDocuments(layout)),
                 () => factory.GetOpenDocuments(layout).Count > 0);
+            Commands.Global.Register("RestoreClosedTab", () => _ = RestoreClosedTabAsync(),
+                () => closedTabs.Count > 0 && !restoringClosedTab);
             Commands.Global.RegisterParameterized("CloseAllButPinned",
                 parameter =>
                 {
@@ -775,6 +819,9 @@ public sealed class MainWindow : Window
             Commands.Global.Register("Windows", () => _ = OpenWindowsDialogAsync());
             menuBar.OpenWindowDocuments = BuildWindowMenuDocuments;
             menuBar.IsActiveDocumentPinned = () => GetActiveDocument() is { } doc && ShellDockFactory.IsDocumentPinned(doc);
+
+            Commands.Global.Register("NextErrorListEntry", NavigateToNextDiagnostic, () => errorEntries.Count != 0);
+            factory.DiagnosticNavigateRequested += NavigateToDiagnostic;
 
             // QE-002 §7 Bookmarks (Q-24)
             factory.BookmarkNavigateRequested += entry => _ = NavigateToBookmarkAsync(entry);
@@ -1001,6 +1048,11 @@ public sealed class MainWindow : Window
             }
             menuBar.ActiveDestination = () =>
                 GetActiveDocument()?.GetValue(QueryDocument.StateProperty)?.Destination;
+            menuBar.ActiveFormatState = command =>
+                GetActiveDocument() is Document formatDoc
+                && (formatDoc.GetValue(QueryDocument.StateProperty)?.IsFormatChecked(command)
+                    ?? formatDoc.GetValue(PlainTextDocument.StateProperty)?.IsFormatChecked(command)
+                    ?? false);
             menuBar.ActivePrimaryKeyRemoves = () =>
                 GetActiveDocument()?.GetValue(TableDesignerDocument.StateProperty)?.Model
                 .ActiveRowIsPrimaryKey == true;
@@ -1036,13 +1088,52 @@ public sealed class MainWindow : Window
             }, RoutingStrategies.Tunnel);
         }
 
-        QueryDocument OpenQuery(IQuerySession? session, IStorageFile? file = null, DecodedTextFile? decoded = null,
-            string? initialText = null)
+        void RefreshErrorList()
         {
-            var number = file == null ? ++queryNumber : 0;
+            errorEntries = factory.GetOpenDocuments(layout)
+                .Select(document => document.GetValue(QueryDocument.StateProperty))
+                .OfType<QueryDocument>()
+                .SelectMany(query => query.Diagnostics.Select(diagnostic => new ErrorListEntry(query, diagnostic)))
+                .ToArray();
+            factory.ErrorListView?.SetEntries(errorEntries);
+            Commands.Refresh();
+        }
+
+        void NavigateToDiagnostic(ErrorListEntry entry)
+        {
+            var target = factory.GetOpenDocuments(layout)
+                .FirstOrDefault(document => ReferenceEquals(document.GetValue(QueryDocument.StateProperty), entry.Query));
+            if (target is null || !entry.Query.Diagnostics.Contains(entry.Diagnostic))
+                return;
+            factory.ActivateWindow(target);
+            ActivateDocumentWindow(target);
+            entry.Query.GoToDiagnostic(entry.Diagnostic);
+        }
+
+        void NavigateToNextDiagnostic()
+        {
+            if (errorEntries.Count == 0)
+                return;
+
+            var query = GetActiveDocument()?.GetValue(QueryDocument.StateProperty);
+            var next = query is null ? null : errorEntries.FirstOrDefault(entry => entry.Query == query &&
+                entry.Diagnostic.Offset > query.DiagnosticCaretOffset);
+            if (next is null)
+            {
+                var afterCurrent = errorEntries.SkipWhile(entry => entry.Query != query)
+                    .SkipWhile(entry => entry.Query == query);
+                next = afterCurrent.FirstOrDefault() ?? errorEntries[0];
+            }
+            NavigateToDiagnostic(next);
+        }
+
+        QueryDocument OpenQuery(IQuerySession? session, IStorageFile? file = null, DecodedTextFile? decoded = null,
+            string? initialText = null, LineEndingStyle? normalizeLineEndings = null, int? restoredNumber = null,
+            string? restoredName = null)
+        {
+            var number = file == null ? restoredNumber ?? ++queryNumber : 0;
             var view = new QueryDocumentView(language, optionsSettings);
             var editor = view.Editor;
-            view.ResultsPane.JsonInTextAsLink = optionsSettings.Get(SettingsStore.DisplayJsonAsHyperlink);
             view.ResultsPane.LinkActivated += (_, request) => OpenValueViewer(request);
             var query = new Document
             {
@@ -1074,9 +1165,15 @@ public sealed class MainWindow : Window
                 }
             };
             queryDoc.Initialize(number, commands, Commands, ConnectQuery);
+            queryDoc.DiagnosticsChanged += (_, _) => RefreshErrorList();
+            view.MarginBar.ErrorListRequested += (_, _) => Commands["ErrorList"].Execute(null);
+            commands.Register("OpenServerInExplorer", () => _ = OpenServerInExplorerAsync(queryDoc),
+                () => queryDoc.Session != null && !queryDoc.IsClosed);
+            commands.Register("FocusAvailableDatabases", databaseSelector.FocusInput,
+                () => queryDoc.CanSelectDatabase && databaseSelector.IsEffectivelyVisible);
             if (file != null && decoded != null)
             {
-                queryDoc.LoadFile(file, decoded);
+                queryDoc.LoadFile(file, decoded, normalizeLineEndings);
                 if (query.GetValue(CanonicalPathProperty) is { Length: > 0 } loadedCanonical)
                     query.SetValue(BookmarkDocumentKeyProperty, loadedCanonical);
             }
@@ -1084,6 +1181,8 @@ public sealed class MainWindow : Window
             {
                 queryDoc.LoadScript(initialText);
             }
+            if (restoredName != null)
+                queryDoc.TrySetCustomName(restoredName);
             WireQueryEditor(query, editor);
             view.SecondaryEditorCreated += (_, secondary) => WireQueryEditor(query, secondary);
             editor.Loaded += FocusEditor;
@@ -1092,6 +1191,7 @@ public sealed class MainWindow : Window
             {
                 targetEditor.AttachBookmarks(Bookmarks, () => GetBookmarkDocumentKey(targetTab));
                 targetEditor.IncrementalSearch.Attach(Status, SearchState);
+                targetEditor.ShellStatus = Status;
                 targetEditor.IncrementalSearch.Ended += (_, _) => RecordEditorLocation(targetTab, targetEditor);
                 targetEditor.TextArea.Caret.PositionChanged += (_, _) =>
                 {
@@ -1123,9 +1223,9 @@ public sealed class MainWindow : Window
         }
 
         // RS-001 §5 Hyperlink cell: the complete value in a new document tab.
-        void OpenValueViewer(CellLinkRequest request)
+        void OpenValueViewer(CellLinkRequest request, int? restoredNumber = null)
         {
-            var number = ++viewerNumber;
+            var number = restoredNumber ?? ++viewerNumber;
             var tab = new Document
             {
                 Id = FormattableString.Invariant($"value-{number}"),
@@ -1133,6 +1233,7 @@ public sealed class MainWindow : Window
             };
             var viewer = new ValueViewer(this, language, tab, request.Kind, request.Value);
             tab.Content = viewer;
+            tab.SetValue(CaptureTabReopenProperty, () => () => ReopenSynchronousTab(() => OpenValueViewer(request, number)));
             var commands = new CommandScope();
             tab.SetValue(CommandScopeProperty, commands);
             viewer.RegisterCommands(commands, Commands.Refresh);
@@ -1176,8 +1277,36 @@ public sealed class MainWindow : Window
                 Id = "options",
                 Content = optionsView
             };
+            tab.SetValue(CaptureTabReopenProperty, () => () => ReopenSynchronousTab(OpenOptions));
             factory.BindTitle(tab, "OptionsTabTitle");
             InsertNewDocument(tab);
+        }
+
+        // OE-008 §4, §8: F7 opens or activates the single Object Explorer Details tab and focuses its list.
+        void OpenObjectExplorerDetails()
+        {
+            if (GetTargetDocumentDock() == null)
+                return;
+
+            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc => doc.Id == ObjectExplorerDetailsDocumentId) is { } existing)
+            {
+                ActivateDocumentWindow(existing);
+                (existing.Content as ObjectExplorerDetailsView)?.FocusList();
+                return;
+            }
+
+            var view = new ObjectExplorerDetailsView(language, Commands, new ObjectExplorerDetailsModel(Explorer, optionsSettings), optionsSettings);
+            view.ScriptRequested += ExecuteScriptAsMultipleAsync;
+            view.DeleteRequested += nodes => OpenDeleteObjectDialog(nodes);
+            var tab = new Document
+            {
+                Id = ObjectExplorerDetailsDocumentId,
+                Content = view
+            };
+            tab.SetValue(CaptureTabReopenProperty, () => () => ReopenSynchronousTab(OpenObjectExplorerDetails));
+            factory.BindTitle(tab, "ObjectExplorerDetailsTabTitle");
+            InsertNewDocument(tab);
+            view.FocusList();
         }
 
         void OpenSettingsJson()
@@ -1198,6 +1327,7 @@ public sealed class MainWindow : Window
                 Id = "settings-json",
                 Title = Path.GetFileName(optionsSettings.FilePath)
             };
+            tab.SetValue(CaptureTabReopenProperty, () => () => ReopenSynchronousTab(OpenSettingsJson));
             var jsonEditor = new SettingsJsonEditor(this, language, tab, optionsSettings);
             jsonEditor.PropertyChanged += (_, args) =>
             {
@@ -1293,6 +1423,7 @@ public sealed class MainWindow : Window
                 activeQuery.DestinationChanged -= QueryDestinationChanged;
                 activeQuery.ToggleStateChanged -= QueryDestinationChanged;
                 activeQuery.DatabaseSelectorRequested -= OpenDatabaseSelector;
+                activeQuery.PropertiesChanged -= QueryPropertiesChanged;
             }
             sqlEditorBar.BindDocument(null, hasActiveDocument: false);
         };
@@ -1376,6 +1507,12 @@ public sealed class MainWindow : Window
                 })
                 return;
 
+            await OpenExistingTableDesignerForAsync(serverRoot, connection, databaseName, schemaName, tableName);
+        }
+
+        async Task<bool> OpenExistingTableDesignerForAsync(ObjectExplorerNode serverRoot, IObjectExplorerConnection connection,
+            string databaseName, string schemaName, string tableName)
+        {
             var name = ObjectExplorerTablesAndViews.FormatSchemaQualifiedName(schemaName, tableName);
             var serverName = !string.IsNullOrWhiteSpace(connection.Facts.Server)
                 ? connection.Facts.Server : serverRoot.BaseText;
@@ -1396,17 +1533,18 @@ public sealed class MainWindow : Window
                     table = await session.LoadTableAsync(schemaName, tableName, loading.Token);
 
                 if (loading.IsCancellationRequested)
-                    return;
+                    return false;
                 if (table == null)
                 {
                     factory.CloseDockable(designer);
                     await new ErrorDialog(language["TableDesignerOpenTitle"], language.Format("TableDesignerTableUnavailable", name), [])
                         .ShowDialog(this);
-                    return;
+                    return false;
                 }
 
                 tabContent.Child = InitializeTableDesigner(designer, serverRoot, connection,
                     TableDesignerModel.OpenExisting(serverName, databaseName, schemaName, tableName, table));
+                return true;
             }
             catch (OperationCanceledException) when (loading.IsCancellationRequested)
             {
@@ -1425,6 +1563,7 @@ public sealed class MainWindow : Window
                 factory.DockableClosed -= OnTabClosed;
                 Closed -= OnWindowClosed;
             }
+            return false;
 
             void OnTabClosed(object? sender, DockableClosedEventArgs args)
             {
@@ -1467,6 +1606,7 @@ public sealed class MainWindow : Window
                 openSession: (database, token) => OpenDesignerSession(serverRoot, connection, database, token),
                 onTableCreated: created => RefreshTablesFolder(serverRoot, created.DatabaseName));
             designerDoc.Initialize(commands, Commands.Refresh);
+            designer.SetValue(CaptureTabReopenProperty, () => CaptureDesignerReopen(connection.Facts, model));
             view.Loaded += FocusFirstCell;
             designer.SetValue(CommandScopeProperty, commands);
             return view;
@@ -1482,6 +1622,25 @@ public sealed class MainWindow : Window
         void ShowTableDesignerTab(Document designer)
         {
             InsertNewDocument(designer);
+        }
+
+        Func<Task<bool>> CaptureDesignerReopen(ServerFacts facts, TableDesignerModel model)
+        {
+            var serverName = model.ServerName;
+            var databaseName = model.DatabaseName;
+            var schemaName = model.SchemaName;
+            var tableName = model.TableName;
+            var isNewTable = model.IsNewTable;
+            return async () =>
+            {
+                if (Explorer.FindServerRoot(facts.Server, facts.Login) is not { Connection: { } connection } serverRoot)
+                    return await ShowRestoreDisconnectedAsync(serverName);
+                if (!isNewTable)
+                    return await OpenExistingTableDesignerForAsync(serverRoot, connection, databaseName, schemaName, tableName);
+
+                OpenTableDesigner(serverRoot, connection, new TableDesignerModel(serverName, databaseName, tableName, schemaName));
+                return true;
+            };
         }
 
         // DLG-008 §7 New table 4: the Tables folder of the database refreshes after a new table is saved.
@@ -1513,6 +1672,57 @@ public sealed class MainWindow : Window
                 return;
             }
             OpenQuery(session);
+        }
+
+        // QE-005 §7 Open Server in Object Explorer (Alt+F8): reuse the Object Explorer node for the
+        // editor's server + login, or connect one with the editor's parameters (DLG-001 only when its
+        // credentials cannot be reused), then select the editor's current database and focus the tree.
+        async Task OpenServerInExplorerAsync(QueryDocument query)
+        {
+            if (query.Session is not { } session)
+                return;
+
+            var root = Explorer.FindServerRoot(session.Server, session.Login);
+            if (root == null)
+            {
+                IServerSession? server = null;
+                try
+                {
+                    server = OpenExplorerSessionFromQuery != null
+                        ? await OpenExplorerSessionFromQuery(session, CancellationToken.None)
+                        : await session.OpenServerSessionAsync(CancellationToken.None);
+                }
+                catch (NotSupportedException)
+                {
+                    // Fall back to DLG-001 pre-filled with the editor's parameters.
+                }
+                catch (Exception error) when (error is DbException or CertificateValidationException
+                    or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException)
+                {
+                    await new ErrorDialog(language["OpenServerInExplorer"], language["OpenServerInExplorerConnectError"],
+                        OperationErrors.Capture(error)).ShowDialog(this);
+                    return;
+                }
+
+                if (server != null)
+                {
+                    (root, var added) = Explorer.ConnectServer(server, key => language[key], language["ObjectExplorerServerNode"]);
+                    if (!added)
+                        await DisposeQuietlyAsync(server);
+                }
+                else if (!await ShowConnectDialog(session.Profile ?? query.LastProfile) || Explorer.SelectedServerRoot is not { } connected)
+                {
+                    return;
+                }
+                else
+                {
+                    root = connected;
+                }
+            }
+
+            factory.ShowObjectExplorer(layout);
+            await Explorer.SelectDatabaseAsync(root, session.Database);
+            Commands.Refresh();
         }
 
         async Task OpenNewQueryAsync()
@@ -1596,33 +1806,28 @@ public sealed class MainWindow : Window
         };
         factory.ScriptRequested = ExecuteScriptAsAsync;
         Commands.Global.Register("SelectTopRows", () => _ = SelectTopRowsForSelectedNodeAsync(), CanSelectTopRows);
+        Commands.Global.Register("EditTopRows", () => _ = EditTopRowsForSelectedNodeAsync(),
+            () => GetTargetDocumentDock() != null && CanSelectTopRows() &&
+                Explorer.SelectedNode is { DatabaseName.Length: > 0, ServerRoot.Connection: IServerSession });
         Commands.Global.Register("ModifyObject", () => _ = ModifySelectedObjectAsync(), CanModifySelectedObject);
-        RegisterNewObjectTemplateCommand("NewStoredProcedure");
-        RegisterNewObjectTemplateCommand("NewInlineTableValuedFunction");
-        RegisterNewObjectTemplateCommand("NewMultiStatementTableValuedFunction");
-        RegisterNewObjectTemplateCommand("NewScalarValuedFunction");
-        RegisterNewObjectTemplateCommand("NewServerRole");
-        RegisterNewObjectTemplateCommand("NewUser");
-        RegisterNewObjectTemplateCommand("NewDatabaseRole");
-        RegisterNewObjectTemplateCommand("NewSchema");
-        RegisterNewObjectTemplateCommand("NewView");
-        RegisterNewObjectTemplateCommand("NewTrigger");
-        RegisterNewObjectTemplateCommand("NewStatistics");
-        RegisterNewObjectTemplateCommand("NewClusteredIndex");
-        RegisterNewObjectTemplateCommand("NewNonClusteredIndex");
-        RegisterNewObjectTemplateCommand("NewClusteredColumnstoreIndex");
-        RegisterNewObjectTemplateCommand("NewNonClusteredColumnstoreIndex");
+        Commands.Global.Register("ExecuteStoredProcedure", () => _ = ExecuteSelectedStoredProcedureAsync(), CanExecuteSelectedStoredProcedure);
+        foreach (var templateCommandName in ObjectExplorerNewObjectTemplates.CommandNames)
+            RegisterNewObjectTemplateCommand(templateCommandName);
 
-        bool HasConnectedQueryEditor() =>
+        // An editor that lost its connection counts too, so Disconnect All can forget it (QE-003 §7).
+        bool HasDisconnectableQueryEditor() =>
             factory.GetOpenDocuments(layout)
-                .Any(doc => doc.GetValue(QueryDocument.StateProperty)?.Session != null);
+                .Any(doc => doc.GetValue(QueryDocument.StateProperty) is { } query &&
+                    (query.Session != null || query.HasLostConnection));
 
         // QE-005 §5, §7: disconnects every idle query editor; executing editors are skipped †; Object Explorer stays connected.
         async Task DisconnectAllQueriesAsync()
         {
             foreach (var document in factory.GetOpenDocuments(layout).ToArray())
             {
-                if (document.GetValue(QueryDocument.StateProperty) is { Session: not null, IsExecuting: false, IsPreparing: false, IsClosed: false } query)
+                // A lost connection is forgotten too, so no editor reconnects silently afterwards (QE-003 §7).
+                if (document.GetValue(QueryDocument.StateProperty) is { IsExecuting: false, IsPreparing: false, IsClosed: false } query &&
+                    (query.Session != null || query.HasLostConnection))
                     await query.DisconnectAsync();
             }
             Commands.Refresh();
@@ -1650,6 +1855,18 @@ public sealed class MainWindow : Window
                 ? await StorageProvider.TryGetFolderFromPathAsync(lastFileDirectory)
                 : null;
 
+        // DLG-010 Environment ▸ Documents "Open file using directory of currently active document".
+        async Task<IStorageFolder?> GetOpenFolderAsync()
+        {
+            var active = GetActiveDocument();
+            var activePath = active?.GetValue(QueryDocument.StateProperty)?.FilePath
+                ?? active?.GetValue(PlainTextDocument.StateProperty)?.FilePath;
+            var folder = DocumentFileOptions.FromSettings(optionsSettings).ResolveOpenDirectory(activePath, lastFileDirectory);
+            return !string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder)
+                ? await StorageProvider.TryGetFolderFromPathAsync(folder)
+                : null;
+        }
+
         void RememberFileDirectory(string? filePath)
         {
             if (Path.GetDirectoryName(filePath) is { Length: > 0 } directory)
@@ -1664,7 +1881,7 @@ public sealed class MainWindow : Window
             {
                 Title = language["OpenFileTitle"],
                 AllowMultiple = true,
-                SuggestedStartLocation = await GetInitialFolderAsync(),
+                SuggestedStartLocation = await GetOpenFolderAsync(),
                 FileTypeFilter =
                 [
                     new FilePickerFileType(language["SqlFiles"]) { Patterns = ["*.sql"] },
@@ -1734,12 +1951,57 @@ public sealed class MainWindow : Window
             }
         }
 
-        async Task OpenStorageFilesAsync(IReadOnlyList<IStorageFile> files, OpenConnectionMode mode,
-            Func<Task<IQuerySession?>>? connect = null, Func<Task>? onMissing = null)
+        async Task RestoreClosedTabAsync()
+        {
+            if (restoringClosedTab || GetTargetDocumentDock() == null || closedTabs.Last is not { } entry)
+                return;
+            restoringClosedTab = true;
+            Commands.Refresh();
+            try
+            {
+                // Other tabs can close while the reopen is awaiting I/O.
+                if (await entry.Value())
+                    closedTabs.Remove(entry);
+            }
+            finally
+            {
+                restoringClosedTab = false;
+                Commands.Refresh();
+            }
+        }
+
+        async Task<bool> RestoreClosedEditorAsync(ClosedEditorTab closed)
+        {
+            if (closed.File is { } file)
+                return await OpenStorageFilesAsync([file], OpenConnectionMode.Disconnected, openAsQuery: closed.IsQuery);
+            if (closed.IsQuery)
+                OpenQuery(null, initialText: closed.InitialText, restoredNumber: closed.Number,
+                    restoredName: closed.CustomName);
+            else
+                OpenTextFile(restoredNumber: closed.Number);
+            return true;
+        }
+
+        static Task<bool> ReopenSynchronousTab(Action open)
+        {
+            open();
+            return Task.FromResult(true);
+        }
+
+        async Task<bool> ShowRestoreDisconnectedAsync(string serverName)
+        {
+            await new ErrorDialog(language["RestoreClosedTab"], language.Format("RestoreTabDisconnected", serverName), [])
+                .ShowDialog(this);
+            return false;
+        }
+
+        async Task<bool> OpenStorageFilesAsync(IReadOnlyList<IStorageFile> files, OpenConnectionMode mode,
+            Func<Task<IQuerySession?>>? connect = null, Func<Task>? onMissing = null, bool? openAsQuery = null)
         {
             if (documents == null)
-                return;
+                return false;
 
+            var openedAny = false;
             foreach (var file in files)
             {
                 var localPath = file.TryGetLocalPath();
@@ -1754,6 +2016,7 @@ public sealed class MainWindow : Window
                     ActivateDocumentWindow(existing);
                     if (!string.IsNullOrWhiteSpace(localPath))
                         UpdateRecentFiles(localPath);
+                    openedAny = true;
                     continue;
                 }
 
@@ -1781,19 +2044,23 @@ public sealed class MainWindow : Window
                     Notifications.Add(language["OpenFileTitle"], language.Format("LargeFileWarning", file.Name));
 
                 RememberFileDirectory(localPath);
+                var normalizeLineEndings = await DocumentSaveGuard.AskNormalizeLineEndingsAsync(this, language,
+                    DocumentFileOptions.FromSettings(optionsSettings), decoded.Format, localPath ?? file.Name);
 
-                if (Path.GetExtension(file.Name).Equals(".sql", StringComparison.OrdinalIgnoreCase))
+                if (openAsQuery ?? Path.GetExtension(file.Name).Equals(".sql", StringComparison.OrdinalIgnoreCase))
                 {
                     var session = connect != null ? await connect() : await ResolveOpenSqlConnectionAsync(mode);
-                    OpenQuery(session, file, decoded);
+                    OpenQuery(session, file, decoded, normalizeLineEndings: normalizeLineEndings);
                 }
                 else
                 {
-                    OpenTextFile(file, decoded);
+                    OpenTextFile(file, decoded, normalizeLineEndings);
                 }
                 if (!string.IsNullOrWhiteSpace(localPath))
                     UpdateRecentFiles(localPath);
+                openedAny = true;
             }
+            return openedAny;
         }
 
         async Task<IQuerySession?> ResolveOpenSqlConnectionAsync(OpenConnectionMode mode)
@@ -1839,12 +2106,13 @@ public sealed class MainWindow : Window
                 OpenTextFile();
         }
 
-        void OpenTextFile(IStorageFile? file = null, DecodedTextFile? decoded = null)
+        void OpenTextFile(IStorageFile? file = null, DecodedTextFile? decoded = null,
+            LineEndingStyle? normalizeLineEndings = null, int? restoredNumber = null)
         {
             if (documents == null)
                 return;
 
-            var number = file == null ? ++textFileNumber : 0;
+            var number = file == null ? restoredNumber ?? ++textFileNumber : 0;
             var editor = new SqlEditor(language, settings ?? app?.Settings) { SyntaxHighlighting = null };
             editor.Bind(AutomationProperties.NameProperty, LocExtension.Bind(language, "TextEditorName"));
             var tab = new Document
@@ -1862,6 +2130,7 @@ public sealed class MainWindow : Window
             {
                 PickFile = options => (PickSaveFile ?? StorageProvider.SaveFilePickerAsync)(options),
                 GetInitialFolder = GetInitialFolderAsync,
+                DocumentOptions = () => DocumentFileOptions.FromSettings(optionsSettings),
                 FileSaved = path =>
                 {
                     RememberFileDirectory(path);
@@ -1879,7 +2148,7 @@ public sealed class MainWindow : Window
             textDoc.Initialize(number, docCommands, Commands.Refresh);
             if (file != null && decoded != null)
             {
-                textDoc.LoadFile(file, decoded);
+                textDoc.LoadFile(file, decoded, normalizeLineEndings);
                 if (tab.GetValue(CanonicalPathProperty) is { Length: > 0 } loadedCanonical)
                     tab.SetValue(BookmarkDocumentKeyProperty, loadedCanonical);
             }
@@ -2234,24 +2503,88 @@ public sealed class MainWindow : Window
 
         async Task RunStartupAsync()
         {
-            var startup = (settings ?? app?.Settings)?.Get(SettingsStore.Startup)
-                ?? SettingsStore.Startup.DefaultValue;
-            switch (startup)
+            var profile = startupArguments?.Connection;
+            if (startupArguments?.Files is { Count: > 0 } files)
             {
-                case StartupOption.OpenObjectExplorer:
-                case StartupOption.OpenObjectExplorerAndActivityMonitor:
-                    await ShowConnectDialog();
-                    break;
-                case StartupOption.OpenNewQueryWindow:
-                    if (documents != null && await ConnectQuery() is { } session)
-                        OpenQuery(session);
-                    break;
-                case StartupOption.OpenObjectExplorerAndQueryWindow:
-                    if (await ShowConnectDialog())
-                        await OpenNewQueryAsync();
-                    break;
-                case StartupOption.EmptyEnvironment:
-                    break;
+                foreach (var path in files)
+                {
+                    var extension = Path.GetExtension(path);
+                    if (Solutions is { } solutions &&
+                        (extension.Equals(SqlSolutionFiles.SolutionExtension, StringComparison.OrdinalIgnoreCase) ||
+                         extension.Equals(SqlSolutionFiles.ProjectExtension, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        await solutions.OpenAsync(path);
+                        continue;
+                    }
+
+                    await OpenFilePathAsync(Path.GetFullPath(path), OpenConnectionMode.NewConnection,
+                        profile == null ? null : () => ConnectAssociatedAsync(profile));
+                }
+                return;
+            }
+
+            // SH-001 §7 Startup 1: the recent solution loads first, then one Connect dialog serves
+            // Object Explorer and the Query Window, then the previous session's files reopen (OQ-048 †).
+            var startupSettings = settings ?? app?.Settings;
+            var plan = startupSettings == null ? StartupPlan.Default : StartupPlan.From(startupSettings);
+            if (plan.OpenMostRecentSolution && startupSettings != null && Solutions is { } recent &&
+                startupSettings.Get(SettingsStore.LastSessionSolution) is { Length: > 0 } solutionPath &&
+                File.Exists(solutionPath))
+                await recent.OpenAsync(solutionPath);
+
+            // Open Activity Monitor falls back to Object Explorer only until P2-002 exists.
+            if (plan.OpenObjectExplorer)
+            {
+                if (await ShowConnectDialog(profile) && plan.OpenQueryWindow)
+                    await OpenNewQueryAsync();
+            }
+            else if (plan.OpenQueryWindow)
+            {
+                if (documents != null && await ConnectQuery(profile) is { } session)
+                    OpenQuery(session);
+            }
+            else if (profile != null && documents != null && await ConnectAssociatedAsync(profile) is { } requested)
+            {
+                OpenQuery(requested);
+            }
+
+            if (plan.OpenMostRecentSolution && startupSettings != null)
+            {
+                foreach (var path in startupSettings.Get(SettingsStore.LastSessionFiles))
+                {
+                    if (!File.Exists(path))
+                        continue;
+                    var associated = Solutions?.Workspace.Current?.Projects
+                        .Where(project => project.ItemPaths.Any(item => CanonicalFilePath.Equals(item, path)))
+                        .Select(project => SqlSolutionItems.ProfileFor(project, path))
+                        .FirstOrDefault(found => found != null) ?? profile;
+                    await OpenFilePathAsync(path, OpenConnectionMode.NewConnection,
+                        associated == null ? null : () => ConnectAssociatedAsync(associated));
+                }
+            }
+        }
+
+        // SH-001 §7 Startup: remember the open solution and .sql files for Open most recent solution.
+        void SaveSession()
+        {
+            if ((settings ?? app?.Settings) is not { } sessionSettings)
+                return;
+            var solution = Solutions?.Workspace.Current;
+            var solutionPath = solution?.FilePath ?? (solution?.Projects.Count == 1 ? solution.Projects[0].FilePath : null);
+            var files = factory.GetOpenDocuments(layout)
+                .Select(document => document.GetValue(CanonicalPathProperty))
+                .OfType<string>()
+                .Where(path => path.EndsWith(".sql", StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            try
+            {
+                sessionSettings.Set(SettingsStore.LastSessionSolution, solutionPath ?? string.Empty);
+                sessionSettings.Set(SettingsStore.LastSessionFiles, files);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine(ex.Message);
             }
         }
 
@@ -2339,6 +2672,9 @@ public sealed class MainWindow : Window
             {
                 return true;
             }
+
+            if (!KeyEngine.IsWaitingForChord && databaseSelector.TryToggleDropDown(e))
+                return true;
 
             if (KeyStrokeAdapter.FromKeyEvent(e) is not { } stroke)
                 return false;
@@ -2446,8 +2782,20 @@ public sealed class MainWindow : Window
             {
                 UpdateTitle();
                 UpdateStatus();
+                UpdateProperties();
             }
         }
+
+        void QueryPropertiesChanged(object? sender, EventArgs args)
+        {
+            if (ReferenceEquals(sender, activeQuery))
+                UpdateProperties();
+        }
+
+        // SH-008 §7: the Properties window follows the active document; anything but a query editor is empty.
+        void UpdateProperties() =>
+            factory.SetProperties(QueryConnectionProperties.Build(activeQuery?.GetPropertiesSnapshot(),
+                key => language[key], language.Culture));
 
         void QueryDestinationChanged(object? sender, EventArgs args) => menuBar.SyncQueryState();
 
@@ -2525,6 +2873,7 @@ public sealed class MainWindow : Window
                     activeQuery.DestinationChanged -= QueryDestinationChanged;
                     activeQuery.ToggleStateChanged -= QueryDestinationChanged;
                     activeQuery.DatabaseSelectorRequested -= OpenDatabaseSelector;
+                    activeQuery.PropertiesChanged -= QueryPropertiesChanged;
                 }
                 activeDocument = selected;
                 activeQuery = (activeDocument as Document)?.GetValue(QueryDocument.StateProperty);
@@ -2535,8 +2884,10 @@ public sealed class MainWindow : Window
                     activeQuery.DestinationChanged += QueryDestinationChanged;
                     activeQuery.ToggleStateChanged += QueryDestinationChanged;
                     activeQuery.DatabaseSelectorRequested += OpenDatabaseSelector;
+                    activeQuery.PropertiesChanged += QueryPropertiesChanged;
                 }
                 sqlEditorBar.BindDocument(activeQuery, hasActiveDocument: activeDocument != null);
+                UpdateProperties();
                 if (activeDocument is Document newDoc && GetDocumentEditor(newDoc) is { } newEditor)
                     RecordEditorLocation(newDoc, newEditor);
             }
@@ -2673,13 +3024,25 @@ public sealed class MainWindow : Window
         {
             try
             {
+                // DLG-010 Environment ▸ Documents: detection can be off, and unmodified documents reload silently.
+                var documentOptions = DocumentFileOptions.FromSettings(optionsSettings);
+                if (!documentOptions.DetectExternalChanges)
+                    return;
                 var changed = new List<(string DisplayPath, Func<Task<bool>> Reload, Action Acknowledge)>();
                 foreach (var doc in factory.GetOpenDocuments(layout).ToArray())
                 {
-                    if (doc.GetValue(QueryDocument.StateProperty) is { HasExternalFileChange: true } query)
-                        changed.Add((query.ExternalFileDisplayPath, query.ReloadFromDiskAsync, query.AcknowledgeExternalFileChange));
-                    else if (doc.GetValue(PlainTextDocument.StateProperty) is { HasExternalFileChange: true } textDoc)
-                        changed.Add((textDoc.ExternalFileDisplayPath, textDoc.ReloadFromDiskAsync, textDoc.AcknowledgeExternalFileChange));
+                    (string DisplayPath, Func<Task<bool>> Reload, Action Acknowledge)? item =
+                        doc.GetValue(QueryDocument.StateProperty) is { HasExternalFileChange: true } query
+                            ? (query.ExternalFileDisplayPath, query.ReloadFromDiskAsync, query.AcknowledgeExternalFileChange)
+                        : doc.GetValue(PlainTextDocument.StateProperty) is { HasExternalFileChange: true } textDoc
+                            ? (textDoc.ExternalFileDisplayPath, textDoc.ReloadFromDiskAsync, textDoc.AcknowledgeExternalFileChange)
+                        : null;
+                    if (item is not { } change)
+                        continue;
+                    if (documentOptions.GetExternalChangeHandling(doc is Document { IsModified: true }) == ExternalChangeHandling.Reload)
+                        await change.Reload();
+                    else
+                        changed.Add(change);
                 }
 
                 var yesToAll = false;
@@ -2798,14 +3161,21 @@ public sealed class MainWindow : Window
                 lastOptionsCategoryId = closedOptions.SelectedCategoryId;
             if (e.Dockable is Document closedDoc)
             {
+                if (closedDoc.Content is EditRowsDocumentView editRows)
+                    editRows.Close();
+                var closed = closedDoc.GetValue(QueryDocument.StateProperty)?.CaptureClosedTab()
+                    ?? closedDoc.GetValue(PlainTextDocument.StateProperty)?.CaptureClosedTab();
+                if (closed != null)
+                    closedTabs.AddLast(() => RestoreClosedEditorAsync(closed));
+                else if (closedDoc.GetValue(CaptureTabReopenProperty)?.Invoke() is { } reopen)
+                    closedTabs.AddLast(reopen);
                 GetDocumentEditor(closedDoc)?.IncrementalSearch.Detach();
                 var closedKey = GetBookmarkDocumentKey(closedDoc);
                 var closedFilePath = closedDoc.GetValue(QueryDocument.StateProperty)?.FilePath
                     ?? closedDoc.GetValue(PlainTextDocument.StateProperty)?.FilePath;
                 if (!string.IsNullOrEmpty(closedKey) && string.IsNullOrWhiteSpace(closedFilePath))
                     NavigationHistory.RemoveDocument(closedKey);
-                else
-                    Commands.Refresh();
+                Commands.Refresh();
                 menuBar.SyncWindowDocuments();
             }
         };
@@ -2828,6 +3198,10 @@ public sealed class MainWindow : Window
                 document.GetValue(TableDesignerDocument.StateProperty)?.Close();
                 if (document.Content is OptionsDocumentView optionsView)
                     optionsView.Close();
+                if (document.Content is ObjectExplorerDetailsView detailsView)
+                    detailsView.Close();
+                if (document.Content is EditRowsDocumentView editRows)
+                    editRows.Close();
             }
             foreach (var root in Explorer.Roots.ToArray())
             {
@@ -2855,6 +3229,7 @@ public sealed class MainWindow : Window
                 return;
             }
             SaveLayout();
+            SaveSession();
         };
 
         bool HandleUserClosing()
@@ -3182,7 +3557,8 @@ public sealed class MainWindow : Window
                         return serverSession.OpenNewDatabaseSessionAsync(token);
                     throw new NotSupportedException(language["NewQueryConnectError"]);
                 },
-                onCreated: databaseName => _ = Explorer.RefreshAndSelectDatabaseAsync(serverRoot, databaseName));
+                onCreated: databaseName => _ = Explorer.RefreshAndSelectDatabaseAsync(serverRoot, databaseName),
+                settings: optionsSettings);
 
             dialog.OpenScriptInQueryWindow = async (sql, token) =>
             {
@@ -3231,6 +3607,142 @@ public sealed class MainWindow : Window
             };
 
             dialog.Show(this);
+        }
+
+        void RegisterMaintenance(string commandName, string labelKey, ObjectExplorerMaintenanceAction action, bool allIndexes = false)
+        {
+            Commands.Global.Register(commandName,
+                () => _ = OpenMaintenanceDialogAsync(labelKey, action, allIndexes),
+                () => !maintenanceDialogOpen && Explorer.SelectedNode?.ServerRoot.Connection != null &&
+                    ObjectExplorerMaintenanceTarget.TryResolve(Explorer.SelectedNode, action, allIndexes) != null);
+        }
+
+        async Task OpenMaintenanceDialogAsync(string labelKey, ObjectExplorerMaintenanceAction action, bool allIndexes)
+        {
+            if (maintenanceDialogOpen || Explorer.SelectedNode is not { } node ||
+                ObjectExplorerMaintenanceTarget.TryResolve(node, action, allIndexes) is not { } target)
+            {
+                return;
+            }
+
+            maintenanceDialogOpen = true;
+            Commands.Refresh();
+            try
+            {
+                Exception? failure = null;
+                var label = language[labelKey];
+                var dialog = new ObjectExplorerMaintenanceDialog(language, label, target,
+                    confirm: target.TriggerSchema is null, async token =>
+                    {
+                        try
+                        {
+                            await Explorer.MaintainObjectAsync(node, action, allIndexes, token);
+                        }
+                        catch (OperationCanceledException) when (token.IsCancellationRequested)
+                        {
+                        }
+                        catch (Exception error) when (error is DbException or InvalidOperationException
+                            or NotSupportedException or CertificateValidationException
+                            or EntraSignInException or KerberosAuthenticationException or IOException)
+                        {
+                            failure = error;
+                        }
+                    })
+                {
+                    RequestedThemeVariant = RequestedThemeVariant
+                };
+                await dialog.ShowDialog(this);
+                if (failure is not null)
+                {
+                    await new ErrorDialog(label, language["ObjectExplorerMaintenanceError"],
+                        OperationErrors.Capture(failure)).ShowDialog(this);
+                }
+            }
+            finally
+            {
+                maintenanceDialogOpen = false;
+                Commands.Refresh();
+            }
+        }
+
+        bool CanTakeSelectedDatabaseOffline() =>
+            !_changingDatabaseAvailability &&
+            ObjectExplorerDatabaseAvailability.CanTakeOffline(Explorer.SelectedNode);
+
+        async Task TakeSelectedDatabaseOfflineAsync()
+        {
+            if (_changingDatabaseAvailability ||
+                Explorer.SelectedNode is not { } node ||
+                !ObjectExplorerDatabaseAvailability.CanTakeOffline(node) ||
+                ObjectExplorerDatabaseAvailability.ResolveDatabaseName(node) is not { } databaseName)
+            {
+                return;
+            }
+
+            var confirmDialog = new TakeOfflineConfirmDialog(language, databaseName)
+            {
+                RequestedThemeVariant = RequestedThemeVariant
+            };
+            var confirmation = await confirmDialog.ShowDialog<TakeOfflineConfirmation?>(this);
+            if (confirmation is null)
+                return;
+
+            _changingDatabaseAvailability = true;
+            Commands.Refresh();
+            try
+            {
+                await Explorer.TakeDatabaseOfflineAsync(node, confirmation.DropActiveConnections);
+            }
+            catch (Exception error) when (error is DbException or InvalidOperationException
+                or NotSupportedException or CertificateValidationException
+                or EntraSignInException or KerberosAuthenticationException or IOException)
+            {
+                await new ErrorDialog(
+                    language["ObjectExplorerTakeOfflineErrorTitle"],
+                    language.Format("ObjectExplorerTakeOfflineErrorHeading", databaseName),
+                    OperationErrors.Capture(error)).ShowDialog(this);
+            }
+            finally
+            {
+                _changingDatabaseAvailability = false;
+                Commands.Refresh();
+            }
+        }
+
+        bool CanBringSelectedDatabaseOnline() =>
+            !_changingDatabaseAvailability &&
+            ObjectExplorerDatabaseAvailability.CanBringOnline(Explorer.SelectedNode);
+
+        async Task BringSelectedDatabaseOnlineAsync()
+        {
+            if (_changingDatabaseAvailability ||
+                Explorer.SelectedNode is not { } node ||
+                !ObjectExplorerDatabaseAvailability.CanBringOnline(node) ||
+                ObjectExplorerDatabaseAvailability.ResolveDatabaseName(node) is not { } databaseName)
+            {
+                return;
+            }
+
+            _changingDatabaseAvailability = true;
+            Commands.Refresh();
+            try
+            {
+                await Explorer.BringDatabaseOnlineAsync(node);
+            }
+            catch (Exception error) when (error is DbException or InvalidOperationException
+                or NotSupportedException or CertificateValidationException
+                or EntraSignInException or KerberosAuthenticationException or IOException)
+            {
+                await new ErrorDialog(
+                    language["ObjectExplorerBringOnlineErrorTitle"],
+                    language.Format("ObjectExplorerBringOnlineErrorHeading", databaseName),
+                    OperationErrors.Capture(error)).ShowDialog(this);
+            }
+            finally
+            {
+                _changingDatabaseAvailability = false;
+                Commands.Refresh();
+            }
         }
 
         bool CanGenerateScripts() =>
@@ -3491,6 +4003,90 @@ public sealed class MainWindow : Window
             dependenciesDialog.Show(this);
         }
 
+        bool CanViewSelectedErrorLog() =>
+            GetTargetDocumentDock() != null &&
+            Explorer.SelectedNode is { } node &&
+            ErrorLogViewer.GetArchiveNumber(node) is not null &&
+            node.ServerRoot.Connection is IServerSession;
+
+        // OE-004 §6.11: View Log opens the selected error log read-only in a document tab with a filter box.
+        async Task ViewSelectedErrorLogAsync()
+        {
+            if (!CanViewSelectedErrorLog() ||
+                Explorer.SelectedNode is not { ServerRoot: { Connection: IServerSession session } serverRoot } node ||
+                ErrorLogViewer.GetArchiveNumber(node) is not { } archiveNumber)
+                return;
+
+            await ViewErrorLogAsync(serverRoot, session, archiveNumber, node.Text);
+        }
+
+        async Task ViewErrorLogAsync(ObjectExplorerNode serverRoot, IServerSession session, int archiveNumber, string logName)
+        {
+            if (factory.GetOpenDocuments(layout).FirstOrDefault(doc =>
+                    doc.Content is ErrorLogView open && open.ServerRoot == serverRoot &&
+                    open.ArchiveNumber == archiveNumber) is { } existing)
+            {
+                ActivateDocumentWindow(existing);
+                return;
+            }
+
+            var serverName = !string.IsNullOrWhiteSpace(session.Facts.Server)
+                ? session.Facts.Server : serverRoot.BaseText;
+            var view = new ErrorLogView(language, serverRoot, archiveNumber);
+            var tab = new Document
+            {
+                Id = FormattableString.Invariant($"error-log-{++errorLogNumber}"),
+                Title = language.Format("ErrorLogTabTitle", serverName, logName),
+                Content = view
+            };
+            tab.SetValue(CaptureTabReopenProperty,
+                () => CaptureErrorLogReopen(session.Facts, serverName, archiveNumber, logName));
+
+            using var loading = new CancellationTokenSource();
+            factory.DockableClosed += OnTabClosed;
+            Closed += OnWindowClosed;
+            try
+            {
+                InsertNewDocument(tab);
+                var entries = await session.ReadErrorLogAsync(archiveNumber, loading.Token);
+                if (!loading.IsCancellationRequested)
+                    view.ShowEntries(entries);
+            }
+            catch (OperationCanceledException) when (loading.IsCancellationRequested)
+            {
+            }
+            catch (Exception error) when (error is DbException or InvalidOperationException or NotSupportedException
+                or CertificateValidationException or IOException)
+            {
+                if (!loading.IsCancellationRequested)
+                    view.ShowError(error.Message);
+            }
+            finally
+            {
+                factory.DockableClosed -= OnTabClosed;
+                Closed -= OnWindowClosed;
+            }
+
+            void OnTabClosed(object? sender, DockableClosedEventArgs args)
+            {
+                if (args.Dockable == tab)
+                    loading.Cancel();
+            }
+
+            void OnWindowClosed(object? sender, EventArgs args) => loading.Cancel();
+        }
+
+        Func<Task<bool>> CaptureErrorLogReopen(ServerFacts facts, string serverName, int archiveNumber, string logName) =>
+            async () =>
+            {
+                if (Explorer.FindServerRoot(facts.Server, facts.Login) is not { Connection: IServerSession session } serverRoot)
+                    return await ShowRestoreDisconnectedAsync(serverName);
+
+                // The tab opens immediately and displays any read error in its view.
+                await ViewErrorLogAsync(serverRoot, session, archiveNumber, logName);
+                return true;
+            };
+
         bool CanModifySelectedObject() =>
             Explorer.SelectedNode is { } node && ObjectExplorerContextMenuBuilder.CanModifyViaAlterScript(node);
 
@@ -3516,12 +4112,12 @@ public sealed class MainWindow : Window
 
         async Task OpenNewObjectTemplateAsync(string commandName)
         {
-            if (Explorer.SelectedNode is not { } node)
+            if (Explorer.SelectedNode is not { } node || documents == null)
                 return;
 
-            var databaseName = ResolveExplorerDatabaseName(node);
-            var sql = ObjectExplorerNewObjectTemplates.TryBuildTemplate(commandName, node);
-            if (string.IsNullOrEmpty(sql) || documents == null)
+            var scriptSettings = ScriptingSettings.FromSettings(optionsSettings);
+            var request = ObjectExplorerNewObjectTemplates.TryCreateOpenRequest(commandName, node, scriptSettings);
+            if (request == null)
                 return;
 
             IQuerySession? session = null;
@@ -3529,8 +4125,8 @@ public sealed class MainWindow : Window
             {
                 try
                 {
-                    session = !string.IsNullOrWhiteSpace(databaseName) && commandName != "NewServerRole"
-                        ? await serverSession.OpenQuerySessionAsync(databaseName, CancellationToken.None)
+                    session = !request.IsServerScoped && !string.IsNullOrWhiteSpace(request.DatabaseName)
+                        ? await serverSession.OpenQuerySessionAsync(request.DatabaseName, CancellationToken.None)
                         : await serverSession.OpenQuerySessionAsync(CancellationToken.None);
                 }
                 catch (Exception error) when (error is DbException or CertificateValidationException
@@ -3552,17 +4148,7 @@ public sealed class MainWindow : Window
                 return;
             }
 
-            OpenQuery(session, initialText: sql);
-        }
-
-        static string? ResolveExplorerDatabaseName(ObjectExplorerNode node)
-        {
-            for (var current = node; current != null; current = current.Parent)
-            {
-                if (!string.IsNullOrWhiteSpace(current.DatabaseName))
-                    return current.DatabaseName;
-            }
-            return null;
+            OpenQuery(session, initialText: request.Sql);
         }
 
         // OE-007 §4, §7, §9: opens a new connected editor on the object's server and database,
@@ -3607,12 +4193,44 @@ public sealed class MainWindow : Window
                 columns,
                 rowLimit);
 
+            await OpenAndExecuteNodeScriptAsync(node, sql);
+        }
+
+        async Task EditTopRowsForSelectedNodeAsync()
+        {
+            if (GetTargetDocumentDock() == null ||
+                Explorer.SelectedNode is not
+                {
+                    FolderKind: ObjectExplorerFolderKind.Table or ObjectExplorerFolderKind.View,
+                    DatabaseName: { Length: > 0 } database,
+                    ObjectName: { Length: > 0 } objectName,
+                    ServerRoot.Connection: IServerSession server
+                } node)
+                return;
+
+            var schema = node.SchemaName ?? "dbo";
+            var view = new EditRowsDocumentView(language, optionsSettings);
+            var tab = new Document { Id = $"edit-rows-{Guid.NewGuid():N}", Content = view };
+            var serverName = string.IsNullOrWhiteSpace(server.Facts.Server) ? server.Profile.Server : server.Facts.Server;
+            var titleBinding = LocExtension.Bind(language, "EditRowsTabTitle");
+            titleBinding.Converter = new Avalonia.Data.Converters.FuncValueConverter<string, string>(format =>
+                string.Format(CultureInfo.CurrentCulture, format ?? "{0}.{1} - {2}.{3}", serverName, database, schema, objectName));
+            tab.Bind(Document.TitleProperty, titleBinding);
+            InsertNewDocument(tab);
+            var sql = ObjectExplorerCommands.BuildEditTopQuery(schema, objectName, optionsSettings.Get(SettingsStore.ObjectExplorerEditTopRows));
+            await view.LoadAsync(server, database, sql);
+        }
+
+        // Opens a new connected editor on the node's server and database with the generated script
+        // (unsaved, not marked modified) and executes it at once (OE-007 §4, OE-004 §6.8).
+        async Task OpenAndExecuteNodeScriptAsync(ObjectExplorerNode node, string sql)
+        {
             IQuerySession? session = null;
             if (!OpenDisconnectedNewQuery)
             {
                 try
                 {
-                    if (connection is IServerSession serverSession)
+                    if (node.ServerRoot.Connection is IServerSession serverSession)
                     {
                         session = !string.IsNullOrEmpty(node.DatabaseName)
                             ? await serverSession.OpenQuerySessionAsync(node.DatabaseName, CancellationToken.None)
@@ -3637,31 +4255,101 @@ public sealed class MainWindow : Window
                 await queryDoc.ExecuteAsync();
         }
 
-        async Task ExecuteScriptAsAsync(
+        bool CanExecuteSelectedStoredProcedure() =>
+            documents != null &&
+            Explorer.SelectedNode is { FolderKind: ObjectExplorerFolderKind.StoredProcedure, ObjectName: { Length: > 0 } } node &&
+            node.ServerRoot.Connection is not null;
+
+        // OE-004 §6.8: Execute Stored Procedure... collects parameter values in a dialog, then opens an
+        // editor with the generated EXEC batch and runs it.
+        async Task ExecuteSelectedStoredProcedureAsync()
+        {
+            if (!CanExecuteSelectedStoredProcedure() ||
+                Explorer.SelectedNode is not { ObjectName: { } procedureName, ServerRoot.Connection: { } connection } node)
+                return;
+
+            var displayName = string.IsNullOrWhiteSpace(node.SchemaName) ? procedureName : $"{node.SchemaName}.{procedureName}";
+            IReadOnlyList<ExecuteProcedureParameter> parameters;
+            try
+            {
+                parameters = await connection.LoadProcedureParametersAsync(node, CancellationToken.None);
+            }
+            catch (Exception error) when (error is DbException or CertificateValidationException
+                or EntraSignInException or KerberosAuthenticationException or InvalidOperationException or IOException
+                or NotSupportedException)
+            {
+                await new ErrorDialog(language["ObjectExplorerExecuteStoredProcedure"],
+                    language.Format("ExecuteProcedureLoadError", displayName),
+                    OperationErrors.Capture(error)).ShowDialog(this);
+                return;
+            }
+
+            var dialog = new ExecuteProcedureDialog(language, displayName, parameters);
+            var rows = await dialog.ShowDialog<IReadOnlyList<ExecuteProcedureParameterValue>?>(this);
+            if (rows == null)
+                return;
+
+            var sql = ExecuteProcedureScript.Build(node.DatabaseName, node.SchemaName, procedureName, rows);
+            await OpenAndExecuteNodeScriptAsync(node, sql);
+        }
+
+        Task ExecuteScriptAsAsync(
             ObjectExplorerNode node,
             ScriptAsRequest request,
             ScriptAsAction action,
+            ScriptAsTarget target) =>
+            ExecuteScriptAsMultipleAsync([node], [request], action, target);
+
+        async Task ExecuteScriptAsMultipleAsync(
+            IReadOnlyList<ObjectExplorerNode> nodes,
+            IReadOnlyList<ScriptAsRequest> requests,
+            ScriptAsAction action,
             ScriptAsTarget target)
         {
-            Status.ShowScriptingObject(request.DisplayName);
+            if (nodes.Count == 0 || requests.Count == 0 || nodes.Count != requests.Count)
+                return;
+
+            var primaryNode = nodes[0];
+            var primaryRequest = requests[0];
+            var currentRequest = primaryRequest;
+            Status.ShowScriptingObject(primaryRequest.DisplayName);
             string sql;
             try
             {
                 var scriptSettings = ScriptingSettings.FromSettings(optionsSettings);
                 if (GenerateObjectScript != null)
                 {
-                    sql = await GenerateObjectScript(node, request, action, scriptSettings, CancellationToken.None);
+                    if (nodes.Count == 1)
+                    {
+                        sql = await GenerateObjectScript(primaryNode, primaryRequest, action, scriptSettings, CancellationToken.None);
+                    }
+                    else
+                    {
+                        var scripts = new List<string>(nodes.Count);
+                        for (var i = 0; i < nodes.Count; i++)
+                        {
+                            currentRequest = requests[i];
+                            Status.ShowScriptingObject(currentRequest.DisplayName);
+                            scripts.Add(await GenerateObjectScript(nodes[i], currentRequest, action, scriptSettings, CancellationToken.None));
+                        }
+                        sql = ScriptAssembler.Concatenate(scripts, scriptSettings);
+                    }
                 }
                 else
                 {
-                    if (node.ServerRoot.Connection is not IServerSession serverSession)
+                    if (primaryNode.ServerRoot.Connection is not IServerSession serverSession)
                         throw new InvalidOperationException(language["NewQueryConnectError"]);
 
                     sql = await ObjectExplorerScriptRunner.GenerateAsync(
                         serverSession.OpenScriptingConnectionAsync,
-                        request,
+                        requests,
                         action,
                         scriptSettings,
+                        onScriptingObject: req =>
+                        {
+                            currentRequest = req;
+                            Dispatcher.UIThread.Post(() => Status.ShowScriptingObject(req.DisplayName));
+                        },
                         CancellationToken.None);
                 }
             }
@@ -3681,8 +4369,8 @@ public sealed class MainWindow : Window
                 Status.Reset();
                 var header = Localizer.CoreText(
                     "ScriptFailedHeader",
-                    language[ScriptAsMenuBuilder.GetTypeLabelKey(request.ObjectType)],
-                    request.DisplayName);
+                    language[ScriptAsMenuBuilder.GetTypeLabelKey(currentRequest.ObjectType)],
+                    currentRequest.DisplayName);
                 await new ErrorDialog(
                     language["ScriptAsErrorTitle"],
                     header,
@@ -3699,12 +4387,12 @@ public sealed class MainWindow : Window
                             return;
 
                         IQuerySession? session = null;
-                        if (node.ServerRoot.Connection is IServerSession serverSession)
+                        if (primaryNode.ServerRoot.Connection is IServerSession serverSession)
                         {
                             try
                             {
-                                session = !string.IsNullOrWhiteSpace(request.DatabaseName)
-                                    ? await serverSession.OpenQuerySessionAsync(request.DatabaseName, CancellationToken.None)
+                                session = !string.IsNullOrWhiteSpace(primaryRequest.DatabaseName)
+                                    ? await serverSession.OpenQuerySessionAsync(primaryRequest.DatabaseName, CancellationToken.None)
                                     : await serverSession.OpenQuerySessionAsync(CancellationToken.None);
                             }
                             catch (Exception error) when (error is DbException or CertificateValidationException
@@ -3737,7 +4425,7 @@ public sealed class MainWindow : Window
                         var file = await picker(new FilePickerSaveOptions
                         {
                             Title = language["ScriptAsSaveTitle"],
-                            SuggestedFileName = ScriptAsMenuBuilder.SuggestFileName(request),
+                            SuggestedFileName = ScriptAsMenuBuilder.SuggestFileName(requests),
                             DefaultExtension = "sql",
                             SuggestedStartLocation = await GetInitialFolderAsync(),
                             FileTypeChoices =
@@ -3798,7 +4486,7 @@ public sealed class MainWindow : Window
             }
         }
 
-        async Task<bool> ShowConnectDialog()
+        async Task<bool> ShowConnectDialog(ConnectionProfile? initialProfile = null)
         {
             IServerSession? pending = null;
             var open = OpenExplorerSession ?? (OpenExplorerSessionHandler)(async (candidate, secret, deviceCode, token) =>
@@ -3807,7 +4495,7 @@ public sealed class MainWindow : Window
                     Opener(candidate, secret, deviceCode, pooled: true),
                     Opener(candidate, secret, deviceCode, pooled: false),
                     token));
-            var connected = await new ConnectDialog(language, async (profile, password, showDeviceCode, token) =>
+            var connected = await CreateConnectDialog(async (profile, password, showDeviceCode, token) =>
             {
                 if (pending is not null)
                 {
@@ -3823,8 +4511,7 @@ public sealed class MainWindow : Window
                 }
                 pending = session;
                 return true;
-            }, history: history, passwordStore: PasswordStore, settings: settings ?? app?.Settings,
-                kerberosTicketCache: KerberosTicketCache).ShowDialog<bool>(this);
+            }, initialProfile).ShowDialog<bool>(this);
             if (pending is null)
                 return false;
             if (!connected)
@@ -3893,7 +4580,7 @@ public sealed class MainWindow : Window
             return await ConnectQuery(profile);
         }
 
-        OpenProjectFile = async (path, profile) =>
+        async Task OpenFilePathAsync(string path, OpenConnectionMode mode, Func<Task<IQuerySession?>>? connect)
         {
             if (await StorageProvider.TryGetFileFromPathAsync(path) is not { } file)
             {
@@ -3901,9 +4588,11 @@ public sealed class MainWindow : Window
                     [new OperationError(path)]).ShowDialog(this);
                 return;
             }
-            await OpenStorageFilesAsync([file], OpenConnectionMode.Disconnected,
-                profile == null ? null : () => ConnectAssociatedAsync(profile));
-        };
+            await OpenStorageFilesAsync([file], mode, connect);
+        }
+
+        OpenProjectFile = (path, profile) => OpenFilePathAsync(path, OpenConnectionMode.Disconnected,
+            profile == null ? null : () => ConnectAssociatedAsync(profile));
         DefineConnection = async () =>
         {
             if (await ConnectQuery() is not { } session)
@@ -3918,7 +4607,7 @@ public sealed class MainWindow : Window
         {
             IQuerySession? attached = null;
             var open = CreateQueryOpener();
-            var connected = await new ConnectDialog(language, async (profile, password, showDeviceCode, token) =>
+            var connected = await CreateConnectDialog(async (profile, password, showDeviceCode, token) =>
             {
                 if (attached is not null)
                 {
@@ -3934,14 +4623,26 @@ public sealed class MainWindow : Window
                 }
                 attached = session;
                 return true;
-            }, history: history, passwordStore: PasswordStore, settings: settings ?? app?.Settings,
-                kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile).ShowDialog<bool>(this);
+            }, initialProfile).ShowDialog<bool>(this);
             if (!connected && attached is not null)
             {
                 await DisposeQuietlyAsync(attached);
                 return null;
             }
             return connected ? attached : null;
+        }
+
+        Window CreateConnectDialog(
+            Func<ConnectionProfile, string, Func<EntraDeviceCode, Task>, CancellationToken, Task<bool>> openConnection,
+            ConnectionProfile? initialProfile)
+        {
+            var dialogSettings = settings ?? app?.Settings;
+            var experience = (dialogSettings ?? optionsSettings).Get(SettingsStore.ConnectionExperience);
+            return experience == ConnectionExperienceOption.Modern
+                ? new ModernConnectDialog(language, openConnection, history: history, passwordStore: PasswordStore,
+                    settings: dialogSettings ?? optionsSettings, kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile)
+                : new ConnectDialog(language, openConnection, history: history, passwordStore: PasswordStore,
+                    settings: dialogSettings, kerberosTicketCache: KerberosTicketCache, initialProfile: initialProfile);
         }
     }
 
