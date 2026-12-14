@@ -342,6 +342,8 @@ public sealed partial class ObjectExplorerSession : IServerSession
     private const string ServerTriggersSql = "SELECT name, object_id, is_disabled FROM sys.server_triggers;";
     private const string ErrorLogsSql = "EXEC master.sys.xp_enumerrorlogs;";
     private const string ReadErrorLogSqlFormat = "EXEC master.sys.xp_readerrorlog {0}, 1;";
+    // xp_enumerrorlogs can list archives that xp_readerrorlog rejects.
+    private const int MaxReadableErrorLogArchive = 99;
 
     private const string EventSessionsSql = """
         IF HAS_PERMS_BY_NAME(NULL, NULL, CASE WHEN CONVERT(int, SERVERPROPERTY('ProductMajorVersion')) >= 16
@@ -845,7 +847,9 @@ public sealed partial class ObjectExplorerSession : IServerSession
                 EventSessionsSql, ReadEventSessionNode, ObjectExplorerServerCatalog.SortObjects, onChild, cancellationToken),
             ObjectExplorerFolderKind.ErrorLogs => LoadServerScopedGroupAsync(
                 ErrorLogsSql, reader => reader.GetInt32(0),
-                ObjectExplorerServerCatalog.CreateErrorLogNodes, onChild, cancellationToken),
+                archives => ObjectExplorerServerCatalog.CreateErrorLogNodes(
+                    archives.Where(archive => archive <= MaxReadableErrorLogArchive)),
+                onChild, cancellationToken),
             ObjectExplorerFolderKind.Programmability => EmitDatabaseStaticFoldersAsync(
                 node,
                 ObjectExplorerProgrammability.CreateProgrammabilityChildFolders,
@@ -1559,6 +1563,7 @@ public sealed partial class ObjectExplorerSession : IServerSession
         CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(archiveNumber);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(archiveNumber, MaxReadableErrorLogArchive);
         var sql = string.Format(CultureInfo.InvariantCulture, ReadErrorLogSqlFormat, archiveNumber);
         return await ReadServerScopedEntriesAsync(sql, ReadErrorLogEntry, cancellationToken).ConfigureAwait(false);
     }
