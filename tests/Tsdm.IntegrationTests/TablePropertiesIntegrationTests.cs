@@ -335,9 +335,12 @@ public class TablePropertiesIntegrationTests
             Assert.False(ctEnabled.TrackColumnsUpdated);
 
             // Toggle TrackColumnsUpdated -> ON while ENABLE CHANGE_TRACKING is blocked by a DDL trigger:
-            // DISABLE + ENABLE must roll back atomically so Change Tracking remains enabled with prior state.
+            // 1. Standalone failure rolls back DISABLE + ENABLE atomically and restores XACT_ABORT OFF.
+            // 2. Running the generated reset script inside an existing outer transaction rolls back only
+            //    to the savepoint, leaving the outer transaction open, committable, and XACT_ABORT unchanged.
             await admin.ExecuteAsync($"""
                 USE [{dbName}];
+                CREATE TABLE [dbo].[OuterTxWork] ([Id] int NOT NULL PRIMARY KEY);
                 EXEC(N'CREATE TRIGGER [tr_BlockEnableChangeTracking]
                 ON DATABASE
                 FOR ALTER_TABLE
@@ -364,17 +367,81 @@ public class TablePropertiesIntegrationTests
             Assert.False(ctModel.Initial.TrackColumnsUpdated);
             Assert.True(ctModel.HasChanges);
 
-            // Drop the trigger and retry -> atomic reset now succeeds
+            // Verify generated reset batch preserves an existing outer transaction and does not leak XACT_ABORT
+            var resetBatch = Assert.Single(ctModel.BuildStatements("dbo", "WithPk"));
+            List<BatchEvent> outerTxEvents = [];
+            var outerTxOutcome = await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                SET XACT_ABORT OFF;
+                BEGIN TRANSACTION;
+                INSERT INTO [dbo].[OuterTxWork] ([Id]) VALUES (1);
+                BEGIN TRY
+                    {resetBatch}
+                END TRY
+                BEGIN CATCH
+                    -- Expected failure from tr_BlockEnableChangeTracking; outer transaction must remain intact.
+                END CATCH;
+                DECLARE @tc int = @@TRANCOUNT;
+                DECLARE @xs int = XACT_STATE();
+                DECLARE @xa int = CASE WHEN (@@OPTIONS & 16384) = 16384 THEN 1 ELSE 0 END;
+                IF @tc > 0 AND @xs = 1
+                    COMMIT TRANSACTION;
+                SELECT @tc, @xs, @xa, COUNT(*) FROM [dbo].[OuterTxWork];
+                """, outerTxEvents.Add, token);
+            Assert.Equal(BatchOutcome.Succeeded, outerTxOutcome.Outcome);
+
+            var observed = Assert.Single(outerTxEvents.OfType<BatchEvent.Row>());
+            Assert.Equal(["1", "1", "0", "1"], observed.Cells);
+
+            // Change Tracking remained enabled with TrackColumnsUpdated = false after savepoint rollback
+            var ctAfterOuterTxFailure = await pkSession.LoadChangeTrackingAsync(token);
+            Assert.True(ctAfterOuterTxFailure.IsEnabled);
+            Assert.False(ctAfterOuterTxFailure.TrackColumnsUpdated);
+
+            // Standalone failure also restores XACT_ABORT OFF (no leaked connection option)
+            List<BatchEvent> standaloneFailEvents = [];
+            var standaloneFailOutcome = await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                SET XACT_ABORT OFF;
+                BEGIN TRY
+                    {resetBatch}
+                END TRY
+                BEGIN CATCH
+                    -- Expected failure from tr_BlockEnableChangeTracking.
+                END CATCH;
+                SELECT @@TRANCOUNT, CASE WHEN (@@OPTIONS & 16384) = 16384 THEN 1 ELSE 0 END;
+                """, standaloneFailEvents.Add, token);
+            Assert.Equal(BatchOutcome.Succeeded, standaloneFailOutcome.Outcome);
+            Assert.Equal(["0", "0"], Assert.Single(standaloneFailEvents.OfType<BatchEvent.Row>()).Cells);
+
+            // Drop the trigger and verify standalone reset restores XACT_ABORT OFF on success
             await admin.ExecuteAsync($"USE [{dbName}]; DROP TRIGGER [tr_BlockEnableChangeTracking] ON DATABASE;", _ => { }, token);
-            await TablePropertiesModel.ApplyAsync(pkSession, generalModel, changeTracking: ctModel, cancellationToken: token);
+            List<BatchEvent> standaloneOkEvents = [];
+            var standaloneOkOutcome = await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                SET XACT_ABORT OFF;
+                {resetBatch}
+                SELECT @@TRANCOUNT, CASE WHEN (@@OPTIONS & 16384) = 16384 THEN 1 ELSE 0 END;
+                """, standaloneOkEvents.Add, token);
+            Assert.Equal(BatchOutcome.Succeeded, standaloneOkOutcome.Outcome);
+            Assert.Equal(["0", "0"], Assert.Single(standaloneOkEvents.OfType<BatchEvent.Row>()).Cells);
 
             var ctTrackOn = await pkSession.LoadChangeTrackingAsync(token);
             Assert.True(ctTrackOn.IsEnabled);
             Assert.True(ctTrackOn.TrackColumnsUpdated);
+
+            // Toggle back to TrackColumnsUpdated = false via ApplyAsync so ApplyAsync success path is also verified
+            ctModel.Load(ctTrackOn);
+            ctModel.TrackColumnsUpdated = false;
+            await TablePropertiesModel.ApplyAsync(pkSession, generalModel, changeTracking: ctModel, cancellationToken: token);
+
+            var ctTrackOff = await pkSession.LoadChangeTrackingAsync(token);
+            Assert.True(ctTrackOff.IsEnabled);
+            Assert.False(ctTrackOff.TrackColumnsUpdated);
             Assert.False(ctModel.HasChanges);
 
             // Disable change tracking
-            ctModel.Load(ctTrackOn);
+            ctModel.Load(ctTrackOff);
             ctModel.IsEnabled = false;
             await pkSession.ApplyBatchesAsync(TablePropertiesModel.BuildBatches(generalModel, changeTracking: ctModel), token);
 

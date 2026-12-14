@@ -843,7 +843,10 @@ public class TablePropertiesDialogTests
 
             Assert.NotNull(generatedScript);
             Assert.Contains("SET XACT_ABORT ON;", generatedScript, StringComparison.Ordinal);
+            Assert.Contains("SET XACT_ABORT OFF;", generatedScript, StringComparison.Ordinal);
             Assert.Contains("BEGIN TRANSACTION;", generatedScript, StringComparison.Ordinal);
+            Assert.Contains("SAVE TRANSACTION [__tsdm_ct_reset];", generatedScript, StringComparison.Ordinal);
+            Assert.Contains("ROLLBACK TRANSACTION [__tsdm_ct_reset];", generatedScript, StringComparison.Ordinal);
             var disableIdx = generatedScript.IndexOf("ALTER TABLE [dbo].[Customers] DISABLE CHANGE_TRACKING;", StringComparison.Ordinal);
             var enableIdx = generatedScript.IndexOf("ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);", StringComparison.Ordinal);
             Assert.True(disableIdx >= 0 && enableIdx > disableIdx);

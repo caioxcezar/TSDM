@@ -313,19 +313,47 @@ public sealed class TablePropertiesChangeTrackingModel : INotifyPropertyChanged
         }
 
         // SQL Server does not support altering TRACK_COLUMNS_UPDATED in place; disable and re-enable atomically
-        // in a single transactional batch so a failure or cancellation leaves Change Tracking enabled.
+        // in a single batch without rolling back a caller's outer transaction or leaving XACT_ABORT altered.
         var resetBatch =
             $"""
-            SET XACT_ABORT ON;
+            DECLARE @__tsdm_trancount int = @@TRANCOUNT;
+            DECLARE @__tsdm_xact_abort bit = CASE WHEN (@@OPTIONS & 16384) = 16384 THEN 1 ELSE 0 END;
+            DECLARE @__tsdm_savepoint_set bit = 0;
             BEGIN TRY
-                BEGIN TRANSACTION;
+                IF @__tsdm_trancount = 0
+                BEGIN
+                    IF @__tsdm_xact_abort = 0
+                        SET XACT_ABORT ON;
+                    BEGIN TRANSACTION;
+                END
+                ELSE
+                BEGIN
+                    SAVE TRANSACTION [__tsdm_ct_reset];
+                    SET @__tsdm_savepoint_set = 1;
+                END;
+
                 ALTER TABLE {target} DISABLE CHANGE_TRACKING;
                 ALTER TABLE {target} ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = {trackColumns});
-                COMMIT TRANSACTION;
+
+                IF @__tsdm_trancount = 0
+                BEGIN
+                    COMMIT TRANSACTION;
+                    IF @__tsdm_xact_abort = 0
+                        SET XACT_ABORT OFF;
+                END;
             END TRY
             BEGIN CATCH
-                IF @@TRANCOUNT > 0
-                    ROLLBACK TRANSACTION;
+                IF @__tsdm_trancount = 0
+                BEGIN
+                    IF @@TRANCOUNT > 0
+                        ROLLBACK TRANSACTION;
+                    IF @__tsdm_xact_abort = 0
+                        SET XACT_ABORT OFF;
+                END
+                ELSE IF @__tsdm_savepoint_set = 1 AND XACT_STATE() = 1
+                BEGIN
+                    ROLLBACK TRANSACTION [__tsdm_ct_reset];
+                END;
                 THROW;
             END CATCH;
             """;

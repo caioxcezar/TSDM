@@ -225,12 +225,18 @@ public class TablePropertiesModelTests
         model.TrackColumnsUpdated = true;
         Assert.True(model.HasChanges);
         var resetBatch = Assert.Single(model.BuildStatements("dbo", "Customers"));
+        Assert.Contains("@@TRANCOUNT", resetBatch, StringComparison.Ordinal);
+        Assert.Contains("@@OPTIONS & 16384", resetBatch, StringComparison.Ordinal);
         Assert.Contains("SET XACT_ABORT ON;", resetBatch, StringComparison.Ordinal);
+        Assert.Contains("SET XACT_ABORT OFF;", resetBatch, StringComparison.Ordinal);
         Assert.Contains("BEGIN TRANSACTION;", resetBatch, StringComparison.Ordinal);
+        Assert.Contains("SAVE TRANSACTION [__tsdm_ct_reset];", resetBatch, StringComparison.Ordinal);
         Assert.Contains("ALTER TABLE [dbo].[Customers] DISABLE CHANGE_TRACKING;", resetBatch, StringComparison.Ordinal);
         Assert.Contains("ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);", resetBatch, StringComparison.Ordinal);
         Assert.Contains("COMMIT TRANSACTION;", resetBatch, StringComparison.Ordinal);
         Assert.Contains("ROLLBACK TRANSACTION;", resetBatch, StringComparison.Ordinal);
+        Assert.Contains("ROLLBACK TRANSACTION [__tsdm_ct_reset];", resetBatch, StringComparison.Ordinal);
+        Assert.Contains("XACT_STATE() = 1", resetBatch, StringComparison.Ordinal);
         Assert.True(
             resetBatch.IndexOf("DISABLE CHANGE_TRACKING", StringComparison.Ordinal) <
             resetBatch.IndexOf("ENABLE CHANGE_TRACKING", StringComparison.Ordinal));
