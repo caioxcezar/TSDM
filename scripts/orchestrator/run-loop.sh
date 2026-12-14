@@ -172,11 +172,13 @@ trap cleanup EXIT INT TERM
 
 run_agent() {
   local role="$1"
-  local prompt="$2"
+  local context="$2"
   local log_file="$3"
   local timeout_dur="${4:-$AGENT_TIMEOUT}"
-  local cli
+  local cli prompt
   cli="$(resolve_cli_for_role "$role")"
+  # Every CLI receives the same instructions, regardless of native skill discovery.
+  printf -v prompt '%s\n\n%s' "${ROLE_SKILLS[$role]}" "$context"
 
   local -a cmd=()
   case "$cli" in
@@ -371,7 +373,16 @@ parse_blocker_verdict() {
 
 echo "[INFO] Orquestrador iniciado (AGENT_CLI=$AGENT_CLI, MAX_CYCLES=$MAX_CYCLES, MAX_CI_RETRIES=$MAX_CI_RETRIES, MAX_PR_RETRIES=$MAX_PR_RETRIES)."
 
+declare -A ROLE_SKILLS
 if (( MAX_CYCLES > 0 )); then
+  # Read the launcher checkout once before switching branches, including older PRs.
+  for role in executor ci-fixer reviewer blocker-checker; do
+    skill_file="$SCRIPT_ROOT/.agents/skills/tsdm-$role/SKILL.md"
+    if [[ ! -s "$skill_file" ]] || ! ROLE_SKILLS[$role]="$(cat -- "$skill_file")"; then
+      echo "[ERRO] Não foi possível carregar a skill do agente '$role': $skill_file" >&2
+      exit 1
+    fi
+  done
   bash "$SCRIPT_ROOT/scripts/ci/check.sh" preflight
 fi
 
@@ -396,7 +407,7 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
     EXEC_LOG="$LOG_DIR/cycle-${cycle}-executor.log"
     EXEC_EXIT=0
     run_agent "executor" \
-      "Read docs/agent-workflow.md and carry out the task it describes. Because the orchestrator immediately runs the full Docker Linux CI suite (scripts/ci/check.sh all) against your pushed PR head, do NOT run scripts/ci/check.sh all; verify locally with fast host checks only (dotnet build -warnaserror, dotnet format --verify-no-changes, and relevant dotnet test projects). Stop all background tasks before finishing. When finished and the PR is open, exit immediately." \
+      "You are running under the orchestrator. Because the orchestrator immediately runs the full Docker Linux CI suite (scripts/ci/check.sh all) against your pushed PR head, do NOT run scripts/ci/check.sh all; verify locally with fast host checks only (dotnet build -warnaserror, dotnet format --verify-no-changes, and relevant dotnet test projects). Stop all background tasks before finishing. When finished and the PR is open, exit immediately." \
       "$EXEC_LOG" \
       "$AGENT_TIMEOUT" || EXEC_EXIT=$?
   else
@@ -430,7 +441,7 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
     REV_LOG="$LOG_DIR/cycle-${cycle}-reviewer-pr-${PR_NUMBER}-attempt-${review_attempt}.log"
     REV_EXIT=0
     run_agent "reviewer" \
-      "Read $SCRIPT_ROOT/docs/agent-reviewer.md and carry out the review for PR #$PR_NUMBER. The orchestrator ran the full local Linux CI successfully for commit $VERIFIED_CI_HEAD. Follow the local CI instructions and use that SHA as the merge guard. Stop all background tasks and exit immediately after posting the review/merge." \
+      "Review PR #$PR_NUMBER. The orchestrator ran the full local Linux CI successfully for commit $VERIFIED_CI_HEAD. Follow the local CI instructions and use that SHA as the merge guard. Stop all background tasks and exit immediately after posting the review/merge." \
       "$REV_LOG" \
       "$REVIEWER_TIMEOUT" || REV_EXIT=$?
 
@@ -455,7 +466,7 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
     CHECK_LOG="$LOG_DIR/cycle-${cycle}-blocker-check-pr-${PR_NUMBER}-attempt-${review_attempt}.log"
     CHECK_EXIT=0
     run_agent "blocker-checker" \
-      "Read docs/agent-pr-blocker-checker.md and validate the reviewer's blockers on PR #$PR_NUMBER (branch $PR_BRANCH). Verify every blocker against specs, issue acceptance criteria, and actual code without guessing. If any blocker is invalid, post an evidence-based comment and finish with the invalid result sentinel without pushing changes. If valid, fix the issue, verify only the affected build/format/test checks locally (do NOT run scripts/ci/check.sh all or duplicate X11/AppImage checks; the orchestrator will run the full local Linux CI suite if a new commit is pushed), commit and push to $PR_BRANCH, post a summary comment, and finish with the fixed result sentinel. Stop all background tasks before exiting." \
+      "Validate the review blockers on PR #$PR_NUMBER (branch $PR_BRANCH). Verify only the affected build/format/test checks locally. The orchestrator runs the full local Linux CI suite after a pushed repair, including X11 and AppImage checks." \
       "$CHECK_LOG" \
       "$BLOCKER_CHECK_TIMEOUT" || CHECK_EXIT=$?
 

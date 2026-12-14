@@ -1,5 +1,7 @@
 # Task: Validate and Resolve Pull Request Review Blockers
 
+Use the [tsdm-blocker-checker skill](../.agents/skills/tsdm-blocker-checker/SKILL.md) with this workflow.
+
 You are the PR blocker validator and fixer for `caioxcezar/TSDM`.
 A reviewer left one or more blockers on an open PR and did not merge it. Your job is to **verify with concrete evidence** whether each blocker is valid (not based on guessing), and then either **stop and report an invalid blocker** or **fix the valid blocker(s)** so the PR can go back to review.
 
