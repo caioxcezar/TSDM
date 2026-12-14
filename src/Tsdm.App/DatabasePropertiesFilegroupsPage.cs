@@ -181,17 +181,27 @@ internal sealed class DatabasePropertiesFilegroupsPage : Grid
         _offlineMessage.IsVisible = isOffline;
     }
 
-    public string? Validate()
+    public string? Validate() => ShowValidationError(_model.Validate());
+
+    internal string? ShowValidationError(DatabaseFilegroupsValidationError? error)
     {
-        _lastValidationError = _model.Validate();
+        _lastValidationError = error;
         if (_lastValidationError is null)
             return null;
 
         return _lastValidationError.Kind switch
         {
             DatabaseFilegroupsValidationErrorKind.EmptyName => _language["DatabasePropertiesValidationEmptyFilegroupName"],
+            DatabaseFilegroupsValidationErrorKind.NameTooLong => _language.Format(
+                "DatabasePropertiesValidationFilegroupNameTooLong",
+                DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength),
+            DatabaseFilegroupsValidationErrorKind.ReservedName => _language.Format(
+                "DatabasePropertiesValidationReservedFilegroupName",
+                _lastValidationError.Detail ?? DatabasePropertiesFilegroupsModel.ReservedDefaultFilegroupName),
             DatabaseFilegroupsValidationErrorKind.DuplicateName => _language.Format(
                 "DatabasePropertiesValidationDuplicateFilegroupName", _lastValidationError.Detail ?? string.Empty),
+            DatabaseFilegroupsValidationErrorKind.EmptyFilegroupCannotChangeProperties => _language.Format(
+                "DatabasePropertiesValidationEmptyFilegroupProperties", _lastValidationError.Detail ?? string.Empty),
             _ => _language["DatabasePropertiesValidationEmptyFilegroupName"]
         };
     }
@@ -358,6 +368,9 @@ internal sealed class DatabasePropertiesFilegroupsPage : Grid
                         nameBox.Text = row.Name;
                         syncingName = false;
                     }
+                    break;
+                case nameof(DatabasePropertiesFilegroupRow.FileCount):
+                    filesText.Text = row.FileCount.ToString(CultureInfo.InvariantCulture);
                     break;
                 case nameof(DatabasePropertiesFilegroupRow.IsReadOnly):
                     if (readOnlyCheck.IsChecked != row.IsReadOnly)

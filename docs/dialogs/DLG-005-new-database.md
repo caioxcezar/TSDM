@@ -79,7 +79,7 @@ and the Path cell stays editable whether or not the picker was used.
 | Database name | text | `Database name:` | empty | always | Required; max 128 chars. Typing updates Logical Name of the first data file (`<name>`) and log file (`<name>_log`) until the user edits those cells manually. |
 | Owner | text + `[...]` | `Owner:` | `<default>` (= current login) | always | Browse → Select Login. |
 | Logical Name | grid text | | from name | always | Must be unique in the database. |
-| File Type | grid drop-down | | `Data` / `Log` / `Filestream Data` (documented values) | new rows only | First two rows fixed. |
+| File Type | grid drop-down | | `Data` / `Log` (`Filestream Data` deferred — FILESTREAM filegroup creation is not supported in New Database) | new rows only | First two rows fixed. |
 | Filegroup | grid drop-down | | `PRIMARY` | data rows | Lists filegroups from the Filegroups page + `<new filegroup>`, which opens the New Filegroup dialog (documented): Name, Read-only, Default. |
 | Initial Size (MB) | grid spin | | model's size | always | Min = model size for the primary file. |
 | Autogrowth / Maxsize | read-only + `[...]` | | model's | always | Opens Change Autogrowth. Display format: `By 64 MB, Unlimited`, `By 10 percent, Limited to 2048 MB`, `None`. |
@@ -88,7 +88,7 @@ and the Path cell stays editable whether or not the picker was used.
 | Add | button | `Add` | | always | Appends a `Data` row with default values, file extension `.ndf`. |
 | Remove | button | `Remove` | disabled | a user-added row is selected | The two initial rows cannot be removed. |
 
-Options page controls: see DLG-004 §5.
+Options page controls: see DLG-004 §5 (`State ▸ Encryption Enabled` is read-only in New Database because enabling TDE requires creating a database encryption key first).
 
 ## 6. Menus & context menus
 Script menu (DLG-002).
@@ -99,7 +99,14 @@ Script menu (DLG-002).
    fails with the server error.
 2. The documented shortest path: type a name, press OK → database created with all defaults.
 3. Validation on OK: name not empty; name not already used (server will also reject); logical
-   names unique and non-empty; sizes > 0; paths non-empty.
+   names unique and non-empty; sizes > 0; paths non-empty. OK and Script validate filegroup
+   names with SQL Server using the effective catalog collation. Non-contained databases use
+   the selected collation or the instance default. Partially contained databases use SQL
+   Server's fixed catalog collation. File assignments follow the selected filegroup row when
+   the collation changes.
+   When a different owner and read-only mode are selected, validation checks whether the
+   connected login can still set read-only mode after transferring ownership. If it cannot,
+   the dialog asks the user to change one of the selections before creating the database †.
 4. `CREATE DATABASE` must run in autocommit mode (documented), so TSDM never wraps it in a
    transaction. OK runs `CREATE DATABASE` and then one `ALTER DATABASE … SET` per option that differs from
    what the new database inherited from model, then owner change and extended properties.

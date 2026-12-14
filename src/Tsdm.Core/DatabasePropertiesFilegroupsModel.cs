@@ -32,7 +32,10 @@ public sealed record DatabaseFilegroupsSnapshot(
 public enum DatabaseFilegroupsValidationErrorKind
 {
     EmptyName,
-    DuplicateName
+    NameTooLong,
+    ReservedName,
+    DuplicateName,
+    EmptyFilegroupCannotChangeProperties
 }
 
 /// <summary>Structured validation error returned by <see cref="DatabasePropertiesFilegroupsModel.Validate"/>.</summary>
@@ -45,6 +48,7 @@ public sealed record DatabaseFilegroupsValidationError(
 public sealed class DatabasePropertiesFilegroupRow : INotifyPropertyChanged
 {
     private string _name;
+    private int _fileCount;
     private bool _isReadOnly;
     private bool _isDefault;
     private bool _autogrowAllFiles;
@@ -62,7 +66,7 @@ public sealed class DatabasePropertiesFilegroupRow : INotifyPropertyChanged
         IsExisting = isExisting;
         IsPrimary = isPrimary;
         Kind = kind;
-        FileCount = Math.Max(0, fileCount);
+        _fileCount = Math.Max(0, fileCount);
         OriginalName = name;
         OriginalIsReadOnly = isReadOnly;
         OriginalIsDefault = isDefault;
@@ -75,13 +79,25 @@ public sealed class DatabasePropertiesFilegroupRow : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    /// <summary>Stable row identity used to preserve file assignments across renames.</summary>
+    public Guid Id { get; } = Guid.NewGuid();
+
     public bool IsExisting { get; }
 
     public bool IsPrimary { get; }
 
     public DatabaseFilegroupKind Kind { get; }
 
-    public int FileCount { get; }
+    public int FileCount => _fileCount;
+
+    public void SetFileCount(int fileCount)
+    {
+        var normalized = Math.Max(0, fileCount);
+        if (_fileCount == normalized)
+            return;
+        _fileCount = normalized;
+        OnPropertyChanged(nameof(FileCount));
+    }
 
     public string OriginalName { get; }
 
@@ -184,6 +200,25 @@ public sealed class DatabasePropertiesFilegroupRow : INotifyPropertyChanged
 /// <summary>State, validation, and T-SQL generator for the Database Properties Filegroups page (DLG-004 §4, §7, §9).</summary>
 public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
 {
+    /// <summary>SQL Server maximum identifier length for a filegroup name (128 characters).</summary>
+    public const int MaxFilegroupNameLength = 128;
+
+    /// <summary>Filegroup name reserved by SQL Server (error 5051).</summary>
+    public const string ReservedDefaultFilegroupName = "DEFAULT";
+
+    /// <summary>Filegroup name reserved by SQL Server in CREATE DATABASE.</summary>
+    public const string ReservedPrimaryLogFilegroupName = "PRIMARY_LOG";
+
+    private bool IsReservedFilegroupName(string name)
+    {
+        return NameComparer.Equals(name, ReservedDefaultFilegroupName) ||
+               (IsNewDatabase && NameComparer.Equals(name, ReservedPrimaryLogFilegroupName));
+    }
+
+    // New Database validates distinct spellings with SQL Server before scripting or applying.
+    private StringComparer NameComparer =>
+        IsNewDatabase ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
     private readonly List<string> _removedExistingFilegroups = [];
     private string _databaseName = string.Empty;
     private bool _isLoaded;
@@ -295,8 +330,12 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
         FilegroupNamesChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Appends a new unsaved Rows filegroup and selects it (DLG-004 §4).</summary>
-    public DatabasePropertiesFilegroupRow AddFilegroup(string? name = null)
+    /// <summary>Appends a new unsaved Rows filegroup and selects it (DLG-004 §4, DLG-005 §5).</summary>
+    public DatabasePropertiesFilegroupRow AddFilegroup(
+        string? name = null,
+        bool isReadOnly = false,
+        bool isDefault = false,
+        bool autogrowAllFiles = false)
     {
         var row = new DatabasePropertiesFilegroupRow(
             isExisting: false,
@@ -304,15 +343,36 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
             kind: DatabaseFilegroupKind.Rows,
             name: name ?? string.Empty,
             fileCount: 0,
-            isReadOnly: false,
+            isReadOnly: isReadOnly,
             isDefault: false,
-            autogrowAllFiles: false);
+            autogrowAllFiles: autogrowAllFiles);
         AttachRow(row);
         RowsFilegroups.Add(row);
+        if (isDefault)
+            EnsureSingleDefault(row);
         SelectedRow = row;
         OnPropertyChanged(nameof(HasChanges));
         FilegroupNamesChanged?.Invoke(this, EventArgs.Empty);
         return row;
+    }
+
+    /// <summary>Updates the displayed file count on every Rows filegroup (used by New Database).</summary>
+    public void UpdateFileCounts(Func<string, int> countForFilegroup)
+    {
+        ArgumentNullException.ThrowIfNull(countForFilegroup);
+        foreach (var row in RowsFilegroups)
+        {
+            var trimmed = row.Name.Trim();
+            row.SetFileCount(trimmed.Length > 0 ? countForFilegroup(trimmed) : 0);
+        }
+    }
+
+    /// <summary>Updates the displayed file count on every Rows filegroup by row identity (used by New Database).</summary>
+    public void UpdateFileCounts(Func<DatabasePropertiesFilegroupRow, int> countForRow)
+    {
+        ArgumentNullException.ThrowIfNull(countForRow);
+        foreach (var row in RowsFilegroups)
+            row.SetFileCount(countForRow(row));
     }
 
     /// <summary>Removes the selected Rows filegroup unless it is PRIMARY (DLG-004 §4).</summary>
@@ -350,7 +410,7 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
     public IReadOnlyList<string> GetRowsFilegroupNames()
     {
         var names = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(NameComparer);
         foreach (var row in RowsFilegroups)
         {
             var trimmed = row.Name.Trim();
@@ -361,13 +421,16 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
         return names.Count > 0 ? names : ["PRIMARY"];
     }
 
+    /// <summary>Applies New Database rules for names and for empty filegroups.</summary>
+    public bool IsNewDatabase { get; set; }
+
     /// <summary>Validates all Rows filegroup names (DLG-004 §4, §7).</summary>
     public DatabaseFilegroupsValidationError? Validate()
     {
         if (!_isLoaded || _isOffline)
             return null;
 
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(NameComparer);
         foreach (var fg in FilestreamFilegroups.Concat(MemoryOptimizedFilegroups))
         {
             var existingName = fg.Name.Trim();
@@ -377,12 +440,30 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
 
         for (var i = 0; i < RowsFilegroups.Count; i++)
         {
-            var name = RowsFilegroups[i].Name.Trim();
+            var row = RowsFilegroups[i];
+            var name = row.Name.Trim();
             if (name.Length == 0)
                 return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.EmptyName, RowIndex: i);
 
+            if (name.Length > MaxFilegroupNameLength)
+                return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.NameTooLong, RowIndex: i, Detail: name);
+
+            if (!row.IsPrimary && IsReservedFilegroupName(name))
+                return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.ReservedName, RowIndex: i, Detail: name);
+
             if (!seen.Add(name))
                 return new DatabaseFilegroupsValidationError(DatabaseFilegroupsValidationErrorKind.DuplicateName, RowIndex: i, Detail: name);
+
+            if (IsNewDatabase &&
+                !row.IsPrimary &&
+                row.FileCount <= 0 &&
+                (row.IsReadOnly || row.IsDefault || row.AutogrowAllFiles))
+            {
+                return new DatabaseFilegroupsValidationError(
+                    DatabaseFilegroupsValidationErrorKind.EmptyFilegroupCannotChangeProperties,
+                    RowIndex: i,
+                    Detail: name);
+            }
         }
 
         return null;
@@ -471,6 +552,42 @@ public sealed class DatabasePropertiesFilegroupsModel : INotifyPropertyChanged
         foreach (var removed in _removedExistingFilegroups)
         {
             batches.Add($"ALTER DATABASE {dbQuoted} REMOVE FILEGROUP {QuoteIdentifier(removed)};");
+        }
+
+        return batches;
+    }
+
+    /// <summary>Builds post-<c>CREATE DATABASE</c> filegroup batches for New Database (DLG-005 §4, §9).
+    /// Filegroups already created inline inside <c>CREATE DATABASE</c> are skipped for <c>ADD FILEGROUP</c>.</summary>
+    public IReadOnlyList<string> BuildPostCreateBatches(string databaseName, IReadOnlySet<string> createdInCreateDatabase)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
+        ArgumentNullException.ThrowIfNull(createdInCreateDatabase);
+
+        if (!_isLoaded || _isOffline)
+            return [];
+
+        var dbQuoted = QuoteIdentifier(databaseName.Trim());
+        var batches = new List<string>();
+
+        foreach (var row in RowsFilegroups)
+        {
+            var name = row.Name.Trim();
+            if (name.Length == 0)
+                continue;
+
+            var fgQuoted = QuoteIdentifier(name);
+            if (!row.IsPrimary && !createdInCreateDatabase.Contains(name))
+                batches.Add($"ALTER DATABASE {dbQuoted} ADD FILEGROUP {fgQuoted};");
+
+            if (row.AutogrowAllFiles)
+                batches.Add($"ALTER DATABASE {dbQuoted} MODIFY FILEGROUP {fgQuoted} AUTOGROW_ALL_FILES;");
+
+            if (!row.IsPrimary && row.IsDefault)
+                batches.Add($"ALTER DATABASE {dbQuoted} MODIFY FILEGROUP {fgQuoted} DEFAULT;");
+
+            if (!row.IsPrimary && row.IsReadOnly)
+                batches.Add($"ALTER DATABASE {dbQuoted} MODIFY FILEGROUP {fgQuoted} READ_ONLY;");
         }
 
         return batches;

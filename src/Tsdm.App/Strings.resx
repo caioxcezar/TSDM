@@ -6266,9 +6266,65 @@
     <value>Initial size must be at least {0} MB.</value>
     <comment>Validation message when a file row's initial size is below its minimum (DLG-005). {0} is the minimum size in MB.</comment>
   </data>
+  <data name="NewDatabaseValidationInitialSizeExceedsLimit" xml:space="preserve">
+    <value>Initial size for '{0}' cannot exceed {1} MB.</value>
+    <comment>Validation message when a file row's initial size exceeds the SQL Server maximum for its file type (DLG-005). {0} is the logical file name and {1} is the maximum size in MB.</comment>
+  </data>
+  <data name="NewDatabaseValidationMaxSizeLessThanInitialSize" xml:space="preserve">
+    <value>Maximum file size for '{0}' must be at least its initial size ({1} MB).</value>
+    <comment>Validation message when a file row's finite maximum size is smaller than its initial size (DLG-005). {0} is the logical file name and {1} is the initial size in MB.</comment>
+  </data>
+  <data name="NewDatabaseValidationMaxSizeExceedsLimit" xml:space="preserve">
+    <value>Maximum file size for '{0}' cannot exceed {1} MB.</value>
+    <comment>Validation message when a file row's finite maximum size exceeds the SQL Server maximum for its file type (DLG-005). {0} is the logical file name and {1} is the maximum size in MB.</comment>
+  </data>
+  <data name="NewDatabaseValidationGrowthPercentOutOfRange" xml:space="preserve">
+    <value>File growth percentage for '{0}' must be between {1} and {2} percent.</value>
+    <comment>Validation message when a file row's percentage growth is outside the allowed range (DLG-005). {0} is the logical file name, {1} is the minimum percent, and {2} is the maximum percent.</comment>
+  </data>
+  <data name="NewDatabaseValidationGrowthLessThanMinimum" xml:space="preserve">
+    <value>File growth for '{0}' must be at least {1} MB.</value>
+    <comment>Validation message when a file row's fixed MB growth is below the minimum (DLG-005). {0} is the logical file name and {1} is the minimum size in MB.</comment>
+  </data>
+  <data name="NewDatabaseValidationGrowthExceedsMaxSize" xml:space="preserve">
+    <value>File growth for '{0}' cannot exceed its maximum file size ({1} MB).</value>
+    <comment>Validation message when a file row's fixed MB growth exceeds its finite maximum size (DLG-005). {0} is the logical file name and {1} is the maximum file size in MB.</comment>
+  </data>
+  <data name="NewDatabaseValidationGrowthExceedsLimit" xml:space="preserve">
+    <value>File growth for '{0}' cannot exceed {1} MB.</value>
+    <comment>Validation message when a file row's fixed MB growth exceeds the SQL Server maximum for its file type (DLG-005). {0} is the logical file name and {1} is the maximum size in MB.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationMaxSize" xml:space="preserve">
+    <value>Maximum file size must be at least the initial file size ({0} MB).</value>
+    <comment>Validation message in Change Autogrowth when Limited to (MB) is smaller than the file's initial size (DLG-005). {0} is the initial size in MB.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationMaxSizeExceedsLimit" xml:space="preserve">
+    <value>Maximum file size cannot exceed {0} MB.</value>
+    <comment>Validation message in Change Autogrowth when Limited to (MB) exceeds the SQL Server maximum for the file type (DLG-005). {0} is the maximum size in MB.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationGrowthPercentOutOfRange" xml:space="preserve">
+    <value>File growth percentage must be between {0} and {1} percent.</value>
+    <comment>Validation message in Change Autogrowth when percentage growth is outside the allowed range (DLG-005). {0} is the minimum percent and {1} is the maximum percent.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationGrowthLessThanMinimum" xml:space="preserve">
+    <value>File growth must be at least {0} MB.</value>
+    <comment>Validation message in Change Autogrowth when fixed MB growth is below the minimum (DLG-005). {0} is the minimum size in MB.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationGrowthExceedsMaxSize" xml:space="preserve">
+    <value>File growth cannot exceed the maximum file size ({0} MB).</value>
+    <comment>Validation message in Change Autogrowth when fixed MB growth exceeds Limited to (MB) (DLG-005). {0} is the maximum file size in MB.</comment>
+  </data>
+  <data name="ChangeAutogrowthValidationGrowthExceedsLimit" xml:space="preserve">
+    <value>File growth cannot exceed {0} MB.</value>
+    <comment>Validation message in Change Autogrowth when fixed MB growth exceeds the SQL Server maximum for the file type (DLG-005). {0} is the maximum size in MB.</comment>
+  </data>
   <data name="NewDatabaseValidationEmptyPath" xml:space="preserve">
     <value>Every database file must specify a server folder path.</value>
     <comment>Validation message when a file row has an empty server path (DLG-005).</comment>
+  </data>
+  <data name="NewDatabaseValidationUnsupportedFileType" xml:space="preserve">
+    <value>Creating FILESTREAM files is not supported in New Database.</value>
+    <comment>Validation message when a file row uses the deferred Filestream Data file type in New Database (DLG-005).</comment>
   </data>
   <data name="NewDatabaseOptionsPlaceholder" xml:space="preserve">
     <value>Database options inherit defaults from the model database. Configuring collation, recovery model, compatibility level, and database options will be added in a follow-up update.</value>
@@ -7634,9 +7690,21 @@
     <value>Enter a name for each filegroup.</value>
     <comment>Validation message when a filegroup row has an empty name on the Database Properties Filegroups page (DLG-004 §4).</comment>
   </data>
+  <data name="DatabasePropertiesValidationFilegroupNameTooLong" xml:space="preserve">
+    <value>Filegroup name must be at most {0} characters.</value>
+    <comment>Validation message when a filegroup name exceeds 128 characters on the Filegroups page (DLG-004 §4, DLG-005 §4). {0} is the max length.</comment>
+  </data>
+  <data name="DatabasePropertiesValidationReservedFilegroupName" xml:space="preserve">
+    <value>'{0}' is a reserved filegroup name and cannot be used.</value>
+    <comment>Validation message when a filegroup uses a SQL Server reserved name such as DEFAULT or PRIMARY_LOG (DLG-004 §4, DLG-005 §5). {0} is the filegroup name.</comment>
+  </data>
   <data name="DatabasePropertiesValidationDuplicateFilegroupName" xml:space="preserve">
     <value>A filegroup named '{0}' already exists.</value>
     <comment>Validation message when two filegroups have the same name on the Database Properties Filegroups page (DLG-004 §4). {0} is the duplicate filegroup name.</comment>
+  </data>
+  <data name="DatabasePropertiesValidationEmptyFilegroupProperties" xml:space="preserve">
+    <value>Filegroup '{0}' must contain at least one file before setting Read-Only, Default, or Autogrow All Files.</value>
+    <comment>Validation message when a New Database filegroup has no assigned files and sets properties SQL Server rejects on empty filegroups (DLG-005). {0} is the filegroup name.</comment>
   </data>
   <data name="DatabasePropertiesChangeTrackingPlaceholder" xml:space="preserve">
     <value>Change tracking settings will be available in a future update.</value>
@@ -11720,5 +11788,73 @@ Open files in TSDM. Separate file paths with spaces or commas. Use -? or --help 
   <data name="LoginSecurableGrantorConflict" xml:space="preserve">
     <value>Permission “{0}” on “{1}” changed on the server with a different grantor. Review the explicit permissions before applying.</value>
     <comment>Validation message shown when a pending securable edit cannot be reconciled unambiguously after a refresh. {0} is the permission name and {1} is the securable name.</comment>
+  </data>
+  <data name="NewDatabaseAutogrowthBrowseName" xml:space="preserve">
+    <value>Change autogrowth</value>
+    <comment>Accessible name of the Autogrowth browse button in the New Database files grid (DLG-005 §5).</comment>
+  </data>
+  <data name="ChangeAutogrowthTitleFormat" xml:space="preserve">
+    <value>Change Autogrowth for {0}</value>
+    <comment>Title of the Change Autogrowth sub-dialog; {0} is the file logical name (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthTitleDefault" xml:space="preserve">
+    <value>Change Autogrowth</value>
+    <comment>Fallback title of the Change Autogrowth sub-dialog when logical name is empty (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthEnable" xml:space="preserve">
+    <value>Enable Autogrowth</value>
+    <comment>Check box label in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthFileGrowth" xml:space="preserve">
+    <value>File Growth</value>
+    <comment>Section header in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthInPercent" xml:space="preserve">
+    <value>In Percent</value>
+    <comment>Radio button label for percentage growth in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthInMegabytes" xml:space="preserve">
+    <value>In Megabytes</value>
+    <comment>Radio button label for megabyte growth in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthMaxFileSize" xml:space="preserve">
+    <value>Maximum File Size</value>
+    <comment>Section header in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthLimitedToMb" xml:space="preserve">
+    <value>Limited to (MB)</value>
+    <comment>Radio button label for bounded maximum file size in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="ChangeAutogrowthUnlimited" xml:space="preserve">
+    <value>Unlimited</value>
+    <comment>Radio button label for unlimited maximum file size in Change Autogrowth sub-dialog (DLG-005 §4).</comment>
+  </data>
+  <data name="NewDatabaseNewFilegroupItem" xml:space="preserve">
+    <value>&lt;new filegroup&gt;</value>
+    <comment>Action entry in the Filegroup drop-down that opens the New Filegroup dialog (DLG-005 §5).</comment>
+  </data>
+  <data name="NewFilegroupDialogTitle" xml:space="preserve">
+    <value>New Filegroup</value>
+    <comment>Title of the New Filegroup sub-dialog (DLG-005 §5).</comment>
+  </data>
+  <data name="NewFilegroupNameLabel" xml:space="preserve">
+    <value>Name:</value>
+    <comment>Label for filegroup name in the New Filegroup sub-dialog (DLG-005 §5).</comment>
+  </data>
+  <data name="NewFilegroupReadOnly" xml:space="preserve">
+    <value>Read-only</value>
+    <comment>Check box label in the New Filegroup sub-dialog (DLG-005 §5).</comment>
+  </data>
+  <data name="NewFilegroupDefault" xml:space="preserve">
+    <value>Default</value>
+    <comment>Check box label in the New Filegroup sub-dialog (DLG-005 §5).</comment>
+  </data>
+  <data name="NewDatabaseValidationReadOnlyOwner" xml:space="preserve">
+    <value>Your login cannot set the database to read-only after transferring ownership. Keep the default owner or set Database Read Only to False.</value>
+    <comment>New Database validation. Database Read Only is the name of the option on the Options page.</comment>
+  </data>
+  <data name="NewDatabasePartialCreateError" xml:space="preserve">
+    <value>The database was created, but some options could not be applied.</value>
+    <comment>Error dialog heading when CREATE DATABASE succeeds but a post-create ALTER DATABASE statement fails (DLG-005 §7.4).</comment>
   </data>
 </root>

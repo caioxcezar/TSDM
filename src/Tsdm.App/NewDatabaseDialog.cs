@@ -11,6 +11,7 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Tsdm.Core;
+using Tsdm.Data;
 
 namespace Tsdm.App;
 
@@ -31,26 +32,53 @@ internal static class NewDatabaseDialog
         string server,
         string login,
         Func<CancellationToken, Task<TaskDialogSession<INewDatabaseSession>>> openSession,
-        Action<string>? onCreated = null)
+        Action<string>? onCreated = null,
+        SettingsStore? settings = null)
     {
         var model = new NewDatabaseModel();
-        var generalPage = new NewDatabaseGeneralPage(language, model, server);
+        var optionsModel = new DatabasePropertiesOptionsModel(key => language[key]);
+        var optionsPage = new DatabasePropertiesOptionsPage(language, optionsModel, settings, isNewDatabase: true);
+        var filegroupsModel = new DatabasePropertiesFilegroupsModel();
+        filegroupsModel.Load(model.CreateInitialFilegroupsSnapshot());
+        model.BindFilegroups(filegroupsModel);
+        var filegroupsPage = new DatabasePropertiesFilegroupsPage(language, filegroupsModel);
+        var generalPage = new NewDatabaseGeneralPage(language, model, server)
+        {
+            CreateFilegroup = result =>
+                filegroupsModel.AddFilegroup(result.Name, result.IsReadOnly, result.IsDefault)
+        };
 
+        var databaseCreated = false;
+        Exception? postCreateError = null;
         var workflow = new TaskDialogWorkflow<INewDatabaseSession>(
             open: openSession,
             apply: async (session, progress, cancellationToken) =>
             {
-                var batches = model.BuildBatches();
+                databaseCreated = false;
+                postCreateError = null;
+                var batches = model.BuildBatches(optionsModel, filegroupsModel);
                 progress.Report(10);
-                await session.CreateDatabaseAsync(batches, cancellationToken);
+                try
+                {
+                    await session.CreateDatabaseAsync(batches, cancellationToken);
+                    databaseCreated = true;
+                }
+                catch (NewDatabasePartialCreateException partial)
+                {
+                    databaseCreated = true;
+                    postCreateError = partial.InnerException ?? partial;
+                }
                 progress.Report(100);
             },
-            hasChanges: () => model.HasChanges,
+            hasChanges: () =>
+                model.HasChanges ||
+                optionsModel.HasChanges ||
+                filegroupsModel.HasChanges,
             refresh: () => onCreated?.Invoke(model.DatabaseName.Trim()),
             script: (_, cancellationToken) =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return Task.FromResult<string?>(model.BuildScript());
+                return Task.FromResult<string?>(model.BuildScript(optionsModel, filegroupsModel));
             });
 
         var pages = new TaskDialogPage<INewDatabaseSession>[]
@@ -69,11 +97,20 @@ internal static class NewDatabaseDialog
                 HelpUri: CreateDatabaseHelpUri),
             new(
                 Title: language["NewDatabasePageOptions"],
-                Content: CreatePlaceholderPage(language, "NewDatabaseOptionsPlaceholder"),
+                Content: optionsPage,
+                Load: async (session, cancellationToken) =>
+                {
+                    var snapshot = await session.LoadOptionsAsync(cancellationToken);
+                    optionsModel.Load(NewDatabaseModel.CreateInitialOptionsSnapshot(snapshot));
+                },
+                Validate: () => optionsPage.Validate(),
                 HelpUri: OptionsHelpUri),
             new(
                 Title: language["NewDatabasePageFilegroups"],
-                Content: CreatePlaceholderPage(language, "NewDatabaseFilegroupsPlaceholder"),
+                Content: filegroupsPage,
+                Load: null,
+                Validate: () => filegroupsPage.Validate(),
+                FocusInvalid: () => filegroupsPage.FocusInvalidControl(),
                 HelpUri: FilegroupsHelpUri),
             new(
                 Title: language["NewDatabasePageExtendedProperties"],
@@ -88,7 +125,63 @@ internal static class NewDatabaseDialog
             pages: pages,
             workflow: workflow,
             helpUri: CreateDatabaseHelpUri);
+        async Task ShowPartialCreateErrorAsync()
+        {
+            if (postCreateError is not { } error)
+                return;
+            postCreateError = null;
+            if (window.IsVisible)
+            {
+                await new ErrorDialog(
+                    window.Title,
+                    language["NewDatabasePartialCreateError"],
+                    OperationErrors.Capture(error)).ShowDialog(window);
+            }
+        }
+
+        Task<DatabaseFilegroupsValidationError?> ValidateFilegroupsAsync(
+            INewDatabaseSession session, IReadOnlyList<string> names, int firstIndex, CancellationToken token) =>
+            session.ValidateFilegroupNamesAsync(
+                optionsModel.CollationChanged ? optionsModel.Collation : null,
+                optionsModel.ContainmentType == DatabasePropertiesOptionsModel.ContainmentPartial,
+                names, firstIndex, token);
+
+        window.ValidateOnServerAsync = async (session, token) =>
+        {
+            var names = filegroupsModel.RowsFilegroups.Select(row => row.Name.Trim()).ToArray();
+            var filegroupError = await ValidateFilegroupsAsync(session, names, 0, token);
+            if (filegroupsPage.ShowValidationError(filegroupError) is { } message)
+                return new TaskDialogValidation(2, message);
+
+            if (!model.IsDefaultOwner && optionsModel.SetsReadOnly &&
+                !await session.CanSetReadOnlyAfterOwnerChangeAsync(model.Owner.Trim(), token))
+            {
+                return new TaskDialogValidation(0, language["NewDatabaseValidationReadOnlyOwner"]);
+            }
+
+            return null;
+        };
+        generalPage.ValidateNewFilegroup = async (session, name, token) =>
+        {
+            var names = filegroupsModel.GetRowsFilegroupNames().Append(name).ToArray();
+            return await ValidateFilegroupsAsync(session, names, names.Length - 1, token);
+        };
         generalPage.RunPageAction = window.RunPageActionAsync;
+        window.AfterApplyAsync = async () =>
+        {
+            databaseCreated = false;
+            await ShowPartialCreateErrorAsync();
+        };
+        window.AfterIncompleteApplyAsync = async () =>
+        {
+            if (!databaseCreated)
+                return;
+            databaseCreated = false;
+            onCreated?.Invoke(model.DatabaseName.Trim());
+            await ShowPartialCreateErrorAsync();
+            if (window.IsVisible)
+                window.Close();
+        };
         return window;
     }
 
@@ -109,20 +202,17 @@ internal sealed class NewDatabaseGeneralPage : Grid
 {
     private const double LogicalNameWidth = 130;
     private const double FileTypeWidth = 115;
-    private const double FilegroupWidth = 120;
+    private const double FilegroupWidth = 135;
     private const double InitialSizeWidth = 110;
-    private const double AutogrowthWidth = 175;
+    private const double AutogrowthWidth = 205;
     private const double PathWidth = 190;
     private const double FileNameWidth = 140;
 
     private static readonly DatabaseFileType[] FileTypeChoices =
     [
         DatabaseFileType.Data,
-        DatabaseFileType.Log,
-        DatabaseFileType.FilestreamData
+        DatabaseFileType.Log
     ];
-
-    private static readonly string[] FilegroupChoices = ["PRIMARY"];
 
     private readonly Localizer _language;
     private readonly NewDatabaseModel _model;
@@ -297,6 +387,11 @@ internal sealed class NewDatabaseGeneralPage : Grid
     /// <summary>Runs a command on the task dialog's session; set by the hosting window.</summary>
     public Func<Func<INewDatabaseSession, CancellationToken, Task>, Task>? RunPageAction { get; set; }
 
+    /// <summary>Adds a new filegroup created from the Filegroup drop-down's <c>&lt;new filegroup&gt;</c> dialog.</summary>
+    public Action<NewFilegroupResult>? CreateFilegroup { get; set; }
+
+    public Func<INewDatabaseSession, string, CancellationToken, Task<DatabaseFilegroupsValidationError?>>? ValidateNewFilegroup { get; set; }
+
     public void FocusDatabaseName()
     {
         Dispatcher.UIThread.Post(() => _nameBox.Focus(), DispatcherPriority.Loaded);
@@ -318,7 +413,37 @@ internal sealed class NewDatabaseGeneralPage : Grid
                 "NewDatabaseValidationDuplicateLogicalName", _lastValidationError.Detail ?? string.Empty),
             NewDatabaseValidationErrorKind.InvalidInitialSize => _language.Format(
                 "NewDatabaseValidationInitialSize", _lastValidationError.MinSizeMb ?? 1),
+            NewDatabaseValidationErrorKind.InitialSizeExceedsFileTypeLimit => _language.Format(
+                "NewDatabaseValidationInitialSizeExceedsLimit",
+                _lastValidationError.Detail ?? string.Empty,
+                _lastValidationError.MaxSizeMb ?? DatabaseFileAutogrowth.MaxLogFileSizeMb),
+            NewDatabaseValidationErrorKind.MaxSizeLessThanInitialSize => _language.Format(
+                "NewDatabaseValidationMaxSizeLessThanInitialSize",
+                _lastValidationError.Detail ?? string.Empty,
+                _lastValidationError.MinSizeMb ?? 1),
+            NewDatabaseValidationErrorKind.MaxSizeExceedsFileTypeLimit => _language.Format(
+                "NewDatabaseValidationMaxSizeExceedsLimit",
+                _lastValidationError.Detail ?? string.Empty,
+                _lastValidationError.MaxSizeMb ?? DatabaseFileAutogrowth.MaxLogFileSizeMb),
+            NewDatabaseValidationErrorKind.GrowthPercentOutOfRange => _language.Format(
+                "NewDatabaseValidationGrowthPercentOutOfRange",
+                _lastValidationError.Detail ?? string.Empty,
+                _lastValidationError.MinSizeMb ?? DatabaseFileAutogrowth.MinGrowthPercent,
+                _lastValidationError.MaxSizeMb ?? DatabaseFileAutogrowth.MaxGrowthPercent),
+            NewDatabaseValidationErrorKind.GrowthLessThanMinimum => _language.Format(
+                "NewDatabaseValidationGrowthLessThanMinimum",
+                _lastValidationError.Detail ?? string.Empty,
+                _lastValidationError.MinSizeMb ?? 1),
+            NewDatabaseValidationErrorKind.GrowthExceedsMaxSize => _language.Format(
+                "NewDatabaseValidationGrowthExceedsMaxSize",
+                _lastValidationError.Detail ?? string.Empty,
+                _lastValidationError.MaxSizeMb ?? 1),
+            NewDatabaseValidationErrorKind.GrowthExceedsFileTypeLimit => _language.Format(
+                "NewDatabaseValidationGrowthExceedsLimit",
+                _lastValidationError.Detail ?? string.Empty,
+                _lastValidationError.MaxSizeMb ?? DatabaseFileAutogrowth.MaxLogFileSizeMb),
             NewDatabaseValidationErrorKind.EmptyPath => _language["NewDatabaseValidationEmptyPath"],
+            NewDatabaseValidationErrorKind.UnsupportedFileType => _language["NewDatabaseValidationUnsupportedFileType"],
             _ => _language["NewDatabaseValidationEmptyName"]
         };
     }
@@ -417,42 +542,97 @@ internal sealed class NewDatabaseGeneralPage : Grid
         {
             Name = "Filegroup",
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            IsEnabled = row.CanEditFilegroup
+            IsEnabled = row.CanEditFilegroup,
+            ItemTemplate = new FuncDataTemplate<FilegroupDropdownItem>((item, _) =>
+                new TextBlock { Text = item?.DisplayText ?? string.Empty })
         };
         filegroupCombo.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "NewDatabaseColFilegroup"));
+        var syncingFilegroup = false;
         void UpdateFilegroupControl()
         {
-            filegroupCombo.IsEnabled = row.CanEditFilegroup;
-            if (row.CanEditFilegroup)
+            syncingFilegroup = true;
+            try
             {
-                filegroupCombo.ItemsSource = FilegroupChoices;
-                filegroupCombo.SelectedItem = row.Filegroup ?? "PRIMARY";
+                filegroupCombo.IsEnabled = row.CanEditFilegroup;
+                if (!row.HasFilegroup)
+                {
+                    var notApplicable = new FilegroupDropdownItem(
+                        _language["NewDatabaseFilegroupNotApplicable"],
+                        FilegroupName: null,
+                        IsCreateAction: false);
+                    filegroupCombo.ItemsSource = new[] { notApplicable };
+                    filegroupCombo.SelectedItem = notApplicable;
+                }
+                else if (!row.CanEditFilegroup)
+                {
+                    var primaryName = row.Filegroup ?? "PRIMARY";
+                    var primary = new FilegroupDropdownItem(primaryName, FilegroupName: primaryName, IsCreateAction: false);
+                    filegroupCombo.ItemsSource = new[] { primary };
+                    filegroupCombo.SelectedItem = primary;
+                }
+                else
+                {
+                    var choices = new List<FilegroupDropdownItem>(_model.Filegroups.Count + 2);
+                    foreach (var name in _model.Filegroups)
+                        choices.Add(new FilegroupDropdownItem(name, FilegroupName: name, IsCreateAction: false));
+
+                    var current = row.Filegroup ?? "PRIMARY";
+                    var selectedChoice = choices.FirstOrDefault(item =>
+                        !item.IsCreateAction &&
+                        string.Equals(item.FilegroupName, current, StringComparison.Ordinal));
+                    if (selectedChoice is null)
+                    {
+                        selectedChoice = new FilegroupDropdownItem(current, FilegroupName: current, IsCreateAction: false);
+                        choices.Add(selectedChoice);
+                    }
+
+                    choices.Add(new FilegroupDropdownItem(
+                        _language["NewDatabaseNewFilegroupItem"],
+                        FilegroupName: null,
+                        IsCreateAction: true));
+                    filegroupCombo.ItemsSource = choices;
+                    filegroupCombo.SelectedItem = selectedChoice;
+                }
             }
-            else
+            finally
             {
-                var notApplicable = _language["NewDatabaseFilegroupNotApplicable"];
-                filegroupCombo.ItemsSource = new[] { notApplicable };
-                filegroupCombo.SelectedItem = notApplicable;
+                syncingFilegroup = false;
             }
         }
         UpdateFilegroupControl();
-        filegroupCombo.SelectionChanged += (_, _) =>
+        filegroupCombo.SelectionChanged += async (_, _) =>
         {
-            if (row.CanEditFilegroup && filegroupCombo.SelectedItem is string fg)
-                row.Filegroup = fg;
+            if (syncingFilegroup || !row.CanEditFilegroup || filegroupCombo.SelectedItem is not FilegroupDropdownItem selected)
+                return;
+
+            if (selected.IsCreateAction)
+            {
+                UpdateFilegroupControl();
+                await CreateNewFilegroupAsync(row);
+                return;
+            }
+
+            if (selected.FilegroupName is not null)
+                row.Filegroup = selected.FilegroupName;
         };
         filegroupCombo.GotFocus += (_, _) => _model.SelectedFile = row;
+        _model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(NewDatabaseModel.Filegroups))
+                UpdateFilegroupControl();
+        };
 
         // 3: Initial Size (MB)
         var sizeBox = new NumericUpDown
         {
             Name = "FileInitialSize",
             Minimum = row.MinInitialSizeMb,
-            Maximum = 16_777_216,
+            Maximum = DatabaseFileAutogrowth.GetMaxFileSizeMb(row.FileType),
             Increment = 1,
             FormatString = "0",
             ParsingNumberStyle = NumberStyles.Integer,
             Value = row.InitialSizeMb,
+            IsEnabled = row.CanEditInitialSize,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
         sizeBox.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "NewDatabaseColInitialSize"));
@@ -471,6 +651,22 @@ internal sealed class NewDatabaseGeneralPage : Grid
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
         };
+        var browseAutogrowth = new Button
+        {
+            Name = "FileAutogrowthBrowse",
+            Padding = new Thickness(6, 0),
+            IsEnabled = row.CanEditAutogrowth,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        browseAutogrowth.Bind(ContentControl.ContentProperty, LocExtension.Bind(_language, "NewDatabaseBrowsePath"));
+        browseAutogrowth.Bind(AutomationProperties.NameProperty, LocExtension.Bind(_language, "NewDatabaseAutogrowthBrowseName"));
+        browseAutogrowth.Click += async (_, _) =>
+        {
+            _model.SelectedFile = row;
+            await EditAutogrowthAsync(row);
+        };
+        var autogrowthCell = new DockPanel { Children = { browseAutogrowth, autogrowthText } };
+        DockPanel.SetDock(browseAutogrowth, Avalonia.Controls.Dock.Right);
 
         // 5: Path
         var pathBox = new TextBox
@@ -531,9 +727,19 @@ internal sealed class NewDatabaseGeneralPage : Grid
                 case nameof(DatabaseFileRow.PlaceholderFileName):
                     fileNameBox.PlaceholderText = row.PlaceholderFileName;
                     break;
+                case nameof(DatabaseFileRow.HasFilegroup):
                 case nameof(DatabaseFileRow.CanEditFilegroup):
                 case nameof(DatabaseFileRow.Filegroup):
                     UpdateFilegroupControl();
+                    break;
+                case nameof(DatabaseFileRow.FileType):
+                    sizeBox.Maximum = DatabaseFileAutogrowth.GetMaxFileSizeMb(row.FileType);
+                    break;
+                case nameof(DatabaseFileRow.CanEditInitialSize):
+                    sizeBox.IsEnabled = row.CanEditInitialSize;
+                    break;
+                case nameof(DatabaseFileRow.CanEditAutogrowth):
+                    browseAutogrowth.IsEnabled = row.CanEditAutogrowth;
                     break;
                 case nameof(DatabaseFileRow.Path):
                     if (!string.Equals(pathBox.Text, row.Path, StringComparison.Ordinal))
@@ -554,11 +760,49 @@ internal sealed class NewDatabaseGeneralPage : Grid
         AddToGrid(grid, fileTypeCombo, 0, 1);
         AddToGrid(grid, filegroupCombo, 0, 2);
         AddToGrid(grid, sizeBox, 0, 3);
-        AddToGrid(grid, autogrowthText, 0, 4);
+        AddToGrid(grid, autogrowthCell, 0, 4);
         AddToGrid(grid, pathCell, 0, 5);
         AddToGrid(grid, fileNameBox, 0, 6);
 
         return grid;
+    }
+
+    /// <summary>Opens Change Autogrowth (DLG-005 §4, §5) and writes a confirmed configuration back to the row.</summary>
+    private async Task EditAutogrowthAsync(DatabaseFileRow row)
+    {
+        if (!row.CanEditAutogrowth || TopLevel.GetTopLevel(this) is not Window owner)
+            return;
+
+        var dialog = new ChangeAutogrowthDialog(_language, row.LogicalName, row.Autogrowth, row.InitialSizeMb, row.FileType);
+        if (await dialog.ShowDialog<DatabaseFileAutogrowth?>(owner) is { } updated)
+            row.Autogrowth = updated;
+    }
+
+    /// <summary>Opens New Filegroup (DLG-005 §5), adds it to the Filegroups page, and assigns it to the row.</summary>
+    private async Task CreateNewFilegroupAsync(DatabaseFileRow row)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+            return;
+
+        if (RunPageAction is not { } run || ValidateNewFilegroup is not { } validate)
+            return;
+
+        var dialog = new NewFilegroupDialog(_language, async name =>
+        {
+            DatabaseFilegroupsValidationError? error = null;
+            var validated = false;
+            await run(async (session, token) =>
+            {
+                error = await validate(session, name, token);
+                validated = true;
+            });
+            return (validated, error);
+        });
+        if (await dialog.ShowDialog<NewFilegroupResult?>(owner) is { } created)
+        {
+            CreateFilegroup?.Invoke(created);
+            row.Filegroup = created.Name;
+        }
     }
 
     /// <summary>Opens the server folder picker (DLG-005 §7.7) and writes a confirmed folder back to the row.</summary>
@@ -617,5 +861,11 @@ internal sealed class NewDatabaseGeneralPage : Grid
         Grid.SetRow(control, row);
         Grid.SetColumn(control, column);
         grid.Children.Add(control);
+    }
+
+    /// <summary>Distinguishes a real filegroup entry from the <c>&lt;new filegroup&gt;</c> creation action (DLG-005 §5).</summary>
+    internal sealed record FilegroupDropdownItem(string DisplayText, string? FilegroupName, bool IsCreateAction)
+    {
+        public override string ToString() => DisplayText;
     }
 }

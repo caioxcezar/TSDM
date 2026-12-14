@@ -162,15 +162,24 @@ public sealed class SqlDatabasePropertiesSession(SqlConnection connection, strin
         """;
 
     internal const string OptionsScopedSql = """
-        DECLARE @sql nvarchar(max) =
-            N'USE ' + QUOTENAME(@dbName) + N';
-              SELECT name,
-                     CONVERT(nvarchar(64), value),
-                     CONVERT(nvarchar(64), value_for_secondary)
-              FROM sys.database_scoped_configurations
-              WHERE name IN (N''LEGACY_CARDINALITY_ESTIMATION'', N''MAXDOP'',
-                             N''PARAMETER_SNIFFING'', N''QUERY_OPTIMIZER_HOTFIXES'');';
-        EXEC (@sql);
+        IF EXISTS (
+            SELECT 1
+            FROM sys.databases
+            WHERE name = @dbName
+              AND state_desc = N'ONLINE'
+              AND HAS_DBACCESS(name) = 1
+        )
+        BEGIN
+            DECLARE @sql nvarchar(max) =
+                N'USE ' + QUOTENAME(@dbName) + N';
+                  SELECT name,
+                         CONVERT(nvarchar(64), value),
+                         CONVERT(nvarchar(64), value_for_secondary)
+                  FROM sys.database_scoped_configurations
+                  WHERE name IN (N''LEGACY_CARDINALITY_ESTIMATION'', N''MAXDOP'',
+                                 N''PARAMETER_SNIFFING'', N''QUERY_OPTIMIZER_HOTFIXES'');';
+            EXEC (@sql);
+        END;
         """;
 
     internal const string DatabaseAccessAndCollationSql = """
@@ -609,13 +618,19 @@ public sealed class SqlDatabasePropertiesSession(SqlConnection connection, strin
             }
         }
 
-        await using (var scopedCommand = _connection.CreateCommand())
+        try
         {
+            await using var scopedCommand = _connection.CreateCommand();
             scopedCommand.CommandText = OptionsScopedSql;
             scopedCommand.Parameters.Add(new SqlParameter("@dbName", SqlDbType.NVarChar, 128) { Value = _databaseName });
             await using var reader = await scopedCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 ReadScopedConfiguration(ReadString(reader, 0), ReadNullableString(reader, 1), ReadNullableString(reader, 2), options);
+        }
+        catch (SqlException ex) when (IsOptionalScopedAccessError(ex))
+        {
+            // Scoped configurations require database access (e.g. USE [model]); keep Options usable
+            // when a login can create databases but lacks access to the template database (DLG-005 §7.1–2).
         }
 
         return new DatabaseOptionsSnapshot(
@@ -739,6 +754,9 @@ public sealed class SqlDatabasePropertiesSession(SqlConnection connection, strin
     }
 
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
+
+    internal static bool IsOptionalScopedAccessError(SqlException ex) =>
+        ex.Number is 229 or 297 or 916 or 942;
 
     internal static DatabaseFileType ParseFileType(string? typeDesc) =>
         (typeDesc ?? string.Empty).Trim().ToUpperInvariant() switch

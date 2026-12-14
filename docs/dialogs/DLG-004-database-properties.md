@@ -80,6 +80,10 @@ Header fields, then a property grid:
 | Service Broker | Broker Enabled; Honor Broker Priority; Service Broker Identifier (read-only) |
 | State | Database Read Only; Database State (read-only); Encryption Enabled; Restrict Access (Multiple / Single / Restricted) |
 
+Enabling Auto Create Incremental Statistics also enables Auto Create Statistics. Turning off
+Auto Create Statistics clears Auto Create Incremental Statistics. OK and Script emit one
+`AUTO_CREATE_STATISTICS` statement for a change to either setting.
+
 The Azure category of the reference is omitted.
 
 ### Change Tracking (could)

@@ -143,6 +143,105 @@ public class DatabasePropertiesFilegroupsAndExtendedTests
     }
 
     [Fact]
+    public void DLG004_4_FilegroupsValidationEnforcesTrimmedIdentifierLengthLimit()
+    {
+        var model = new DatabasePropertiesFilegroupsModel();
+        model.Load(SampleFilegroups());
+
+        var added = model.AddFilegroup();
+        var maxName = new string('A', DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength);
+        var overMaxName = new string('A', DatabasePropertiesFilegroupsModel.MaxFilegroupNameLength + 1);
+
+        added.Name = maxName;
+        Assert.Null(model.Validate());
+
+        added.Name = $"  {maxName}  ";
+        Assert.Null(model.Validate());
+
+        added.Name = overMaxName;
+        var tooLongError = model.Validate();
+        Assert.NotNull(tooLongError);
+        Assert.Equal(DatabaseFilegroupsValidationErrorKind.NameTooLong, tooLongError.Kind);
+        Assert.Equal(2, tooLongError.RowIndex);
+        Assert.Equal(overMaxName, tooLongError.Detail);
+
+        added.Name = $"  {overMaxName}  ";
+        var paddedTooLongError = model.Validate();
+        Assert.NotNull(paddedTooLongError);
+        Assert.Equal(DatabaseFilegroupsValidationErrorKind.NameTooLong, paddedTooLongError.Kind);
+        Assert.Equal(2, paddedTooLongError.RowIndex);
+        Assert.Equal(overMaxName, paddedTooLongError.Detail);
+
+        // Existing filegroup renamed above 128 characters is also rejected.
+        added.Name = "DATA_2";
+        model.RowsFilegroups[1].Name = overMaxName;
+        var existingTooLongError = model.Validate();
+        Assert.NotNull(existingTooLongError);
+        Assert.Equal(DatabaseFilegroupsValidationErrorKind.NameTooLong, existingTooLongError.Kind);
+        Assert.Equal(1, existingTooLongError.RowIndex);
+        Assert.Equal(overMaxName, existingTooLongError.Detail);
+    }
+
+    [Fact]
+    public void DLG004_4_FilegroupsValidationRejectsReservedDefaultName()
+    {
+        var model = new DatabasePropertiesFilegroupsModel();
+        model.Load(SampleFilegroups());
+
+        var added = model.AddFilegroup();
+
+        foreach (var candidate in new[] { "DEFAULT", "default", "  DeFaUlT  " })
+        {
+            added.Name = candidate;
+            var error = model.Validate();
+            Assert.NotNull(error);
+            Assert.Equal(DatabaseFilegroupsValidationErrorKind.ReservedName, error.Kind);
+            Assert.Equal(2, error.RowIndex);
+            Assert.Equal(candidate.Trim(), error.Detail);
+        }
+
+        // PRIMARY_LOG is valid for ALTER DATABASE (Database Properties), including unchanged existing rows,
+        // and is only rejected when CREATE DATABASE rules are enabled (New Database).
+        added.Name = "PRIMARY_LOG";
+        Assert.Null(model.Validate());
+
+        model.IsNewDatabase = true;
+        foreach (var candidate in new[] { "PRIMARY_LOG", "  PRIMARY_LOG  " })
+        {
+            added.Name = candidate;
+            var error = model.Validate();
+            Assert.NotNull(error);
+            Assert.Equal(DatabaseFilegroupsValidationErrorKind.ReservedName, error.Kind);
+            Assert.Equal(2, error.RowIndex);
+            Assert.Equal(candidate.Trim(), error.Detail);
+        }
+
+        model.IsNewDatabase = false;
+        added.Name = "DEFAULT_FG";
+        Assert.Null(model.Validate());
+
+        // Renaming an existing filegroup to DEFAULT is rejected in Database Properties.
+        model.RowsFilegroups[1].Name = "DEFAULT";
+        var renameError = model.Validate();
+        Assert.NotNull(renameError);
+        Assert.Equal(DatabaseFilegroupsValidationErrorKind.ReservedName, renameError.Kind);
+        Assert.Equal(1, renameError.RowIndex);
+        Assert.Equal("DEFAULT", renameError.Detail);
+
+        // An unchanged existing PRIMARY_LOG filegroup does not block Database Properties validation.
+        var existingPrimaryLogModel = new DatabasePropertiesFilegroupsModel();
+        existingPrimaryLogModel.Load(new DatabaseFilegroupsSnapshot(
+            DatabaseName: "Sales",
+            Filegroups:
+            [
+                new(1, "PRIMARY", DatabaseFilegroupKind.Rows, 1, false, true, false, true),
+                new(2, "PRIMARY_LOG", DatabaseFilegroupKind.Rows, 1, false, false, false, false)
+            ]));
+        Assert.Null(existingPrimaryLogModel.Validate());
+        Assert.False(existingPrimaryLogModel.HasChanges);
+    }
+
+    [Fact]
     public void DLG004_7_2_BuildAllBatchesFollowsDocumentedCrossPageOrder()
     {
         var files = new DatabasePropertiesFilesModel();

@@ -780,6 +780,7 @@ internal sealed class DatabasePropertiesOptionsPage : Grid
 {
     private readonly Localizer _language;
     private readonly DatabasePropertiesOptionsModel _model;
+    private readonly bool _isNewDatabase;
     private readonly Grid _editorRoot;
     private readonly TextBlock _offlineMessage;
     private readonly ComboBox _collation;
@@ -791,10 +792,15 @@ internal sealed class DatabasePropertiesOptionsPage : Grid
     private readonly PropertyGrid _grid;
     private bool _syncing;
 
-    public DatabasePropertiesOptionsPage(Localizer language, DatabasePropertiesOptionsModel model, SettingsStore? settings = null)
+    public DatabasePropertiesOptionsPage(
+        Localizer language,
+        DatabasePropertiesOptionsModel model,
+        SettingsStore? settings = null,
+        bool isNewDatabase = false)
     {
         _language = language;
         _model = model;
+        _isNewDatabase = isNewDatabase;
         Name = "DatabasePropertiesOptionsPage";
 
         _offlineMessage = new TextBlock
@@ -853,7 +859,10 @@ internal sealed class DatabasePropertiesOptionsPage : Grid
         var otherLabel = new TextBlock();
         otherLabel.Bind(TextBlock.TextProperty, LocExtension.Bind(language, "DatabaseOptionsOtherOptionsLabel"));
 
-        _grid = new PropertyGrid(language, settings, settingsScope: "databasePropertiesOptions")
+        _grid = new PropertyGrid(
+            language,
+            settings,
+            settingsScope: isNewDatabase ? "newDatabaseOptions" : "databasePropertiesOptions")
         {
             Name = "DatabasePropertiesOptionsGrid"
         };
@@ -942,8 +951,8 @@ internal sealed class DatabasePropertiesOptionsPage : Grid
 
     private void UpdateWarnings()
     {
-        _collationWarning.IsVisible = _model.CollationChanged;
-        _singleUserWarning.IsVisible = _model.SingleUserSelected;
+        _collationWarning.IsVisible = !_isNewDatabase && _model.CollationChanged;
+        _singleUserWarning.IsVisible = !_isNewDatabase && _model.SingleUserSelected;
     }
 
     private static ComboBox ChoiceCombo(string name) => new()

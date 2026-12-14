@@ -3557,7 +3557,8 @@ public sealed class MainWindow : Window
                         return serverSession.OpenNewDatabaseSessionAsync(token);
                     throw new NotSupportedException(language["NewQueryConnectError"]);
                 },
-                onCreated: databaseName => _ = Explorer.RefreshAndSelectDatabaseAsync(serverRoot, databaseName));
+                onCreated: databaseName => _ = Explorer.RefreshAndSelectDatabaseAsync(serverRoot, databaseName),
+                settings: optionsSettings);
 
             dialog.OpenScriptInQueryWindow = async (sql, token) =>
             {
