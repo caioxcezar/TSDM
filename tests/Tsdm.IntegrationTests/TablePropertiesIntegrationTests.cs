@@ -334,14 +334,44 @@ public class TablePropertiesIntegrationTests
             Assert.True(ctEnabled.IsEnabled);
             Assert.False(ctEnabled.TrackColumnsUpdated);
 
-            // Toggle TrackColumnsUpdated -> ON (disables and re-enables)
+            // Toggle TrackColumnsUpdated -> ON while ENABLE CHANGE_TRACKING is blocked by a DDL trigger:
+            // DISABLE + ENABLE must roll back atomically so Change Tracking remains enabled with prior state.
+            await admin.ExecuteAsync($"""
+                USE [{dbName}];
+                EXEC(N'CREATE TRIGGER [tr_BlockEnableChangeTracking]
+                ON DATABASE
+                FOR ALTER_TABLE
+                AS
+                BEGIN
+                    IF EVENTDATA().value(''(/EVENT_INSTANCE/TSQLCommand/CommandText)[1]'', ''nvarchar(max)'') LIKE N''%ENABLE CHANGE_TRACKING%''
+                    BEGIN
+                        RAISERROR(N''Simulated ENABLE CHANGE_TRACKING failure.'', 16, 1);
+                    END
+                END;');
+                """, _ => { }, token);
+
             ctModel.Load(ctEnabled);
             ctModel.TrackColumnsUpdated = true;
-            await pkSession.ApplyBatchesAsync(TablePropertiesModel.BuildBatches(generalModel, changeTracking: ctModel), token);
+
+            await Assert.ThrowsAsync<SqlException>(() =>
+                TablePropertiesModel.ApplyAsync(pkSession, generalModel, changeTracking: ctModel, cancellationToken: token));
+
+            // Change Tracking stayed enabled with TrackColumnsUpdated = false on SQL Server
+            var ctAfterFailedReset = await pkSession.LoadChangeTrackingAsync(token);
+            Assert.True(ctAfterFailedReset.IsEnabled);
+            Assert.False(ctAfterFailedReset.TrackColumnsUpdated);
+            Assert.True(ctModel.Initial!.IsEnabled);
+            Assert.False(ctModel.Initial.TrackColumnsUpdated);
+            Assert.True(ctModel.HasChanges);
+
+            // Drop the trigger and retry -> atomic reset now succeeds
+            await admin.ExecuteAsync($"USE [{dbName}]; DROP TRIGGER [tr_BlockEnableChangeTracking] ON DATABASE;", _ => { }, token);
+            await TablePropertiesModel.ApplyAsync(pkSession, generalModel, changeTracking: ctModel, cancellationToken: token);
 
             var ctTrackOn = await pkSession.LoadChangeTrackingAsync(token);
             Assert.True(ctTrackOn.IsEnabled);
             Assert.True(ctTrackOn.TrackColumnsUpdated);
+            Assert.False(ctModel.HasChanges);
 
             // Disable change tracking
             ctModel.Load(ctTrackOn);
@@ -355,6 +385,101 @@ public class TablePropertiesIntegrationTests
         finally
         {
             await DropDatabaseQuietlyAsync(admin, dbName, token);
+        }
+    }
+
+    [Theory]
+    [InlineData(15417)]
+    [InlineData(15422)]
+    [InlineData(15425)]
+    public async Task DLG006_TableAlterOnlyLoginCanScriptAndSaveExtendedPropertyWithoutStoragePermissions(int port)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var explorer = await Open(port);
+        await using var admin = await explorer.OpenQuerySessionAsync(token);
+        var suffix = Guid.NewGuid().ToString("N")[..12];
+        var dbName = $"tsdm_tblalter_{suffix}";
+        var loginName = $"tsdm_alter_user_{suffix}";
+        var loginPassword = $"Tsdm!Alt9{suffix}";
+
+        try
+        {
+            await admin.ExecuteAsync($"CREATE DATABASE [{dbName}];", _ => { }, token);
+            await admin.ExecuteAsync($"""
+                USE [master];
+                CREATE LOGIN [{loginName}] WITH PASSWORD = N'{loginPassword}', CHECK_POLICY = OFF;
+                USE [{dbName}];
+                CREATE TABLE [dbo].[Customers] (
+                    [CustomerId] int NOT NULL CONSTRAINT [PK_Customers] PRIMARY KEY CLUSTERED,
+                    [Name] nvarchar(100) NOT NULL
+                );
+                CREATE USER [{loginName}] FOR LOGIN [{loginName}];
+                GRANT ALTER ON OBJECT::[dbo].[Customers] TO [{loginName}];
+                """, _ => { }, token);
+
+            var restrictedProfile = new ConnectionProfile(FormattableString.Invariant($"127.0.0.1,{port}"), loginName)
+            {
+                TrustServerCertificate = true,
+                Database = dbName
+            };
+            await using var restrictedExplorer = await ObjectExplorerSession.OpenAsync(
+                restrictedProfile,
+                ct => SqlConnections.OpenAsync(restrictedProfile, loginPassword, ct, pooled: false),
+                ct => SqlConnections.OpenAsync(restrictedProfile, loginPassword, ct, pooled: false),
+                token);
+
+            var taskSession = await restrictedExplorer.OpenTablePropertiesSessionAsync(dbName, "dbo", "Customers", token);
+            await using var session = taskSession.Connection;
+
+            Assert.True(taskSession.CanAlter);
+
+            // General, Change Tracking, and Extended Properties all load with table-level ALTER alone,
+            // while Storage requires database-level VIEW DATABASE STATE and remains lazy.
+            var general = await session.LoadGeneralAsync(token);
+            var ct = await session.LoadChangeTrackingAsync(token);
+            var extData = await session.LoadExtendedPropertiesAsync(token);
+            await Assert.ThrowsAsync<SqlException>(() => session.LoadStorageAsync(token));
+
+            var generalModel = new TablePropertiesGeneralModel();
+            generalModel.Load(general);
+            var ctModel = new TablePropertiesChangeTrackingModel();
+            ctModel.Load(ct);
+            var extModel = new TablePropertiesExtendedPropertiesModel();
+            extModel.Load(extData);
+
+            var newRow = extModel.Rows[^1];
+            newRow.Name = "MS_Description";
+            newRow.Value = "Saved by table-level ALTER login";
+
+            // Script succeeds without Storage
+            var script = TablePropertiesModel.FormatScript(
+                TablePropertiesModel.BuildBatches(generalModel, ctModel, extModel));
+            Assert.NotNull(script);
+            Assert.Contains("sp_addextendedproperty @name=N'MS_Description'", script, StringComparison.Ordinal);
+
+            // OK (ApplyAsync) succeeds without Storage
+            await TablePropertiesModel.ApplyAsync(session, generalModel, ctModel, extModel, cancellationToken: token);
+
+            var reloaded = await session.LoadExtendedPropertiesAsync(token);
+            var saved = Assert.Single(reloaded.Properties);
+            Assert.Equal("MS_Description", saved.Name);
+            Assert.Equal("Saved by table-level ALTER login", saved.Value);
+        }
+        finally
+        {
+            await DropDatabaseQuietlyAsync(admin, dbName, token);
+            try
+            {
+                await admin.ExecuteAsync($"""
+                    USE [master];
+                    IF SUSER_ID(N'{loginName}') IS NOT NULL
+                        DROP LOGIN [{loginName}];
+                    """, _ => { }, token);
+            }
+            catch
+            {
+                // Best-effort cleanup.
+            }
         }
     }
 

@@ -96,7 +96,8 @@ internal static class TablePropertiesDialog
                     var storage = await session.LoadStorageAsync(cancellationToken);
                     storagePage.SetProperties(storage);
                 },
-                HelpUri: StorageHelpUri),
+                HelpUri: StorageHelpUri,
+                LoadOnAccept: false),
             new(
                 Title: language["TablePropertiesPageExtendedProperties"],
                 Content: extendedPropertiesPage,

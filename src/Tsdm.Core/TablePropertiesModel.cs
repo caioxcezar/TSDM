@@ -312,14 +312,28 @@ public sealed class TablePropertiesChangeTrackingModel : INotifyPropertyChanged
             ];
         }
 
-        // SQL Server does not support altering TRACK_COLUMNS_UPDATED in place; disable then re-enable.
+        // SQL Server does not support altering TRACK_COLUMNS_UPDATED in place; disable and re-enable atomically
+        // in a single transactional batch so a failure or cancellation leaves Change Tracking enabled.
+        var resetBatch =
+            $"""
+            SET XACT_ABORT ON;
+            BEGIN TRY
+                BEGIN TRANSACTION;
+                ALTER TABLE {target} DISABLE CHANGE_TRACKING;
+                ALTER TABLE {target} ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = {trackColumns});
+                COMMIT TRANSACTION;
+            END TRY
+            BEGIN CATCH
+                IF @@TRANCOUNT > 0
+                    ROLLBACK TRANSACTION;
+                THROW;
+            END CATCH;
+            """;
+
         return
         [
             new TablePropertiesApplyStep(
-                $"ALTER TABLE {target} DISABLE CHANGE_TRACKING;",
-                () => CommitState(isEnabled: false, trackColumnsUpdated: false)),
-            new TablePropertiesApplyStep(
-                $"ALTER TABLE {target} ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = {trackColumns});",
+                resetBatch,
                 () => CommitState(isEnabled: true, trackColumnsUpdated: targetTrackColumns))
         ];
     }

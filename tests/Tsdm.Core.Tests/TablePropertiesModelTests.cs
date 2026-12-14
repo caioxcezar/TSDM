@@ -216,7 +216,7 @@ public class TablePropertiesModelTests
         Assert.False(model.HasChanges);
         Assert.Empty(model.BuildStatements("dbo", "Customers"));
 
-        // Already enabled -> toggling TrackColumnsUpdated emits disable + re-enable
+        // Already enabled -> toggling TrackColumnsUpdated emits a single atomic transactional reset batch
         model.Load(new TableChangeTrackingProperties(
             IsDatabaseEnabled: true,
             HasPrimaryKey: true,
@@ -224,12 +224,26 @@ public class TablePropertiesModelTests
             TrackColumnsUpdated: false));
         model.TrackColumnsUpdated = true;
         Assert.True(model.HasChanges);
-        Assert.Equal(
-            [
-                "ALTER TABLE [dbo].[Customers] DISABLE CHANGE_TRACKING;",
-                "ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);"
-            ],
-            model.BuildStatements("dbo", "Customers"));
+        var resetBatch = Assert.Single(model.BuildStatements("dbo", "Customers"));
+        Assert.Contains("SET XACT_ABORT ON;", resetBatch, StringComparison.Ordinal);
+        Assert.Contains("BEGIN TRANSACTION;", resetBatch, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE [dbo].[Customers] DISABLE CHANGE_TRACKING;", resetBatch, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);", resetBatch, StringComparison.Ordinal);
+        Assert.Contains("COMMIT TRANSACTION;", resetBatch, StringComparison.Ordinal);
+        Assert.Contains("ROLLBACK TRANSACTION;", resetBatch, StringComparison.Ordinal);
+        Assert.True(
+            resetBatch.IndexOf("DISABLE CHANGE_TRACKING", StringComparison.Ordinal) <
+            resetBatch.IndexOf("ENABLE CHANGE_TRACKING", StringComparison.Ordinal));
+
+        // Script keeps DISABLE and ENABLE inside the same batch without a GO separator between them
+        var general = new TablePropertiesGeneralModel();
+        general.Load(SampleGeneral);
+        var script = TablePropertiesModel.FormatScript(TablePropertiesModel.BuildBatches(general, changeTracking: model));
+        Assert.NotNull(script);
+        var disableIdx = script.IndexOf("DISABLE CHANGE_TRACKING", StringComparison.Ordinal);
+        var enableIdx = script.IndexOf("ENABLE CHANGE_TRACKING", StringComparison.Ordinal);
+        Assert.True(disableIdx >= 0 && enableIdx > disableIdx);
+        Assert.DoesNotContain("GO", script[disableIdx..enableIdx], StringComparison.OrdinalIgnoreCase);
 
         // Already enabled -> disabling emits DISABLE CHANGE_TRACKING
         model.IsEnabled = false;
@@ -496,7 +510,7 @@ public class TablePropertiesModelTests
     }
 
     [Fact]
-    public async Task DLG006_ApplyAsyncReconcilesDisableChangeTrackingBeforeEnableFailure()
+    public async Task DLG006_ApplyAsyncFailedChangeTrackingResetKeepsInitialStateAndQueuesFullAtomicReset()
     {
         var general = new TablePropertiesGeneralModel();
         general.Load(SampleGeneral);
@@ -505,26 +519,35 @@ public class TablePropertiesModelTests
         changeTracking.Load(new TableChangeTrackingProperties(true, true, IsEnabled: true, TrackColumnsUpdated: false));
         changeTracking.TrackColumnsUpdated = true;
 
-        var failEnable = true;
+        var executed = new List<string>();
+        var failReset = true;
         var session = new StubApplySession(batch =>
         {
-            if (failEnable && batch.Contains("ENABLE CHANGE_TRACKING", StringComparison.Ordinal))
+            executed.Add(batch);
+            if (failReset && batch.Contains("DISABLE CHANGE_TRACKING", StringComparison.Ordinal))
             {
-                failEnable = false;
-                throw new InvalidOperationException("Simulated enable failure.");
+                failReset = false;
+                throw new InvalidOperationException("Simulated atomic reset failure.");
             }
         });
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             TablePropertiesModel.ApplyAsync(session, general, changeTracking, cancellationToken: TestContext.Current.CancellationToken));
 
-        // DISABLE succeeded, so retry must only emit ENABLE
-        Assert.False(changeTracking.Initial!.IsEnabled);
+        // Atomic reset rolled back, so initial state remains enabled with TrackColumnsUpdated = false
+        Assert.True(changeTracking.Initial!.IsEnabled);
+        Assert.False(changeTracking.Initial.TrackColumnsUpdated);
         Assert.True(changeTracking.IsEnabled);
         Assert.True(changeTracking.TrackColumnsUpdated);
-        Assert.Equal(
-            ["ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);"],
-            changeTracking.BuildStatements("dbo", "Customers"));
+        Assert.True(changeTracking.HasChanges);
+        Assert.True(changeTracking.RequiresResetConfirmation);
+
+        // Retry still emits the single atomic reset batch (DISABLE + ENABLE in one transaction)
+        var retryBatch = Assert.Single(changeTracking.BuildStatements("dbo", "Customers"));
+        Assert.Contains("BEGIN TRANSACTION;", retryBatch, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE [dbo].[Customers] DISABLE CHANGE_TRACKING;", retryBatch, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);", retryBatch, StringComparison.Ordinal);
+        Assert.Contains("ROLLBACK TRANSACTION;", retryBatch, StringComparison.Ordinal);
     }
 
     private sealed class StubApplySession(Action<string> onBatch) : ITablePropertiesSession

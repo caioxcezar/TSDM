@@ -817,7 +817,13 @@ public class TablePropertiesDialogTests
         {
             ChangeTracking = SampleChangeTrackingAvailable with { IsEnabled = true, TrackColumnsUpdated = false }
         };
+        string? generatedScript = null;
         var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (script, _) =>
+        {
+            generatedScript = script;
+            return Task.CompletedTask;
+        };
         dialog.Show();
         try
         {
@@ -829,6 +835,19 @@ public class TablePropertiesDialogTests
             var ctPage = Assert.IsType<TablePropertiesChangeTrackingPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
             ctPage.Entries.Single(e => e.Id == "TrackColumnsUpdated").Value = "True";
             await IdleAsync();
+
+            // Script wraps DISABLE + ENABLE in a single atomic transaction with no GO between them
+            var scriptButton = Find<SplitButton>(dialog, "TaskScript");
+            scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+
+            Assert.NotNull(generatedScript);
+            Assert.Contains("SET XACT_ABORT ON;", generatedScript, StringComparison.Ordinal);
+            Assert.Contains("BEGIN TRANSACTION;", generatedScript, StringComparison.Ordinal);
+            var disableIdx = generatedScript.IndexOf("ALTER TABLE [dbo].[Customers] DISABLE CHANGE_TRACKING;", StringComparison.Ordinal);
+            var enableIdx = generatedScript.IndexOf("ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);", StringComparison.Ordinal);
+            Assert.True(disableIdx >= 0 && enableIdx > disableIdx);
+            Assert.DoesNotContain("GO", generatedScript[disableIdx..enableIdx], StringComparison.OrdinalIgnoreCase);
 
             // Press OK -> confirmation dialog appears warning about history reset and sync versions
             Click(Find<Button>(dialog, "TaskOK"));
@@ -846,7 +865,7 @@ public class TablePropertiesDialogTests
             Assert.Empty(session.AppliedBatches);
             Assert.True(dialog.IsVisible);
 
-            // Press OK again and confirm -> disable + re-enable applied
+            // Press OK again and confirm -> single atomic disable + re-enable batch applied
             Click(Find<Button>(dialog, "TaskOK"));
             await IdleAsync();
 
@@ -854,12 +873,71 @@ public class TablePropertiesDialogTests
             Click(Find<Button>(confirmDialog, "TablePropertiesConfirmChangeTrackingReset"));
             await IdleAsync();
 
+            var resetBatch = Assert.Single(
+                session.AppliedBatches,
+                b => b.Contains("CHANGE_TRACKING", StringComparison.Ordinal));
+            Assert.Contains("SET XACT_ABORT ON;", resetBatch, StringComparison.Ordinal);
+            Assert.Contains("BEGIN TRANSACTION;", resetBatch, StringComparison.Ordinal);
+            Assert.Contains("ALTER TABLE [dbo].[Customers] DISABLE CHANGE_TRACKING;", resetBatch, StringComparison.Ordinal);
+            Assert.Contains("ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);", resetBatch, StringComparison.Ordinal);
+            Assert.Contains("ROLLBACK TRANSACTION;", resetBatch, StringComparison.Ordinal);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task DLG006_OkAndScriptKeepStorageLazyWhenStorageQueryRequiresExtraPermissions()
+    {
+        var session = new FakeTablePropertiesSession(SampleGeneral, SampleNonPartitionedStorage)
+        {
+            ExtendedProperties = new TableExtendedPropertiesData("Sales", "dbo", "Customers", []),
+            OnLoadStorage = _ => throw new InvalidOperationException("VIEW DATABASE STATE permission was denied.")
+        };
+
+        string? generatedScript = null;
+        var dialog = CreateDialog(session);
+        dialog.OpenScriptInQueryWindow = (script, _) =>
+        {
+            generatedScript = script;
+            return Task.CompletedTask;
+        };
+        dialog.Show();
+        try
+        {
+            await IdleAsync();
+
+            var pageList = Find<ListBox>(dialog, "TaskPages");
+            pageList.SelectedIndex = 4; // Extended Properties (Storage is never visited)
+            await IdleAsync();
+
+            var extPage = Assert.IsType<TablePropertiesExtendedPropertiesPage>(Find<ContentControl>(dialog, "TaskPageContent").Content);
+            var newRow = extPage.Model.Rows[^1];
+            newRow.Name = "MS_Description";
+            newRow.Value = "Alter-only user edit";
+            await IdleAsync();
+
+            // Script succeeds without loading Storage
+            var scriptButton = Find<SplitButton>(dialog, "TaskScript");
+            scriptButton.RaiseEvent(new RoutedEventArgs(SplitButton.ClickEvent));
+            await IdleAsync();
+
+            Assert.Equal(0, session.LoadStorageCount);
+            Assert.NotNull(generatedScript);
+            Assert.Contains("sp_addextendedproperty @name=N'MS_Description'", generatedScript, StringComparison.Ordinal);
+            Assert.Empty(dialog.OwnedWindows);
+
+            // OK succeeds without loading Storage
+            Click(Find<Button>(dialog, "TaskOK"));
+            await IdleAsync();
+
+            Assert.Equal(0, session.LoadStorageCount);
             Assert.Contains(
                 session.AppliedBatches,
-                b => b.Contains("ALTER TABLE [dbo].[Customers] DISABLE CHANGE_TRACKING;", StringComparison.Ordinal));
-            Assert.Contains(
-                session.AppliedBatches,
-                b => b.Contains("ALTER TABLE [dbo].[Customers] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = ON);", StringComparison.Ordinal));
+                b => b.Contains("sp_addextendedproperty @name=N'MS_Description'", StringComparison.Ordinal));
+            Assert.False(dialog.IsVisible);
         }
         finally
         {
