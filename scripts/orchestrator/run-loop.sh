@@ -198,7 +198,7 @@ run_agent() {
         local -a extra_args=(${CODEX_ARGS})
         cmd+=("${extra_args[@]}")
       fi
-      cmd+=("$prompt")
+      cmd+=(-- "$prompt")
       ;;
     claude)
       cmd=(claude --permission-mode auto)
@@ -212,19 +212,23 @@ run_agent() {
   esac
 
   echo "[$(date '+%H:%M:%S')] Iniciando agente ($role via $cli, timeout=$timeout_dur)..."
-  local exit_code=0
+  local started_at=$SECONDS exit_code=0
   if timeout --kill-after=30s "$timeout_dur" "${cmd[@]}" 2>&1 | tee "$log_file"; then
     exit_code=0
   else
-    exit_code=${PIPESTATUS[0]}
+    local -a pipeline_status=("${PIPESTATUS[@]}")
+    exit_code=${pipeline_status[0]}
+    if (( exit_code == 0 )); then
+      exit_code=${pipeline_status[1]}
+    fi
   fi
 
   if [[ "$exit_code" -eq 124 || "$exit_code" -eq 137 ]]; then
-    echo "[$(date '+%H:%M:%S')] [AVISO] Agente ($role via $cli) atingiu o timeout ($timeout_dur) e foi encerrado (exit=$exit_code)."
+    echo "[$(date '+%H:%M:%S')] [AVISO] Agente ($role via $cli) atingiu o timeout ($timeout_dur) e foi encerrado (exit=$exit_code, duração=$((SECONDS - started_at))s)."
     return "$exit_code"
   fi
 
-  echo "[$(date '+%H:%M:%S')] Agente ($role via $cli) finalizado (exit=$exit_code)."
+  echo "[$(date '+%H:%M:%S')] Agente ($role via $cli) finalizado (exit=$exit_code, duração=$((SECONDS - started_at))s)."
   return "$exit_code"
 }
 
@@ -296,7 +300,7 @@ wait_and_fix_ci() {
   local cycle="$1"
   local pr_number="$2"
   local phase_label="$3"
-  local attempt ci_exit pr_branch pr_head fetched_head current_head post_fix_head ci_log fix_log
+  local attempt ci_exit ci_started_at pr_branch pr_head fetched_head current_head post_fix_head ci_log fix_log
 
   for ((attempt=1; attempt<=MAX_CI_RETRIES+1; attempt++)); do
     if ! pr_head=$(get_pr_head "$pr_number") || [[ ! "$pr_head" =~ ^[0-9a-f]{40}$ ]]; then
@@ -318,8 +322,10 @@ wait_and_fix_ci() {
 
     ci_log="$LOG_DIR/cycle-${cycle}-${phase_label}-local-ci-pr-${pr_number}-attempt-${attempt}.log"
     ci_exit=0
+    ci_started_at=$SECONDS
     echo "[$(date '+%H:%M:%S')] Executando CI local no PR #$pr_number ($pr_head, tentativa $attempt)..."
     check_pr_snapshot "$pr_head" 2>&1 | tee "$ci_log" || ci_exit=$?
+    echo "[$(date '+%H:%M:%S')] CI local do PR #$pr_number finalizado (exit=$ci_exit, duração=$((SECONDS - ci_started_at))s)."
 
     if ! current_head=$(get_pr_head "$pr_number") || [[ "$current_head" != "$pr_head" ]]; then
       echo "[PARADA] O commit do PR #$pr_number mudou durante a verificação local ou não pôde ser confirmado."
@@ -364,11 +370,12 @@ wait_and_fix_ci() {
   return 1
 }
 
-parse_blocker_verdict() {
+parse_agent_result() {
   local log_file="$1"
-  grep -E '^[[:space:]]*(\*\*)?BLOCKER_CHECK_RESULT:[[:space:]]*(INVALID|FIXED)(\*\*)?[[:space:]]*$' "$log_file" \
-    | tail -n 1 \
-    | sed -E 's/.*BLOCKER_CHECK_RESULT:[[:space:]]*(INVALID|FIXED).*/\1/' || true
+  local key="$2"
+  local values="$3"
+  # Accept standalone result lines wrapped in Markdown bold or backticks.
+  sed -nE "s/^[[:space:]*\x60]*${key}:[[:space:]]*(${values})[[:space:]*\x60]*$/\1/p" "$log_file" | tail -n 1
 }
 
 echo "[INFO] Orquestrador iniciado (AGENT_CLI=$AGENT_CLI, MAX_CYCLES=$MAX_CYCLES, MAX_CI_RETRIES=$MAX_CI_RETRIES, MAX_PR_RETRIES=$MAX_PR_RETRIES)."
@@ -445,11 +452,21 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
       "$REV_LOG" \
       "$REVIEWER_TIMEOUT" || REV_EXIT=$?
 
-    # Verifica se o PR foi realmente mergeado/fechado
+    # Confirma o merge no GitHub antes de avançar.
     PR_STATE=$(gh pr view "$PR_NUMBER" --json state --jq '.state')
-    if [[ "$PR_STATE" != "OPEN" ]]; then
+    if [[ "$PR_STATE" == "MERGED" ]]; then
       pr_merged=true
       break
+    fi
+    if [[ "$PR_STATE" != "OPEN" ]]; then
+      echo "[PARADA] PR #$PR_NUMBER está em estado '$PR_STATE'. Verifique $REV_LOG."
+      exit 1
+    fi
+
+    REVIEW_RESULT="$(parse_agent_result "$REV_LOG" REVIEW_RESULT 'APPROVED|REJECTED')"
+    if [[ "$REV_EXIT" -ne 0 || "$REVIEW_RESULT" != "REJECTED" ]]; then
+      echo "[PARADA] PR #$PR_NUMBER continua aberto sem uma revisão concluída que aponte blockers (exit=$REV_EXIT, resultado='${REVIEW_RESULT:-NONE}'). Verifique $REV_LOG."
+      exit 1
     fi
 
     echo "[AVISO] PR #$PR_NUMBER não foi aprovado/mergeado pelo revisor (tentativa $review_attempt de $((MAX_PR_RETRIES + 1)))."
@@ -461,16 +478,19 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
 
     # Faz checkout na branch do PR e aciona o agente validador/corretor de blockers
     PR_BRANCH=$(gh pr view "$PR_NUMBER" --json headRefName --jq '.headRefName')
-    checkout_pr_branch "$PR_BRANCH"
+    if ! checkout_pr_branch "$PR_BRANCH" || [[ "$(git rev-parse HEAD)" != "$VERIFIED_CI_HEAD" ]]; then
+      echo "[PARADA] Não foi possível preparar o commit revisado ($VERIFIED_CI_HEAD) do PR #$PR_NUMBER."
+      exit 1
+    fi
 
     CHECK_LOG="$LOG_DIR/cycle-${cycle}-blocker-check-pr-${PR_NUMBER}-attempt-${review_attempt}.log"
     CHECK_EXIT=0
     run_agent "blocker-checker" \
-      "Validate the review blockers on PR #$PR_NUMBER (branch $PR_BRANCH). Verify only the affected build/format/test checks locally. The orchestrator runs the full local Linux CI suite after a pushed repair, including X11 and AppImage checks." \
+      "Validate the blocking review just posted on PR #$PR_NUMBER (branch $PR_BRANCH, reviewed commit $VERIFIED_CI_HEAD). The reviewer log is at $REV_LOG. Use the PR comment as the source of the findings and verify only affected checks locally. The orchestrator runs the full Linux CI suite after a pushed repair." \
       "$CHECK_LOG" \
       "$BLOCKER_CHECK_TIMEOUT" || CHECK_EXIT=$?
 
-    BLOCKER_VERDICT="$(parse_blocker_verdict "$CHECK_LOG")"
+    BLOCKER_VERDICT="$(parse_agent_result "$CHECK_LOG" BLOCKER_CHECK_RESULT 'INVALID|FIXED')"
 
     if [[ "$BLOCKER_VERDICT" == "INVALID" ]]; then
       echo "[PARADA] Blocker do PR #$PR_NUMBER considerado INVÁLIDO pelo agente validador. Encerrando para intervenção manual. Verifique $CHECK_LOG."
@@ -482,16 +502,19 @@ for ((cycle=1; cycle<=MAX_CYCLES; cycle++)); do
       exit 1
     fi
 
-    POST_FIX_HEAD="$(get_pr_head "$PR_NUMBER")"
+    if ! POST_FIX_HEAD=$(get_pr_head "$PR_NUMBER") || [[ ! "$POST_FIX_HEAD" =~ ^[0-9a-f]{40}$ ]]; then
+      echo "[PARADA] Não foi possível confirmar o commit do PR #$PR_NUMBER após a correção."
+      exit 1
+    fi
     if [[ "$POST_FIX_HEAD" == "$VERIFIED_CI_HEAD" ]]; then
-      echo "[OK] Blocker do PR #$PR_NUMBER corrigido sem novo commit ($VERIFIED_CI_HEAD já verificado no CI). Pulando reexecução do CI."
-    else
-      echo "[OK] Blocker do PR #$PR_NUMBER validado e corrigido (tentativa $review_attempt/$MAX_PR_RETRIES). Revalidando CI antes de nova revisão..."
+      echo "[PARADA] PR #$PR_NUMBER segue no commit rejeitado ($VERIFIED_CI_HEAD). Verifique $CHECK_LOG."
+      exit 1
+    fi
 
-      if ! wait_and_fix_ci "$cycle" "$PR_NUMBER" "pr-fix-${review_attempt}"; then
-        echo "[PARADA] PR #$PR_NUMBER ficou com CI falhando após correção de blocker. Intervenção manual necessária."
-        exit 1
-      fi
+    echo "[OK] Blocker do PR #$PR_NUMBER validado e corrigido (tentativa $review_attempt/$MAX_PR_RETRIES). Revalidando CI antes de nova revisão..."
+    if ! wait_and_fix_ci "$cycle" "$PR_NUMBER" "pr-fix-${review_attempt}"; then
+      echo "[PARADA] PR #$PR_NUMBER ficou com CI falhando após correção de blocker. Intervenção manual necessária."
+      exit 1
     fi
   done
 

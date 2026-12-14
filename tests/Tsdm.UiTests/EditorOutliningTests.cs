@@ -228,6 +228,27 @@ public sealed class EditorOutliningTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task QE002_OutliningSurvivesUnparseableSqlAndRecoversWhenValidAgain()
+    {
+        var (window, editor) = await OpenEditor();
+        try
+        {
+            editor.Text = "SELECT 1;\nCREATE PROCEDURE p AS\nBEGIN\nSELECT (";
+            await WaitForOutlines(window, editor, expectedFolds: 1);
+
+            editor.Text = "SELECT 'unterminated\nSELECT 1;";
+            await WaitForOutlines(window, editor, expectedFolds: 1);
+
+            editor.Text = Script;
+            await WaitForOutlines(window, editor, expectedFolds: 4);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]

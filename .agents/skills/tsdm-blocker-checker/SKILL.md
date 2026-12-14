@@ -3,13 +3,11 @@ name: tsdm-blocker-checker
 description: Validate TSDM PR review blockers and repair their underlying in-scope causes on the existing PR branch.
 ---
 
-Follow `docs/agent-pr-blocker-checker.md` for evidence, the invalid-blocker stop, verification, and result sentinels. Read the latest review and use earlier rounds as context when they expose a recurring failure. Validate every active blocker before editing.
+Follow `docs/agent-pr-blocker-checker.md` for verdicts, verification, and result sentinels. Use the blocking review for the supplied PR and commit. For a standalone run, start from the latest active blocking review. Read earlier rounds when they illuminate a recurring failure. Validate every active blocker before editing.
 
-Treat each valid blocker as evidence of a failing behavior. Trace the reported path through the changed function or component to the owning rule. Identify other callers, inputs, and state transitions that depend on that rule. Check them against the issue and specs, and fix any confirmed in-scope defects driven by the same cause. If a symptom is isolated, keep the repair local. Record unrelated defects as follow-ups.
+1. Reproduce each finding or show the failure from the source and specs. Trace it from the normal entry point through validation, state updates, and side effects to the owning rule.
+2. Before settling on a repair, check the other inputs and callers governed by that rule. Look at boundary values, shared defaults, and recovery or retry paths where relevant. For example, check the full set of reserved names when one is accepted, and check every affected view when a partial write leaves one view stale.
+3. Fix confirmed in-scope defects from that pass together. Exercise the original failure and related behavior through the affected feature entry points. For generated SQL, use a targeted fixture when correctness depends on server behavior.
+4. Before pushing, compare the final PR diff to the issue's acceptance criteria. Check for gaps in the feature paths touched by the repair, including tests that would pass with the old behavior. Record unrelated findings as follow-ups.
 
-For example, if a reviewer reports that a database size changes when saved, trace the value
-through display units, parsing, and SQL generation. Check the unit boundaries and any other
-fields that share the conversion before deciding where to fix it. A test that only checks
-the displayed label would miss a save that sends the wrong size.
-
-Verify the reported case and the other affected paths, using the normal feature entry point where the failure involves its wiring or lifecycle. Review the final PR diff and acceptance criteria for regressions introduced by the repair. In the PR summary, connect each blocker to its cause, the behavior repaired, and the verification performed. If all active blockers are already resolved on the current head, cite the existing fix and its verification.
+Under the orchestrator, reuse the build for focused tests and leave full Linux CI to the launcher. Report each blocker with its cause, repair, and supporting check in one PR comment. If a standalone check finds the blockers already resolved at the current head, cite the existing fix and verification. During an orchestrated run, a review against an older commit or a missing review needs a fresh review of the current head.
